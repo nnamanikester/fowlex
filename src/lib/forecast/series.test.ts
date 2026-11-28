@@ -115,6 +115,23 @@ describe("businessForecast", () => {
     expect(means(six.revenue.points)[0]).toBeGreaterThan(500_000_000);
   });
 
+  it("shows a year of history, then a forecast whose range widens further out", async () => {
+    // A year of a growing farm, uneven month to month.
+    const income = [2.1, 2.8, 2.4, 3.3, 3.0, 3.9, 3.5, 4.4, 4.1, 4.9, 4.6, 5.5];
+    const months = Object.fromEntries(
+      income.map((m, i) => [addMonths("2025-11", i), { income: m * 1_000_000, costs: m * 600_000 }]),
+    );
+    const f = await businessForecast(await farm(months), TODAY, 6);
+    expect(f.history).toHaveLength(12);
+    expect(f.revenue).toMatchObject({ method: "holt", lowConfidence: false });
+    const ahead = f.revenue.points.filter((p) => p.actualKobo === null);
+    expect(ahead).toHaveLength(6);
+    const widths = ahead.map((p) => p.highKobo! - p.lowKobo!);
+    for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeGreaterThan(widths[i - 1]);
+    // Carrying the climb on.
+    expect(ahead[0].forecastKobo!).toBeGreaterThan(500_000_000);
+  });
+
   it("never forecasts income or costs below nothing", async () => {
     const falling = await businessForecast(
       await farm({
