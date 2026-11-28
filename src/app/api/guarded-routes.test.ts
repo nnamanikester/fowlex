@@ -77,6 +77,7 @@ import { POST as endContract } from "./contracts/[id]/end/route";
 import { DELETE as deleteContract, PATCH as updateContract } from "./contracts/[id]/route";
 import { GET as listContracts, POST as createContract } from "./contracts/route";
 import { GET as contractsCron } from "./cron/contracts/route";
+import { GET as forecastCron } from "./cron/forecast/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
 import { POST as deliverOrder } from "./sales/[id]/deliver/route";
 import { PATCH as updateOrder } from "./sales/[id]/route";
@@ -181,6 +182,19 @@ describe("GET /api/reports/summary", () => {
       profitKobo: 0,
       marginPct: null,
     });
+  });
+});
+
+describe("GET /api/cron/forecast", () => {
+  it("is for the cron alone, and saves each farm's forecast", async () => {
+    expect((await forecastCron(new Request(`${BASE}/api/cron/forecast`))).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    const run = await forecastCron(
+      new Request(`${BASE}/api/cron/forecast`, { headers: { authorization: "Bearer s3cret" } }),
+    );
+    // No farm has a month behind it yet: nothing to save.
+    expect(await run.json()).toEqual({ saved: 0 });
+    vi.unstubAllEnvs();
   });
 });
 

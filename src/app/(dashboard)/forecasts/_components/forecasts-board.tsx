@@ -14,6 +14,7 @@ import type { CostMonth } from "@/lib/forecast/breakdown";
 import type { BatchProjection, Projections } from "@/lib/forecast/projections";
 import { runningTotal } from "@/lib/forecast/running";
 import type { BusinessForecast } from "@/lib/forecast/series";
+import type { Accuracy } from "@/lib/forecast/snapshots";
 import { AHEAD, type Measure, MEASURE_LABELS as NAMES, MEASURES } from "@/lib/forecast/view";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -42,7 +43,10 @@ export function ForecastsBoard({
   forecast,
   projections,
   costs,
+  accuracy,
 }: {
+  /** Each past month's forecast from its 1st, against what happened (9.5). */
+  accuracy: Accuracy;
   measure: Measure;
   ahead: number;
   forecast: BusinessForecast;
@@ -201,6 +205,11 @@ export function ForecastsBoard({
         </Panel>
       </div>
 
+      <HowItDid
+        rows={measure === "profit" ? accuracy.profit : accuracy.income}
+        what={measure === "profit" ? "Profit" : "Income"}
+      />
+
       <Panel title="Batches heading to sale" description="Each growing batch, if it carries on as it is." flush>
         <DataTable
           label="Batches heading to sale"
@@ -224,6 +233,52 @@ export function ForecastsBoard({
         />
       </Panel>
     </div>
+  );
+}
+
+/**
+ * How far to trust the forecast: each past month's forecast, as it stood on the month's 1st,
+ * against what happened, and how often it landed inside its likely range.
+ */
+function HowItDid({ rows, what }: { rows: Accuracy["income"]; what: "Income" | "Profit" }) {
+  const last = rows.at(-1);
+  const inside = rows.filter((r) => r.inRange).length;
+  return (
+    <Panel
+      title="How the forecast did"
+      description={
+        last
+          ? `${inside} of ${rows.length} month${rows.length === 1 ? "" : "s"} came in inside the likely range.`
+          : "The forecast is saved on the 1st of each month. Once that month is over, it's checked here against what happened."
+      }
+    >
+      {last ? (
+        <div className="space-y-4">
+          <p className="text-sm text-fg">
+            In {long(last.month)}, {what.toLowerCase()} came in at{" "}
+            <span className="num font-semibold">{formatNaira(last.actualKobo)}</span> against a forecast of{" "}
+            <span className="num font-semibold">{formatNaira(last.forecastKobo)}</span>
+            {last.errorPct === null || last.errorPct === 0
+              ? ""
+              : `, ${Math.abs(last.errorPct)}% ${last.errorPct > 0 ? "lower" : "higher"} than forecast`}
+            , {last.inRange ? "inside" : "outside"} its likely range.
+          </p>
+          <TrendChart
+            title={`${what}: the forecast on each month's 1st, and what happened`}
+            data={rows.map((r) => ({ label: short(r.month), forecast: r.forecastKobo, actual: r.actualKobo }))}
+            series={[
+              { key: "forecast", label: "Forecast on the 1st", dots: true },
+              { key: "actual", label: "What happened", dots: true },
+            ]}
+          />
+        </div>
+      ) : (
+        <EmptyState
+          title="Nothing to check yet"
+          description="The first check shows a month after the first forecast is saved."
+        />
+      )}
+    </Panel>
   );
 }
 

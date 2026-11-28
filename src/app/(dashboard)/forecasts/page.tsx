@@ -10,6 +10,7 @@ import { costsByKind } from "@/lib/forecast/breakdown";
 import { addMonths } from "@/lib/forecast/points";
 import { batchProjections } from "@/lib/forecast/projections";
 import { businessForecast } from "@/lib/forecast/series";
+import { forecastAccuracy } from "@/lib/forecast/snapshots";
 import { AHEAD, type Measure, MEASURES } from "@/lib/forecast/view";
 import { requestToday } from "@/lib/page-data";
 
@@ -41,7 +42,7 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
   const measure: Measure = MEASURES.includes(params.measure as Measure) ? (params.measure as Measure) : "revenue";
   const ahead = AHEAD.includes(Number(params.ahead) as (typeof AHEAD)[number]) ? Number(params.ahead) : 6;
   const current = today.slice(0, 7);
-  const [forecast, projections, costs] = await Promise.all([
+  const [forecast, projections, costs, accuracy] = await Promise.all([
     businessForecast(user.farmId, today, ahead),
     batchProjections(user.farmId, today),
     costsByKind(
@@ -49,6 +50,7 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
       Array.from({ length: 12 }, (_, i) => addMonths(current, i - 11)),
       today,
     ),
+    forecastAccuracy(user.farmId, today),
   ]);
   return (
     <ForecastsBoard
@@ -56,6 +58,7 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
       ahead={ahead}
       forecast={forecast}
       projections={projections}
+      accuracy={accuracy}
       costs={costs.filter((m, i) => i === costs.length - 1 || forecast.history.some((h) => h.month === m.month))}
     />
   );
