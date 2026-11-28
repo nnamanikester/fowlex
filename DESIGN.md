@@ -203,6 +203,12 @@ Errors show under their field, after a submit attempt or once the person has typ
 never for a field they only passed through. The first invalid field takes focus on submit. Server
 errors tied to a field go under it; the rest go in an alert above the form.
 
+Every choice from a list is the `Select` in `components/ui/select.tsx`: a dropdown you can search.
+Tap it and type a few letters (or start typing on the closed field); arrows move, Enter picks,
+Escape closes the list but not the drawer it's in. It's written like a native select, `<option>`s
+and `<optgroup>`s as children, so forms never build lists another way. Its name comes from its
+label like any field. In e2e tests, pick with `choose()` from `e2e/helpers.ts`.
+
 ## Writing
 
 Plain words a farm hand and an accountant both read the same way. Name things by what they do

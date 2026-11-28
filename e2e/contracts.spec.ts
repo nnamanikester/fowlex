@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { choose, ready, watchErrors } from "./helpers";
 
 test("write a contract from the customer's page, keep it as a template, start the next from it, and end one early", async ({
   page,
@@ -30,7 +30,7 @@ test("write a contract from the customer's page, keep it as a template, start th
   await sheet.getByLabel("Price a kg").fill("3200");
   await sheet.getByRole("button", { name: "6 months", exact: true }).click();
   await sheet.getByLabel("The fewest birds they take").fill("200");
-  await sheet.getByLabel("Deliveries").selectOption("weekly");
+  await choose(sheet.getByLabel("Deliveries"), "weekly");
   await sheet.locator('input[type="file"]').setInputFiles({
     name: "signed.pdf",
     mimeType: "application/pdf",
@@ -62,7 +62,7 @@ test("write a contract from the customer's page, keep it as a template, start th
   await page.goto("/contracts");
   await main.getByRole("button", { name: "Write a contract" }).first().click();
   const next = page.getByRole("dialog", { name: "Write a contract" });
-  await next.getByLabel("Customer").selectOption({ label: `Suya Spot ${tag}` });
+  await choose(next.getByLabel("Customer"), { label: `Suya Spot ${tag}` });
   await next.getByRole("button", { name: new RegExp(`Lounges ${tag}`) }).click();
   await expect(next.getByLabel("Price a kg")).toHaveValue("3,200.00");
   await expect(next.getByLabel("The fewest birds they take")).toHaveValue("200");

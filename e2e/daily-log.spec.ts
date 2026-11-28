@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { choose, signInAs, watchErrors } from "./helpers";
 import { E2E_BATCHES, E2E_USERS } from "./users";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -188,10 +188,10 @@ test("vaccines given and other things used go in the log: on the health record, 
   await page.goto(`/log?batch=${batch.id}`);
   await expect(page.getByRole("radio", { name: new RegExp(batch.code) })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("checkbox", { name: /Gumboro booster given/ }).check();
-  await page.getByLabel("Gumboro booster from stock").selectOption(vaccine.id);
+  await choose(page.getByLabel("Gumboro booster from stock"), vaccine.id);
   await page.getByLabel("Gumboro booster used").fill("1");
   await page.getByRole("button", { name: "Add something used" }).click();
-  await page.getByLabel("Thing used 1", { exact: true }).selectOption({ label: drug.name });
+  await choose(page.getByLabel("Thing used 1", { exact: true }), { label: drug.name });
   await page.getByLabel("How much of thing 1").fill("3");
   await expect(page.getByText("sachets · 10 sachets left")).toBeVisible();
   await page.getByLabel("Feed used (kg)").fill("50");

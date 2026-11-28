@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { choose, signInAs, watchErrors } from "./helpers";
 import { E2E_BATCHES, E2E_USERS } from "./users";
 
 test("place a batch of 1,000 birds, confirm sharing a house, and see it on the list at Day 0", async ({ page }) => {
@@ -9,11 +9,7 @@ test("place a batch of 1,000 birds, confirm sharing a house, and see it on the l
   await page.getByRole("button", { name: "Chicks already here" }).filter({ visible: true }).first().click();
 
   const sheet = page.getByRole("dialog", { name: "New batch" });
-  const house1 = await sheet
-    .getByLabel("House")
-    .locator("option", { hasText: /^House 1 —/ })
-    .getAttribute("value");
-  await sheet.getByLabel("House").selectOption(house1!);
+  await choose(sheet.getByLabel("House"), { text: /^House 1 —/ });
   await expect(sheet.getByText("Day 0 · Week 1 today.")).toBeVisible();
   await sheet.getByLabel("Breed").fill("Cobb 500");
   await sheet.getByLabel("Chicks delivered").fill("1020");
@@ -90,8 +86,8 @@ test("a batch's page: stats, tabs, selling, editing and deleting", async ({ page
   const sheet = page.getByRole("dialog", { name: `Edit ${seeded.code}` });
   // A picker once the farm has suppliers, else a name.
   const hatchery = sheet.getByLabel("Hatchery", { exact: true });
-  if ((await hatchery.evaluate((e) => e.tagName)) === "SELECT") {
-    await hatchery.selectOption("__other");
+  if ((await hatchery.getAttribute("role")) === "combobox") {
+    await choose(hatchery, "__other");
     await sheet.getByLabel("Hatchery's name").fill("Zartech");
   } else await hatchery.fill("Zartech");
   await sheet.getByRole("button", { name: "Save changes" }).click();
@@ -104,7 +100,7 @@ test("deleting a batch needs its code typed", async ({ page }) => {
   const errors = watchErrors(page, [/status of 409/]);
   await page.goto("/batches?new=1");
   const sheet = page.getByRole("dialog", { name: "New batch" });
-  await sheet.getByLabel("House").selectOption({ index: 1 });
+  await choose(sheet.getByLabel("House"), { index: 1 });
   await sheet.getByLabel("Breed").fill("Hubbard");
   await sheet.getByLabel("Chicks delivered").fill("100");
   await sheet.getByLabel("Price per chick").fill("800");

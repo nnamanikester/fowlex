@@ -13,7 +13,7 @@ test("add “Starter feed” in 25 kg bags with a reorder level of 10, then find
     .click();
   const sheet = page.getByRole("dialog", { name: "Add an item" });
   await sheet.getByLabel("Name").fill(name);
-  await expect(sheet.getByLabel("Kind")).toHaveValue("feed");
+  await expect(sheet.getByLabel("Kind")).toHaveAttribute("data-value", "feed");
   await expect(sheet.getByLabel("Kg per bag")).toHaveValue("25");
   await sheet.getByLabel(/Reorder below/).fill("10");
   await sheet.getByRole("button", { name: "Add item" }).click();
