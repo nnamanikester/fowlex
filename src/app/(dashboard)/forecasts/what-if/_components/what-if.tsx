@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 
 import { TrendChart } from "@/components/charts";
 import { Panel, StatCard } from "@/components/kit";
@@ -10,7 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/auth/client";
 import type { Baseline } from "@/lib/forecast/baseline";
-import { cumulative, LEVERS, type Lever, plan, type Plan, type PlanInput } from "@/lib/forecast/planner";
+import {
+  cumulative,
+  LEVERS,
+  type Lever,
+  leverText,
+  plan,
+  type Plan,
+  type PlanInput,
+  isMoney,
+  readLever,
+} from "@/lib/forecast/planner";
 import type { ScenarioView } from "@/lib/forecast/scenarios";
 import { formatNaira } from "@/lib/money";
 import { useAction } from "@/lib/use-action";
@@ -115,7 +125,7 @@ export function WhatIf({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Panel
           title="What if"
-          description="Move a number and everything updates."
+          description="Slide a number, or tap it to type one: everything updates."
           actions={
             moved ? (
               <Button size="sm" variant="ghost" onClick={() => setInput(baseline.input)}>
@@ -274,23 +284,24 @@ function Slider({
   const { label, min, max, step } = LEVERS[lever];
   const id = `lever-${lever}`;
   const change = start ? Math.round(((value - start) / start) * 1000) / 10 : 0;
+  // The steps are counted from the farm's own number, so it sits on one and every step moves by
+  // exactly `step`; the range stretches to take in a number typed beyond it.
+  const low = Math.min(min, value);
+  const below = start - low;
+  const from = start - Math.max(0, value < min ? Math.ceil(below / step) : Math.floor(below / step)) * step;
   return (
     <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <label htmlFor={id} className="text-sm font-semibold text-fg">
           {label}
         </label>
-        <output htmlFor={id} className="num text-sm font-semibold text-fg">
-          {show(lever, value)}
-        </output>
+        <TypedValue lever={lever} label={label} value={value} onChange={onChange} />
       </div>
       <input
         id={id}
         type="range"
-        // The steps are counted from the farm's own number, so it sits on one and every step
-        // moves by exactly `step`.
-        min={start - Math.max(0, Math.floor((start - min) / step)) * step}
-        max={Math.max(max, start)}
+        min={Math.max(0, from)}
+        max={Math.max(max, start, value)}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
@@ -305,6 +316,108 @@ function Slider({
           : `${change > 0 ? "+" : ""}${change}% on ${show(lever, start)}`}
       </p>
     </div>
+  );
+}
+
+/**
+ * The number beside a slider: tap it to type an exact one. Enter or leaving the box keeps it,
+ * Escape puts the old one back; something that isn't a number says so and waits.
+ */
+function TypedValue({
+  lever,
+  label,
+  value,
+  onChange,
+}: {
+  lever: Lever;
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const [text, setText] = React.useState<string | null>(null);
+  const [wrong, setWrong] = React.useState(false);
+  const button = React.useRef<HTMLButtonElement>(null);
+  const done = (keep: boolean) => {
+    if (keep && text !== null) {
+      const v = readLever(lever, text);
+      if (v === null) return setWrong(true);
+      onChange(v);
+    }
+    setText(null);
+    setWrong(false);
+    requestAnimationFrame(() => button.current?.focus());
+  };
+
+  if (text === null)
+    return (
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setText(leverText(lever, value))}
+        aria-label={`${label}: ${show(lever, value)}. Type a number`}
+        className="focus-ring group -mr-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-surface-subtle"
+      >
+        <span className="num text-sm font-semibold text-fg underline decoration-line-strong decoration-dotted underline-offset-4">
+          {show(lever, value)}
+        </span>
+        <Pencil aria-hidden className="size-3.5 text-fg-subtle group-hover:text-fg-muted" />
+      </button>
+    );
+  const unit = isMoney(lever) ? "₦" : null;
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <span className="relative">
+        {unit && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-fg-subtle"
+          >
+            {unit}
+          </span>
+        )}
+        <input
+          autoFocus
+          inputMode="decimal"
+          aria-label={label}
+          aria-invalid={wrong || undefined}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setWrong(false);
+          }}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => done(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              done(true);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              done(false);
+            }
+          }}
+          className={cn(
+            "num h-8 w-32 rounded-lg border bg-surface pr-2.5 text-right text-base font-semibold text-fg focus:outline-none focus:ring-4 focus:ring-brand/15 sm:text-sm",
+            unit ? "pl-6" : "pl-2.5",
+            wrong ? "border-danger" : "border-brand",
+          )}
+        />
+        {lever === "deathPct" && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-fg-subtle"
+          >
+            %
+          </span>
+        )}
+      </span>
+      {wrong && (
+        <span role="alert" className="text-xs text-danger-fg">
+          {lever === "deathPct" ? "Enter 0 to 100." : "Enter a number."}
+        </span>
+      )}
+    </span>
   );
 }
 
