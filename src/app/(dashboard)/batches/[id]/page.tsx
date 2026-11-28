@@ -9,6 +9,7 @@ import { PageSkeleton, RequirePermission } from "../../_components/require-permi
 import { requireUser } from "@/lib/auth/current-user";
 import { listCustomers } from "@/lib/customers/service";
 import { listOrders } from "@/lib/sales/service";
+import { batchProjection } from "@/lib/forecast/projections";
 import { can } from "@/lib/auth/permissions";
 import {
   loadBatch,
@@ -42,18 +43,22 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   const money = can(user.role, "expense.read");
   const seesSales = can(user.role, "sales.read");
-  const [batch, houses, logs, health, costs, categories, suppliers, items, orders, customers] = await Promise.all([
-    loadBatch(user.farmId, id),
-    loadHouses(user.farmId),
-    loadLogs(user.farmId, id),
-    loadHealth(user.farmId, id),
-    money ? loadBatchCosts(user.farmId, id) : Promise.resolve(null),
-    money ? loadCategories(user.farmId) : Promise.resolve([]),
-    can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
-    can(user.role, "inventory.read") ? loadItems(user.farmId) : Promise.resolve([]),
-    seesSales ? listOrders(user.farmId, { batchId: id }) : Promise.resolve([]),
-    seesSales ? listCustomers(user.farmId) : Promise.resolve([]),
-  ]);
+  const [batch, houses, logs, health, costs, categories, suppliers, items, orders, customers, projection] =
+    await Promise.all([
+      loadBatch(user.farmId, id),
+      loadHouses(user.farmId),
+      loadLogs(user.farmId, id),
+      loadHealth(user.farmId, id),
+      money ? loadBatchCosts(user.farmId, id) : Promise.resolve(null),
+      money ? loadCategories(user.farmId) : Promise.resolve([]),
+      can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
+      can(user.role, "inventory.read") ? loadItems(user.farmId) : Promise.resolve([]),
+      seesSales ? listOrders(user.farmId, { batchId: id }) : Promise.resolve([]),
+      seesSales ? listCustomers(user.farmId) : Promise.resolve([]),
+      can(user.role, "finance.read") && tab !== "logs" && tab !== "health"
+        ? batchProjection(user.farmId, id, now)
+        : Promise.resolve(null),
+    ]);
   if (!batch) notFound();
   return (
     <BatchDetail
@@ -67,6 +72,7 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
       canLog={can(user.role, "log.write")}
       canManageHouses={can(user.role, "settings.manage")}
       costs={costs}
+      projection={projection}
       stock={items
         .filter((i) => !i.archived && ["medication", "vaccine", "disinfectant", "other"].includes(i.category))
         .map(({ id, name, unit, onHand }) => ({ id, name, unit, onHand }))}
