@@ -13,7 +13,16 @@ import {
   YAxis,
 } from "recharts";
 
-import { ChartPlaceholder, formatValue, Legend, TableView, TooltipCard, type Unit, useChartTheme } from "./chart-kit";
+import {
+  ChartPlaceholder,
+  formatValue,
+  Legend,
+  TableView,
+  TooltipCard,
+  type Unit,
+  useChartTheme,
+  valueDomain,
+} from "./chart-kit";
 
 export type ForecastRow = {
   label: string;
@@ -77,6 +86,7 @@ export function ForecastChart({
               />
               <YAxis
                 width={64}
+                domain={valueDomain(unit)}
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: theme.muted, fontSize: 12 }}
