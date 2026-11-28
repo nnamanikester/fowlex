@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { incomeAhead, overview } from "./overview";
+import { overview } from "./overview";
 import { monthPnl, yearPnl } from "./pnl";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
@@ -148,32 +148,5 @@ describe("the Overview", () => {
     const data = await overview(String(oid()), TODAY);
     expect(data).toMatchObject({ owedKobo: 0, overdue: { count: 0, kobo: 0 }, alerts: [] });
     expect(data.month).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });
-  });
-});
-
-describe("income ahead", () => {
-  const months = [
-    { month: "2026-08", incomeKobo: 100 },
-    { month: "2026-09", incomeKobo: 300 },
-    { month: "2026-10", incomeKobo: 200 },
-    { month: "2026-11", incomeKobo: 50 },
-  ];
-
-  it("carries on from the average of the last three whole months, between their lowest and highest", () => {
-    expect(incomeAhead(months, "2026-11-28")).toEqual([
-      { month: "2026-08", actualKobo: 100, forecastKobo: null, lowKobo: null, highKobo: null },
-      { month: "2026-09", actualKobo: 300, forecastKobo: null, lowKobo: null, highKobo: null },
-      { month: "2026-10", actualKobo: 200, forecastKobo: null, lowKobo: null, highKobo: null },
-      // The line joins where history ends.
-      { month: "2026-11", actualKobo: 50, forecastKobo: 50, lowKobo: 50, highKobo: 50 },
-      { month: "2026-12", actualKobo: null, forecastKobo: 200, lowKobo: 100, highKobo: 300 },
-      { month: "2027-01", actualKobo: null, forecastKobo: 200, lowKobo: 100, highKobo: 300 },
-    ]);
-  });
-
-  it("forecasts nothing without a whole month behind it", () => {
-    expect(incomeAhead([{ month: "2026-11", incomeKobo: 50 }], "2026-11-28")).toEqual([
-      { month: "2026-11", actualKobo: 50, forecastKobo: null, lowKobo: null, highKobo: null },
-    ]);
   });
 });

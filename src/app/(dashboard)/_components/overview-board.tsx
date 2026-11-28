@@ -102,12 +102,20 @@ export function OverviewBoard({ data, batches }: { data: Overview; batches: Batc
             ]}
           />
         </Panel>
-        <Panel title="Income ahead" description="The next two months, from the last three: a rough guide.">
+        <Panel
+          title="Income ahead"
+          description={
+            !data.forecast.method
+              ? "Once a whole month is behind you, this month and the next two show here."
+              : data.forecast.lowConfidence
+                ? "This month and the next two, on the line so far. A rough guide until there are six months behind it."
+                : "This month and the next two, carrying on the trend so far."
+          }
+        >
           <ForecastChart
-            title="Income by month, and the next two"
+            title="Income by month, and the next three"
             measure="Income"
-            rangeLabel="Lowest to highest of the last three"
-            data={data.forecast.map((p) => ({
+            data={data.forecast.points.map((p) => ({
               label: short(p.month),
               actual: p.actualKobo,
               forecast: p.forecastKobo,
