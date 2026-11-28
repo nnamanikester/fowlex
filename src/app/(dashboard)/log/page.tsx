@@ -13,7 +13,10 @@ export const metadata: Metadata = { title: "Daily log" };
 export default function LogPage() {
   return (
     <RequirePermission permission="log.write">
-      <PageHeader title="Daily log" description="Today's deaths, culls, feed and water for each batch." />
+      <PageHeader
+        title="Daily log"
+        description="Each batch's deaths, culls, feed, water, vaccines, medicine and anything else used."
+      />
       <Suspense fallback={<PageSkeleton />}>
         <Log />
       </Suspense>
@@ -34,5 +37,8 @@ async function Log() {
   const feeds = (await loadItems(user.farmId))
     .filter((i) => i.category === "feed" && !i.archived)
     .map(({ id, name, unit, unitKg, onHand }) => ({ id, name, unit, unitKg, onHand }));
-  return <LogForm batches={batches} recent={recent} health={health} feeds={feeds} today={on} />;
+  const stock = (await loadItems(user.farmId))
+    .filter((i) => i.category !== "feed" && i.category !== "chicks" && !i.archived)
+    .map(({ id, name, unit, category, onHand }) => ({ id, name, unit, category, onHand }));
+  return <LogForm batches={batches} recent={recent} health={health} feeds={feeds} stock={stock} today={on} />;
 }
