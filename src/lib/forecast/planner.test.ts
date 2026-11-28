@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cumulative, plan, type PlanInput } from "./planner";
+import { cumulative, leverText, plan, type PlanInput, readLever } from "./planner";
 
 // 1,000 chicks at ₦850, feed at ₦18,000 a bag, 5% lost, sold at 2.2 kg for ₦3,000 a kg, FCR 1.7,
 // ₦300 a chick of drugs and labour, two batches a month and ₦400,000 of shared costs.
@@ -69,5 +69,23 @@ describe("cumulative", () => {
     });
     expect(cumulative(10, -5, months).breakEven).toBe("now");
     expect(cumulative(-1000, 100, months).breakEven).toBeNull();
+  });
+});
+
+describe("readLever and leverText", () => {
+  it("reads naira for money, as kobo, whatever the ₦ and commas", () => {
+    expect(readLever("feedBagKobo", "18,500")).toBe(1_850_000);
+    expect(readLever("feedBagKobo", " ₦18,500.50 ")).toBe(1_850_050);
+    expect(readLever("chickKobo", "0")).toBe(0);
+    expect(leverText("feedBagKobo", 1_850_050)).toBe("18500.5");
+  });
+
+  it("reads rates and counts to a tenth, and refuses what isn't a number or is too big", () => {
+    expect(readLever("deathPct", "7.25%")).toBe(7.3);
+    expect(readLever("batchesPerMonth", "2")).toBe(2);
+    expect(leverText("deathPct", 7.3)).toBe("7.3");
+    for (const bad of ["", "abc", "-5", "1.2.3", "5e3"]) expect(readLever("deathPct", bad)).toBeNull();
+    expect(readLever("deathPct", "101")).toBeNull();
+    expect(readLever("priceKoboPerKg", "2000000000000")).toBeNull();
   });
 });
