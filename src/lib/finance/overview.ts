@@ -6,59 +6,12 @@ import { connectDb } from "@/lib/db";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { aging } from "@/lib/statements/service";
 import { monthsBetween } from "./overhead";
-import { type MonthPnl, monthPnl, type Pnl, yearPnl } from "./pnl";
+import { addMonths } from "@/lib/forecast/points";
+import { businessForecast, type MeasureForecast } from "@/lib/forecast/series";
+import { monthPnl, type Pnl, yearPnl } from "./pnl";
 import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
-
-export type ForecastPoint = {
-  month: string;
-  actualKobo: number | null;
-  forecastKobo: number | null;
-  lowKobo: number | null;
-  highKobo: number | null;
-};
-
-/**
- * Income for the months ahead, from the last three whole months: their average, with the likely
- * range running from the lowest to the highest of them. The month in progress carries on to its end
- * at its pace so far. A plain guide until the forecasts in phase 9.
- */
-export function incomeAhead(
-  months: Pick<MonthPnl, "month" | "incomeKobo">[],
-  today: string,
-  ahead = 2,
-): ForecastPoint[] {
-  const current = today.slice(0, 7);
-  const done = months.filter((m) => m.month < current).slice(-3);
-  const points: ForecastPoint[] = months.map((m) => ({
-    month: m.month,
-    actualKobo: m.incomeKobo,
-    forecastKobo: null,
-    lowKobo: null,
-    highKobo: null,
-  }));
-  if (!done.length) return points;
-  const values = done.map((m) => m.incomeKobo);
-  const average = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-  const low = Math.min(...values);
-  const high = Math.max(...values);
-  // The line joins where history ends.
-  const last = points.at(-1)!;
-  last.forecastKobo = last.actualKobo;
-  last.lowKobo = last.actualKobo;
-  last.highKobo = last.actualKobo;
-  const next = monthsBetween(`${addMonths(current, 1)}-01`, `${addMonths(current, ahead)}-01`);
-  for (const month of next)
-    points.push({ month, actualKobo: null, forecastKobo: average, lowKobo: low, highKobo: high });
-  return points;
-}
-
-const addMonths = (month: string, n: number) => {
-  const [y, m] = month.split("-").map(Number);
-  const i = y * 12 + (m - 1) + n;
-  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
-};
 
 export type Alert = { kind: "overdue" | "contract" | "approval"; title: string; detail: string; href: string };
 
@@ -67,7 +20,8 @@ export type Overview = {
   year: Pnl & { year: number };
   /** The last six months, for the trend. */
   trend: { month: string; incomeKobo: number; costKobo: number }[];
-  forecast: ForecastPoint[];
+  /** Income: the last few whole months and the next three, by the trend (phase 9.2). */
+  forecast: MeasureForecast;
   owedKobo: number;
   overdue: { count: number; kobo: number };
   /** What the farm's Paystack balance holds, by Fowlex's book; null when Paystack isn't set up. */
@@ -80,7 +34,7 @@ export async function overview(farmId: string, today: string): Promise<Overview>
   await connectDb();
   const current = today.slice(0, 7);
   const sixAgo = addMonths(current, -5);
-  const [year, trendMonths, owed, overdueRows, balance, approvals, ending] = await Promise.all([
+  const [year, trendMonths, owed, overdueRows, balance, approvals, ending, ahead] = await Promise.all([
     yearPnl(farmId, Number(today.slice(0, 4)), "accrual", today),
     Promise.all(monthsBetween(`${sixAgo}-01`, today).map((m) => monthPnl(farmId, m, "accrual", today))),
     aging(farmId, today),
@@ -96,6 +50,7 @@ export async function overview(farmId: string, today: string): Promise<Overview>
     )
       .sort({ endDate: 1 })
       .lean(),
+    businessForecast(farmId, today, 3),
   ]);
   const month = trendMonths.at(-1)!;
   const overdue = { count: overdueRows.length, kobo: overdueRows.reduce((n, i) => n + i.totalKobo - i.paidKobo, 0) };
@@ -134,7 +89,7 @@ export async function overview(farmId: string, today: string): Promise<Overview>
     month: { month: month.month, ...pick(month) },
     year: { year: year.year, ...pick(year) },
     trend: trendMonths.map((m) => ({ month: m.month, incomeKobo: m.incomeKobo, costKobo: m.costKobo })),
-    forecast: incomeAhead(trendMonths, today),
+    forecast: { ...ahead.revenue, points: ahead.revenue.points.filter((p) => p.month >= sixAgo) },
     owedKobo: owed.totalKobo,
     overdue,
     paystackKobo: balance.mode === "off" ? null : balance.fowlexKobo,
