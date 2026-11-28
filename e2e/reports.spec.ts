@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { choose, ready, watchErrors } from "./helpers";
 
 const naira = (text: string) => {
   const m = text.match(/(-?)₦([\d,]+\.\d\d)/);
@@ -61,12 +61,12 @@ test("profit and loss by month adds up to the year, and by batch lists every bat
   expect((await pdfFile).suggestedFilename()).toBe("fowlex-profit-by-batch-cash.pdf");
 
   // Every other report: cash flow by month, with its totals.
-  await main.getByRole("combobox", { name: "Report" }).selectOption("cashflow");
+  await choose(main.getByRole("combobox", { name: "Report" }), { value: "cashflow" });
   await expect(page).toHaveURL(/report=cashflow/);
   const flow = main.getByRole("table", { name: /^Cash flow, \d{4}$/ });
   await expect(flow.locator("tfoot")).toContainText("Total");
   for (const report of ["expenses", "sales", "aging", "payroll"]) {
-    await main.getByRole("combobox", { name: "Report" }).selectOption(report);
+    await choose(main.getByRole("combobox", { name: "Report" }), { value: report });
     await expect(page).toHaveURL(new RegExp(`report=${report}`));
     await expect(main.locator("table caption")).toBeAttached();
   }

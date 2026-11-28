@@ -1,7 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import {
   ChartPlaceholder,
@@ -12,6 +22,7 @@ import {
   TooltipCard,
   type Unit,
   useChartTheme,
+  valueDomain,
 } from "./chart-kit";
 
 export type TrendRow = { label: string } & Record<string, number | string | null>;
@@ -30,7 +41,10 @@ export function TrendChart({
   series,
   unit = "kobo",
   height = 260,
+  marker,
 }: {
+  /** A moment to mark on the time axis (the month the farm is paid back), with its name above. */
+  marker?: { at: string; label: string };
   /** What the chart shows, for screen readers and the table ("Revenue and expenses by month"). */
   title: string;
   data: TrendRow[];
@@ -50,7 +64,10 @@ export function TrendChart({
       <div role="img" aria-label={title} style={{ height }}>
         {theme.mounted ? (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 8, right: ends.size ? 72 : 12, bottom: 0, left: 0 }}>
+            <ComposedChart
+              data={data}
+              margin={{ top: marker ? 20 : 8, right: ends.size ? 72 : 12, bottom: 0, left: 0 }}
+            >
               <CartesianGrid vertical={false} stroke={theme.grid} strokeWidth={1} />
               <XAxis
                 dataKey="label"
@@ -62,6 +79,7 @@ export function TrendChart({
               />
               <YAxis
                 width={64}
+                domain={valueDomain(unit)}
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: theme.muted, fontSize: 12 }}
@@ -86,6 +104,15 @@ export function TrendChart({
                   ) : null
                 }
               />
+              {marker && (
+                <ReferenceLine
+                  x={marker.at}
+                  stroke={theme.axis}
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
+                  label={{ value: marker.label, position: "top", fill: theme.muted, fontSize: 12 }}
+                />
+              )}
               {single && (
                 <Area
                   dataKey={series[0].key}

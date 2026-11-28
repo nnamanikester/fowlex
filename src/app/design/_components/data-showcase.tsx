@@ -3,7 +3,15 @@
 import * as React from "react";
 
 import { Section } from "./showcase";
-import { BreakdownBar, ForecastChart, TrendChart, type ForecastRow, type TrendRow } from "@/components/charts";
+import {
+  BreakdownBar,
+  ForecastChart,
+  StackChart,
+  TrendChart,
+  type ForecastRow,
+  type StackRow,
+  type TrendRow,
+} from "@/components/charts";
 import { DateRangePicker, FilterMenu, IdText, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -99,6 +107,26 @@ const TREND: TrendRow[] = MONTHS.map((label, i) => ({
   expenses: naira(2_000_000 + i * 140_000 + ((i + 1) % 4) * 120_000),
 }));
 
+const STACK_SERIES = [
+  { key: "chicks", label: "Chicks" },
+  { key: "feed", label: "Feed" },
+  { key: "drugs", label: "Drugs and vaccines" },
+  { key: "labour", label: "Labour" },
+  { key: "shared", label: "Shared costs" },
+];
+const STACK: StackRow[] = MONTHS.slice(0, 6).map((label, i) => ({
+  label,
+  chicks: naira(i % 2 ? 0 : 850_000),
+  feed: naira(900_000 + i * 60_000),
+  drugs: naira(80_000 + (i % 3) * 20_000),
+  labour: naira(150_000),
+  shared: naira(400_000),
+}));
+const RUNNING: TrendRow[] = MONTHS.slice(0, 9).map((label, i) => ({
+  label,
+  total: naira(-1_800_000 + i * 380_000 + (i % 2) * 90_000),
+}));
+
 /** Six months of revenue, then six months forecast with a widening range. */
 const FORECAST: ForecastRow[] = [
   ...["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"].map((label, i) => ({
@@ -153,6 +181,19 @@ export function DataShowcase() {
         <Panel title="Expenses by category" description="November 2026.">
           <BreakdownBar title="Expenses by category, November 2026" parts={BREAKDOWN} />
         </Panel>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="Costs by kind" description="Stacked by month, six months.">
+            <StackChart title="Costs by kind, month by month" data={STACK} series={STACK_SERIES} />
+          </Panel>
+          <Panel title="Profit added up" description="With the month it's paid back marked.">
+            <TrendChart
+              title="Profit added up, month by month"
+              data={RUNNING}
+              series={[{ key: "total", label: "Profit added up" }]}
+              marker={{ at: "May", label: "Paid back" }}
+            />
+          </Panel>
+        </div>
       </Section>
     </div>
   );

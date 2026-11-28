@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 test("add someone with their bank account, edit their pay, and mark them as left", async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -13,7 +13,7 @@ test("add someone with their bank account, edit their pay, and mark them as left
   await sheet.getByLabel("Name").fill(name);
   await sheet.getByLabel("Job").fill("Farm hand");
   await sheet.getByLabel("Pay a month").fill("60000");
-  await sheet.getByLabel("Bank").selectOption({ label: "Guaranty Trust Bank" });
+  await choose(sheet.getByLabel("Bank"), { label: "Guaranty Trust Bank" });
   await sheet.getByLabel("Account number").fill("0123456781");
   await expect(sheet.getByText("CHIOMA EZE")).toBeVisible();
   await sheet.getByLabel("Phone", { exact: true }).fill("08031234567");

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { choose, signInAs, watchErrors } from "./helpers";
 import { E2E_USERS } from "./users";
 
 test("buy a ₦600,000 generator tracked as equipment: it costs ₦25,000 a month over 24 months", async ({
@@ -16,7 +16,7 @@ test("buy a ₦600,000 generator tracked as equipment: it costs ₦25,000 a mont
   await sheet.getByLabel("Amount").fill("600000");
   await sheet.getByLabel("For", { exact: true }).fill(name);
   await expect(sheet.getByRole("checkbox", { name: /Track as equipment/ })).toBeChecked();
-  await sheet.getByLabel("What it is").selectOption("generator");
+  await choose(sheet.getByLabel("What it is"), "generator");
   await expect(sheet.getByLabel("Lasts (months)")).toHaveValue("24");
   await sheet.getByRole("radio", { name: /Already paid/ }).click();
   await sheet.getByRole("button", { name: "Save", exact: true }).click();

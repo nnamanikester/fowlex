@@ -77,6 +77,7 @@ import { POST as endContract } from "./contracts/[id]/end/route";
 import { DELETE as deleteContract, PATCH as updateContract } from "./contracts/[id]/route";
 import { GET as listContracts, POST as createContract } from "./contracts/route";
 import { GET as contractsCron } from "./cron/contracts/route";
+import { GET as forecastCron } from "./cron/forecast/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
 import { POST as deliverOrder } from "./sales/[id]/deliver/route";
 import { PATCH as updateOrder } from "./sales/[id]/route";
@@ -114,6 +115,8 @@ import { POST as payCheckout } from "./public/pay/[token]/checkout/route";
 import { GET as payCheck } from "./public/pay/[token]/collections/[id]/route";
 import { GET as payPdf } from "./public/pay/[token]/pdf/route";
 import { POST as payTransfer } from "./public/pay/[token]/transfer/route";
+import { DELETE as deleteScenario } from "./forecasts/scenarios/[id]/route";
+import { GET as listScenarios, POST as saveScenario } from "./forecasts/scenarios/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { readSettings } from "@/lib/settings/service";
 import { AuditLogModel } from "@/models/audit-log";
@@ -179,6 +182,45 @@ describe("GET /api/reports/summary", () => {
       profitKobo: 0,
       marginPct: null,
     });
+  });
+});
+
+describe("GET /api/cron/forecast", () => {
+  it("is for the cron alone, and saves each farm's forecast", async () => {
+    expect((await forecastCron(new Request(`${BASE}/api/cron/forecast`))).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    const run = await forecastCron(
+      new Request(`${BASE}/api/cron/forecast`, { headers: { authorization: "Bearer s3cret" } }),
+    );
+    // No farm has a month behind it yet: nothing to save.
+    expect(await run.json()).toEqual({ saved: 0 });
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("what-if plan routes", () => {
+  it("keep, list and delete plans, for roles that read finances", async () => {
+    await signInAs("sales");
+    expect((await listScenarios()).status).toBe(403);
+    await signInAs("finance");
+    const input = {
+      chicksPerBatch: 1000,
+      chickKobo: 85_000,
+      feedBagKobo: 1_980_000,
+      deathPct: 5,
+      priceKoboPerKg: 300_000,
+      weightGrams: 2200,
+      fcr: 1.7,
+      batchesPerMonth: 1,
+      otherKoboPerChick: 30_000,
+      sharedKoboPerMonth: 0,
+    };
+    const kept = await saveScenario(req("POST", "/x", { name: "Feed up 10%", input }));
+    expect(kept.status).toBe(201);
+    expect(await (await listScenarios()).json()).toHaveLength(1);
+    expect((await saveScenario(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
+    expect((await deleteScenario(req("DELETE", "/x"), ctx((await kept.json()).id))).status).toBe(204);
+    expect((await deleteScenario(req("DELETE", "/x"), ctx("gone"))).status).toBe(404);
   });
 });
 

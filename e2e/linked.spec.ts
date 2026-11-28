@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -41,7 +41,7 @@ test("a due vaccination uses the vaccine in stock: the vial comes off stock and 
   const sheet = page.getByRole("dialog", { name: "Record health" });
   await expect(sheet.getByRole("radio", { name: "From your stock" })).toBeChecked();
   // Other runs may have stocked a Newcastle vaccine too: use this one.
-  await sheet.getByLabel("Item").selectOption(vaccine.id);
+  await choose(sheet.getByLabel("Item"), vaccine.id);
   await expect(sheet.getByText("10 vials left")).toBeVisible();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`Newcastle Lasota ${tag} recorded.`)).toBeVisible();
@@ -78,8 +78,8 @@ test("a low-stock alert opens buying again, from the last supplier at the last p
   await page.goto("/");
   await page.getByRole("link", { name: new RegExp(`Grower ${tag}`) }).click();
   const sheet = page.getByRole("dialog", { name: "Spend money" });
-  await expect(sheet.getByLabel("Bought from")).toHaveValue(supplier.id);
-  await expect(sheet.getByLabel("Item")).toHaveValue(item.id);
+  await expect(sheet.getByLabel("Bought from")).toHaveAttribute("data-value", supplier.id);
+  await expect(sheet.getByLabel("Item")).toHaveAttribute("data-value", item.id);
   await expect(sheet.getByLabel("Price per bag")).toHaveValue("18,000.00");
   expect(errors).toEqual([]);
 });

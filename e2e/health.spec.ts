@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 /** A fresh house for this test's batch, so it never crowds the seeded ones. */
 async function house(page: Page, label: string) {
@@ -44,7 +44,7 @@ test("a batch on day 7 shows the Newcastle vaccination as due; recording it mark
 
   await main.getByRole("button", { name: "Record Newcastle (Lasota or B1)" }).click();
   const sheet = page.getByRole("dialog", { name: "Record health" });
-  await expect(sheet.getByLabel("Programme dose")).toHaveValue("nd-1");
+  await expect(sheet.getByLabel("Programme dose")).toHaveAttribute("data-value", "nd-1");
   // With a Newcastle vaccine in stock (other tests add one) it's taken from there; here it's bought.
   const bought = sheet.getByRole("radio", { name: "Bought for this" });
   if (await bought.isVisible()) {
@@ -84,7 +84,7 @@ test("a drug's withdrawal warns against selling until it's over", async ({ page 
   const sheet = page.getByRole("dialog", { name: "Record health" });
   await sheet.getByRole("radio", { name: "Medication" }).click();
   await sheet.getByLabel("Drug").fill("Enrofloxacin");
-  await sheet.getByLabel("Method").selectOption("Drinking water");
+  await choose(sheet.getByLabel("Method"), "Drinking water");
   await sheet.getByLabel("Withdrawal (days)").fill("5");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Enrofloxacin recorded.")).toBeVisible();

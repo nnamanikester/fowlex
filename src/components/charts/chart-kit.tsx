@@ -56,6 +56,14 @@ export function formatValue(value: number, unit: Unit, compact = false) {
   ).format(value);
 }
 
+/**
+ * The value axis's range: from nothing (or the lowest value) up. Money spans at least ₦1,000, so a
+ * chart of nothing but zeros reads ₦0 to ₦1,000 instead of five ticks of ₦0.
+ */
+export function valueDomain(unit: Unit): [(min: number) => number, (max: number) => number] | undefined {
+  return unit === "kobo" ? [(min) => Math.min(0, min), (max) => Math.max(max, 100_000)] : undefined;
+}
+
 /** Holds the chart's place (same height) until it can draw, so nothing jumps. */
 export function ChartPlaceholder({ height }: { height: number }) {
   return <Skeleton style={{ height }} className="w-full rounded-xl" />;

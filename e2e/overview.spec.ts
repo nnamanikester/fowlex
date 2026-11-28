@@ -30,9 +30,12 @@ test("the Overview shows the same numbers as the reports, the farm's batches and
     .innerText();
   const thisYear = naira(card.match(/-?₦[\d,]+\.\d\d this year/)![0]);
   await expect(main.getByRole("img", { name: "Income and costs by month" })).toBeVisible();
-  await expect(main.getByRole("img", { name: /Income by month, and the next two/ })).toBeVisible();
-  // The forecast says how its range was worked out.
-  await expect(main.getByText("Lowest to highest of the last three")).toBeVisible();
+  await expect(main.getByRole("img", { name: /Income by month, and the next three/ })).toBeVisible();
+  // The forecast carries on the trend (a line under six months of history), with its likely range.
+  await expect(
+    main.getByText(/carrying on the trend so far|on the line so far|Once a whole month is behind you/),
+  ).toBeVisible();
+  await expect(main.getByText("Likely range (80%)")).toBeVisible();
   await expect(main.getByRole("link", { name: /^B-\d{4}-\d{2}/ }).first()).toBeVisible();
 
   await page.goto("/reports");

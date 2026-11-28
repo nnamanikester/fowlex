@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 test("book chicks paid ahead, see them to pick up, then pick them up: a short delivery is the hatchery's", async ({
   page,
@@ -13,16 +13,12 @@ test("book chicks paid ahead, see them to pick up, then pick them up: a short de
   await page.goto("/batches");
   await page.getByRole("button", { name: "Book chicks" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Book chicks" });
-  await sheet.getByLabel("Hatchery").selectOption({ label: `Amo ${tag}` });
+  await choose(sheet.getByLabel("Hatchery"), { label: `Amo ${tag}` });
   await sheet.getByLabel("How many chicks").fill("1000");
   await sheet.getByLabel("Price per chick").fill("850");
   await expect(sheet.getByText("₦850,000.00")).toBeVisible();
   await sheet.getByRole("button", { name: "Tomorrow" }).click();
-  const house = await sheet
-    .getByLabel("Into house")
-    .locator("option", { hasText: `Brooder ${tag}` })
-    .getAttribute("value");
-  await sheet.getByLabel("Into house").selectOption(house!);
+  await choose(sheet.getByLabel("Into house"), { text: `Brooder ${tag}` });
   await sheet.getByLabel("Breed").fill("Ross 308");
   await expect(sheet.getByRole("radio", { name: /Paid already/ })).toBeChecked();
   await sheet.getByRole("button", { name: "Book chicks" }).click();

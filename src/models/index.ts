@@ -13,6 +13,7 @@ import { DailyLogModel } from "./daily-log";
 import { EmployeeModel } from "./employee";
 import { ExpenseModel } from "./expense";
 import { ExpenseCategoryModel } from "./expense-category";
+import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
@@ -25,6 +26,7 @@ import { PaystackAccountModel } from "./paystack-account";
 import { PayoutModel } from "./payout";
 import { PayrollRunModel } from "./payroll-run";
 import { RecurringExpenseModel } from "./recurring-expense";
+import { ScenarioModel } from "./scenario";
 import { SalesOrderModel } from "./sales-order";
 import { SettingsModel } from "./settings";
 import { StockMovementModel } from "./stock-movement";
@@ -51,6 +53,7 @@ export const ALL_MODELS = [
   ExpenseCategoryModel,
   ExpenseModel,
   FarmModel,
+  ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,
   InventoryItemModel,
@@ -63,6 +66,7 @@ export const ALL_MODELS = [
   PayrollRunModel,
   RecurringExpenseModel,
   SalesOrderModel,
+  ScenarioModel,
   SettingsModel,
   StockMovementModel,
   SupplierModel,

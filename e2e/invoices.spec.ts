@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -87,7 +87,7 @@ test("a draft invoice is checked, then voided: its orders can be billed again", 
   await page.goto("/invoices");
   await page.getByRole("main").getByRole("button", { name: "New invoice" }).first().click();
   const sheet = page.getByRole("dialog", { name: "New invoice" });
-  await sheet.getByLabel("Customer").selectOption({ label: customer.name });
+  await choose(sheet.getByLabel("Customer"), { label: customer.name });
   await expect(sheet.getByRole("checkbox")).toHaveCount(2);
   await sheet.getByLabel("Discount").fill("5000");
   await expect(sheet).toContainText("₦165,000.00");
@@ -112,7 +112,7 @@ test("a draft invoice is checked, then voided: its orders can be billed again", 
   await expect(row).toContainText("Void");
 
   await page.getByRole("main").getByRole("button", { name: "New invoice" }).first().click();
-  await page.getByRole("dialog", { name: "New invoice" }).getByLabel("Customer").selectOption({ label: customer.name });
+  await choose(page.getByRole("dialog", { name: "New invoice" }).getByLabel("Customer"), { label: customer.name });
   await expect(page.getByRole("dialog", { name: "New invoice" }).getByRole("checkbox")).toHaveCount(2);
   expect(errors).toEqual([]);
 });
