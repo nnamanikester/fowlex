@@ -13,6 +13,7 @@ import { DailyLogModel } from "./daily-log";
 import { EmployeeModel } from "./employee";
 import { ExpenseModel } from "./expense";
 import { ExpenseCategoryModel } from "./expense-category";
+import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
@@ -52,6 +53,7 @@ export const ALL_MODELS = [
   ExpenseCategoryModel,
   ExpenseModel,
   FarmModel,
+  ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,
   InventoryItemModel,
