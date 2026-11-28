@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { Modal } from "@/components/ui/modal";
 import { Popover } from "@/components/ui/popover";
@@ -108,6 +109,7 @@ function FormsDemo() {
   const [period, setPeriod] = React.useState<"month" | "quarter" | "year">("month");
   const [status, setStatus] = React.useState<"" | "paid" | "overdue" | "draft">("overdue");
   const [notify, setNotify] = React.useState(true);
+  const [bank, setBank] = React.useState("");
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -133,6 +135,24 @@ function FormsDemo() {
         />
       </div>
       <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
+        <label className="grid gap-1.5">
+          <span className="text-sm font-semibold text-fg">Bank</span>
+          <Select value={bank} onChange={(e) => setBank(e.target.value)}>
+            <option value="">Choose a bank</option>
+            <optgroup label="Popular">
+              <option value="058">Guaranty Trust Bank</option>
+              <option value="044">Access Bank</option>
+            </optgroup>
+            <optgroup label="All banks">
+              <option value="011">First Bank of Nigeria</option>
+              <option value="057">Zenith Bank</option>
+              <option value="035">Wema Bank</option>
+              <option value="999" disabled>
+                Closed Bank
+              </option>
+            </optgroup>
+          </Select>
+        </label>
         <label className="grid gap-1.5">
           <span className="text-sm font-semibold text-fg">Deaths today</span>
           <Input type="number" inputMode="numeric" placeholder="0" />

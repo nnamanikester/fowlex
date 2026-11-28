@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 test("add a restaurant with 14-day terms and a ₦2,000,000 limit, edit it, and archive it", async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -12,7 +12,7 @@ test("add a restaurant with 14-day terms and a ₦2,000,000 limit, edit it, and 
   await expect(sheet.getByText("Enter the customer's name.")).toBeVisible();
 
   await sheet.getByLabel("Name").fill(name);
-  await sheet.getByLabel("Kind of customer").selectOption("restaurant");
+  await choose(sheet.getByLabel("Kind of customer"), "restaurant");
   await sheet.getByRole("button", { name: "14 days" }).click();
   await sheet.getByLabel("Most they may owe").fill("2000000");
   await sheet.getByLabel("Contact person").fill("Chidi Okafor");

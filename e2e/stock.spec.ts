@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { choose, ready, watchErrors } from "./helpers";
 import { E2E_BATCHES } from "./users";
 
 const lagos = (offset = 0) =>
@@ -33,7 +33,7 @@ test("opening stock, feed logged from it comes off, and a count sets it right", 
   await ready(page.getByLabel("Date"));
   await page.getByLabel("Date").fill(lagos(info.project.name === "mobile" ? -6 : -5));
   await expect(page.getByRole("button", { name: /^Save log for \d/ })).toBeVisible();
-  await page.getByLabel("Feed", { exact: true }).selectOption({ label: name });
+  await choose(page.getByLabel("Feed", { exact: true }), { label: name });
   await expect(page.getByText("20 bags left")).toBeVisible();
   await page.getByLabel("Feed used (kg)").fill("125");
   await page.getByRole("button", { name: /^Save log for/ }).click();

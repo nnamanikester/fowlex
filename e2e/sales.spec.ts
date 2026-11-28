@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -57,7 +57,7 @@ test("an order uses the contract's price, and delivering 200 birds lowers the ba
   await main.getByRole("button", { name: "New order" }).click();
   const sheet = page.getByRole("dialog", { name: "New order" });
   await expect(sheet.getByText(/From their contract CON-\d{4}-\d{4}/)).toContainText("₦3,200.00 a kg");
-  await sheet.getByLabel("From batch").selectOption({ label: `${batch.code} · 1,000 birds` });
+  await choose(sheet.getByLabel("From batch"), { label: `${batch.code} · 1,000 birds` });
   await sheet.getByLabel("Birds", { exact: true }).fill("200");
   await sheet.getByRole("button", { name: "Book order" }).click();
   await expect(page.getByText(/^SO-\d{4}-\d{4} booked for Grill /)).toBeVisible();
@@ -89,10 +89,10 @@ test("an order over the customer's limit says so, and saves only when told to", 
   await page.goto("/sales");
   await page.getByRole("main").getByRole("button", { name: "New order" }).first().click();
   const sheet = page.getByRole("dialog", { name: "New order" });
-  await sheet.getByLabel("Customer").selectOption({ label: customer.name });
+  await choose(sheet.getByLabel("Customer"), { label: customer.name });
   await sheet.getByRole("radio", { name: "Per bird" }).click();
   await sheet.getByLabel("Price a bird").fill("9000");
-  await sheet.getByLabel("From batch").selectOption({ value: batch.id });
+  await choose(sheet.getByLabel("From batch"), { value: batch.id });
   await sheet.getByLabel("Birds", { exact: true }).fill("150");
   await expect(sheet.getByText(/this order takes them over it\.$/)).toBeVisible();
   await sheet.getByRole("button", { name: "Book order" }).click();

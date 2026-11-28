@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { choose, signInAs, watchErrors } from "./helpers";
 import { E2E_USERS } from "./users";
 
 /** A supplier and a feed item of this test's own, through the API. */
@@ -28,8 +28,8 @@ test("buy 20 bags of feed and pay the supplier through Paystack: stock comes in,
   await page.getByRole("button", { name: "Buy more" }).click();
 
   const sheet = page.getByRole("dialog", { name: "Spend money" });
-  await sheet.getByLabel("Bought from").selectOption({ label: `${supplier.name} · can pay` });
-  await expect(sheet.getByLabel("Item")).toHaveValue(item.id);
+  await choose(sheet.getByLabel("Bought from"), { label: `${supplier.name} · can pay` });
+  await expect(sheet.getByLabel("Item")).toHaveAttribute("data-value", item.id);
   await sheet.getByLabel("How many bags").fill("20");
   await sheet.getByLabel("Price per bag").fill("18000");
   await expect(sheet.getByText("₦360,000.00").first()).toBeVisible();
@@ -77,7 +77,7 @@ test("pay someone who isn't a saved supplier: enter their account, the bank name
   // On the account number, and above the button.
   await expect(sheet.getByText("Enter the bank account to pay.")).toHaveCount(2);
 
-  await sheet.getByLabel("Bank").selectOption({ label: "Guaranty Trust Bank" });
+  await choose(sheet.getByLabel("Bank"), { label: "Guaranty Trust Bank" });
   await sheet.getByLabel("Account number").fill("0123456783");
   await expect(sheet.getByText(/To NGOZI OKAFOR, Guaranty Trust Bank ••••6783/)).toBeVisible();
   await expect(sheet.getByRole("checkbox", { name: /Save as a supplier/ })).not.toBeChecked();
@@ -99,9 +99,9 @@ test("buy something not yet in stock: the item is made with the purchase", async
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Buy stock" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Spend money" });
-  await sheet.getByLabel("Item").selectOption("__new");
+  await choose(sheet.getByLabel("Item"), "__new");
   await sheet.getByLabel("New item's name").fill(name);
-  await expect(sheet.getByLabel("Kind", { exact: true }).last()).toHaveValue("feed");
+  await expect(sheet.getByLabel("Kind", { exact: true }).last()).toHaveAttribute("data-value", "feed");
   await expect(sheet.getByLabel("Kg per bag")).toHaveValue("25");
   await sheet.getByLabel("How many bags").fill("10");
   await sheet.getByLabel("Price per bag").fill("17000");

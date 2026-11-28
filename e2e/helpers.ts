@@ -52,3 +52,30 @@ export async function settled(locator: Locator) {
     }
   });
 }
+
+/**
+ * Picks a choice in a searchable dropdown (our Select), like `selectOption` did on a native one:
+ * by its value, its label (exactly), text it contains, or its place in the list.
+ */
+export async function choose(
+  field: Locator,
+  choice: string | { value?: string; label?: string; text?: string | RegExp; index?: number },
+) {
+  const want = typeof choice === "string" ? { value: choice, label: choice } : choice;
+  await ready(field);
+  await field.click();
+  const list = field.page().getByRole("listbox");
+  await list.waitFor();
+  const options = list.getByRole("option");
+  let option: Locator;
+  if (want.index !== undefined) option = options.nth(want.index);
+  // Text it contains, or a pattern it matches.
+  else if (want.text !== undefined) option = options.filter({ hasText: want.text });
+  else if (want.value !== undefined && (await list.locator(`[data-value="${want.value}"]`).count()))
+    option = list.locator(`[data-value="${want.value}"]`);
+  else option = options.filter({ hasText: new RegExp(`^${escape(want.label ?? want.value!)}$`) });
+  await option.click();
+  await list.waitFor({ state: "detached" });
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 // The browser logs a refused request as a console error; these tests refuse requests on purpose.
 const REFUSED = [/status of (503|409)/];
@@ -15,7 +15,7 @@ test("a Paystack outage while adding someone is said above the button, and savin
   const sheet = page.getByRole("dialog", { name: "Add someone" });
   await sheet.getByLabel("Name").fill(name);
   await sheet.getByLabel("Pay a month").fill("50000");
-  await sheet.getByLabel("Bank").selectOption({ label: "Guaranty Trust Bank" });
+  await choose(sheet.getByLabel("Bank"), { label: "Guaranty Trust Bank" });
   await sheet.getByLabel("Account number").fill("0123456783");
   await expect(sheet.getByText("NGOZI OKAFOR")).toBeVisible();
 
@@ -48,7 +48,7 @@ test("a bank that can't be reached says what to do instead of 'finish the accoun
   const sheet = page.getByRole("dialog", { name: "Add someone" });
   await sheet.getByLabel("Name").fill("Bank down");
   await sheet.getByLabel("Pay a month").fill("50000");
-  await sheet.getByLabel("Bank").selectOption({ label: "Guaranty Trust Bank" });
+  await choose(sheet.getByLabel("Bank"), { label: "Guaranty Trust Bank" });
   await sheet.getByLabel("Account number").fill("1111111111");
   await expect(sheet.getByRole("button", { name: "Retry" })).toBeVisible();
   await sheet.getByRole("button", { name: "Add", exact: true }).click();

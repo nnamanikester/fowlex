@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { choose, ready, watchErrors } from "./helpers";
+
 /** Step 1.3's check: /design renders every component with no console errors, and they all work. */
 test("design page components work with no console errors", async ({ page }) => {
   const errors: string[] = [];
@@ -59,5 +61,52 @@ test("design page components work with no console errors", async ({ page }) => {
   await page.getByRole("button", { name: "Toast" }).click();
   await expect(page.getByText("Expense recorded.")).toBeVisible();
 
+  expect(errors).toEqual([]);
+});
+
+test("a dropdown you can search: type, pick, by mouse or keyboard", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/design");
+  const bank = page.getByRole("combobox", { name: "Bank", exact: true });
+  await ready(bank);
+  await expect(bank).toHaveText("Choose a bank");
+
+  // Typing narrows the list; a group's name finds its banks too.
+  await bank.click();
+  const list = page.getByRole("listbox");
+  await page.getByRole("searchbox", { name: "Search Bank" }).fill("zen");
+  await expect(list.getByRole("option")).toHaveText(["Zenith Bank"]);
+  await page.getByRole("searchbox", { name: "Search Bank" }).fill("popular");
+  await expect(list.getByRole("option")).toHaveText(["Guaranty Trust Bank", "Access Bank"]);
+  await page.getByRole("searchbox", { name: "Search Bank" }).fill("nothing like it");
+  await expect(list).toContainText("Nothing matches");
+  await page.getByRole("searchbox", { name: "Search Bank" }).fill("first");
+  await list.getByRole("option", { name: "First Bank of Nigeria" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(bank).toHaveText("First Bank of Nigeria");
+  await expect(bank).toHaveAttribute("data-value", "011");
+  await expect(bank).toBeFocused();
+
+  // By keyboard: typing on the field opens it with the search started; arrows and Enter pick.
+  await page.keyboard.press("w");
+  await expect(page.getByRole("searchbox", { name: "Search Bank" })).toHaveValue("w");
+  await page.keyboard.press("Enter");
+  await expect(bank).toHaveText("Wema Bank");
+  // The arrows start from the current choice: one up from Wema is Zenith.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(bank).toHaveAttribute("data-value", "057");
+  // A closed bank can't be picked; Escape and a tap outside close the list.
+  await bank.click();
+  await page.getByRole("option", { name: "Closed Bank" }).click();
+  await expect(bank).toHaveAttribute("data-value", "057");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await bank.click();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await choose(bank, { label: "Access Bank" });
+  await expect(bank).toHaveText("Access Bank");
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, ready, watchErrors } from "./helpers";
 
 test("add a supplier with a bank account the bank names before saving", async ({ page }, info) => {
   const errors = watchErrors(page, [/status of 400/]);
@@ -15,7 +15,7 @@ test("add a supplier with a bank account the bank names before saving", async ({
   await sheet.getByRole("button", { name: "Day-old chicks" }).click();
   await sheet.getByLabel("Phone").fill("0803 123 4567");
 
-  await sheet.getByLabel("Bank").selectOption({ label: "Guaranty Trust Bank" });
+  await choose(sheet.getByLabel("Bank"), { label: "Guaranty Trust Bank" });
   await sheet.getByLabel("Account number").fill("0000000000");
   await expect(sheet.getByText("We couldn't find that account. Check the number and the bank.")).toBeVisible();
   await sheet.getByRole("button", { name: "Add supplier" }).click();
@@ -49,8 +49,14 @@ test("outside live, the test bank comes first and fills in its test account", as
   await sheet.getByRole("button", { name: "Feed" }).click();
   const bank = sheet.getByLabel("Bank");
   // First after the prompt, in its own group.
-  await expect(bank.locator("option").nth(1)).toHaveText("Test Bank (test mode only)");
-  await bank.selectOption({ label: "Test Bank (test mode only)" });
+  await ready(bank);
+  await bank.click();
+  await expect(page.getByRole("listbox").getByRole("option").nth(1)).toHaveText("Test Bank (test mode only)");
+  // Escape closes the list, not the drawer.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await choose(bank, { label: "Test Bank (test mode only)" });
   await expect(sheet.getByLabel("Account number")).toHaveValue("0000000000");
   await expect(sheet.getByText("Paystack's test account: no real money moves.")).toBeVisible();
   await expect(sheet.getByText("TEST ACCOUNT", { exact: true })).toBeVisible();

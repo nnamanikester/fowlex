@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 test("add a house with a suggested capacity, refuse a duplicate name, edit and delete it", async ({ page }) => {
   // The duplicate name is refused on purpose (409).
@@ -42,7 +42,7 @@ test("add a house with a suggested capacity, refuse a duplicate name, edit and d
   // The form opens with the saved capacity; type over it only once it's there.
   await expect(edit.getByLabel("Holds (birds)")).toHaveValue("1200");
   await edit.getByLabel("Holds (birds)").fill("1000");
-  await edit.getByLabel("Status").selectOption("maintenance");
+  await choose(edit.getByLabel("Status"), "maintenance");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(`${name} saved.`)).toBeVisible();
   await expect(
