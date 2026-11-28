@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { ForecastsBoard } from "./_components/forecasts-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
+import { LinkButton } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/current-user";
 import { costsByKind } from "@/lib/forecast/breakdown";
 import { addMonths } from "@/lib/forecast/points";
@@ -20,6 +21,11 @@ export default function ForecastsPage({ searchParams }: PageProps<"/forecasts">)
       <PageHeader
         title="Forecasts"
         description="What the farm is likely to earn: from the batches growing now, and from the trend so far."
+        actions={
+          <LinkButton href="/forecasts/what-if" variant="secondary">
+            What if…
+          </LinkButton>
+        }
       />
       <Suspense fallback={<PageSkeleton />}>
         <Forecasts searchParams={searchParams} />

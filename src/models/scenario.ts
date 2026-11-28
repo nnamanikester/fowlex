@@ -1,0 +1,31 @@
+import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
+
+import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+
+/** A what-if plan kept under a name (9.4): the numbers it was moved to, to compare later. */
+const schema = new Schema({
+  name: { type: String, required: true, trim: true },
+  input: {
+    type: new Schema(
+      {
+        chicksPerBatch: { type: Number, required: true },
+        chickKobo: { type: Number, required: true },
+        feedBagKobo: { type: Number, required: true },
+        deathPct: { type: Number, required: true },
+        priceKoboPerKg: { type: Number, required: true },
+        weightGrams: { type: Number, required: true },
+        fcr: { type: Number, required: true },
+        batchesPerMonth: { type: Number, required: true },
+        otherKoboPerChick: { type: Number, required: true },
+        sharedKoboPerMonth: { type: Number, required: true },
+      },
+      { _id: false },
+    ),
+    required: true,
+  },
+});
+schema.plugin(basePlugin, { audit: { label: (s) => String(s.name) } });
+
+export type Scenario = InferSchemaType<typeof schema> & Base;
+export const ScenarioModel =
+  (models.Scenario as Model<Scenario, object, SoftDeleteMethods>) ?? model("Scenario", schema);
