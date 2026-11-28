@@ -25,6 +25,7 @@ import { PaystackAccountModel } from "./paystack-account";
 import { PayoutModel } from "./payout";
 import { PayrollRunModel } from "./payroll-run";
 import { RecurringExpenseModel } from "./recurring-expense";
+import { ScenarioModel } from "./scenario";
 import { SalesOrderModel } from "./sales-order";
 import { SettingsModel } from "./settings";
 import { StockMovementModel } from "./stock-movement";
@@ -63,6 +64,7 @@ export const ALL_MODELS = [
   PayrollRunModel,
   RecurringExpenseModel,
   SalesOrderModel,
+  ScenarioModel,
   SettingsModel,
   StockMovementModel,
   SupplierModel,

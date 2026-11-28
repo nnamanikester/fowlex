@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+
+import { plannerBaseline, TYPICAL } from "./baseline";
+import { deleteScenario, listScenarios, MAX_SCENARIOS, saveScenario } from "./scenarios";
+import type { CurrentUser } from "@/lib/auth/current-user";
+import { closeBatch, createBatch } from "@/lib/batches/service";
+import { createExpense } from "@/lib/expenses/service";
+import { createHouse } from "@/lib/houses/service";
+import { createItem } from "@/lib/inventory/items";
+import { recordMovement } from "@/lib/inventory/movements";
+import { createLog } from "@/lib/logs/service";
+import { BatchModel } from "@/models/batch";
+import { oid, setupTestDb } from "@/test/db";
+
+setupTestDb();
+
+const TODAY = "2026-11-28";
+
+function owner(): CurrentUser {
+  return { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+}
+
+describe("plannerBaseline", () => {
+  it("starts from a typical farm when nothing is recorded", async () => {
+    const b = await plannerBaseline(owner().farmId, TODAY);
+    expect(b.input).toEqual(TYPICAL);
+    expect(Object.values(b.sources).every((s) => s === "typical")).toBe(true);
+  });
+
+  it("starts from the farm's own batches, feed, prices and shared costs", async () => {
+    const a = owner();
+    const house = await createHouse(a, { name: "House 1", capacity: 5000 });
+    const place = async (placedOn: string, delivered: number, pricePerChickKobo: number) =>
+      (
+        await createBatch(
+          a,
+          {
+            houseId: house.id,
+            placedOn,
+            breed: "Ross 308",
+            delivered,
+            pricePerChickKobo,
+            targetSellAgeDays: 42,
+            targetWeightGrams: 2000,
+          },
+          { confirm: true },
+          TODAY,
+        )
+      ).batch;
+    // One closed batch: 1,000 placed, 60 lost and 940 sold, ₦240,000 of drugs and labour.
+    const old = await place("2026-07-01", 1000, 80_000);
+    await createLog(a, { batchId: old.id, date: "2026-07-20", deaths: 50, culls: 10 }, {}, TODAY);
+    await createLog(a, { batchId: old.id, date: "2026-08-12", sold: 940 }, {}, TODAY);
+    const spend = (date: string, category: string, amountKobo: number, batchId?: string) =>
+      createExpense(
+        a,
+        { date, category, description: category, amountKobo, payeeName: "", method: "cash", batchId },
+        {},
+        TODAY,
+      );
+    await spend("2026-07-10", "medication", 9_000_000, old.id);
+    await spend("2026-08-12", "labour", 15_000_000, old.id);
+    const version = (await BatchModel.findById(old.id).lean())!.__v;
+    await closeBatch(a, old.id, { version, closedOn: "2026-08-15" }, TODAY);
+    await place("2026-10-01", 2000, 90_000);
+    await place("2026-11-01", 1500, 100_000);
+    const feed = await createItem(a, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
+    await recordMovement(
+      a,
+      { itemId: feed.id, type: "opening", quantity: 10, unitCostKobo: 2_000_000, date: "2026-11-01" },
+      TODAY,
+    );
+    await spend("2026-10-05", "rent", 31_000_000); // ₦10,000 a day in October.
+
+    const b = await plannerBaseline(a.farmId, TODAY);
+    // The last three batches: 1,500 on average, at ₦900 a chick.
+    expect(b.input).toMatchObject({ chicksPerBatch: 1500, chickKobo: 90_000, weightGrams: 2000 });
+    expect(b.input.feedBagKobo).toBe(2_000_000);
+    // Three batches in six months: one every two months.
+    expect(b.input.batchesPerMonth).toBe(0.5);
+    expect(b.input.sharedKoboPerMonth).toBe(30_000_000);
+    // The closed batch: 6% lost, and ₦240,000 of drugs and labour over 1,000 chicks.
+    expect(b.input).toMatchObject({ deathPct: 6, otherKoboPerChick: 24_000 });
+    expect(b.sources).toMatchObject({ chicksPerBatch: "farm", feedBagKobo: "farm", priceKoboPerKg: "typical" });
+  });
+});
+
+describe("scenarios", () => {
+  const input = { ...TYPICAL, feedBagKobo: 1_980_000 };
+
+  it("keeps plans by name, replaces one saved again, and deletes", async () => {
+    const a = owner();
+    const kept = await saveScenario(a, { name: "  Feed up   10% ", input });
+    expect(kept).toMatchObject({ name: "Feed up 10%", input });
+    // The same name (any case) updates it.
+    await saveScenario(a, { name: "feed UP 10%", input: { ...input, deathPct: 8 } });
+    const list = await listScenarios(a.farmId);
+    expect(list).toHaveLength(1);
+    expect(list[0].input.deathPct).toBe(8);
+    // Another farm's plans are its own.
+    expect(await listScenarios(owner().farmId)).toEqual([]);
+    await deleteScenario(a, kept.id);
+    expect(await listScenarios(a.farmId)).toEqual([]);
+    await expect(deleteScenario(a, kept.id)).rejects.toMatchObject({ status: 404 });
+    await expect(deleteScenario(a, "nope")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses a plan with no name, numbers out of range, or one too many", async () => {
+    const a = owner();
+    await expect(saveScenario(a, { name: " ", input })).rejects.toMatchObject({ status: 400, field: "name" });
+    await expect(saveScenario(a, { name: "x".repeat(61), input })).rejects.toMatchObject({ field: "name" });
+    await expect(saveScenario(a, { name: "Bad", input: { ...input, deathPct: 120 } })).rejects.toMatchObject({
+      field: "deathPct",
+    });
+    await expect(saveScenario(a, { name: "Bad", input: { ...input, fcr: "1.7" } })).rejects.toMatchObject({
+      field: "fcr",
+    });
+    await expect(saveScenario(a, { name: "Bad" })).rejects.toMatchObject({ field: "chicksPerBatch" });
+    // A farm's own numbers always keep, however big.
+    await saveScenario(a, { name: "Big farm", input: { ...input, sharedKoboPerMonth: 107_208_070_404 } });
+    for (let i = 1; i < MAX_SCENARIOS; i++) await saveScenario(a, { name: `Plan ${i}`, input });
+    await expect(saveScenario(a, { name: "One more", input })).rejects.toMatchObject({ status: 409 });
+  });
+});
