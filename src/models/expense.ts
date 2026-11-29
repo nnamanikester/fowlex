@@ -32,6 +32,8 @@ const schema = new Schema(
       default: null,
     },
     batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+    /** Running the incubators: charged to the eggs set that month by egg-days, not to the flocks. */
+    hatchery: { type: Boolean, default: false },
     lines: {
       type: [
         new Schema(

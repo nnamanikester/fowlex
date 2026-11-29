@@ -3,6 +3,7 @@ import {
   ChartColumn,
   PiggyBank,
   ClipboardPen,
+  Egg,
   FileSignature,
   HandCoins,
   House,
@@ -74,6 +75,14 @@ export const NAV: NavGroup[] = [
         permission: "inventory.read",
         key: "i",
         keywords: "stock feed bags drugs vaccines equipment low stock reorder",
+      },
+      {
+        href: "/hatchery",
+        label: "Hatchery",
+        icon: Egg,
+        permission: "batch.read",
+        key: "o",
+        keywords: "incubators hatching eggs setting candling chicks breeders",
       },
       {
         href: "/suppliers",

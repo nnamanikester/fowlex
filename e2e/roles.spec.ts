@@ -20,6 +20,7 @@ test.describe("signed in as someone else", () => {
         /^Batches/,
         /^Daily log/,
         /^Inventory/,
+        /^Hatchery/,
       ]);
     }
 
@@ -85,6 +86,7 @@ test.describe("signed in as someone else", () => {
       await expect(sidebar.getByRole("navigation", { name: "Pages" }).getByRole("link")).toHaveText([
         /^Batches/,
         /^Inventory/,
+        /^Hatchery/,
         /^Customers/,
         /^Contracts/,
         /^Sales/,

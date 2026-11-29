@@ -101,6 +101,8 @@ export async function monthOverhead(farmId: string, month: string, today: string
         $match: {
           farmId: farm,
           batchId: null,
+          // The hatchery's running costs go to the eggs being hatched, not the flocks.
+          hatchery: { $ne: true },
           approval: { $in: ["approved", null] },
           capital: { $ne: true },
           deletedAt: null,
@@ -109,8 +111,9 @@ export async function monthOverhead(farmId: string, month: string, today: string
       },
       { $group: { _id: null, kobo: { $sum: COST_OF_EXPENSE } } },
     ]),
+    // Incubators depreciate into the eggs they hatch.
     AssetModel.find(
-      { farmId },
+      { farmId, kind: { $ne: "incubator" } },
       { costKobo: 1, salvageKobo: 1, purchasedOn: 1, usefulLifeMonths: 1, disposedOn: 1 },
     ).lean(),
     BatchModel.find(

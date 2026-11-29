@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/kit";
 import { periodRange, readPeriod } from "@/lib/analytics/period";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
+import { listIncubators } from "@/lib/hatchery/service";
 import {
   loadBatches,
   loadCategories,
@@ -40,13 +41,14 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
   const user = await requireUser();
   const now = await requestToday();
-  const [expenses, suppliers, items, batches, categories, recurring] = await Promise.all([
+  const [expenses, suppliers, items, batches, categories, recurring, incubators] = await Promise.all([
     loadExpenses(user.farmId),
     loadSuppliers(user.farmId),
     loadItems(user.farmId),
     loadBatches(user.farmId),
     loadCategories(user.farmId),
     loadRecurring(user.farmId),
+    listIncubators(user.farmId),
   ]);
   const view = readView(params.view);
   return (
@@ -65,6 +67,7 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
         items={items}
         batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}
         allBatches={batches.map((b) => ({ id: b.id, code: b.code }))}
+        hatchery={incubators.length > 0}
         today={now}
         canWrite={can(user.role, "expense.write")}
         canPay={can(user.role, "payout.send")}
