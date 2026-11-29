@@ -17,6 +17,7 @@ import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
+import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
@@ -56,6 +57,7 @@ export const ALL_MODELS = [
   ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,
+  IncubatorModel,
   InventoryItemModel,
   InviteModel,
   InvoiceModel,

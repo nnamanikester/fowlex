@@ -44,6 +44,8 @@ export type SpendProps = {
   items: ItemView[];
   batches: { id: string; code: string }[];
   allBatches?: { id: string; code: string }[];
+  /** The farm has incubators: spending can be charged to the hatchery. */
+  hatchery?: boolean;
   today: string;
   canWrite: boolean;
   canPay: boolean;

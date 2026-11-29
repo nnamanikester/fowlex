@@ -45,6 +45,8 @@ export type SpendDefaults = {
 type NewItem = { name: string; category: Category; unit: Unit; unitKg: number | null };
 type Row = { key: number; itemId: string; newItem: NewItem | null; quantity: string; unitCostKobo: number | null };
 const NEW = "__new";
+/** Charged to the hatchery rather than a batch: shared by the eggs in the incubators. */
+export const HATCHERY = "hatchery";
 const freshItem = (): NewItem => ({ name: "", category: "feed", unit: "bag", unitKg: 25 });
 type Paid = "paystack" | "already" | "later";
 
@@ -63,6 +65,7 @@ export function SpendSheet({
   suppliers,
   items,
   batches,
+  hatchery = false,
   today,
   canPay,
   defaults = {},
@@ -73,6 +76,8 @@ export function SpendSheet({
   suppliers: SupplierView[];
   items: ItemView[];
   batches: { id: string; code: string }[];
+  /** The farm has incubators: their running costs can be charged to the hatchery. */
+  hatchery?: boolean;
   today: string;
   canPay: boolean;
   defaults?: SpendDefaults;
@@ -176,7 +181,8 @@ export function SpendSheet({
       date,
       supplierId: supplierId || null,
       payeeName: supplier ? "" : payeeName,
-      batchId: batchId || null,
+      batchId: batchId === HATCHERY ? null : batchId || null,
+      hatchery: batchId === HATCHERY,
       lines: kind === "stock" ? parsed : [],
       deliveryKobo: kind === "stock" ? (deliveryKobo ?? 0) : 0,
       ...(kind === "other" && { category, amountKobo: amountKobo ?? 0, description }),
@@ -505,6 +511,7 @@ export function SpendSheet({
             {(a11y) => (
               <Select {...a11y} value={batchId} onChange={(e) => setBatchId(e.target.value)}>
                 <option value="">The whole farm</option>
+                {hatchery && <option value={HATCHERY}>The hatchery (incubators)</option>}
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.code}

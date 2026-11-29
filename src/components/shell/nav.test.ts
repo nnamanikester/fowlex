@@ -11,6 +11,7 @@ describe("nav", () => {
       "Batches",
       "Daily log",
       "Inventory",
+      "Hatchery",
       "Suppliers",
       "Customers",
       "Contracts",
@@ -39,7 +40,7 @@ describe("nav", () => {
   });
 
   it("shows staff the farm and no money", () => {
-    expect(labels("staff")).toEqual(["Batches", "Daily log", "Inventory"]);
+    expect(labels("staff")).toEqual(["Batches", "Daily log", "Inventory", "Hatchery"]);
     expect(navFor("staff").map((g) => g.title)).toEqual(["Farm"]);
   });
 

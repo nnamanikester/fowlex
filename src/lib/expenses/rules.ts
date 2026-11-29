@@ -99,6 +99,8 @@ export type ExpenseInput = {
   /** Their bank account, to pay someone who isn't a saved supplier through Paystack. */
   payeeBank: { bankCode: string; accountNumber: string; bankName?: string; accountName?: string } | null;
   batchId: string | null;
+  /** Running the incubators (power, fuel for them): shared by the eggs set, never with a batch. */
+  hatchery?: boolean;
   /** Stock bought. Empty for an expense that isn't stock. */
   lines: Line[];
   deliveryKobo: number;

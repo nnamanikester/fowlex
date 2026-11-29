@@ -70,6 +70,7 @@ type Doc = {
   payeeName?: string;
   payeeBank?: { bankCode: string; bankName?: string; accountNumber: string; accountName: string } | null;
   batchId?: unknown;
+  hatchery?: boolean;
   lines?: { itemId: unknown; quantity: number; unitCostKobo: number }[];
   deliveryKobo?: number;
   amountKobo: number;
@@ -102,6 +103,7 @@ const view = (e: Doc): ExpenseView => ({
       }
     : null,
   batchId: e.batchId ? String(e.batchId) : null,
+  hatchery: e.hatchery ?? false,
   lines: (e.lines ?? []).map((l) => ({ itemId: String(l.itemId), quantity: l.quantity, unitCostKobo: l.unitCostKobo })),
   deliveryKobo: e.deliveryKobo ?? 0,
   amountKobo: e.amountKobo,
@@ -181,6 +183,8 @@ function clean(input: Record<string, unknown>, today: string) {
     // A saved supplier's account wins; a bank account typed in is for paying someone who isn't one.
     payeeBank: input.supplierId ? null : (input.payeeBank ?? null),
     batchId: id(input.batchId),
+    // Charged to a batch, it's that batch's; otherwise it can be the hatchery's.
+    hatchery: input.hatchery === true && !id(input.batchId),
     lines: lines ?? [],
     deliveryKobo: input.deliveryKobo === "" || input.deliveryKobo === undefined ? 0 : input.deliveryKobo,
     amountKobo: input.amountKobo === "" || input.amountKobo === undefined ? 0 : input.amountKobo,
@@ -437,11 +441,17 @@ export async function updateExpense(actor: CurrentUser, id: string, input: Recor
     throw new HttpError(409, "automatic", "Fowlex keeps this one in step with its transfer.");
   const current = view(doc.toObject() as unknown as Doc);
   const values = clean(
-    { ...current, ...pick(input, ["notes", "receipt", "batchId", "payeeName"]), date: current.date },
+    { ...current, ...pick(input, ["notes", "receipt", "batchId", "hatchery", "payeeName"]), date: current.date },
     "9999-12-31",
   );
   if (values.batchId !== current.batchId) await resolve(actor.farmId, { ...values, lines: [], supplierId: null });
-  doc.set({ notes: values.notes, receipt: values.receipt, batchId: values.batchId, payeeName: values.payeeName });
+  doc.set({
+    notes: values.notes,
+    receipt: values.receipt,
+    batchId: values.batchId,
+    hatchery: values.hatchery,
+    payeeName: values.payeeName,
+  });
   try {
     await doc.save();
   } catch (error) {
