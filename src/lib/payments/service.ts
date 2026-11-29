@@ -2,14 +2,18 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { PAYMENT_METHODS, type PaymentMethod } from "./rules";
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
+import { paymentReceipt, paymentReceivedTeam } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
+import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
+import { UserModel } from "@/models/user";
 
 export type PaymentView = {
   id: string;
@@ -133,7 +137,82 @@ export async function recordPayment(
     );
     return p;
   });
+  await tellAboutPayment(
+    actor,
+    String(invoice._id),
+    payment.amountKobo,
+    payment.method as PaymentMethod,
+    payment.date,
+    payment.reference,
+  ).catch((error) => console.error("[payments] email", error));
   return (await views(actor.farmId, [payment.toObject() as unknown as Doc]))[0];
+}
+
+/**
+ * A payment is in: the customer gets a receipt, and a payment that came in online (no one at the
+ * farm recorded it) is news for the owners and finance.
+ */
+async function tellAboutPayment(
+  actor: CurrentUser,
+  invoiceId: string,
+  amountKobo: number,
+  method: PaymentMethod,
+  date: string,
+  reference: string,
+) {
+  const invoice = await InvoiceModel.findById(invoiceId, {
+    number: 1,
+    totalKobo: 1,
+    paidKobo: 1,
+    customerId: 1,
+  }).lean();
+  if (!invoice) return;
+  const customer = await CustomerModel.findById(invoice.customerId, {
+    name: 1,
+    email: 1,
+    contactName: 1,
+    userId: 1,
+  }).lean();
+  const balanceKobo = Math.max(0, invoice.totalKobo - invoice.paidKobo);
+  const origin = appOrigin();
+  if (customer?.email) {
+    const brand = await farmBrand(actor.farmId);
+    await sendTemplate(
+      actor.farmId,
+      customer.email,
+      paymentReceipt({
+        customer: customer.contactName || customer.name,
+        farm: brand.name,
+        number: invoice.number,
+        amountKobo,
+        method: PAYMENT_METHOD_LABELS[method],
+        date,
+        reference,
+        balanceKobo,
+        // Only a customer with a portal login has a page to see it on.
+        link: customer.userId ? `${origin}/portal/invoices/${invoiceId}` : "",
+      }),
+    );
+  }
+  if (method !== "paystack") return;
+  const team = await UserModel.find(
+    { farmId: actor.farmId, role: { $in: ["owner", "finance"] }, status: "active" },
+    { email: 1, name: 1 },
+  ).lean();
+  for (const person of team)
+    await sendTemplate(
+      actor.farmId,
+      person.email,
+      paymentReceivedTeam({
+        name: person.name,
+        customer: customer?.name ?? "A customer",
+        number: invoice.number,
+        amountKobo,
+        method: "Paystack",
+        balanceKobo,
+        link: `${origin}/invoices?view=list&open=${invoiceId}`,
+      }),
+    );
 }
 
 /** Takes back a payment recorded by mistake: the invoice owes it again. Kept, hidden and audited. */

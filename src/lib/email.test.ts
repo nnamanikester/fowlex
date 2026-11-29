@@ -30,9 +30,16 @@ describe("sendEmail", () => {
     expect(init.headers).toMatchObject({ Authorization: "Bearer re_test" });
     expect(JSON.parse(init.body as string)).toMatchObject({ from: "Fowlex <hi@fowlex.com>", to: ["ada@fowlex.com"] });
     expect(JSON.parse(init.body as string).attachments).toBeUndefined();
-    await sendEmail({ ...email, attachments: [{ filename: "Payslip.pdf", content: "JVBERi0=" }] });
+    expect(JSON.parse(init.body as string).reply_to).toBeUndefined();
+    await sendEmail({
+      ...email,
+      replyTo: "farm@x.ng",
+      attachments: [{ filename: "Payslip.pdf", content: "JVBERi0=" }],
+    });
     const [, withFile] = fetch.mock.calls[1] as unknown as [string, RequestInit];
     expect(JSON.parse(withFile.body as string).attachments).toEqual([{ filename: "Payslip.pdf", content: "JVBERi0=" }]);
+    // Replies reach the farm.
+    expect(JSON.parse(withFile.body as string).reply_to).toBe("farm@x.ng");
   });
 
   it("fails loudly when Resend refuses", async () => {

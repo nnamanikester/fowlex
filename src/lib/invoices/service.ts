@@ -9,7 +9,8 @@ import { HttpError } from "@/lib/auth/guard";
 import { PER_UNIT } from "@/lib/contracts/rules";
 import { addDays, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { invoiceSent } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { A4, BRAND, MUTED, naira, pdfDay, pen, TINT } from "@/lib/pdf";
 import { kg, lineAmount } from "@/lib/sales/rules";
@@ -351,26 +352,35 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
   const v = (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
   const { payLinkToken } = await import("@/lib/collections/service");
   const payLink = v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.farmId, id)}` : "";
-  await sendEmail({
-    to: customer.email,
-    subject: `Invoice ${doc.number} from ${settings.businessName}: ${formatNaira(v.balanceKobo)}`,
-    text: [
-      `Hello ${customer.name},`,
-      "",
-      `Here is invoice ${doc.number} for ${formatNaira(doc.totalKobo)}, due on ${pdfDay(doc.dueDate)}.`,
-      ...(payLink ? ["", `Pay it online, by card, bank app, USSD or transfer:`, payLink, ""] : []),
-      settings.bankName && settings.accountNumber
-        ? `${payLink ? "Or pay" : "Pay"} by transfer to ${settings.accountName || settings.businessName}, ${settings.bankName} ${settings.accountNumber}, with ${doc.number} as the reference.`
-        : "",
-      "The invoice is attached.",
-      "",
-      settings.businessName,
-      origin,
-    ]
-      .filter((l, i, all) => l !== "" || all[i - 1] !== "")
-      .join("\n"),
-    attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }],
-  });
+  const brand = await farmBrand(actor.farmId, origin);
+  await sendTemplate(
+    actor.farmId,
+    customer.email,
+    invoiceSent({
+      customer: customer.name,
+      farm: brand.name,
+      number: doc.number,
+      issueDate: v.issueDate,
+      dueDate: doc.dueDate,
+      totalKobo: doc.totalKobo,
+      balanceKobo: v.balanceKobo,
+      lines: [
+        ...v.lines.map((l) => ({ description: l.description, amountKobo: l.amountKobo })),
+        ...(doc.discountKobo > 0 ? [{ description: "Discount", amountKobo: -doc.discountKobo }] : []),
+        ...(doc.vatKobo > 0 ? [{ description: "VAT", amountKobo: doc.vatKobo }] : []),
+      ],
+      payLink,
+      bank:
+        settings.bankName && settings.accountNumber
+          ? {
+              name: settings.bankName,
+              account: settings.accountNumber,
+              accountName: settings.accountName || brand.name,
+            }
+          : null,
+    }),
+    { origin, attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }] },
+  );
   doc.set({ state: doc.state === "draft" ? "sent" : doc.state, sentAt: new Date(), sentTo: customer.email });
   await doc.save();
   return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];

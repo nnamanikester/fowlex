@@ -59,3 +59,12 @@ export const LATE_LABELS: Record<LateBand, string> = {
 };
 export const lateBand = (daysLate: number): LateBand =>
   daysLate <= 30 ? "1-30" : daysLate <= 60 ? "31-60" : daysLate <= 90 ? "61-90" : "90+";
+
+/** Days past due when a customer is reminded: the day after, a week, two weeks and a month on. */
+export const REMIND_AFTER_DAYS = [1, 7, 14, 30] as const;
+
+/**
+ * How many reminders an invoice this late should have had. A reminder goes when this is more than
+ * it's had; a missed day sends one, not several.
+ */
+export const remindersDue = (daysLate: number) => REMIND_AFTER_DAYS.filter((d) => daysLate >= d).length;

@@ -139,7 +139,6 @@ test("₦300,000 paid on a ₦500,000 invoice leaves it part paid with ₦200,00
   expect(invoice.totalKobo).toBe(50_000_000);
 
   await page.goto("/invoices?view=list");
-  const main = page.getByRole("main");
   const row = openRow(page, `${invoice.number},`);
   await row.click();
   const sheet = page.getByRole("dialog", { name: new RegExp(invoice.number) });

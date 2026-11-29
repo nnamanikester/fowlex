@@ -19,6 +19,7 @@ const FIELDS = [
   "nextInvoiceNumber",
   "paymentTermsDays",
   "vatEnabled",
+  "remindOverdue",
   "vatRateBps",
   "bankName",
   "accountNumber",
