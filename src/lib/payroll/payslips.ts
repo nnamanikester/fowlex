@@ -1,8 +1,6 @@
 import "server-only";
 
-import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
-
-import { ascii, BRAND, INK, LINE, MUTED, naira, pdfDay as day } from "@/lib/pdf";
+import { type Doc, naira, newDoc, pdfDay as day, type Tone } from "@/lib/pdf";
 import { Types } from "mongoose";
 
 import { HttpError } from "@/lib/auth/guard";
@@ -17,6 +15,7 @@ import { EmployeeModel } from "@/models/employee";
 import { ExpenseModel } from "@/models/expense";
 import { FarmModel } from "@/models/farm";
 import { PayrollRunModel } from "@/models/payroll-run";
+import { SettingsModel } from "@/models/settings";
 
 export type Payslip = {
   lineId: string;
@@ -153,9 +152,9 @@ export async function payslipPdf(farmId: string, runId: string, lineId?: string)
   if (!slips.length) throw new HttpError(404, "not_found", "There are no payslips here yet: approve the pay first.");
   const one = lineId ? slips[0] : null;
   return {
-    bytes: await render(slips),
+    bytes: await render(farmId, slips),
     filename: one
-      ? `Payslip ${one.period} ${ascii(one.name)}.pdf`.replace(/[^\w .-]/g, "")
+      ? `Payslip ${one.period} ${one.name.normalize("NFD")}.pdf`.replace(/[^\w .-]/g, "")
       : `Payslips ${slips[0].period}.pdf`,
   };
 }
@@ -171,7 +170,7 @@ export async function emailPayslip(expenseId: string, { force = false }: { force
   if (!force && expense.paymentStatus !== "paid") return false;
   const [slip] = await payslips(String(expense.farmId), { lineId: String(expense.source.id) });
   if (!slip?.email || (!force && slip.emailedAt)) return false;
-  const pdf = await render([slip]);
+  const pdf = await render(String(expense.farmId), [slip]);
   const month = monthName(slip.period);
   await sendTemplate(
     String(expense.farmId),
@@ -202,91 +201,66 @@ export async function resendPayslip(farmId: string, runId: string, lineId: strin
   return { to: slip.email };
 }
 
-async function render(slips: Payslip[]) {
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(slips.length === 1 ? `Payslip ${slips[0].number}` : `Payslips ${slips[0].period}`);
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  for (const slip of slips) drawPayslip(pdf.addPage([595.28, 841.89]), slip, regular, bold);
-  return pdf.save();
+async function render(farmId: string, slips: Payslip[]) {
+  const first = slips[0];
+  const settings = await SettingsModel.findOne({ farmId }, { businessName: 1, address: 1, phone: 1, email: 1 }).lean();
+  const name =
+    (settings?.businessName && settings.businessName !== "Fowlex Farms" ? settings.businessName : first.farm) || "Farm";
+  const doc = await newDoc({
+    title: slips.length === 1 ? `Payslip ${first.number}` : `Payslips ${first.period}`,
+    kind: "Payslip",
+    reference: `${monthName(first.period)} · ${first.number}`,
+    status: statusOf(first),
+    brand: { name, address: settings?.address, phone: settings?.phone, email: settings?.email },
+  });
+  slips.forEach((slip, i) => {
+    if (i) doc.section({ reference: `${monthName(slip.period)} · ${slip.number}`, status: statusOf(slip) });
+    drawPayslip(doc, slip);
+  });
+  return doc.save(
+    slips.length === 1 ? `${name} · Payslip ${first.number}` : `${name} · Payslips for ${monthName(first.period)}`,
+  );
 }
 
-function drawPayslip(page: PDFPage, s: Payslip, regular: PDFFont, bold: PDFFont) {
-  const left = 56;
-  const right = 595.28 - 56;
-  let y = 841.89 - 64;
-  const text = (t: string, x: number, at: number, { font = regular, size = 10, color = INK, align = "left" } = {}) => {
-    const clean = ascii(t);
-    const width = font.widthOfTextAtSize(clean, size);
-    page.drawText(clean, { x: align === "right" ? x - width : x, y: at, size, font, color });
-  };
-  const rule = (at: number) =>
-    page.drawLine({ start: { x: left, y: at }, end: { x: right, y: at }, thickness: 0.75, color: LINE });
+const statusOf = (s: Payslip): { label: string; tone: Tone } =>
+  s.paidOn ? { label: "Paid", tone: "success" } : { label: "Not paid yet", tone: "warning" };
 
-  text(s.farm || "Farm", left, y, { font: bold, size: 18 });
-  text("PAYSLIP", right, y, { font: bold, size: 18, color: BRAND, align: "right" });
-  y -= 18;
-  text(monthName(s.period), left, y, { color: MUTED });
-  text(s.number, right, y, { color: MUTED, align: "right" });
-  y -= 28;
-  rule(y);
-  y -= 26;
-
-  const facts: [string, string][] = [
-    ["Name", s.name],
-    ["Job", s.job || PAY_TYPE_LABELS[s.payType]],
-    ["Paid", PAY_TYPE_LABELS[s.payType]],
-    ["Bank account", s.bank || "Paid in cash"],
+function drawPayslip(doc: Doc, s: Payslip) {
+  doc.facts([
+    { label: "Pay period", value: monthName(s.period) },
+    { label: "Paid on", value: s.paidOn ? day(s.paidOn) : "Not yet" },
+    { label: "Paid by", value: s.paidOn ? (METHODS[s.method] ?? s.method) : "—" },
+    { label: "Net pay", value: naira(s.netKobo), strong: true },
+  ]);
+  doc.parties([
+    { label: "Employee", lines: [s.name, s.job || PAY_TYPE_LABELS[s.payType]] },
+    { label: "Paid", lines: [PAY_TYPE_LABELS[s.payType], s.bank || "In cash"] },
+  ]);
+  const earnings: [string, number][] = [
+    [`Pay: ${s.basis}`, s.grossKobo],
+    ...(s.bonusKobo ? ([["Bonus", s.bonusKobo]] as [string, number][]) : []),
   ];
-  for (const [label, value] of facts) {
-    text(label, left, y, { color: MUTED });
-    text(value, left + 120, y, { font: bold });
-    y -= 18;
-  }
-  y -= 14;
-
-  const table = (title: string, rows: [string, number][], total: string) => {
-    text(title, left, y, { font: bold, size: 12 });
-    text("Amount", right, y, { color: MUTED, align: "right" });
-    y -= 10;
-    rule(y);
-    y -= 18;
-    for (const [label, kobo] of rows) {
-      text(label, left, y);
-      text(naira(kobo), right, y, { align: "right" });
-      y -= 18;
-    }
-    rule(y + 6);
-    y -= 10;
-    text(total, left, y, { font: bold });
-    text(naira(rows.reduce((n, [, k]) => n + k, 0)), right, y, { font: bold, align: "right" });
-    y -= 32;
-  };
-  table(
-    "Earnings",
-    [[`Pay: ${s.basis}`, s.grossKobo], ...(s.bonusKobo ? ([["Bonus", s.bonusKobo]] as [string, number][]) : [])],
-    "Total earnings",
-  );
+  doc.table({
+    columns: [{ header: "Earnings" }, { header: "Amount", width: 130, align: "right" }],
+    rows: earnings.map(([l, k]) => [l, naira(k)]),
+    foot: [["Total earnings", naira(earnings.reduce((n, [, k]) => n + k, 0))]],
+  });
   const deductions: [string, number][] = [
     ...(s.advanceKobo ? ([["Salary advance taken back", s.advanceKobo]] as [string, number][]) : []),
     ...(s.deductionKobo ? ([[s.deductionNote || "Deduction", s.deductionKobo]] as [string, number][]) : []),
   ];
-  if (deductions.length) table("Deductions", deductions, "Total deductions");
-
-  page.drawRectangle({ x: left, y: y - 22, width: right - left, height: 52, color: rgb(0.93, 0.96, 0.94) });
-  text("Net pay", left + 16, y, { font: bold, size: 13 });
-  text(naira(s.netKobo), right - 16, y, { font: bold, size: 16, color: BRAND, align: "right" });
-  y -= 52;
-  text(
-    s.paidOn
-      ? `Paid on ${day(s.paidOn)} by ${METHODS[s.method] ?? s.method}.`
+  if (deductions.length)
+    doc.table({
+      columns: [{ header: "Deductions" }, { header: "Amount", width: 130, align: "right" }],
+      rows: deductions.map(([l, k]) => [l, naira(-k)]),
+      foot: [["Total deductions", naira(-deductions.reduce((n, [, k]) => n + k, 0))]],
+    });
+  doc.due("Net pay", naira(s.netKobo), {
+    full: true,
+    note: s.paidOn
+      ? `Paid on ${day(s.paidOn)} by ${METHODS[s.method] ?? s.method}`
       : s.netKobo
-        ? "Not paid yet."
-        : "Nothing to pay this month.",
-    left,
-    y,
-    { color: MUTED },
-  );
-
-  text(`${s.farm} · Payslip ${s.number}`, left, 48, { size: 8, color: MUTED });
+        ? "Not paid yet"
+        : "Nothing to pay this month",
+  });
 }

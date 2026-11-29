@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // The PDF fonts are read from disk at runtime (src/lib/pdf.ts): ship them with every route.
+  outputFileTracingIncludes: { "/**": ["./src/lib/pdf-fonts/*.ttf"] },
   partialPrefetching: true,
   cacheLife: {
     // Per-person data in the browser: reused for 30 s while moving between pages (the least that

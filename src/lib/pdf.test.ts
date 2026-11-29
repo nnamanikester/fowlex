@@ -1,0 +1,107 @@
+import { PDFDocument } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+
+import { naira, newDoc, pdfDay } from "./pdf";
+
+const brand = {
+  name: "Green Acres Farms",
+  address: "Km 4, Ibadan Road, Oyo",
+  phone: "0803 123 4567",
+  email: "hi@ga.ng",
+};
+const pages = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPages();
+
+describe("the document kit", () => {
+  it("writes money with the naira sign, and days in words", () => {
+    expect(naira(5_123_450)).toBe("₦51,234.50");
+    expect(naira(-100)).toBe("-₦1.00");
+    expect(pdfDay("2026-11-28")).toBe("28 Nov 2026");
+  });
+
+  it("wraps words to a width, breaks a word longer than a line, and keeps only what the font can draw", async () => {
+    const doc = await newDoc({ title: "t", kind: "Invoice", brand });
+    const lines = doc.wrap("The quick brown fox jumps over the lazy dog", 80);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(doc.measure(l)).toBeLessThanOrEqual(80);
+    expect(doc.wrap("Supercalifragilisticexpialidocious", 40).length).toBeGreaterThan(2);
+    expect(doc.wrap("", 80)).toEqual([""]);
+    // Accents Inter has stay; a letter with a mark it lacks falls back to the letter; emoji drop.
+    expect(doc.wrap("Café Ọ̀yọ́ 🐔 ₦5", 400)).toEqual(["Café Oyo ₦5"]);
+  });
+
+  it("draws an invoice-like page: head, status, facts, parties, a table, totals, the amount due and notes", async () => {
+    const doc = await newDoc({
+      title: "Invoice INV-1",
+      kind: "Invoice",
+      reference: "INV-1",
+      status: { label: "Overdue", tone: "danger" },
+      brand,
+    });
+    doc.facts([
+      { label: "Issued", value: "1 Nov 2026" },
+      { label: "Balance due", value: naira(100), strong: true },
+    ]);
+    doc.parties([
+      {
+        label: "Billed to",
+        lines: ["The Grill", "", "12 Allen Avenue, Ikeja, Lagos, a long way from anywhere at all"],
+      },
+      { label: "From", lines: [brand.name] },
+    ]);
+    doc.heading("Lines");
+    doc.table({
+      columns: [{ header: "Description" }, { header: "Amount", width: 100, align: "right" }],
+      rows: [
+        ["Birds", naira(100)],
+        [{ text: "A muted line", color: undefined, font: "medium" }, ""],
+      ],
+      foot: [["Total", naira(100)]],
+    });
+    doc.totals([
+      { label: "Subtotal", value: naira(100) },
+      { label: "Total", value: naira(100), strong: true },
+    ]);
+    doc.due("Balance due", naira(100), { note: "by 1 Dec 2026" });
+    doc.due("Paid in full", naira(0));
+    doc.due("Net pay", naira(100), { full: true });
+    doc.due("Net pay", naira(100), { full: true, note: "Paid" });
+    doc.note("How to pay", ["Transfer to GTBank 0123456789."]);
+    doc.note("Void", ["Made in error."], "danger");
+    doc.paragraph("How it was worked out.");
+    doc.space(4);
+    // That's more than a page holds: the rest runs onto a second.
+    expect(doc.pageCount()).toBe(2);
+    const [page] = await pages(await doc.save("Green Acres Farms · Invoice INV-1"));
+    expect(page.getWidth()).toBeLessThan(page.getHeight());
+  });
+
+  it("runs long tables onto new pages with the header again, and says when a table is empty", async () => {
+    const doc = await newDoc({
+      title: "Sales 2026",
+      kind: "Sales by customer, every one of them in 2026",
+      brand: { name: "" },
+      landscape: true,
+    });
+    doc.table({
+      columns: [{ header: "Customer" }, { header: "Sales", align: "right" }],
+      rows: [],
+      empty: "Nothing to show.",
+    });
+    doc.table({
+      columns: [{ header: "Customer" }, { header: "Sales", align: "right" }],
+      rows: Array.from({ length: 60 }, (_, i) => [`Customer ${i}`, naira(i)]),
+    });
+    for (let i = 0; i < 60; i++) doc.paragraph(`Line ${i}`);
+    expect(doc.pageCount()).toBeGreaterThan(2);
+    const all = await pages(await doc.save("x"));
+    expect(all[0].getWidth()).toBeGreaterThan(all[0].getHeight());
+  });
+
+  it("starts a fully headed page for each of several documents in one file", async () => {
+    const doc = await newDoc({ title: "Payslips", kind: "Payslip", reference: "A", brand });
+    doc.section({ reference: "B", status: { label: "Paid", tone: "success" } });
+    doc.section({ reference: "C" });
+    expect(doc.pageCount()).toBe(3);
+    expect(await pages(await doc.save("x"))).toHaveLength(3);
+  });
+});

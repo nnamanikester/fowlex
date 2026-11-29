@@ -19,6 +19,7 @@
     "vercel-build": "yarn db:indexes && next build"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
     "@tanstack/react-query": "^5.108.4",
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.11.4",

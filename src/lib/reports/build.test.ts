@@ -239,7 +239,8 @@ describe("exports", () => {
       note: "A note.",
     };
     const doc = await PDFDocument.load(await reportPdf(r, "Fowlex Farms"));
-    expect(doc.getPageCount()).toBe(2);
+    // 70 rows: three pages, the header on each.
+    expect(doc.getPageCount()).toBe(3);
     expect(doc.getTitle()).toBe("Sales by customer 2026");
     // Wide reports go landscape; an empty one says so.
     const wide = await PDFDocument.load(
