@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, HandCoins, Send, TriangleAlert } from "lucide-react";
+import { CircleCheck, HandCoins, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Field } from "@/components/auth";
@@ -14,12 +14,22 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import { DEFAULTS, placedCount } from "@/lib/batches/rules";
+import {
+  BATCH_TYPE_LABELS,
+  type BatchType,
+  BREEDS,
+  DEFAULTS,
+  LAYER_BREEDS,
+  LAYER_DEFAULTS,
+  placedCount,
+} from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { addDays, formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { PlacementCheck } from "./placement-check";
 
 export type Hatchery = { id: string; name: string; chicks: boolean; payable: boolean };
 type PaidBy = "transfer" | "cash" | "pos" | "later" | "paystack";
@@ -36,8 +46,9 @@ const newRequestId = () =>
 
 /**
  * Booking chicks, the way the farm buys them: paid up front, picked up two or three days later.
- * Asks only what's known when booking, starts from the last booking's hatchery, price and breed,
- * and records the payment as the chicks' expense. Paying through Paystack goes straight on to it.
+ * Asks only what's known when booking, starts from the last booking's kind, hatchery, price and
+ * breed, and records the payment as the chicks' expense. Paying through Paystack goes straight on
+ * to it. Layers take the usual laying age and period, which can be changed on the batch later.
  */
 export function BookChicksSheet({
   houses,
@@ -49,7 +60,7 @@ export function BookChicksSheet({
 }: {
   houses: HouseView[];
   hatcheries: Hatchery[];
-  /** The latest batch, to start from its hatchery, price and breed. */
+  /** The latest batch, to start from its kind, hatchery, price and breed. */
   last: BatchView | null;
   today: string;
   canPay: boolean;
@@ -69,7 +80,14 @@ export function BookChicksSheet({
   const [houseId, setHouseId] = React.useState(
     usable.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? usable[0]?.id ?? "",
   );
+  const [type, setType] = React.useState<BatchType>(last?.type ?? "broiler");
   const [breed, setBreed] = React.useState(last?.breed ?? "");
+  const layer = type === "layer";
+  // A breed of the other kind doesn't carry over when the kind changes.
+  const pickType = (t: BatchType) => {
+    setType(t);
+    if ((t === "layer" ? BREEDS : LAYER_BREEDS).includes(breed)) setBreed("");
+  };
   const [paidBy, setPaidBy] = React.useState<PaidBy>("transfer");
   const [warnings, setWarnings] = React.useState<PlacementWarning[] | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -89,6 +107,7 @@ export function BookChicksSheet({
     try {
       const saved = await apiRequest<BatchView>("/api/batches", "POST", {
         booking: true,
+        type,
         houseId,
         placedOn: pickupOn,
         breed,
@@ -101,6 +120,8 @@ export function BookChicksSheet({
         ageAtPlacementDays: 0,
         targetSellAgeDays: DEFAULTS.targetSellAgeDays,
         targetWeightGrams: DEFAULTS.targetWeightGrams,
+        pointOfLayAgeDays: LAYER_DEFAULTS.pointOfLayAgeDays,
+        layWeeks: LAYER_DEFAULTS.layWeeks,
         notes: "",
         chicksPaidBy: how === "paystack" ? "later" : how,
         confirm,
@@ -133,39 +154,48 @@ export function BookChicksSheet({
             <span className="text-fg-muted">{chicks > 0 ? `${n(chicks)} chicks` : "Total"}</span>
             <span className="text-lg font-semibold text-fg">{total === null ? "–" : formatNaira(total)}</span>
           </p>
-          <Button size="lg" fullWidth loading={busy && !warnings} onClick={() => void book()}>
-            {how === "paystack" ? (
-              <>
-                <Send /> Book, then pay
-              </>
-            ) : (
-              "Book chicks"
-            )}
-          </Button>
+          {warnings ? (
+            <PlacementCheck
+              warnings={warnings}
+              busy={busy}
+              goLabel="Book anyway"
+              onBack={() => setWarnings(null)}
+              onGo={() => void book(true)}
+            />
+          ) : (
+            <Button size="lg" fullWidth loading={busy} onClick={() => void book()}>
+              {how === "paystack" ? (
+                <>
+                  <Send /> Book, then pay
+                </>
+              ) : (
+                "Book chicks"
+              )}
+            </Button>
+          )}
         </div>
       }
     >
       <div className="space-y-6">
-        {warnings && (
-          <div role="alert" className="space-y-3 rounded-xl border border-warning-line bg-warning-subtle p-4">
-            <p className="flex items-center gap-2 font-bold text-warning-fg">
-              <TriangleAlert className="size-4" aria-hidden /> Check before going ahead
+        <div className="space-y-1.5">
+          <span className="text-sm font-semibold text-fg">What they&apos;re for</span>
+          <Segmented<BatchType>
+            label="What they're for"
+            className="w-full"
+            value={type}
+            onChange={pickType}
+            options={[
+              { value: "broiler", label: `${BATCH_TYPE_LABELS.broiler}: meat` },
+              { value: "layer", label: `${BATCH_TYPE_LABELS.layer}: eggs` },
+            ]}
+          />
+          {layer && (
+            <p className="text-xs text-fg-muted">
+              Laying from {LAYER_DEFAULTS.pointOfLayAgeDays / 7} weeks old, for {LAYER_DEFAULTS.layWeeks} weeks. You can
+              change this on the batch.
             </p>
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
-              {warnings.map((w) => (
-                <li key={w.code}>{w.message}</li>
-              ))}
-            </ul>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => setWarnings(null)}>
-                Change details
-              </Button>
-              <Button loading={busy} onClick={() => void book(true)}>
-                Book anyway
-              </Button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <Field id="supplierId" label="Hatchery" error={error("supplierId") ?? error("supplierName")}>
           {(a11y) =>
@@ -273,13 +303,22 @@ export function BookChicksSheet({
           </Field>
           <Field id="breed" label="Breed" error={error("breed")}>
             {(a11y) => (
-              <Input
-                {...a11y}
-                value={breed}
-                maxLength={40}
-                placeholder="Ross 308"
-                onChange={(e) => setBreed(e.target.value)}
-              />
+              <>
+                <Input
+                  {...a11y}
+                  value={breed}
+                  maxLength={40}
+                  list="booking-breeds"
+                  autoComplete="off"
+                  placeholder={layer ? "Isa Brown" : "Ross 308"}
+                  onChange={(e) => setBreed(e.target.value)}
+                />
+                <datalist id="booking-breeds">
+                  {(layer ? LAYER_BREEDS : BREEDS).map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+              </>
             )}
           </Field>
         </div>
@@ -413,30 +452,23 @@ export function PickUpSheet({
       footer={
         <div className="space-y-2">
           <ActionFeedback action={{ failure }} />
-          <Button size="lg" fullWidth loading={busy && !warnings} onClick={() => void save()}>
-            Put {n(placed)} in the house
-          </Button>
+          {warnings ? (
+            <PlacementCheck
+              warnings={warnings}
+              busy={busy}
+              goLabel="Place anyway"
+              onBack={() => setWarnings(null)}
+              onGo={() => void save(true)}
+            />
+          ) : (
+            <Button size="lg" fullWidth loading={busy} onClick={() => void save()}>
+              Put {n(placed)} in the house
+            </Button>
+          )}
         </div>
       }
     >
       <div className="space-y-5">
-        {warnings && (
-          <div role="alert" className="space-y-3 rounded-xl border border-warning-line bg-warning-subtle p-4 text-sm">
-            <ul className="list-disc space-y-1.5 pl-5 text-fg">
-              {warnings.map((w) => (
-                <li key={w.code}>{w.message}</li>
-              ))}
-            </ul>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => setWarnings(null)}>
-                Change details
-              </Button>
-              <Button loading={busy} onClick={() => void save(true)}>
-                Place anyway
-              </Button>
-            </div>
-          </div>
-        )}
         <div className="grid grid-cols-3 gap-2">
           {counter("delivered", "How many came", delivered, setDelivered)}
           {counter("deadOnArrival", "Dead on arrival", doa, setDoa)}

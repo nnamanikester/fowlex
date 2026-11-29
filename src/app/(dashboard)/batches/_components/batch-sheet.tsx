@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useFormik } from "formik";
-import { TriangleAlert, Warehouse } from "lucide-react";
+import { Warehouse } from "lucide-react";
 
 import { Field, useFocusFirstError } from "@/components/auth";
 import { EmptyState } from "@/components/kit";
@@ -38,6 +38,8 @@ import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
 import { formatNaira } from "@/lib/money";
+
+import { PlacementCheck } from "./placement-check";
 
 const n = (x: number) => x.toLocaleString("en-NG");
 const ORDER = [
@@ -248,52 +250,40 @@ export function BatchSheet({
       footer={
         <div className="space-y-2">
           <ActionFeedback action={{ failure }} />
-          {counts && (
-            <p className="num text-center text-xs text-fg-muted" aria-live="polite">
-              {n(placed)} placed
-              {cost !== null && (
-                <>
-                  {" · "}
-                  {formatNaira(cost)} for {n(paidCount(v))} paid chick{paidCount(v) === 1 ? "" : "s"}
-                </>
+          {warnings ? (
+            <PlacementCheck
+              warnings={warnings}
+              busy={form.isSubmitting}
+              goLabel={batch ? "Save anyway" : "Place anyway"}
+              onBack={() => setWarnings(null)}
+              onGo={async () => {
+                form.setSubmitting(true);
+                await submit(form.values, true);
+                form.setSubmitting(false);
+              }}
+            />
+          ) : (
+            <>
+              {counts && (
+                <p className="num text-center text-xs text-fg-muted" aria-live="polite">
+                  {n(placed)} placed
+                  {cost !== null && (
+                    <>
+                      {" · "}
+                      {formatNaira(cost)} for {n(paidCount(v))} paid chick{paidCount(v) === 1 ? "" : "s"}
+                    </>
+                  )}
+                </p>
               )}
-            </p>
+              <Button type="submit" form="batch-form" fullWidth size="lg" loading={form.isSubmitting}>
+                {batch ? "Save changes" : "Place batch"}
+              </Button>
+            </>
           )}
-          <Button type="submit" form="batch-form" fullWidth size="lg" loading={form.isSubmitting && !warnings}>
-            {batch ? "Save changes" : "Place batch"}
-          </Button>
         </div>
       }
     >
       <form id="batch-form" noValidate onSubmit={form.handleSubmit} className="space-y-6">
-        {warnings && (
-          <div role="alert" className="space-y-3 rounded-xl border border-warning-line bg-warning-subtle p-4">
-            <p className="flex items-center gap-2 font-bold text-warning-fg">
-              <TriangleAlert className="size-4" aria-hidden /> Check before going ahead
-            </p>
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
-              {warnings.map((w) => (
-                <li key={w.code}>{w.message}</li>
-              ))}
-            </ul>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => setWarnings(null)}>
-                Change details
-              </Button>
-              <Button
-                loading={form.isSubmitting}
-                onClick={async () => {
-                  form.setSubmitting(true);
-                  await submit(form.values, true);
-                  form.setSubmitting(false);
-                }}
-              >
-                {batch ? "Save anyway" : "Place anyway"}
-              </Button>
-            </div>
-          </div>
-        )}
-
         {!batch && (
           <div className="space-y-1.5">
             <span className="text-sm font-semibold text-fg">What they&apos;re for</span>

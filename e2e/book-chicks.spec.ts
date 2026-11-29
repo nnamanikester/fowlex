@@ -52,3 +52,39 @@ test("book chicks paid ahead, see them to pick up, then pick them up: a short de
   await expect(page.getByRole("main").getByText("Day 0", { exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("book layers into a house in use: the check sits by the button, and the batch is a layer batch", async ({
+  page,
+}) => {
+  const errors = watchErrors(page, [/status of 409/]);
+
+  await page.goto("/batches");
+  await page.getByRole("button", { name: "Book chicks" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Book chicks" });
+  await sheet.getByRole("radio", { name: "Layers: eggs" }).click();
+  await expect(sheet.getByText("Laying from 18 weeks old, for 52 weeks.", { exact: false })).toBeVisible();
+  await expect(sheet.getByLabel("Breed")).toHaveAttribute("placeholder", "Isa Brown");
+  await sheet.getByLabel("How many chicks").fill("500");
+  await sheet.getByLabel("Price per chick").fill("700");
+  await choose(sheet.getByLabel("Into house"), { text: /^House 1/ });
+  await sheet.getByLabel("Breed").fill("Isa Brown");
+  await sheet.getByRole("button", { name: "Book chicks" }).click();
+  // House 1 holds a batch: the check takes the button's place, in view without scrolling.
+  const warning = sheet.getByRole("alert").filter({ hasText: "Check before going ahead" });
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("button", { name: "Book chicks" })).toHaveCount(0);
+  await warning.getByRole("button", { name: "Book anyway" }).click();
+  const toast = page.getByText(/^B-\d{4}-\d{2} booked: 500 chicks to pick up/);
+  await expect(toast).toBeVisible();
+  const code = (await toast.textContent())!.split(" ")[0];
+
+  await page
+    .getByRole("link", { name: new RegExp(code) })
+    .first()
+    .click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Laying", exact: true })).toBeVisible();
+  await expect(main.getByText("18 weeks old")).toBeVisible();
+  await expect(main.getByText("Heading to sale", { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
