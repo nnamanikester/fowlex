@@ -20,8 +20,8 @@ import { HttpError } from "@/lib/auth/guard";
 import { can } from "@/lib/auth/permissions";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { formatNaira } from "@/lib/money";
+import { appOrigin, sendTemplate } from "@/lib/emails/send";
+import { approvalNeeded, expenseDecided } from "@/lib/emails/templates";
 import { readSettings } from "@/lib/settings/service";
 import { UserModel } from "@/models/user";
 import { type Category, type ItemInput, nameKey, tidyName } from "@/lib/inventory/rules";
@@ -519,18 +519,18 @@ async function askOwners(actor: CurrentUser, expense: ExpenseView) {
     { email: 1, name: 1 },
   ).lean();
   for (const owner of owners)
-    await sendEmail({
-      to: owner.email,
-      subject: `${actor.name} spent ${formatNaira(expense.amountKobo)}: approve it?`,
-      text: [
-        `Hi ${owner.name},`,
-        "",
-        `${actor.name} recorded ${expense.number}: ${expense.description} (${formatNaira(expense.amountKobo)}).`,
-        "It's above your approval limit, so it doesn't count until you approve it.",
-        "",
-        "Approve or reject it under Expenses in Fowlex.",
-      ].join("\n"),
-    });
+    await sendTemplate(
+      actor.farmId,
+      owner.email,
+      approvalNeeded({
+        owner: owner.name,
+        actor: actor.name,
+        number: expense.number,
+        description: expense.description,
+        amountKobo: expense.amountKobo,
+        link: `${appOrigin()}/expenses?open=${expense.id}`,
+      }),
+    );
 }
 
 /** An owner approves an expense waiting for approval: it counts from now. */
@@ -539,7 +539,9 @@ export async function approveExpense(actor: CurrentUser, id: string) {
   if (doc.approval !== "pending") throw new HttpError(409, "not_pending", `${doc.number} isn't waiting for approval.`);
   doc.set({ approval: "approved", approvalNote: "", decidedBy: actor.id, decidedAt: new Date() });
   await doc.save();
-  return view(doc.toObject() as unknown as Doc);
+  const v = view(doc.toObject() as unknown as Doc);
+  await tellRecorder(actor, doc.createdBy, v, true, "");
+  return v;
 }
 
 /**
@@ -563,7 +565,36 @@ export async function rejectExpense(actor: CurrentUser, id: string, reason: unkn
     const assets = await AssetModel.find({ expenseId: doc._id }).session(session);
     for (const a of assets) await a.softDelete();
   });
-  return view(doc.toObject() as unknown as Doc);
+  const v = view(doc.toObject() as unknown as Doc);
+  await tellRecorder(actor, doc.createdBy, v, false, note);
+  return v;
+}
+
+/** Whoever recorded an expense hears what the owner decided (not the owner deciding their own). */
+async function tellRecorder(
+  actor: CurrentUser,
+  recorder: unknown,
+  expense: ExpenseView,
+  approved: boolean,
+  note: string,
+) {
+  if (!recorder || String(recorder) === actor.id) return;
+  const who = await UserModel.findOne({ _id: recorder, status: "active" }, { email: 1, name: 1 }).lean();
+  if (!who) return;
+  await sendTemplate(
+    actor.farmId,
+    who.email,
+    expenseDecided({
+      name: who.name,
+      owner: actor.name,
+      number: expense.number,
+      description: expense.description,
+      amountKobo: expense.amountKobo,
+      approved,
+      note,
+      link: `${appOrigin()}/expenses?open=${expense.id}`,
+    }),
+  ).catch((error) => console.error("[expenses] decision email", error));
 }
 
 /** How many expenses are waiting for an owner. */

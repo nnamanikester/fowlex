@@ -9,7 +9,8 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { hashToken, newToken } from "@/lib/auth/tokens";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { teamInvite } from "@/lib/emails/templates";
 import { FarmModel } from "@/models/farm";
 import { InviteModel } from "@/models/invite";
 import { CustomerModel } from "@/models/customer";
@@ -110,21 +111,19 @@ export async function revokeInvite(actor: CurrentUser, inviteId: string) {
 }
 
 async function sendInviteEmail(actor: CurrentUser, email: string, role: Role, token: string, origin: string) {
-  const farm = await FarmModel.findById(actor.farmId).lean();
-  const link = `${origin}/auth/invite?token=${token}`;
-  await sendEmail({
-    to: email,
-    subject: `${actor.name} invited you to ${farm?.name ?? "Fowlex"}`,
-    text: [
-      `${actor.name} invited you to join ${farm?.name ?? "Fowlex"} on Fowlex as ${ROLE_LABELS[role].toLowerCase()}.`,
-      "",
-      "Open this link to set your name and password:",
-      "",
-      link,
-      "",
-      `The link works once and expires in ${INVITE_DAYS} days.`,
-    ].join("\n"),
-  });
+  const brand = await farmBrand(actor.farmId, origin);
+  await sendTemplate(
+    actor.farmId,
+    email,
+    teamInvite({
+      inviter: actor.name,
+      farm: brand.name,
+      role: ROLE_LABELS[role],
+      link: `${origin}/auth/invite?token=${token}`,
+      days: INVITE_DAYS,
+    }),
+    { origin },
+  );
 }
 
 /** What the invite page shows, or why the link doesn't work. */

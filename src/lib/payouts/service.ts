@@ -16,6 +16,11 @@ import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
 import { emailPayslip } from "@/lib/payroll/payslips";
 import { recordTransferSent, recordTransferUndone } from "@/lib/balance/service";
+import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
+import { payoutFailed, supplierPaid } from "@/lib/emails/templates";
+import { maskAccount } from "@/lib/suppliers/rules";
+import { SupplierModel } from "@/models/supplier";
+import { UserModel } from "@/models/user";
 
 export type PayoutView = {
   id: string;
@@ -298,6 +303,7 @@ export async function settle(
   { feeKobo = 0, transferCode, failure }: { feeKobo?: number; transferCode?: string | null; failure?: string },
 ) {
   let paidExpense: string | null = null;
+  let moved = false;
   await withTransaction(async (session) => {
     const payout = await PayoutModel.findOneAndUpdate(
       { reference, status: { $in: FROM[status] } },
@@ -312,6 +318,7 @@ export async function settle(
       { session, returnDocument: "after" },
     );
     if (!payout) return;
+    moved = true;
     if (status === "success") paidExpense = String(payout.expenseId);
     const today = lagosToday();
     await ExpenseModel.updateOne(
@@ -348,6 +355,61 @@ export async function settle(
   if (status === "failed" || status === "reversed") await recordTransferUndone(reference, status);
   // Someone's pay landed: their payslip goes to them.
   if (paidExpense) await emailPayslip(paidExpense).catch((error) => console.error("[payslip email]", error));
+  // The supplier hears they're paid; the owners hear when a payment failed or came back.
+  if (moved && (status === "success" || status === "failed" || status === "reversed"))
+    await tellAboutPayout(reference).catch((error) => console.error("[payout email]", error));
+}
+
+async function tellAboutPayout(reference: string) {
+  const payout = await PayoutModel.findOne({ reference }).lean();
+  if (!payout) return;
+  const farmId = String(payout.farmId);
+  const expense = await ExpenseModel.findById(payout.expenseId, {
+    number: 1,
+    description: 1,
+    payeeName: 1,
+  }).lean();
+  const number = expense?.number ?? "";
+  const r = payout.recipient;
+  const payee = r?.accountName ?? "";
+  const account = r ? `${r.bankName ? `${r.bankName} ` : ""}${maskAccount(r.accountNumber)}` : "";
+  if (payout.status === "success") {
+    const supplier = payout.supplierId
+      ? await SupplierModel.findById(payout.supplierId, { name: 1, email: 1 }).lean()
+      : null;
+    if (!supplier?.email) return;
+    const brand = await farmBrand(farmId);
+    await sendTemplate(
+      farmId,
+      supplier.email,
+      supplierPaid({
+        supplier: supplier.name,
+        farm: brand.name,
+        amountKobo: payout.amountKobo,
+        forWhat: expense?.description || number,
+        number,
+        account,
+        date: lagosToday(payout.settledAt ?? new Date()),
+      }),
+    );
+    return;
+  }
+  if (payout.status !== "failed" && payout.status !== "reversed") return;
+  const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
+  for (const o of owners)
+    await sendTemplate(
+      farmId,
+      o.email,
+      payoutFailed({
+        name: o.name,
+        payee: expense?.payeeName || payee,
+        amountKobo: payout.amountKobo,
+        number,
+        reason: payout.failure,
+        returned: payout.status === "reversed",
+        link: `${appOrigin()}/expenses?open=${String(payout.expenseId)}`,
+      }),
+    );
 }
 
 /** True in the simulator, where no webhook comes: transfers are settled by checking at once. */

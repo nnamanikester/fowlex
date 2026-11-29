@@ -7,7 +7,9 @@ import { Types } from "mongoose";
 
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { sendTemplate } from "@/lib/emails/send";
+import { payslip as payslipEmail } from "@/lib/emails/templates";
+import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
 import { PAY_TYPE_LABELS, type PayType } from "@/lib/people/rules";
 import { maskAccount } from "@/lib/suppliers/rules";
@@ -171,21 +173,19 @@ export async function emailPayslip(expenseId: string, { force = false }: { force
   if (!slip?.email || (!force && slip.emailedAt)) return false;
   const pdf = await render([slip]);
   const month = monthName(slip.period);
-  await sendEmail({
-    to: slip.email,
-    subject: `Your payslip for ${month}`,
-    text: [
-      `Hello ${slip.name.split(" ")[0]},`,
-      "",
-      slip.paidOn
-        ? `Your pay for ${month}, ${naira(slip.netKobo)}, was paid on ${day(slip.paidOn)}.`
-        : `Your pay for ${month} is ${naira(slip.netKobo)}.`,
-      "Your payslip is attached.",
-      "",
-      slip.farm,
-    ].join("\n"),
-    attachments: [{ filename: `Payslip ${slip.period}.pdf`, content: Buffer.from(pdf).toString("base64") }],
-  });
+  await sendTemplate(
+    String(expense.farmId),
+    slip.email,
+    payslipEmail({
+      name: slip.name,
+      farm: slip.farm,
+      month,
+      netKobo: slip.netKobo,
+      net: formatNaira(slip.netKobo),
+      paidOn: slip.paidOn || null,
+    }),
+    { attachments: [{ filename: `Payslip ${slip.period}.pdf`, content: Buffer.from(pdf).toString("base64") }] },
+  );
   await PayrollRunModel.updateOne({ "lines._id": slip.lineId }, { $set: { "lines.$.emailedAt": new Date() } });
   return true;
 }

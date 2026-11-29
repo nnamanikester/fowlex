@@ -19,6 +19,8 @@ const schema = new Schema({
   nextInvoiceNumber: { type: Number, default: 1, min: 1 },
   paymentTermsDays: { type: Number, default: 14, min: 0, max: 365 },
   vatEnabled: { type: Boolean, default: false },
+  /** Customers get a reminder by email when an invoice runs past its due date. */
+  remindOverdue: { type: Boolean, default: true },
   /** In basis points: 750 is 7.5%, Nigeria's VAT rate. */
   vatRateBps: { type: Number, default: 750, min: 0, max: 10_000 },
   bankName: { type: String, trim: true, default: "" },

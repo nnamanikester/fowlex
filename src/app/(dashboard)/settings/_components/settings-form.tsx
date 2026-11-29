@@ -159,6 +159,21 @@ export function SettingsForm({ initial }: { initial: Values }) {
             </div>
             {error("vatRateBps") && <p className="text-[13px] font-medium text-danger-fg">{error("vatRateBps")}</p>}
           </div>
+          <div className="space-y-1.5">
+            <span className="text-sm font-semibold text-fg">Payment reminders</span>
+            <div className="flex min-h-11 items-center gap-3">
+              <ToggleSwitch
+                checked={form.values.remindOverdue}
+                onChange={(on) => void form.setFieldValue("remindOverdue", on)}
+                ariaLabel="Email customers when an invoice is overdue"
+              />
+              <span className="text-sm text-fg-muted">
+                {form.values.remindOverdue
+                  ? "Customers get an email the day after an invoice is due, then a week, two weeks and a month on"
+                  : "No reminders sent"}
+              </span>
+            </div>
+          </div>
           <Field id="bankName" label="Bank" error={error("bankName")}>
             {(a11y) => <Input {...a11y} {...text("bankName")} placeholder="GTBank" />}
           </Field>

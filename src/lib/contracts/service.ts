@@ -6,9 +6,13 @@ import {
   type ContractInput,
   type ContractStatus,
   contractStatus,
+  DELIVERY_LABELS,
+  type DeliveryEvery,
   endAfter,
   ENDING_WARNING_DAYS,
   LIMITS,
+  priceLine,
+  type Pricing,
   type StoredStatus,
   type Terms,
   validateContract,
@@ -18,7 +22,8 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { addDays, formatRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
+import { contractAgreed, contractChangeAsked, contractChangeDecided, contractEnding } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { nextSequence } from "@/models/counter";
 import { can } from "@/lib/auth/permissions";
@@ -399,10 +404,8 @@ async function tellOwners(actor: CurrentUser, number: string, link: string) {
     { email: 1, name: 1 },
   ).lean();
   for (const o of owners)
-    await sendEmail({
-      to: o.email,
-      subject: `${actor.name} asks to change ${number}`,
-      text: `Hi ${o.name},\n\n${actor.name} asked to change the terms of ${number}. Nothing changes until you approve it:\n\n${link}\n\nFowlex`,
+    await sendTemplate(actor.farmId, o.email, contractChangeAsked({ owner: o.name, actor: actor.name, number, link }), {
+      origin: new URL(link).origin,
     });
 }
 
@@ -447,11 +450,18 @@ export async function decideChange(
   await change.save();
   const asker = await UserModel.findById(change.createdBy, { email: 1, name: 1 }).lean();
   if (asker)
-    await sendEmail({
-      to: asker.email,
-      subject: `Your change to ${doc.number} was ${input.approve === true ? "approved" : "turned down"}`,
-      text: `Hi ${asker.name},\n\n${actor.name} ${input.approve === true ? "approved your change: the contract has its new terms" : `turned down your change${note ? `: ${note}` : "."}`}\n\nFowlex`,
-    }).catch((error) => console.error("[contracts] decision email", error));
+    await sendTemplate(
+      actor.farmId,
+      asker.email,
+      contractChangeDecided({
+        name: asker.name,
+        owner: actor.name,
+        number: doc.number,
+        approved: input.approve === true,
+        note,
+        link: `${appOrigin()}/contracts/${String(doc._id)}`,
+      }),
+    ).catch((error) => console.error("[contracts] decision email", error));
   return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
 }
 
@@ -473,7 +483,44 @@ export async function activateContract(actor: CurrentUser, id: string, today = l
   await assertNoOverlap(actor.farmId, doc, doc._id);
   doc.status = "active";
   await doc.save();
+  await tellCustomerAgreed(actor.farmId, doc).catch((error) => console.error("[contracts] agreed email", error));
   return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+}
+
+/** The customer gets the agreed terms in writing, when they have an email. */
+async function tellCustomerAgreed(
+  farmId: string,
+  doc: {
+    customerId: unknown;
+    number: string;
+    pricing: Pricing;
+    priceKobo: number;
+    minBirds?: number | null;
+    minPer?: string | null;
+    deliveryEvery: DeliveryEvery;
+    termsDays: number;
+    startDate: string;
+    endDate: string;
+  },
+) {
+  const customer = await CustomerModel.findById(doc.customerId, { name: 1, email: 1, contactName: 1 }).lean();
+  if (!customer?.email) return;
+  const brand = await farmBrand(farmId);
+  await sendTemplate(
+    farmId,
+    customer.email,
+    contractAgreed({
+      customer: customer.contactName || customer.name,
+      farm: brand.name,
+      number: doc.number,
+      price: priceLine(formatNaira(doc.priceKobo), doc.pricing),
+      minimum: doc.minBirds ? `${doc.minBirds.toLocaleString("en-NG")} birds a ${doc.minPer ?? "week"}` : null,
+      delivery: DELIVERY_LABELS[doc.deliveryEvery],
+      terms: doc.termsDays ? `${doc.termsDays} days` : "On delivery",
+      from: doc.startDate,
+      to: doc.endDate,
+    }),
+  );
 }
 
 /** Ends a running contract early, on a day from its start to today. */
@@ -580,11 +627,20 @@ export async function sendEndingWarnings(origin: string, today = lagosToday()) {
     const who = customer?.name ?? "a customer";
     const days = Math.round((Date.parse(c.endDate) - Date.parse(today)) / 86_400_000);
     for (const person of team)
-      await sendEmail({
-        to: person.email,
-        subject: `${who}'s contract ends ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}`,
-        text: `Hi ${person.name},\n\n${c.number} with ${who} (${formatNaira(c.priceKobo)} ${c.pricing === "perKg" ? "a kg" : "a bird"}) ends on ${formatRange({ from: c.endDate, to: c.endDate })}. Agree the next one in time:\n\n${origin}/contracts/${String(c._id)}\n\nFowlex`,
-      });
+      await sendTemplate(
+        String(c.farmId),
+        person.email,
+        contractEnding({
+          name: person.name,
+          number: c.number,
+          customer: who,
+          price: `${formatNaira(c.priceKobo)} ${c.pricing === "perKg" ? "a kg" : "a bird"}`,
+          endDate: c.endDate,
+          days,
+          link: `${origin}/contracts/${String(c._id)}`,
+        }),
+        { origin },
+      );
     await ContractModel.updateOne({ _id: c._id }, { $set: { endingWarnedAt: new Date() } });
     sent++;
   }

@@ -38,6 +38,8 @@ const schema = new Schema(
     notes: { type: String, trim: true, default: "" },
     state: { type: String, enum: INVOICE_STATES, default: "draft" },
     sentAt: { type: Date, default: null },
+    /** How many overdue reminders the customer has had (REMIND_AFTER_DAYS). */
+    remindersSent: { type: Number, default: 0 },
     /** The private key in the invoice's pay link (/pay/<token>): anyone with the link can pay it. */
     payToken: { type: String, default: null },
     sentTo: { type: String, default: "" },

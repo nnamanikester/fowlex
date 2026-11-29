@@ -4,7 +4,8 @@ import { hashPassword, verifyPassword } from "./hash";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, newToken } from "./tokens";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { sendTemplate } from "@/lib/emails/send";
+import { passwordReset } from "@/lib/emails/templates";
 import { PasswordResetModel } from "@/models/password-reset";
 import { type UserDocument, UserModel } from "@/models/user";
 
@@ -75,19 +76,14 @@ export async function requestPasswordReset(email: string, origin: string, now = 
   });
 
   const link = `${origin}/auth/reset-password?token=${token}`;
-  await sendEmail({
-    to: user.email,
-    subject: "Reset your Fowlex password",
-    text: [
-      `Hello ${user.name},`,
-      "",
-      "Someone (hopefully you) asked to reset the password for your Fowlex account. Open this link to choose a new one:",
-      "",
-      link,
-      "",
-      `The link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask, ignore this email: your password stays as it is.`,
-    ].join("\n"),
-  });
+  await sendTemplate(
+    String(user.farmId),
+    user.email,
+    passwordReset({ name: user.name, link, minutes: RESET_MINUTES }),
+    {
+      origin,
+    },
+  );
 }
 
 export type ResetResult = { ok: true; user: UserDocument } | { ok: false; reason: "invalid-link" | "weak-password" };

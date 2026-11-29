@@ -5,6 +5,8 @@ export type Email = {
   subject: string;
   text: string;
   html?: string;
+  /** Where replies go: the farm's own address, so a customer's reply reaches the farm. */
+  replyTo?: string;
   /** Files sent with it: `content` is base64. */
   attachments?: { filename: string; content: string }[];
 };
@@ -35,6 +37,7 @@ export async function sendEmail(email: Email) {
       subject: email.subject,
       text: email.text,
       html: email.html,
+      ...(email.replyTo && { reply_to: email.replyTo }),
       ...(email.attachments?.length && { attachments: email.attachments }),
     }),
   });

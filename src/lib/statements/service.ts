@@ -8,8 +8,8 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { type DateRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { formatNaira } from "@/lib/money";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { statement as statementTemplate } from "@/lib/emails/templates";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/payments/rules";
 import { A4, BRAND, MUTED, naira, pdfDay, pen, TINT } from "@/lib/pdf";
 import { readSettings } from "@/lib/settings/service";
@@ -208,19 +208,22 @@ export async function emailStatement(
   const to = statement.customer.email;
   if (!to)
     throw new HttpError(409, "no_email", `Add ${statement.customer.name}'s email on their page to send statements.`);
-  const settings = await readSettings(actor.farmId);
-  await sendEmail({
+  const brand = await farmBrand(actor.farmId);
+  await sendTemplate(
+    actor.farmId,
     to,
-    subject: `Your statement from ${settings.businessName}: ${formatNaira(statement.closingKobo)} owed`,
-    text: [
-      `Hello ${statement.customer.name},`,
-      "",
-      `Your statement from ${pdfDay(statement.range.from)} to ${pdfDay(statement.range.to)} is attached. You owed ${formatNaira(statement.openingKobo)} at the start, and ${formatNaira(statement.closingKobo)} at the end.`,
-      "",
-      settings.businessName,
-    ].join("\n"),
-    attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }],
-  });
+    statementTemplate({
+      customer: statement.customer.name,
+      farm: brand.name,
+      from: statement.range.from,
+      to: statement.range.to,
+      openingKobo: statement.openingKobo,
+      billedKobo: statement.billedKobo,
+      paidKobo: statement.paidKobo,
+      closingKobo: statement.closingKobo,
+    }),
+    { attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }] },
+  );
   return { to };
 }
 
