@@ -2,17 +2,19 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Download, Plus, Receipt, Search, Wallet } from "lucide-react";
+import { Clock, Paperclip, Plus, Receipt, TrendingUp, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { ExpenseSheet, PAYMENT_TONE } from "./expense-sheet";
 import { BudgetsPanel } from "./budget-bars";
 import { RepeatsPanel } from "./repeats-panel";
 import { type SpendDefaults, SpendSheet } from "./spend-sheet";
-import { EmptyState, Fab, Panel, StatCard } from "@/components/kit";
+import { PeriodPicker, type View } from "@/components/analytics";
+import { BarList, StackChart } from "@/components/charts";
+import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
+import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
 import { formatRange } from "@/lib/dates";
 import { APPROVAL_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
@@ -22,14 +24,17 @@ import type { RecurringView } from "@/lib/recurring/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import { downloadCsv, toCsv } from "@/lib/csv";
-import { CSV_HEADER, expenseMonths, expenseRows, filterExpenses } from "@/lib/expenses/filter";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { filterExpenses } from "@/lib/expenses/filter";
+import { expenseInsights } from "@/lib/expenses/insights";
+import { delta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
 
-type Filter = "all" | "owed" | "paid";
 const day = (d: string) => formatRange({ from: d, to: d });
+const n = (x: number) => x.toLocaleString("en-NG");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
 
 /** Shared by the Expenses, Inventory and supplier pages: spending and paying, with the same sheets. */
 export type SpendProps = {
@@ -91,13 +96,19 @@ export function useSpending(
   return { spend: setSpending, show: (expense: ExpenseView) => setOpen({ expense, pay: false }), sheets };
 }
 
-/** Every expense, newest first, with what's owed and spent this month. */
+/**
+ * Expenses: first what the farm spends (against the period before, what's owed and waiting, this
+ * month at its pace, by category month by month, against budgets, batch and shared costs, and the
+ * biggest), then every expense in the period in a table to search, filter, sort and export.
+ */
 export function ExpensesBoard({
   expenses,
   recurring = [],
   openId,
   payNow = false,
   spendForBatch,
+  period,
+  view,
   ...props
 }: SpendProps & {
   expenses: ExpenseView[];
@@ -108,140 +119,26 @@ export function ExpensesBoard({
   payNow?: boolean;
   /** Opens Spend money charged to this batch. */
   spendForBatch?: string;
+  period: PeriodRange;
+  view: View;
 }) {
-  const [filter, setFilter] = React.useState<Filter>("all");
-  const [query, setQuery] = React.useState("");
-  const [monthFilter, setMonthFilter] = React.useState("");
-  const [categoryFilter, setCategoryFilter] = React.useState("");
   const { categories } = props;
   const { spend, show, sheets } = useSpending(props, {
     open: expenses.find((e) => e.id === openId) ?? null,
     pay: payNow,
     spend: spendForBatch ? { kind: "other", batchId: spendForBatch } : null,
   });
-  const month = props.today.slice(0, 7);
-  // Only approved spending counts; rejected spending isn't owed.
-  const counted = expenses.filter((e) => e.approval === "approved");
   const waiting = expenses.filter((e) => e.approval === "pending");
-  const owed = expenses.filter(
-    (e) => e.approval !== "rejected" && (e.paymentStatus === "unpaid" || e.paymentStatus === "failed"),
-  );
-  const sending = expenses.filter((e) => e.paymentStatus === "paying" || e.paymentStatus === "otp");
-  const lookups = {
-    categories,
-    suppliers: new Map(props.suppliers.map((s) => [s.id, s.name])),
-    batches: new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code])),
-  };
-  const shown = filterExpenses(
-    expenses,
-    { query, month: monthFilter, category: categoryFilter, status: filter },
-    lookups,
-  );
-  const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
-  const sum = (list: ExpenseView[]) => list.reduce((n, e) => n + e.amountKobo, 0);
+  const insights = expenseInsights(expenses, categories, period, props.today);
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard
-          label="Spent this month"
-          value={formatNaira(sum(counted.filter((e) => e.date.slice(0, 7) === month)))}
-          hint={
-            waiting.length
-              ? `${formatNaira(sum(waiting))} more waiting for approval`
-              : `${counted.filter((e) => e.date.slice(0, 7) === month).length} expenses`
-          }
-        />
-        <StatCard label="Owed" value={formatNaira(sum(owed))} hint={`${owed.length} not paid yet`} />
-        {sending.length > 0 && (
-          <StatCard label="On its way" value={formatNaira(sum(sending))} hint="Paystack transfers" />
-        )}
-      </div>
-
-      <BudgetsPanel rows={budgetRows(categories, expenses, month)} />
-      <RepeatsPanel recurring={recurring} categories={categories} canWrite={props.canWrite} />
-
-      {props.canApprove && waiting.length > 0 && (
-        <ApprovalQueue expenses={waiting} categories={categories} onReview={show} />
-      )}
-
-      {expenses.length > 0 && (
-        <div className="space-y-2">
-          <label className="relative block">
-            <span className="sr-only">Search expenses</span>
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              placeholder="Search by what, who or number"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-9"
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-2 sm:flex">
-            <Select
-              aria-label="Month"
-              value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
-              className="sm:w-48"
-            >
-              <option value="">Every month</option>
-              {expenseMonths(expenses).map((m) => (
-                <option key={m} value={m}>
-                  {new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric", timeZone: "UTC" }).format(
-                    new Date(`${m}-01T00:00:00Z`),
-                  )}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label="Category"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="sm:w-56"
-            >
-              <option value="">Every category</option>
-              {categories
-                .filter((c) => expenses.some((e) => e.category === c.key))
-                .map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.name}
-                  </option>
-                ))}
-            </Select>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          label="Show"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: "all", label: "All" },
-            { value: "owed", label: "Owed" },
-            { value: "paid", label: "Paid" },
-          ]}
-        />
-        <div className="flex gap-2">
-          {shown.length > 0 && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                downloadCsv(
-                  `fowlex-expenses-${monthFilter || props.today}.csv`,
-                  toCsv(CSV_HEADER, expenseRows(shown, lookups)),
-                )
-              }
-            >
-              <Download /> Export
-            </Button>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PeriodPicker value={period.period} />
+        <div className="flex items-center gap-3">
+          <p className="hidden text-sm text-fg-muted md:block">
+            {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
+          </p>
           {props.canWrite && (
             <Button size="sm" className="hidden lg:inline-flex" onClick={() => spend({})}>
               <Plus /> Spend money
@@ -249,81 +146,395 @@ export function ExpensesBoard({
           )}
         </div>
       </div>
-      {shown.length > 0 && shown.length !== expenses.length && (
-        <p className="num text-sm text-fg-muted" aria-live="polite">
-          {shown.length} expense{shown.length === 1 ? "" : "s"} · {formatNaira(sum(shown))}
-        </p>
+
+      {props.canApprove && waiting.length > 0 && (
+        <ApprovalQueue expenses={waiting} categories={categories} onReview={show} />
       )}
 
-      {shown.length ? (
-        <Panel flush>
-          <ul className="divide-y divide-line">
-            {shown.map((e) => (
-              <li key={e.id}>
-                <button
-                  type="button"
-                  onClick={() => show(e)}
-                  className="focus-ring flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-surface-subtle"
-                >
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block truncate font-semibold text-fg">
-                      {e.description || categoryName(categories, e.category)}
-                    </span>
-                    <span className="block truncate text-xs text-fg-muted">
-                      {[
-                        day(e.date),
-                        categoryName(categories, e.category),
-                        e.supplierId ? suppliers.get(e.supplierId) : e.payeeName,
-                        e.receipt && "receipt",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1.5 text-right">
-                    <span className="num block font-semibold text-fg">{formatNaira(e.amountKobo)}</span>
-                    {e.approval === "approved" ? (
-                      <Badge tone={PAYMENT_TONE[e.paymentStatus]}>{PAYMENT_STATUS_LABELS[e.paymentStatus]}</Badge>
-                    ) : (
-                      <Badge tone={e.approval === "pending" ? "info" : "danger"}>{APPROVAL_LABELS[e.approval]}</Badge>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+      {view === "analytics" ? (
+        <Analytics
+          insights={insights}
+          expenses={expenses}
+          categories={categories}
+          recurring={recurring}
+          today={props.today}
+          canWrite={props.canWrite}
+          onOpen={show}
+          onSpend={() => spend({})}
+        />
       ) : (
+        <ExpenseTable
+          expenses={expenses.filter((e) => e.date >= period.from && e.date <= period.to)}
+          props={props}
+          onOpen={show}
+          onSpend={() => spend({})}
+        />
+      )}
+      {props.canWrite && <Fab label="Spend money" icon={<Plus />} onClick={() => spend({})} />}
+      {sheets}
+    </div>
+  );
+}
+
+function Analytics({
+  insights: i,
+  expenses,
+  categories,
+  recurring,
+  today,
+  canWrite,
+  onOpen,
+  onSpend,
+}: {
+  insights: ReturnType<typeof expenseInsights<ExpenseView>>;
+  expenses: ExpenseView[];
+  categories: CategoryView[];
+  recurring: RecurringView[];
+  today: string;
+  canWrite: boolean;
+  onOpen: (e: ExpenseView) => void;
+  onSpend: () => void;
+}) {
+  if (!expenses.length)
+    return (
+      <>
         <Panel>
           <EmptyState
-            icon={filter === "owed" ? <Wallet /> : <Receipt />}
-            title={
-              expenses.length && (query || monthFilter || categoryFilter)
-                ? "No matching expenses"
-                : filter === "owed"
-                  ? "Nothing owed"
-                  : "No expenses yet"
-            }
-            description={
-              expenses.length && (query || monthFilter || categoryFilter)
-                ? "Try other words, or every month and category."
-                : filter === "owed"
-                  ? "Every expense is paid."
-                  : "Record stock you buy and every other cost, paid or owed. Receipts are optional."
-            }
+            icon={<Receipt />}
+            title="No expenses yet"
+            description="Record stock you buy and every other cost, paid or owed. Receipts are optional."
             action={
-              props.canWrite && filter !== "owed" ? (
-                <Button size="sm" onClick={() => spend({})}>
+              canWrite ? (
+                <Button size="sm" onClick={onSpend}>
                   <Plus /> Spend money
                 </Button>
               ) : undefined
             }
           />
         </Panel>
-      )}
-      {props.canWrite && <Fab label="Spend money" icon={<Plus />} onClick={() => spend({})} />}
-      {sheets}
+        <RepeatsPanel recurring={recurring} categories={categories} canWrite={canWrite} />
+      </>
+    );
+  const vs = "vs the period before";
+  const budgets = budgetRows(categories, expenses, today.slice(0, 7));
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Spent"
+          icon={<Receipt />}
+          value={<Figure kobo={i.spentKobo} />}
+          valueText={formatNaira(i.spentKobo)}
+          delta={delta(i.spentKobo, i.previousKobo)}
+          invert
+          comparedTo={vs}
+          hint={`${n(i.count)} expense${i.count === 1 ? "" : "s"}, approved`}
+          spark={i.months.map((m) => i.series.reduce((s, x) => s + (m[x.key] ?? 0), 0))}
+          href="/expenses?view=list"
+          action="Open the expense list"
+        />
+        <MetricCard
+          label="Owed"
+          icon={<Wallet />}
+          value={<Figure kobo={i.owedKobo} />}
+          valueText={formatNaira(i.owedKobo)}
+          hint={`${n(i.owedCount)} not paid yet${i.sendingKobo ? `, ${formatNaira(i.sendingKobo)} on its way` : ""}`}
+          href="/expenses?view=list"
+          action="Open the expense list"
+        />
+        <MetricCard
+          label="At this pace"
+          icon={<TrendingUp />}
+          value={<Figure kobo={i.monthProjectedKobo} />}
+          valueText={formatNaira(i.monthProjectedKobo)}
+          delta={delta(i.monthProjectedKobo, i.lastMonthKobo)}
+          invert
+          comparedTo="vs last month"
+          hint={`${formatNaira(i.monthSoFarKobo)} so far`}
+          href="/expenses?view=list&period=month"
+          action="Open this month's expenses"
+        />
+        <MetricCard
+          label="Awaiting approval"
+          icon={<Clock />}
+          value={<Figure kobo={i.waitingKobo} />}
+          valueText={formatNaira(i.waitingKobo)}
+          hint={i.waitingCount ? `${n(i.waitingCount)} above the approval limit` : "Nothing waiting"}
+          href="/expenses?view=list"
+          action="Open the expense list"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Spend by category" description="Approved spending each month, by what it was for.">
+          {i.series.length ? (
+            <StackChart
+              title="Spend by category, by month"
+              data={i.months.map((m) => ({ ...m, label: short(m.month) }))}
+              series={i.series}
+            />
+          ) : (
+            <EmptyState title="Nothing spent" description="Nothing approved in this period." />
+          )}
+        </Panel>
+        <Panel title="Categories" description="What the period's money went on, biggest first.">
+          <BarList
+            title="Spending by category"
+            otherLabel="Everything else"
+            items={i.categories.map((c) => ({ label: c.name, value: c.kobo }))}
+          />
+        </Panel>
+      </div>
+
+      <div className={budgets.length ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
+        <BudgetsPanel rows={budgets} />
+        <Panel
+          title="Batch and shared costs"
+          description={`${formatNaira(i.batchKobo)} charged to batches, ${formatNaira(i.sharedKobo)} shared across the farm.`}
+        >
+          <StackChart
+            title="Batch and shared costs, by month"
+            data={i.split.map((m) => ({ label: short(m.month), batch: m.batchKobo, shared: m.sharedKobo }))}
+            series={[
+              { key: "batch", label: "Charged to a batch" },
+              { key: "shared", label: "Shared" },
+            ]}
+          />
+        </Panel>
+      </div>
+
+      <Panel title="Largest expenses" description="The period's biggest, approved." flush>
+        {i.largest.length ? (
+          <ul className="divide-y divide-line">
+            {i.largest.map((e) => (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(e)}
+                  className="focus-ring flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-subtle"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-fg">
+                      {e.description || categoryName(categories, e.category)}
+                    </span>
+                    <span className="block truncate text-xs text-fg-muted">
+                      {e.number} · {day(e.date)} · {categoryName(categories, e.category)}
+                    </span>
+                  </span>
+                  <span className="num font-semibold text-fg">{formatNaira(e.amountKobo)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState title="Nothing spent" description="Nothing approved in this period." />
+        )}
+      </Panel>
+      <RepeatsPanel recurring={recurring} categories={categories} canWrite={canWrite} />
     </div>
+  );
+}
+
+const SHOW = [
+  { value: "owed", label: "Owed" },
+  { value: "paid", label: "Paid" },
+  { value: "waiting", label: "Waiting for approval" },
+  { value: "approved", label: "Approved" },
+] as const;
+
+function ExpenseTable({
+  expenses,
+  props,
+  onOpen,
+  onSpend,
+}: {
+  expenses: ExpenseView[];
+  props: SpendProps;
+  onOpen: (e: ExpenseView) => void;
+  onSpend: () => void;
+}) {
+  const { categories } = props;
+  const [status, setStatus] = React.useState<(typeof SHOW)[number]["value"] | "">("");
+  const [category, setCategory] = React.useState("");
+  const [batch, setBatch] = React.useState("");
+  const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
+  const batches = new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code]));
+  const shown = filterExpenses(
+    expenses,
+    { query: "", month: "", category, status: status || "all", batch },
+    { categories, suppliers },
+  );
+  const payee = (e: ExpenseView) => (e.supplierId ? (suppliers.get(e.supplierId) ?? "") : e.payeeName);
+  const columns: Column<ExpenseView>[] = [
+    {
+      id: "what",
+      header: "Expense",
+      cell: (e) => (
+        <span className="block min-w-0">
+          <span className="block truncate font-semibold text-fg">
+            {e.description || categoryName(categories, e.category)}
+          </span>
+          <span className="block truncate text-xs font-normal text-fg-muted">
+            {e.number}
+            {e.lines.length > 0 && ` · ${n(e.lines.length)} item${e.lines.length === 1 ? "" : "s"} into stock`}
+          </span>
+        </span>
+      ),
+      sortValue: (e) => e.description || categoryName(categories, e.category),
+      csv: (e) => e.description || categoryName(categories, e.category),
+    },
+    {
+      id: "number",
+      header: "Number",
+      cell: (e) => <span className="whitespace-nowrap font-mono text-xs">{e.number}</span>,
+      sortValue: (e) => e.number,
+      csv: (e) => e.number,
+      hideBelow: "lg",
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "date",
+      header: "Date",
+      cell: (e) => <span className="whitespace-nowrap">{day(e.date)}</span>,
+      sortValue: (e) => e.date,
+      csv: (e) => e.date,
+    },
+    {
+      id: "category",
+      header: "Category",
+      cell: (e) => categoryName(categories, e.category),
+      sortValue: (e) => categoryName(categories, e.category),
+      csv: (e) => categoryName(categories, e.category),
+      hideBelow: "md",
+    },
+    {
+      id: "payee",
+      header: "Paid to",
+      cell: (e) => (
+        <span className="line-clamp-2 max-w-[12rem]">{payee(e) || <span className="text-fg-subtle">–</span>}</span>
+      ),
+      sortValue: (e) => payee(e),
+      csv: (e) => payee(e),
+      hideBelow: "lg",
+    },
+    {
+      id: "batch",
+      header: "Batch",
+      cell: (e) =>
+        e.batchId ? (
+          <span className="font-mono text-xs">{batches.get(e.batchId) ?? ""}</span>
+        ) : (
+          <span className="text-xs text-fg-muted">Shared</span>
+        ),
+      sortValue: (e) => (e.batchId ? (batches.get(e.batchId) ?? "") : ""),
+      csv: (e) => (e.batchId ? (batches.get(e.batchId) ?? "") : "Shared"),
+      hideBelow: "lg",
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "amount",
+      header: "Amount",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (e) => formatNaira(e.amountKobo),
+      sortValue: (e) => e.amountKobo,
+      csv: (e) => e.amountKobo / 100,
+      total: (rows) => formatNaira(rows.reduce((s, e) => s + e.amountKobo, 0)),
+      totalCsv: (rows) => rows.reduce((s, e) => s + e.amountKobo, 0) / 100,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (e) => (
+        <span className="flex items-center gap-1.5">
+          {e.approval === "approved" ? (
+            <Badge tone={PAYMENT_TONE[e.paymentStatus]}>{PAYMENT_STATUS_LABELS[e.paymentStatus]}</Badge>
+          ) : (
+            <Badge tone={e.approval === "pending" ? "info" : "danger"}>{APPROVAL_LABELS[e.approval]}</Badge>
+          )}
+          {e.receipt && <Paperclip className="size-3.5 text-fg-subtle" aria-label="Has a receipt" />}
+        </span>
+      ),
+      sortValue: (e) =>
+        e.approval === "approved" ? PAYMENT_STATUS_LABELS[e.paymentStatus] : APPROVAL_LABELS[e.approval],
+      csv: (e) => (e.approval === "approved" ? PAYMENT_STATUS_LABELS[e.paymentStatus] : APPROVAL_LABELS[e.approval]),
+    },
+    {
+      id: "paidOn",
+      header: "Paid on",
+      cell: (e) =>
+        e.paidOn ? (
+          <span className="whitespace-nowrap">{day(e.paidOn)}</span>
+        ) : (
+          <span className="text-fg-subtle">–</span>
+        ),
+      sortValue: (e) => e.paidOn,
+      csv: (e) => e.paidOn,
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "notes",
+      header: "Notes",
+      cell: (e) => <span className="line-clamp-2 text-xs text-fg-muted">{e.notes}</span>,
+      csv: (e) => e.notes,
+      defaultHidden: true,
+      onPhone: false,
+    },
+  ];
+  const usedCategories = categories.filter((c) => expenses.some((e) => e.category === c.key));
+  const usedBatches = [...new Set(expenses.map((e) => e.batchId).filter((b): b is string => !!b))];
+  return (
+    <DataTable
+      label="Expenses"
+      rows={shown}
+      columns={columns}
+      getRowId={(e) => e.id}
+      searchPlaceholder="Search by what, who or number"
+      initialSort={{ id: "date", dir: "desc" }}
+      csv={{ filename: `fowlex-expenses-${props.today}` }}
+      onRowClick={onOpen}
+      rowLabel={(e) => `Open ${e.number}, ${e.description || categoryName(categories, e.category)}`}
+      filtered={shown.length < expenses.length}
+      toolbar={
+        <>
+          <FilterMenu label="Show" value={status} onChange={setStatus} options={SHOW} anyLabel="All" />
+          <FilterMenu
+            label="Category"
+            value={category}
+            onChange={setCategory}
+            options={usedCategories.map((c) => ({ value: c.key, label: c.name }))}
+          />
+          <FilterMenu
+            label="Batch"
+            value={batch}
+            onChange={setBatch}
+            options={[
+              { value: "shared", label: "Shared (no batch)" },
+              ...usedBatches.map((b) => ({ value: b, label: batches.get(b) ?? b })),
+            ]}
+          />
+        </>
+      }
+      empty={
+        <Panel>
+          <EmptyState
+            icon={<Receipt />}
+            title="No expenses in this period"
+            description="Choose a longer period, or record what was spent."
+            action={
+              props.canWrite ? (
+                <Button size="sm" onClick={onSpend}>
+                  <Plus /> Spend money
+                </Button>
+              ) : undefined
+            }
+          />
+        </Panel>
+      }
+    />
   );
 }
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { watchErrors, expenseRow } from "./helpers";
 
 /** A bill to pay later: 1 bird at ₦7,000 to a walk-in, from a batch of this test's own. */
 async function bill(page: Page, tag: string) {
@@ -73,8 +73,8 @@ test("send a pay link; the customer pays by card through Paystack and sees it pa
   await page.goto("/invoices");
   await page.getByRole("radio", { name: "Paid", exact: true }).click();
   await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: invoice.number })).toContainText("Paid");
-  await page.goto("/expenses");
-  await expect(page.getByText(`Paystack fee for taking ${invoice.number}`).first()).toBeVisible();
+  await page.goto("/expenses?view=list");
+  await expect(expenseRow(page, `Paystack fee for taking ${invoice.number}`)).toBeVisible();
   expect(errors).toEqual([]);
   expect(buyerErrors).toEqual([]);
 });

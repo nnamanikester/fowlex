@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { signInAs, watchErrors, expenseRow } from "./helpers";
 import { E2E_USERS } from "./users";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -30,11 +30,11 @@ test("a manager adds a ₦15,000 transport expense with a receipt photo from a p
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/EXP-\d{4}-\d{4} recorded\./)).toBeVisible();
 
+  await page.goto("/expenses?view=list");
   await page.getByLabel("Search expenses").fill(`feed run ${tag}`);
-  const row = page.getByRole("main").getByRole("button", { name: new RegExp(`Feed run ${tag}`) });
+  const row = expenseRow(page, `Feed run ${tag}`);
   await expect(row).toContainText("₦15,000.00");
-  await expect(row).toContainText("receipt");
-  await expect(page.getByText("1 expense · ₦15,000.00")).toBeVisible();
+  await expect(row.getByLabel("Has a receipt")).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();

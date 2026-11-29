@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { watchErrors, expenseRow } from "./helpers";
 
 test("add a category with a budget, spend under it, rename it: past expenses take the new name", async ({
   page,
@@ -31,7 +31,8 @@ test("add a category with a budget, spend under it, rename it: past expenses tak
   await spend.getByLabel("For", { exact: true }).fill(`Night guard ${tag}`);
   await spend.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/EXP-\d{4}-\d{4} recorded\./)).toBeVisible();
-  const row = page.getByRole("main").getByRole("button", { name: new RegExp(`Night guard ${tag}`) });
+  await page.goto("/expenses?view=list");
+  const row = expenseRow(page, `Night guard ${tag}`);
   await expect(row).toContainText(`Security ${tag}`);
 
   await page.goto("/expenses/categories");
@@ -43,7 +44,7 @@ test("add a category with a budget, spend under it, rename it: past expenses tak
   await edit.getByLabel("Name").fill(`Guards ${tag}`);
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(`Guards ${tag} saved.`)).toBeVisible();
-  await page.goto("/expenses");
+  await page.goto("/expenses?view=list");
   await expect(row).toContainText(`Guards ${tag}`);
   expect(errors).toEqual([]);
 });

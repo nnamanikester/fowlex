@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { signInAs, watchErrors, expenseRow } from "./helpers";
 import { E2E_USERS } from "./users";
 
 test("a manager's ₦300,000 expense waits for an owner, who approves one and rejects another with a reason", async ({
@@ -25,10 +25,8 @@ test("a manager's ₦300,000 expense waits for an owner, who approves one and re
   const pump = await record(`Borehole pump ${tag}`);
   const roof = await record(`Roof sheets ${tag}`);
   expect(pump.approval).toBe("pending");
-  await manager.goto("/expenses");
-  await expect(
-    manager.getByRole("main").getByRole("button", { name: new RegExp(`Borehole pump ${tag}`) }),
-  ).toContainText("Waiting for approval");
+  await manager.goto("/expenses?view=list");
+  await expect(expenseRow(manager, `Borehole pump ${tag}`)).toContainText("Waiting for approval");
   await expect(manager.getByText("Waiting for your approval")).toHaveCount(0);
   await managerSide.close();
 

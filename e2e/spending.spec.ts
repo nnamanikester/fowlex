@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { choose, signInAs, watchErrors } from "./helpers";
+import { choose, signInAs, watchErrors, expenseRow } from "./helpers";
 import { E2E_USERS } from "./users";
 
 /** A supplier and a feed item of this test's own, through the API. */
@@ -50,14 +50,9 @@ test("buy 20 bags of feed and pay the supplier through Paystack: stock comes in,
 
   await page.reload();
   await expect(page.getByRole("main").getByText("20 bags").first()).toBeVisible();
-  await page.goto("/expenses");
-  await expect(page.getByRole("main").getByText(`20 bags ${item.name}`)).toBeVisible();
-  await expect(
-    page
-      .getByRole("main")
-      .getByText(/Paystack fee for paying EXP-/)
-      .first(),
-  ).toBeVisible();
+  await page.goto("/expenses?view=list");
+  await expect(expenseRow(page, `20 bags ${item.name}`)).toBeVisible();
+  await expect(expenseRow(page, "Paystack fee for paying EXP-").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -151,11 +146,8 @@ test("a transfer the bank refuses leaves it owed, to pay again", async ({ page }
       },
     })
   ).json();
-  await page.goto("/expenses");
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: new RegExp(`Haulage ${info.project.name}`) })
-    .click();
+  await page.goto("/expenses?view=list");
+  await expenseRow(page, `Haulage ${info.project.name}`).click();
   const sheet = page.getByRole("dialog", { name: `Haulage ${info.project.name}` });
   await sheet.getByRole("button", { name: "Pay ₦10,000.00 with Paystack" }).click();
   await sheet.getByRole("checkbox").check();
@@ -189,9 +181,8 @@ test.describe("managers", () => {
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/EXP-\d{4}-\d{4} recorded\./)).toBeVisible();
 
-    const row = page
-      .getByRole("main")
-      .getByRole("button", { name: new RegExp(`Feed from Ibadan ${info.project.name}`) });
+    await page.goto("/expenses?view=list");
+    const row = expenseRow(page, `Feed from Ibadan ${info.project.name}`);
     await expect(row).toContainText("₦15,000.00");
     await expect(row).toContainText("Paid");
     await expect(row).toContainText("Okada rider");
@@ -216,10 +207,8 @@ test.describe("managers", () => {
       .setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: png });
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/EXP-\d{4}-\d{4} recorded\./)).toBeVisible();
-    await page
-      .getByRole("main")
-      .getByRole("button", { name: new RegExp(`Drinker repair ${info.project.name}`) })
-      .click();
+    await page.goto("/expenses?view=list");
+    await expenseRow(page, `Drinker repair ${info.project.name}`).click();
     const receipt = page.getByRole("link", { name: "View receipt" });
     await expect(receipt).toBeVisible();
     const res = await page.request.get((await receipt.getAttribute("href"))!);
