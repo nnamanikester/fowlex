@@ -182,6 +182,7 @@ test("vaccines given and other things used go in the log: on the health record, 
   };
   const vaccine = await stocked(`Gumboro vaccine ${tag}`, "vaccine", "vial");
   const drug = await stocked(`Amprolium ${tag}`, "medication", "sachet");
+  const disinfectant = await stocked(`Virkon ${tag}`, "disinfectant", "sachet");
   await owner.dispose();
 
   await signInAs(page, E2E_USERS.staff.email);
@@ -193,7 +194,21 @@ test("vaccines given and other things used go in the log: on the health record, 
   await page.getByRole("button", { name: "Add something used" }).click();
   await choose(page.getByLabel("Thing used 1", { exact: true }), { label: drug.name });
   await page.getByLabel("How much of thing 1").fill("3");
-  await expect(page.getByText("sachets · 10 sachets left")).toBeVisible();
+  await expect(page.getByText("sachets · 10 sachets left").first()).toBeVisible();
+  // A second, different thing: the one already chosen can't be chosen again.
+  await page.getByRole("button", { name: "Add something used" }).click();
+  const second = page.getByLabel("Thing used 2", { exact: true });
+  await second.click();
+  await expect(page.getByRole("option", { name: drug.name })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await choose(second, { label: disinfectant.name });
+  // Chosen but no amount yet: saving says so, rather than leaving it off.
+  await page.getByLabel("Feed used (kg)").fill("50");
+  await page.getByRole("button", { name: /^Save log for/ }).click();
+  await expect(page.getByText("Choose each thing used and how much.")).toBeVisible();
+  await expect(page.getByText(`Logged ${batch.code} for today.`)).toHaveCount(0);
+  await page.getByLabel("How much of thing 2").fill("2");
+  await expect(page.getByLabel("Thing used 1", { exact: true })).toHaveAttribute("data-value", drug.id);
   await page.getByLabel("Feed used (kg)").fill("50");
   await page.getByRole("button", { name: /^Save log for/ }).click();
   await expect(page.getByText(`Logged ${batch.code} for today.`)).toBeVisible();
@@ -203,7 +218,9 @@ test("vaccines given and other things used go in the log: on the health record, 
   await page.reload();
   await page.getByLabel("Thing used 1", { exact: true }).waitFor();
   await expect(page.getByLabel("How much of thing 1")).toHaveValue("3");
+  await expect(page.getByLabel("How much of thing 2")).toHaveValue("2");
   await expect(page.getByText("sachets · 7 sachets left")).toBeVisible();
+  await expect(page.getByText("sachets · 8 sachets left")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
