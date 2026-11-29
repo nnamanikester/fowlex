@@ -31,7 +31,8 @@ test("turn on the order link, and a buyer orders from it in one go; the farm see
     },
   });
 
-  await page.goto("/sales");
+  // The order page and prices are under the list of orders.
+  await page.goto("/sales?view=list");
   const main = page.getByRole("main");
   const turnOn = main.getByRole("button", { name: "Turn on my order page" });
   // Asked of the server, not the screen: a check of the screen can run before the page has drawn.
@@ -123,9 +124,9 @@ test("turn on the order link, and a buyer orders from it in one go; the farm see
 
   // The farm: an online order, with who to call, and an email about it.
   await page.reload();
-  const row = main.getByRole("listitem").filter({ hasText: number });
+  const row = main.getByLabel(new RegExp(`^Open ${number},`)).locator("visible=true");
   await expect(row).toContainText("Online");
-  await row.getByRole("button").click();
+  await row.click();
   await expect(page.getByRole("dialog", { name: new RegExp(number) })).toContainText(
     `Ordered online by Chidi ${tag} for Suya Spot ${tag}`,
   );

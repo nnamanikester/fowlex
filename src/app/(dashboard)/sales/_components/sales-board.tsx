@@ -1,0 +1,455 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Bird, CalendarClock, ChevronRight, Plus, ShoppingCart, Tag, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
+
+import { type BatchOption, type CustomerOption, OrderSheet } from "./order-sheet";
+import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { BreakdownBar, StackChart, TrendChart } from "@/components/charts";
+import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
+import { type Column, DataTable } from "@/components/tables/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { delta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { formatRange } from "@/lib/dates";
+import { formatNaira } from "@/lib/money";
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments/rules";
+import type { ComingSale } from "@/lib/sales/analytics";
+import {
+  type Channel,
+  CHANNEL_LABELS,
+  CHANNELS,
+  channelOf,
+  orderBirds,
+  type SalesInsights,
+  soldOn,
+} from "@/lib/sales/insights";
+import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
+import type { OrderView } from "@/lib/sales/service";
+import { Figure } from "../../reports/_components/reports-board";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
+const day = (d: string) => formatRange({ from: d, to: d });
+const n = (x: number) => x.toLocaleString("en-NG");
+
+/**
+ * Sales: first what was sold (birds and money against the period before, prices, how orders came
+ * in and how customers paid, what's still to deliver, and the next 30 days from the batches
+ * heading to sale), then every order in the period, and every one still to deliver, in a table.
+ */
+export function SalesBoard({
+  insights: s,
+  orders,
+  walkInIds,
+  methods,
+  coming,
+  period,
+  view,
+  query,
+  customers,
+  batches,
+  today,
+  canWrite,
+  openId,
+  top,
+  bottom,
+}: {
+  insights: SalesInsights;
+  orders: OrderView[];
+  walkInIds: string[];
+  methods: Record<PaymentMethod, number>;
+  coming: ComingSale[];
+  period: PeriodRange;
+  view: View;
+  query: Record<string, string | string[] | undefined>;
+  customers: CustomerOption[];
+  batches: BatchOption[];
+  today: string;
+  canWrite: boolean;
+  /** An order to open at once (from the new-order email). */
+  openId?: string;
+  /** Sell now, above both views. */
+  top?: React.ReactNode;
+  /** The order page and price list, under the list. */
+  bottom?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
+  const reason = !customers.length
+    ? "Add a customer first."
+    : !batches.length
+      ? "There's no batch with birds to sell."
+      : "";
+  const add = canWrite ? (
+    <Button size="sm" disabled={!!reason} reason={reason} onClick={() => setOpen("new")}>
+      <Plus /> New order
+    </Button>
+  ) : undefined;
+  // The period's orders, and every one still to deliver whatever its day.
+  const listed = orders.filter((o) => o.status === "pending" || (soldOn(o) >= period.from && soldOn(o) <= period.to));
+
+  return (
+    <div className="space-y-4">
+      {top}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <ViewTabs view={view} listLabel="Orders" path="/sales" query={query} />
+        </div>
+        {add}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PeriodPicker value={period.period} />
+        <p className="text-sm text-fg-muted">
+          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
+        </p>
+      </div>
+
+      {view === "analytics" ? (
+        <Analytics s={s} methods={methods} coming={coming} />
+      ) : (
+        <>
+          <OrderTable
+            orders={listed}
+            walkIn={new Set(walkInIds)}
+            onOpen={setOpen}
+            empty={
+              <Panel>
+                <EmptyState
+                  icon={<ShoppingCart />}
+                  title={orders.length ? "No orders in this period" : "No orders yet"}
+                  description={
+                    orders.length
+                      ? "Choose a longer period to see more."
+                      : "Book what a customer is buying: which batch, how many birds and the day. Delivered, the birds come off the batch."
+                  }
+                  action={add}
+                />
+              </Panel>
+            }
+          />
+          {bottom}
+        </>
+      )}
+
+      {canWrite && !reason && <Fab label="New order" icon={<Plus />} onClick={() => setOpen("new")} />}
+      {open && (
+        <OrderSheet
+          order={open === "new" ? null : open}
+          customers={customers}
+          batches={batches}
+          today={today}
+          canWrite={canWrite}
+          onClose={() => setOpen(null)}
+          onSaved={(message) => {
+            setOpen(null);
+            toast.success(message);
+            router.refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Analytics({
+  s,
+  methods,
+  coming,
+}: {
+  s: SalesInsights;
+  methods: Record<PaymentMethod, number>;
+  coming: ComingSale[];
+}) {
+  const vs = "vs the period before";
+  const comingKobo = coming.reduce((t, c) => t + (c.salesKobo ?? 0), 0);
+  const priced = coming.some((c) => c.salesKobo !== null);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Sold"
+          icon={<TrendingUp />}
+          value={<Figure kobo={s.kobo} />}
+          valueText={formatNaira(s.kobo)}
+          delta={delta(s.kobo, s.previousKobo)}
+          comparedTo={vs}
+          hint={`${n(s.orders)} order${s.orders === 1 ? "" : "s"} delivered`}
+          spark={s.months.map((m) => m.kobo)}
+          href="/sales?view=list"
+          action="Open the order list"
+        />
+        <MetricCard
+          label="Birds sold"
+          icon={<Bird />}
+          value={n(s.birds)}
+          delta={delta(s.birds, s.previousBirds)}
+          comparedTo={vs}
+          hint="On delivered orders"
+          spark={s.months.map((m) => m.birds)}
+          href="/sales?view=list"
+          action="Open the order list"
+        />
+        <MetricCard
+          label="Price a bird"
+          icon={<Tag />}
+          value={s.perBirdKobo === null ? "–" : <Figure kobo={s.perBirdKobo} />}
+          valueText={s.perBirdKobo === null ? "None sold" : formatNaira(s.perBirdKobo)}
+          delta={s.perBirdKobo === null ? null : delta(s.perBirdKobo, s.previousPerBirdKobo)}
+          comparedTo={vs}
+          hint="Delivery charges left out"
+          href="/sales?view=list"
+          action="Open the order list"
+        />
+        <MetricCard
+          label="To deliver"
+          icon={<CalendarClock />}
+          value={n(s.pendingBirds)}
+          hint={`${n(s.pendingOrders)} order${s.pendingOrders === 1 ? "" : "s"}, ${formatNaira(s.pendingKobo)}`}
+          href="/sales?view=list"
+          action="Open the order list"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Sales by month" description="Money from orders delivered each month.">
+          <TrendChart
+            title="Money sold by month"
+            data={s.months.map((m) => ({ label: short(m.month), sold: m.kobo }))}
+            series={[{ key: "sold", label: "Sold" }]}
+          />
+        </Panel>
+        <Panel title="Birds by month" description="Birds on the orders delivered each month.">
+          <StackChart
+            title="Birds sold by month"
+            unit="count"
+            data={s.months.map((m) => ({ label: short(m.month), birds: m.birds }))}
+            series={[{ key: "birds", label: "Birds" }]}
+          />
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel
+          title="Prices"
+          description="What a bird fetched each month, and a kg on weighed orders priced by weight."
+        >
+          <TrendChart
+            title="Price a bird and a kg, by month"
+            data={s.months.map((m) => ({ label: short(m.month), bird: m.perBirdKobo, kg: m.perKgKobo }))}
+            series={[
+              { key: "bird", label: "A bird", dots: true },
+              { key: "kg", label: "A kg", dots: true },
+            ]}
+          />
+        </Panel>
+        <div className="space-y-4">
+          <Panel
+            title="How orders came in"
+            description="Delivered in the period: by the farm, on the order page, or walk-ins."
+          >
+            <BreakdownBar
+              title="Sales by how the order came in"
+              parts={CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], value: s.channels[c].kobo }))}
+            />
+          </Panel>
+          <Panel title="How they paid" description="Payments received in the period.">
+            <BreakdownBar
+              title="Payments by how they paid"
+              parts={PAYMENT_METHODS.map((m) => ({ label: PAYMENT_METHOD_LABELS[m], value: methods[m] }))}
+            />
+          </Panel>
+        </div>
+      </div>
+
+      <Panel
+        title="The next 30 days"
+        description={
+          coming.length
+            ? `${n(coming.reduce((t, c) => t + c.birds, 0))} birds from ${n(coming.length)} batch${coming.length === 1 ? "" : "es"} reach their selling age${priced ? `, about ${formatNaira(comingKobo)} at today's price` : ""}.`
+            : "No batch reaches its selling age in the next 30 days."
+        }
+        actions={
+          <Link href="/forecasts" className="focus-ring rounded-md text-sm font-semibold text-brand-fg">
+            Forecasts
+          </Link>
+        }
+        flush
+      >
+        {coming.length > 0 && (
+          <ul className="divide-y divide-line">
+            {coming.map((c) => (
+              <li key={c.batchId}>
+                <Link
+                  href={`/batches/${c.batchId}`}
+                  className="focus-ring flex items-center gap-3 px-5 py-3 hover:bg-surface-subtle"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-mono font-semibold text-fg">{c.code}</span>
+                    <span className="block text-xs text-fg-muted">
+                      {c.daysLeft ? `${day(c.saleOn)}, in ${n(c.daysLeft)} days` : "Ready now"} · {n(c.birds)} birds
+                    </span>
+                  </span>
+                  <span className="num font-semibold text-fg">
+                    {c.salesKobo === null ? "–" : formatNaira(c.salesKobo)}
+                  </span>
+                  <ChevronRight className="size-4 text-fg-subtle" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function OrderTable({
+  orders,
+  walkIn,
+  onOpen,
+  empty,
+}: {
+  orders: OrderView[];
+  walkIn: Set<string>;
+  onOpen: (o: OrderView) => void;
+  empty: React.ReactNode;
+}) {
+  const [status, setStatus] = React.useState<OrderStatus | "">("");
+  const [channel, setChannel] = React.useState<Channel | "">("");
+  const shown = orders.filter(
+    (o) => (!status || o.status === status) && (!channel || channelOf(o, walkIn) === channel),
+  );
+  const columns: Column<OrderView>[] = [
+    {
+      id: "customer",
+      header: "Order",
+      cell: (o) => (
+        <span className="block min-w-0">
+          <span className="block truncate font-semibold text-fg">{o.customerName}</span>
+          <span className="block truncate text-xs font-normal text-fg-muted">
+            {o.number}
+            {o.contract && ` · ${o.contract.number}`}
+          </span>
+        </span>
+      ),
+      sortValue: (o) => o.customerName,
+      csv: (o) => o.customerName,
+    },
+    {
+      id: "number",
+      header: "Number",
+      cell: (o) => <span className="whitespace-nowrap font-mono text-xs">{o.number}</span>,
+      sortValue: (o) => o.number,
+      csv: (o) => o.number,
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "date",
+      header: "Delivery",
+      cell: (o) => (
+        <span className="whitespace-nowrap">
+          {day(soldOn(o))}
+          {o.deliveredOn && o.deliveredOn !== o.deliveryDate && (
+            <span className="block text-xs text-fg-muted">Booked for {day(o.deliveryDate)}</span>
+          )}
+        </span>
+      ),
+      sortValue: (o) => soldOn(o),
+      csv: (o) => soldOn(o),
+    },
+    {
+      id: "birds",
+      header: "Birds",
+      align: "right",
+      cell: (o) => (
+        <span>
+          {n(orderBirds(o))}
+          <span className="block text-xs text-fg-muted">{[...new Set(Object.values(o.batchCodes))].join(", ")}</span>
+        </span>
+      ),
+      sortValue: (o) => orderBirds(o),
+      csv: (o) => orderBirds(o),
+      total: (rows) => n(rows.reduce((t, o) => t + orderBirds(o), 0)),
+      totalCsv: (rows) => rows.reduce((t, o) => t + orderBirds(o), 0),
+    },
+    {
+      id: "channel",
+      header: "Came in",
+      cell: (o) => {
+        const c = channelOf(o, walkIn);
+        return c === "online" ? (
+          <Badge tone="brand">Online</Badge>
+        ) : c === "walkIn" ? (
+          <Badge>Walk-in</Badge>
+        ) : (
+          <span className="text-xs text-fg-muted">Farm</span>
+        );
+      },
+      sortValue: (o) => channelOf(o, walkIn),
+      csv: (o) => CHANNEL_LABELS[channelOf(o, walkIn)],
+      hideBelow: "lg",
+    },
+    {
+      id: "total",
+      header: "Total",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (o) => (
+        <span>
+          {formatNaira(o.totalKobo)}
+          {o.deliveryKobo > 0 && (
+            <span className="block text-xs text-fg-muted">incl. {formatNaira(o.deliveryKobo)} delivery</span>
+          )}
+        </span>
+      ),
+      sortValue: (o) => o.totalKobo,
+      csv: (o) => o.totalKobo / 100,
+      total: (rows) => formatNaira(rows.reduce((t, o) => t + o.totalKobo, 0)),
+      totalCsv: (rows) => rows.reduce((t, o) => t + o.totalKobo, 0) / 100,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (o) => <Badge tone={ORDER_TONE[o.status]}>{ORDER_STATUS_LABELS[o.status]}</Badge>,
+      sortValue: (o) => ORDER_STATUSES.indexOf(o.status),
+      csv: (o) => ORDER_STATUS_LABELS[o.status],
+    },
+  ];
+  return (
+    <DataTable
+      label="Orders"
+      rows={shown}
+      columns={columns}
+      getRowId={(o) => o.id}
+      searchPlaceholder="Search by customer or number"
+      initialSort={{ id: "date", dir: "desc" }}
+      csv={{ filename: "fowlex-orders" }}
+      onRowClick={onOpen}
+      rowLabel={(o) => `Open ${o.number}, ${o.customerName}`}
+      filtered={shown.length < orders.length}
+      toolbar={
+        <>
+          <FilterMenu
+            label="Status"
+            value={status}
+            onChange={setStatus}
+            options={ORDER_STATUSES.map((x) => ({ value: x, label: ORDER_STATUS_LABELS[x] }))}
+          />
+          <FilterMenu
+            label="Came in"
+            value={channel}
+            onChange={setChannel}
+            options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
+          />
+        </>
+      }
+      empty={empty}
+    />
+  );
+}

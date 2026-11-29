@@ -157,6 +157,7 @@ export function projectBatch(b: ProjectionInput, today: string): Projection {
 }
 
 type Priced = { pricing: Pricing; priceKobo: number };
+/** A line sold: its birds, and their weight together (as on an order line). */
 type SoldLine = Priced & { birds: number; weightGrams: number };
 
 /**
@@ -176,9 +177,10 @@ export function pickPrice(contracts: Priced[], recent: SoldLine[], list: Priced[
   }
   const weighed = recent.filter((l) => l.weightGrams > 0 && l.birds > 0);
   if (weighed.length) {
-    const kg = weighed.reduce((n, l) => n + (l.birds * l.weightGrams) / 1000, 0);
+    // A line's weight is all its birds together, as its amount is worked out.
+    const kg = weighed.reduce((n, l) => n + l.weightGrams / 1000, 0);
     const kobo = weighed.reduce(
-      (n, l) => n + (l.pricing === "perKg" ? (l.birds * l.weightGrams * l.priceKobo) / 1000 : l.birds * l.priceKobo),
+      (n, l) => n + (l.pricing === "perKg" ? (l.weightGrams * l.priceKobo) / 1000 : l.birds * l.priceKobo),
       0,
     );
     return { pricing: "perKg", priceKobo: Math.round(kobo / kg), source: "recent" };
