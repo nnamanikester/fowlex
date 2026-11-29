@@ -116,3 +116,6 @@ export const priceLine = (formatted: string, pricing: Pricing) => `${formatted} 
 
 /** Days before the end that the farm is warned a contract is ending. */
 export const ENDING_WARNING_DAYS = 30;
+
+/** Running contracts ending within this many days are due for renewal. */
+export const RENEWAL_DAYS = 60;

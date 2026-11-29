@@ -69,7 +69,11 @@ test("write a contract from the customer's page, keep it as a template, start th
   await expect(next.getByRole("button", { name: "6 months", exact: true })).toHaveAttribute("aria-pressed", "true");
   await next.getByRole("button", { name: "Save as draft" }).click();
   await expect(page.getByText(/saved as a draft\.$/)).toBeVisible();
-  await expect(main.getByRole("listitem").filter({ hasText: `Suya Spot ${tag}` })).toContainText("Draft");
+  await page.goto("/contracts?view=list");
+  await main.getByRole("searchbox", { name: "Search contracts" }).fill(tag);
+  await expect(
+    main.getByRole(info.project.name === "mobile" ? "listitem" : "row").filter({ hasText: `Suya Spot ${tag}` }),
+  ).toContainText("Draft");
   expect(suya.id).toBeTruthy();
   expect(errors).toEqual([]);
 });
