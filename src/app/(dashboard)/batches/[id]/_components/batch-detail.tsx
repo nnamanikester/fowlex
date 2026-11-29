@@ -542,6 +542,15 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
                   {l.eggs.cracked ? `, ${n(l.eggs.cracked)} cracked` : ""}
                 </span>
               )}
+              {/* A breeder flock's day of eggs goes into an incubator in one tap. */}
+              {canLog && batch.breeder && l.eggs && l.eggs.collected > l.eggs.cracked && (
+                <Link
+                  href={`/hatchery?set=1&flock=${batch.id}&collected=${l.date}`}
+                  className="focus-ring rounded font-semibold text-brand-fg underline-offset-4 hover:underline"
+                >
+                  Set these eggs
+                </Link>
+              )}
               <span>
                 <strong className="text-fg">{l.feedKg}</strong> kg {l.feedType.toLowerCase()} ({bags(l.feedKg)})
               </span>

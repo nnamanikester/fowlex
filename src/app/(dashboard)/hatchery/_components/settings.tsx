@@ -1,0 +1,315 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Egg, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { Field } from "@/components/auth";
+import { ConfirmDialog, EmptyState, Panel } from "@/components/kit";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { ActionFeedback } from "@/components/ui/action-feedback";
+import { Sheet } from "@/components/ui/sheet";
+import { apiRequest } from "@/lib/auth/client";
+import { formatRange } from "@/lib/dates";
+import { hatchDayOf, INCUBATION_DAYS } from "@/lib/hatchery/rules";
+import type { SetChoices, SettingView } from "@/lib/hatchery/settings";
+import { trays } from "@/lib/logs/rules";
+import { formatNaira } from "@/lib/money";
+import { useAction } from "@/lib/use-action";
+
+const n = (x: number) => x.toLocaleString("en-NG");
+const day = (d: string) =>
+  new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(`${d}T00:00:00Z`),
+  );
+
+/**
+ * The eggs in the incubators: each setting with its flock, incubator, how far through its 21 days
+ * it is and its hatch day; and Set eggs, to put a breeder flock's day of eggs in.
+ */
+export function Settings({
+  settings,
+  choices,
+  today,
+  canLog,
+  start,
+}: {
+  settings: SettingView[];
+  choices: SetChoices;
+  today: string;
+  canLog: boolean;
+  /** Opens Set eggs on this flock's day (a link from its daily log). */
+  start?: { flockId?: string; collectedOn?: string } | null;
+}) {
+  const router = useRouter();
+  const [setting, setSetting] = React.useState(start ?? null);
+  const [removing, setRemoving] = React.useState<SettingView | null>(null);
+  const running = settings.filter((s) => s.status === "incubating");
+
+  return (
+    <Panel
+      title="In the incubators"
+      description={
+        running.length
+          ? `${n(running.reduce((t, s) => t + s.eggs, 0))} eggs in ${running.length} setting${running.length === 1 ? "" : "s"}.`
+          : "Eggs set from breeder flocks hatch 21 days later."
+      }
+      actions={
+        canLog && running.length > 0 ? (
+          <Button size="sm" onClick={() => setSetting({})}>
+            <Plus /> Set eggs
+          </Button>
+        ) : undefined
+      }
+    >
+      {running.length === 0 ? (
+        <EmptyState
+          icon={<Egg />}
+          title="No eggs set"
+          description="Set a breeder flock's eggs in an incubator. They leave the egg stock and hatch 21 days later."
+          action={
+            canLog ? (
+              <Button size="sm" onClick={() => setSetting({})}>
+                <Plus /> Set eggs
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <ul className="divide-y divide-line">
+          {running.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-fg-heading">
+                  {s.number}
+                  <Badge tone="info">
+                    Day {Math.max(0, s.day)} of {INCUBATION_DAYS}
+                  </Badge>
+                </p>
+                <p className="num text-sm text-fg-muted">
+                  {n(s.eggs)} eggs from {s.flockCode} in {s.incubatorName} · hatch {day(s.hatchOn)}
+                  {s.eggValueKobo ? ` · worth ${formatNaira(s.eggValueKobo)}` : ""}
+                </p>
+              </div>
+              {canLog && s.day <= 0 && (
+                <Button variant="ghost" size="sm" aria-label={`Take back ${s.number}`} onClick={() => setRemoving(s)}>
+                  <Trash2 /> Take back
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {setting && (
+        <SetEggsSheet
+          choices={choices}
+          today={today}
+          start={setting}
+          onClose={() => setSetting(null)}
+          onDone={(message) => {
+            setSetting(null);
+            toast.success(message);
+            router.replace("/hatchery");
+            router.refresh();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={`Take back ${removing?.number ?? "this setting"}?`}
+        description="Its eggs go back into the egg stock, as if they were never set."
+        confirmLabel="Take back"
+        onConfirm={async () => {
+          if (!removing) return;
+          await apiRequest(`/api/hatchery/settings/${removing.id}`, "DELETE");
+          setRemoving(null);
+          toast.success(`${removing.number} taken back: its eggs are in stock again.`);
+          router.refresh();
+        }}
+      />
+    </Panel>
+  );
+}
+
+function SetEggsSheet({
+  choices,
+  today,
+  start,
+  onClose,
+  onDone,
+}: {
+  choices: SetChoices;
+  today: string;
+  start: { flockId?: string; collectedOn?: string };
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const { flocks, incubators } = choices;
+  const [flockId, setFlockId] = React.useState(
+    flocks.some((f) => f.id === start.flockId) ? start.flockId! : (flocks[0]?.id ?? ""),
+  );
+  const flock = flocks.find((f) => f.id === flockId);
+  const firstDay = (f = flock) =>
+    f?.days.find((d) => d.date === start.collectedOn && d.left > 0) ?? f?.days.find((d) => d.left > 0);
+  const [collectedOn, setCollectedOn] = React.useState(firstDay()?.date ?? "");
+  const chosenDay = flock?.days.find((d) => d.date === collectedOn);
+  const [eggs, setEggs] = React.useState(chosenDay ? String(chosenDay.left) : "");
+  const [incubatorId, setIncubatorId] = React.useState(
+    incubators.find((i) => i.room >= (chosenDay?.left ?? 1))?.id ?? incubators[0]?.id ?? "",
+  );
+  const incubator = incubators.find((i) => i.id === incubatorId);
+  const count = Number(eggs || 0);
+  const action = useAction();
+
+  const pickFlock = (id: string) => {
+    setFlockId(id);
+    const d = firstDay(flocks.find((f) => f.id === id));
+    setCollectedOn(d?.date ?? "");
+    setEggs(d ? String(d.left) : "");
+  };
+  const pickDay = (date: string) => {
+    setCollectedOn(date);
+    const d = flock?.days.find((x) => x.date === date);
+    setEggs(d ? String(d.left) : "");
+  };
+
+  const reason = !flocks.length
+    ? "There's no breeder flock to set eggs from."
+    : !incubators.length
+      ? "Add an incubator first."
+      : !collectedOn
+        ? "Choose the day they were collected."
+        : count < 1
+          ? "Enter how many eggs."
+          : "";
+
+  const set = () =>
+    void action.run(
+      () =>
+        apiRequest<SettingView>("/api/hatchery/settings", "POST", {
+          flockId,
+          incubatorId,
+          collectedOn,
+          setOn: today,
+          eggs: count,
+        }),
+      {
+        onSuccess: (s) =>
+          onDone(`${s.number}: ${n(s.eggs)} eggs set in ${s.incubatorName}, hatching ${day(s.hatchOn)}.`),
+      },
+    );
+
+  return (
+    <Sheet
+      open
+      onClose={() => !action.busy && onClose()}
+      title="Set eggs"
+      subtitle="A breeder flock's eggs, into an incubator"
+      footer={
+        <div className="space-y-2">
+          <ActionFeedback action={action} />
+          <Button
+            size="lg"
+            fullWidth
+            loading={action.busy}
+            disabled={!!reason}
+            reason={reason || undefined}
+            onClick={set}
+          >
+            Set {count > 0 ? `${n(count)} eggs` : "eggs"}
+          </Button>
+        </div>
+      }
+    >
+      {!flocks.length ? (
+        <EmptyState
+          icon={<Egg />}
+          title="No breeder flock"
+          description="Only a breeder flock's eggs hatch: a layer flock kept with cocks. Mark one as a breeder flock on its batch."
+          action={
+            <Link href="/batches" className="font-semibold text-brand-fg underline-offset-4 hover:underline">
+              Go to batches
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-5">
+          <Field id="flockId" label="From breeder flock" error={action.fieldError("flockId")}>
+            {(a11y) => (
+              <Select {...a11y} value={flockId} onChange={(e) => pickFlock(e.target.value)}>
+                {flocks.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.code}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field
+            id="collectedOn"
+            label="Collected on"
+            error={action.fieldError("collectedOn")}
+            hint={
+              chosenDay
+                ? `${n(chosenDay.left)} of ${n(chosenDay.good)} good eggs left to set (${trays(chosenDay.left)}).`
+                : "Days with eggs logged in the last two weeks."
+            }
+          >
+            {(a11y) => (
+              <Select {...a11y} value={collectedOn} onChange={(e) => pickDay(e.target.value)}>
+                {!flock?.days.length && <option value="">No eggs logged lately</option>}
+                {flock?.days.map((d) => (
+                  <option key={d.date} value={d.date} disabled={!d.left}>
+                    {day(d.date)}: {n(d.left)} eggs{d.left ? "" : " (all set)"}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="eggs" label="Eggs to set" error={action.fieldError("eggs")}>
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  inputMode="numeric"
+                  className="num"
+                  placeholder="600"
+                  value={eggs}
+                  onChange={(e) => setEggs(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                />
+              )}
+            </Field>
+            <Field
+              id="incubatorId"
+              label="In incubator"
+              error={action.fieldError("incubatorId")}
+              hint={incubator ? `Room for ${n(incubator.room)} of ${n(incubator.capacity)}` : undefined}
+            >
+              {(a11y) => (
+                <Select {...a11y} value={incubatorId} onChange={(e) => setIncubatorId(e.target.value)}>
+                  {!incubators.length && <option value="">No incubators</option>}
+                  {incubators.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+          <p className="rounded-xl bg-surface-subtle px-3 py-2.5 text-sm text-fg">
+            Set today, they hatch on <strong>{formatRange({ from: hatchDayOf(today), to: hatchDayOf(today) })}</strong>.
+            They leave the egg stock now.
+          </p>
+        </div>
+      )}
+    </Sheet>
+  );
+}
