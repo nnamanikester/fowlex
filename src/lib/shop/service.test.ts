@@ -308,7 +308,7 @@ describe("the farm's prices", () => {
     const [order] = await listOrders(owner.farmId);
     expect(order).toMatchObject({ totalKobo: 9_000_000, notes: "Big bird. Collecting from the farm" });
     expect(order.lines[0]).toMatchObject({ pricing: "perBird", priceKobo: 900_000 });
-    expect(outbox().find((m) => m.subject.startsWith("Your order"))!.text).toContain("It comes to ₦90,000.00.");
+    expect(outbox().find((m) => m.subject.startsWith("Your order"))!.text).toContain("It comes to: ₦90,000.00");
 
     // Saving keeps each price's id; dropping to one means nothing to choose.
     const again = await updateShop(owner, { prices: [{ ...prices[1], priceKobo: 950_000 }] });

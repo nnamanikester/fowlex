@@ -1,7 +1,6 @@
 import "server-only";
 
 import { Types } from "mongoose";
-import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { type InvoiceLine, type InvoiceState, type InvoiceStatus, invoiceStatus, invoiceTotals } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -9,9 +8,10 @@ import { HttpError } from "@/lib/auth/guard";
 import { PER_UNIT } from "@/lib/contracts/rules";
 import { addDays, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { invoiceSent } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
-import { A4, BRAND, MUTED, naira, pdfDay, pen, TINT } from "@/lib/pdf";
+import { naira, newDoc, pdfDay, type Tone } from "@/lib/pdf";
 import { kg, lineAmount } from "@/lib/sales/rules";
 import { nextInvoiceNumber, readSettings } from "@/lib/settings/service";
 import { BatchModel } from "@/models/batch";
@@ -351,26 +351,35 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
   const v = (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
   const { payLinkToken } = await import("@/lib/collections/service");
   const payLink = v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.farmId, id)}` : "";
-  await sendEmail({
-    to: customer.email,
-    subject: `Invoice ${doc.number} from ${settings.businessName}: ${formatNaira(v.balanceKobo)}`,
-    text: [
-      `Hello ${customer.name},`,
-      "",
-      `Here is invoice ${doc.number} for ${formatNaira(doc.totalKobo)}, due on ${pdfDay(doc.dueDate)}.`,
-      ...(payLink ? ["", `Pay it online, by card, bank app, USSD or transfer:`, payLink, ""] : []),
-      settings.bankName && settings.accountNumber
-        ? `${payLink ? "Or pay" : "Pay"} by transfer to ${settings.accountName || settings.businessName}, ${settings.bankName} ${settings.accountNumber}, with ${doc.number} as the reference.`
-        : "",
-      "The invoice is attached.",
-      "",
-      settings.businessName,
-      origin,
-    ]
-      .filter((l, i, all) => l !== "" || all[i - 1] !== "")
-      .join("\n"),
-    attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }],
-  });
+  const brand = await farmBrand(actor.farmId, origin);
+  await sendTemplate(
+    actor.farmId,
+    customer.email,
+    invoiceSent({
+      customer: customer.name,
+      farm: brand.name,
+      number: doc.number,
+      issueDate: v.issueDate,
+      dueDate: doc.dueDate,
+      totalKobo: doc.totalKobo,
+      balanceKobo: v.balanceKobo,
+      lines: [
+        ...v.lines.map((l) => ({ description: l.description, amountKobo: l.amountKobo })),
+        ...(doc.discountKobo > 0 ? [{ description: "Discount", amountKobo: -doc.discountKobo }] : []),
+        ...(doc.vatKobo > 0 ? [{ description: "VAT", amountKobo: doc.vatKobo }] : []),
+      ],
+      payLink,
+      bank:
+        settings.bankName && settings.accountNumber
+          ? {
+              name: settings.bankName,
+              account: settings.accountNumber,
+              accountName: settings.accountName || brand.name,
+            }
+          : null,
+    }),
+    { origin, attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }] },
+  );
   doc.set({ state: doc.state === "draft" ? "sent" : doc.state, sentAt: new Date(), sentTo: customer.email });
   await doc.save();
   return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
@@ -416,105 +425,80 @@ export async function invoicePdf(farmId: string, id: string, today = lagosToday(
     readSettings(farmId),
     CustomerModel.findOne({ _id: invoice.customerId, farmId }).setOptions({ withDeleted: true }).lean(),
   ]);
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(`Invoice ${invoice.number}`);
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let page = pdf.addPage(A4);
-  let { left, right, text, fit, rule } = pen(page, regular);
-  let y = A4[1] - 64;
-
-  text(settings.businessName || "Farm", left, y, { font: bold, size: 18 });
-  text(invoice.state === "void" ? "VOID INVOICE" : "INVOICE", right, y, {
-    font: bold,
-    size: 18,
-    color: BRAND,
-    align: "right",
+  const name = settings.businessName || "Farm";
+  const status = STATUS_PILL[invoice.status];
+  const doc = await newDoc({
+    title: `Invoice ${invoice.number}`,
+    kind: "Invoice",
+    reference: invoice.number,
+    brand: { name, address: settings.address, phone: settings.phone, email: settings.email },
+    ...(status && { status }),
   });
-  y -= 16;
-  for (const l of [settings.address, settings.phone, settings.email].filter(Boolean)) {
-    text(l, left, y, { color: MUTED, size: 9 });
-    y -= 12;
-  }
-  let ry = A4[1] - 80;
-  for (const [label, value] of [
-    ["Number", invoice.number],
-    ["Date", pdfDay(invoice.issueDate)],
-    ["Due", pdfDay(invoice.dueDate)],
-  ]) {
-    text(label, right - 150, ry, { color: MUTED });
-    text(value, right, ry, { font: bold, align: "right" });
-    ry -= 14;
-  }
-  y = Math.min(y, ry) - 18;
-  rule(y);
-  y -= 22;
-  text("Bill to", left, y, { color: MUTED });
-  y -= 14;
-  text(invoice.customerName, left, y, { font: bold, size: 12 });
-  y -= 14;
-  for (const l of [customer?.contactName, customer?.address, customer?.email].filter(Boolean) as string[]) {
-    text(l, left, y, { color: MUTED, size: 9 });
-    y -= 12;
-  }
-  y -= 18;
 
-  text("Description", left, y, { font: bold });
-  text("Amount", right, y, { font: bold, align: "right" });
-  y -= 8;
-  rule(y);
-  y -= 16;
-  for (const l of invoice.lines) {
-    if (y < 160) {
-      page = pdf.addPage(A4);
-      ({ left, right, text, fit, rule } = pen(page, regular));
-      y = A4[1] - 64;
-    }
-    text(fit(l.description, right - left - 110), left, y);
-    text(naira(l.amountKobo), right, y, { align: "right" });
-    y -= 16;
+  doc.facts([
+    { label: "Issued", value: pdfDay(invoice.issueDate) },
+    { label: "Due", value: pdfDay(invoice.dueDate) },
+    { label: "Total", value: naira(invoice.totalKobo) },
+    {
+      label: invoice.state === "void" ? "Void" : "Balance due",
+      value: naira(invoice.state === "void" ? 0 : invoice.balanceKobo),
+      strong: true,
+    },
+  ]);
+  doc.parties([
+    {
+      label: "Billed to",
+      lines: [
+        invoice.customerName,
+        customer?.contactName ?? "",
+        customer?.address ?? "",
+        customer?.phone ?? "",
+        customer?.email ?? "",
+      ],
+    },
+    { label: "From", lines: [name, settings.address, settings.phone, settings.email] },
+  ]);
+  doc.table({
+    columns: [{ header: "Description" }, { header: "Amount", width: 104, align: "right" }],
+    rows: invoice.lines.map((l) => [l.description, naira(l.amountKobo)]),
+    size: 9,
+    empty: "No lines on this invoice.",
+  });
+  doc.totals([
+    { label: "Subtotal", value: naira(invoice.subtotalKobo) },
+    ...(invoice.discountKobo ? [{ label: "Discount", value: naira(-invoice.discountKobo) }] : []),
+    ...(invoice.vatRateBps ? [{ label: `VAT ${invoice.vatRateBps / 100}%`, value: naira(invoice.vatKobo) }] : []),
+    { label: "Total", value: naira(invoice.totalKobo), strong: true },
+    ...(invoice.paidKobo ? [{ label: "Paid", value: naira(-invoice.paidKobo) }] : []),
+  ]);
+  if (invoice.state === "void")
+    doc.note("This invoice is void", [invoice.voidReason || "Nothing is owed on it."], "danger");
+  else {
+    doc.due(invoice.balanceKobo > 0 ? "Balance due" : "Paid in full", naira(invoice.balanceKobo), {
+      note: invoice.balanceKobo > 0 ? `by ${pdfDay(invoice.dueDate)}` : "Thank you",
+    });
+    if (invoice.balanceKobo > 0 && settings.bankName && settings.accountNumber)
+      doc.note("How to pay", [
+        `Transfer to ${settings.accountName || name}, ${settings.bankName} ${settings.accountNumber}.`,
+        `Use ${invoice.number} as the reference, so we can match your payment.`,
+      ]);
   }
-  rule(y + 6);
-  y -= 12;
-  const total = (label: string, kobo: number, strong = false) => {
-    text(label, right - 200, y, { color: strong ? undefined : MUTED, font: strong ? bold : regular });
-    text(naira(kobo), right, y, { font: strong ? bold : regular, align: "right" });
-    y -= 16;
-  };
-  total("Subtotal", invoice.subtotalKobo);
-  if (invoice.discountKobo) total("Discount", -invoice.discountKobo);
-  if (invoice.vatRateBps) total(`VAT ${invoice.vatRateBps / 100}%`, invoice.vatKobo);
-  total("Total", invoice.totalKobo, true);
-  if (invoice.paidKobo) total("Paid", -invoice.paidKobo);
-  y -= 6;
-  page.drawRectangle({ x: right - 230, y: y - 10, width: 230, height: 30, color: TINT });
-  text("Balance due", right - 220, y, { font: bold, size: 12 });
-  text(naira(invoice.balanceKobo), right - 10, y, { font: bold, size: 12, color: BRAND, align: "right" });
-  y -= 44;
-
-  if (invoice.state === "void") {
-    text(`Void: ${invoice.voidReason}`, left, y, { font: bold, color: MUTED });
-    y -= 16;
-  } else if (settings.bankName && settings.accountNumber) {
-    text("How to pay", left, y, { font: bold });
-    y -= 14;
-    text(
-      `Transfer to ${settings.accountName || settings.businessName}, ${settings.bankName} ${settings.accountNumber}.`,
-      left,
-      y,
-    );
-    y -= 14;
-    text(`Use ${invoice.number} as the reference.`, left, y, { color: MUTED });
-    y -= 16;
-  }
-  if (invoice.notes) text(fit(invoice.notes, right - left), left, y, { color: MUTED });
-  text(`${settings.businessName} · Invoice ${invoice.number}`, left, 48, { size: 8, color: MUTED });
+  if (invoice.notes) doc.note("Notes", [invoice.notes]);
 
   return {
-    bytes: await pdf.save(),
+    bytes: await doc.save(`${name} · Invoice ${invoice.number}`),
     filename: `Invoice ${invoice.number}.pdf`.replace(/[^\w .-]/g, ""),
   };
 }
+
+/** The pill beside "Invoice": where it stands, at a glance. */
+const STATUS_PILL: Partial<Record<InvoiceStatus, { label: string; tone: Tone }>> = {
+  draft: { label: "Draft", tone: "neutral" },
+  "part-paid": { label: "Part paid", tone: "warning" },
+  paid: { label: "Paid", tone: "success" },
+  overdue: { label: "Overdue", tone: "danger" },
+  void: { label: "Void", tone: "danger" },
+};
 
 /** An order's invoice that has money on it: the order stays as it is. */
 export async function assertOrderUnpaid(farmId: string, order: { number: string; invoiceId?: unknown }) {

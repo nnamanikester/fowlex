@@ -92,7 +92,7 @@ describe("projectionPrice", () => {
         number: `SO-${Math.random()}`,
         status,
         deliveryDate,
-        lines: [{ batchId: new Types.ObjectId(), birds: 100, weightGrams: 2000, pricing: "perKg", priceKobo }],
+        lines: [{ batchId: new Types.ObjectId(), birds: 100, weightGrams: 200_000, pricing: "perKg", priceKobo }],
         deletedAt: null,
       });
     // Too long ago, or not delivered yet: not what birds are selling for now.

@@ -21,6 +21,7 @@ const SECTIONS = [
   ["overlays", "Overlays and feedback"],
   ["tables", "Tables and inputs"],
   ["charts", "Charts"],
+  ["analytics", "Analytics"],
 ] as const;
 
 /**

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { watchErrors, expenseRow } from "./helpers";
 
 test("give an advance in cash, spread over months: it's a labour expense and shows what's left", async ({
   page,
@@ -25,8 +25,8 @@ test("give an advance in cash, spread over months: it's a labour expense and sho
   await expect(page.getByRole("main")).toContainText("₦30,000.00 still to come out of their pay.");
   await expect(page.getByRole("main")).toContainText("₦30,000.00 left · ₦10,000.00 a month from");
 
-  await page.goto("/expenses");
-  await expect(page.getByRole("main").getByText(`Salary advance: ${name}`)).toBeVisible();
+  await page.goto("/expenses?view=list");
+  await expect(expenseRow(page, `Salary advance: ${name}`)).toBeVisible();
   await page.goto("/people");
   await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: name })).toContainText(
     "Advance: ₦30,000.00 to pay back",

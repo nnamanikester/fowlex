@@ -18,6 +18,7 @@ export type SettingsInput = {
   nextInvoiceNumber: number;
   paymentTermsDays: number;
   vatEnabled: boolean;
+  remindOverdue: boolean;
   vatRateBps: number;
   bankName: string;
   accountNumber: string;
@@ -59,6 +60,7 @@ export function validateSettings(input: Partial<Record<keyof SettingsInput, unkn
   )
     errors.paymentTermsDays = "Use 0 to 365 days.";
   if (typeof input.vatEnabled !== "boolean") errors.vatEnabled = "Choose on or off.";
+  if (typeof input.remindOverdue !== "boolean") errors.remindOverdue = "Choose on or off.";
   if (!int(input.vatRateBps) || (input.vatRateBps as number) < 0 || (input.vatRateBps as number) > 10_000)
     errors.vatRateBps = "Use 0% to 100%.";
   if (typeof input.accountNumber !== "string" || (input.accountNumber && !ACCOUNT_NUMBER.test(input.accountNumber)))

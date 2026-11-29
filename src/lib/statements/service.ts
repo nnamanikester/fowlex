@@ -1,17 +1,16 @@
 import "server-only";
 
 import { Types } from "mongoose";
-import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { AGING_BANDS, type AgingBand, agingBand } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { type DateRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { formatNaira } from "@/lib/money";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { statement as statementTemplate } from "@/lib/emails/templates";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/payments/rules";
-import { A4, BRAND, MUTED, naira, pdfDay, pen, TINT } from "@/lib/pdf";
+import { COLORS, naira, newDoc, pdfDay } from "@/lib/pdf";
 import { readSettings } from "@/lib/settings/service";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
@@ -126,73 +125,56 @@ export async function statementPdf(
 ) {
   const s = await statementFor(farmId, customerId, range, today);
   const settings = await readSettings(farmId);
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(`Statement ${s.customer.name}`);
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let page = pdf.addPage(A4);
-  let { left, right, text, fit, rule } = pen(page, regular);
-  let y = A4[1] - 64;
-  text(settings.businessName || "Farm", left, y, { font: bold, size: 18 });
-  text("STATEMENT", right, y, { font: bold, size: 18, color: BRAND, align: "right" });
-  y -= 18;
-  text(`${pdfDay(s.range.from)} to ${pdfDay(s.range.to)}`, right, y, { color: MUTED, align: "right" });
-  text(s.customer.name, left, y, { font: bold, size: 12 });
-  y -= 14;
-  if (s.customer.address) {
-    text(s.customer.address, left, y, { color: MUTED, size: 9 });
-    y -= 12;
-  }
-  y -= 14;
-  rule(y);
-  y -= 20;
-
-  const cols = { date: left, what: left + 70, debit: right - 160, credit: right - 80, balance: right };
-  const header = () => {
-    text("Date", cols.date, y, { font: bold });
-    text("Details", cols.what, y, { font: bold });
-    text("Billed", cols.debit, y, { font: bold, align: "right" });
-    text("Paid", cols.credit, y, { font: bold, align: "right" });
-    text("Balance", cols.balance, y, { font: bold, align: "right" });
-    y -= 8;
-    rule(y);
-    y -= 16;
-  };
-  header();
-  text(pdfDay(s.range.from), cols.date, y);
-  text("Owed at the start", cols.what, y, { color: MUTED });
-  text(naira(s.openingKobo), cols.balance, y, { align: "right" });
-  y -= 16;
-  for (const e of s.entries) {
-    if (y < 120) {
-      page = pdf.addPage(A4);
-      ({ left, right, text, fit, rule } = pen(page, regular));
-      y = A4[1] - 64;
-      header();
-    }
-    text(pdfDay(e.date), cols.date, y, { size: 9 });
-    text(fit(e.description, cols.debit - cols.what - 70, regular, 9), cols.what, y, { size: 9 });
-    if (e.debitKobo) text(naira(e.debitKobo), cols.debit, y, { align: "right", size: 9 });
-    if (e.creditKobo) text(naira(e.creditKobo), cols.credit, y, { align: "right", size: 9 });
-    text(naira(e.balanceKobo), cols.balance, y, { align: "right", size: 9 });
-    y -= 15;
-  }
-  rule(y + 6);
-  y -= 24;
-  page.drawRectangle({ x: right - 230, y: y - 10, width: 230, height: 30, color: TINT });
-  text("Owed now", right - 220, y, { font: bold, size: 12 });
-  text(naira(s.closingKobo), right - 10, y, { font: bold, size: 12, color: BRAND, align: "right" });
-  y -= 40;
-  if (settings.bankName && settings.accountNumber)
-    text(
-      `Pay by transfer to ${settings.accountName || settings.businessName}, ${settings.bankName} ${settings.accountNumber}.`,
-      left,
-      y,
-    );
-  text(`${settings.businessName} · Statement for ${s.customer.name}`, left, 48, { size: 8, color: MUTED });
+  const name = settings.businessName || "Farm";
+  const doc = await newDoc({
+    title: `Statement ${s.customer.name}`,
+    kind: "Statement",
+    reference: `${pdfDay(s.range.from)} to ${pdfDay(s.range.to)}`,
+    brand: { name, address: settings.address, phone: settings.phone, email: settings.email },
+  });
+  doc.parties([
+    { label: "Statement for", lines: [s.customer.name, s.customer.address ?? "", s.customer.email ?? ""] },
+    { label: "From", lines: [name, settings.address, settings.phone, settings.email] },
+  ]);
+  doc.facts([
+    { label: "Owed at the start", value: naira(s.openingKobo) },
+    { label: "Invoiced", value: naira(s.billedKobo) },
+    { label: "Paid", value: naira(s.paidKobo) },
+    { label: "Owed now", value: naira(s.closingKobo), strong: true },
+  ]);
+  const muted = (text: string) => ({ text, color: COLORS.muted });
+  doc.table({
+    columns: [
+      { header: "Date", width: 72 },
+      { header: "Details" },
+      { header: "Invoiced", width: 80, align: "right" },
+      { header: "Paid", width: 76, align: "right" },
+      { header: "Balance", width: 84, align: "right" },
+    ],
+    rows: [
+      [muted(pdfDay(s.range.from)), muted("Owed at the start"), "", "", naira(s.openingKobo)],
+      ...s.entries.map((e) => [
+        pdfDay(e.date),
+        e.description,
+        e.debitKobo ? naira(e.debitKobo) : "",
+        e.creditKobo ? naira(e.creditKobo) : "",
+        naira(e.balanceKobo),
+      ]),
+    ],
+    size: 9,
+  });
+  doc.due(s.closingKobo > 0 ? "Owed now" : "Nothing owed", naira(s.closingKobo), {
+    note: `on ${pdfDay(s.range.to)}`,
+  });
+  if (s.closingKobo > 0 && settings.bankName && settings.accountNumber)
+    doc.note("How to pay", [
+      `Transfer to ${settings.accountName || name}, ${settings.bankName} ${settings.accountNumber}.`,
+      "Use the invoice numbers as the reference, so we can match your payment.",
+    ]);
+  const bytes = await doc.save(`${name} · Statement for ${s.customer.name}`);
   return {
     statement: s,
-    bytes: await pdf.save(),
+    bytes,
     filename: `Statement ${s.customer.name} ${s.range.from} to ${s.range.to}.pdf`.replace(/[^\w .-]/g, ""),
   };
 }
@@ -208,19 +190,22 @@ export async function emailStatement(
   const to = statement.customer.email;
   if (!to)
     throw new HttpError(409, "no_email", `Add ${statement.customer.name}'s email on their page to send statements.`);
-  const settings = await readSettings(actor.farmId);
-  await sendEmail({
+  const brand = await farmBrand(actor.farmId);
+  await sendTemplate(
+    actor.farmId,
     to,
-    subject: `Your statement from ${settings.businessName}: ${formatNaira(statement.closingKobo)} owed`,
-    text: [
-      `Hello ${statement.customer.name},`,
-      "",
-      `Your statement from ${pdfDay(statement.range.from)} to ${pdfDay(statement.range.to)} is attached. You owed ${formatNaira(statement.openingKobo)} at the start, and ${formatNaira(statement.closingKobo)} at the end.`,
-      "",
-      settings.businessName,
-    ].join("\n"),
-    attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }],
-  });
+    statementTemplate({
+      customer: statement.customer.name,
+      farm: brand.name,
+      from: statement.range.from,
+      to: statement.range.to,
+      openingKobo: statement.openingKobo,
+      billedKobo: statement.billedKobo,
+      paidKobo: statement.paidKobo,
+      closingKobo: statement.closingKobo,
+    }),
+    { attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }] },
+  );
   return { to };
 }
 

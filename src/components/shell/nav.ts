@@ -1,6 +1,7 @@
 import {
   Bird,
   ChartColumn,
+  PiggyBank,
   ClipboardPen,
   FileSignature,
   HandCoins,
@@ -124,6 +125,14 @@ export const NAV: NavGroup[] = [
   {
     title: "Money",
     items: [
+      {
+        href: "/finance",
+        label: "Finance",
+        icon: PiggyBank,
+        permission: "finance.read",
+        key: "m",
+        keywords: "money profit loss cash in out owed owing receivables payables cash flow projection",
+      },
       {
         href: "/expenses",
         label: "Expenses",

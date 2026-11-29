@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { plannerBaseline, TYPICAL } from "./baseline";
@@ -10,6 +11,8 @@ import { createItem } from "@/lib/inventory/items";
 import { recordMovement } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
+import { ContractModel } from "@/models/contract";
+import { SettingsModel } from "@/models/settings";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -82,6 +85,52 @@ describe("plannerBaseline", () => {
     // The closed batch: 6% lost, and ₦240,000 of drugs and labour over 1,000 chicks.
     expect(b.input).toMatchObject({ deathPct: 6, otherKoboPerChick: 24_000 });
     expect(b.sources).toMatchObject({ chicksPerBatch: "farm", feedBagKobo: "farm", priceKoboPerKg: "typical" });
+  });
+});
+
+describe("plannerBaseline prices", () => {
+  it("takes a per-kg price as it is, turns a per-bird one into a kg at the target weight, and counts a closed batch with no logs as no deaths", async () => {
+    const a = owner();
+    const farmId = new Types.ObjectId(a.farmId);
+    const house = await createHouse(a, { name: "House 1", capacity: 5000 });
+    const { batch } = await createBatch(
+      a,
+      {
+        houseId: house.id,
+        placedOn: "2026-07-01",
+        breed: "Ross 308",
+        delivered: 1000,
+        pricePerChickKobo: 80_000,
+        targetSellAgeDays: 42,
+        targetWeightGrams: 2500,
+      },
+      { confirm: true },
+      TODAY,
+    );
+    await BatchModel.collection.updateOne({ _id: new Types.ObjectId(batch.id) }, { $set: { status: "closed" } });
+    // A price list a bird: ₦7,500 at 2.5 kg is ₦3,000 a kg.
+    await SettingsModel.collection.updateOne(
+      { farmId },
+      { $set: { prices: [{ _id: new Types.ObjectId(), name: "Live bird", pricing: "perBird", priceKobo: 750_000 }] } },
+      { upsert: true },
+    );
+    let b = await plannerBaseline(a.farmId, TODAY);
+    expect(b.input).toMatchObject({ priceKoboPerKg: 300_000, deathPct: 0 });
+    // A running contract a kg wins.
+    await ContractModel.collection.insertOne({
+      farmId,
+      customerId: new Types.ObjectId(),
+      number: "CON-1",
+      pricing: "perKg",
+      priceKobo: 320_000,
+      status: "active",
+      startDate: "2026-01-01",
+      endDate: "2027-01-01",
+      deletedAt: null,
+    });
+    b = await plannerBaseline(a.farmId, TODAY);
+    expect(b.input.priceKoboPerKg).toBe(320_000);
+    expect(b.sources.priceKoboPerKg).toBe("farm");
   });
 });
 

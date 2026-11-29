@@ -1,0 +1,720 @@
+/**
+ * Every email Fowlex sends, as content for the layout (`layout.ts`): a subject, a preview line, a
+ * title, and blocks. Plain words, the one thing to do as a button, the numbers in a summary.
+ * Each template's main link is its first: the plain-text version lists it first too.
+ */
+import type { Block, EmailContent } from "./layout";
+import { formatNaira } from "@/lib/money";
+
+export type Built = { subject: string } & EmailContent;
+
+const NG = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** "28 November 2026". */
+export const longDay = (iso: string) => NG.format(new Date(`${iso}T12:00:00Z`));
+const birds = (n: number) => `${n.toLocaleString("en-NG")} bird${n === 1 ? "" : "s"}`;
+const first = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+// ——— Sign-in and accounts ———
+
+export function passwordReset(p: { name: string; link: string; minutes: number }): Built {
+  return {
+    subject: "Reset your Fowlex password",
+    preheader: `Choose a new password. The link works for ${p.minutes} minutes.`,
+    title: "Reset your password",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: "Someone (hopefully you) asked to reset the password for your Fowlex account." },
+      { kind: "button", label: "Choose a new password", href: p.link },
+      {
+        kind: "note",
+        tone: "info",
+        text: `The link works once and expires in ${p.minutes} minutes. If you didn't ask, ignore this email: your password stays as it is.`,
+      },
+    ],
+    reason: "You get this because a password reset was asked for on your account.",
+  };
+}
+
+export function teamInvite(p: { inviter: string; farm: string; role: string; link: string; days: number }): Built {
+  return {
+    subject: `${p.inviter} invited you to ${p.farm}`,
+    preheader: `Join ${p.farm} on Fowlex as ${p.role.toLowerCase()}.`,
+    title: `Join ${p.farm} on Fowlex`,
+    blocks: [
+      {
+        kind: "text",
+        text: `**${p.inviter}** invited you to work with ${p.farm} on Fowlex, as **${p.role.toLowerCase()}**: the farm's batches, stock, sales and money in one place.`,
+      },
+      { kind: "button", label: "Set your name and password", href: p.link },
+      { kind: "note", tone: "info", text: `The link works once and expires in ${p.days} days.` },
+    ],
+    reason: `You get this because ${p.inviter} invited this address.`,
+  };
+}
+
+export function portalInvite(p: {
+  contact: string;
+  customer: string;
+  farm: string;
+  link: string;
+  days: number;
+}): Built {
+  return {
+    subject: `Your account with ${p.farm}`,
+    preheader: "See and pay your invoices, orders and statement, any time.",
+    title: `Your account with ${p.farm}`,
+    greeting: `Hello ${p.contact},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.farm} opened an account for **${p.customer}**: see your invoices and pay them online, your orders, contracts and statement, any time.`,
+      },
+      { kind: "button", label: "Set your password", href: p.link },
+      { kind: "note", tone: "info", text: `The link works once and expires in ${p.days} days.` },
+    ],
+    reason: `You get this because ${p.farm} keeps ${p.customer}'s account.`,
+  };
+}
+
+// ——— Customers: invoices, payments, statements, orders, contracts ———
+
+export type InvoiceLine = { description: string; amountKobo: number };
+
+export function invoiceSent(p: {
+  customer: string;
+  farm: string;
+  number: string;
+  issueDate: string;
+  dueDate: string;
+  totalKobo: number;
+  balanceKobo: number;
+  lines: InvoiceLine[];
+  payLink: string;
+  bank: { name: string; account: string; accountName: string } | null;
+}): Built {
+  const blocks: Block[] = [
+    { kind: "text", text: `Here is invoice **${p.number}** from ${p.farm}. The PDF is attached.` },
+    {
+      kind: "summary",
+      rows: [
+        { label: "Invoice", value: p.number },
+        { label: "Issued", value: longDay(p.issueDate) },
+        { label: "Due", value: longDay(p.dueDate) },
+        ...(p.balanceKobo !== p.totalKobo ? [{ label: "Total", value: formatNaira(p.totalKobo) }] : []),
+        { label: "To pay", value: formatNaira(p.balanceKobo), strong: true },
+      ],
+    },
+  ];
+  if (p.payLink) {
+    blocks.push(
+      { kind: "button", label: `Pay ${formatNaira(p.balanceKobo)} now`, href: p.payLink },
+      { kind: "text", text: "Pay it online, by card, bank app, USSD or transfer, on any phone." },
+    );
+  }
+  if (p.lines.length)
+    blocks.push({
+      kind: "table",
+      head: ["What for", "Amount"],
+      rows: p.lines.map((l) => [l.description, formatNaira(l.amountKobo)]),
+      foot: ["Total", formatNaira(p.totalKobo)],
+    });
+  if (p.bank)
+    blocks.push({
+      kind: "note",
+      tone: "info",
+      title: p.payLink ? "Or pay by bank transfer" : "Pay by bank transfer",
+      text: `${p.bank.accountName}, ${p.bank.name} **${p.bank.account}**, with ${p.number} as the reference.`,
+    });
+  return {
+    subject: `Invoice ${p.number} from ${p.farm}: ${formatNaira(p.balanceKobo)}`,
+    preheader: `${formatNaira(p.balanceKobo)} due on ${longDay(p.dueDate)}.`,
+    title: `Invoice ${p.number}`,
+    greeting: `Hello ${p.customer},`,
+    blocks,
+    reason: `You get this because ${p.farm} invoiced you.`,
+  };
+}
+
+export function invoiceOverdue(p: {
+  customer: string;
+  farm: string;
+  number: string;
+  dueDate: string;
+  daysLate: number;
+  balanceKobo: number;
+  payLink: string;
+}): Built {
+  return {
+    subject: `Reminder: invoice ${p.number} is ${p.daysLate} day${p.daysLate === 1 ? "" : "s"} past due`,
+    preheader: `${formatNaira(p.balanceKobo)} was due on ${longDay(p.dueDate)}.`,
+    title: "A friendly reminder",
+    greeting: `Hello ${p.customer},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `Invoice **${p.number}** from ${p.farm} was due on ${longDay(p.dueDate)}, and ${formatNaira(p.balanceKobo)} is still to pay.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Invoice", value: p.number },
+          { label: "Was due", value: longDay(p.dueDate) },
+          { label: "Days past due", value: String(p.daysLate) },
+          { label: "To pay", value: formatNaira(p.balanceKobo), strong: true },
+        ],
+      },
+      ...(p.payLink
+        ? [{ kind: "button", label: `Pay ${formatNaira(p.balanceKobo)} now`, href: p.payLink } as const]
+        : []),
+      {
+        kind: "text",
+        text: "If you've paid already, thank you: please ignore this. Reply to us if anything looks wrong.",
+      },
+    ],
+    reason: `You get this because an invoice from ${p.farm} is past its due date.`,
+  };
+}
+
+export function paymentReceipt(p: {
+  customer: string;
+  farm: string;
+  number: string;
+  amountKobo: number;
+  method: string;
+  date: string;
+  reference: string;
+  balanceKobo: number;
+  link: string;
+}): Built {
+  const paidOff = p.balanceKobo <= 0;
+  return {
+    subject: `Payment received: ${formatNaira(p.amountKobo)} for ${p.number}`,
+    preheader: paidOff
+      ? `${p.number} is paid in full. Thank you.`
+      : `${formatNaira(p.balanceKobo)} is left on ${p.number}.`,
+    title: "Thank you for your payment",
+    greeting: `Hello ${p.customer},`,
+    blocks: [
+      { kind: "text", text: `${p.farm} received your payment. Keep this email as your receipt.` },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Paid", value: formatNaira(p.amountKobo), strong: true },
+          { label: "For", value: `Invoice ${p.number}` },
+          { label: "On", value: longDay(p.date) },
+          { label: "By", value: p.method },
+          ...(p.reference ? [{ label: "Reference", value: p.reference }] : []),
+          { label: "Left to pay", value: paidOff ? "Nothing: paid in full" : formatNaira(p.balanceKobo) },
+        ],
+      },
+      ...(p.link ? [{ kind: "link", label: "See the invoice", href: p.link } as const] : []),
+    ],
+    reason: `You get this because you paid ${p.farm}.`,
+  };
+}
+
+export function statement(p: {
+  customer: string;
+  farm: string;
+  from: string;
+  to: string;
+  openingKobo: number;
+  billedKobo: number;
+  paidKobo: number;
+  closingKobo: number;
+}): Built {
+  return {
+    subject: `Your statement from ${p.farm}: ${formatNaira(p.closingKobo)} owed`,
+    preheader: `${longDay(p.from)} to ${longDay(p.to)}. The PDF is attached.`,
+    title: "Your statement",
+    greeting: `Hello ${p.customer},`,
+    blocks: [
+      { kind: "text", text: `Your statement from ${longDay(p.from)} to ${longDay(p.to)} is attached.` },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Owed at the start", value: formatNaira(p.openingKobo) },
+          { label: "Invoiced", value: formatNaira(p.billedKobo) },
+          { label: "Paid", value: formatNaira(p.paidKobo) },
+          { label: "Owed now", value: formatNaira(p.closingKobo), strong: true },
+        ],
+      },
+    ],
+    reason: `You get this because ${p.farm} sent you your statement.`,
+  };
+}
+
+export function orderConfirmed(p: {
+  name: string;
+  farm: string;
+  number: string;
+  birds: number;
+  day: string;
+  delivery: boolean;
+  totalKobo: number;
+  /** Priced per bird: the amount is what they pay, not an estimate. */
+  exact: boolean;
+  phone: string;
+  farmPhone: string;
+}): Built {
+  return {
+    subject: `Your order ${p.number} with ${p.farm}`,
+    preheader: `${birds(p.birds)} on ${p.day}. We'll call to confirm.`,
+    title: "Thank you for your order",
+    greeting: `Hello ${p.name},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `Thank you. We have your order for ${birds(p.birds)} on ${p.day}, ${p.delivery ? "delivered to you" : "to collect from the farm"}.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Order", value: p.number },
+          { label: "Birds", value: p.birds.toLocaleString("en-NG") },
+          { label: p.delivery ? "Delivery" : "Collect", value: p.day },
+          { label: p.exact ? "It comes to" : "About", value: formatNaira(p.totalKobo), strong: true },
+        ],
+      },
+      ...(p.exact
+        ? []
+        : [{ kind: "text", text: "The final amount is worked out when the birds are weighed." } as const]),
+      {
+        kind: "note",
+        tone: "info",
+        text: `We'll call you on ${p.phone} to confirm${p.farmPhone ? `, or call us on ${p.farmPhone}` : ""}.`,
+      },
+    ],
+    reason: `You get this because you ordered from ${p.farm}.`,
+  };
+}
+
+export function contractAgreed(p: {
+  customer: string;
+  farm: string;
+  number: string;
+  price: string;
+  minimum: string | null;
+  delivery: string;
+  terms: string;
+  from: string;
+  to: string;
+}): Built {
+  return {
+    subject: `Your contract ${p.number} with ${p.farm} is agreed`,
+    preheader: `${p.price}, ${longDay(p.from)} to ${longDay(p.to)}.`,
+    title: "Your contract is agreed",
+    greeting: `Hello ${p.customer},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `Thank you for your business. Here is what we agreed: from ${longDay(p.from)}, your orders use these terms.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Contract", value: p.number },
+          { label: "Price", value: p.price, strong: true },
+          ...(p.minimum ? [{ label: "At least", value: p.minimum }] : []),
+          { label: "Deliveries", value: p.delivery },
+          { label: "Pay within", value: p.terms },
+          { label: "Runs", value: `${longDay(p.from)} to ${longDay(p.to)}` },
+        ],
+      },
+    ],
+    reason: `You get this because ${p.farm} agreed a contract with you.`,
+  };
+}
+
+// ——— Suppliers ———
+
+export function supplierPaid(p: {
+  supplier: string;
+  farm: string;
+  amountKobo: number;
+  forWhat: string;
+  number: string;
+  account: string;
+  date: string;
+}): Built {
+  return {
+    subject: `${p.farm} sent you ${formatNaira(p.amountKobo)}`,
+    preheader: `For ${p.forWhat}. It should be in your account now.`,
+    title: "Payment sent",
+    greeting: `Hello ${p.supplier},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.farm} has paid you. It should be in your account now; your bank's alert has the details too.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Amount", value: formatNaira(p.amountKobo), strong: true },
+          { label: "For", value: p.forWhat },
+          { label: "Our reference", value: p.number },
+          { label: "To", value: p.account },
+          { label: "On", value: longDay(p.date) },
+        ],
+      },
+    ],
+    reason: `You get this as a supplier to ${p.farm}.`,
+  };
+}
+
+// ——— The team: owners, managers, sales, finance ———
+
+export function approvalNeeded(p: {
+  owner: string;
+  actor: string;
+  number: string;
+  description: string;
+  amountKobo: number;
+  link: string;
+}): Built {
+  return {
+    subject: `${p.actor} spent ${formatNaira(p.amountKobo)}: approve it?`,
+    preheader: `${p.number}: ${p.description}. It counts once you approve it.`,
+    title: "An expense to approve",
+    greeting: `Hi ${first(p.owner)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.actor} recorded an expense above your approval limit. It doesn't count until you approve it.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Expense", value: p.number },
+          { label: "For", value: p.description },
+          { label: "Recorded by", value: p.actor },
+          { label: "Amount", value: formatNaira(p.amountKobo), strong: true },
+        ],
+      },
+      { kind: "button", label: "Approve or reject", href: p.link },
+    ],
+    reason: "You get this as an owner: you approve spending above the limit.",
+  };
+}
+
+export function expenseDecided(p: {
+  name: string;
+  owner: string;
+  number: string;
+  description: string;
+  amountKobo: number;
+  approved: boolean;
+  note: string;
+  link: string;
+}): Built {
+  return {
+    subject: `${p.number} was ${p.approved ? "approved" : "rejected"}`,
+    preheader: p.approved
+      ? `${formatNaira(p.amountKobo)} for ${p.description} counts now.`
+      : `${p.owner} said: ${p.note || "no reason given"}.`,
+    title: p.approved ? "Your expense is approved" : "Your expense was rejected",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.approved
+          ? `${p.owner} approved **${p.number}** (${p.description}, ${formatNaira(p.amountKobo)}). It counts in the books from now.`
+          : `${p.owner} rejected **${p.number}** (${p.description}, ${formatNaira(p.amountKobo)}).`,
+      },
+      ...(!p.approved && p.note ? [{ kind: "note", tone: "warning", title: "Why", text: p.note } as const] : []),
+      { kind: "button", label: "Open the expense", href: p.link },
+    ],
+    reason: "You get this because you recorded this expense.",
+  };
+}
+
+export function contractChangeAsked(p: { owner: string; actor: string; number: string; link: string }): Built {
+  return {
+    subject: `${p.actor} asks to change ${p.number}`,
+    preheader: "Nothing changes until you approve it.",
+    title: "A contract change to approve",
+    greeting: `Hi ${first(p.owner)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.actor} asked to change the terms of **${p.number}**. Nothing changes until you approve it.`,
+      },
+      { kind: "button", label: "Review the change", href: p.link },
+    ],
+    reason: "You get this as an owner: you approve changes to agreed contracts.",
+  };
+}
+
+export function contractChangeDecided(p: {
+  name: string;
+  owner: string;
+  number: string;
+  approved: boolean;
+  note: string;
+  link: string;
+}): Built {
+  return {
+    subject: `Your change to ${p.number} was ${p.approved ? "approved" : "turned down"}`,
+    preheader: p.approved ? "The contract has its new terms." : p.note || "See the contract for why.",
+    title: p.approved ? "Your change is approved" : "Your change was turned down",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.approved
+          ? `${p.owner} approved your change: the contract has its new terms.`
+          : `${p.owner} turned down your change${p.note ? `: ${p.note}` : "."}`,
+      },
+      { kind: "button", label: `Open ${p.number}`, href: p.link },
+    ],
+    reason: "You get this because you asked for this change.",
+  };
+}
+
+export function contractEnding(p: {
+  name: string;
+  number: string;
+  customer: string;
+  price: string;
+  endDate: string;
+  days: number;
+  link: string;
+}): Built {
+  const when = p.days === 0 ? "today" : p.days === 1 ? "tomorrow" : `in ${p.days} days`;
+  return {
+    subject: `${p.customer}'s contract ends ${when}`,
+    preheader: `${p.number} (${p.price}) ends on ${longDay(p.endDate)}. Agree the next one.`,
+    title: `${p.customer}'s contract ends ${when}`,
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.number} with ${p.customer} (${p.price}) ends on ${longDay(p.endDate)}. Agree the next one in time, so their orders keep their price.`,
+      },
+      { kind: "button", label: "Open the contract", href: p.link },
+    ],
+    reason: "You get this as an owner or in sales: contracts are yours to renew.",
+  };
+}
+
+export function newOnlineOrder(p: {
+  name: string;
+  buyer: string;
+  customer: string;
+  birds: number;
+  day: string;
+  delivery: boolean;
+  phone: string;
+  totalKobo: number;
+  link: string;
+}): Built {
+  return {
+    subject: `New order: ${p.birds.toLocaleString("en-NG")} birds for ${p.customer}, ${p.day}`,
+    preheader: `${p.buyer} ordered on your order page. Call ${p.phone} to confirm.`,
+    title: "A new order came in",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.buyer} (${p.customer}) ordered ${birds(p.birds)} on your order page for ${p.day}, ${p.delivery ? "to be delivered" : "collecting from the farm"}. Call them to confirm.`,
+      },
+      { kind: "button", label: "Open the order", href: p.link },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Call", value: p.phone },
+          { label: "Birds", value: p.birds.toLocaleString("en-NG") },
+          { label: "About", value: formatNaira(p.totalKobo), strong: true },
+        ],
+      },
+    ],
+    reason: "You get this as an owner or in sales: online orders come to you.",
+  };
+}
+
+export function paymentReceivedTeam(p: {
+  name: string;
+  customer: string;
+  number: string;
+  amountKobo: number;
+  method: string;
+  balanceKobo: number;
+  link: string;
+}): Built {
+  return {
+    subject: `${p.customer} paid ${formatNaira(p.amountKobo)}`,
+    preheader: `On ${p.number}, by ${p.method.toLowerCase()}. ${p.balanceKobo > 0 ? `${formatNaira(p.balanceKobo)} left.` : "Paid in full."}`,
+    title: "Money in",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `**${p.customer}** paid ${formatNaira(p.amountKobo)} on ${p.number}, by ${p.method.toLowerCase()}. It's recorded on the invoice.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Paid", value: formatNaira(p.amountKobo), strong: true },
+          {
+            label: "Left on the invoice",
+            value: p.balanceKobo > 0 ? formatNaira(p.balanceKobo) : "Nothing: paid in full",
+          },
+        ],
+      },
+      { kind: "button", label: "Open the invoice", href: p.link },
+    ],
+    reason: "You get this as an owner or in finance: money coming in is yours to know about.",
+  };
+}
+
+export function payoutFailed(p: {
+  name: string;
+  payee: string;
+  amountKobo: number;
+  number: string;
+  reason: string;
+  returned: boolean;
+  link: string;
+}): Built {
+  return {
+    subject: `Payment to ${p.payee} ${p.returned ? "came back" : "failed"}: ${formatNaira(p.amountKobo)}`,
+    preheader: `${p.number} is owed again. Check the account and pay it again.`,
+    title: p.returned ? "A payment came back" : "A payment didn't go through",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `The ${formatNaira(p.amountKobo)} transfer to **${p.payee}** for ${p.number} ${p.returned ? "was returned by their bank" : "didn't go through"}. The money is back in the Paystack balance, and ${p.number} is owed again.`,
+      },
+      ...(p.reason ? [{ kind: "note", tone: "danger", title: "What Paystack said", text: p.reason } as const] : []),
+      { kind: "button", label: "Check and pay again", href: p.link },
+    ],
+    reason: "You get this as an owner: you send the farm's payments.",
+  };
+}
+
+export function balanceFunded(p: { name: string; totalKobo: number; balanceKobo: number; link: string }): Built {
+  return {
+    subject: `Paystack balance funded: ${formatNaira(p.totalKobo)}`,
+    preheader: `It now holds ${formatNaira(p.balanceKobo)}, ready to pay suppliers and staff.`,
+    title: "Money landed in Paystack",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${formatNaira(p.totalKobo)} has landed in the farm's Paystack balance, ready to pay suppliers and staff.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Came in", value: formatNaira(p.totalKobo) },
+          { label: "Balance now", value: formatNaira(p.balanceKobo), strong: true },
+        ],
+      },
+      { kind: "button", label: "Open the balance", href: p.link },
+    ],
+    reason: "You get this as an owner: the Paystack balance is yours to watch.",
+  };
+}
+
+export function lowStock(p: {
+  name: string;
+  farm: string;
+  items: { name: string; left: string; reorder: string }[];
+  link: string;
+}): Built {
+  return {
+    subject:
+      p.items.length === 1
+        ? `${p.items[0].name} is running low`
+        : `${p.items.length} items are running low at ${p.farm}`,
+    preheader: p.items.map((i) => `${i.name}: ${i.left} left`).join(", "),
+    title: p.items.length === 1 ? `${p.items[0].name} is running low` : "Time to restock",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: "These are at or under their reorder level:" },
+      { kind: "list", items: p.items.map((i) => `**${i.name}**: ${i.left} left (reorder below ${i.reorder})`) },
+      { kind: "button", label: "Buy more", href: p.link },
+    ],
+    reason: "You get this as an owner: stock running low is yours to act on.",
+  };
+}
+
+export function payslip(p: {
+  name: string;
+  farm: string;
+  month: string;
+  netKobo: number;
+  paidOn: string | null;
+  net: string;
+}): Built {
+  return {
+    subject: `Your payslip for ${p.month}`,
+    preheader: p.paidOn ? `${p.net} paid on ${longDay(p.paidOn)}.` : `${p.net} for ${p.month}.`,
+    title: `Your pay for ${p.month}`,
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.paidOn
+          ? `Your pay for ${p.month}, ${p.net}, was paid on ${longDay(p.paidOn)}.`
+          : `Your pay for ${p.month} is ${p.net}.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Month", value: p.month },
+          ...(p.paidOn ? [{ label: "Paid on", value: longDay(p.paidOn) }] : []),
+          { label: "Take-home pay", value: p.net, strong: true },
+        ],
+      },
+      { kind: "text", text: "Your payslip is attached. Thank you for your work." },
+    ],
+    reason: `You get this as part of ${p.farm}'s team.`,
+  };
+}
+
+export function monthlySummary(p: {
+  name: string;
+  month: string;
+  incomeKobo: number;
+  costKobo: number;
+  profitKobo: number;
+  margin: string;
+  owedKobo: number;
+  owingKobo: number;
+  liveBirds: number;
+  link: string;
+}): Built {
+  return {
+    subject: `${p.month}: ${p.profitKobo >= 0 ? "profit" : "loss"} of ${formatNaira(Math.abs(p.profitKobo))}`,
+    preheader: `Income ${formatNaira(p.incomeKobo)}, costs ${formatNaira(p.costKobo)}, margin ${p.margin}.`,
+    title: `How ${p.month} went`,
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `Here's the farm's month, as invoiced. The full picture, and the forecast for the months ahead, are in Fowlex.`,
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Income", value: formatNaira(p.incomeKobo) },
+          { label: "Costs", value: formatNaira(p.costKobo) },
+          { label: p.profitKobo >= 0 ? "Profit" : "Loss", value: formatNaira(p.profitKobo), strong: true },
+          { label: "Margin", value: p.margin },
+        ],
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Customers owe", value: formatNaira(p.owedKobo) },
+          { label: "We owe suppliers", value: formatNaira(p.owingKobo) },
+          { label: "Birds on the farm", value: p.liveBirds.toLocaleString("en-NG") },
+        ],
+      },
+      { kind: "button", label: "Open the month in Fowlex", href: p.link },
+    ],
+    reason: "You get this as an owner, on the first of each month.",
+  };
+}

@@ -123,7 +123,7 @@ describe("payslips", () => {
         attachments: [{ filename: "Payslip 2026-11.pdf" }],
       },
     ]);
-    expect(outbox()[0].text).toContain("Your pay for November 2026, NGN 54,000.00, was paid on");
+    expect(outbox()[0].text).toContain("Your pay for November 2026, ₦54,000.00, was paid on");
     // Paid in cash: Kemi gets hers; Musa has no email.
     await markPaid(owner, lineOf(kemi.id).expense!.id, { method: "cash" }, TODAY);
     await markPaid(owner, lineOf(musa.id).expense!.id, { method: "cash" }, TODAY);
@@ -141,7 +141,7 @@ describe("payslips", () => {
   it("sends one again on request, and says why it can't", async () => {
     const { owner, run, bola, musa, lineOf } = await approved();
     expect(await resendPayslip(owner.farmId, run.id, lineOf(bola.id).id)).toEqual({ to: "bola@f.com" });
-    expect(outbox()[0].text).toContain("Your pay for November 2026 is NGN 54,000.00.");
+    expect(outbox()[0].text).toContain("Your pay for November 2026 is ₦54,000.00.");
     expect(await refusal(resendPayslip(owner.farmId, run.id, lineOf(musa.id).id))).toMatchObject({ code: "no_email" });
     expect(await refusal(resendPayslip(owner.farmId, run.id, "nope"))).toMatchObject({ status: 404 });
   });

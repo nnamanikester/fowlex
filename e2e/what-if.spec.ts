@@ -57,3 +57,44 @@ test("the what-if planner: dearer feed costs profit, the break-even price rises,
   await expect(row).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("tapping a slider's number lets you type an exact one", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/forecasts/what-if");
+  const main = page.getByRole("main");
+  const slider = main.getByRole("slider", { name: "Feed price, a 25 kg bag" });
+  const number = main.getByRole("button", { name: /^Feed price, a 25 kg bag: ₦[\d,.]+\. Type a number$/ });
+  await ready(number);
+  await number.click();
+  const box = main.getByRole("textbox", { name: "Feed price, a 25 kg bag" });
+  await expect(box).toBeFocused();
+
+  // Not a number: it says so and waits.
+  await box.fill("lots");
+  await box.press("Enter");
+  await expect(main.getByRole("alert")).toHaveText("Enter a number.");
+  await expect(box).toBeVisible();
+
+  // ₦25,000 exactly, beyond where the slider started: the slider follows, and so does the plan.
+  await box.fill("25,000");
+  await box.press("Enter");
+  await expect(box).toHaveCount(0);
+  await expect(number).toBeFocused();
+  await expect(slider).toHaveAttribute("aria-valuetext", "₦25,000");
+  await expect(main.getByRole("button", { name: "Back to my farm" })).toBeVisible();
+
+  // Escape keeps what was there; a death rate is typed in per cent.
+  await number.click();
+  await box.fill("1");
+  await box.press("Escape");
+  await expect(slider).toHaveAttribute("aria-valuetext", "₦25,000");
+  await main.getByRole("button", { name: /^Death rate: / }).click();
+  const death = main.getByRole("textbox", { name: "Death rate" });
+  await death.fill("120");
+  await death.press("Enter");
+  await expect(main.getByRole("alert")).toHaveText("Enter 0 to 100.");
+  await death.fill("8.5");
+  await death.blur();
+  await expect(main.getByRole("slider", { name: "Death rate" })).toHaveAttribute("aria-valuetext", "8.5%");
+  expect(errors).toEqual([]);
+});

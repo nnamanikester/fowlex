@@ -47,3 +47,24 @@ export function invoiceTotals(lines: { amountKobo: number }[], discountKobo: num
   const vatKobo = vatRateBps ? vatOn(taxable, vatRateBps) : 0;
   return { subtotalKobo, discountKobo, vatKobo, totalKobo: taxable + vatKobo };
 }
+
+/** Days past due, banded: how late what's owed is. */
+export const LATE_BANDS = ["1-30", "31-60", "61-90", "90+"] as const;
+export type LateBand = (typeof LATE_BANDS)[number];
+export const LATE_LABELS: Record<LateBand, string> = {
+  "1-30": "1 to 30 days late",
+  "31-60": "31 to 60 days late",
+  "61-90": "61 to 90 days late",
+  "90+": "Over 90 days late",
+};
+export const lateBand = (daysLate: number): LateBand =>
+  daysLate <= 30 ? "1-30" : daysLate <= 60 ? "31-60" : daysLate <= 90 ? "61-90" : "90+";
+
+/** Days past due when a customer is reminded: the day after, a week, two weeks and a month on. */
+export const REMIND_AFTER_DAYS = [1, 7, 14, 30] as const;
+
+/**
+ * How many reminders an invoice this late should have had. A reminder goes when this is more than
+ * it's had; a missed day sends one, not several.
+ */
+export const remindersDue = (daysLate: number) => REMIND_AFTER_DAYS.filter((d) => daysLate >= d).length;

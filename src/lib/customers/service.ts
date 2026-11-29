@@ -12,7 +12,8 @@ import { CustomerModel } from "@/models/customer";
 import { InviteModel } from "@/models/invite";
 import { UserModel } from "@/models/user";
 import { hashToken, newToken } from "@/lib/auth/tokens";
-import { sendEmail } from "@/lib/email";
+import { farmBrand, sendTemplate } from "@/lib/emails/send";
+import { portalInvite } from "@/lib/emails/templates";
 import { INVITE_DAYS } from "@/lib/users/service";
 
 export type CustomerView = CustomerInput & {
@@ -233,21 +234,18 @@ export async function inviteCustomer(actor: CurrentUser, id: string, origin: str
     tokenHash: hashToken(token),
     expiresAt: new Date(now.getTime() + INVITE_DAYS * 24 * 60 * 60_000),
   });
-  const settings = await readSettings(actor.farmId);
-  await sendEmail({
-    to: doc.email,
-    subject: `Your account with ${settings.businessName}`,
-    text: [
-      `Hello ${doc.contactName || doc.name},`,
-      "",
-      `${settings.businessName} invited ${doc.name} to its customer portal: see your invoices and pay them, your orders, contracts and statement, any time.`,
-      "",
-      "Open this link to set your password:",
-      "",
-      `${origin}/auth/invite?token=${token}`,
-      "",
-      `The link works once and expires in ${INVITE_DAYS} days.`,
-    ].join("\n"),
-  });
+  const brand = await farmBrand(actor.farmId, origin);
+  await sendTemplate(
+    actor.farmId,
+    doc.email,
+    portalInvite({
+      contact: doc.contactName || doc.name,
+      customer: doc.name,
+      farm: brand.name,
+      link: `${origin}/auth/invite?token=${token}`,
+      days: INVITE_DAYS,
+    }),
+    { origin },
+  );
   return view(doc.toObject() as unknown as Doc, new Set([String(doc._id)]));
 }

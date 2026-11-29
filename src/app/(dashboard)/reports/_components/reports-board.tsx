@@ -186,6 +186,8 @@ export function ReportsBoard({
       {by === "month" ? (
         <DataTable
           label={`Profit and loss by month, ${year}`}
+          // Figures read down a column: keep the table on a phone.
+          phone="scroll"
           rows={months}
           columns={monthColumns}
           getRowId={(r) => r.month}
@@ -197,6 +199,7 @@ export function ReportsBoard({
       ) : (
         <DataTable
           label="Profit and loss by batch"
+          phone="scroll"
           rows={batches}
           columns={batchColumns}
           getRowId={(r) => r.batchId}

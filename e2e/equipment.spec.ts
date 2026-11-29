@@ -42,9 +42,15 @@ test.describe("staff", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test("see stock counts but no money, and no equipment", async ({ page }) => {
     await signInAs(page, E2E_USERS.staff.email);
+    // The analysis and the stock, but no equipment and no money.
     await page.goto("/inventory");
     await expect(page.getByRole("heading", { name: "Inventory" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Inventory sections" })).toHaveCount(0);
+    const sections = page.getByRole("navigation", { name: "Inventory sections" });
+    await expect(sections.getByRole("link", { name: "Stock" })).toBeVisible();
+    await expect(sections.getByRole("link", { name: "Equipment" })).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("Stock value")).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("₦")).toHaveCount(0);
+    await page.goto("/inventory?view=stock");
     await expect(page.getByRole("main").getByText("₦")).toHaveCount(0);
     await page.goto("/inventory/equipment");
     await expect(page.getByRole("main").getByText("₦")).toHaveCount(0);

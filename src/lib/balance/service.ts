@@ -6,8 +6,8 @@ import { type Channel, type Direction, type EntryCategory, signed, type TopUpAcc
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { formatNaira } from "@/lib/money";
+import { appOrigin, sendTemplate } from "@/lib/emails/send";
+import { balanceFunded } from "@/lib/emails/templates";
 import { paystackMode } from "@/lib/paystack/client";
 import { topUpSimulator } from "@/lib/paystack/simulator";
 import { getBalance, type LedgerRow, readLedger } from "@/lib/paystack/transfers";
@@ -500,11 +500,11 @@ async function tellOwners(farmId: Types.ObjectId, fundedKobo: number[], balanceK
   const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
   const total = fundedKobo.reduce((a, b) => a + b, 0);
   for (const owner of owners)
-    await sendEmail({
-      to: owner.email,
-      subject: `Paystack balance funded: ${formatNaira(total)}`,
-      text: `Hi ${owner.name},\n\n${formatNaira(total)} has landed in the farm's Paystack balance. It now holds ${formatNaira(balanceKobo)}, ready to pay suppliers and staff from Fowlex.\n\nFowlex`,
-    }).catch((error) => console.error("[balance] funding email", error));
+    await sendTemplate(
+      String(farmId),
+      owner.email,
+      balanceFunded({ name: owner.name, totalKobo: total, balanceKobo, link: `${appOrigin()}/balance` }),
+    ).catch((error) => console.error("[balance] funding email", error));
 }
 
 /** Every farm whose book is open in this mode: for the webhook and the daily check. */

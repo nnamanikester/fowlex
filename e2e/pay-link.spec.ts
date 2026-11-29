@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { watchErrors, expenseRow, openRow, showOnly } from "./helpers";
 
 /** A bill to pay later: 1 bird at ₦7,000 to a walk-in, from a batch of this test's own. */
 async function bill(page: Page, tag: string) {
@@ -37,11 +37,8 @@ test("send a pay link; the customer pays by card through Paystack and sees it pa
   // From the invoice: the link is copied, ready to paste into WhatsApp.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
-  await page.goto("/invoices");
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: new RegExp(invoice.number) })
-    .click();
+  await page.goto("/invoices?view=list");
+  await openRow(page, `${invoice.number},`).click();
   await page
     .getByRole("dialog", { name: new RegExp(invoice.number) })
     .getByRole("button", { name: "Send pay link" })
@@ -70,11 +67,11 @@ test("send a pay link; the customer pays by card through Paystack and sees it pa
   await context.close();
 
   // The farm sees it paid, and what Paystack kept.
-  await page.goto("/invoices");
-  await page.getByRole("radio", { name: "Paid", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: invoice.number })).toContainText("Paid");
-  await page.goto("/expenses");
-  await expect(page.getByText(`Paystack fee for taking ${invoice.number}`).first()).toBeVisible();
+  await page.goto("/invoices?view=list");
+  await showOnly(page, "Paid");
+  await expect(openRow(page, `${invoice.number},`)).toContainText("Paid");
+  await page.goto("/expenses?view=list");
+  await expect(expenseRow(page, `Paystack fee for taking ${invoice.number}`)).toBeVisible();
   expect(errors).toEqual([]);
   expect(buyerErrors).toEqual([]);
 });

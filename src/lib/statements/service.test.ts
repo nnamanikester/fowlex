@@ -135,7 +135,8 @@ describe("customer statements", () => {
       "2026-11-27",
     );
     const { PDFDocument } = await import("pdf-lib");
-    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    // Every entry, wrapped where long, with the table head again on each page.
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
     expect(filename).toBe("Statement The Grill 2026-10-01 to 2026-11-27.pdf");
     expect(await emailStatement(owner, grill.id, { from: "2026-10-01" }, "2026-11-27")).toEqual({
       to: "orders@grill.ng",

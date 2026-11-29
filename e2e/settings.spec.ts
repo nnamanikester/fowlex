@@ -32,7 +32,9 @@ test("settings save, survive a reload, and change the next invoice number's pref
 
   // The change is in the audit log.
   await page.goto("/settings/audit");
-  await expect(page.getByRole("row").filter({ hasText: "Invoice prefix: INV → FWX" }).first()).toBeAttached();
+  // A table row on a computer, a card on a phone.
+  const entry = page.getByRole(test.info().project.use.isMobile ? "listitem" : "row");
+  await expect(entry.filter({ hasText: "Invoice prefix: INV → FWX" }).first()).toBeAttached();
 
   // Put it back for the other project's run.
   await page.goto("/settings");

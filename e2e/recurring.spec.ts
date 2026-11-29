@@ -17,7 +17,11 @@ test("record a rent that repeats every month, see when it's next, and stop it", 
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/EXP-\d{4}-\d{4} recorded\./)).toBeVisible();
 
-  const repeat = page.getByRole("main").getByRole("button", { name: new RegExp(`${name}.*next on`) });
+  // In the repeating costs (the analysis also lists the biggest expenses, this one among them).
+  const repeats = page
+    .getByRole("main")
+    .locator("section", { has: page.getByRole("heading", { name: "Repeats every month" }) });
+  const repeat = repeats.getByRole("button", { name: new RegExp(`${name}.*next on`) });
   await expect(repeat).toContainText("₦150,000.00");
   // The daily job has nothing to make yet: next month's isn't due.
   const run = await page.request.get("/api/cron/recurring", { headers: { authorization: "Bearer e2e-cron-secret" } });
@@ -26,11 +30,6 @@ test("record a rent that repeats every month, see when it's next, and stop it", 
   await repeat.click();
   await page.getByRole("dialog", { name }).getByRole("button", { name: "Stop repeating" }).click();
   await expect(page.getByText(`${name} stopped.`)).toBeVisible();
-  await expect(
-    page
-      .getByRole("main")
-      .getByRole("button", { name: new RegExp(name) })
-      .first(),
-  ).toContainText("Stopped");
+  await expect(repeats.getByRole("button", { name: new RegExp(name) }).first()).toContainText("Stopped");
   expect(errors).toEqual([]);
 });

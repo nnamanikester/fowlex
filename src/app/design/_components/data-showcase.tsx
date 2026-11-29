@@ -3,7 +3,9 @@
 import * as React from "react";
 
 import { Section } from "./showcase";
+import { PeriodPicker, ViewTabs } from "@/components/analytics";
 import {
+  BarList,
   BreakdownBar,
   ForecastChart,
   StackChart,
@@ -12,13 +14,15 @@ import {
   type StackRow,
   type TrendRow,
 } from "@/components/charts";
-import { DateRangePicker, FilterMenu, IdText, Panel } from "@/components/kit";
+import { DateRangePicker, FilterMenu, IdText, MetricCard, Panel } from "@/components/kit";
+import { delta } from "@/lib/analytics/change";
+import { project } from "@/lib/analytics/projection";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { FileDrop } from "@/components/ui/file-drop";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MoneyInput } from "@/components/ui/money-input";
-import { type DateRange, presetRange } from "@/lib/dates";
+import { addDays, type DateRange, presetRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { useToday } from "@/lib/use-today";
 
@@ -88,11 +92,22 @@ const COLUMNS: Column<Invoice>[] = [
     hideBelow: "sm",
   },
   {
+    id: "due",
+    header: "Due",
+    cell: (r) => addDays(r.issued, 14),
+    sortValue: (r) => addDays(r.issued, 14),
+    csv: (r) => addDays(r.issued, 14),
+    hideBelow: "md",
+    defaultHidden: true,
+  },
+  {
     id: "total",
     header: "Total",
     cell: (r) => formatNaira(r.totalKobo),
     sortValue: (r) => r.totalKobo,
     csv: (r) => r.totalKobo / 100,
+    total: (rows) => formatNaira(rows.reduce((n, r) => n + r.totalKobo, 0)),
+    totalCsv: (rows) => rows.reduce((n, r) => n + r.totalKobo, 0) / 100,
     align: "right",
   },
 ];
@@ -195,6 +210,9 @@ export function DataShowcase() {
           </Panel>
         </div>
       </Section>
+      <Section id="analytics" title="Analytics">
+        <AnalyticsDemo />
+      </Section>
     </div>
   );
 }
@@ -265,6 +283,81 @@ function InputsDemo() {
         </div>
       </div>
       <FileDrop files={files} onChange={setFiles} label="Attach a receipt" />
+    </div>
+  );
+}
+
+/** Six months of revenue, carried on three months by the phase 9 trend. */
+const PROJECTED = project(
+  [2.4, 2.9, 2.7, 3.4, 3.3, 3.9].map((m, i) => ({
+    month: `2026-${String(i + 6).padStart(2, "0")}`,
+    value: m * 100_000_000,
+  })),
+  3,
+);
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The analytics kit: KPI cards against last period, the period and view switches, a ranking and a projection. */
+function AnalyticsDemo() {
+  return (
+    <div className="space-y-4">
+      <ViewTabs view="analytics" listLabel="Customers" path="/design" query={{}} />
+      <PeriodPicker value="6m" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <MetricCard
+          label="Revenue"
+          icon={<span aria-hidden>₦</span>}
+          value={formatNaira(390_000_000, { compact: true })}
+          delta={delta(390_000_000, 330_000_000)}
+          comparedTo="vs last month"
+          spark={[2.4, 2.9, 2.7, 3.4, 3.3, 3.9]}
+          href="#analytics"
+          action="Open revenue"
+        />
+        <MetricCard
+          label="Costs"
+          icon={<span aria-hidden>₦</span>}
+          value={formatNaira(240_000_000, { compact: true })}
+          delta={delta(240_000_000, 260_000_000)}
+          invert
+          comparedTo="vs last month"
+          spark={[2.1, 2.3, 2.6, 2.5, 2.6, 2.4]}
+          href="#analytics"
+          action="Open costs"
+        />
+        <MetricCard
+          label="Birds sold"
+          icon={<span aria-hidden>#</span>}
+          value="1,840"
+          delta={delta(1840, 1838)}
+          comparedTo="vs last month"
+          href="#analytics"
+          action="Open sales"
+        />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Top customers" description="Invoiced, last 6 months.">
+          <BarList
+            title="Top customers by revenue, last 6 months"
+            items={[...CUSTOMERS, "Kilimanjaro, Yaba", "Ofada Spot", "Sweet Sensation", "Item 7, Ajah"].map(
+              (label, i) => ({ label, value: (12 - i) * 14_500_000 + (i % 3) * 3_000_000 }),
+            )}
+          />
+        </Panel>
+        <Panel title="Revenue ahead" description="Six months, then three by the trend.">
+          <ForecastChart
+            title="Revenue by month, and the next three"
+            measure="Revenue"
+            data={PROJECTED.points.map((p) => ({
+              label: SHORT_MONTHS[Number(p.month.slice(5)) - 1],
+              actual: p.actualKobo,
+              forecast: p.forecastKobo,
+              low: p.lowKobo,
+              high: p.highKobo,
+            }))}
+          />
+        </Panel>
+      </div>
     </div>
   );
 }

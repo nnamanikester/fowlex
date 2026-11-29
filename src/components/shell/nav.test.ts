@@ -16,6 +16,7 @@ describe("nav", () => {
       "Contracts",
       "Sales",
       "Invoices",
+      "Finance",
       "Expenses",
       "Paystack balance",
       "Reports",

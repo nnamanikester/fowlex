@@ -79,3 +79,33 @@ export async function choose(
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * An expense in the Expenses list (`/expenses?view=list`): its table row on a computer, its card
+ * on a phone, by words in its description. A tap opens it.
+ */
+export const expenseRow = (page: import("@playwright/test").Page, words: string) =>
+  page
+    .getByRole("main")
+    .getByLabel(new RegExp(`^Open EXP-\\S+, .*${escape(words)}`))
+    .locator("visible=true");
+
+/**
+ * A row of a list page's table (or its card on a phone), by what its "Open …" name starts with:
+ * an invoice's or order's number, say. A tap opens it.
+ */
+export const openRow = (page: import("@playwright/test").Page, start: string | RegExp) =>
+  page
+    .getByRole("main")
+    .getByLabel(typeof start === "string" ? new RegExp(`^Open ${escape(start)}`) : start)
+    .locator("visible=true");
+
+/** Sets a list's Show filter (Paid, Overdue…). */
+export async function showOnly(page: import("@playwright/test").Page, label: string) {
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Show: / })
+    .click();
+  await page.getByRole("menuitem", { name: label, exact: true }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: `Show: ${label}` })).toBeVisible();
+}

@@ -192,7 +192,12 @@ export const Select = React.forwardRef<HTMLButtonElement, Props>(function Select
           if (!open && !root.current?.contains(e.relatedTarget as Node))
             onBlur?.({ target: { value: current, name, id } });
         }}
-        className={cn(inputClasses, "flex items-center justify-between gap-2 pr-3 text-left", className)}
+        className={cn(
+          inputClasses,
+          // A button counts as read-only to CSS: keep it looking like a field, not a disabled one.
+          "flex items-center justify-between gap-2 pr-3 text-left [&:read-only:enabled]:bg-surface [&:read-only:enabled]:text-fg",
+          className,
+        )}
       >
         <span className={cn("min-w-0 flex-1 truncate", !selected?.value && "text-fg-subtle")}>
           {selected?.label ?? ""}

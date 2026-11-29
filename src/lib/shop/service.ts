@@ -10,8 +10,8 @@ import { listBatches } from "@/lib/batches/service";
 import { contractFor } from "@/lib/contracts/service";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { formatNaira } from "@/lib/money";
+import { sendTemplate } from "@/lib/emails/send";
+import { newOnlineOrder, orderConfirmed } from "@/lib/emails/templates";
 import { syncOrderInvoice } from "@/lib/invoices/service";
 import { orderTotal } from "@/lib/sales/rules";
 import { readSettings } from "@/lib/settings/service";
@@ -425,32 +425,38 @@ async function tell(farmId: string, p: Placed, orderId: string, customerName: st
     { email: 1, name: 1 },
   ).lean();
   for (const person of team)
-    await sendEmail({
-      to: person.email,
-      subject: `New order: ${p.birds.toLocaleString("en-NG")} birds for ${customerName}, ${day}`,
-      text: [
-        `Hi ${person.name},`,
-        "",
-        `${p.name} (${customerName}) ordered ${p.birds.toLocaleString("en-NG")} birds on your order page for ${day}, ${p.delivery ? "to be delivered" : "collecting from the farm"}.`,
-        `Call them on ${prettyPhone(p.phone)} to confirm.`,
-        "",
-        `${origin}/sales?open=${orderId}`,
-      ].join("\n"),
-    });
+    await sendTemplate(
+      farmId,
+      person.email,
+      newOnlineOrder({
+        name: person.name,
+        buyer: p.name,
+        customer: customerName,
+        birds: p.birds,
+        day,
+        delivery: p.delivery,
+        phone: prettyPhone(p.phone),
+        totalKobo: p.estimateKobo,
+        link: `${origin}/sales?open=${orderId}`,
+      }),
+      { origin },
+    );
   if (p.email)
-    await sendEmail({
-      to: p.email,
-      subject: `Your order ${p.number} with ${p.farm.name}`,
-      text: [
-        `Hello ${p.name},`,
-        "",
-        `Thank you. We have your order for ${p.birds.toLocaleString("en-NG")} birds on ${day}, ${p.delivery ? "delivered to you" : "to collect from the farm"}.`,
-        p.exact
-          ? `It comes to ${formatNaira(p.estimateKobo)}.`
-          : `It comes to about ${formatNaira(p.estimateKobo)}; the final amount is worked out when the birds are weighed.`,
-        `We'll call you on ${prettyPhone(p.phone)} to confirm${p.farm.phone ? `, or call us on ${p.farm.phone}` : ""}.`,
-        "",
-        p.farm.name,
-      ].join("\n"),
-    });
+    await sendTemplate(
+      farmId,
+      p.email,
+      orderConfirmed({
+        name: p.name,
+        farm: p.farm.name,
+        number: p.number,
+        birds: p.birds,
+        day,
+        delivery: p.delivery,
+        totalKobo: p.estimateKobo,
+        exact: p.exact,
+        phone: prettyPhone(p.phone),
+        farmPhone: p.farm.phone,
+      }),
+      { origin },
+    );
 }

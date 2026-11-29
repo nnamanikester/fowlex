@@ -139,7 +139,9 @@ describe("an invoice's pay link", () => {
     const { owner, invoice } = await bill();
     await sendInvoice(owner, invoice.id, ORIGIN, TODAY);
     const token = await payLinkToken(owner.farmId, invoice.id);
-    expect(outbox()[0].text).toContain(`Pay it online, by card, bank app, USSD or transfer:\n${ORIGIN}/pay/${token}`);
+    expect(outbox()[0].text).toMatch(new RegExp(`Pay ₦[\\d,.]+ now: ${ORIGIN}/pay/${token}`));
+    // The HTML version has it as the button.
+    expect(outbox()[0].html).toContain(`href="${ORIGIN}/pay/${token}"`);
 
     await recordPayment(owner, invoice.id, { amountKobo: 1_000_000, method: "cash" }, TODAY);
     expect((await payPage(token))!.balanceKobo).toBe(6_000_000);

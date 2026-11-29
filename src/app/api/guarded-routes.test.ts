@@ -78,6 +78,8 @@ import { DELETE as deleteContract, PATCH as updateContract } from "./contracts/[
 import { GET as listContracts, POST as createContract } from "./contracts/route";
 import { GET as contractsCron } from "./cron/contracts/route";
 import { GET as forecastCron } from "./cron/forecast/route";
+import { GET as monthlyCron } from "./cron/monthly/route";
+import { GET as remindersCron } from "./cron/reminders/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
 import { POST as deliverOrder } from "./sales/[id]/deliver/route";
 import { PATCH as updateOrder } from "./sales/[id]/route";
@@ -182,6 +184,21 @@ describe("GET /api/reports/summary", () => {
       profitKobo: 0,
       marginPct: null,
     });
+  });
+});
+
+describe("GET /api/cron/reminders and /api/cron/monthly", () => {
+  it("are for the cron alone; with nothing due, nothing is sent", async () => {
+    for (const [cron, path] of [
+      [remindersCron, "reminders"],
+      [monthlyCron, "monthly"],
+    ] as const) {
+      expect((await cron(new Request(`${BASE}/api/cron/${path}`))).status).toBe(401);
+      vi.stubEnv("CRON_SECRET", "s3cret");
+      const run = await cron(new Request(`${BASE}/api/cron/${path}`, { headers: { authorization: "Bearer s3cret" } }));
+      expect(await run.json()).toEqual({ sent: 0 });
+      vi.unstubAllEnvs();
+    }
   });
 });
 

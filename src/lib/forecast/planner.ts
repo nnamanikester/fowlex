@@ -97,3 +97,30 @@ export function cumulative(startKobo: number, monthProfitKobo: number, months: s
   const breakEven = startKobo >= 0 ? "now" : (points.find((p) => p.kobo >= 0)?.month ?? null);
   return { points, breakEven };
 }
+
+/** The most a typed value may be: money up to ₦1 trillion, a death rate up to 100%. */
+const TYPED_MAX: Record<Lever, number> = {
+  chickKobo: 100_000_000_000_000,
+  feedBagKobo: 100_000_000_000_000,
+  deathPct: 100,
+  priceKoboPerKg: 100_000_000_000_000,
+  batchesPerMonth: 100,
+};
+
+/** The levers that are money, in kobo, typed in naira. */
+export const isMoney = (lever: Lever) => lever === "chickKobo" || lever === "feedBagKobo" || lever === "priceKoboPerKg";
+
+/** A lever's value as it's typed: naira for money ("18,500" or "₦18,500.50"), plain numbers otherwise. */
+export const leverText = (lever: Lever, v: number) => String(isMoney(lever) ? v / 100 : v);
+
+/**
+ * What someone typed for a lever, in the lever's own units (kobo for money), or null when it isn't
+ * a number from nothing up to the lever's most. ₦, commas, % and spaces are ignored.
+ */
+export function readLever(lever: Lever, typed: string): number | null {
+  const cleaned = typed.replace(/[₦,%\s]/g, "");
+  if (!/^\d*\.?\d+$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  const v = isMoney(lever) ? Math.round(n * 100) : Math.round(n * 10) / 10;
+  return v <= TYPED_MAX[lever] ? v : null;
+}

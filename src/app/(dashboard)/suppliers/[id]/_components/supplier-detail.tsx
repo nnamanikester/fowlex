@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Landmark, Pencil, Phone, Plus, Receipt } from "lucide-react";
 import { toast } from "sonner";
 
-import { SupplierSheet } from "../../_components/suppliers-board";
+import { SupplierSheet } from "../../_components/supplier-sheet";
 import { PAYMENT_TONE } from "../../../expenses/_components/expense-sheet";
 import { type SpendProps, useSpending } from "../../../expenses/_components/expenses-board";
 import { EmptyState, Panel, StatCard } from "@/components/kit";

@@ -3,7 +3,8 @@ import "server-only";
 import { listItems } from "./items";
 import { quantity } from "./rules";
 import { connectDb } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
+import { sendTemplate } from "@/lib/emails/send";
+import { lowStock as lowStockEmail } from "@/lib/emails/templates";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { UserModel } from "@/models/user";
@@ -39,24 +40,18 @@ export async function sendLowStockAlerts(origin: string, now = new Date()) {
     const fresh = items.filter((i) => i.low && !told.has(i.id));
     if (!fresh.length) continue;
     const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
-    const lines = fresh.map(
-      (i) => `- ${i.name}: ${quantity(i.onHand, i.unit)} left (reorder below ${quantity(i.reorderLevel!, i.unit)})`,
-    );
-    const subject =
-      fresh.length === 1 ? `${fresh[0].name} is running low` : `${fresh.length} items are running low at ${farm.name}`;
+    const list = fresh.map((i) => ({
+      name: i.name,
+      left: quantity(i.onHand, i.unit),
+      reorder: quantity(i.reorderLevel!, i.unit),
+    }));
     for (const owner of owners) {
-      await sendEmail({
-        to: owner.email,
-        subject,
-        text: [
-          `Hi ${owner.name},`,
-          "",
-          "These are at or under their reorder level:",
-          ...lines,
-          "",
-          `Buy more: ${origin}/inventory`,
-        ].join("\n"),
-      });
+      await sendTemplate(
+        farmId,
+        owner.email,
+        lowStockEmail({ name: owner.name, farm: farm.name, items: list, link: `${origin}/inventory` }),
+        { origin },
+      );
       sent++;
     }
     await InventoryItemModel.updateMany({ _id: { $in: fresh.map((i) => i.id) } }, { $set: { lowAlertedAt: now } });

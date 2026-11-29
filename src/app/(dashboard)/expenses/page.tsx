@@ -4,7 +4,9 @@ import type { Metadata } from "next";
 import { ExpensesBoard } from "./_components/expenses-board";
 import { ExpensesTabs } from "./_components/expenses-tabs";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
+import { periodRange, readPeriod } from "@/lib/analytics/period";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import {
@@ -24,9 +26,8 @@ export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
     <RequirePermission permission="expense.read">
       <PageHeader
         title="Expenses"
-        description="Everything the farm spends: stock bought, transport, repairs, and who you owe."
+        description="What the farm spends and on what, against budgets and the period before: then every expense."
       />
-      <ExpensesTabs current="expenses" />
       <Suspense fallback={<PageSkeleton />}>
         <Expenses searchParams={searchParams} />
       </Suspense>
@@ -47,22 +48,28 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
     loadCategories(user.farmId),
     loadRecurring(user.farmId),
   ]);
+  const view = readView(params.view);
   return (
-    <ExpensesBoard
-      expenses={expenses}
-      recurring={recurring}
-      openId={one(params.open)}
-      payNow={one(params.pay) === "1"}
-      spendForBatch={one(params.spend) ? (one(params.batch) ?? "") : undefined}
-      categories={categories}
-      suppliers={suppliers}
-      items={items}
-      batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}
-      allBatches={batches.map((b) => ({ id: b.id, code: b.code }))}
-      today={now}
-      canWrite={can(user.role, "expense.write")}
-      canPay={can(user.role, "payout.send")}
-      canApprove={can(user.role, "expense.approve")}
-    />
+    <>
+      <ExpensesTabs current={view} query={params} />
+      <ExpensesBoard
+        period={periodRange(readPeriod(params.period), now)}
+        view={view}
+        expenses={expenses}
+        recurring={recurring}
+        openId={one(params.open)}
+        payNow={one(params.pay) === "1"}
+        spendForBatch={one(params.spend) ? (one(params.batch) ?? "") : undefined}
+        categories={categories}
+        suppliers={suppliers}
+        items={items}
+        batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}
+        allBatches={batches.map((b) => ({ id: b.id, code: b.code }))}
+        today={now}
+        canWrite={can(user.role, "expense.write")}
+        canPay={can(user.role, "payout.send")}
+        canApprove={can(user.role, "expense.approve")}
+      />
+    </>
   );
 }

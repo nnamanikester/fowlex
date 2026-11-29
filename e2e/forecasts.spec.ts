@@ -53,8 +53,12 @@ test("the forecasts page: the trend by month, profit added up, costs by kind and
 
   // The batch growing now, 12 days from its sale; a tap opens it.
   await main.getByPlaceholder("Search batches").fill(batch.code);
-  const table = main.getByRole("table", { name: "Batches heading to sale" });
-  const row = table.getByRole("row").filter({ hasText: batch.code });
+  // A table row on a computer, a card on a phone.
+  const row = (
+    info.project.name === "mobile"
+      ? main.getByRole("list", { name: "Batches heading to sale" }).getByRole("listitem")
+      : main.getByRole("table", { name: "Batches heading to sale" }).getByRole("row")
+  ).filter({ hasText: batch.code });
   await expect(row).toContainText("In 12 days");
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/batches/${batch.id}`));

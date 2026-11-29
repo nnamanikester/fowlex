@@ -17,13 +17,23 @@ export const GET = apiRoute(async (request: Request, context: RouteContext<"/api
   const headers = { "Cache-Control": "private, no-store" };
   if (params.get("format") === "pdf") {
     const settings = await readSettings(actor.farmId);
-    return new Response(Buffer.from(await reportPdf(report, settings.businessName)), {
-      headers: {
-        ...headers,
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${report.filename}.pdf"`,
+    return new Response(
+      Buffer.from(
+        await reportPdf(report, {
+          name: settings.businessName,
+          address: settings.address,
+          phone: settings.phone,
+          email: settings.email,
+        }),
+      ),
+      {
+        headers: {
+          ...headers,
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${report.filename}.pdf"`,
+        },
       },
-    });
+    );
   }
   return new Response(reportCsv(report), {
     headers: {
