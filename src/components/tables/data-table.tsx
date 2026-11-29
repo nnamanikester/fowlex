@@ -37,6 +37,8 @@ export type Column<T> = {
   totalCsv?: (rows: T[]) => CsvValue;
   /** Off until someone turns it on under Columns. */
   defaultHidden?: boolean;
+  /** False leaves it off the phone cards: for details the table has room for and a card doesn't. */
+  onPhone?: boolean;
   className?: string;
 };
 
@@ -64,7 +66,10 @@ export function DataTable<T>({
   onRowClick,
   phone = "cards",
   rowLabel,
+  filtered = false,
 }: {
+  /** The toolbar's filters are hiding some rows: an empty table says so, and keeps its toolbar. */
+  filtered?: boolean;
   /** What the table lists, for screen readers ("Invoices"). */
   label: string;
   rows: T[];
@@ -133,9 +138,15 @@ export function DataTable<T>({
       })
     : () => ({});
 
-  if (!rows.length && empty) return <>{empty}</>;
+  if (!rows.length && empty && !filtered) return <>{empty}</>;
 
-  const nothing = query.trim() ? <>Nothing matches &ldquo;{query}&rdquo;.</> : "Nothing here yet.";
+  const nothing = query.trim() ? (
+    <>Nothing matches &ldquo;{query}&rdquo;.</>
+  ) : filtered ? (
+    "Nothing matches these filters."
+  ) : (
+    "Nothing here yet."
+  );
   const cards = phone === "cards";
 
   return (
@@ -247,7 +258,8 @@ export function DataTable<T>({
       {cards && (
         <ul aria-label={label} className="space-y-2 sm:hidden">
           {shown.map((row) => {
-            const [title, ...rest] = visible;
+            const [title, ...others] = visible;
+            const rest = others.filter((c) => c.onPhone !== false);
             return (
               <li
                 key={getRowId(row)}

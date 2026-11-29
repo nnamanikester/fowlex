@@ -3,48 +3,82 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Phone, Plus, Search, Store } from "lucide-react";
+import { Clock, Phone, Plus, ShoppingBasket, Store, UserPlus, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomerSheet } from "./customer-sheet";
-import { EmptyState, Fab, Panel } from "@/components/kit";
+import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { BarList, BreakdownBar, StackChart } from "@/components/charts";
+import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
+import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { CUSTOMER_TYPE_LABELS, termsLine } from "@/lib/customers/rules";
-import type { CustomerView } from "@/lib/customers/service";
+import { delta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import type { CustomerAnalytics, CustomerRow } from "@/lib/customers/analytics";
+import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, type CustomerType, termsLine } from "@/lib/customers/rules";
+import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { AGING_LABELS } from "@/lib/statements/rules";
 import { formatPhone } from "@/lib/suppliers/rules";
+import { Figure } from "../../reports/_components/reports-board";
 
-/** Every customer as a card; each opens the customer's page. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
+const day = (d: string) => formatRange({ from: d, to: d });
+const n = (x: number) => x.toLocaleString("en-NG");
+
+/**
+ * Customers: first how they're buying (sales, buyers new and returning, the average order, how
+ * fast they pay, who owes and how long, the top customers and kinds of customer), then every
+ * customer in a table to search, filter, sort and export.
+ */
 export function CustomersBoard({
-  customers,
+  data,
+  period,
+  view,
+  query,
   defaultTermsDays,
   canWrite,
+  seesMoney,
 }: {
-  customers: CustomerView[];
+  data: CustomerAnalytics;
+  period: PeriodRange;
+  view: View;
+  query: Record<string, string | string[] | undefined>;
   defaultTermsDays: number;
   canWrite: boolean;
+  seesMoney: boolean;
 }) {
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
-  const [query, setQuery] = React.useState("");
-  const [showArchived, setShowArchived] = React.useState(false);
-  const q = query.trim().toLowerCase();
-  const shown = customers.filter(
-    (c) =>
-      (showArchived || c.status === "active") &&
-      (!q || `${c.name} ${c.contactName} ${c.phone} ${c.email}`.toLowerCase().includes(q)),
-  );
   const add = canWrite ? (
     <Button size="sm" onClick={() => setAdding(true)}>
       <Plus /> Add a customer
     </Button>
   ) : undefined;
+  const real = data.rows.filter((c) => !c.walkIn);
 
   return (
     <div className="space-y-4">
-      {customers.length === 0 ? (
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <ViewTabs view={view} listLabel="Customers" path="/customers" query={query} />
+        </div>
+        {canWrite && (
+          <Button size="sm" className="hidden lg:inline-flex" onClick={() => setAdding(true)}>
+            <Plus /> Add a customer
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PeriodPicker value={period.period} />
+        <p className="text-sm text-fg-muted">
+          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
+        </p>
+      </div>
+
+      {real.length === 0 ? (
         <Panel>
           <EmptyState
             icon={<Store />}
@@ -53,82 +87,12 @@ export function CustomersBoard({
             action={add}
           />
         </Panel>
+      ) : view === "analytics" ? (
+        <Analytics data={data} seesMoney={seesMoney} />
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Search customers</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
-              <Input
-                type="search"
-                className="pl-9"
-                placeholder="Search by name, contact or phone"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            {canWrite && (
-              <Button size="sm" className="hidden lg:inline-flex" onClick={() => setAdding(true)}>
-                <Plus /> Add a customer
-              </Button>
-            )}
-          </div>
-          {shown.length === 0 ? (
-            <Panel>
-              <EmptyState title="No one matches" description="Try another name, or clear the search." />
-            </Panel>
-          ) : (
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {shown.map((c) => (
-                <li key={c.id} className="relative min-w-0">
-                  <Link
-                    href={`/customers/${c.id}`}
-                    className="focus-ring flex h-full w-full flex-col gap-2 rounded-xl border border-line bg-surface p-4 pb-14 text-left shadow-card hover:border-line-strong"
-                  >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 space-y-0.5">
-                        <span className="block truncate text-lg font-bold text-fg-heading">{c.name}</span>
-                        <span className="block text-sm text-fg-muted">
-                          {CUSTOMER_TYPE_LABELS[c.type]}
-                          {c.contactName && ` · ${c.contactName}`}
-                        </span>
-                      </span>
-                      {c.walkIn ? (
-                        <Badge tone="brand">No details needed</Badge>
-                      ) : c.status === "archived" ? (
-                        <Badge>Archived</Badge>
-                      ) : (
-                        c.hasLogin && <Badge tone="info">Uses the portal</Badge>
-                      )}
-                    </span>
-                    <span className="num text-sm text-fg">
-                      {termsLine(c.termsDays)}
-                      {c.creditLimitKobo !== null && ` · up to ${formatNaira(c.creditLimitKobo)} owed`}
-                    </span>
-                  </Link>
-                  {c.phone && (
-                    <a
-                      href={`tel:${c.phone}`}
-                      className="focus-ring absolute bottom-3 left-4 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-fg hover:bg-brand-subtle"
-                    >
-                      <Phone className="size-4" aria-hidden /> {formatPhone(c.phone)}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {customers.some((c) => c.status === "archived") && (
-            <button
-              type="button"
-              className="focus-ring rounded-md text-sm font-medium text-brand-fg"
-              onClick={() => setShowArchived((v) => !v)}
-            >
-              {showArchived ? "Hide archived customers" : "Show archived customers"}
-            </button>
-          )}
-        </>
+        <CustomerTable rows={data.rows} periodLabel={PERIOD_LABELS[period.period].toLowerCase()} />
       )}
+
       {canWrite && <Fab label="Add a customer" icon={<Plus />} onClick={() => setAdding(true)} />}
       {adding && (
         <CustomerSheet
@@ -143,5 +107,338 @@ export function CustomersBoard({
         />
       )}
     </div>
+  );
+}
+
+function Analytics({ data, seesMoney }: { data: CustomerAnalytics; seesMoney: boolean }) {
+  const { totals: t, previous: was } = data;
+  const vs = "vs the period before";
+  const owing = data.rows
+    .filter((r) => r.owesKobo > 0)
+    .sort((a, b) => b.overdueKobo - a.overdueKobo || b.owesKobo - a.owesKobo);
+  const byType = CUSTOMER_TYPES.map((type) => ({
+    label: CUSTOMER_TYPE_LABELS[type],
+    value: data.rows.filter((r) => r.type === type).reduce((s, r) => s + r.boughtKobo, 0),
+  }));
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Sales"
+          icon={<ShoppingBasket />}
+          value={<Figure kobo={t.boughtKobo} />}
+          valueText={formatNaira(t.boughtKobo)}
+          delta={delta(t.boughtKobo, was.boughtKobo)}
+          comparedTo={vs}
+          hint="Invoiced, before VAT"
+          spark={data.months.map((m) => m.boughtKobo)}
+          href="/invoices"
+          action="Open invoices"
+        />
+        <MetricCard
+          label="Customers buying"
+          icon={<Users />}
+          value={n(t.buying)}
+          delta={delta(t.buying, was.buying)}
+          comparedTo={vs}
+          hint={`${n(t.newCustomers)} new`}
+          spark={data.months.map((m) => m.newCustomers + m.returning)}
+          href="/customers?view=list"
+          action="Open the customer list"
+        />
+        <MetricCard
+          label="Average order"
+          icon={<UserPlus />}
+          value={t.averageOrderKobo === null ? "–" : <Figure kobo={t.averageOrderKobo} />}
+          valueText={t.averageOrderKobo === null ? "None yet" : formatNaira(t.averageOrderKobo)}
+          delta={t.averageOrderKobo === null ? null : delta(t.averageOrderKobo, was.averageOrderKobo)}
+          comparedTo={vs}
+          hint={`${n(t.orders)} order${t.orders === 1 ? "" : "s"} delivered`}
+          href="/sales"
+          action="Open sales"
+        />
+        <MetricCard
+          label="Days to pay"
+          icon={<Clock />}
+          value={t.daysToPay === null ? "–" : `${t.daysToPay} days`}
+          delta={t.daysToPay === null ? null : delta(t.daysToPay, was.daysToPay)}
+          invert
+          comparedTo={vs}
+          hint="From invoice to paid in full"
+          href="/invoices"
+          action="Open invoices"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Top customers" description="Who bought the most in the period, invoiced before VAT.">
+          <BarList
+            title="Top customers by sales"
+            items={data.rows.map((r) => ({ label: r.name, value: r.boughtKobo, href: `/customers/${r.id}` }))}
+          />
+        </Panel>
+        <Panel
+          title="New and returning"
+          description="Customers invoiced each month: buying for the first time, or again."
+        >
+          <StackChart
+            title="New and returning customers by month"
+            unit="count"
+            data={data.months.map((m) => ({ label: short(m.month), returning: m.returning, new: m.newCustomers }))}
+            series={[
+              { key: "returning", label: "Returning" },
+              { key: "new", label: "New" },
+            ]}
+          />
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {seesMoney && (
+          <Panel
+            title="Who owes, and how long"
+            description={`${formatNaira(t.owesKobo)} unpaid, ${formatNaira(t.overdueKobo)} of it past due.`}
+            flush
+          >
+            {owing.length ? (
+              <ul className="divide-y divide-line">
+                {owing.slice(0, 8).map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/customers/${r.id}`}
+                      className="focus-ring flex items-center gap-3 px-5 py-3 hover:bg-surface-subtle"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-fg">{r.name}</span>
+                        <span className="block text-xs text-fg-muted">
+                          {r.overdueKobo ? `${formatNaira(r.overdueKobo)} past due` : "Not yet due"}
+                          {r.daysToPay !== null && ` · pays in ${r.daysToPay} days`}
+                        </span>
+                      </span>
+                      <span className="num font-semibold text-fg">{formatNaira(r.owesKobo)}</span>
+                      {r.oldest && (
+                        <Badge tone={r.oldest === "0-30" ? "neutral" : r.oldest === "31-60" ? "warning" : "danger"}>
+                          {AGING_LABELS[r.oldest]}
+                        </Badge>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState icon={<Wallet />} title="No one owes" description="Every invoice is paid." />
+            )}
+          </Panel>
+        )}
+        <Panel title="Kinds of customer" description="Sales in the period by the kind of business.">
+          <BreakdownBar title="Sales by kind of customer" parts={byType} />
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+const STATUS = [
+  { value: "active", label: "Active" },
+  { value: "archived", label: "Archived" },
+] as const;
+const OWING = [
+  { value: "owes", label: "Owes money" },
+  { value: "overdue", label: "Past due" },
+  { value: "bought", label: "Bought this period" },
+] as const;
+
+function CustomerTable({ rows, periodLabel }: { rows: CustomerRow[]; periodLabel: string }) {
+  const router = useRouter();
+  const [type, setType] = React.useState<CustomerType | "">("");
+  const [status, setStatus] = React.useState<"active" | "archived" | "">("active");
+  const [owing, setOwing] = React.useState<(typeof OWING)[number]["value"] | "">("");
+  const shown = rows.filter(
+    (r) =>
+      (!type || r.type === type) &&
+      (!status || r.status === status) &&
+      (!owing || (owing === "owes" ? r.owesKobo > 0 : owing === "overdue" ? r.overdueKobo > 0 : r.boughtKobo > 0)),
+  );
+  const columns: Column<CustomerRow>[] = [
+    {
+      id: "name",
+      header: "Customer",
+      cell: (r) => (
+        <span className="block min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="truncate font-semibold text-fg">{r.name}</span>
+            {r.walkIn ? (
+              <Badge tone="brand">Walk-in</Badge>
+            ) : r.status === "archived" ? (
+              <Badge>Archived</Badge>
+            ) : r.isNew ? (
+              <Badge tone="success">New</Badge>
+            ) : r.hasLogin ? (
+              <Badge tone="info">Portal</Badge>
+            ) : null}
+          </span>
+          <span className="block truncate text-xs font-normal text-fg-muted">
+            {CUSTOMER_TYPE_LABELS[r.type]}
+            {r.contactName && ` · ${r.contactName}`}
+          </span>
+        </span>
+      ),
+      sortValue: (r) => r.name,
+      csv: (r) => r.name,
+    },
+    {
+      id: "type",
+      header: "Kind",
+      cell: (r) => CUSTOMER_TYPE_LABELS[r.type],
+      sortValue: (r) => CUSTOMER_TYPE_LABELS[r.type],
+      csv: (r) => CUSTOMER_TYPE_LABELS[r.type],
+      defaultHidden: true,
+    },
+    {
+      id: "phone",
+      header: "Phone",
+      cell: (r) =>
+        r.phone ? (
+          <a
+            href={`tel:${r.phone}`}
+            onClick={(e) => e.stopPropagation()}
+            className="focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-md text-brand-fg hover:underline"
+          >
+            <Phone className="size-3.5" aria-hidden /> {formatPhone(r.phone)}
+          </a>
+        ) : (
+          <span className="text-fg-subtle">–</span>
+        ),
+      csv: (r) => r.phone,
+      hideBelow: "md",
+    },
+    {
+      id: "terms",
+      header: "Terms",
+      cell: (r) => (
+        <span className="whitespace-nowrap text-sm">
+          {termsLine(r.termsDays)}
+          {r.creditLimitKobo !== null && (
+            <span className="block text-xs text-fg-muted">Up to {formatNaira(r.creditLimitKobo)}</span>
+          )}
+        </span>
+      ),
+      sortValue: (r) => r.termsDays,
+      csv: (r) => r.termsDays,
+      hideBelow: "lg",
+      onPhone: false,
+    },
+    {
+      id: "bought",
+      header: "Bought",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (r) => (r.boughtKobo ? formatNaira(r.boughtKobo) : <span className="text-fg-subtle">–</span>),
+      sortValue: (r) => r.boughtKobo,
+      csv: (r) => r.boughtKobo / 100,
+      total: (rs) => formatNaira(rs.reduce((s, r) => s + r.boughtKobo, 0)),
+      totalCsv: (rs) => rs.reduce((s, r) => s + r.boughtKobo, 0) / 100,
+    },
+    {
+      id: "orders",
+      header: "Orders",
+      align: "right",
+      cell: (r) => (
+        <span>
+          {n(r.orders)}
+          {r.birds > 0 && <span className="block text-xs text-fg-muted">{n(r.birds)} birds</span>}
+        </span>
+      ),
+      sortValue: (r) => r.orders,
+      csv: (r) => r.orders,
+      total: (rs) => n(rs.reduce((s, r) => s + r.orders, 0)),
+      totalCsv: (rs) => rs.reduce((s, r) => s + r.orders, 0),
+      hideBelow: "md",
+    },
+    {
+      id: "average",
+      header: "Average order",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (r) =>
+        r.averageOrderKobo === null ? <span className="text-fg-subtle">–</span> : formatNaira(r.averageOrderKobo),
+      sortValue: (r) => r.averageOrderKobo,
+      csv: (r) => (r.averageOrderKobo === null ? null : r.averageOrderKobo / 100),
+      hideBelow: "lg",
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "pays",
+      header: "Days to pay",
+      align: "right",
+      cell: (r) => (r.daysToPay === null ? <span className="text-fg-subtle">–</span> : `${r.daysToPay} days`),
+      sortValue: (r) => r.daysToPay,
+      csv: (r) => r.daysToPay,
+      hideBelow: "lg",
+      onPhone: false,
+    },
+    {
+      id: "owes",
+      header: "Owes",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (r) =>
+        r.owesKobo ? (
+          <span>
+            {formatNaira(r.owesKobo)}
+            {r.overdueKobo > 0 && (
+              <span className="block text-xs font-medium text-danger-fg">{formatNaira(r.overdueKobo)} past due</span>
+            )}
+          </span>
+        ) : (
+          <span className="text-fg-subtle">–</span>
+        ),
+      sortValue: (r) => r.owesKobo,
+      csv: (r) => r.owesKobo / 100,
+      total: (rs) => formatNaira(rs.reduce((s, r) => s + r.owesKobo, 0)),
+      totalCsv: (rs) => rs.reduce((s, r) => s + r.owesKobo, 0) / 100,
+    },
+    {
+      id: "last",
+      header: "Last order",
+      cell: (r) =>
+        r.lastOrder ? (
+          <span className="whitespace-nowrap">{day(r.lastOrder)}</span>
+        ) : (
+          <span className="text-fg-subtle">–</span>
+        ),
+      sortValue: (r) => r.lastOrder,
+      csv: (r) => r.lastOrder,
+      hideBelow: "md",
+    },
+  ];
+  return (
+    <DataTable
+      label="Customers"
+      rows={shown}
+      columns={columns}
+      getRowId={(r) => r.id}
+      searchPlaceholder="Search by name, contact or phone"
+      initialSort={{ id: "bought", dir: "desc" }}
+      csv={{ filename: "fowlex-customers" }}
+      onRowClick={(r) => router.push(`/customers/${r.id}`)}
+      rowLabel={(r) => `Open ${r.name}`}
+      filtered={shown.length < rows.length}
+      toolbar={
+        <>
+          <FilterMenu
+            label="Kind"
+            value={type}
+            onChange={setType}
+            options={CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] }))}
+          />
+          <FilterMenu label="Status" value={status} onChange={setStatus} options={STATUS} anyLabel="All" />
+          <FilterMenu label="Show" value={owing} onChange={setOwing} options={OWING} anyLabel="Everyone" />
+          <span className="hidden text-xs text-fg-muted xl:inline">Bought, orders and pay: {periodLabel}</span>
+        </>
+      }
+      empty={<EmptyState title="No customers" description="Add the people you sell to." />}
+    />
   );
 }
