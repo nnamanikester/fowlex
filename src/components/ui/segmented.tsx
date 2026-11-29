@@ -54,7 +54,8 @@ export function Segmented<T extends string>({
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-ring rounded-lg font-bold transition-all duration-150",
+              // Stretched (w-full), the choices share the width; otherwise each is as wide as its label.
+              "focus-ring grow whitespace-nowrap rounded-lg font-bold transition-all duration-150",
               size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-sm",
               checked ? "bg-surface text-fg shadow-button" : "text-fg-muted hover:text-fg",
             )}

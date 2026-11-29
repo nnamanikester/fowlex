@@ -19,7 +19,9 @@ import {
   walkInCustomer,
 } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
+import { eggTraysInStock } from "@/lib/inventory/movements";
 import { getInvoice, voidInvoice } from "@/lib/invoices/service";
+import { createLog } from "@/lib/logs/service";
 import { listPayments, recordPayment } from "@/lib/payments/service";
 import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { paystack } from "@/lib/paystack/client";
@@ -182,6 +184,75 @@ describe("selling to anyone, in one go", () => {
       [{ email: "nope" }, "email"],
     ] as const)
       expect(await refusal(quickSale(owner, sale(over), TODAY))).toMatchObject({ field });
+  });
+
+  it("sells trays of eggs alone, or with birds, off the egg stock; never more trays than are in stock", async () => {
+    const { owner, batch, sale } = await farm();
+    const pullets = await createHouse(owner, { name: "Layers", capacity: 3000 });
+    const { batch: hens } = await createBatch(
+      owner,
+      {
+        type: "layer",
+        houseId: pullets.id,
+        placedOn: "2026-05-01",
+        breed: "Isa Brown",
+        delivered: 1000,
+        pricePerChickKobo: 70_000,
+        pointOfLayAgeDays: 126,
+        layWeeks: 52,
+      },
+      { confirm: true },
+      TODAY,
+    );
+    // 900 good eggs: 30 trays.
+    await createLog(
+      owner,
+      { batchId: hens.id, date: "2026-11-26", feedKg: 110, eggs: { collected: 900, cracked: 0 } },
+      {},
+      TODAY,
+    );
+
+    const eggs = await quickSale(owner, { trays: 10, trayPriceKobo: 300_000, paidBy: "cash" }, TODAY);
+    expect(eggs.invoice).toMatchObject({ totalKobo: 3_000_000, status: "paid" });
+    expect(eggs.invoice.lines.map((l) => l.description)).toEqual([expect.stringContaining("10 trays of eggs")]);
+    // Laying hens aren't sold off by a quick sale: the birds come from the broilers.
+    const both = await quickSale(owner, sale({ trays: 5, trayPriceKobo: 300_000 }), TODAY);
+    expect(both.invoice.totalKobo).toBe(1_400_000 + 1_500_000);
+    expect((await getBatch(owner.farmId, batch.id, TODAY))!.liveBirds).toBe(98);
+    expect((await getBatch(owner.farmId, hens.id, TODAY))!.liveBirds).toBe(1000);
+    expect(await eggTraysInStock(owner.farmId)).toBe(15);
+    // Not even when chosen while they're laying; once their laying period is over, they're for sale.
+    expect(await refusal(quickSale(owner, sale({ batchId: hens.id }), TODAY))).toMatchObject({
+      code: "not_enough_birds",
+    });
+    const { batch: spent } = await createBatch(
+      owner,
+      {
+        type: "layer",
+        houseId: pullets.id,
+        // Laid from May to September.
+        placedOn: "2026-01-01",
+        breed: "Isa Brown",
+        delivered: 500,
+        pricePerChickKobo: 70_000,
+        pointOfLayAgeDays: 126,
+        layWeeks: 20,
+      },
+      { confirm: true },
+      TODAY,
+    );
+    await quickSale(owner, sale({ batchId: spent.id }), TODAY);
+    expect((await getBatch(owner.farmId, spent.id, TODAY))!.liveBirds).toBe(498);
+
+    expect(await refusal(quickSale(owner, { trays: 16, trayPriceKobo: 300_000, paidBy: "cash" }, TODAY))).toMatchObject(
+      { status: 409, code: "not_enough_eggs", field: "trays" },
+    );
+    for (const [over, field] of [
+      [{ trays: 1.5, trayPriceKobo: 300_000 }, "trays"],
+      [{ trays: 2 }, "trayPriceKobo"],
+      [{ trays: 0 }, "birds"],
+    ] as const)
+      expect(await refusal(quickSale(owner, { paidBy: "cash", ...over }, TODAY))).toMatchObject({ field });
   });
 
   it("keeps the walk-in account: it can't be archived, deleted or invited", async () => {

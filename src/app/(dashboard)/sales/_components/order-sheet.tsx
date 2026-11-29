@@ -36,6 +36,7 @@ export type CustomerOption = { id: string; name: string };
 type Row = { key: number; batchId: string; birds: string; kg: string };
 /** Eggs on the order: trays and the price a tray. */
 type EggRow = { key: number; trays: string; priceKobo: number | null };
+type Goods = "birds" | "eggs" | "both";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const toGrams = (s: string) => Math.round(Number(s.replace(/,/g, "") || 0) * 1000);
@@ -43,9 +44,10 @@ const fromGrams = (g: number) => (g ? String(Math.round(g / 100) / 10) : "");
 let keys = 0;
 
 /**
- * An order from booking to delivery. Booking: who, when, which batches and how many; the price
- * is the customer's contract on that day, or the farm's price per kg. Delivering: the birds and
- * weight as handed over. Over the customer's limit it says so and asks before saving.
+ * An order from booking to delivery. Booking: who, when, birds, eggs or both, which batches and
+ * how many; the price is the customer's contract on that day, or the farm's price per kg; eggs go
+ * by the tray. Delivering: the birds and weight as handed over. Over the customer's limit it says
+ * so and asks before saving.
  */
 export function OrderSheet({
   order,
@@ -71,7 +73,7 @@ export function OrderSheet({
   const [customer, setCustomer] = React.useState(order?.customerId ?? customerId ?? "");
   const [date, setDate] = React.useState(order?.deliveryDate ?? today);
   const [deliveredOn, setDeliveredOn] = React.useState(today);
-  const [rows, setRows] = React.useState<Row[]>(
+  const [allRows, setRows] = React.useState<Row[]>(
     order
       ? order.lines.map((l) => ({
           key: keys++,
@@ -82,9 +84,21 @@ export function OrderSheet({
         }))
       : [{ key: keys++, batchId: batches.length === 1 ? batches[0].id : "", birds: "", kg: "" }],
   );
-  const [eggRows, setEggRows] = React.useState<EggRow[]>(
+  const [allEggRows, setEggRows] = React.useState<EggRow[]>(
     (order?.eggLines ?? []).map((l) => ({ key: keys++, trays: String(l.trays), priceKobo: l.priceKobo })),
   );
+  // What they're buying: only those lines show, and only those are sent.
+  const [goods, setGoods] = React.useState<Goods>(
+    !order?.eggLines?.length ? "birds" : order.lines.length ? "both" : "eggs",
+  );
+  const rows = goods === "eggs" ? [] : allRows;
+  const eggRows = goods === "birds" ? [] : allEggRows;
+  const pickGoods = (g: Goods) => {
+    setGoods(g);
+    if (g !== "eggs" && !allRows.length)
+      setRows([{ key: keys++, batchId: batches.length === 1 ? batches[0].id : "", birds: "", kg: "" }]);
+    if (g !== "birds" && !allEggRows.length) setEggRows([{ key: keys++, trays: "", priceKobo: null }]);
+  };
   const [pricing, setPricing] = React.useState<Pricing>(order?.lines[0]?.pricing ?? "perKg");
   const [price, setPrice] = React.useState<number | null>(order?.lines[0]?.priceKobo ?? null);
   const [deliveryKobo, setDeliveryKobo] = React.useState<number | null>(order?.deliveryKobo ?? 0);
@@ -208,7 +222,7 @@ export function OrderSheet({
               {order.deliveredOn ? `Delivered ${day(order.deliveredOn)}` : `For ${day(order.deliveryDate)}`}
             </span>
           ) : (
-            "Birds a customer is buying"
+            "Birds or eggs a customer is buying"
           )
         }
         footer={
@@ -330,231 +344,256 @@ export function OrderSheet({
               </Field>
             )}
 
-            <section className="space-y-3 rounded-xl border border-line p-4">
-              <h3 className="text-sm font-semibold text-fg">Price</h3>
-              {locked && quote?.contract ? (
-                <p className="rounded-lg bg-success-subtle px-3 py-2 text-sm text-fg">
-                  From their contract <strong>{quote.contract.number}</strong>:{" "}
-                  <strong className="num">
-                    {formatNaira(quote.priceKobo!)} {PER_UNIT[quote.pricing]}
-                  </strong>
-                </p>
-              ) : (
-                <>
-                  <Segmented
-                    label="Priced"
-                    className="w-full"
-                    value={pricing}
-                    onChange={setPricing}
-                    options={[
-                      { value: "perKg", label: "Per kg" },
-                      { value: "perBird", label: "Per bird" },
-                    ]}
-                  />
-                  <Field
-                    id="price"
-                    label={`Price ${PER_UNIT[pricing]}`}
-                    error={submitted && !price ? "Enter the price." : action.fieldError("lines.0.priceKobo")}
-                    hint={
-                      customer && !quote?.contract
-                        ? "No contract runs on this day: set the price for this order."
-                        : undefined
-                    }
-                  >
-                    {(a11y) => <MoneyInput {...a11y} value={price} onChange={setPrice} placeholder="3,200.00" />}
-                  </Field>
-                </>
-              )}
-            </section>
+            <Segmented<Goods>
+              label="What they're buying"
+              className="w-full"
+              value={goods}
+              onChange={pickGoods}
+              options={[
+                { value: "birds", label: "Birds" },
+                { value: "eggs", label: "Eggs" },
+                { value: "both", label: "Birds and eggs" },
+              ]}
+            />
 
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold text-fg">Birds</h3>
-              {rows.map((r, i) => {
-                const b = batchFor(r.batchId);
-                const short = b && lines[i].birds > b.liveBirds;
-                return (
-                  <div key={r.key} className="space-y-3 rounded-xl border border-line p-3">
-                    <div className="flex items-end gap-2">
-                      <Field id={`lines.${i}.batchId`} label="From batch" error={lineError(i, "batchId")}>
-                        {(a11y) => (
-                          <Select
-                            {...a11y}
-                            value={r.batchId}
-                            onChange={(e) =>
-                              setRows((list) =>
-                                list.map((x) => (x.key === r.key ? { ...x, batchId: e.target.value } : x)),
-                              )
+            {goods !== "eggs" && (
+              <>
+                <section className="space-y-3 rounded-xl border border-line p-4">
+                  <h3 className="text-sm font-semibold text-fg">Price</h3>
+                  {locked && quote?.contract ? (
+                    <p className="rounded-lg bg-success-subtle px-3 py-2 text-sm text-fg">
+                      From their contract <strong>{quote.contract.number}</strong>:{" "}
+                      <strong className="num">
+                        {formatNaira(quote.priceKobo!)} {PER_UNIT[quote.pricing]}
+                      </strong>
+                    </p>
+                  ) : (
+                    <>
+                      <Segmented
+                        label="Priced"
+                        className="w-full"
+                        value={pricing}
+                        onChange={setPricing}
+                        options={[
+                          { value: "perKg", label: "Per kg" },
+                          { value: "perBird", label: "Per bird" },
+                        ]}
+                      />
+                      <Field
+                        id="price"
+                        label={`Price ${PER_UNIT[pricing]}`}
+                        error={submitted && !price ? "Enter the price." : action.fieldError("lines.0.priceKobo")}
+                        hint={
+                          customer && !quote?.contract
+                            ? "No contract runs on this day: set the price for this order."
+                            : undefined
+                        }
+                      >
+                        {(a11y) => <MoneyInput {...a11y} value={price} onChange={setPrice} placeholder="3,200.00" />}
+                      </Field>
+                    </>
+                  )}
+                </section>
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fg">Birds</h3>
+                  {rows.map((r, i) => {
+                    const b = batchFor(r.batchId);
+                    const short = b && lines[i].birds > b.liveBirds;
+                    return (
+                      <div key={r.key} className="space-y-3 rounded-xl border border-line p-3">
+                        <div className="flex items-end gap-2">
+                          <Field id={`lines.${i}.batchId`} label="From batch" error={lineError(i, "batchId")}>
+                            {(a11y) => (
+                              <Select
+                                {...a11y}
+                                value={r.batchId}
+                                onChange={(e) =>
+                                  setRows((list) =>
+                                    list.map((x) => (x.key === r.key ? { ...x, batchId: e.target.value } : x)),
+                                  )
+                                }
+                              >
+                                <option value="">Choose the batch</option>
+                                {batches.map((x) => (
+                                  <option key={x.id} value={x.id}>
+                                    {x.code} · {x.liveBirds.toLocaleString("en-NG")} birds
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </Field>
+                          {rows.length > 1 && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove line ${i + 1}`}
+                              onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))}
+                            >
+                              <X />
+                            </Button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <Field
+                            id={`lines.${i}.birds`}
+                            label="Birds"
+                            error={
+                              lineError(i, "birds") ??
+                              (short ? `Only ${b!.liveBirds.toLocaleString("en-NG")} left` : undefined)
                             }
                           >
-                            <option value="">Choose the batch</option>
-                            {batches.map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.code} · {x.liveBirds.toLocaleString("en-NG")} birds
-                              </option>
-                            ))}
-                          </Select>
-                        )}
-                      </Field>
-                      {(rows.length > 1 || eggRows.length > 0) && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Remove line ${i + 1}`}
-                          onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))}
-                        >
-                          <X />
-                        </Button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field
-                        id={`lines.${i}.birds`}
-                        label="Birds"
-                        error={
-                          lineError(i, "birds") ??
-                          (short ? `Only ${b!.liveBirds.toLocaleString("en-NG")} left` : undefined)
-                        }
-                      >
-                        {(a11y) => (
-                          <Input
-                            {...a11y}
-                            inputMode="numeric"
-                            className="num"
-                            placeholder="200"
-                            value={r.birds}
-                            onChange={(e) =>
-                              setRows((list) =>
-                                list.map((x) =>
-                                  x.key === r.key ? { ...x, birds: e.target.value.replace(/\D/g, "").slice(0, 7) } : x,
-                                ),
-                              )
+                            {(a11y) => (
+                              <Input
+                                {...a11y}
+                                inputMode="numeric"
+                                className="num"
+                                placeholder="200"
+                                value={r.birds}
+                                onChange={(e) =>
+                                  setRows((list) =>
+                                    list.map((x) =>
+                                      x.key === r.key
+                                        ? { ...x, birds: e.target.value.replace(/\D/g, "").slice(0, 7) }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                              />
+                            )}
+                          </Field>
+                          <Field
+                            id={`lines.${i}.weightGrams`}
+                            label="Total weight (kg)"
+                            error={lineError(i, "weightGrams")}
+                            hint={
+                              pricing === "perKg" && !toGrams(r.kg) && r.batchId && Number(r.birds)
+                                ? `Not weighed: about ${kg(estimate(lines[i]))}`
+                                : "Optional"
                             }
-                          />
-                        )}
-                      </Field>
-                      <Field
-                        id={`lines.${i}.weightGrams`}
-                        label="Total weight (kg)"
-                        error={lineError(i, "weightGrams")}
-                        hint={
-                          pricing === "perKg" && !toGrams(r.kg) && r.batchId && Number(r.birds)
-                            ? `Not weighed: about ${kg(estimate(lines[i]))}`
-                            : "Optional"
-                        }
-                      >
-                        {(a11y) => (
-                          <Input
-                            {...a11y}
-                            inputMode="decimal"
-                            className="num"
-                            placeholder="440"
-                            value={r.kg}
-                            onChange={(e) =>
-                              setRows((list) =>
-                                list.map((x) =>
-                                  x.key === r.key ? { ...x, kg: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) } : x,
-                                ),
-                              )
-                            }
-                          />
-                        )}
-                      </Field>
-                    </div>
-                    {price ? (
-                      <p className="num text-right text-sm text-fg-muted">
-                        {pricing === "perKg" && !lines[i].weightGrams
-                          ? `About ${formatNaira(lineAmount(priced(lines[i])))}`
-                          : formatNaira(lineAmount(lines[i]))}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={rows.length >= 20}
-                reason="That's the most lines on one order."
-                onClick={() => setRows((list) => [...list, { key: keys++, batchId: "", birds: "", kg: "" }])}
-              >
-                <Plus /> {rows.length ? "Birds from another batch" : "Add birds"}
-              </Button>
-            </section>
-
-            <section className="space-y-3">
-              {eggRows.length > 0 && <h3 className="text-sm font-semibold text-fg">Eggs</h3>}
-              {eggRows.map((r, i) => (
-                <div
-                  key={r.key}
-                  className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-xl border border-line p-3"
-                >
-                  <Field
-                    id={`eggLines.${i}.trays`}
-                    label="Trays of 30"
-                    error={action.fieldError(`eggLines.${i}.trays`)}
-                  >
-                    {(a11y) => (
-                      <Input
-                        {...a11y}
-                        inputMode="numeric"
-                        className="num"
-                        placeholder="50"
-                        value={r.trays}
-                        onChange={(e) =>
-                          setEggRows((list) =>
-                            list.map((x) =>
-                              x.key === r.key ? { ...x, trays: e.target.value.replace(/\D/g, "").slice(0, 7) } : x,
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                  </Field>
-                  <Field
-                    id={`eggLines.${i}.priceKobo`}
-                    label="Price a tray"
-                    error={action.fieldError(`eggLines.${i}.priceKobo`)}
-                  >
-                    {(a11y) => (
-                      <MoneyInput
-                        {...a11y}
-                        value={r.priceKobo}
-                        onChange={(v) =>
-                          setEggRows((list) => list.map((x) => (x.key === r.key ? { ...x, priceKobo: v } : x)))
-                        }
-                        placeholder="3,000.00"
-                      />
-                    )}
-                  </Field>
+                          >
+                            {(a11y) => (
+                              <Input
+                                {...a11y}
+                                inputMode="decimal"
+                                className="num"
+                                placeholder="440"
+                                value={r.kg}
+                                onChange={(e) =>
+                                  setRows((list) =>
+                                    list.map((x) =>
+                                      x.key === r.key
+                                        ? { ...x, kg: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                              />
+                            )}
+                          </Field>
+                        </div>
+                        {price ? (
+                          <p className="num text-right text-sm text-fg-muted">
+                            {pricing === "perKg" && !lines[i].weightGrams
+                              ? `About ${formatNaira(lineAmount(priced(lines[i])))}`
+                              : formatNaira(lineAmount(lines[i]))}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove eggs ${i + 1}`}
-                    disabled={!rows.length && eggRows.length === 1}
-                    reason="An order needs birds or eggs."
-                    onClick={() => setEggRows((list) => list.filter((x) => x.key !== r.key))}
+                    variant="secondary"
+                    size="sm"
+                    disabled={rows.length >= 20}
+                    reason="That's the most lines on one order."
+                    onClick={() => setRows((list) => [...list, { key: keys++, batchId: "", birds: "", kg: "" }])}
                   >
-                    <X />
+                    <Plus /> Birds from another batch
                   </Button>
-                </div>
-              ))}
-              {action.fieldError("eggLines") && (
-                <p role="alert" className="text-[13px] font-medium text-danger-fg">
-                  {action.fieldError("eggLines")}
-                </p>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={eggRows.length >= 20}
-                reason="That's the most lines on one order."
-                onClick={() =>
-                  setEggRows((list) => [...list, { key: keys++, trays: "", priceKobo: list.at(-1)?.priceKobo ?? null }])
-                }
-              >
-                <Plus /> Eggs
-              </Button>
-            </section>
+                </section>
+              </>
+            )}
+
+            {goods !== "birds" && (
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-fg">Eggs</h3>
+                {eggRows.map((r, i) => (
+                  <div
+                    key={r.key}
+                    className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-xl border border-line p-3"
+                  >
+                    <Field
+                      id={`eggLines.${i}.trays`}
+                      label="Trays of 30"
+                      error={action.fieldError(`eggLines.${i}.trays`)}
+                    >
+                      {(a11y) => (
+                        <Input
+                          {...a11y}
+                          inputMode="numeric"
+                          className="num"
+                          placeholder="50"
+                          value={r.trays}
+                          onChange={(e) =>
+                            setEggRows((list) =>
+                              list.map((x) =>
+                                x.key === r.key ? { ...x, trays: e.target.value.replace(/\D/g, "").slice(0, 7) } : x,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                    </Field>
+                    <Field
+                      id={`eggLines.${i}.priceKobo`}
+                      label="Price a tray"
+                      error={action.fieldError(`eggLines.${i}.priceKobo`)}
+                    >
+                      {(a11y) => (
+                        <MoneyInput
+                          {...a11y}
+                          value={r.priceKobo}
+                          onChange={(v) =>
+                            setEggRows((list) => list.map((x) => (x.key === r.key ? { ...x, priceKobo: v } : x)))
+                          }
+                          placeholder="3,000.00"
+                        />
+                      )}
+                    </Field>
+                    {eggRows.length > 1 && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove eggs ${i + 1}`}
+                        onClick={() => setEggRows((list) => list.filter((x) => x.key !== r.key))}
+                      >
+                        <X />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {action.fieldError("eggLines") && (
+                  <p role="alert" className="text-[13px] font-medium text-danger-fg">
+                    {action.fieldError("eggLines")}
+                  </p>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={eggRows.length >= 20}
+                  reason="That's the most lines on one order."
+                  onClick={() =>
+                    setEggRows((list) => [
+                      ...list,
+                      { key: keys++, trays: "", priceKobo: list.at(-1)?.priceKobo ?? null },
+                    ])
+                  }
+                >
+                  <Plus /> Eggs at another price
+                </Button>
+              </section>
+            )}
 
             <Field
               id="deliveryKobo"

@@ -6,6 +6,7 @@ import { defaultName, type PriceDraft, type PriceOption, validatePrices } from "
 import { ORDER_DAYS, type OnlineOrderInput, readyOn, slugFrom, validateOnlineOrder } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { layerStage } from "@/lib/batches/rules";
 import { listBatches } from "@/lib/batches/service";
 import { contractFor } from "@/lib/contracts/service";
 import { addDays, today as lagosToday } from "@/lib/dates";
@@ -118,10 +119,14 @@ export type Sellable = { id: string; code: string; free: number; readyOn: string
 /**
  * The birds on offer: each batch growing or selling, its live birds less those already booked on
  * orders still to deliver, from the day it's ready (a week before its selling age), oldest first.
+ * Layers are kept for their eggs: they're only on offer once their laying period is over.
  */
 export async function sellable(farmId: string, today: string): Promise<Sellable[]> {
   const batches = (await listBatches(farmId, today)).filter(
-    (b) => (b.phase === "active" || b.phase === "selling") && b.liveBirds > 0,
+    (b) =>
+      (b.phase === "active" || b.phase === "selling") &&
+      b.liveBirds > 0 &&
+      (b.type !== "layer" || layerStage(b, today) === "spent"),
   );
   const booked = await SalesOrderModel.aggregate<{ _id: Types.ObjectId; birds: number }>([
     { $match: { farmId: new Types.ObjectId(farmId), status: "pending" } },
