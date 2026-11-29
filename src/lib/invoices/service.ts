@@ -155,6 +155,7 @@ async function linesFor(
       weighed?: boolean | null;
     }[];
     eggLines?: { trays: number; priceKobo: number }[];
+    chickLines?: { chicks: number; priceKobo: number }[];
     deliveryKobo: number;
     deliveredOn?: string | null;
   }[],
@@ -184,6 +185,12 @@ async function linesFor(
         orderId: o._id,
         description: `${e.trays.toLocaleString("en-NG")} tray${e.trays === 1 ? "" : "s"} of eggs at ${formatNaira(e.priceKobo)} a tray (${o.number}${on})`,
         amountKobo: e.trays * e.priceKobo,
+      });
+    for (const c of o.chickLines ?? [])
+      lines.push({
+        orderId: o._id,
+        description: `${c.chicks.toLocaleString("en-NG")} day-old chick${c.chicks === 1 ? "" : "s"} at ${formatNaira(c.priceKobo)} a chick (${o.number}${on})`,
+        amountKobo: c.chicks * c.priceKobo,
       });
     if (o.deliveryKobo > 0)
       lines.push({ orderId: o._id, description: `Delivery (${o.number})`, amountKobo: o.deliveryKobo });

@@ -15,6 +15,7 @@ import { can } from "@/lib/auth/permissions";
 import { listContracts, listTemplates } from "@/lib/contracts/service";
 import { getCustomer } from "@/lib/customers/service";
 import { listBatches } from "@/lib/batches/service";
+import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { requestToday } from "@/lib/page-data";
 import { listInvoices } from "@/lib/invoices/service";
 import { listOrders } from "@/lib/sales/service";
@@ -39,7 +40,7 @@ async function Customer({ params }: Pick<PageProps<"/customers/[id]">, "params">
   const seesContracts = can(user.role, "contract.read");
   const seesSales = can(user.role, "sales.read");
   const seesInvoices = can(user.role, "invoice.read");
-  const [customer, settings, contracts, templates, orders, batches, invoices] = await Promise.all([
+  const [customer, settings, contracts, templates, orders, batches, invoices, trays, chicks] = await Promise.all([
     getCustomer(user.farmId, id),
     readSettings(user.farmId),
     seesContracts ? listContracts(user.farmId, { customerId: id, today: now }) : [],
@@ -47,6 +48,8 @@ async function Customer({ params }: Pick<PageProps<"/customers/[id]">, "params">
     seesSales ? listOrders(user.farmId, { customerId: id }) : [],
     seesSales ? listBatches(user.farmId, now) : [],
     seesInvoices ? listInvoices(user.farmId, { customerId: id, today: now }) : [],
+    seesSales ? eggTraysInStock(user.farmId) : 0,
+    seesSales ? chicksInStock(user.farmId) : 0,
   ]);
   if (!customer) notFound();
   return (
@@ -76,6 +79,8 @@ async function Customer({ params }: Pick<PageProps<"/customers/[id]">, "params">
           customers={customer.status === "active" ? [{ id: customer.id, name: customer.name }] : []}
           customerId={customer.id}
           batches={sellable(batches)}
+          eggTrays={Math.max(0, Math.floor(trays))}
+          chicksInStock={Math.max(0, chicks)}
           today={now}
           canWrite={can(user.role, "sales.write")}
           showCustomer={false}

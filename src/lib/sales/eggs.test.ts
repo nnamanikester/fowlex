@@ -125,7 +125,7 @@ describe("egg stock", () => {
   it("checks egg lines, and an order needs birds or eggs", () => {
     const base = { customerId: "a".repeat(24), deliveryDate: TODAY, deliveryKobo: 0, notes: "", lines: [] };
     expect(validateOrder({ ...base, eggLines: [] })).toEqual({
-      lines: "Add the birds (which batch and how many), or eggs.",
+      lines: "Add the birds (which batch and how many), eggs or day-old chicks.",
     });
     expect(validateOrder({ ...base, eggLines: [{ trays: 0, priceKobo: 1.5 }] })).toEqual({
       "eggLines.0.trays": "Enter how many trays, as a whole number.",

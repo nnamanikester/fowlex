@@ -19,6 +19,7 @@ import { PER_UNIT, type Pricing } from "@/lib/contracts/rules";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import {
+  type ChickLine,
   type EggLine,
   kg,
   orderGoods,
@@ -36,7 +37,7 @@ export type CustomerOption = { id: string; name: string };
 type Row = { key: number; batchId: string; birds: string; kg: string };
 /** Eggs on the order: trays and the price a tray. */
 type EggRow = { key: number; trays: string; priceKobo: number | null };
-type Goods = "birds" | "eggs" | "both";
+type Goods = "birds" | "eggs" | "both" | "chicks";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const toGrams = (s: string) => Math.round(Number(s.replace(/,/g, "") || 0) * 1000);
@@ -54,6 +55,7 @@ export function OrderSheet({
   customers,
   customerId,
   batches,
+  chicksInStock = 0,
   today,
   canWrite,
   onClose,
@@ -63,6 +65,8 @@ export function OrderSheet({
   customers: CustomerOption[];
   customerId?: string;
   batches: BatchOption[];
+  /** Day-old chicks hatched on the farm, in stock to sell. */
+  chicksInStock?: number;
   today: string;
   canWrite: boolean;
   onClose: () => void;
@@ -89,12 +93,17 @@ export function OrderSheet({
   );
   // What they're buying: only those lines show, and only those are sent.
   const [goods, setGoods] = React.useState<Goods>(
-    !order?.eggLines?.length ? "birds" : order.lines.length ? "both" : "eggs",
+    order?.chickLines?.length ? "chicks" : !order?.eggLines?.length ? "birds" : order.lines.length ? "both" : "eggs",
   );
-  const rows = goods === "eggs" ? [] : allRows;
-  const eggRows = goods === "birds" ? [] : allEggRows;
+  const rows = goods === "eggs" || goods === "chicks" ? [] : allRows;
+  const eggRows = goods === "birds" || goods === "chicks" ? [] : allEggRows;
+  // Day-old chicks: one line, how many and the price a chick.
+  const sellsChicks = chicksInStock > 0 || !!order?.chickLines?.length;
+  const [chicks, setChicks] = React.useState(order?.chickLines?.[0] ? String(order.chickLines[0].chicks) : "");
+  const [chickPrice, setChickPrice] = React.useState<number | null>(order?.chickLines?.[0]?.priceKobo ?? null);
   const pickGoods = (g: Goods) => {
     setGoods(g);
+    if (g === "chicks") return;
     if (g !== "eggs" && !allRows.length)
       setRows([{ key: keys++, batchId: batches.length === 1 ? batches[0].id : "", birds: "", kg: "" }]);
     if (g !== "birds" && !allEggRows.length) setEggRows([{ key: keys++, trays: "", priceKobo: null }]);
@@ -151,9 +160,12 @@ export function OrderSheet({
     trays: Number(r.trays.replace(/\D/g, "") || 0),
     priceKobo: r.priceKobo ?? 0,
   }));
+  const chickLines: ChickLine[] =
+    goods === "chicks" ? [{ chicks: Number(chicks || 0), priceKobo: chickPrice ?? 0 }] : [];
   const total =
     (editable ? lines.map(priced) : (order?.lines ?? [])).reduce((n, l) => n + lineAmount(l), 0) +
     (editable ? eggLines : (order?.eggLines ?? [])).reduce((n, l) => n + l.trays * l.priceKobo, 0) +
+    (editable ? chickLines : (order?.chickLines ?? [])).reduce((n, l) => n + l.chicks * l.priceKobo, 0) +
     (deliveryKobo ?? 0);
   const owed = quote?.owedKobo ?? 0;
   const over = quote?.limitKobo !== null && quote?.limitKobo !== undefined && owed + total > quote.limitKobo;
@@ -161,7 +173,9 @@ export function OrderSheet({
 
   const problems = [
     !customer && "Choose the customer.",
-    !rows.length && !eggRows.length && "Add birds or eggs.",
+    !rows.length && !eggRows.length && !chickLines.length && "Add birds or eggs.",
+    chickLines.some((l) => l.chicks < 1) && "Enter how many chicks.",
+    chickLines.some((l) => !l.priceKobo) && "Enter the price a chick.",
     rows.length > 0 && !price && "Enter the price.",
     rows.some((r) => !r.batchId) && "Choose the batch on every line.",
     lines.some((l) => l.birds < 1) && "Enter how many birds on every line.",
@@ -177,6 +191,7 @@ export function OrderSheet({
       deliveryDate: date,
       lines,
       eggLines,
+      chickLines,
       deliveryKobo: deliveryKobo ?? 0,
       notes,
       confirm,
@@ -353,8 +368,43 @@ export function OrderSheet({
                 { value: "birds", label: "Birds" },
                 { value: "eggs", label: "Eggs" },
                 { value: "both", label: "Birds and eggs" },
+                ...(sellsChicks ? [{ value: "chicks" as const, label: "Chicks" }] : []),
               ]}
             />
+
+            {goods === "chicks" && (
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-fg">Day-old chicks</h3>
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-line p-3">
+                  <Field
+                    id="chickLines.0.chicks"
+                    label="Chicks"
+                    error={action.fieldError("chickLines.0.chicks") ?? action.fieldError("chickLines")}
+                    hint={`${chicksInStock.toLocaleString("en-NG")} in stock`}
+                  >
+                    {(a11y) => (
+                      <Input
+                        {...a11y}
+                        inputMode="numeric"
+                        className="num"
+                        placeholder="100"
+                        value={chicks}
+                        onChange={(e) => setChicks(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    id="chickLines.0.priceKobo"
+                    label="Price a chick"
+                    error={action.fieldError("chickLines.0.priceKobo")}
+                  >
+                    {(a11y) => (
+                      <MoneyInput {...a11y} value={chickPrice} onChange={setChickPrice} placeholder="600.00" />
+                    )}
+                  </Field>
+                </div>
+              </section>
+            )}
 
             {goods !== "eggs" && (
               <>
@@ -683,6 +733,15 @@ function OrderSummary({ order }: { order: OrderView }) {
                 <span className="block text-xs text-fg-muted">{formatNaira(l.priceKobo)} a tray</span>
               </span>
               <span className="font-semibold text-fg">{formatNaira(l.trays * l.priceKobo)}</span>
+            </li>
+          ))}
+          {(order.chickLines ?? []).map((l, i) => (
+            <li key={`c${i}`} className="num flex justify-between gap-3 px-4 py-2.5">
+              <span className="text-fg">
+                {l.chicks.toLocaleString("en-NG")} day-old chick{l.chicks === 1 ? "" : "s"}
+                <span className="block text-xs text-fg-muted">{formatNaira(l.priceKobo)} a chick</span>
+              </span>
+              <span className="font-semibold text-fg">{formatNaira(l.chicks * l.priceKobo)}</span>
             </li>
           ))}
           {order.deliveryKobo > 0 && (
