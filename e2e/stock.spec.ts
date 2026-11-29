@@ -51,7 +51,7 @@ test("opening stock, feed logged from it comes off, and a count sets it right", 
   await count.getByRole("button", { name: "Save count" }).click();
   await expect(page.getByText("Stock set to 9 bags.")).toBeVisible();
 
-  await page.goto("/inventory");
+  await page.goto("/inventory?view=stock");
   const row = main.getByRole("link", { name: new RegExp(name) });
   await expect(row).toContainText("9 bags");
   await expect(row).toContainText("Low");

@@ -91,7 +91,7 @@ test("pay someone who isn't a saved supplier: enter their account, the bank name
 test("buy something not yet in stock: the item is made with the purchase", async ({ page }, info) => {
   const errors = watchErrors(page);
   const name = `Layer mash ${info.project.name} ${Date.now().toString(36)}`;
-  await page.goto("/inventory");
+  await page.goto("/inventory?view=stock");
   await page.getByRole("button", { name: "Buy stock" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Spend money" });
   await choose(sheet.getByLabel("Item"), "__new");

@@ -2,38 +2,57 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { InventoryBoard } from "./_components/inventory-board";
+import { InventoryAnalyticsView } from "./_components/inventory-analytics";
 import { InventoryTabs } from "./_components/inventory-tabs";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
+import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { inventoryAnalytics } from "@/lib/inventory/analytics";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Inventory" };
 
-export default function InventoryPage() {
+export default function InventoryPage({ searchParams }: PageProps<"/inventory">) {
   return (
     <RequirePermission permission="inventory.read">
-      <PageHeader title="Inventory" description="Feed, drugs, litter and fuel on hand, and what they cost." />
-      <Suspense fallback={null}>
-        <Tabs />
-      </Suspense>
+      <PageHeader
+        title="Inventory"
+        description="How long the feed lasts, what to reorder and what stock is worth: then every item in the store."
+      />
       <Suspense fallback={<PageSkeleton />}>
-        <Inventory />
+        <Inventory searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
 }
 
-/** Equipment is money: only for those who see it. */
-async function Tabs() {
-  const user = await requireUser();
-  return can(user.role, "expense.read") ? <InventoryTabs current="stock" /> : null;
-}
-
-async function Inventory() {
+async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "searchParams">) {
+  const query = await searchParams;
   const user = await requireUser();
   const now = await requestToday();
+  // Equipment and what stock is worth are money: only for those who see it.
+  const money = can(user.role, "expense.read");
+  const tabs = (current: "analytics" | "stock") => (
+    <div className="mb-4">
+      <InventoryTabs current={current} equipment={money} />
+    </div>
+  );
+  if (query.view !== "stock") {
+    const period = periodRange(readPeriod(query.period), now);
+    const data = await inventoryAnalytics(user.farmId, period, now);
+    return (
+      <>
+        {tabs("analytics")}
+        <InventoryAnalyticsView
+          data={money ? data : { ...data, valueKobo: 0, startValueKobo: 0, values: [], feedCost: [] }}
+          period={period}
+          money={money}
+        />
+      </>
+    );
+  }
   const canBuy = can(user.role, "expense.write");
   const [items, suppliers, batches, categories] = await Promise.all([
     loadItems(user.farmId),
@@ -42,23 +61,26 @@ async function Inventory() {
     loadCategories(user.farmId),
   ]);
   return (
-    <InventoryBoard
-      items={items}
-      canWrite={can(user.role, "inventory.write")}
-      showMoney={can(user.role, "expense.read")}
-      spending={
-        canBuy
-          ? {
-              categories,
-              suppliers,
-              items,
-              batches: batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code })),
-              today: now,
-              canWrite: true,
-              canPay: can(user.role, "payout.send"),
-            }
-          : null
-      }
-    />
+    <>
+      {tabs("stock")}
+      <InventoryBoard
+        items={items}
+        canWrite={can(user.role, "inventory.write")}
+        showMoney={can(user.role, "expense.read")}
+        spending={
+          canBuy
+            ? {
+                categories,
+                suppliers,
+                items,
+                batches: batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code })),
+                today: now,
+                canWrite: true,
+                canPay: can(user.role, "payout.send"),
+              }
+            : null
+        }
+      />
+    </>
   );
 }
