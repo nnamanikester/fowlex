@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { overview } from "./overview";
 import { monthPnl, yearPnl } from "./pnl";
@@ -178,6 +178,54 @@ describe("the Overview", () => {
     await expense("paying", 1_000_000);
     await expense("paid", 9_000_000);
     expect((await overview(owner.farmId, TODAY)).owingKobo).toBe(5_000_000);
+  });
+
+  it("counts in plurals, names a contract's removed customer, values birds a bird, and reads Paystack", async () => {
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "");
+    vi.stubEnv("PAYSTACK_SIMULATE", "1");
+    const { owner } = await farm();
+    const farmId = new Types.ObjectId(owner.farmId);
+    // A second overdue invoice and a second approval waiting.
+    await InvoiceModel.collection.insertOne({
+      farmId,
+      customerId: new Types.ObjectId(),
+      number: "INV-3",
+      orderIds: [],
+      issueDate: "2026-10-01",
+      dueDate: "2026-10-15",
+      subtotalKobo: 1_000_000,
+      discountKobo: 0,
+      vatKobo: 0,
+      totalKobo: 1_000_000,
+      paidKobo: 0,
+      state: "sent",
+      deletedAt: null,
+    });
+    await ExpenseModel.updateMany({ farmId }, { $set: { approval: "pending" } });
+    // Every contract per bird now; one more, ending today, for a customer since removed.
+    await ContractModel.collection.updateMany({ farmId }, { $set: { pricing: "perBird", priceKobo: 700_000 } });
+    await ContractModel.collection.insertOne({
+      farmId,
+      customerId: new Types.ObjectId(),
+      number: "CON-3",
+      pricing: "perBird",
+      priceKobo: 700_000,
+      status: "active",
+      startDate: "2026-06-01",
+      endDate: TODAY,
+      deletedAt: null,
+    });
+    const data = await overview(owner.farmId, TODAY);
+    expect(data.alerts.map((a) => a.title)).toEqual(
+      expect.arrayContaining([
+        "2 invoices overdue",
+        "A customer's contract ends today",
+        expect.stringMatching(/^\d+ expenses waiting for approval$/),
+      ]),
+    );
+    expect(data.live).toEqual({ birds: 1000, valueKobo: 1000 * 700_000 });
+    expect(data.paystackKobo).toBe(0);
+    vi.unstubAllEnvs();
   });
 
   it("is calm for a new farm", async () => {

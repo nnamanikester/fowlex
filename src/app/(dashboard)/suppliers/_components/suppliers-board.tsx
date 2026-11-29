@@ -1,162 +1,108 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, Landmark, Phone, Plus, Search, Trash2, Truck } from "lucide-react";
+import { Banknote, Landmark, Phone, Plus, ReceiptText, Truck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
-import { BankAccountField, type BankState } from "@/components/bank-account-field";
-import { Field } from "@/components/auth";
-import { ActionFeedback } from "@/components/ui/action-feedback";
-import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
+import { SupplierSheet } from "./supplier-sheet";
+import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { BarList, StackChart } from "@/components/charts";
+import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
+import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
-import { Sheet } from "@/components/ui/sheet";
-import { apiRequest } from "@/lib/auth/client";
-import { useAction } from "@/lib/use-action";
-import {
-  formatPhone,
-  maskAccount,
-  nameKey,
-  SUPPLIES,
-  SUPPLY_LABELS,
-  type SupplierInput,
-  validateSupplier,
-} from "@/lib/suppliers/rules";
-import type { SupplierView } from "@/lib/suppliers/service";
+import { delta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import type { SupplierAnalytics, SupplierRow } from "@/lib/suppliers/analytics";
+import { formatPhone, maskAccount, SUPPLIES, SUPPLY_LABELS, type Supply } from "@/lib/suppliers/rules";
+import { Figure } from "../../reports/_components/reports-board";
 
-/** The farm's suppliers as cards: what they supply, how to reach them, and whether they can be paid. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
+const day = (d: string) => formatRange({ from: d, to: d });
+const n = (x: number) => x.toLocaleString("en-NG");
+/** "today", "yesterday" or "12 days ago". */
+const ago = (days: number) => (days === 0 ? "today" : days === 1 ? "yesterday" : `${n(days)} days ago`);
+const PAYOUT_LABELS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+  success: { label: "Paid", tone: "success" },
+  pending: { label: "On its way", tone: "warning" },
+  otp: { label: "Needs the OTP", tone: "warning" },
+  failed: { label: "Failed", tone: "danger" },
+  reversed: { label: "Returned", tone: "danger" },
+};
+
+/**
+ * Suppliers: first what the farm buys and owes (spend and purchases, what's owed and how old,
+ * what was paid, spend by supplier month by month, prices per item and payouts), then every
+ * supplier in a table to search, filter, sort and export. `money` is false for roles that can't see
+ * spending: they get the list of suppliers alone.
+ */
 export function SuppliersBoard({
-  suppliers,
-  owed = {},
+  data,
+  period,
+  view,
+  query,
   canWrite,
+  money,
 }: {
-  suppliers: SupplierView[];
-  /** What each supplier is owed, in kobo, by id. */
-  owed?: Record<string, number>;
+  data: SupplierAnalytics;
+  period: PeriodRange;
+  view: View;
+  query: Record<string, string | string[] | undefined>;
   canWrite: boolean;
+  money: boolean;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = React.useState<SupplierView | "new" | null>(null);
-  const [query, setQuery] = React.useState("");
-  const [showArchived, setShowArchived] = React.useState(false);
-  const shown = suppliers.filter(
-    (s) =>
-      (showArchived || !s.archived) &&
-      (!query.trim() ||
-        nameKey(s.name).includes(nameKey(query)) ||
-        s.supplies.some((x) => SUPPLY_LABELS[x].toLowerCase().includes(query.trim().toLowerCase()))),
-  );
+  const [adding, setAdding] = React.useState(false);
+  const add = canWrite ? (
+    <Button size="sm" onClick={() => setAdding(true)}>
+      <Plus /> Add a supplier
+    </Button>
+  ) : undefined;
+  const shownView = money ? view : "list";
 
   return (
     <div className="space-y-4">
-      {suppliers.length === 0 ? (
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {money && <ViewTabs view={view} listLabel="Suppliers" path="/suppliers" query={query} />}
+        </div>
+        {canWrite && <span className="hidden lg:block">{add}</span>}
+      </div>
+      {money && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PeriodPicker value={period.period} />
+          <p className="text-sm text-fg-muted">
+            {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
+          </p>
+        </div>
+      )}
+
+      {data.rows.length === 0 ? (
         <Panel>
           <EmptyState
             icon={<Truck />}
             title="No suppliers yet"
-            description="Add the hatchery, feed mill, drug store and transporters you use. With their bank account you can pay them from here."
-            action={
-              canWrite ? (
-                <Button size="sm" onClick={() => setEditing("new")}>
-                  <Plus /> Add a supplier
-                </Button>
-              ) : undefined
-            }
+            description="Add the hatcheries, feed mills and vets you buy from: then purchases, what you owe and payouts live on their page."
+            action={add}
           />
         </Panel>
+      ) : shownView === "analytics" ? (
+        <Analytics data={data} />
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-0 flex-1 basis-56">
-              <span className="sr-only">Search suppliers</span>
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                placeholder="Search by name or what they supply"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="pl-9"
-              />
-            </label>
-            {canWrite && (
-              <Button size="sm" className="hidden lg:inline-flex" onClick={() => setEditing("new")}>
-                <Plus /> Add supplier
-              </Button>
-            )}
-          </div>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((s) => (
-              <li key={s.id} className="relative">
-                <Link
-                  href={`/suppliers/${s.id}`}
-                  className="focus-ring flex h-full w-full flex-col gap-2 rounded-xl border border-line bg-surface p-4 pb-14 text-left shadow-card hover:border-line-strong"
-                >
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="text-lg font-bold text-fg-heading">{s.name}</span>
-                    {s.archived && <Badge>Archived</Badge>}
-                  </span>
-                  <span className="text-sm text-fg-muted">
-                    {s.supplies.map((x) => SUPPLY_LABELS[x]).join(" · ") || "Supplier"}
-                  </span>
-                  {s.bank ? (
-                    <span className="flex items-center gap-1.5 text-xs text-fg-muted">
-                      <Landmark className="size-3.5" aria-hidden />
-                      {s.bank.bankName} {maskAccount(s.bank.accountNumber)}
-                      <Badge tone={s.bank.payable ? "success" : "warning"}>
-                        {s.bank.payable ? "Can pay" : "Checking"}
-                      </Badge>
-                    </span>
-                  ) : (
-                    <span className="text-xs text-fg-subtle">No bank account</span>
-                  )}
-                  {(owed[s.id] ?? 0) > 0 && (
-                    <span className="num text-sm font-semibold text-warning-fg">You owe {formatNaira(owed[s.id])}</span>
-                  )}
-                </Link>
-                {s.phone && (
-                  <a
-                    href={`tel:${s.phone}`}
-                    className="focus-ring absolute bottom-3 left-4 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-fg hover:bg-brand-subtle"
-                  >
-                    <Phone className="size-4" aria-hidden /> {formatPhone(s.phone)}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-          {shown.length === 0 && (
-            <Panel>
-              <EmptyState icon={<Search />} title="No matching suppliers" description="Try another name." />
-            </Panel>
-          )}
-          {suppliers.some((s) => s.archived) && (
-            <button
-              type="button"
-              className="focus-ring rounded-md text-sm font-medium text-brand-fg"
-              onClick={() => setShowArchived((v) => !v)}
-            >
-              {showArchived ? "Hide archived suppliers" : "Show archived suppliers"}
-            </button>
-          )}
-        </>
+        <SupplierTable rows={data.rows} money={money} />
       )}
 
-      {canWrite && <Fab label="Add supplier" icon={<Plus />} onClick={() => setEditing("new")} />}
-      {editing && (
+      {canWrite && <Fab label="Add supplier" icon={<Plus />} onClick={() => setAdding(true)} />}
+      {adding && (
         <SupplierSheet
-          key={editing === "new" ? "new" : editing.id}
-          supplier={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          supplier={null}
+          onClose={() => setAdding(false)}
           onSaved={(message) => {
-            setEditing(null);
+            setAdding(false);
             toast.success(message);
             router.refresh();
           }}
@@ -166,257 +112,353 @@ export function SuppliersBoard({
   );
 }
 
-const EMPTY: SupplierInput = {
-  name: "",
-  supplies: [],
-  contactName: "",
-  phone: "",
-  email: "",
-  address: "",
-  notes: "",
-  bank: null,
-};
-
-/** Add or edit a supplier. Exported for adding one in the middle of a purchase. */
-export function SupplierSheet({
-  supplier,
-  onClose,
-  onSaved,
-}: {
-  supplier: SupplierView | null;
-  onClose: () => void;
-  onSaved: (message: string, saved: SupplierView) => void;
-}) {
-  const [v, setV] = React.useState<SupplierInput>(() =>
-    supplier
-      ? {
-          name: supplier.name,
-          supplies: supplier.supplies,
-          contactName: supplier.contactName,
-          phone: supplier.phone ? formatPhone(supplier.phone) : "",
-          email: supplier.email,
-          address: supplier.address,
-          notes: supplier.notes,
-          bank: supplier.bank,
-        }
-      : EMPTY,
-  );
-  const [bankState, setBankState] = React.useState<BankState>(supplier?.bank ? "found" : "empty");
-  const [submitted, setSubmitted] = React.useState(false);
-  const action = useAction();
-  const [deleting, setDeleting] = React.useState(false);
-
-  const errors = validateSupplier(v);
-  const bankError =
-    bankState === "unavailable"
-      ? "The bank couldn't be reached to check this account. Tap Retry, or clear both fields to add it later."
-      : bankState === "partial" || bankState === "not-found"
-        ? "Finish the bank account so the bank can name it, or clear both fields."
-        : bankState === "checking"
-          ? "Wait for the bank to name the account."
-          : undefined;
-  const show = (name: keyof SupplierInput) => action.fieldError(name, submitted ? errors[name] : undefined);
-  const set = <K extends keyof SupplierInput>(name: K, value: SupplierInput[K]) =>
-    setV((d) => ({ ...d, [name]: value }));
-
-  const save = async (extra: { archived?: boolean } = {}) => {
-    setSubmitted(true);
-    action.clear();
-    if (Object.keys(errors).length || (bankError && extra.archived === undefined)) {
-      document.getElementById(Object.keys(errors)[0] ?? "accountNumber")?.focus();
-      return;
-    }
-    await action.run(
-      () =>
-        supplier
-          ? apiRequest<SupplierView>(`/api/suppliers/${supplier.id}`, "PATCH", {
-              ...v,
-              ...extra,
-              version: supplier.version,
-            })
-          : apiRequest<SupplierView>("/api/suppliers", "POST", v),
-      {
-        key: extra.archived !== undefined ? "archive" : "save",
-        onSuccess: (saved) =>
-          onSaved(
-            extra.archived !== undefined
-              ? extra.archived
-                ? `${saved.name} archived.`
-                : `${saved.name} is back.`
-              : supplier
-                ? `${saved.name} saved.`
-                : `${saved.name} added.`,
-            saved,
-          ),
-      },
-    );
-  };
-
+function Analytics({ data }: { data: SupplierAnalytics }) {
+  const vs = "vs the period before";
+  const owing = data.rows
+    .filter((r) => r.owedKobo + r.sendingKobo > 0)
+    .sort((a, b) => (b.oldestDays ?? 0) - (a.oldestDays ?? 0));
   return (
-    <>
-      <Sheet
-        open
-        onClose={() => !action.busy && onClose()}
-        title={supplier ? supplier.name : "Add a supplier"}
-        subtitle={supplier ? "Edit supplier" : "Someone you buy from or pay"}
-        footer={
-          <div className="space-y-2">
-            <ActionFeedback action={action} />
-            <Button
-              type="submit"
-              form="supplier-form"
-              size="lg"
-              fullWidth
-              loading={action.isPending("save")}
-              disabled={action.busy}
-            >
-              {supplier ? "Save changes" : "Add supplier"}
-            </Button>
-            {supplier && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="ghost"
-                  loading={action.isPending("archive")}
-                  disabled={action.busy}
-                  onClick={() => void save({ archived: !supplier.archived })}
-                >
-                  <Archive /> {supplier.archived ? "Unarchive" : "Archive"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="text-danger-fg"
-                  disabled={action.busy}
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 /> Delete
-                </Button>
-              </div>
-            )}
-          </div>
-        }
-      >
-        <form
-          id="supplier-form"
-          noValidate
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <Field id="name" label="Name" error={show("name")}>
-            {(a11y) => (
-              <Input
-                {...a11y}
-                value={v.name}
-                maxLength={80}
-                autoComplete="organization"
-                placeholder="Amo Byng hatchery"
-                onChange={(e) => set("name", e.target.value)}
-              />
-            )}
-          </Field>
-          <fieldset className="min-w-0">
-            <legend className="mb-2 text-sm font-semibold text-fg">Supplies</legend>
-            <div className="flex flex-wrap gap-2">
-              {SUPPLIES.map((x) => {
-                const on = v.supplies.includes(x);
-                return (
-                  <button
-                    key={x}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set("supplies", on ? v.supplies.filter((y) => y !== x) : [...v.supplies, x])}
-                    className={cn(
-                      "focus-ring rounded-full border px-3 py-1.5 text-sm font-medium",
-                      on ? "border-brand bg-brand-subtle text-brand-fg" : "border-line bg-surface text-fg-muted",
-                    )}
-                  >
-                    {SUPPLY_LABELS[x]}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field id="contactName" label="Contact person" error={show("contactName")} hint="Optional">
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  value={v.contactName}
-                  maxLength={120}
-                  onChange={(e) => set("contactName", e.target.value)}
-                />
-              )}
-            </Field>
-            <Field id="phone" label="Phone" error={show("phone")} hint="Optional">
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="0803 123 4567"
-                  value={v.phone}
-                  onChange={(e) => set("phone", e.target.value)}
-                />
-              )}
-            </Field>
-          </div>
-
-          <fieldset className="min-w-0 space-y-2 rounded-xl border border-line p-4">
-            <legend className="px-1 text-sm font-semibold text-fg">Bank account for payments</legend>
-            <p className="text-sm text-fg-muted">Optional. Add it to pay them from Fowlex through Paystack.</p>
-            <BankAccountField
-              value={supplier?.bank ?? null}
-              onChange={(bank) => set("bank", bank)}
-              onState={setBankState}
-              error={action.fieldError("bank", submitted ? bankError : undefined)}
-            />
-          </fieldset>
-
-          <Field id="email" label="Email" error={show("email")} hint="Optional">
-            {(a11y) => (
-              <Input
-                {...a11y}
-                type="email"
-                autoComplete="email"
-                value={v.email}
-                onChange={(e) => set("email", e.target.value)}
-              />
-            )}
-          </Field>
-          <Field id="address" label="Address" error={show("address")} hint="Optional">
-            {(a11y) => (
-              <Input {...a11y} value={v.address} maxLength={300} onChange={(e) => set("address", e.target.value)} />
-            )}
-          </Field>
-          <Field id="notes" label="Notes" error={show("notes")} hint="Optional: prices, delivery days">
-            {(a11y) => (
-              <Textarea
-                {...a11y}
-                rows={2}
-                maxLength={500}
-                value={v.notes}
-                onChange={(e) => set("notes", e.target.value)}
-              />
-            )}
-          </Field>
-        </form>
-      </Sheet>
-      {supplier && (
-        <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Delete ${supplier.name}?`}
-          description="They leave your suppliers. Their history stays in the audit log."
-          confirmLabel="Delete supplier"
-          onConfirm={async () => {
-            await apiRequest(`/api/suppliers/${supplier.id}`, "DELETE");
-            onSaved(`${supplier.name} deleted.`, supplier);
-          }}
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Spent"
+          icon={<ReceiptText />}
+          value={<Figure kobo={data.spentKobo} />}
+          valueText={formatNaira(data.spentKobo)}
+          delta={delta(data.spentKobo, data.previousSpentKobo)}
+          invert
+          comparedTo={vs}
+          hint={`${n(data.purchases)} purchase${data.purchases === 1 ? "" : "s"}`}
+          spark={data.months.map((m) => data.series.reduce((s, x) => s + (m[x.key] ?? 0), 0))}
+          href="/expenses"
+          action="Open expenses"
         />
-      )}
-    </>
+        <MetricCard
+          label="Owed to suppliers"
+          icon={<Wallet />}
+          value={<Figure kobo={data.owedKobo} />}
+          valueText={formatNaira(data.owedKobo)}
+          hint={data.sendingKobo ? `${formatNaira(data.sendingKobo)} on its way` : "Unpaid purchases"}
+          href="/suppliers?view=list"
+          action="Open the supplier list"
+        />
+        <MetricCard
+          label="Paid to suppliers"
+          icon={<Banknote />}
+          value={<Figure kobo={data.paidKobo} />}
+          valueText={formatNaira(data.paidKobo)}
+          delta={delta(data.paidKobo, data.previousPaidKobo)}
+          comparedTo={vs}
+          hint="By the day it was paid"
+          href="/expenses"
+          action="Open expenses"
+        />
+        <MetricCard
+          label="Suppliers used"
+          icon={<Truck />}
+          value={n(data.rows.filter((r) => r.purchases > 0).length)}
+          hint={`Of ${n(data.rows.filter((r) => !r.archived).length)} on the list`}
+          href="/suppliers?view=list"
+          action="Open the supplier list"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Spend by supplier" description="What each supplier was paid for, month by month.">
+          {data.series.length ? (
+            <StackChart
+              title="Spend by supplier, by month"
+              data={data.months.map((m) => ({ ...m, label: short(m.month) }))}
+              series={data.series}
+            />
+          ) : (
+            <EmptyState title="Nothing bought" description="Purchases from suppliers show here." />
+          )}
+        </Panel>
+        <Panel title="Biggest suppliers" description="What the farm bought from each in the period.">
+          <BarList
+            title="Spend by supplier"
+            items={data.rows.map((r) => ({ label: r.name, value: r.spentKobo, href: `/suppliers/${r.id}` }))}
+          />
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel
+          title="What you owe, and how long"
+          description={`${formatNaira(data.owedKobo)} unpaid, oldest first.`}
+          flush
+        >
+          {owing.length ? (
+            <ul className="divide-y divide-line">
+              {owing.slice(0, 8).map((r) => (
+                <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-fg">{r.name}</span>
+                    <span className="block text-xs text-fg-muted">
+                      {r.oldestDays !== null ? `Oldest bill ${ago(r.oldestDays)}` : "Paid, money on its way"}
+                      {r.sendingKobo > 0 && ` · ${formatNaira(r.sendingKobo)} on its way`}
+                    </span>
+                  </span>
+                  <span className="num font-semibold text-fg">{formatNaira(r.owedKobo)}</span>
+                  {!r.bank?.payable && r.owedKobo > 0 && <Badge tone="warning">No bank</Badge>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={<Wallet />} title="Nothing owed" description="Every purchase is paid." />
+          )}
+        </Panel>
+        <Panel title="Prices" description="What each item costs now, against what it cost before the period." flush>
+          {data.prices.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Prices by item</caption>
+                <thead className="bg-surface-subtle text-xs font-semibold text-fg-muted">
+                  <tr>
+                    <th className="px-5 py-2.5 text-left">Item</th>
+                    <th className="px-3 py-2.5 text-right">Now</th>
+                    <th className="px-3 py-2.5 text-right">Before</th>
+                    <th className="px-5 py-2.5 text-right">Change</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {data.prices.slice(0, 8).map((p) => (
+                    <tr key={p.itemId}>
+                      <th scope="row" className="px-5 py-2.5 text-left font-medium text-fg">
+                        {p.name}
+                        <span className="block text-xs font-normal text-fg-muted">
+                          A {p.unit}, {day(p.latestOn)}
+                          {p.supplierName && `, ${p.supplierName}`}
+                        </span>
+                      </th>
+                      <td className="num px-3 py-2.5 text-right">{formatNaira(p.latestKobo)}</td>
+                      <td className="num px-3 py-2.5 text-right text-fg-muted">
+                        {p.previousKobo === null ? "–" : formatNaira(p.previousKobo)}
+                      </td>
+                      <td className="px-5 py-2.5 text-right">
+                        {p.changePct === null ? (
+                          <span className="text-fg-subtle">–</span>
+                        ) : (
+                          <Badge tone={p.changePct > 0 ? "danger" : p.changePct < 0 ? "success" : "neutral"}>
+                            {p.changePct > 0 ? "+" : ""}
+                            {p.changePct}%
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              title="No stock bought yet"
+              description="Buying feed and drugs on a purchase records their price."
+            />
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Payouts" description="The latest money sent to suppliers through Paystack." flush>
+        {data.payouts.length ? (
+          <ul className="divide-y divide-line">
+            {data.payouts.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-5 py-3">
+                <Landmark className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-fg">{p.supplierName}</span>
+                  <span className="block text-xs text-fg-muted">{day(p.on)}</span>
+                </span>
+                <span className="num font-semibold text-fg">{formatNaira(p.amountKobo)}</span>
+                <Badge tone={PAYOUT_LABELS[p.status]?.tone ?? "neutral"}>
+                  {PAYOUT_LABELS[p.status]?.label ?? p.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            title="No payouts yet"
+            description="Pay a supplier from their unpaid purchase, and it shows here."
+          />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+const STATUS = [
+  { value: "active", label: "Active" },
+  { value: "archived", label: "Archived" },
+] as const;
+const SHOW = [
+  { value: "owed", label: "Owed money" },
+  { value: "bought", label: "Bought from this period" },
+  { value: "nobank", label: "No bank account" },
+] as const;
+
+function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean }) {
+  const router = useRouter();
+  const [supply, setSupply] = React.useState<Supply | "">("");
+  const [status, setStatus] = React.useState<"active" | "archived" | "">("active");
+  const [show, setShow] = React.useState<(typeof SHOW)[number]["value"] | "">("");
+  const shown = rows.filter(
+    (r) =>
+      (!supply || r.supplies.includes(supply)) &&
+      (!status || (status === "archived" ? r.archived : !r.archived)) &&
+      (!show ||
+        (show === "owed" ? r.owedKobo + r.sendingKobo > 0 : show === "bought" ? r.purchases > 0 : !r.bank?.payable)),
+  );
+  const columns: Column<SupplierRow>[] = [
+    {
+      id: "name",
+      header: "Supplier",
+      cell: (r) => (
+        <span className="block min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="truncate font-semibold text-fg">{r.name}</span>
+            {r.archived && <Badge>Archived</Badge>}
+          </span>
+          <span className="block truncate text-xs font-normal text-fg-muted">
+            {r.supplies.map((x) => SUPPLY_LABELS[x]).join(", ") || "Anything"}
+            {r.contactName && ` · ${r.contactName}`}
+          </span>
+        </span>
+      ),
+      sortValue: (r) => r.name,
+      csv: (r) => r.name,
+    },
+    {
+      id: "supplies",
+      header: "Supplies",
+      cell: (r) => r.supplies.map((x) => SUPPLY_LABELS[x]).join(", "),
+      csv: (r) => r.supplies.map((x) => SUPPLY_LABELS[x]).join(", "),
+      defaultHidden: true,
+    },
+    {
+      id: "phone",
+      header: "Phone",
+      cell: (r) =>
+        r.phone ? (
+          <a
+            href={`tel:${r.phone}`}
+            onClick={(e) => e.stopPropagation()}
+            className="focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-md text-brand-fg hover:underline"
+          >
+            <Phone className="size-3.5" aria-hidden /> {formatPhone(r.phone)}
+          </a>
+        ) : (
+          <span className="text-fg-subtle">–</span>
+        ),
+      csv: (r) => r.phone,
+      hideBelow: "md",
+    },
+    {
+      id: "bank",
+      header: "Paystack",
+      cell: (r) =>
+        r.bank ? (
+          <span className="block">
+            {r.bank.payable ? <Badge tone="success">Can pay</Badge> : <Badge tone="warning">Check account</Badge>}
+            <span className="mt-1 block whitespace-nowrap text-xs text-fg-muted">
+              {r.bank.bankName} {maskAccount(r.bank.accountNumber)}
+            </span>
+          </span>
+        ) : (
+          <span className="text-xs text-fg-subtle">No bank</span>
+        ),
+      sortValue: (r) => (r.bank?.payable ? 0 : r.bank ? 1 : 2),
+      csv: (r) => (r.bank?.payable ? "Can pay" : r.bank ? "Check account" : "No bank"),
+      hideBelow: "lg",
+    },
+    ...(money
+      ? ([
+          {
+            id: "spent",
+            header: "Spent",
+            align: "right",
+            className: "whitespace-nowrap",
+            cell: (r) => (r.spentKobo ? formatNaira(r.spentKobo) : <span className="text-fg-subtle">–</span>),
+            sortValue: (r) => r.spentKobo,
+            csv: (r) => r.spentKobo / 100,
+            total: (rs) => formatNaira(rs.reduce((s, r) => s + r.spentKobo, 0)),
+            totalCsv: (rs) => rs.reduce((s, r) => s + r.spentKobo, 0) / 100,
+          },
+          {
+            id: "purchases",
+            header: "Purchases",
+            align: "right",
+            cell: (r) => n(r.purchases),
+            sortValue: (r) => r.purchases,
+            csv: (r) => r.purchases,
+            total: (rs) => n(rs.reduce((s, r) => s + r.purchases, 0)),
+            totalCsv: (rs) => rs.reduce((s, r) => s + r.purchases, 0),
+            hideBelow: "md",
+          },
+          {
+            id: "owed",
+            header: "Owed",
+            align: "right",
+            className: "whitespace-nowrap",
+            cell: (r) =>
+              r.owedKobo + r.sendingKobo ? (
+                <span>
+                  {formatNaira(r.owedKobo)}
+                  <span className="block text-xs text-fg-muted">
+                    {r.oldestDays !== null && `oldest ${ago(r.oldestDays)}`}
+                    {r.sendingKobo > 0 &&
+                      `${r.oldestDays !== null ? ", " : ""}${formatNaira(r.sendingKobo)} on its way`}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-fg-subtle">–</span>
+              ),
+            sortValue: (r) => r.owedKobo,
+            csv: (r) => r.owedKobo / 100,
+            total: (rs) => formatNaira(rs.reduce((s, r) => s + r.owedKobo, 0)),
+            totalCsv: (rs) => rs.reduce((s, r) => s + r.owedKobo, 0) / 100,
+          },
+          {
+            id: "last",
+            header: "Last purchase",
+            cell: (r) =>
+              r.lastPurchase ? (
+                <span className="whitespace-nowrap">{day(r.lastPurchase)}</span>
+              ) : (
+                <span className="text-fg-subtle">–</span>
+              ),
+            sortValue: (r) => r.lastPurchase,
+            csv: (r) => r.lastPurchase,
+            hideBelow: "md",
+          },
+        ] satisfies Column<SupplierRow>[])
+      : []),
+  ];
+  return (
+    <DataTable
+      label="Suppliers"
+      rows={shown}
+      columns={columns}
+      getRowId={(r) => r.id}
+      searchPlaceholder="Search by name, contact or what they supply"
+      initialSort={money ? { id: "owed", dir: "desc" } : { id: "name", dir: "asc" }}
+      csv={{ filename: "fowlex-suppliers" }}
+      onRowClick={(r) => router.push(`/suppliers/${r.id}`)}
+      rowLabel={(r) => `Open ${r.name}`}
+      filtered={shown.length < rows.length}
+      toolbar={
+        <>
+          <FilterMenu
+            label="Supplies"
+            value={supply}
+            onChange={setSupply}
+            options={SUPPLIES.map((x) => ({ value: x, label: SUPPLY_LABELS[x] }))}
+          />
+          <FilterMenu label="Status" value={status} onChange={setStatus} options={STATUS} anyLabel="All" />
+          {money && <FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="Everyone" />}
+        </>
+      }
+    />
   );
 }

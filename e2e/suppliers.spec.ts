@@ -28,7 +28,12 @@ test("add a supplier with a bank account the bank names before saving", async ({
   await sheet.getByRole("button", { name: "Add supplier" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
 
-  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: name });
+  await page.goto("/suppliers?view=list");
+  await page.getByRole("main").getByRole("searchbox", { name: "Search suppliers" }).fill(name);
+  const card = page
+    .getByRole("main")
+    .getByRole(info.project.name === "mobile" ? "listitem" : "row")
+    .filter({ hasText: name });
   await expect(card).toContainText("Day-old chicks");
   await expect(card).toContainText("Guaranty Trust Bank ••••6781");
   await expect(card).toContainText("Can pay");
