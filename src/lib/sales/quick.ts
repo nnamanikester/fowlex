@@ -7,6 +7,7 @@ import { PRICINGS, type Pricing } from "@/lib/contracts/rules";
 import { walkInCustomer } from "@/lib/customers/service";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
+import { eggTraysInStock } from "@/lib/inventory/movements";
 import { getInvoice, type InvoiceView } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
@@ -25,11 +26,11 @@ export type QuickSale = {
 };
 
 /**
- * Sells birds over the counter in one go, to anyone: no customer needs adding first. The birds
- * come off the batches (the one chosen, or the oldest), the order is delivered and an invoice
- * made and handed over at once; then it's paid in cash, given a bank account to transfer to
- * (paid by itself when the money lands), or left to pay later. A phone or email finds or adds the
- * customer; with neither, it's a walk-in.
+ * Sells birds, trays of eggs or both over the counter in one go, to anyone: no customer needs
+ * adding first. The birds come off the batches (the one chosen, or the oldest) and the trays off
+ * the egg stock; the order is delivered and an invoice made and handed over at once; then it's
+ * paid in cash, given a bank account to transfer to (paid by itself when the money lands), or left
+ * to pay later. A phone or email finds or adds the customer; with neither, it's a walk-in.
  */
 export async function quickSale(
   actor: CurrentUser,
@@ -37,14 +38,21 @@ export async function quickSale(
   today = lagosToday(),
 ): Promise<QuickSale> {
   await connectDb();
-  const birds = input.birds;
-  if (typeof birds !== "number" || !Number.isInteger(birds) || birds < 1)
-    throw new HttpError(400, "invalid_sale", "Enter how many birds.", "birds");
-  const pricing = input.pricing as Pricing;
-  if (!PRICINGS.includes(pricing)) throw new HttpError(400, "invalid_sale", "Choose per kg or per bird.", "pricing");
+  const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+  const birds = input.birds ?? 0;
+  if (!count(birds)) throw new HttpError(400, "invalid_sale", "Enter how many birds.", "birds");
+  const trays = input.trays ?? 0;
+  if (!count(trays)) throw new HttpError(400, "invalid_sale", "Enter how many trays, as a whole number.", "trays");
+  if (!birds && !trays) throw new HttpError(400, "invalid_sale", "Enter how many birds or trays.", "birds");
+  const pricing = (input.pricing ?? "perBird") as Pricing;
+  if (birds && !PRICINGS.includes(pricing))
+    throw new HttpError(400, "invalid_sale", "Choose per kg or per bird.", "pricing");
   const price = input.priceKobo;
-  if (typeof price !== "number" || !Number.isInteger(price) || price < 1)
+  if (birds && (typeof price !== "number" || !Number.isInteger(price) || price < 1))
     throw new HttpError(400, "invalid_sale", "Enter the price.", "priceKobo");
+  const trayPrice = input.trayPriceKobo;
+  if (trays && (typeof trayPrice !== "number" || !Number.isInteger(trayPrice) || trayPrice < 1))
+    throw new HttpError(400, "invalid_sale", "Enter the price a tray.", "trayPriceKobo");
   const grams = input.weightGrams ?? 0;
   if (typeof grams !== "number" || !Number.isInteger(grams) || grams < 0)
     throw new HttpError(400, "invalid_sale", "Enter their weight in kg.", "weightGrams");
@@ -69,6 +77,17 @@ export async function quickSale(
       "not_enough_birds",
       free ? `There are ${free.toLocaleString("en-NG")} birds free to sell.` : "There are no birds free to sell.",
       "birds",
+    );
+  // The trays are in hand too: checked before anything is recorded.
+  const inStock = trays ? Math.floor(await eggTraysInStock(actor.farmId)) : 0;
+  if (trays > inStock)
+    throw new HttpError(
+      409,
+      "not_enough_eggs",
+      inStock
+        ? `There are ${inStock.toLocaleString("en-NG")} trays of eggs in stock.`
+        : "There are no eggs in stock to sell.",
+      "trays",
     );
   let left = birds;
   const take: { batchId: string; birds: number }[] = [];
@@ -109,6 +128,7 @@ export async function quickSale(
     customerId: String(customer._id),
     deliveryDate: today,
     lines,
+    eggLines: trays ? [{ trays, priceKobo: trayPrice as number }] : [],
     deliveryKobo: 0,
     notes: name && !phone && !email ? `Sold to ${name}` : "Sold over the counter",
     confirm: true,

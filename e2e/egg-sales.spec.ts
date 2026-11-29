@@ -41,11 +41,12 @@ test("sell trays of eggs on an order: delivered, they leave the egg stock", asyn
   const main = page.getByRole("main");
   await main.getByRole("button", { name: "New order" }).click();
   const sheet = page.getByRole("dialog", { name: "New order" });
-  await sheet.getByRole("button", { name: "Eggs" }).click();
+  // Only eggs: no batch to choose and no bird price to set.
+  await sheet.getByRole("radio", { name: "Eggs", exact: true }).click();
+  await expect(sheet.getByLabel("From batch")).toHaveCount(0);
+  await expect(sheet.getByRole("heading", { name: "Price", exact: true })).toHaveCount(0);
   await sheet.getByLabel("Trays of 30").fill("50");
   await sheet.getByLabel("Price a tray").fill("3200");
-  // Only eggs: the empty birds line goes.
-  await sheet.getByRole("button", { name: "Remove line 1" }).click();
   await sheet.getByRole("button", { name: "Book order" }).click();
   const booked = page.getByText(/^SO-\d{4}-\d{4} booked for Cafe /);
   await expect(booked).toBeVisible();

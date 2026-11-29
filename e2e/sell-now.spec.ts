@@ -100,3 +100,60 @@ test("a pay-later sale is paid by transfer from its invoice", async ({ page }, i
   await expect(page.getByText(`Paid by transfer: ₦6,500.00 for ${number}.`)).toBeVisible({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+test("sell trays of eggs on their own, then eggs with a bird, over the counter", async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const tag = `${info.project.name} ${Date.now().toString(36)}`;
+  await birds(page, `eggs ${info.project.name}`);
+  // Hens of this test's own, with 30 trays logged yesterday.
+  const house = await (
+    await page.request.post("/api/houses", { data: { name: `Hens ${tag}`, capacity: 3000 } })
+  ).json();
+  const hens = await (
+    await page.request.post("/api/batches", {
+      data: {
+        type: "layer",
+        houseId: house.id,
+        placedOn: new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10),
+        breed: "Isa Brown",
+        delivered: 1000,
+        pricePerChickKobo: 70_000,
+        pointOfLayAgeDays: 126,
+        layWeeks: 52,
+        confirm: true,
+      },
+    })
+  ).json();
+  const logged = await page.request.post("/api/logs", {
+    data: {
+      batchId: hens.id,
+      date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      feedKg: 110,
+      eggs: { collected: 900, cracked: 0 },
+    },
+  });
+  expect(logged.ok()).toBe(true);
+
+  let sheet = await openSellNow(page);
+  await sheet.getByRole("radio", { name: "Eggs", exact: true }).click();
+  // Eggs alone: nothing about birds.
+  await expect(sheet.getByLabel("Price a bird")).toHaveCount(0);
+  await expect(sheet.getByRole("radio", { name: "Per kg" })).toHaveCount(0);
+  await expect(sheet.getByText(/[\d,]+ trays? in stock, 30 eggs each/)).toBeVisible();
+  await sheet.getByLabel("Price a tray").fill("3000");
+  await sheet.getByRole("radio", { name: /Cash now/ }).click();
+  await sheet.getByRole("button", { name: "Sold: ₦3,000 cash" }).click();
+  await expect(page.getByText("Sold 1 tray of eggs for ₦3,000, paid in cash.")).toBeVisible();
+
+  sheet = await openSellNow(page);
+  await sheet.getByRole("radio", { name: "Birds and eggs" }).click();
+  await sheet.getByRole("radio", { name: "Per bird" }).click();
+  await sheet.getByLabel("Price a bird").fill("7000");
+  await sheet.getByRole("button", { name: "One more tray" }).click();
+  await sheet.getByLabel("Price a tray").fill("3000");
+  await sheet.getByRole("radio", { name: /Cash now/ }).click();
+  await expect(sheet).toContainText("1 × ₦7,000 + 2 trays × ₦3,000");
+  await sheet.getByRole("button", { name: "Sold: ₦13,000 cash" }).click();
+  await expect(page.getByText("Sold 1 bird and 2 trays of eggs for ₦13,000, paid in cash.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
