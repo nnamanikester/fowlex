@@ -31,7 +31,7 @@ test("add an incubator, edit it, and charge its diesel to the hatchery", async (
   const spend = page.getByRole("dialog", { name: "Spend money" });
   await expect(spend.getByLabel("For batch")).toHaveAttribute("data-value", "hatchery");
   await spend.getByRole("radio", { name: "Other expense" }).click();
-  await spend.getByRole("radio", { name: "Fuel" }).click();
+  await spend.getByRole("radio", { name: "Fuel", exact: true }).click();
   await spend.getByLabel("Amount").fill("80000");
   await spend.getByLabel("For", { exact: true }).fill(`Diesel for ${name}`);
   await spend.getByRole("button", { name: "Save", exact: true }).click();
