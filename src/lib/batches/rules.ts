@@ -4,11 +4,14 @@
  */
 import { addDays, isISODate } from "@/lib/dates";
 
-export const BATCH_TYPES = ["broiler"] as const;
+export const BATCH_TYPES = ["broiler", "layer"] as const;
+export type BatchType = (typeof BATCH_TYPES)[number];
+export const BATCH_TYPE_LABELS: Record<BatchType, string> = { broiler: "Broilers", layer: "Layers" };
 export const BATCH_STATUSES = ["active", "selling", "closed"] as const;
 
 /** Breeds common on Nigerian farms, offered as suggestions; any name is allowed. */
 export const BREEDS = ["Arbor Acres", "Cobb 500", "Ross 308", "Hubbard", "Marshall"];
+export const LAYER_BREEDS = ["Isa Brown", "Lohmann Brown", "Hy-Line Brown", "Bovans Brown", "Shaver Brown"];
 
 export const LIMITS = {
   chicks: 1_000_000,
@@ -18,11 +21,18 @@ export const LIMITS = {
   ageAtPlacementDays: 30,
   daysAhead: 90,
   daysBack: 365,
+  /** Layers start laying at 16 to 25 weeks old, and lay for 20 to 90 weeks. */
+  pointOfLayAgeDays: [112, 175],
+  layWeeks: [20, 90],
 } as const;
 
 export const DEFAULTS = { targetSellAgeDays: 42, targetWeightGrams: 2200 };
+/** Point of lay at 18 weeks old; a year of laying. */
+export const LAYER_DEFAULTS = { pointOfLayAgeDays: 126, layWeeks: 52 };
 
 export type BatchInput = {
+  /** Broilers grow to be sold as meat; layers grow to lay eggs. */
+  type: BatchType;
   houseId: string;
   placedOn: string;
   breed: string;
@@ -36,6 +46,9 @@ export type BatchInput = {
   ageAtPlacementDays: number;
   targetSellAgeDays: number;
   targetWeightGrams: number;
+  /** Layers: the age they start laying, and for how many weeks. */
+  pointOfLayAgeDays: number;
+  layWeeks: number;
   notes: string;
 };
 
@@ -87,6 +100,56 @@ export const PHASE_LABELS: Record<Phase, string> = {
   closed: "Closed",
 };
 
+export type LayerStage = "rearing" | "laying" | "spent";
+export const LAYER_STAGE_LABELS: Record<LayerStage, string> = {
+  rearing: "Rearing",
+  laying: "Laying",
+  spent: "End of lay",
+};
+type Layer = Pick<BatchInput, "placedOn" | "ageAtPlacementDays" | "pointOfLayAgeDays" | "layWeeks">;
+/** The day a layer batch reaches point of lay. */
+export const pointOfLayOn = (b: Layer) => addDays(b.placedOn, b.pointOfLayAgeDays - b.ageAtPlacementDays);
+/** The day its expected laying period ends: the hens are spent and sold. */
+export const endOfLayOn = (b: Layer) => addDays(pointOfLayOn(b), b.layWeeks * 7);
+/** Where a layer batch is: rearing to point of lay, laying, or past its laying period. */
+export function layerStage(b: Layer, today: string): LayerStage {
+  if (today < pointOfLayOn(b)) return "rearing";
+  return today < endOfLayOn(b) ? "laying" : "spent";
+}
+
+/**
+ * A layer batch's year at a glance: its stage, how far through it (0 to 1), and in words —
+ * "4 weeks to point of lay", "Week 12 of 52 laying", "Laying period ended".
+ */
+export function layerTimeline(b: Layer, today: string) {
+  const stage = layerStage(b, today);
+  const weeks = (days: number) => Math.max(1, Math.ceil(days / 7));
+  if (stage === "rearing") {
+    const left = daysBetween(today, pointOfLayOn(b));
+    const age = ageOn(b, today);
+    return {
+      stage,
+      progress: Math.max(0, Math.min(1, age / b.pointOfLayAgeDays)),
+      text: `${weeks(left)} week${weeks(left) === 1 ? "" : "s"} to point of lay`,
+    };
+  }
+  if (stage === "laying") {
+    const into = daysBetween(pointOfLayOn(b), today);
+    return {
+      stage,
+      progress: Math.min(1, into / (b.layWeeks * 7)),
+      text: `Week ${Math.floor(into / 7) + 1} of ${b.layWeeks} laying`,
+    };
+  }
+  return { stage, progress: 1, text: "Laying period ended" };
+}
+
+/** What a batch's badge says: a laying flock's stage while it's on the farm, else its phase. */
+export function stageLabel(b: Layer & { type: BatchType; phase: Phase }, today: string): string {
+  if (b.type === "layer" && b.phase === "active") return LAYER_STAGE_LABELS[layerStage(b, today)];
+  return PHASE_LABELS[b.phase];
+}
+
 /** The day the batch reaches its target sell age. */
 export const targetDate = (b: Pick<BatchInput, "placedOn" | "ageAtPlacementDays" | "targetSellAgeDays">) =>
   addDays(b.placedOn, b.targetSellAgeDays - b.ageAtPlacementDays);
@@ -96,6 +159,8 @@ const int = (v: unknown): v is number => typeof v === "number" && Number.isSafeI
 /** Field → message for anything wrong; empty when fine. `today` is Lagos today. */
 export function validateBatch(input: Partial<Record<keyof BatchInput, unknown>>, today: string) {
   const errors: Partial<Record<keyof BatchInput, string>> = {};
+  const type = input.type ?? "broiler";
+  if (!BATCH_TYPES.includes(type as BatchType)) errors.type = "Choose broilers or layers.";
   if (typeof input.houseId !== "string" || !input.houseId) errors.houseId = "Choose the house the chicks go into.";
 
   const placedOn = input.placedOn;
@@ -136,6 +201,19 @@ export function validateBatch(input: Partial<Record<keyof BatchInput, unknown>>,
   const age = input.ageAtPlacementDays;
   if (!int(age) || age < 0 || age > LIMITS.ageAtPlacementDays)
     errors.ageAtPlacementDays = `Use 0 (day-old chicks) to ${LIMITS.ageAtPlacementDays} days.`;
+
+  if (type === "layer") {
+    const pol = input.pointOfLayAgeDays;
+    const [minPol, maxPol] = LIMITS.pointOfLayAgeDays;
+    if (!int(pol) || pol < minPol || pol > maxPol)
+      errors.pointOfLayAgeDays = `Use ${minPol / 7} to ${maxPol / 7} weeks.`;
+    const weeks = input.layWeeks;
+    const [minW, maxW] = LIMITS.layWeeks;
+    if (!int(weeks) || weeks < minW || weeks > maxW) errors.layWeeks = `Use ${minW} to ${maxW} weeks.`;
+    if (typeof input.notes !== "string") errors.notes = "Enter text.";
+    else if (input.notes.length > 500) errors.notes = "Use at most 500 characters.";
+    return errors;
+  }
 
   const sell = input.targetSellAgeDays;
   const [minSell, maxSell] = LIMITS.sellAgeDays;

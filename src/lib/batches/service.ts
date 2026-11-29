@@ -7,6 +7,8 @@ import {
   type BatchInput,
   chickCostKobo,
   daysBetween,
+  DEFAULTS,
+  LAYER_DEFAULTS,
   paidCount,
   type Phase,
   shortfall,
@@ -85,6 +87,7 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     status: b.status,
     phase: phaseOf(b, today),
     closedOn: b.closedOn ?? null,
+    type: b.type ?? "broiler",
     houseId: String(b.houseId),
     houseName,
     placedOn: b.placedOn,
@@ -101,6 +104,8 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     ageAtPlacementDays: b.ageAtPlacementDays,
     targetSellAgeDays: b.targetSellAgeDays,
     targetWeightGrams: b.targetWeightGrams,
+    pointOfLayAgeDays: b.pointOfLayAgeDays ?? LAYER_DEFAULTS.pointOfLayAgeDays,
+    layWeeks: b.layWeeks ?? LAYER_DEFAULTS.layWeeks,
     notes: b.notes ?? "",
     placed: placedCount(b),
     paid: paidCount(b),
@@ -172,7 +177,10 @@ export async function batchSummaries(farmId: string, today = lagosToday()) {
 }
 
 function clean(input: Record<string, unknown>, today: string): BatchInput {
+  const type = input.type ?? "broiler";
+  // The other kind's targets keep their defaults: a layer has no sell weight, a broiler never lays.
   const values = {
+    type,
     houseId: input.houseId,
     placedOn: input.placedOn,
     breed: typeof input.breed === "string" ? input.breed.trim().replace(/\s+/g, " ") : input.breed,
@@ -183,8 +191,10 @@ function clean(input: Record<string, unknown>, today: string): BatchInput {
     supplierName: typeof input.supplierName === "string" ? input.supplierName.trim() : (input.supplierName ?? ""),
     supplierId: input.supplierId === "" || input.supplierId === undefined ? null : input.supplierId,
     ageAtPlacementDays: input.ageAtPlacementDays ?? 0,
-    targetSellAgeDays: input.targetSellAgeDays,
-    targetWeightGrams: input.targetWeightGrams,
+    targetSellAgeDays: type === "layer" ? DEFAULTS.targetSellAgeDays : input.targetSellAgeDays,
+    targetWeightGrams: type === "layer" ? DEFAULTS.targetWeightGrams : input.targetWeightGrams,
+    pointOfLayAgeDays: type === "layer" ? input.pointOfLayAgeDays : LAYER_DEFAULTS.pointOfLayAgeDays,
+    layWeeks: type === "layer" ? input.layWeeks : LAYER_DEFAULTS.layWeeks,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateBatch(values, today);

@@ -18,12 +18,18 @@ import { type AuthError, apiRequest } from "@/lib/auth/client";
 import {
   ageOn,
   type BatchInput,
+  BATCH_TYPE_LABELS,
+  type BatchType,
   BREEDS,
   chickCostKobo,
   daysBetween,
   DEFAULTS,
   formatAge,
+  LAYER_BREEDS,
+  LAYER_DEFAULTS,
+  endOfLayOn,
   paidCount,
+  pointOfLayOn,
   placedCount,
   targetDate,
   validateBatch,
@@ -35,6 +41,7 @@ import { formatNaira } from "@/lib/money";
 
 const n = (x: number) => x.toLocaleString("en-NG");
 const ORDER = [
+  "type",
   "houseId",
   "placedOn",
   "breed",
@@ -45,6 +52,8 @@ const ORDER = [
   "supplierName",
   "targetSellAgeDays",
   "targetWeightGrams",
+  "pointOfLayAgeDays",
+  "layWeeks",
   "ageAtPlacementDays",
   "notes",
 ] as const;
@@ -103,6 +112,7 @@ export function BatchSheet({
   const usable = houses.filter((h) => h.status !== "retired" || h.id === batch?.houseId);
   const initial: BatchInput = batch
     ? {
+        type: batch.type,
         houseId: batch.houseId,
         placedOn: batch.placedOn,
         breed: batch.breed,
@@ -115,9 +125,12 @@ export function BatchSheet({
         ageAtPlacementDays: batch.ageAtPlacementDays,
         targetSellAgeDays: batch.targetSellAgeDays,
         targetWeightGrams: batch.targetWeightGrams,
+        pointOfLayAgeDays: batch.pointOfLayAgeDays,
+        layWeeks: batch.layWeeks,
         notes: batch.notes,
       }
     : {
+        type: "broiler",
         houseId: usable.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? usable[0]?.id ?? "",
         placedOn: today,
         breed: "",
@@ -130,6 +143,8 @@ export function BatchSheet({
         ageAtPlacementDays: 0,
         targetSellAgeDays: DEFAULTS.targetSellAgeDays,
         targetWeightGrams: DEFAULTS.targetWeightGrams,
+        pointOfLayAgeDays: LAYER_DEFAULTS.pointOfLayAgeDays,
+        layWeeks: LAYER_DEFAULTS.layWeeks,
         notes: "",
       };
 
@@ -183,7 +198,22 @@ export function BatchSheet({
   const placed = counts ? placedCount(v) : 0;
   const cost = counts && Number.isSafeInteger(v.pricePerChickKobo) ? chickCostKobo(v) : null;
   const age = /^\d{4}-\d{2}-\d{2}$/.test(v.placedOn) ? ageOn(v, today) : null;
-  const sellOn = age !== null && Number.isSafeInteger(v.targetSellAgeDays) ? targetDate(v) : null;
+  const layer = v.type === "layer";
+  const sellOn = !layer && age !== null && Number.isSafeInteger(v.targetSellAgeDays) ? targetDate(v) : null;
+  const layOn = layer && age !== null && Number.isSafeInteger(v.pointOfLayAgeDays) ? pointOfLayOn(v) : null;
+  const layEnds = layOn && Number.isSafeInteger(v.layWeeks) ? endOfLayOn(v) : null;
+  const day = (d: string) => formatRange({ from: d, to: d });
+
+  /** A weeks field stored in days (point of lay) or in weeks (the laying period). */
+  const weeksField = (name: "pointOfLayAgeDays" | "layWeeks", perWeek: number) => ({
+    name,
+    inputMode: "decimal" as const,
+    className: "num",
+    value: Number.isFinite(v[name]) ? String(Math.round((v[name] / perWeek) * 10) / 10) : "",
+    onBlur: form.handleBlur,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      void form.setFieldValue(name, e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * perWeek)),
+  });
 
   const title = batch ? `Edit ${batch.code}` : "New batch";
 
@@ -264,6 +294,21 @@ export function BatchSheet({
           </div>
         )}
 
+        {!batch && (
+          <div className="space-y-1.5">
+            <span className="text-sm font-semibold text-fg">What they&apos;re for</span>
+            <Segmented<BatchType>
+              label="What they're for"
+              value={v.type}
+              onChange={(t) => void form.setFieldValue("type", t)}
+              options={[
+                { value: "broiler", label: `${BATCH_TYPE_LABELS.broiler}: meat` },
+                { value: "layer", label: `${BATCH_TYPE_LABELS.layer}: eggs` },
+              ]}
+            />
+          </div>
+        )}
+
         <fieldset className="space-y-4">
           <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Where and when</legend>
           <Field id="houseId" label="House" error={error("houseId")}>
@@ -305,11 +350,11 @@ export function BatchSheet({
                   {...a11y}
                   {...form.getFieldProps("breed")}
                   list="breeds"
-                  placeholder="Arbor Acres"
+                  placeholder={layer ? "Isa Brown" : "Arbor Acres"}
                   autoComplete="off"
                 />
                 <datalist id="breeds">
-                  {BREEDS.map((b) => (
+                  {(layer ? LAYER_BREEDS : BREEDS).map((b) => (
                     <option key={b} value={b} />
                   ))}
                 </datalist>
@@ -422,41 +467,62 @@ export function BatchSheet({
 
         <fieldset className="space-y-4">
           <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Targets</legend>
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              id="targetSellAgeDays"
-              label="Sell at (days)"
-              error={error("targetSellAgeDays")}
-              hint={
-                sellOn && Number.isSafeInteger(v.targetSellAgeDays) ? (
-                  <>
-                    {Math.round((v.targetSellAgeDays / 7) * 10) / 10} weeks ·{" "}
-                    {formatRange({ from: sellOn, to: sellOn })}
-                  </>
-                ) : undefined
-              }
-            >
-              {(a11y) => <Input {...a11y} {...numberField("targetSellAgeDays")} />}
-            </Field>
-            <Field id="targetWeightGrams" label="Target weight (kg)" error={error("targetWeightGrams")}>
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  name="targetWeightGrams"
-                  inputMode="decimal"
-                  className="num"
-                  value={Number.isFinite(v.targetWeightGrams) ? String(v.targetWeightGrams / 1000) : ""}
-                  onBlur={form.handleBlur}
-                  onChange={(e) =>
-                    void form.setFieldValue(
-                      "targetWeightGrams",
-                      e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * 1000),
-                    )
-                  }
-                />
-              )}
-            </Field>
-          </div>
+          {layer ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                id="pointOfLayAgeDays"
+                label="Start laying at (weeks old)"
+                error={error("pointOfLayAgeDays")}
+                hint={layOn ? <>Point of lay {day(layOn)}</> : undefined}
+              >
+                {(a11y) => <Input {...a11y} {...weeksField("pointOfLayAgeDays", 7)} />}
+              </Field>
+              <Field
+                id="layWeeks"
+                label="Laying for (weeks)"
+                error={error("layWeeks")}
+                hint={layEnds ? <>Until {day(layEnds)}</> : undefined}
+              >
+                {(a11y) => <Input {...a11y} {...weeksField("layWeeks", 1)} />}
+              </Field>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                id="targetSellAgeDays"
+                label="Sell at (days)"
+                error={error("targetSellAgeDays")}
+                hint={
+                  sellOn && Number.isSafeInteger(v.targetSellAgeDays) ? (
+                    <>
+                      {Math.round((v.targetSellAgeDays / 7) * 10) / 10} weeks ·{" "}
+                      {formatRange({ from: sellOn, to: sellOn })}
+                    </>
+                  ) : undefined
+                }
+              >
+                {(a11y) => <Input {...a11y} {...numberField("targetSellAgeDays")} />}
+              </Field>
+              <Field id="targetWeightGrams" label="Target weight (kg)" error={error("targetWeightGrams")}>
+                {(a11y) => (
+                  <Input
+                    {...a11y}
+                    name="targetWeightGrams"
+                    inputMode="decimal"
+                    className="num"
+                    value={Number.isFinite(v.targetWeightGrams) ? String(v.targetWeightGrams / 1000) : ""}
+                    onBlur={form.handleBlur}
+                    onChange={(e) =>
+                      void form.setFieldValue(
+                        "targetWeightGrams",
+                        e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * 1000),
+                      )
+                    }
+                  />
+                )}
+              </Field>
+            </div>
+          )}
           <details className="group rounded-xl border border-line px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold text-fg-muted">Chicks older than a day?</summary>
             <div className="pt-3">
