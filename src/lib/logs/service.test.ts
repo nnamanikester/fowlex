@@ -177,6 +177,7 @@ describe("daily logs", () => {
       feedKg: 180.7,
       days: 3,
       lastWeight: { date: "2026-11-24", grams: 1300 },
+      eggs: { collected: 0, cracked: 0 },
     });
   });
 
@@ -188,5 +189,87 @@ describe("daily logs", () => {
     expect(await refusal(updateLog(actor, a.id, log({ deaths: 9 }), 0, TODAY))).toMatchObject({ code: "stale" });
     save.mockRejectedValueOnce(new Error("disk full"));
     await expect(updateLog(actor, a.id, log({ deaths: 9 }), 0, TODAY)).rejects.toThrow("disk full");
+  });
+});
+
+describe("egg logs", () => {
+  async function layerFarm() {
+    const f = await farm();
+    const owner = { ...f.actor, role: "owner" as const };
+    const house = await createHouse(owner, { name: "Layer house", capacity: 5000 });
+    const { batch } = await createBatch(
+      owner,
+      {
+        type: "layer",
+        houseId: house.id,
+        placedOn: "2026-06-01",
+        breed: "Isa Brown",
+        delivered: 1000,
+        pricePerChickKobo: 70_000,
+        pointOfLayAgeDays: 126,
+        layWeeks: 52,
+      },
+      { confirm: true },
+      TODAY,
+    );
+    return { ...f, hens: batch };
+  }
+
+  it("logs eggs and the day's numbers together, and adds them up (the plan's check)", async () => {
+    const { actor, hens, log } = await layerFarm();
+    const day = await createLog(
+      actor,
+      log({
+        batchId: hens.id,
+        date: "2026-11-24",
+        eggs: { collected: 870, cracked: 12, sizes: { small: 50, medium: 300, large: 400, jumbo: "" } },
+      }),
+      {},
+      TODAY,
+    );
+    expect(day.log).toMatchObject({
+      deaths: 2,
+      feedKg: 80,
+      eggs: { collected: 870, cracked: 12, sizes: { small: 50, medium: 300, large: 400, jumbo: 0 } },
+    });
+    // Counted but not graded; nothing counted is no eggs.
+    await createLog(
+      actor,
+      log({ batchId: hens.id, date: "2026-11-25", eggs: { collected: 900, cracked: "", sizes: {} } }),
+      {},
+      TODAY,
+    );
+    const none = await createLog(actor, log({ batchId: hens.id, date: "2026-11-26", eggs: "" }), {}, TODAY);
+    expect(none.log.eggs).toBeNull();
+    expect((await listLogs(actor.farmId, hens.id)).find((l) => l.date === "2026-11-25")?.eggs).toEqual({
+      collected: 900,
+      cracked: 0,
+      sizes: null,
+    });
+    expect((await logTotals(actor.farmId, [hens.id])).get(hens.id)?.eggs).toEqual({ collected: 1770, cracked: 12 });
+    // An edit changes the day's eggs.
+    const edited = await updateLog(
+      actor,
+      day.log.id,
+      { ...day.log, eggs: { collected: 880, cracked: 10, sizes: null } },
+      day.log.version,
+      TODAY,
+    );
+    expect(edited.eggs).toEqual({ collected: 880, cracked: 10, sizes: null });
+  });
+
+  it("refuses eggs on broilers, more cracked than collected, and sizes beyond the good eggs", async () => {
+    const { actor, batch, hens, log } = await layerFarm();
+    const refused = (l: Record<string, unknown>) => refusal(createLog(actor, l, {}, TODAY));
+    expect(await refused(log({ eggs: { collected: 10, cracked: 0 } }))).toMatchObject({ field: "eggs" });
+    expect(batch.type).toBe("broiler");
+    for (const eggs of [
+      { collected: -1, cracked: 0 },
+      { collected: 10, cracked: 11 },
+      { collected: 10, cracked: 2, sizes: { small: 5, medium: 5, large: 0, jumbo: 0 } },
+      { collected: 10, cracked: 0, sizes: { small: 1.5, medium: 0, large: 0, jumbo: 0 } },
+      "lots",
+    ])
+      expect(await refused(log({ batchId: hens.id, eggs }))).toMatchObject({ status: 400, field: "eggs" });
   });
 });

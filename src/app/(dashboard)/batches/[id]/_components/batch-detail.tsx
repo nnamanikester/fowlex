@@ -53,7 +53,7 @@ import { formatRange } from "@/lib/dates";
 import { needsAttention, vaccinationPlan, withdrawalUntil } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
 import type { HouseView } from "@/lib/houses/service";
-import { bags, spanDays, spanLabel } from "@/lib/logs/rules";
+import { bags, spanDays, spanLabel, trays } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -493,6 +493,12 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
               {l.sold > 0 && (
                 <span>
                   <strong className="text-fg">{n(l.sold)}</strong> taken for sale
+                </span>
+              )}
+              {l.eggs && (
+                <span>
+                  <strong className="text-fg">{n(l.eggs.collected)}</strong> eggs ({trays(l.eggs.collected)})
+                  {l.eggs.cracked ? `, ${n(l.eggs.cracked)} cracked` : ""}
                 </span>
               )}
               <span>
