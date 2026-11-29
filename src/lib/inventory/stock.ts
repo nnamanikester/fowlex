@@ -7,8 +7,11 @@
  * of what was there at the time. Stock can go below zero when usage is logged before the purchase
  * is: those units are costed at the last average, and the item is flagged for a count.
  */
-/** Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. */
-export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment", "laid", "sold"] as const;
+/**
+ * Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. Set:
+ * eggs put in an incubator to hatch. Clear: infertile eggs taken out at candling, back to sell.
+ */
+export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment", "laid", "sold", "set", "clear"] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 export const MOVEMENT_LABELS: Record<MovementType, string> = {
@@ -18,6 +21,8 @@ export const MOVEMENT_LABELS: Record<MovementType, string> = {
   adjustment: "Stock count",
   laid: "Laid",
   sold: "Sold",
+  set: "Set to hatch",
+  clear: "Clears back",
 };
 
 export type Movement = {

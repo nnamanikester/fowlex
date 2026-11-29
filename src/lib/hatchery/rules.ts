@@ -74,3 +74,114 @@ export function eggDays(spell: EggSpell, from: string, to: string) {
   const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
   return days * spell.eggs;
 }
+
+/** Eggs kept longer than this before setting rarely hatch. */
+export const MAX_EGG_AGE_DAYS = 14;
+
+/** Eggs from a breeder flock's day, set in an incubator to hatch. */
+export type SettingInput = {
+  /** The breeder flock that laid them. */
+  flockId: string;
+  incubatorId: string;
+  /** The day they were collected (its daily log has them), and the day they went in. */
+  collectedOn: string;
+  setOn: string;
+  eggs: number;
+  notes: string;
+};
+
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const id = (v: unknown) => typeof v === "string" && /^[a-f\d]{24}$/i.test(v);
+
+/** Field → message for anything wrong with a setting; empty when fine. */
+export function validateSetting(input: Partial<Record<keyof SettingInput, unknown>>, today: string) {
+  const errors: Partial<Record<keyof SettingInput, string>> = {};
+  if (!id(input.flockId)) errors.flockId = "Choose the breeder flock that laid them.";
+  if (!id(input.incubatorId)) errors.incubatorId = "Choose the incubator.";
+  const { setOn, collectedOn } = input;
+  if (!isDay(setOn)) errors.setOn = "Choose the day they're set.";
+  else if (setOn > today) errors.setOn = "Set them today or an earlier day, not the future.";
+  else if (setOn < addDays(today, -INCUBATION_DAYS)) errors.setOn = "Use a day within the last three weeks.";
+  if (!isDay(collectedOn)) errors.collectedOn = "Choose the day they were collected.";
+  else if (isDay(setOn) && collectedOn > setOn) errors.collectedOn = "They're collected before they're set.";
+  else if (isDay(setOn) && collectedOn < addDays(setOn, -MAX_EGG_AGE_DAYS))
+    errors.collectedOn = `Eggs kept more than ${MAX_EGG_AGE_DAYS} days rarely hatch. Set fresher ones.`;
+  const eggs = input.eggs;
+  if (typeof eggs !== "number" || !Number.isSafeInteger(eggs) || eggs < 1)
+    errors.eggs = "Enter how many eggs, as a whole number.";
+  else if (eggs > MAX_EGGS) errors.eggs = `Use at most ${MAX_EGGS.toLocaleString("en-NG")} eggs.`;
+  if (typeof input.notes !== "string") errors.notes = "Enter text.";
+  else if (input.notes.length > 500) errors.notes = "Use at most 500 characters.";
+  return errors;
+}
+
+/** How far through incubation a setting is: day 0 when set, hatching on day 21. */
+export function incubationDay(setOn: string, today: string) {
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${setOn}T00:00:00Z`)) / 86_400_000);
+}
+
+/** In the incubators until hatch day is recorded. */
+export const SETTING_STATUSES = ["incubating", "hatched"] as const;
+export type SettingStatus = (typeof SETTING_STATUSES)[number];
+
+/** Clears (infertile eggs) taken out at candling: back into the egg stock to sell, or thrown away. */
+export const CLEARS_TO = ["sold", "discarded"] as const;
+export type ClearsTo = (typeof CLEARS_TO)[number];
+
+/** The first candling, on day 7 to 10: clear eggs and early dead embryos come out. */
+export type CandlingInput = { on: string; clear: number; earlyDead: number; clearsTo: ClearsTo };
+/** The move to the hatcher on day 18, with a last candling: late dead come out. */
+export type TransferInput = { on: string; lateDead: number; hatcherId: string | null };
+
+/** Candling is done from day 5 (in case it comes early) to the day before hatch. */
+export const CANDLING_FROM_DAY = 5;
+/** Moving to the hatcher, from day 16 to the day before hatch. */
+export const TRANSFER_FROM_DAY = 16;
+
+const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Fertile eggs as a share of those set, to one decimal: 552 of 600 is 92%. */
+export const fertility = (set: number, clear: number) =>
+  set > 0 ? Math.round(((set - clear) / set) * 1000) / 10 : null;
+
+/** Field → message for a candling of `eggs` set on `setOn`. */
+export function validateCandling(
+  input: Partial<Record<keyof CandlingInput, unknown>>,
+  setting: { setOn: string; eggs: number },
+  today: string,
+) {
+  const errors: Partial<Record<keyof CandlingInput, string>> = {};
+  const on = input.on;
+  if (!isDay(on)) errors.on = "Choose the day you candled.";
+  else if (on > today) errors.on = "Candle today or an earlier day, not the future.";
+  else if (incubationDay(setting.setOn, on) < CANDLING_FROM_DAY)
+    errors.on = `Candle from day ${CANDLING_FROM_DAY}: before that, the embryos are too small to see.`;
+  else if (incubationDay(setting.setOn, on) >= INCUBATION_DAYS) errors.on = "That's hatch day or after.";
+  if (!count(input.clear)) errors.clear = "Enter the clear eggs, 0 if none.";
+  if (!count(input.earlyDead)) errors.earlyDead = "Enter the early dead, 0 if none.";
+  else if (count(input.clear) && input.clear + input.earlyDead > setting.eggs)
+    errors.earlyDead = `Clear and dead add up to more than the ${setting.eggs.toLocaleString("en-NG")} eggs set.`;
+  if (!CLEARS_TO.includes(input.clearsTo as ClearsTo)) errors.clearsTo = "Choose whether the clears are sold.";
+  return errors;
+}
+
+/** Field → message for moving `eggsIn` eggs set on `setOn` to the hatcher. */
+export function validateTransfer(
+  input: Partial<Record<keyof TransferInput, unknown>>,
+  setting: { setOn: string; eggsIn: number },
+  today: string,
+) {
+  const errors: Partial<Record<keyof TransferInput, string>> = {};
+  const on = input.on;
+  if (!isDay(on)) errors.on = "Choose the day they moved.";
+  else if (on > today) errors.on = "Use today or an earlier day, not the future.";
+  else if (incubationDay(setting.setOn, on) < TRANSFER_FROM_DAY)
+    errors.on = `Eggs move to the hatcher from day ${TRANSFER_FROM_DAY}, usually day ${TRANSFER_DAY}.`;
+  else if (incubationDay(setting.setOn, on) >= INCUBATION_DAYS) errors.on = "That's hatch day or after.";
+  if (!count(input.lateDead)) errors.lateDead = "Enter the late dead, 0 if none.";
+  else if (input.lateDead > setting.eggsIn)
+    errors.lateDead = `Only ${setting.eggsIn.toLocaleString("en-NG")} eggs are still in.`;
+  const hatcher = input.hatcherId;
+  if (hatcher !== null && hatcher !== undefined && !id(hatcher)) errors.hatcherId = "Choose the hatcher again.";
+  return errors;
+}
