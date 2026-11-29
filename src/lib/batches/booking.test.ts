@@ -66,6 +66,25 @@ describe("booking chicks", () => {
     expect((await getBatch(owner.farmId, batch.id, "2026-11-29"))?.phase).toBe("planned");
   });
 
+  it("books layers, keeps them layers through the pickup, with the laying age and period they came with", async () => {
+    const { owner, booking } = await farm();
+    const { batch } = await createBatch(
+      owner,
+      booking({ type: "layer", breed: "Isa Brown", pointOfLayAgeDays: 126, layWeeks: 52 }),
+      {},
+      BOOKED,
+    );
+    expect(batch).toMatchObject({ type: "layer", pickedUp: false, pointOfLayAgeDays: 126, layWeeks: 52 });
+    const placed = await pickUpBatch(
+      owner,
+      batch.id,
+      { delivered: 1000, deadOnArrival: 0, freeExtras: 0, pickedUpOn: PICKUP },
+      { version: 0 },
+      PICKUP,
+    );
+    expect(placed).toMatchObject({ type: "layer", pickedUp: true, pointOfLayAgeDays: 126, layWeeks: 52 });
+  });
+
   it("keeps daily logs and health records for after the pickup", async () => {
     const { owner, booking } = await farm();
     const { batch } = await createBatch(owner, booking({ placedOn: BOOKED }), {}, BOOKED);

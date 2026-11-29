@@ -24,6 +24,9 @@ test("place a batch of 1,000 birds, confirm sharing a house, and see it on the l
   // Lists every batch still in the house (other runs may have added one).
   await expect(warning).toContainText(E2E_BATCHES[0].code);
   await expect(warning).toContainText(/(is|are) still in House 1/);
+  // At the bottom, where the button was: in view without scrolling back up the form.
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("button", { name: "Place batch" })).toHaveCount(0);
   await warning.getByRole("button", { name: "Place anyway" }).click();
 
   const toast = page.getByText(/^B-\d{4}-\d{2} placed: 1,000 birds in House 1\.$/);
