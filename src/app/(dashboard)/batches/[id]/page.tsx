@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth/current-user";
 import { listCustomers } from "@/lib/customers/service";
 import { listOrders } from "@/lib/sales/service";
 import { batchProjection } from "@/lib/forecast/projections";
+import { eggTrayPrice } from "@/lib/layers/price";
 import { can } from "@/lib/auth/permissions";
 import {
   loadBatch,
@@ -60,6 +61,9 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
         : Promise.resolve(null),
     ]);
   if (!batch) notFound();
+  // A laying flock's eggs are priced at what the farm sells a tray for.
+  const trayKobo =
+    batch.type === "layer" && can(user.role, "finance.read") ? await eggTrayPrice(user.farmId, now) : null;
   return (
     <BatchDetail
       batch={batch}
@@ -73,6 +77,7 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
       canManageHouses={can(user.role, "settings.manage")}
       costs={costs}
       projection={projection}
+      trayKobo={trayKobo}
       stock={items
         .filter((i) => !i.archived && ["medication", "vaccine", "disinfectant", "other"].includes(i.category))
         .map(({ id, name, unit, onHand }) => ({ id, name, unit, onHand }))}
