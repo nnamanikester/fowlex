@@ -252,7 +252,8 @@ describe("invoice PDFs and edge cases", () => {
     await InvoiceModel.updateOne({ _id: inv.id }, { $set: { paidKobo: 1_000_000 } });
     const { bytes } = await invoicePdf(owner.farmId, inv.id, TODAY);
     const { PDFDocument } = await import("pdf-lib");
-    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    // Rows wrap rather than cut a long line short: 42 lines take three pages.
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
     await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
     const again = await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
     expect(again.state).toBe("sent");
