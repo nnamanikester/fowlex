@@ -896,7 +896,7 @@ function HealthGiven({
  * Everything else used from stock, like feed: drugs, disinfectant, litter, fuel. Each comes off
  * stock and is charged to the batch.
  */
-function SuppliesUsed({
+export function SuppliesUsed({
   stock,
   supplies,
   onChange,
@@ -919,9 +919,11 @@ function SuppliesUsed({
   }
   const commit = (next: { itemId: string; qty: string }[]) => {
     setRows(next);
+    // Only empty rows drop out: one half filled in (a thing with no amount, or an amount with no
+    // thing) stays, so the log says what's missing instead of quietly leaving it off.
     const clean = next
-      .filter((r) => r.itemId && Number(r.qty) > 0)
-      .map((r) => ({ itemId: r.itemId, quantity: Number(r.qty) }));
+      .filter((r) => r.itemId || r.qty)
+      .map((r) => ({ itemId: r.itemId, quantity: Number(r.qty) || 0 }));
     setSeen(clean);
     onChange(clean);
   };
@@ -991,7 +993,7 @@ function SuppliesUsed({
         </div>
       ))}
       {error && <p className="text-[13px] font-medium text-danger-fg">{error}</p>}
-      {rows.length < stock.length && (
+      {rows.length < stock.length ? (
         <button
           type="button"
           onClick={() => setRows([...rows, { itemId: "", qty: "" }])}
@@ -999,6 +1001,14 @@ function SuppliesUsed({
         >
           <Plus className="size-4" aria-hidden /> Add something used
         </button>
+      ) : (
+        <p className="text-sm text-fg-muted">
+          That&apos;s everything in the store. Something else used?{" "}
+          <Link href="/inventory" className="font-semibold text-brand-fg underline-offset-4 hover:underline">
+            Add it to the store
+          </Link>{" "}
+          and it can be logged here.
+        </p>
       )}
     </section>
   );
