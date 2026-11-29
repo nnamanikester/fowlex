@@ -177,7 +177,14 @@ number with its change and a `Sparkline`; `invert` when down is good, like feed 
   is exactly what's shown: the columns on, every kept row in order, and the totals. On a phone each
   row is a card (first column as its title, the rest as labelled pairs) with a Sort by dropdown;
   `phone="scroll"` keeps the table where figures are read down a column (profit and loss).
-  `hideBelow` drops less important columns from the table on smaller screens.
+  `hideBelow` drops less important columns from the table on smaller screens; `onPhone: false`
+  leaves a detail off the cards. Pass `filtered` when the toolbar's filters hide rows, so an empty
+  result keeps the filters and says "Nothing matches these filters" instead of the empty state.
+
+**Analytics pages** (11.7–11.13): an Analytics tab first and the list second (`ViewTabs`, in the
+address), one `PeriodPicker` for both, four `MetricCard`s against the period before (`delta`), then
+charts and rankings (`BarList`, `StackChart`, `BreakdownBar`), then the full `DataTable` with
+filters (kind, status, what's owed, dates) and totals.
 
 **Charts** (`components/charts`, Recharts): `TrendChart` (one to six lines over time; a single series
 gets a wash), `ForecastChart` (actual, a dashed forecast in the same colour, the 80% range as a band,
