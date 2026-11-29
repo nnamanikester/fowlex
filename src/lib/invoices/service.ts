@@ -154,6 +154,7 @@ async function linesFor(
       pricing: "perKg" | "perBird";
       weighed?: boolean | null;
     }[];
+    eggLines?: { trays: number; priceKobo: number }[];
     deliveryKobo: number;
     deliveredOn?: string | null;
   }[],
@@ -177,6 +178,12 @@ async function linesFor(
               : `, ${kg(l.weightGrams)}`
         } at ${formatNaira(l.priceKobo)} ${PER_UNIT[l.pricing]} (${o.number}${on})`,
         amountKobo: lineAmount(l),
+      });
+    for (const e of o.eggLines ?? [])
+      lines.push({
+        orderId: o._id,
+        description: `${e.trays.toLocaleString("en-NG")} tray${e.trays === 1 ? "" : "s"} of eggs at ${formatNaira(e.priceKobo)} a tray (${o.number}${on})`,
+        amountKobo: e.trays * e.priceKobo,
       });
     if (o.deliveryKobo > 0)
       lines.push({ orderId: o._id, description: `Delivery (${o.number})`, amountKobo: o.deliveryKobo });

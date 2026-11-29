@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { ORDER_STATUS_LABELS, ORDER_TONE } from "@/lib/sales/rules";
+import { ORDER_STATUS_LABELS, ORDER_TONE, orderGoods } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
 
 const day = (d: string) => formatRange({ from: d, to: d });
@@ -65,7 +65,6 @@ export function OrdersList({
       <Plus /> New order
     </Button>
   ) : undefined;
-  const birds = (o: OrderView) => o.lines.reduce((n, l) => n + l.birds, 0);
 
   return (
     <>
@@ -108,7 +107,7 @@ export function OrdersList({
                     </span>
                     <span className="num block text-xs text-fg-muted">
                       {showCustomer && `${o.number} · `}
-                      {birds(o).toLocaleString("en-NG")} birds · {day(o.deliveredOn ?? o.deliveryDate)}
+                      {orderGoods(o)} · {day(o.deliveredOn ?? o.deliveryDate)}
                     </span>
                   </span>
                   <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">

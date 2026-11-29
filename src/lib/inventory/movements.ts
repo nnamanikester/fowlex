@@ -3,11 +3,12 @@ import "server-only";
 import type { ClientSession } from "mongoose";
 import { Types } from "mongoose";
 
-import { quantity as formatQuantity } from "./rules";
+import { quantity as formatQuantity, nameKey } from "./rules";
 import { ledger, type LedgerRow, type Movement, type MovementType, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
+import { TRAY } from "@/lib/logs/rules";
 import { connectDb } from "@/lib/db";
 import { BatchModel } from "@/models/batch";
 import { InventoryItemModel } from "@/models/inventory-item";
@@ -15,7 +16,7 @@ import { StockMovementModel } from "@/models/stock-movement";
 
 export type MovementView = Movement & {
   batchId: string | null;
-  source: { kind: "daily-log" | "purchase" | "health"; id: string } | null;
+  source: { kind: "daily-log" | "purchase" | "health" | "sales-order"; id: string } | null;
   notes: string;
 };
 
@@ -41,7 +42,7 @@ const view = (m: Doc): MovementView => ({
   batchId: m.batchId ? String(m.batchId) : null,
   source:
     m.source?.kind && m.source.id
-      ? { kind: m.source.kind as "daily-log" | "purchase" | "health", id: String(m.source.id) }
+      ? { kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order", id: String(m.source.id) }
       : null,
   notes: m.notes ?? "",
 });
@@ -155,14 +156,17 @@ export async function deleteMovement(actor: CurrentUser, id: string) {
         ? "This came from a daily log. Change the log instead."
         : doc.source.kind === "health"
           ? "This came from a health record. Change it there."
-          : "This came from a purchase. Change the purchase instead.",
+          : doc.source.kind === "sales-order"
+            ? "This came from a sales order. Change the order instead."
+            : "This came from a purchase. Change the purchase instead.",
     );
   await doc.softDelete();
 }
 
 /**
- * Keeps a daily log's feed in step with stock: the kg logged leave the chosen feed item, charged to
- * the log's batch. Run inside the log's transaction; a log without a feed item (or feed) has none.
+ * Keeps a daily log's stock in step: the kg of feed and the other things used leave stock, charged
+ * to the log's batch, and a layer flock's good eggs come in as trays. Run inside the log's
+ * transaction; editing the log moves them again, deleting it takes them back.
  */
 export async function syncLogFeed(
   session: ClientSession,
@@ -174,26 +178,32 @@ export async function syncLogFeed(
     feedKg: number;
     feedItemId: string | null;
     supplies?: { itemId: string; quantity: number }[];
+    eggs?: { collected: number; cracked: number } | null;
   },
 ) {
   const source = { "source.kind": "daily-log" as const, "source.id": new Types.ObjectId(log.id) };
   const existing = await StockMovementModel.find({ farmId: actor.farmId, ...source }).session(session);
-  // What the log takes from stock: its feed (kg into the item's unit) and every other thing used.
-  const wanted = new Map<string, number>();
+  // What the log moves: its feed (kg into the item's unit) and every other thing used, out; and a
+  // layer flock's good eggs, in, as trays.
+  const wanted = new Map<string, { quantity: number; type: "usage" | "laid" }>();
+  const takeOut = (itemId: string, used: number) =>
+    wanted.set(itemId, { quantity: (wanted.get(itemId)?.quantity ?? 0) - used, type: "usage" });
   if (log.feedItemId && log.feedKg > 0) {
     const feed = await InventoryItemModel.findOne({ _id: log.feedItemId, farmId: actor.farmId })
       .session(session)
       .lean();
-    if (feed) wanted.set(String(feed._id), log.feedKg / (feed.unit === "kg" ? 1 : (feed.unitKg ?? 1)));
+    if (feed) takeOut(String(feed._id), log.feedKg / (feed.unit === "kg" ? 1 : (feed.unitKg ?? 1)));
   }
-  for (const s of log.supplies ?? [])
-    if (s.quantity > 0) wanted.set(s.itemId, (wanted.get(s.itemId) ?? 0) + s.quantity);
+  for (const s of log.supplies ?? []) if (s.quantity > 0) takeOut(s.itemId, s.quantity);
+  const good = log.eggs ? log.eggs.collected - log.eggs.cracked : 0;
+  if (good > 0) wanted.set(await eggItemId(session, actor), { quantity: good / TRAY, type: "laid" });
   for (const m of existing) if (!wanted.has(String(m.itemId))) await m.softDelete();
-  for (const [itemId, used] of wanted) {
+  for (const [itemId, { quantity, type }] of wanted) {
     const values = {
       date: log.date,
-      quantity: -Math.round(used * 1000) / 1000,
+      quantity: Math.round(quantity * 1000) / 1000,
       batchId: new Types.ObjectId(log.batchId),
+      type,
     };
     const keep = existing.find((m) => String(m.itemId) === itemId);
     if (keep) {
@@ -207,13 +217,38 @@ export async function syncLogFeed(
             farmId: actor.farmId,
             createdBy: actor.id,
             itemId: new Types.ObjectId(itemId),
-            type: "usage",
             source: { kind: "daily-log", id: new Types.ObjectId(log.id) },
           },
         ],
         { session },
       );
   }
+}
+
+/**
+ * The farm's egg stock, counted in trays of 30: the first eggs item (not archived), or one made
+ * the first time eggs are laid or sold, so nobody has to set it up.
+ */
+export async function eggItemId(session: ClientSession | null, actor: Pick<CurrentUser, "farmId" | "id">) {
+  const found = await InventoryItemModel.findOne({ farmId: actor.farmId, category: "eggs", archived: { $ne: true } })
+    .sort({ _id: 1 })
+    .session(session)
+    .lean();
+  if (found) return String(found._id);
+  const [item] = await InventoryItemModel.create(
+    [
+      {
+        farmId: actor.farmId,
+        createdBy: actor.id,
+        name: "Eggs",
+        nameKey: nameKey("Eggs"),
+        category: "eggs",
+        unit: "tray",
+      },
+    ],
+    { session },
+  );
+  return String(item._id);
 }
 
 /** Takes a deleted log's feed back off its batch. */
@@ -224,4 +259,55 @@ export async function dropLogFeed(session: ClientSession, actor: CurrentUser, lo
     "source.id": new Types.ObjectId(logId),
   }).session(session);
   for (const m of existing) await m.softDelete();
+}
+
+/**
+ * Keeps an order's eggs in step with stock: once it's delivered, its trays leave the egg stock on
+ * the day it went; changed, cancelled or deleted, they follow (or come back). Refuses to deliver
+ * more trays than are in stock, counting any this order already took.
+ */
+export async function syncOrderEggs(
+  actor: Pick<CurrentUser, "farmId" | "id">,
+  order: { _id: unknown; number: string; status: string; deliveredOn?: string | null; trays: number },
+) {
+  await connectDb();
+  const id = new Types.ObjectId(String(order._id));
+  const source = { "source.kind": "sales-order" as const, "source.id": id };
+  const existing = await StockMovementModel.findOne({ farmId: actor.farmId, ...source });
+  const out = (order.status === "delivered" || order.status === "invoiced") && order.trays > 0;
+  if (!out) {
+    if (existing) await existing.softDelete();
+    return;
+  }
+  const itemId = existing ? String(existing.itemId) : await eggItemId(null, actor);
+  const values = { date: order.deliveredOn!, quantity: -order.trays, itemId: new Types.ObjectId(itemId) };
+  if (existing) {
+    existing.set(values);
+    await existing.save();
+  } else
+    await StockMovementModel.create({
+      ...values,
+      farmId: actor.farmId,
+      createdBy: actor.id,
+      type: "sold",
+      source: { kind: "sales-order", id },
+      notes: order.number,
+    });
+}
+
+/** Trays of eggs in stock, counting those `orderId` already took as still there. */
+export async function eggTraysInStock(farmId: string, orderId?: unknown) {
+  await connectDb();
+  const item = await InventoryItemModel.findOne({ farmId, category: "eggs", archived: { $ne: true } })
+    .sort({ _id: 1 })
+    .lean();
+  if (!item) return 0;
+  const moves = await StockMovementModel.find({ farmId, itemId: item._id }, { quantity: 1, source: 1 }).lean();
+  return (
+    Math.round(
+      moves
+        .filter((m) => !(orderId && m.source?.kind === "sales-order" && String(m.source.id) === String(orderId)))
+        .reduce((n, m) => n + m.quantity, 0) * 1000,
+    ) / 1000
+  );
 }

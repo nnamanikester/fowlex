@@ -3,6 +3,7 @@
 /** What a stock item is. Equipment that lasts years is an asset (step 3.5), not stock. */
 export const CATEGORIES = [
   "feed",
+  "eggs",
   "medication",
   "vaccine",
   "chicks",
@@ -17,6 +18,7 @@ export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   feed: "Feed",
+  eggs: "Eggs",
   medication: "Drugs",
   vaccine: "Vaccines",
   chicks: "Chicks",
@@ -29,7 +31,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 };
 
 /** How an item is counted. */
-export const UNITS = ["bag", "kg", "litre", "vial", "bottle", "sachet", "carton", "piece", "bird"] as const;
+export const UNITS = ["bag", "kg", "litre", "vial", "bottle", "sachet", "carton", "piece", "bird", "tray"] as const;
 export type Unit = (typeof UNITS)[number];
 
 export type ItemInput = {
