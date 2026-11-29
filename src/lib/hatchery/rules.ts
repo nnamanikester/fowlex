@@ -185,3 +185,52 @@ export function validateTransfer(
   if (hatcher !== null && hatcher !== undefined && !id(hatcher)) errors.hatcherId = "Choose the hatcher again.";
   return errors;
 }
+
+/** Good chicks go straight into a new batch in a house, or into stock as day-old chicks to sell. */
+export const HATCH_DESTINATIONS = ["batch", "stock"] as const;
+export type HatchDestination = (typeof HATCH_DESTINATIONS)[number];
+
+/** Hatch day: chicks out, the weak or crippled culled, and eggs that never hatched (dead in shell). */
+export type HatchInput = { on: string; hatched: number; culls: number; deadInShell: number };
+
+/** Chicks can come a day or two early. */
+export const HATCH_FROM_DAY = INCUBATION_DAYS - 2;
+
+/** Field → message for a hatch of `eggsIn` eggs still in, set on `setOn`. */
+export function validateHatch(
+  input: Partial<Record<keyof HatchInput, unknown>>,
+  setting: { setOn: string; eggsIn: number },
+  today: string,
+) {
+  const errors: Partial<Record<keyof HatchInput, string>> = {};
+  const on = input.on;
+  if (!isDay(on)) errors.on = "Choose hatch day.";
+  else if (on > today) errors.on = "Use today or an earlier day, not the future.";
+  else if (incubationDay(setting.setOn, on) < HATCH_FROM_DAY)
+    errors.on = `Chicks hatch from day ${HATCH_FROM_DAY}, usually day ${INCUBATION_DAYS}.`;
+  const { hatched, culls, deadInShell } = input;
+  if (!count(hatched)) errors.hatched = "Enter the chicks hatched, 0 if none.";
+  else if (hatched > setting.eggsIn)
+    errors.hatched = `Only ${setting.eggsIn.toLocaleString("en-NG")} eggs were still in.`;
+  if (!count(culls)) errors.culls = "Enter the chicks culled, 0 if none.";
+  else if (count(hatched) && culls > hatched) errors.culls = "There can't be more culls than chicks hatched.";
+  if (!count(deadInShell)) errors.deadInShell = "Enter the dead in shell, 0 if none.";
+  else if (count(hatched) && hatched + deadInShell > setting.eggsIn)
+    errors.deadInShell = `Chicks and dead in shell add up to more than the ${setting.eggsIn.toLocaleString("en-NG")} eggs still in.`;
+  return errors;
+}
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+
+/**
+ * How well a setting hatched: chicks over eggs set, and over fertile eggs (known once candled).
+ * 497 hatched from 600 set with 552 fertile is 82.8% of set, 90.0% of fertile.
+ */
+export const hatchRates = (set: number, fertile: number | null, hatched: number) => ({
+  ofSet: pct(hatched, set),
+  ofFertile: fertile === null ? null : pct(hatched, fertile),
+});
+
+/** What each good chick cost: the eggs' value and the setting's share of running the hatchery. */
+export const costPerChick = (eggValueKobo: number, hatcheryKobo: number, goodChicks: number) =>
+  goodChicks > 0 ? Math.round((eggValueKobo + hatcheryKobo) / goodChicks) : null;

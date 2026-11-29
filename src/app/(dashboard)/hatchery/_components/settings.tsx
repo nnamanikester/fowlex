@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, Egg, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Bird, Egg, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Field } from "@/components/auth";
@@ -21,12 +21,14 @@ import {
   CANDLING_FROM_DAY,
   type ClearsTo,
   fertility,
+  HATCH_FROM_DAY,
   hatchDayOf,
   INCUBATION_DAYS,
   TRANSFER_FROM_DAY,
 } from "@/lib/hatchery/rules";
 import type { SetChoices, SettingView } from "@/lib/hatchery/settings";
 import { trays } from "@/lib/logs/rules";
+import { HatchSheet } from "./hatch-sheet";
 import { formatNaira } from "@/lib/money";
 import { useAction } from "@/lib/use-action";
 
@@ -45,12 +47,21 @@ export function Settings({
   choices,
   today,
   canLog,
+  costs = {},
+  houses = [],
+  canPlace = false,
   start,
 }: {
   settings: SettingView[];
   choices: SetChoices;
   today: string;
   canLog: boolean;
+  /** What hatching each setting today would cost, for those due to hatch. */
+  costs?: Record<string, { eggValueKobo: number; hatcheryKobo: number }>;
+  /** Houses to place hatched chicks in. */
+  houses?: { id: string; name: string; inUse: boolean }[];
+  /** Can place hatched chicks as a batch. */
+  canPlace?: boolean;
   /** Opens Set eggs on this flock's day (a link from its daily log). */
   start?: { flockId?: string; collectedOn?: string } | null;
 }) {
@@ -59,9 +70,11 @@ export function Settings({
   const [removing, setRemoving] = React.useState<SettingView | null>(null);
   const [candling, setCandling] = React.useState<SettingView | null>(null);
   const [moving, setMoving] = React.useState<SettingView | null>(null);
+  const [hatching, setHatching] = React.useState<SettingView | null>(null);
   const done = (message: string) => {
     setCandling(null);
     setMoving(null);
+    setHatching(null);
     toast.success(message);
     router.refresh();
   };
@@ -135,6 +148,11 @@ export function Settings({
                   <ArrowRightLeft /> {s.transfer ? "Moved" : "Move to hatcher"}
                 </Button>
               )}
+              {canLog && s.day >= HATCH_FROM_DAY && (
+                <Button size="sm" aria-label={`Hatch ${s.number}`} onClick={() => setHatching(s)}>
+                  <Bird /> Hatch
+                </Button>
+              )}
               {canLog && s.day <= 0 && (
                 <Button variant="ghost" size="sm" aria-label={`Take back ${s.number}`} onClick={() => setRemoving(s)}>
                   <Trash2 /> Take back
@@ -157,6 +175,17 @@ export function Settings({
             router.replace("/hatchery");
             router.refresh();
           }}
+        />
+      )}
+      {hatching && (
+        <HatchSheet
+          setting={hatching}
+          cost={costs[hatching.id] ?? null}
+          houses={houses}
+          canPlace={canPlace}
+          today={today}
+          onClose={() => setHatching(null)}
+          onDone={done}
         />
       )}
       {candling && <CandleSheet setting={candling} today={today} onClose={() => setCandling(null)} onDone={done} />}
@@ -550,5 +579,43 @@ function MoveSheet({
         </Field>
       </div>
     </Sheet>
+  );
+}
+
+/** Settings that have hatched: how well, what each chick cost, and where the chicks went. */
+export function Hatched({ settings }: { settings: SettingView[] }) {
+  const done = settings.filter((s) => s.hatch);
+  if (!done.length) return null;
+  return (
+    <Panel title="Hatched" description="How each setting hatched, and what each chick cost.">
+      <ul className="divide-y divide-line">
+        {done.map((s) => {
+          const h = s.hatch!;
+          return (
+            <li key={s.id} className="space-y-0.5 py-3">
+              <p className="flex flex-wrap items-center gap-2 font-semibold text-fg-heading">
+                {s.number}
+                <Badge tone="success">{h.ofSet ?? 0}% of set</Badge>
+                {h.ofFertile !== null && <Badge tone="info">{h.ofFertile}% of fertile</Badge>}
+              </p>
+              <p className="num text-sm text-fg-muted">
+                {n(h.good)} good chicks from {n(s.eggs)} eggs ({s.flockCode}) on {day(h.on)}
+                {h.costPerChickKobo !== null ? ` · ${formatNaira(h.costPerChickKobo)} a chick` : ""} ·{" "}
+                {h.batchId ? (
+                  <Link
+                    href={`/batches/${h.batchId}`}
+                    className="font-semibold text-brand-fg underline-offset-4 hover:underline"
+                  >
+                    {h.batchCode}
+                  </Link>
+                ) : (
+                  "in stock to sell"
+                )}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }

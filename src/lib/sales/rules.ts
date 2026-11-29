@@ -27,6 +27,8 @@ export type OrderLine = {
 
 /** Eggs on an order: whole trays of 30, at a price a tray. */
 export type EggLine = { trays: number; priceKobo: number };
+/** Day-old chicks the farm hatched, at a price a chick. */
+export type ChickLine = { chicks: number; priceKobo: number };
 
 export type OrderInput = {
   customerId: string;
@@ -34,6 +36,8 @@ export type OrderInput = {
   lines: OrderLine[];
   /** Eggs sold with (or instead of) birds. */
   eggLines: EggLine[];
+  /** Day-old chicks from the farm's hatchery. */
+  chickLines?: ChickLine[];
   /** What the customer pays for delivery, in kobo. */
   deliveryKobo: number;
   notes: string;
@@ -45,20 +49,30 @@ export const LIMITS = { birds: 1_000_000, grams: 1_000_000_000, kobo: 10_000_000
 export const lineAmount = (l: Pick<OrderLine, "birds" | "weightGrams" | "priceKobo" | "pricing">) =>
   l.pricing === "perBird" ? l.birds * l.priceKobo : Math.round((l.weightGrams * l.priceKobo) / 1000);
 
-export const orderTotal = (o: { lines: OrderLine[]; eggLines?: EggLine[]; deliveryKobo: number }) =>
+export const orderTotal = (o: {
+  lines: OrderLine[];
+  eggLines?: EggLine[];
+  chickLines?: ChickLine[];
+  deliveryKobo: number;
+}) =>
   o.lines.reduce((sum, l) => sum + lineAmount(l), 0) +
   (o.eggLines ?? []).reduce((sum, l) => sum + l.trays * l.priceKobo, 0) +
+  (o.chickLines ?? []).reduce((sum, l) => sum + l.chicks * l.priceKobo, 0) +
   o.deliveryKobo;
-/** What an order takes off the farm: "200 birds", "50 trays of eggs", or both. */
-export function orderGoods(o: { lines: Pick<OrderLine, "birds">[]; eggLines?: EggLine[] }) {
+/** What an order takes off the farm: "200 birds", "50 trays of eggs", "300 day-old chicks", or several. */
+export function orderGoods(o: { lines: Pick<OrderLine, "birds">[]; eggLines?: EggLine[]; chickLines?: ChickLine[] }) {
   const birds = o.lines.reduce((n, l) => n + l.birds, 0);
   const trays = orderTrays(o);
+  const chicks = orderChicks(o);
   const parts = [
-    birds || !trays ? `${birds.toLocaleString("en-NG")} birds` : "",
+    birds || (!trays && !chicks) ? `${birds.toLocaleString("en-NG")} birds` : "",
     trays ? `${trays.toLocaleString("en-NG")} tray${trays === 1 ? "" : "s"} of eggs` : "",
+    chicks ? `${chicks.toLocaleString("en-NG")} day-old chick${chicks === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
   return parts.join(" and ");
 }
+/** Day-old chicks on an order. */
+export const orderChicks = (o: { chickLines?: ChickLine[] }) => (o.chickLines ?? []).reduce((n, l) => n + l.chicks, 0);
 /** Trays of eggs on an order. */
 export const orderTrays = (o: { eggLines?: EggLine[] }) => (o.eggLines ?? []).reduce((n, l) => n + l.trays, 0);
 
@@ -71,7 +85,13 @@ export const kg = (grams: number) => `${(Math.round(grams / 100) / 10).toLocaleS
  */
 export function validateOrder(v: Partial<Record<keyof OrderInput, unknown>>) {
   const errors: Partial<
-    Record<keyof OrderInput | `lines.${number}.${keyof OrderLine}` | `eggLines.${number}.${keyof EggLine}`, string>
+    Record<
+      | keyof OrderInput
+      | `lines.${number}.${keyof OrderLine}`
+      | `eggLines.${number}.${keyof EggLine}`
+      | `chickLines.${number}.${keyof ChickLine}`,
+      string
+    >
   > = {};
   if (typeof v.customerId !== "string" || !/^[a-f\d]{24}$/i.test(v.customerId))
     errors.customerId = "Choose the customer.";
@@ -93,9 +113,22 @@ export function validateOrder(v: Partial<Record<keyof OrderInput, unknown>>) {
       if (typeof p !== "number" || !Number.isInteger(p) || p < 1 || p > LIMITS.kobo)
         errors[`eggLines.${i}.priceKobo`] = "Enter the price a tray.";
     });
+  const chicks = v.chickLines ?? [];
+  if (!Array.isArray(chicks) || chicks.length > LIMITS.lines)
+    errors.chickLines = `At most ${LIMITS.lines} lines of chicks.`;
+  else
+    (chicks as Partial<Record<keyof ChickLine, unknown>>[]).forEach((l, i) => {
+      const c = l?.chicks;
+      if (typeof c !== "number" || !Number.isInteger(c) || c < 1 || c > LIMITS.birds)
+        errors[`chickLines.${i}.chicks`] = "Enter how many chicks, as a whole number.";
+      const p = l?.priceKobo;
+      if (typeof p !== "number" || !Number.isInteger(p) || p < 1 || p > LIMITS.kobo)
+        errors[`chickLines.${i}.priceKobo`] = "Enter the price a chick.";
+    });
   const hasEggs = Array.isArray(eggs) && eggs.length > 0;
-  if (!Array.isArray(v.lines) || (v.lines.length === 0 && !hasEggs))
-    errors.lines = "Add the birds (which batch and how many), or eggs.";
+  const hasChicks = Array.isArray(chicks) && chicks.length > 0;
+  if (!Array.isArray(v.lines) || (v.lines.length === 0 && !hasEggs && !hasChicks))
+    errors.lines = "Add the birds (which batch and how many), eggs or day-old chicks.";
   else if (v.lines.length > LIMITS.lines) errors.lines = `At most ${LIMITS.lines} lines.`;
   else
     (v.lines as Partial<Record<keyof OrderLine, unknown>>[]).forEach((l, i) => {

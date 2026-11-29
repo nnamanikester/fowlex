@@ -251,6 +251,34 @@ export async function eggItemId(session: ClientSession | null, actor: Pick<Curre
   return String(item._id);
 }
 
+/**
+ * Day-old chicks the farm hatched, counted one by one: the item named so, made the first time
+ * chicks hatch. Placed in a batch or sold on an order, they leave it.
+ */
+export async function chickItemId(session: ClientSession | null, actor: Pick<CurrentUser, "farmId" | "id">) {
+  const name = "Day-old chicks";
+  const found = await InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
+    .session(session)
+    .lean();
+  if (found) return String(found._id);
+  const [item] = await InventoryItemModel.create(
+    [{ farmId: actor.farmId, createdBy: actor.id, name, nameKey: nameKey(name), category: "chicks", unit: "bird" }],
+    { session },
+  );
+  return String(item._id);
+}
+
+/** Day-old chicks in stock, counting those `orderId` already took as still there. */
+export async function chicksInStock(farmId: string, orderId?: unknown) {
+  await connectDb();
+  const item = await InventoryItemModel.findOne({ farmId, nameKey: nameKey("Day-old chicks") }).lean();
+  if (!item) return 0;
+  const moves = await StockMovementModel.find({ farmId, itemId: item._id }, { quantity: 1, source: 1 }).lean();
+  return moves
+    .filter((m) => !(orderId && m.source?.kind === "sales-order" && String(m.source.id) === String(orderId)))
+    .reduce((n, m) => n + m.quantity, 0);
+}
+
 /** Takes a deleted log's feed back off its batch. */
 export async function dropLogFeed(session: ClientSession, actor: CurrentUser, logId: string) {
   const existing = await StockMovementModel.find({
@@ -262,25 +290,31 @@ export async function dropLogFeed(session: ClientSession, actor: CurrentUser, lo
 }
 
 /**
- * Keeps an order's eggs in step with stock: once it's delivered, its trays leave the egg stock on
- * the day it went; changed, cancelled or deleted, they follow (or come back). Refuses to deliver
- * more trays than are in stock, counting any this order already took.
+ * Keeps what an order takes from one stock item in step: once it's delivered, `quantity` leaves the
+ * item on the day it went; changed, cancelled or deleted, it follows (or comes back). `find` gives
+ * the item if there is one; `make` makes it the first time something leaves it.
  */
-export async function syncOrderEggs(
+async function syncOrderStock(
   actor: Pick<CurrentUser, "farmId" | "id">,
-  order: { _id: unknown; number: string; status: string; deliveredOn?: string | null; trays: number },
+  order: { _id: unknown; number: string; status: string; deliveredOn?: string | null },
+  quantity: number,
+  find: () => Promise<string | null>,
+  make: () => Promise<string>,
 ) {
   await connectDb();
   const id = new Types.ObjectId(String(order._id));
   const source = { "source.kind": "sales-order" as const, "source.id": id };
-  const existing = await StockMovementModel.findOne({ farmId: actor.farmId, ...source });
-  const out = (order.status === "delivered" || order.status === "invoiced") && order.trays > 0;
+  const found = await find();
+  const existing = found
+    ? await StockMovementModel.findOne({ farmId: actor.farmId, ...source, itemId: new Types.ObjectId(found) })
+    : null;
+  const out = (order.status === "delivered" || order.status === "invoiced") && quantity > 0;
   if (!out) {
     if (existing) await existing.softDelete();
     return;
   }
-  const itemId = existing ? String(existing.itemId) : await eggItemId(null, actor);
-  const values = { date: order.deliveredOn!, quantity: -order.trays, itemId: new Types.ObjectId(itemId) };
+  const itemId = found ?? (await make());
+  const values = { date: order.deliveredOn!, quantity: -quantity, itemId: new Types.ObjectId(itemId) };
   if (existing) {
     existing.set(values);
     await existing.save();
@@ -293,6 +327,38 @@ export async function syncOrderEggs(
       source: { kind: "sales-order", id },
       notes: order.number,
     });
+}
+
+/** Keeps an order's trays of eggs in step with the egg stock. */
+export async function syncOrderEggs(
+  actor: Pick<CurrentUser, "farmId" | "id">,
+  order: { _id: unknown; number: string; status: string; deliveredOn?: string | null; trays: number },
+) {
+  const find = async () => {
+    const item = await InventoryItemModel.findOne(
+      { farmId: actor.farmId, category: "eggs", archived: { $ne: true } },
+      { _id: 1 },
+    )
+      .sort({ _id: 1 })
+      .lean();
+    return item ? String(item._id) : null;
+  };
+  await syncOrderStock(actor, order, order.trays, find, () => eggItemId(null, actor));
+}
+
+/** Keeps an order's day-old chicks in step with the chicks in stock. */
+export async function syncOrderChicks(
+  actor: Pick<CurrentUser, "farmId" | "id">,
+  order: { _id: unknown; number: string; status: string; deliveredOn?: string | null; chicks: number },
+) {
+  const find = async () => {
+    const item = await InventoryItemModel.findOne(
+      { farmId: actor.farmId, nameKey: nameKey("Day-old chicks") },
+      { _id: 1 },
+    ).lean();
+    return item ? String(item._id) : null;
+  };
+  await syncOrderStock(actor, order, order.chicks, find, () => chickItemId(null, actor));
 }
 
 /** Trays of eggs in stock, counting those `orderId` already took as still there. */

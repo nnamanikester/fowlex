@@ -1,7 +1,7 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
-import { CLEARS_TO, SETTING_STATUSES } from "@/lib/hatchery/rules";
+import { CLEARS_TO, HATCH_DESTINATIONS, SETTING_STATUSES } from "@/lib/hatchery/rules";
 
 /**
  * A setting: eggs from a breeder flock's day, set in an incubator to hatch 21 days later. Its
@@ -41,6 +41,26 @@ const schema = new Schema(
           on: { type: String, required: true },
           lateDead: { type: Number, required: true, min: 0 },
           hatcherId: { type: Schema.Types.ObjectId, ref: "Incubator", default: null },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    /**
+     * Hatch day: chicks hatched, culled and dead in shell; what each good chick cost (the eggs'
+     * value and the hatchery's share); and where they went: a new batch, or stock to sell.
+     */
+    hatch: {
+      type: new Schema(
+        {
+          on: { type: String, required: true },
+          hatched: { type: Number, required: true, min: 0 },
+          culls: { type: Number, required: true, min: 0 },
+          deadInShell: { type: Number, required: true, min: 0 },
+          hatcheryKobo: { type: Number, required: true, min: 0 },
+          costPerChickKobo: { type: Number, default: null, min: 0 },
+          to: { type: String, enum: HATCH_DESTINATIONS, required: true },
+          batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
         },
         { _id: false },
       ),
