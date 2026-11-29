@@ -33,7 +33,16 @@ import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import { batchKpis, growthRows, vsStandard } from "@/lib/batches/kpis";
-import { ageOn, formatAge, PHASE_LABELS, targetDate } from "@/lib/batches/rules";
+import {
+  ageOn,
+  endOfLayOn,
+  formatAge,
+  LAYER_STAGE_LABELS,
+  layerTimeline,
+  pointOfLayOn,
+  stageLabel,
+  targetDate,
+} from "@/lib/batches/rules";
 import type { BatchCosts } from "@/lib/batches/costs";
 import type { BatchView } from "@/lib/batches/service";
 import { PRICE_SOURCE_LABELS } from "@/lib/forecast/batch-projection";
@@ -118,6 +127,7 @@ export function BatchDetail({
     });
 
   const daysLeft = b.targetSellAgeDays - b.ageDays;
+  const layer = b.type === "layer" ? layerTimeline(b, today) : null;
   const plan = vaccinationPlan(
     b,
     new Map(health.filter((e) => e.scheduleKey).map((e) => [e.scheduleKey!, e.date])),
@@ -138,7 +148,7 @@ export function BatchDetail({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-2xl font-semibold tracking-tight text-fg-heading">{b.code}</h1>
-              <Badge tone={PHASE_TONE[b.phase]}>{PHASE_LABELS[b.phase]}</Badge>
+              <Badge tone={PHASE_TONE[b.phase]}>{stageLabel(b, today)}</Badge>
             </div>
             <p className="text-sm text-fg-muted">
               {b.houseName} · {b.breed} · placed {day(b.placedOn)}
@@ -266,17 +276,26 @@ export function BatchDetail({
               value={`${b.placed ? (((b.totals.deaths + b.totals.culls) / b.placed) * 100).toFixed(1) : "0.0"}%`}
               hint={`${n(b.totals.deaths)} dead, ${n(b.totals.culls)} culled${b.totals.sold ? `, ${n(b.totals.sold)} sold` : ""}`}
             />
-            <StatCard
-              label="To target"
-              value={
-                b.phase === "planned" ? `${b.targetSellAgeDays} days` : daysLeft > 0 ? `${daysLeft} days` : "Reached"
-              }
-              hint={`${(b.targetWeightGrams / 1000).toFixed(1)} kg by ${day(targetDate(b))}`}
-            />
+            {layer ? (
+              <StatCard
+                label={LAYER_STAGE_LABELS[layer.stage]}
+                value={layer.text}
+                hint={`Point of lay ${day(pointOfLayOn(b))}`}
+              />
+            ) : (
+              <StatCard
+                label="To target"
+                value={
+                  b.phase === "planned" ? `${b.targetSellAgeDays} days` : daysLeft > 0 ? `${daysLeft} days` : "Reached"
+                }
+                hint={`${(b.targetWeightGrams / 1000).toFixed(1)} kg by ${day(targetDate(b))}`}
+              />
+            )}
           </div>
 
-          {b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
-          {projection && <HeadingToSale p={projection} />}
+          {/* Sale weight, FCR to it and the growth curve are a broiler's: a layer has none. */}
+          {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
+          {!layer && projection && <HeadingToSale p={projection} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="Placement">
@@ -311,14 +330,25 @@ export function BatchDetail({
                 />
               </dl>
             </Panel>
-            <Panel title="Targets">
+            <Panel title={layer ? "Laying" : "Targets"}>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                <Fact
-                  label="Sell at"
-                  value={`${b.targetSellAgeDays} days (${Math.round((b.targetSellAgeDays / 7) * 10) / 10} weeks)`}
-                />
-                <Fact label="Around" value={day(targetDate(b))} />
-                <Fact label="Target weight" value={`${(b.targetWeightGrams / 1000).toFixed(2)} kg`} />
+                {layer ? (
+                  <>
+                    <Fact label="Point of lay" value={`${Math.round((b.pointOfLayAgeDays / 7) * 10) / 10} weeks old`} />
+                    <Fact label="Around" value={day(pointOfLayOn(b))} />
+                    <Fact label="Laying for" value={`${b.layWeeks} weeks`} />
+                    <Fact label="Until" value={day(endOfLayOn(b))} />
+                  </>
+                ) : (
+                  <>
+                    <Fact
+                      label="Sell at"
+                      value={`${b.targetSellAgeDays} days (${Math.round((b.targetSellAgeDays / 7) * 10) / 10} weeks)`}
+                    />
+                    <Fact label="Around" value={day(targetDate(b))} />
+                    <Fact label="Target weight" value={`${(b.targetWeightGrams / 1000).toFixed(2)} kg`} />
+                  </>
+                )}
                 <Fact label="Breed" value={b.breed} />
               </dl>
               {b.notes && (

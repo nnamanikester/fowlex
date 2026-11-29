@@ -4,8 +4,13 @@ import {
   ageOn,
   chickCostKobo,
   daysBetween,
+  endOfLayOn,
   formatAge,
+  layerStage,
+  layerTimeline,
   paidCount,
+  pointOfLayOn,
+  stageLabel,
   phaseOf,
   placedCount,
   targetDate,
@@ -102,5 +107,61 @@ describe("validateBatch", () => {
       "targetSellAgeDays",
     );
     expect(validateBatch({ ...good, pricePerChickKobo: 0 }, TODAY)).toEqual({});
+  });
+});
+
+describe("layer batches", () => {
+  const hens = {
+    ...good,
+    type: "layer" as const,
+    breed: "Isa Brown",
+    placedOn: "2026-01-05",
+    pointOfLayAgeDays: 126,
+    layWeeks: 52,
+    // A layer has no sale targets: these are ignored.
+    targetSellAgeDays: 0,
+    targetWeightGrams: 0,
+  };
+
+  it("checks point of lay and the laying period, not a sell age or weight", () => {
+    expect(validateBatch(hens, TODAY)).toEqual({});
+    expect(validateBatch({ ...hens, pointOfLayAgeDays: 70 }, TODAY)).toEqual({
+      pointOfLayAgeDays: "Use 16 to 25 weeks.",
+    });
+    expect(validateBatch({ ...hens, layWeeks: 10, notes: 5 }, TODAY)).toEqual({
+      layWeeks: "Use 20 to 90 weeks.",
+      notes: "Enter text.",
+    });
+    expect(validateBatch({ ...hens, notes: "x".repeat(501) }, TODAY)).toHaveProperty("notes");
+    expect(validateBatch({ ...good, type: "duck" }, TODAY)).toHaveProperty("type", "Choose broilers or layers.");
+    // A batch saved before types keeps working as broilers.
+    expect(validateBatch(good, TODAY)).toEqual({});
+  });
+
+  it("knows when they lay: rearing, laying, then the end of lay", () => {
+    expect(pointOfLayOn(hens)).toBe("2026-05-11");
+    expect(endOfLayOn(hens)).toBe("2027-05-10");
+    expect(pointOfLayOn({ ...hens, ageAtPlacementDays: 14 })).toBe("2026-04-27");
+    expect(["2026-03-01", "2026-05-11", "2027-05-09", "2027-05-10"].map((d) => layerStage(hens, d))).toEqual([
+      "rearing",
+      "laying",
+      "laying",
+      "spent",
+    ]);
+    expect(layerTimeline(hens, "2026-05-04")).toEqual({
+      stage: "rearing",
+      progress: 119 / 126,
+      text: "1 week to point of lay",
+    });
+    expect(layerTimeline(hens, "2026-03-01").text).toBe("11 weeks to point of lay");
+    expect(layerTimeline(hens, "2026-11-26")).toMatchObject({ stage: "laying", text: "Week 29 of 52 laying" });
+    expect(layerTimeline(hens, "2027-06-01")).toEqual({ stage: "spent", progress: 1, text: "Laying period ended" });
+  });
+
+  it("labels a laying flock by its stage, and everything else by its phase", () => {
+    expect(stageLabel({ ...hens, phase: "active" }, "2026-03-01")).toBe("Rearing");
+    expect(stageLabel({ ...hens, phase: "active" }, TODAY)).toBe("Laying");
+    expect(stageLabel({ ...hens, phase: "selling" }, TODAY)).toBe("Selling");
+    expect(stageLabel({ ...hens, type: "broiler", phase: "active" }, TODAY)).toBe("Growing");
   });
 });

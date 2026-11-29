@@ -12,7 +12,7 @@ import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { formatAge, type Phase, PHASE_LABELS } from "@/lib/batches/rules";
+import { formatAge, layerTimeline, type Phase, stageLabel } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
@@ -153,7 +153,7 @@ export function BatchesBoard({
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((b) => (
             <li key={b.id}>
-              <BatchCard batch={b} />
+              <BatchCard batch={b} today={today} />
             </li>
           ))}
         </ul>
@@ -191,8 +191,9 @@ export function BatchesBoard({
   );
 }
 
-function BatchCard({ batch: b }: { batch: BatchView }) {
-  const progress = Math.max(0, Math.min(1, b.ageDays / b.targetSellAgeDays));
+function BatchCard({ batch: b, today }: { batch: BatchView; today: string }) {
+  const layer = b.type === "layer" ? layerTimeline(b, today) : null;
+  const progress = layer ? layer.progress : Math.max(0, Math.min(1, b.ageDays / b.targetSellAgeDays));
   const daysLeft = b.targetSellAgeDays - b.ageDays;
   return (
     <Link
@@ -206,7 +207,7 @@ function BatchCard({ batch: b }: { batch: BatchView }) {
             {b.houseName} · {b.breed}
           </span>
         </span>
-        <Badge tone={PHASE_TONE[b.phase]}>{PHASE_LABELS[b.phase]}</Badge>
+        <Badge tone={PHASE_TONE[b.phase]}>{stageLabel(b, today)}</Badge>
       </span>
 
       {b.phase === "planned" ? (
@@ -231,14 +232,19 @@ function BatchCard({ batch: b }: { batch: BatchView }) {
         <span className="space-y-1">
           <span className="block h-1.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
             <span
-              className={cn("block h-full rounded-full", daysLeft <= 0 ? "bg-warning" : "bg-brand")}
+              className={cn(
+                "block h-full rounded-full",
+                (layer ? layer.stage === "spent" : daysLeft <= 0) ? "bg-warning" : "bg-brand",
+              )}
               style={{ width: `${progress * 100}%` }}
             />
           </span>
           <span className="block text-xs text-fg-muted">
-            {daysLeft > 0
-              ? `${daysLeft} day${daysLeft === 1 ? "" : "s"} to target (${b.targetSellAgeDays} days)`
-              : `Target age reached${daysLeft < 0 ? ` ${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago` : " today"}`}
+            {layer
+              ? layer.text
+              : daysLeft > 0
+                ? `${daysLeft} day${daysLeft === 1 ? "" : "s"} to target (${b.targetSellAgeDays} days)`
+                : `Target age reached${daysLeft < 0 ? ` ${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago` : " today"}`}
           </span>
         </span>
       )}
