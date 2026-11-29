@@ -21,7 +21,10 @@ export function MetricCard({
   spark,
   href,
   action,
+  valueText,
 }: {
+  /** The value in words for screen readers, when `value` isn't plain text (a compact figure). */
+  valueText?: string;
   label: string;
   icon: React.ReactNode;
   value: React.ReactNode;
@@ -40,7 +43,7 @@ export function MetricCard({
   return (
     <Link
       href={href}
-      aria-label={`${label}: ${typeof value === "string" ? value : ""}. ${action}`}
+      aria-label={`${label}: ${valueText ?? (typeof value === "string" ? value : "")}. ${action}`}
       className="focus-ring group relative flex min-w-0 flex-col rounded-xl border border-line bg-surface p-5 shadow-card transition-colors hover:border-line-strong"
     >
       <div className="flex items-center justify-between gap-3">

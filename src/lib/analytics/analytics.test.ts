@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { delta } from "./change";
+import { delta, pointsDelta } from "./change";
 import { periodRange, readPeriod } from "./period";
 import { project } from "./projection";
 
@@ -13,6 +13,16 @@ describe("delta", () => {
     expect(delta(-50, -100)).toEqual({ value: "+50%", direction: "up" });
     expect(delta(5, 0)).toBeNull();
     expect(delta(5, null)).toBeNull();
+  });
+});
+
+describe("pointsDelta", () => {
+  it("says how a percentage moved, in points", () => {
+    expect(pointsDelta(21, 18)).toEqual({ value: "+3 pts", direction: "up" });
+    expect(pointsDelta(12.24, 18)).toEqual({ value: "-5.8 pts", direction: "down" });
+    expect(pointsDelta(18.04, 18)).toEqual({ value: "0 pts", direction: "flat" });
+    expect(pointsDelta(null, 18)).toBeNull();
+    expect(pointsDelta(5, null)).toBeNull();
   });
 });
 
