@@ -32,17 +32,17 @@ test("add an incubator, edit it, and charge its diesel to the hatchery", async (
   await expect(spend.getByLabel("For batch")).toHaveAttribute("data-value", "hatchery");
   await spend.getByRole("radio", { name: "Other expense" }).click();
   await spend.getByRole("radio", { name: "Fuel", exact: true }).click();
-  await spend.getByLabel("Amount").fill("80000");
+  await spend.getByLabel("Amount").fill("8000");
   await spend.getByLabel("For", { exact: true }).fill(`Diesel for ${name}`);
   await spend.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/^EXP-\d{4}-\d{4} recorded\.$/)).toBeVisible();
 
   await page.goto("/hatchery");
   const running = main.locator("section").filter({ has: page.getByRole("heading", { name: /^Running costs in / }) });
-  // Other runs share the farm: at least this ₦80,000 is the hatchery's.
+  // Other runs share the farm: at least this ₦8,000 is the hatchery's.
   await expect(running.getByText("Power, fuel and upkeep")).toBeVisible();
   const spent = await running.locator("dd").first().textContent();
-  expect(Number(spent!.replace(/[^\d.]/g, ""))).toBeGreaterThanOrEqual(80_000);
+  expect(Number(spent!.replace(/[^\d.]/g, ""))).toBeGreaterThanOrEqual(8_000);
   expect(errors).toEqual([]);
 });
 
