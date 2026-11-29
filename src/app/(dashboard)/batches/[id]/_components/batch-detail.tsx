@@ -38,7 +38,9 @@ import {
   endOfLayOn,
   formatAge,
   LAYER_STAGE_LABELS,
+  hensPerCock,
   layerTimeline,
+  MATING,
   pointOfLayOn,
   stageLabel,
   targetDate,
@@ -356,6 +358,7 @@ export function BatchDetail({
                 )}
                 <Fact label="Breed" value={b.breed} />
               </dl>
+              {layer && b.breeder && <Breeding batch={b} />}
               {b.notes && (
                 <p className="mt-4 whitespace-pre-line border-t border-line pt-3 text-sm text-fg-muted">{b.notes}</p>
               )}
@@ -448,6 +451,34 @@ export function BatchDetail({
   );
 }
 
+/**
+ * A breeder flock's cocks: how many are left and the hens to each, warning when there are too few
+ * cocks for the eggs to be fertile.
+ */
+function Breeding({ batch }: { batch: BatchView }) {
+  const ratio = hensPerCock(batch.liveBirds, batch.liveCocks);
+  const few = ratio === null || ratio > MATING.most;
+  return (
+    <div className="mt-4 space-y-3 border-t border-line pt-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        <Fact label="Breeder flock" value={`${n(batch.liveCocks)} of ${n(batch.cocks)} cocks`} />
+        <Fact
+          label="Hens to a cock"
+          value={ratio === null ? "No cocks left" : `1 to ${ratio.toLocaleString("en-NG")}`}
+        />
+      </dl>
+      {few && (
+        <p role="alert" className="rounded-lg bg-warning-subtle px-3 py-2 text-sm text-fg">
+          {ratio === null
+            ? "No cocks are left with the hens, so their eggs won't hatch."
+            : `More than ${MATING.most} hens to each cock: fewer eggs will be fertile.`}{" "}
+          Add cocks to get back to about 1 to {MATING.hensPerCock}.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
@@ -495,6 +526,11 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
               <span>
                 <strong className="text-fg">{l.culls}</strong> culled
               </span>
+              {l.cockDeaths > 0 && (
+                <span>
+                  <strong className="text-fg">{l.cockDeaths}</strong> cock{l.cockDeaths === 1 ? "" : "s"} dead
+                </span>
+              )}
               {l.sold > 0 && (
                 <span>
                   <strong className="text-fg">{n(l.sold)}</strong> taken for sale

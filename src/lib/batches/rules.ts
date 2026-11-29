@@ -49,8 +49,21 @@ export type BatchInput = {
   /** Layers: the age they start laying, and for how many weeks. */
   pointOfLayAgeDays: number;
   layWeeks: number;
+  /**
+   * Layers kept with cocks so their eggs are fertile and can be set to hatch. `cocks` is the
+   * cocks placed with the hens (0 for any other flock); `delivered` counts the hens.
+   */
+  breeder: boolean;
+  cocks: number;
   notes: string;
 };
+
+/** A breeder flock wants about one cock to ten hens; past twelve, fewer eggs are fertile. */
+export const MATING = { hensPerCock: 10, most: 12 } as const;
+/** Hens to each cock, to one decimal; null with no cocks left. */
+export const hensPerCock = (hens: number, cocks: number) => (cocks > 0 ? Math.round((hens / cocks) * 10) / 10 : null);
+/** Only a breeder flock's eggs are fertile: those are the only ones that can be set to hatch. */
+export const canSetEggs = (b: Pick<BatchInput, "type" | "breeder">) => b.type === "layer" && b.breeder;
 
 /** Live chicks that went into the house: delivered, less those dead on arrival. */
 export const placedCount = (b: Pick<BatchInput, "delivered" | "deadOnArrival">) => b.delivered - b.deadOnArrival;
@@ -210,6 +223,12 @@ export function validateBatch(input: Partial<Record<keyof BatchInput, unknown>>,
     const weeks = input.layWeeks;
     const [minW, maxW] = LIMITS.layWeeks;
     if (!int(weeks) || weeks < minW || weeks > maxW) errors.layWeeks = `Use ${minW} to ${maxW} weeks.`;
+    if (input.breeder !== undefined && typeof input.breeder !== "boolean") errors.breeder = "Choose yes or no.";
+    else if (input.breeder) {
+      const cocks = input.cocks;
+      if (!int(cocks) || cocks < 1) errors.cocks = "Enter how many cocks are with the hens.";
+      else if (int(delivered) && cocks > delivered) errors.cocks = "There can't be more cocks than hens.";
+    }
     if (typeof input.notes !== "string") errors.notes = "Enter text.";
     else if (input.notes.length > 500) errors.notes = "Use at most 500 characters.";
     return errors;

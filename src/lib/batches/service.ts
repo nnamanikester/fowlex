@@ -56,6 +56,8 @@ export type BatchView = BatchInput & {
   paid: number;
   chickCostKobo: number;
   liveBirds: number;
+  /** A breeder flock's cocks still alive (0 for any other flock). */
+  liveCocks: number;
   ageDays: number;
   /** What the daily logs add up to. */
   totals: LogTotals;
@@ -106,6 +108,9 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     targetWeightGrams: b.targetWeightGrams,
     pointOfLayAgeDays: b.pointOfLayAgeDays ?? LAYER_DEFAULTS.pointOfLayAgeDays,
     layWeeks: b.layWeeks ?? LAYER_DEFAULTS.layWeeks,
+    breeder: b.breeder ?? false,
+    cocks: b.cocks ?? 0,
+    liveCocks: Math.max(0, (b.cocks ?? 0) - totals.cockDeaths),
     notes: b.notes ?? "",
     placed: placedCount(b),
     paid: paidCount(b),
@@ -195,6 +200,9 @@ function clean(input: Record<string, unknown>, today: string): BatchInput {
     targetWeightGrams: type === "layer" ? DEFAULTS.targetWeightGrams : input.targetWeightGrams,
     pointOfLayAgeDays: type === "layer" ? input.pointOfLayAgeDays : LAYER_DEFAULTS.pointOfLayAgeDays,
     layWeeks: type === "layer" ? input.layWeeks : LAYER_DEFAULTS.layWeeks,
+    // Only layers can be a breeder flock, and only a breeder flock has cocks.
+    breeder: type === "layer" ? (input.breeder ?? false) : false,
+    cocks: type === "layer" && input.breeder === true ? input.cocks : 0,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateBatch(values, today);
