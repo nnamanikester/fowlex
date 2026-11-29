@@ -81,11 +81,12 @@ test("a contract's page says who is keeping to it, shows the record, and reads a
   const errors = watchErrors(page);
   const tag = `${info.project.name} ${Date.now().toString(36)}`;
   const { contract } = await contractWithHistory(page, tag);
+  // The plan's check: a contract that's behind is in the at-risk list, and its own page says so.
   await page.goto("/contracts");
-  await page
+  const atRisk = page
     .getByRole("main")
-    .getByRole("link", { name: new RegExp(`Bukka ${tag}`) })
-    .click();
+    .locator("section", { has: page.getByRole("heading", { name: "At risk", exact: true }) });
+  await atRisk.getByRole("link", { name: new RegExp(`Bukka ${tag}`) }).click();
 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: `Bukka ${tag}` })).toBeVisible();
