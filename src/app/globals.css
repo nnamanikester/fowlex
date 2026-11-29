@@ -145,6 +145,10 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    /* Whatever is scrolled to (a focused field, a link to part of a page) lands clear of the sticky
+       header at the top, and of the tab bar (phones) and toasts at the bottom. */
+    scroll-padding-top: 6rem;
+    scroll-padding-bottom: 6rem;
   }
   body {
     @apply bg-canvas font-sans text-sm text-fg antialiased;

@@ -27,7 +27,6 @@ const pct = (v: number | null) => (v === null ? "–" : `${v}%`);
  */
 export function HatchSheet({
   setting,
-  cost,
   houses,
   canPlace,
   today,
@@ -35,8 +34,6 @@ export function HatchSheet({
   onDone,
 }: {
   setting: SettingView;
-  /** What hatching today costs: the eggs' value and the hatchery's share so far. */
-  cost: { eggValueKobo: number; hatcheryKobo: number } | null;
   houses: { id: string; name: string; inUse: boolean }[];
   /** Can place a batch (else the chicks go into stock). */
   canPlace: boolean;
@@ -52,6 +49,21 @@ export function HatchSheet({
   const [houseId, setHouseId] = React.useState(houses.find((h) => !h.inUse)?.id ?? houses[0]?.id ?? "");
   const [breed, setBreed] = React.useState("");
   const [warnings, setWarnings] = React.useState<PlacementWarning[] | null>(null);
+  // What hatching today costs so far (the eggs' value and the hatchery's share), fetched on opening.
+  const [cost, setCost] = React.useState<{ eggValueKobo: number; hatcheryKobo: number } | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    apiRequest<{ eggValueKobo: number; hatcheryKobo: number }>(
+      `/api/hatchery/settings/${setting.id}/hatch-cost`,
+      "GET",
+    ).then(
+      (c) => live && setCost(c),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [setting.id]);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const fieldError = (f: string) => (failure?.field === f ? failure.message : undefined);

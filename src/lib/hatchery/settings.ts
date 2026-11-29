@@ -550,6 +550,7 @@ export async function hatcheryShare(farmId: string, settingId: string, setOn: st
 
 /** What hatching `id` on `on` would cost so far: the eggs' value and its share of the hatchery. */
 export async function hatchCostSoFar(farmId: string, id: string, on: string) {
+  if (!Types.ObjectId.isValid(id)) return null;
   const doc = await EggSettingModel.findOne({ _id: id, farmId }, { eggs: 1, setOn: 1, trayValueKobo: 1 }).lean();
   if (!doc) return null;
   const eggValueKobo = Math.round((doc.eggs * (doc.trayValueKobo ?? 0)) / TRAY);
