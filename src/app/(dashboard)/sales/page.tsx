@@ -1,12 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { OrdersList } from "./_components/orders-list";
+import { SalesBoard } from "./_components/sales-board";
 import { SellNow } from "./_components/sell-now";
 import { ShopPanel } from "./_components/shop-panel";
 import { sellable } from "./_components/sellable";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
+import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { comingSales, paymentMix } from "@/lib/sales/analytics";
+import { salesInsights } from "@/lib/sales/insights";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listBatches } from "@/lib/batches/service";
@@ -21,7 +25,10 @@ export const metadata: Metadata = { title: "Sales" };
 export default function SalesPage({ searchParams }: PageProps<"/sales">) {
   return (
     <RequirePermission permission="sales.read">
-      <PageHeader title="Sales" description="Orders of birds to customers: booked, delivered and invoiced." />
+      <PageHeader
+        title="Sales"
+        description="Birds and money sold, prices, how orders come in and what's coming: then every order."
+      />
       <Suspense fallback={<PageSkeleton />}>
         <Sales searchParams={searchParams} />
       </Suspense>
@@ -32,34 +39,44 @@ export default function SalesPage({ searchParams }: PageProps<"/sales">) {
 async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">) {
   const user = await requireUser();
   const now = await requestToday();
-  const { open } = await searchParams;
-  const [orders, customers, batches, shop, free] = await Promise.all([
+  const query = await searchParams;
+  const period = periodRange(readPeriod(query.period), now);
+  const [orders, customers, batches, shop, free, methods, coming] = await Promise.all([
     listOrders(user.farmId),
     listCustomers(user.farmId),
     listBatches(user.farmId, now),
     shopSettings(user.farmId),
     freeBirds(user.farmId, now),
+    paymentMix(user.farmId, period.from, period.to),
+    comingSales(user.farmId, now),
   ]);
   const canSell = can(user.role, "sales.write");
+  const walkInIds = customers.filter((c) => c.walkIn).map((c) => c.id);
   return (
-    <div className="space-y-5">
-      {canSell && (
-        <SellNow
-          batches={free.map((b) => ({ id: b.id, code: b.code, free: b.free, birdGrams: b.weightGrams }))}
-          prices={shop.prices}
-          simulated={paystackMode() === "simulated"}
-        />
-      )}
-      <ShopPanel shop={shop} canWrite={can(user.role, "sales.write")} />
-      <OrdersList
-        openId={typeof open === "string" ? open : undefined}
-        orders={orders}
-        customers={customers.filter((c) => c.status === "active").map((c) => ({ id: c.id, name: c.name }))}
-        batches={sellable(batches)}
-        today={now}
-        canWrite={can(user.role, "sales.write")}
-        filters
-      />
-    </div>
+    <SalesBoard
+      insights={salesInsights(orders, walkInIds, period)}
+      orders={orders}
+      walkInIds={walkInIds}
+      methods={methods}
+      coming={coming}
+      period={period}
+      view={readView(query.view)}
+      query={query}
+      customers={customers.filter((c) => c.status === "active").map((c) => ({ id: c.id, name: c.name }))}
+      batches={sellable(batches)}
+      today={now}
+      canWrite={canSell}
+      openId={typeof query.open === "string" ? query.open : undefined}
+      top={
+        canSell ? (
+          <SellNow
+            batches={free.map((b) => ({ id: b.id, code: b.code, free: b.free, birdGrams: b.weightGrams }))}
+            prices={shop.prices}
+            simulated={paystackMode() === "simulated"}
+          />
+        ) : undefined
+      }
+      bottom={<ShopPanel shop={shop} canWrite={canSell} />}
+    />
   );
 }

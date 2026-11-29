@@ -123,8 +123,9 @@ describe("pickPrice", () => {
       pickPrice(
         [],
         [
-          { pricing: "perKg", priceKobo: 300_000, birds: 100, weightGrams: 2000 },
-          { pricing: "perBird", priceKobo: 700_000, birds: 50, weightGrams: 2000 },
+          // A line's weight is all its birds: 100 birds of 2 kg, 50 of 2 kg.
+          { pricing: "perKg", priceKobo: 300_000, birds: 100, weightGrams: 200_000 },
+          { pricing: "perBird", priceKobo: 700_000, birds: 50, weightGrams: 100_000 },
         ],
         list,
       ),
