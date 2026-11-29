@@ -2,27 +2,47 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 const money = (text: string) => Number(text.replace(/[₦,]/g, ""));
 
-test("the data table pages, sorts, searches, filters and exports CSV", async ({ page }) => {
+test("the data table pages, sorts, searches, filters, totals, shows and hides columns and exports what it shows", async ({
+  page,
+}, info) => {
   const errors = watchErrors(page);
+  const phone = info.project.name === "mobile";
   await page.goto("/design#tables");
-  const table = page.getByRole("table", { name: "Invoices" });
-  const rows = table.locator("tbody tr");
+  // A table on a computer; on a phone, a card a row.
+  const rows = phone
+    ? page.getByRole("list", { name: "Invoices" }).locator("li:not([data-total])")
+    : page.getByRole("table", { name: "Invoices" }).locator("tbody tr");
+  const totalOf = (row: import("@playwright/test").Locator) =>
+    phone
+      ? row.locator("div", { has: page.locator("dt", { hasText: /^Total$/ }) }).locator("dd")
+      : row.locator("td:last-child");
 
   await expect(page.getByText("1–10 of 26")).toBeVisible();
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByText("11–20 of 26")).toBeVisible();
 
-  // Sorting by total, smallest first, then largest first.
-  await table.getByRole("button", { name: "Total" }).click();
-  await expect(table.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", "ascending");
-  const totals = (await rows.locator("td:last-child").allTextContents()).map(money);
+  // Sorting by total, smallest first, then largest first: by its header, or on a phone from Sort by.
+  const sortBy = async (dir: "ascending" | "descending") => {
+    if (phone) {
+      await choose(page.getByRole("combobox", { name: "Sort by" }), {
+        label: `Total, ${dir === "ascending" ? "low to high" : "high to low"}`,
+      });
+    } else {
+      const table = page.getByRole("table", { name: "Invoices" });
+      await table.getByRole("button", { name: "Total" }).click();
+      await expect(table.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", dir);
+    }
+  };
+  await sortBy("ascending");
+  await expect(rows).toHaveCount(10);
+  const totals = (await totalOf(rows).allTextContents()).map(money);
+  expect(totals).toHaveLength(10);
   expect(totals).toEqual([...totals].sort((a, b) => a - b));
-  await table.getByRole("button", { name: "Total" }).click();
-  await expect(table.getByRole("columnheader", { name: "Total" })).toHaveAttribute("aria-sort", "descending");
+  await sortBy("descending");
 
   // Search, then a filter.
   await page.getByRole("searchbox", { name: "Search invoices" }).fill("grill");
@@ -33,20 +53,42 @@ test("the data table pages, sorts, searches, filters and exports CSV", async ({ 
   await expect(rows.first()).toContainText("Overdue");
   const overdue = await rows.count();
   for (let i = 0; i < overdue; i++) await expect(rows.nth(i)).toContainText("Overdue");
+  const sum = (await totalOf(rows).allTextContents()).map(money).reduce((a, b) => a + b, 0);
 
-  // CSV: Excel-ready, every filtered row, money as naira numbers.
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export CSV" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toBe("fowlex-invoices.csv");
-  const csv = readFileSync(await download.path(), "utf8");
-  expect(csv.startsWith("﻿")).toBe(true);
-  // Not trim(): it would strip the byte-order mark too.
-  const lines = csv.replace(/\r\n$/, "").split("\r\n");
-  expect(lines[0]).toBe('﻿"Invoice","Customer","Issued","Status","Total"');
-  expect(lines).toHaveLength(overdue + 1);
+  // CSV: Excel-ready, every filtered row and the total, money as naira numbers, only the columns on.
+  const exported = async () => {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export CSV" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("fowlex-invoices.csv");
+    const csv = readFileSync(await download.path(), "utf8");
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    // Not trim(): it would strip the byte-order mark too.
+    return csv.replace(/\r\n$/, "").split("\r\n");
+  };
+  let lines = await exported();
+  expect(lines[0]).toBe('\uFEFF"Invoice","Customer","Issued","Status","Total"');
+  expect(lines).toHaveLength(overdue + 2);
   expect(lines[1]).toMatch(/^"INV-2026-\d{4}","[^"]+","2026-\d{2}-\d{2}","Overdue",\d+$/);
+  expect(lines.at(-1)).toBe(`"Total","","","",${sum}`);
+
+  // Turn on Due: it shows, it's in the CSV, and it's remembered.
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("dialog", { name: "Columns in invoices" }).getByRole("checkbox", { name: "Due" }).check();
+  await page.keyboard.press("Escape");
+  await expect(rows.first()).toContainText(/2026-\d{2}-\d{2}/);
+  lines = await exported();
+  expect(lines[0]).toBe('\uFEFF"Invoice","Customer","Issued","Status","Due","Total"');
+  await page.reload();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Columns in invoices" }).getByRole("checkbox", { name: "Due" }),
+  ).toBeChecked();
+  // The first column always shows.
+  await expect(
+    page.getByRole("dialog", { name: "Columns in invoices" }).getByRole("checkbox", { name: "Invoice" }),
+  ).toBeDisabled();
 
   expect(errors).toEqual([]);
 });

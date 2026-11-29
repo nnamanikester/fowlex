@@ -22,7 +22,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { FileDrop } from "@/components/ui/file-drop";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MoneyInput } from "@/components/ui/money-input";
-import { type DateRange, presetRange } from "@/lib/dates";
+import { addDays, type DateRange, presetRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { useToday } from "@/lib/use-today";
 
@@ -92,11 +92,22 @@ const COLUMNS: Column<Invoice>[] = [
     hideBelow: "sm",
   },
   {
+    id: "due",
+    header: "Due",
+    cell: (r) => addDays(r.issued, 14),
+    sortValue: (r) => addDays(r.issued, 14),
+    csv: (r) => addDays(r.issued, 14),
+    hideBelow: "md",
+    defaultHidden: true,
+  },
+  {
     id: "total",
     header: "Total",
     cell: (r) => formatNaira(r.totalKobo),
     sortValue: (r) => r.totalKobo,
     csv: (r) => r.totalKobo / 100,
+    total: (rows) => formatNaira(rows.reduce((n, r) => n + r.totalKobo, 0)),
+    totalCsv: (rows) => rows.reduce((n, r) => n + r.totalKobo, 0) / 100,
     align: "right",
   },
 ];
@@ -200,7 +211,7 @@ export function DataShowcase() {
         </div>
       </Section>
       <Section id="analytics" title="Analytics">
-        <AnalyticsDemo />{" "}
+        <AnalyticsDemo />
       </Section>
     </div>
   );
