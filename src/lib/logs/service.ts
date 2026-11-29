@@ -35,6 +35,7 @@ const view = (l: Doc): LogView => ({
   deaths: l.deaths,
   culls: l.culls,
   sold: l.sold,
+  cockDeaths: l.cockDeaths ?? 0,
   feedKg: l.feedKg,
   feedType: l.feedType ?? "",
   feedItemId: l.feedItemId ? String(l.feedItemId) : null,
@@ -65,6 +66,8 @@ export type LogTotals = {
   deaths: number;
   culls: number;
   sold: number;
+  /** A breeder flock's cocks that died. */
+  cockDeaths: number;
   feedKg: number;
   days: number;
   /** The latest weighing, if any. */
@@ -76,6 +79,7 @@ export const NO_TOTALS: LogTotals = {
   deaths: 0,
   culls: 0,
   sold: 0,
+  cockDeaths: 0,
   feedKg: 0,
   days: 0,
   lastWeight: null,
@@ -112,6 +116,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
         deaths: { $sum: "$deaths" },
         culls: { $sum: "$culls" },
         sold: { $sum: "$sold" },
+        cockDeaths: { $sum: { $ifNull: ["$cockDeaths", 0] } },
         feedKg: { $sum: "$feedKg" },
         eggsCollected: { $sum: { $ifNull: ["$eggs.collected", 0] } },
         eggsCracked: { $sum: { $ifNull: ["$eggs.cracked", 0] } },
@@ -149,6 +154,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
         deaths: r.deaths,
         culls: r.culls,
         sold: r.sold,
+        cockDeaths: r.cockDeaths,
         feedKg: Math.round(r.feedKg * 10) / 10,
         days: r.days,
         lastWeight: r.weights.at(-1) ?? null,
@@ -184,6 +190,7 @@ function clean(input: Record<string, unknown>) {
     deaths: num(input.deaths, 0),
     culls: num(input.culls, 0),
     sold: num(input.sold, 0),
+    cockDeaths: num(input.cockDeaths, 0),
     feedKg: num(input.feedKg, 0),
     feedType: typeof input.feedType === "string" ? input.feedType.trim() : (input.feedType ?? ""),
     feedItemId: input.feedItemId === "" || input.feedItemId === undefined ? null : input.feedItemId,
@@ -284,6 +291,8 @@ export async function createLog(
     placedOn: batch.placedOn,
     aliveBefore: placedCount(batch) - removed,
     layer: batch.type === "layer",
+    breeder: !!batch.breeder,
+    cocksBefore: (batch.cocks ?? 0) - (totals?.cockDeaths ?? 0),
   });
 
   const existing = await overlapping(actor.farmId, batch._id, log.date, log.endDate);
@@ -389,6 +398,8 @@ export async function updateLog(
     placedOn: batch.placedOn,
     aliveBefore: placedCount(batch) - removed,
     layer: batch.type === "layer",
+    breeder: !!batch.breeder,
+    cocksBefore: (batch.cocks ?? 0) - (totals?.cockDeaths ?? 0),
   });
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);

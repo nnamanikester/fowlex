@@ -67,6 +67,7 @@ const blank = ({ feedType, feedItemId }: { feedType: string; feedItemId: string 
   deaths: 0,
   culls: 0,
   sold: 0,
+  cockDeaths: 0,
   feedKg: Number.NaN,
   feedType,
   feedItemId,
@@ -80,6 +81,7 @@ const fromLog = (l: LogView): Values => ({
   deaths: l.deaths,
   culls: l.culls,
   sold: l.sold,
+  cockDeaths: l.cockDeaths ?? 0,
   feedKg: l.feedKg,
   feedType: l.feedType,
   feedItemId: l.feedItemId,
@@ -229,6 +231,7 @@ export function LogForm({
       today,
       placedOn: batch?.placedOn,
       layer: batch?.type === "layer",
+      breeder: !!batch?.breeder,
     },
   );
   const show = (name: keyof LogInput) =>
@@ -549,6 +552,26 @@ export function LogForm({
           )}
         </Field>
       </div>
+
+      {batch?.breeder && (
+        <Field
+          id="cockDeaths"
+          label={`Cocks died${over}`}
+          error={show("cockDeaths")}
+          hint={`${batch.liveCocks.toLocaleString("en-NG")} cocks with the hens. Deaths above are hens.`}
+        >
+          {(a11y) => (
+            <Stepper
+              id={a11y.id}
+              label="Cock death"
+              value={values.cockDeaths}
+              onChange={(n) => set("cockDeaths", n)}
+              invalid={a11y["aria-invalid"]}
+              describedBy={a11y["aria-describedby"]}
+            />
+          )}
+        </Field>
+      )}
 
       {batch?.type === "layer" && (
         <EggsCollected eggs={values.eggs} onChange={(eggs) => set("eggs", eggs)} error={show("eggs")} over={over} />

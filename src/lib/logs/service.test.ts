@@ -174,6 +174,7 @@ describe("daily logs", () => {
       deaths: 6,
       culls: 1,
       sold: 10,
+      cockDeaths: 0,
       feedKg: 180.7,
       days: 3,
       lastWeight: { date: "2026-11-24", grams: 1300 },
