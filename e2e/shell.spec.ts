@@ -13,6 +13,7 @@ const PAGES = [
   ["Contracts", "/contracts"],
   ["Sales", "/sales"],
   ["Invoices", "/invoices"],
+  ["Finance", "/finance"],
   ["Expenses", "/expenses"],
   ["Paystack balance", "/balance"],
   ["Reports", "/reports"],
