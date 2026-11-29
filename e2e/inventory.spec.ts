@@ -6,7 +6,7 @@ import { E2E_USERS } from "./users";
 test("add “Starter feed” in 25 kg bags with a reorder level of 10, then find and edit it", async ({ page }, info) => {
   const errors = watchErrors(page);
   const name = `Starter feed ${info.project.name}`;
-  await page.goto("/inventory");
+  await page.goto("/inventory?view=stock");
   await page
     .getByRole("button", { name: /Add (an )?item/ })
     .first()
@@ -38,7 +38,7 @@ test("add “Starter feed” in 25 kg bags with a reorder level of 10, then find
 test("a feed bag needs its weight, and a name is used once", async ({ page }, info) => {
   const errors = watchErrors(page, [/status of 409/]);
   const name = `Grower feed ${info.project.name}`;
-  await page.goto("/inventory");
+  await page.goto("/inventory?view=stock");
   await page
     .getByRole("button", { name: /Add (an )?item/ })
     .first()
@@ -66,7 +66,7 @@ test.describe("staff", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test("see stock but can't change it", async ({ page }) => {
     await signInAs(page, E2E_USERS.staff.email);
-    await page.goto("/inventory");
+    await page.goto("/inventory?view=stock");
     await expect(page.getByRole("heading", { name: "Inventory" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Add (an )?item/ })).toHaveCount(0);
     await expect(page.getByText("Add common items")).toHaveCount(0);
