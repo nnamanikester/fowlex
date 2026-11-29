@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { ready, settled, watchErrors } from "./helpers";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -47,6 +47,7 @@ test("set a breeder flock's day of eggs from its log: they leave the egg stock a
   await ready(link);
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Set eggs" });
+  await settled(sheet);
   await expect(sheet.getByLabel("From breeder flock")).toHaveAttribute("data-value", breeders.id);
   await expect(sheet.getByText("900 of 900 good eggs left to set (30 trays).")).toBeVisible();
   await expect(sheet.getByLabel("Eggs to set")).toHaveValue("900");
@@ -62,7 +63,11 @@ test("set a breeder flock's day of eggs from its log: they leave the egg stock a
   await expect(toast).toBeVisible();
   const number = (await toast.textContent())!.split(":")[0];
 
-  const row = page.getByRole("main").getByRole("listitem").filter({ hasText: number });
+  const row = page
+    .getByRole("main")
+    .getByRole("list", { name: "Eggs in the incubators" })
+    .getByRole("listitem")
+    .filter({ hasText: number });
   await expect(row).toContainText("Day 0 of 21");
   await expect(row).toContainText(`600 eggs from ${breeders.code} in ${incubator.name} · hatch `);
 

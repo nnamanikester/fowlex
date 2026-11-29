@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
+import { HatcheryDue } from "./_components/hatchery-due";
 import { LogForm } from "./_components/log-form";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { addDays } from "@/lib/dates";
+import { hatcheryEvents } from "@/lib/hatchery/rules";
+import { listSettings } from "@/lib/hatchery/settings";
 import { loadBatches, loadHealth, loadItems, loadLogs, requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Daily log" };
@@ -40,5 +43,12 @@ async function Log() {
   const stock = (await loadItems(user.farmId))
     .filter((i) => i.category !== "feed" && i.category !== "chicks" && !i.archived)
     .map(({ id, name, unit, category, onHand }) => ({ id, name, unit, category, onHand }));
-  return <LogForm batches={batches} recent={recent} health={health} feeds={feeds} stock={stock} today={on} />;
+  // Hatchery work today and tomorrow: candling, the move to the hatcher, hatch day.
+  const due = hatcheryEvents(await listSettings(user.farmId, on), on, addDays(on, 1));
+  return (
+    <>
+      <HatcheryDue events={due} today={on} />
+      <LogForm batches={batches} recent={recent} health={health} feeds={feeds} stock={stock} today={on} />
+    </>
+  );
 }

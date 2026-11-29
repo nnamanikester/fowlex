@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { choose, ready, watchErrors } from "./helpers";
+import { choose, ready, settled, watchErrors } from "./helpers";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -62,6 +62,7 @@ test("hatch 497 of 600 eggs: 82.8% of set, 90% of fertile, placed as a new batch
   await ready(hatch);
   await hatch.click();
   const sheet = page.getByRole("dialog", { name: `Hatch ${setting.number}` });
+  await settled(sheet);
   await sheet.getByLabel("Hatched").fill("497");
   await sheet.getByLabel("Culled").fill("0");
   await sheet.getByLabel("Dead in shell").fill("55");
@@ -76,7 +77,10 @@ test("hatch 497 of 600 eggs: 82.8% of set, 90% of fertile, placed as a new batch
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.match(/B-\d{4}-\d{2}/)![0];
 
-  const row = main.getByRole("listitem").filter({ hasText: setting.number });
+  const row = main
+    .getByRole("list", { name: "Hatched settings" })
+    .getByRole("listitem")
+    .filter({ hasText: setting.number });
   await expect(row).toContainText("82.8% of set");
   await expect(row).toContainText("90% of fertile");
   await row.getByRole("link", { name: code }).click();
@@ -105,6 +109,7 @@ test("hatch into stock, then sell day-old chicks by the chick on an order", asyn
   await ready(add);
   await add.click();
   const sheet = page.getByRole("dialog", { name: "New order" });
+  await settled(sheet);
   await sheet.getByRole("radio", { name: "Chicks", exact: true }).click();
   await expect(sheet.getByLabel("From batch")).toHaveCount(0);
   await sheet.getByLabel("Chicks", { exact: true }).fill("100");

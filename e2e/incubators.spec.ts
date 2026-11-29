@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, ready, watchErrors } from "./helpers";
+import { choose, ready, settled, watchErrors } from "./helpers";
 
 test("add an incubator, edit it, and charge its diesel to the hatchery", async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -11,6 +11,7 @@ test("add an incubator, edit it, and charge its diesel to the hatchery", async (
   await ready(add);
   await add.click();
   const sheet = page.getByRole("dialog", { name: "Add an incubator" });
+  await settled(sheet);
   await sheet.getByLabel("Name").fill(name);
   await sheet.getByLabel("Holds (eggs)").fill("1056");
   await choose(sheet.getByLabel("What it does"), { label: "Sets and hatches" });
@@ -21,6 +22,7 @@ test("add an incubator, edit it, and charge its diesel to the hatchery", async (
   await expect(card).toBeVisible();
   await card.click();
   const edit = page.getByRole("dialog", { name });
+  await settled(edit);
   await edit.getByLabel("Holds (eggs)").fill("1500");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(`${name} saved.`)).toBeVisible();
@@ -29,6 +31,7 @@ test("add an incubator, edit it, and charge its diesel to the hatchery", async (
   // Diesel for the incubators goes on the hatchery, from its own button.
   await main.getByRole("link", { name: "Spend on the hatchery" }).click();
   const spend = page.getByRole("dialog", { name: "Spend money" });
+  await settled(spend);
   await expect(spend.getByLabel("For batch")).toHaveAttribute("data-value", "hatchery");
   await spend.getByRole("radio", { name: "Other expense" }).click();
   await spend.getByRole("radio", { name: "Fuel", exact: true }).click();

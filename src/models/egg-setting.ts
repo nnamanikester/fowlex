@@ -66,6 +66,8 @@ const schema = new Schema(
       ),
       default: null,
     },
+    /** The work staff were reminded of the day before ("candle", "transfer", "hatch"), once each. */
+    remindedFor: { type: [String], default: [] },
     status: { type: String, enum: SETTING_STATUSES, default: "incubating" },
     notes: { type: String, trim: true, default: "" },
   },

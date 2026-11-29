@@ -5,6 +5,7 @@ import { watchErrors } from "./helpers";
 const PAGES = [
   "/batches",
   "/log",
+  "/hatchery",
   "/inventory",
   "/expenses",
   "/suppliers",

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, ready, watchErrors } from "./helpers";
+import { choose, ready, settled, watchErrors } from "./helpers";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -18,6 +18,7 @@ test("a breeder flock keeps cocks with its hens, shows hens to a cock and warns 
   await ready(open);
   await open.click();
   const sheet = page.getByRole("dialog", { name: "New batch" });
+  await settled(sheet);
   await sheet.getByRole("radio", { name: "Layers: eggs" }).click();
   await choose(sheet.getByLabel("House"), { text: new RegExp(`^${house.name} —`) });
   await sheet.getByLabel("Placed on").fill(daysAgo(150));

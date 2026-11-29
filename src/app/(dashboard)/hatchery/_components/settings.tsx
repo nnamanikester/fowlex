@@ -47,7 +47,6 @@ export function Settings({
   choices,
   today,
   canLog,
-  costs = {},
   houses = [],
   canPlace = false,
   start,
@@ -56,8 +55,6 @@ export function Settings({
   choices: SetChoices;
   today: string;
   canLog: boolean;
-  /** What hatching each setting today would cost, for those due to hatch. */
-  costs?: Record<string, { eggValueKobo: number; hatcheryKobo: number }>;
   /** Houses to place hatched chicks in. */
   houses?: { id: string; name: string; inUse: boolean }[];
   /** Can place hatched chicks as a batch. */
@@ -110,10 +107,10 @@ export function Settings({
           }
         />
       ) : (
-        <ul className="divide-y divide-line">
+        <ul aria-label="Eggs in the incubators" className="divide-y divide-line">
           {running.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="min-w-0 flex-1 basis-full space-y-0.5 sm:basis-0">
                 <p className="flex flex-wrap items-center gap-2 font-semibold text-fg-heading">
                   {s.number}
                   <Badge tone="info">
@@ -180,7 +177,6 @@ export function Settings({
       {hatching && (
         <HatchSheet
           setting={hatching}
-          cost={costs[hatching.id] ?? null}
           houses={houses}
           canPlace={canPlace}
           today={today}
@@ -588,7 +584,7 @@ export function Hatched({ settings }: { settings: SettingView[] }) {
   if (!done.length) return null;
   return (
     <Panel title="Hatched" description="How each setting hatched, and what each chick cost.">
-      <ul className="divide-y divide-line">
+      <ul aria-label="Hatched settings" className="divide-y divide-line">
         {done.map((s) => {
           const h = s.hatch!;
           return (

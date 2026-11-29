@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, ready, watchErrors } from "./helpers";
+import { choose, ready, settled, watchErrors } from "./helpers";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -62,13 +62,17 @@ test("candle 600 eggs with 48 clears: 92% fertile; then move them to the hatcher
   await ready(candle);
   await candle.click();
   const sheet = page.getByRole("dialog", { name: `Candle ${week.number}` });
+  await settled(sheet);
   await sheet.getByLabel("Clear eggs").fill("48");
   await sheet.getByLabel("Early dead").fill("0");
   await expect(sheet.getByText("92%", { exact: true })).toBeVisible();
   await expect(sheet.getByRole("radio", { name: "Back to stock to sell" })).toBeChecked();
   await sheet.getByRole("button", { name: "Save candling" }).click();
   await expect(page.getByText(`${week.number} candled: 92% fertile, 552 eggs still in.`)).toBeVisible();
-  const row = main.getByRole("listitem").filter({ hasText: week.number });
+  const row = main
+    .getByRole("list", { name: "Eggs in the incubators" })
+    .getByRole("listitem")
+    .filter({ hasText: week.number });
   await expect(row).toContainText("92% fertile");
   await expect(row).toContainText("552 still in");
   // Not yet day 16: no move for this one.
@@ -77,12 +81,13 @@ test("candle 600 eggs with 48 clears: 92% fertile; then move them to the hatcher
   // Day 18: the older setting moves to the hatcher with its late dead out.
   await main.getByRole("button", { name: `Move to hatcher ${older.number}` }).click();
   const move = page.getByRole("dialog", { name: `Move ${older.number} to hatch` });
+  await settled(move);
   await choose(move.getByLabel("Into"), { label: hatcher.name });
   await move.getByLabel("Late dead").fill("12");
   await move.getByRole("button", { name: "Save the move" }).click();
   await expect(page.getByText(`${older.number}: 588 eggs in ${hatcher.name}.`)).toBeVisible();
-  await expect(main.getByRole("listitem").filter({ hasText: older.number })).toContainText(
-    `in ${hatcher.name} · hatch`,
-  );
+  await expect(
+    main.getByRole("list", { name: "Eggs in the incubators" }).getByRole("listitem").filter({ hasText: older.number }),
+  ).toContainText(`in ${hatcher.name} · hatch`);
   expect(errors).toEqual([]);
 });
