@@ -293,6 +293,7 @@ const UNIT_LABELS: Record<(typeof UNITS)[number], string> = {
   carton: "Carton",
   piece: "Piece",
   bird: "Bird",
+  tray: "Tray of 30 eggs",
 };
 
 export function ItemSheet({

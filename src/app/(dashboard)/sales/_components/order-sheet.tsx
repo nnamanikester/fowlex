@@ -18,7 +18,15 @@ import { apiRequest } from "@/lib/auth/client";
 import { PER_UNIT, type Pricing } from "@/lib/contracts/rules";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { kg, lineAmount, ORDER_STATUS_LABELS, ORDER_TONE, type OrderLine } from "@/lib/sales/rules";
+import {
+  type EggLine,
+  kg,
+  orderGoods,
+  lineAmount,
+  ORDER_STATUS_LABELS,
+  ORDER_TONE,
+  type OrderLine,
+} from "@/lib/sales/rules";
 import type { OrderView, Quote } from "@/lib/sales/service";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
@@ -26,6 +34,8 @@ import { cn } from "@/lib/utils";
 export type BatchOption = { id: string; code: string; liveBirds: number; birdGrams?: number };
 export type CustomerOption = { id: string; name: string };
 type Row = { key: number; batchId: string; birds: string; kg: string };
+/** Eggs on the order: trays and the price a tray. */
+type EggRow = { key: number; trays: string; priceKobo: number | null };
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const toGrams = (s: string) => Math.round(Number(s.replace(/,/g, "") || 0) * 1000);
@@ -71,6 +81,9 @@ export function OrderSheet({
           kg: l.weighed === false ? "" : fromGrams(l.weightGrams),
         }))
       : [{ key: keys++, batchId: batches.length === 1 ? batches[0].id : "", birds: "", kg: "" }],
+  );
+  const [eggRows, setEggRows] = React.useState<EggRow[]>(
+    (order?.eggLines ?? []).map((l) => ({ key: keys++, trays: String(l.trays), priceKobo: l.priceKobo })),
   );
   const [pricing, setPricing] = React.useState<Pricing>(order?.lines[0]?.pricing ?? "perKg");
   const [price, setPrice] = React.useState<number | null>(order?.lines[0]?.priceKobo ?? null);
@@ -120,23 +133,40 @@ export function OrderSheet({
   /** Not weighed: the batch's weight a bird times the birds, as the server will price it. */
   const estimate = (l: OrderLine) => Math.round((batchFor(l.batchId)?.birdGrams ?? 0) * l.birds);
   const priced = (l: OrderLine) => (l.pricing === "perKg" && !l.weightGrams ? { ...l, weightGrams: estimate(l) } : l);
+  const eggLines: EggLine[] = eggRows.map((r) => ({
+    trays: Number(r.trays.replace(/\D/g, "") || 0),
+    priceKobo: r.priceKobo ?? 0,
+  }));
   const total =
-    (editable ? lines.map(priced) : (order?.lines ?? [])).reduce((n, l) => n + lineAmount(l), 0) + (deliveryKobo ?? 0);
+    (editable ? lines.map(priced) : (order?.lines ?? [])).reduce((n, l) => n + lineAmount(l), 0) +
+    (editable ? eggLines : (order?.eggLines ?? [])).reduce((n, l) => n + l.trays * l.priceKobo, 0) +
+    (deliveryKobo ?? 0);
   const owed = quote?.owedKobo ?? 0;
   const over = quote?.limitKobo !== null && quote?.limitKobo !== undefined && owed + total > quote.limitKobo;
   const lineError = (i: number, f: keyof OrderLine) => action.fieldError(`lines.${i}.${f}`);
 
   const problems = [
     !customer && "Choose the customer.",
-    !price && "Enter the price.",
+    !rows.length && !eggRows.length && "Add birds or eggs.",
+    rows.length > 0 && !price && "Enter the price.",
     rows.some((r) => !r.batchId) && "Choose the batch on every line.",
     lines.some((l) => l.birds < 1) && "Enter how many birds on every line.",
+    eggLines.some((l) => l.trays < 1) && "Enter how many trays of eggs.",
+    eggLines.some((l) => !l.priceKobo) && "Enter the price a tray.",
   ].filter(Boolean) as string[];
 
   const send = (confirm = false) => {
     setSubmitted(true);
     if (problems.length) return;
-    const body = { customerId: customer, deliveryDate: date, lines, deliveryKobo: deliveryKobo ?? 0, notes, confirm };
+    const body = {
+      customerId: customer,
+      deliveryDate: date,
+      lines,
+      eggLines,
+      deliveryKobo: deliveryKobo ?? 0,
+      notes,
+      confirm,
+    };
     void action.run(
       () =>
         !order
@@ -153,7 +183,7 @@ export function OrderSheet({
         onSuccess: (saved) =>
           onSaved(
             delivering
-              ? `${saved.number} delivered: ${saved.lines.reduce((n, l) => n + l.birds, 0).toLocaleString("en-NG")} birds off the farm.`
+              ? `${saved.number} delivered: ${orderGoods(saved)} off the farm.`
               : order
                 ? `${saved.number} saved.`
                 : `${saved.number} booked for ${saved.customerName}.`,
@@ -365,7 +395,7 @@ export function OrderSheet({
                           </Select>
                         )}
                       </Field>
-                      {rows.length > 1 && (
+                      {(rows.length > 1 || eggRows.length > 0) && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -447,7 +477,82 @@ export function OrderSheet({
                 reason="That's the most lines on one order."
                 onClick={() => setRows((list) => [...list, { key: keys++, batchId: "", birds: "", kg: "" }])}
               >
-                <Plus /> Birds from another batch
+                <Plus /> {rows.length ? "Birds from another batch" : "Add birds"}
+              </Button>
+            </section>
+
+            <section className="space-y-3">
+              {eggRows.length > 0 && <h3 className="text-sm font-semibold text-fg">Eggs</h3>}
+              {eggRows.map((r, i) => (
+                <div
+                  key={r.key}
+                  className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-xl border border-line p-3"
+                >
+                  <Field
+                    id={`eggLines.${i}.trays`}
+                    label="Trays of 30"
+                    error={action.fieldError(`eggLines.${i}.trays`)}
+                  >
+                    {(a11y) => (
+                      <Input
+                        {...a11y}
+                        inputMode="numeric"
+                        className="num"
+                        placeholder="50"
+                        value={r.trays}
+                        onChange={(e) =>
+                          setEggRows((list) =>
+                            list.map((x) =>
+                              x.key === r.key ? { ...x, trays: e.target.value.replace(/\D/g, "").slice(0, 7) } : x,
+                            ),
+                          )
+                        }
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    id={`eggLines.${i}.priceKobo`}
+                    label="Price a tray"
+                    error={action.fieldError(`eggLines.${i}.priceKobo`)}
+                  >
+                    {(a11y) => (
+                      <MoneyInput
+                        {...a11y}
+                        value={r.priceKobo}
+                        onChange={(v) =>
+                          setEggRows((list) => list.map((x) => (x.key === r.key ? { ...x, priceKobo: v } : x)))
+                        }
+                        placeholder="3,000.00"
+                      />
+                    )}
+                  </Field>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove eggs ${i + 1}`}
+                    disabled={!rows.length && eggRows.length === 1}
+                    reason="An order needs birds or eggs."
+                    onClick={() => setEggRows((list) => list.filter((x) => x.key !== r.key))}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ))}
+              {action.fieldError("eggLines") && (
+                <p role="alert" className="text-[13px] font-medium text-danger-fg">
+                  {action.fieldError("eggLines")}
+                </p>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={eggRows.length >= 20}
+                reason="That's the most lines on one order."
+                onClick={() =>
+                  setEggRows((list) => [...list, { key: keys++, trays: "", priceKobo: list.at(-1)?.priceKobo ?? null }])
+                }
+              >
+                <Plus /> Eggs
               </Button>
             </section>
 
@@ -530,6 +635,15 @@ function OrderSummary({ order }: { order: OrderView }) {
                 </span>
               </span>
               <span className="font-semibold text-fg">{formatNaira(lineAmount(l))}</span>
+            </li>
+          ))}
+          {(order.eggLines ?? []).map((l, i) => (
+            <li key={`e${i}`} className="num flex justify-between gap-3 px-4 py-2.5">
+              <span className="text-fg">
+                {l.trays.toLocaleString("en-NG")} tray{l.trays === 1 ? "" : "s"} of eggs
+                <span className="block text-xs text-fg-muted">{formatNaira(l.priceKobo)} a tray</span>
+              </span>
+              <span className="font-semibold text-fg">{formatNaira(l.trays * l.priceKobo)}</span>
             </li>
           ))}
           {order.deliveryKobo > 0 && (

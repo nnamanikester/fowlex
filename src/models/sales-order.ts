@@ -33,6 +33,19 @@ const schema = new Schema(
       ],
       default: [],
     },
+    /** Eggs: trays of 30 at a price a tray, taken from egg stock when delivered. */
+    eggLines: {
+      type: [
+        new Schema(
+          {
+            trays: { type: Number, required: true, min: 1 },
+            priceKobo: { type: Number, required: true, min: 1 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     deliveryKobo: { type: Number, default: 0, min: 0 },
     totalKobo: { type: Number, required: true, min: 0 },
     notes: { type: String, trim: true, default: "" },
