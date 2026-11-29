@@ -1,7 +1,7 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
-import { BATCH_STATUSES, BATCH_TYPES, DEFAULTS } from "@/lib/batches/rules";
+import { BATCH_STATUSES, BATCH_TYPES, DEFAULTS, LAYER_DEFAULTS } from "@/lib/batches/rules";
 
 /**
  * A batch (flock): one group of chicks placed together in a house, followed until sale. Its code
@@ -31,6 +31,9 @@ const schema = new Schema(
     pickedUp: { type: Boolean, default: true },
     targetSellAgeDays: { type: Number, default: DEFAULTS.targetSellAgeDays },
     targetWeightGrams: { type: Number, default: DEFAULTS.targetWeightGrams },
+    /** Layers: the age they start laying, and how many weeks they're expected to lay. */
+    pointOfLayAgeDays: { type: Number, default: LAYER_DEFAULTS.pointOfLayAgeDays },
+    layWeeks: { type: Number, default: LAYER_DEFAULTS.layWeeks },
     status: { type: String, enum: BATCH_STATUSES, default: "active" },
     closedOn: { type: String, default: null },
     notes: { type: String, trim: true, default: "" },

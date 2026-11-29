@@ -35,6 +35,8 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 /** The expense a stock purchase counts as, from the kind of item bought. */
 export const CATEGORY_FOR_ITEM: Record<ItemCategory, ExpenseCategory> = {
   feed: "feed",
+  // Eggs bought in (to fill an order) are stock like any other.
+  eggs: "other",
   medication: "medication",
   vaccine: "medication",
   chicks: "chicks",

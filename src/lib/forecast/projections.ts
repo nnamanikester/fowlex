@@ -92,8 +92,9 @@ export type Projections = {
 /** Every growing batch's projection to its sale, soonest sale first. */
 export async function batchProjections(farmId: string, today: string): Promise<Projections> {
   await connectDb();
+  // Broilers heading to sale; layers aren't sold by weight (their eggs are forecast in phase 10).
   const growing = (await listBatches(farmId, today)).filter(
-    (b) => (b.phase === "active" || b.phase === "selling") && b.liveBirds > 0,
+    (b) => b.type !== "layer" && (b.phase === "active" || b.phase === "selling") && b.liveBirds > 0,
   );
   const [price, feed, shared, pnls, logs] = await Promise.all([
     projectionPrice(farmId, today),

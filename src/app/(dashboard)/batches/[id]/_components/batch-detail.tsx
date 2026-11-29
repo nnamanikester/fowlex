@@ -33,7 +33,16 @@ import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import { batchKpis, growthRows, vsStandard } from "@/lib/batches/kpis";
-import { ageOn, formatAge, PHASE_LABELS, targetDate } from "@/lib/batches/rules";
+import {
+  ageOn,
+  endOfLayOn,
+  formatAge,
+  LAYER_STAGE_LABELS,
+  layerTimeline,
+  pointOfLayOn,
+  stageLabel,
+  targetDate,
+} from "@/lib/batches/rules";
 import type { BatchCosts } from "@/lib/batches/costs";
 import type { BatchView } from "@/lib/batches/service";
 import { PRICE_SOURCE_LABELS } from "@/lib/forecast/batch-projection";
@@ -44,7 +53,8 @@ import { formatRange } from "@/lib/dates";
 import { needsAttention, vaccinationPlan, withdrawalUntil } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
 import type { HouseView } from "@/lib/houses/service";
-import { bags, spanDays, spanLabel } from "@/lib/logs/rules";
+import { bags, spanDays, spanLabel, trays } from "@/lib/logs/rules";
+import { eggForecast, layerKpis } from "@/lib/layers/kpis";
 import type { LogView } from "@/lib/logs/service";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -79,9 +89,12 @@ export function BatchDetail({
   canSpend = false,
   sales,
   projection = null,
+  trayKobo = null,
 }: {
   /** Where it's heading to its sale (for those who see the money, while it's growing). */
   projection?: BatchProjection | null;
+  /** What a tray of eggs sells for, for a laying flock's forecast; null when not known or not shown. */
+  trayKobo?: number | null;
   /** The orders its birds went on (for those who see sales); none hides the tab. */
   sales?: React.ReactNode;
   /** What the batch has cost (for those who see money); null hides the money. */
@@ -118,6 +131,7 @@ export function BatchDetail({
     });
 
   const daysLeft = b.targetSellAgeDays - b.ageDays;
+  const layer = b.type === "layer" ? layerTimeline(b, today) : null;
   const plan = vaccinationPlan(
     b,
     new Map(health.filter((e) => e.scheduleKey).map((e) => [e.scheduleKey!, e.date])),
@@ -138,7 +152,7 @@ export function BatchDetail({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-2xl font-semibold tracking-tight text-fg-heading">{b.code}</h1>
-              <Badge tone={PHASE_TONE[b.phase]}>{PHASE_LABELS[b.phase]}</Badge>
+              <Badge tone={PHASE_TONE[b.phase]}>{stageLabel(b, today)}</Badge>
             </div>
             <p className="text-sm text-fg-muted">
               {b.houseName} · {b.breed} · placed {day(b.placedOn)}
@@ -266,17 +280,27 @@ export function BatchDetail({
               value={`${b.placed ? (((b.totals.deaths + b.totals.culls) / b.placed) * 100).toFixed(1) : "0.0"}%`}
               hint={`${n(b.totals.deaths)} dead, ${n(b.totals.culls)} culled${b.totals.sold ? `, ${n(b.totals.sold)} sold` : ""}`}
             />
-            <StatCard
-              label="To target"
-              value={
-                b.phase === "planned" ? `${b.targetSellAgeDays} days` : daysLeft > 0 ? `${daysLeft} days` : "Reached"
-              }
-              hint={`${(b.targetWeightGrams / 1000).toFixed(1)} kg by ${day(targetDate(b))}`}
-            />
+            {layer ? (
+              <StatCard
+                label={LAYER_STAGE_LABELS[layer.stage]}
+                value={layer.text}
+                hint={`Point of lay ${day(pointOfLayOn(b))}`}
+              />
+            ) : (
+              <StatCard
+                label="To target"
+                value={
+                  b.phase === "planned" ? `${b.targetSellAgeDays} days` : daysLeft > 0 ? `${daysLeft} days` : "Reached"
+                }
+                hint={`${(b.targetWeightGrams / 1000).toFixed(1)} kg by ${day(targetDate(b))}`}
+              />
+            )}
           </div>
 
-          {b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
-          {projection && <HeadingToSale p={projection} />}
+          {/* Sale weight, FCR to it and the growth curve are a broiler's: a layer has none. */}
+          {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
+          {!layer && projection && <HeadingToSale p={projection} />}
+          {layer && b.phase !== "planned" && <Laying batch={b} logs={logs} today={today} trayKobo={trayKobo} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="Placement">
@@ -311,14 +335,25 @@ export function BatchDetail({
                 />
               </dl>
             </Panel>
-            <Panel title="Targets">
+            <Panel title={layer ? "Laying" : "Targets"}>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                <Fact
-                  label="Sell at"
-                  value={`${b.targetSellAgeDays} days (${Math.round((b.targetSellAgeDays / 7) * 10) / 10} weeks)`}
-                />
-                <Fact label="Around" value={day(targetDate(b))} />
-                <Fact label="Target weight" value={`${(b.targetWeightGrams / 1000).toFixed(2)} kg`} />
+                {layer ? (
+                  <>
+                    <Fact label="Point of lay" value={`${Math.round((b.pointOfLayAgeDays / 7) * 10) / 10} weeks old`} />
+                    <Fact label="Around" value={day(pointOfLayOn(b))} />
+                    <Fact label="Laying for" value={`${b.layWeeks} weeks`} />
+                    <Fact label="Until" value={day(endOfLayOn(b))} />
+                  </>
+                ) : (
+                  <>
+                    <Fact
+                      label="Sell at"
+                      value={`${b.targetSellAgeDays} days (${Math.round((b.targetSellAgeDays / 7) * 10) / 10} weeks)`}
+                    />
+                    <Fact label="Around" value={day(targetDate(b))} />
+                    <Fact label="Target weight" value={`${(b.targetWeightGrams / 1000).toFixed(2)} kg`} />
+                  </>
+                )}
                 <Fact label="Breed" value={b.breed} />
               </dl>
               {b.notes && (
@@ -465,6 +500,12 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
                   <strong className="text-fg">{n(l.sold)}</strong> taken for sale
                 </span>
               )}
+              {l.eggs && (
+                <span>
+                  <strong className="text-fg">{n(l.eggs.collected)}</strong> eggs ({trays(l.eggs.collected)})
+                  {l.eggs.cracked ? `, ${n(l.eggs.cracked)} cracked` : ""}
+                </span>
+              )}
               <span>
                 <strong className="text-fg">{l.feedKg}</strong> kg {l.feedType.toLowerCase()} ({bags(l.feedKg)})
               </span>
@@ -602,6 +643,94 @@ function HeadingToSale({ p }: { p: BatchProjection }) {
             : `FCR ${p.fcr}, a typical broiler's, until it's weighed`}
           , and its own death rate so far.
         </p>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * A laying flock's numbers (hen-day %, feed per dozen, eggs per hen housed, cracked eggs) with its
+ * laying against the breed curve, and the eggs (and money, at the farm's tray price) still to come.
+ */
+function Laying({
+  batch,
+  logs,
+  today,
+  trayKobo,
+}: {
+  batch: BatchView;
+  logs: LogView[];
+  today: string;
+  trayKobo: number | null;
+}) {
+  const k = layerKpis(batch, logs, today);
+  const f = eggForecast(batch, logs, batch.liveBirds, today, trayKobo);
+  const pct = (v: number | null) => (v === null ? "–" : `${v.toLocaleString("en-NG")}%`);
+  const gap = k.henDay !== null && k.standard ? Math.round((k.henDay - k.standard) * 10) / 10 : null;
+  return (
+    <Panel
+      title="Egg production"
+      description={
+        k.eggs
+          ? `${n(k.eggs)} eggs logged so far (${trays(k.eggs)}).`
+          : "Log the eggs collected each day to see how the flock is laying."
+      }
+    >
+      <div className="space-y-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+          <Kpi
+            label="Hen-day"
+            value={pct(k.henDay)}
+            hint={
+              gap === null
+                ? "Eggs ÷ hens, last 7 days"
+                : `Standard ${pct(k.standard)}${gap === 0 ? "" : `, ${Math.abs(gap)} ${gap > 0 ? "above" : "below"}`}`
+            }
+          />
+          <Kpi
+            label="Feed per dozen"
+            value={k.feedPerDozen === null ? "–" : `${k.feedPerDozen.toLocaleString("en-NG")} kg`}
+            hint="Feed while laying ÷ dozens laid"
+          />
+          <Kpi
+            label="Eggs per hen housed"
+            value={k.eggsPerHenHoused.toLocaleString("en-NG")}
+            hint={`${pct(k.henDayToDate)} hen-day to date`}
+          />
+          <Kpi label="Cracked" value={pct(k.crackedPct)} hint="Of eggs collected" />
+        </dl>
+        {k.rows.length > 1 && (
+          <TrendChart
+            title={`Hen-day % of this ${batch.breed} flock against the brown-layer standard`}
+            unit="count"
+            height={220}
+            data={k.rows}
+            series={[
+              { key: "standard", label: "Standard" },
+              { key: "actual", label: "Actual", dots: true },
+            ]}
+          />
+        )}
+        {f.weeks.length > 0 && (
+          <div className="rounded-xl bg-surface-subtle p-4">
+            <p className="text-sm font-semibold text-fg">Eggs to come</p>
+            <p className="num mt-1 text-2xl font-semibold text-fg">
+              {n(f.trays)} trays
+              {f.incomeKobo !== null && <span className="text-fg-muted"> · about {formatNaira(f.incomeKobo)}</span>}
+            </p>
+            <p className="mt-1 text-xs text-fg-muted">
+              To the end of lay on {day(endOfLayOn(batch))}, over {f.weeks.length} week
+              {f.weeks.length === 1 ? "" : "s"}, from the breed&apos;s laying curve
+              {f.ratio === 1
+                ? ""
+                : ` (this flock lays ${Math.round(Math.abs(f.ratio - 1) * 100)}% ${f.ratio > 1 ? "above" : "below"} it)`}{" "}
+              and its own losses.{" "}
+              {trayKobo === null
+                ? "Sell eggs on an order to see what they'd bring in."
+                : `At ${formatNaira(trayKobo)} a tray, the farm's price over the last 90 days.`}
+            </p>
+          </div>
+        )}
       </div>
     </Panel>
   );

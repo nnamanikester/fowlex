@@ -7,7 +7,8 @@
  * of what was there at the time. Stock can go below zero when usage is logged before the purchase
  * is: those units are costed at the last average, and the item is flagged for a count.
  */
-export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment"] as const;
+/** Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. */
+export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment", "laid", "sold"] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 export const MOVEMENT_LABELS: Record<MovementType, string> = {
@@ -15,6 +16,8 @@ export const MOVEMENT_LABELS: Record<MovementType, string> = {
   purchase: "Bought",
   usage: "Used",
   adjustment: "Stock count",
+  laid: "Laid",
+  sold: "Sold",
 };
 
 export type Movement = {

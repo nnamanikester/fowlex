@@ -60,6 +60,31 @@ async function farm() {
   return { actor, house, input };
 }
 
+describe("layer batches", () => {
+  it("keeps a layer's point of lay and laying period, and gives it no sale-weight projection (the plan's check)", async () => {
+    const { actor, input } = await farm();
+    const { batch: hens } = await createBatch(
+      actor,
+      input({ type: "layer", breed: "Isa Brown", pointOfLayAgeDays: 133, layWeeks: 60, targetSellAgeDays: undefined }),
+      { confirm: true },
+      TODAY,
+    );
+    expect(hens).toMatchObject({ type: "layer", pointOfLayAgeDays: 133, layWeeks: 60, targetSellAgeDays: 42 });
+    const { batch: broilers } = await createBatch(actor, input({ delivered: 100 }), { confirm: true }, TODAY);
+    // A broiler keeps its targets; the layer fields sit at their defaults.
+    expect(broilers).toMatchObject({ type: "broiler", targetSellAgeDays: 42, pointOfLayAgeDays: 126, layWeeks: 52 });
+    const { batchProjection } = await import("@/lib/forecast/projections");
+    expect(await batchProjection(actor.farmId, hens.id, TODAY)).toBeNull();
+    expect(await batchProjection(actor.farmId, broilers.id, TODAY)).toMatchObject({ batchId: broilers.id });
+    expect(await refusal(createBatch(actor, input({ type: "layer", pointOfLayAgeDays: 60 }), {}, TODAY))).toMatchObject(
+      {
+        status: 400,
+        field: "pointOfLayAgeDays",
+      },
+    );
+  });
+});
+
 describe("createBatch", () => {
   it("creates a batch of 1,000 birds with the year's next code and its age", async () => {
     const { actor, input } = await farm();

@@ -26,7 +26,30 @@ export type LogInput = {
   notes: string;
   /** Other things used from stock (drugs, disinfectant, litter, fuel…), each charged to the batch like feed. */
   supplies: Supply[];
+  /** Layers: the eggs collected; null for broilers, or a day nobody counted. */
+  eggs: Eggs | null;
 };
+
+/** Eggs are counted out in trays (crates) of 30. */
+export const TRAY = 30;
+export const EGG_SIZES = ["small", "medium", "large", "jumbo"] as const;
+export type EggSize = (typeof EGG_SIZES)[number];
+export const EGG_SIZE_LABELS: Record<EggSize, string> = {
+  small: "Small",
+  medium: "Medium",
+  large: "Large",
+  jumbo: "Jumbo",
+};
+/** A day's eggs, all in single eggs: collected (cracked ones too), cracked, and good ones graded by size. */
+export type Eggs = { collected: number; cracked: number; sizes: Record<EggSize, number> | null };
+/** "12 trays and 10 eggs", "1 tray", "25 eggs". */
+export function trays(eggs: number) {
+  const full = Math.floor(eggs / TRAY);
+  const loose = eggs % TRAY;
+  const t = full ? `${full.toLocaleString("en-NG")} tray${full === 1 ? "" : "s"}` : "";
+  const e = loose ? `${loose} egg${loose === 1 ? "" : "s"}` : "";
+  return t && e ? `${t} and ${e}` : t || e || "0 eggs";
+}
 
 /** A stock item used, in its own unit (3 sachets, 2 litres, 4 bags). */
 export type Supply = { itemId: string; quantity: number };
@@ -115,7 +138,7 @@ const amount = (v: unknown, max: number) => typeof v === "number" && Number.isFi
  */
 export function validateLog(
   input: Partial<Record<keyof LogInput, unknown>>,
-  context: { today: string; placedOn?: string; aliveBefore?: number },
+  context: { today: string; placedOn?: string; aliveBefore?: number; layer?: boolean },
 ) {
   const errors: Partial<Record<keyof LogInput, string>> = {};
   if (typeof input.batchId !== "string" || !input.batchId) errors.batchId = "Choose the batch.";
@@ -164,6 +187,21 @@ export function validateLog(
       else if (seen.has(raw.itemId!)) errors.supplies = "Each thing once: add up the amounts.";
       else seen.add(raw.itemId!);
       if (errors.supplies) break;
+    }
+  }
+
+  const eggs = input.eggs as Partial<Eggs> | null | undefined;
+  if (eggs !== null && eggs !== undefined) {
+    if (context.layer === false) errors.eggs = "Eggs are logged for layer batches only.";
+    else if (typeof eggs !== "object" || !count(eggs.collected) || eggs.collected > 10_000_000)
+      errors.eggs = "Enter the eggs collected, as a whole number.";
+    else if (!count(eggs.cracked) || eggs.cracked > eggs.collected)
+      errors.eggs = "Cracked eggs can't be more than those collected.";
+    else if (eggs.sizes !== null && eggs.sizes !== undefined) {
+      const sizes = EGG_SIZES.map((k) => (eggs.sizes as Record<string, unknown>)[k]);
+      if (!sizes.every(count)) errors.eggs = "Enter each size as a whole number, or 0.";
+      else if ((sizes as number[]).reduce((a, b) => a + b, 0) > eggs.collected - eggs.cracked)
+        errors.eggs = "The sizes add up to more than the good eggs.";
     }
   }
 

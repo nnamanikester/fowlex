@@ -14,6 +14,8 @@ import { salesInsights } from "@/lib/sales/insights";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listBatches } from "@/lib/batches/service";
+import { eggTraysInStock } from "@/lib/inventory/movements";
+import { eggTrayPrice } from "@/lib/layers/price";
 import { listCustomers } from "@/lib/customers/service";
 import { requestToday } from "@/lib/page-data";
 import { listOrders } from "@/lib/sales/service";
@@ -41,7 +43,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
   const now = await requestToday();
   const query = await searchParams;
   const period = periodRange(readPeriod(query.period), now);
-  const [orders, customers, batches, shop, free, methods, coming] = await Promise.all([
+  const [orders, customers, batches, shop, free, methods, coming, trays, trayPrice] = await Promise.all([
     listOrders(user.farmId),
     listCustomers(user.farmId),
     listBatches(user.farmId, now),
@@ -49,6 +51,8 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
     freeBirds(user.farmId, now),
     paymentMix(user.farmId, period.from, period.to),
     comingSales(user.farmId, now),
+    eggTraysInStock(user.farmId),
+    eggTrayPrice(user.farmId, now),
   ]);
   const canSell = can(user.role, "sales.write");
   const walkInIds = customers.filter((c) => c.walkIn).map((c) => c.id);
@@ -72,6 +76,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
           <SellNow
             batches={free.map((b) => ({ id: b.id, code: b.code, free: b.free, birdGrams: b.weightGrams }))}
             prices={shop.prices}
+            eggs={{ trays: Math.max(0, Math.floor(trays)), trayPriceKobo: trayPrice }}
             simulated={paystackMode() === "simulated"}
           />
         ) : undefined

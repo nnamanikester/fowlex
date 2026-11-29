@@ -36,6 +36,29 @@ const schema = new Schema(
       ],
       default: [],
     },
+    /** Layers: eggs collected (cracked ones too) and cracked, and good ones by size; null otherwise. */
+    eggs: {
+      type: new Schema(
+        {
+          collected: { type: Number, required: true, min: 0 },
+          cracked: { type: Number, default: 0, min: 0 },
+          sizes: {
+            type: new Schema(
+              {
+                small: { type: Number, default: 0, min: 0 },
+                medium: { type: Number, default: 0, min: 0 },
+                large: { type: Number, default: 0, min: 0 },
+                jumbo: { type: Number, default: 0, min: 0 },
+              },
+              { _id: false },
+            ),
+            default: null,
+          },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     /** The phone's id for the request that created it: a resent log returns this one. */
     clientRequestId: { type: String, default: null },
   },

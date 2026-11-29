@@ -2,10 +2,20 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { lineAmount, type OrderInput, type OrderLine, type OrderStatus, orderTotal, validateOrder } from "./rules";
+import {
+  type EggLine,
+  lineAmount,
+  type OrderInput,
+  type OrderLine,
+  type OrderStatus,
+  orderTotal,
+  orderTrays,
+  validateOrder,
+} from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { listBatches } from "@/lib/batches/service";
+import { eggTraysInStock, syncOrderEggs } from "@/lib/inventory/movements";
 import { contractFor } from "@/lib/contracts/service";
 import type { Pricing } from "@/lib/contracts/rules";
 import { isISODate, today as lagosToday } from "@/lib/dates";
@@ -49,6 +59,7 @@ type Doc = {
   contractId?: unknown;
   deliveryDate: string;
   lines: (Omit<OrderLine, "batchId"> & { batchId: unknown })[];
+  eggLines?: EggLine[];
   deliveryKobo: number;
   totalKobo: number;
   notes: string;
@@ -83,6 +94,7 @@ const view = (o: Doc, names: Names): OrderView => ({
     priceKobo: l.priceKobo,
     pricing: l.pricing,
   })),
+  eggLines: (o.eggLines ?? []).map((l) => ({ trays: l.trays, priceKobo: l.priceKobo })),
   deliveryKobo: o.deliveryKobo,
   totalKobo: o.totalKobo,
   notes: o.notes,
@@ -247,6 +259,9 @@ async function prepare(farmId: string, input: Record<string, unknown>) {
           ...(l?.weighed === false && { weighed: false }),
         }))
       : lines,
+    eggLines: Array.isArray(input.eggLines)
+      ? (input.eggLines as Record<string, unknown>[]).map((l) => ({ trays: l?.trays, priceKobo: l?.priceKobo }))
+      : (input.eggLines ?? []),
   };
   // A contract decides the price before the price itself is checked.
   const customerOk = typeof values.customerId === "string" && Types.ObjectId.isValid(values.customerId);
@@ -377,13 +392,31 @@ export async function updateOrder(actor: CurrentUser, id: string, input: Record<
     customerId: String(doc.customerId),
     ...(delivered && { deliveryDate: doc.deliveredOn ?? doc.deliveryDate }),
   });
-  if (delivered) await assertBirds(actor.farmId, values.lines, doc.lines, values.deliveryDate);
+  if (delivered) {
+    await assertBirds(actor.farmId, values.lines, doc.lines, values.deliveryDate);
+    await assertEggs(actor.farmId, values, doc._id);
+  }
   const total = orderTotal(values);
   checkCredit(customer, await outstanding(actor.farmId, values.customerId, doc._id), total, input.confirm);
   doc.set({ ...values, contractId, totalKobo: total });
   await saveDoc(doc);
+  if (delivered) await syncOrderEggs(actor, { ...doc.toObject(), trays: orderTrays(values) });
   await syncOrderInvoice(actor.farmId, actor.id, doc._id);
   return fresh(actor.farmId, doc._id);
+}
+
+/** The eggs to deliver are in stock (those this order already took count as there). */
+async function assertEggs(farmId: string, values: { eggLines: EggLine[] }, orderId: unknown) {
+  const trays = orderTrays(values);
+  if (!trays) return;
+  const have = await eggTraysInStock(farmId, orderId);
+  if (trays > have)
+    throw new HttpError(
+      409,
+      "not_enough_eggs",
+      `Only ${Math.max(0, Math.floor(have)).toLocaleString("en-NG")} trays of eggs are in stock; this order takes ${trays.toLocaleString("en-NG")}.`,
+      "eggLines",
+    );
 }
 
 /** No batch gives more birds than it has; `own` (the order's birds already out) count as there. */
@@ -444,12 +477,15 @@ export async function deliverOrder(
         pricing: l.pricing,
         weighed: l.weighed,
       })),
+    eggLines: input.eggLines ?? (doc.eggLines ?? []).map((l) => ({ trays: l.trays, priceKobo: l.priceKobo })),
   });
   const wanted = await assertBirds(actor.farmId, values.lines, [], on);
+  await assertEggs(actor.farmId, values, doc._id);
   const total = orderTotal(values);
   checkCredit(customer, await outstanding(actor.farmId, values.customerId, doc._id), total, input.confirm);
   doc.set({ ...values, contractId, totalKobo: total, status: "delivered", deliveredOn: on });
   await saveDoc(doc);
+  await syncOrderEggs(actor, { ...doc.toObject(), trays: orderTrays(values) });
   // Delivering birds means the batch is selling.
   await BatchModel.updateMany(
     { farmId: actor.farmId, _id: { $in: [...wanted.keys()] }, status: "active" },
@@ -471,6 +507,7 @@ export async function cancelOrder(actor: CurrentUser, id: string) {
   await assertOrderUnpaid(actor.farmId, doc);
   doc.status = "cancelled";
   await doc.save();
+  await syncOrderEggs(actor, { ...doc.toObject(), trays: 0 });
   await dropOrderInvoice(actor.farmId, doc, `${doc.number} was cancelled`);
   return (await views(actor.farmId, [doc.toObject() as unknown as Doc]))[0];
 }
@@ -492,6 +529,8 @@ export async function deleteOrder(actor: CurrentUser, id: string) {
   await assertOrderUnpaid(actor.farmId, doc);
   await dropOrderInvoice(actor.farmId, doc, `${doc.number} was deleted`);
   await doc.softDelete();
+  // Delivered eggs come back into stock.
+  await syncOrderEggs(actor, { ...doc.toObject(), status: "cancelled", trays: 0 });
 }
 
 /** Each line's amount and the total, for showing a delivered order. */

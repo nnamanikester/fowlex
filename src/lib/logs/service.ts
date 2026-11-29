@@ -2,7 +2,7 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { spanLabel, SUPPLY_CATEGORIES, type LogInput, validateLog } from "./rules";
+import { EGG_SIZES, type EggSize, spanLabel, SUPPLY_CATEGORIES, type LogInput, validateLog } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { placedCount } from "@/lib/batches/rules";
@@ -24,6 +24,7 @@ type Doc = Omit<LogInput, "batchId" | "feedItemId" | "supplies"> & {
   batchId: unknown;
   feedItemId?: unknown;
   supplies?: { itemId: unknown; quantity: number }[];
+  eggs?: { collected: number; cracked?: number; sizes?: Record<EggSize, number> | null } | null;
 };
 const view = (l: Doc): LogView => ({
   id: String(l._id),
@@ -41,6 +42,15 @@ const view = (l: Doc): LogView => ({
   avgWeightGrams: l.avgWeightGrams ?? null,
   notes: l.notes ?? "",
   supplies: (l.supplies ?? []).map((s) => ({ itemId: String(s.itemId), quantity: s.quantity })),
+  eggs: l.eggs
+    ? {
+        collected: l.eggs.collected,
+        cracked: l.eggs.cracked ?? 0,
+        sizes: l.eggs.sizes
+          ? (Object.fromEntries(EGG_SIZES.map((k) => [k, l.eggs!.sizes![k] ?? 0])) as Record<EggSize, number>)
+          : null,
+      }
+    : null,
 });
 
 /** A batch's logs, newest day first. */
@@ -59,8 +69,18 @@ export type LogTotals = {
   days: number;
   /** The latest weighing, if any. */
   lastWeight: { date: string; grams: number } | null;
+  /** Layers: eggs collected (cracked ones too) and cracked. */
+  eggs: { collected: number; cracked: number };
 };
-export const NO_TOTALS: LogTotals = { deaths: 0, culls: 0, sold: 0, feedKg: 0, days: 0, lastWeight: null };
+export const NO_TOTALS: LogTotals = {
+  deaths: 0,
+  culls: 0,
+  sold: 0,
+  feedKg: 0,
+  days: 0,
+  lastWeight: null,
+  eggs: { collected: 0, cracked: 0 },
+};
 
 /**
  * Each batch's totals from its logs, in one aggregation. Birds sold count both the birds logged
@@ -71,7 +91,12 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
   await connectDb();
   const ids = batchIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
   const rows = await DailyLogModel.aggregate<
-    LogTotals & { _id: Types.ObjectId; weights: { date: string; grams: number }[] }
+    Omit<LogTotals, "eggs"> & {
+      _id: Types.ObjectId;
+      weights: { date: string; grams: number }[];
+      eggsCollected: number;
+      eggsCracked: number;
+    }
   >([
     {
       $match: {
@@ -88,6 +113,8 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
         culls: { $sum: "$culls" },
         sold: { $sum: "$sold" },
         feedKg: { $sum: "$feedKg" },
+        eggsCollected: { $sum: { $ifNull: ["$eggs.collected", 0] } },
+        eggsCracked: { $sum: { $ifNull: ["$eggs.cracked", 0] } },
         // A week's or month's log counts every day it covers.
         days: {
           $sum: {
@@ -125,6 +152,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
         feedKg: Math.round(r.feedKg * 10) / 10,
         days: r.days,
         lastWeight: r.weights.at(-1) ?? null,
+        eggs: { collected: r.eggsCollected, cracked: r.eggsCracked },
       } satisfies LogTotals,
     ]),
   );
@@ -167,7 +195,22 @@ function clean(input: Record<string, unknown>) {
           .filter((s) => s && s.itemId !== "" && s.quantity !== "" && s.quantity !== null && s.quantity !== undefined)
           .map((s) => ({ itemId: s.itemId, quantity: s.quantity }))
       : (input.supplies ?? []),
+    eggs: cleanEggs(input.eggs),
   } as Record<keyof LogInput, unknown>;
+}
+
+/** Eggs as sent: empty counts are 0, no sizes is null, and nothing collected or cracked is no eggs. */
+function cleanEggs(raw: unknown) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  if (typeof raw !== "object") return raw;
+  const e = raw as Record<string, unknown>;
+  const n = (v: unknown) => (v === "" || v === undefined || v === null ? 0 : v);
+  const sizes =
+    e.sizes && typeof e.sizes === "object"
+      ? Object.fromEntries(EGG_SIZES.map((k) => [k, n((e.sizes as Record<string, unknown>)[k])]))
+      : null;
+  const graded = sizes && Object.values(sizes).some((v) => v !== 0);
+  return { collected: n(e.collected), cracked: n(e.cracked), sizes: graded ? sizes : null };
 }
 
 async function openBatch(farmId: string, batchId: unknown) {
@@ -236,7 +279,12 @@ export async function createLog(
   const batch = await openBatch(actor.farmId, values.batchId);
   const totals = (await logTotals(actor.farmId, [String(batch._id)])).get(String(batch._id));
   const removed = totals ? totals.deaths + totals.culls + totals.sold : 0;
-  const log = check(values, { today, placedOn: batch.placedOn, aliveBefore: placedCount(batch) - removed });
+  const log = check(values, {
+    today,
+    placedOn: batch.placedOn,
+    aliveBefore: placedCount(batch) - removed,
+    layer: batch.type === "layer",
+  });
 
   const existing = await overlapping(actor.farmId, batch._id, log.date, log.endDate);
   if (existing) {
@@ -336,7 +384,12 @@ export async function updateLog(
     throw new HttpError(409, "stale", "Someone changed this log while you were editing. Open it again.");
   const totals = (await logTotals(actor.farmId, [String(batch._id)], id)).get(String(batch._id));
   const removed = totals ? totals.deaths + totals.culls + totals.sold : 0;
-  const log = check(values, { today, placedOn: batch.placedOn, aliveBefore: placedCount(batch) - removed });
+  const log = check(values, {
+    today,
+    placedOn: batch.placedOn,
+    aliveBefore: placedCount(batch) - removed,
+    layer: batch.type === "layer",
+  });
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);
   if (clash) throw alreadyLogged(log, String(clash._id));
