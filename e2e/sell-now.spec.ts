@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { ready, watchErrors, openRow, showOnly } from "./helpers";
 
 /** Birds to sell: a batch of this test's own, 40 days old. */
 async function birds(page: Page, label: string) {
@@ -45,17 +45,9 @@ test("sell two birds to someone with no details, for cash, in one step", async (
   await sheet.getByRole("button", { name: "Sold: ₦14,000 cash" }).click();
   await expect(page.getByText("Sold 2 birds for ₦14,000, paid in cash.")).toBeVisible();
 
-  await page.goto("/invoices");
-  await page.getByRole("radio", { name: "Paid", exact: true }).click();
-  // An invoice row (it has a number), not the "money owed" summary that lists customers too.
-  await expect(
-    page
-      .getByRole("main")
-      .getByRole("listitem")
-      .filter({ hasText: "Walk-in customers" })
-      .filter({ hasText: /INV-\d{4}-\d{4}/ })
-      .first(),
-  ).toContainText("Paid");
+  await page.goto("/invoices?view=list");
+  await showOnly(page, "Paid");
+  await expect(openRow(page, /^Open INV-\d{4}-\d{4}, Walk-in customers$/).first()).toContainText("Paid");
   expect(errors).toEqual([]);
 });
 
@@ -98,11 +90,8 @@ test("a pay-later sale is paid by transfer from its invoice", async ({ page }, i
   await expect(toast).toBeVisible();
   const number = /INV-\d{4}-\d{4}/.exec((await toast.textContent())!)![0];
 
-  await page.goto("/invoices");
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: new RegExp(number) })
-    .click();
+  await page.goto("/invoices?view=list");
+  await openRow(page, `${number},`).click();
   const invoice = page.getByRole("dialog", { name: number });
   await invoice.getByRole("button", { name: "Pay by transfer" }).click();
   const pay = page.getByRole("dialog", { name: "Pay by transfer" });
