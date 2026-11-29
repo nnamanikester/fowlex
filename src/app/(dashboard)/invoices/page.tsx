@@ -2,9 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { AgingPanel } from "./_components/aging-panel";
-import { InvoicesList } from "./_components/invoices-list";
+import { InvoicesBoard } from "./_components/invoices-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
+import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { invoiceAnalytics } from "@/lib/invoices/analytics";
 import { requireUser } from "@/lib/auth/current-user";
 import { paystackMode } from "@/lib/paystack/client";
 import { can } from "@/lib/auth/permissions";
@@ -21,7 +24,7 @@ export default function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
     <RequirePermission permission="invoice.read">
       <PageHeader
         title="Invoices"
-        description="Bills for delivered orders: what each customer owes, and when it's due."
+        description="What's billed and collected, how fast customers pay and what's late: then every invoice."
       />
       <Suspense fallback={<PageSkeleton />}>
         <Invoices searchParams={searchParams} />
@@ -34,33 +37,35 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
   const user = await requireUser();
   const now = await requestToday();
   const params = await searchParams;
-  const [invoices, customers, settings, owed] = await Promise.all([
+  const period = periodRange(readPeriod(params.period), now);
+  const [invoices, customers, settings, owed, data] = await Promise.all([
     listInvoices(user.farmId, { today: now }),
     listCustomers(user.farmId),
     readSettings(user.farmId),
     aging(user.farmId, now),
+    invoiceAnalytics(user.farmId, period, now),
   ]);
   const canWrite = can(user.role, "invoice.write");
   const forCustomer = typeof params.new === "string" ? params.new : undefined;
   const orders = typeof params.orders === "string" ? params.orders.split(",").filter(Boolean) : undefined;
   return (
-    <div className="space-y-5">
-      <AgingPanel aging={owed} />
-      <InvoicesList
-        invoices={invoices}
-        customers={customers
-          .filter((c) => c.status === "active")
-          .map((c) => ({ id: c.id, name: c.name, email: c.email }))}
-        vatRateBps={settings.vatEnabled ? settings.vatRateBps : null}
-        today={now}
-        canWrite={canWrite}
-        canPay={can(user.role, "payment.write")}
-        simulated={paystackMode() === "simulated"}
-        start={canWrite && forCustomer ? { customerId: forCustomer, orderIds: orders } : undefined}
-        openId={typeof params.open === "string" ? params.open : undefined}
-        filters
-        fab
-      />
-    </div>
+    <InvoicesBoard
+      data={data}
+      invoices={invoices}
+      customers={customers
+        .filter((c) => c.status === "active")
+        .map((c) => ({ id: c.id, name: c.name, email: c.email }))}
+      vatRateBps={settings.vatEnabled ? settings.vatRateBps : null}
+      period={period}
+      view={readView(params.view)}
+      query={params}
+      today={now}
+      canWrite={canWrite}
+      canPay={can(user.role, "payment.write")}
+      simulated={paystackMode() === "simulated"}
+      start={canWrite && forCustomer ? { customerId: forCustomer, orderIds: orders } : undefined}
+      openId={typeof params.open === "string" ? params.open : undefined}
+      owing={<AgingPanel aging={owed} />}
+    />
   );
 }

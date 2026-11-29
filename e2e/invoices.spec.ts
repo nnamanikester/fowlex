@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { choose, watchErrors } from "./helpers";
+import { choose, watchErrors, openRow, showOnly } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -94,12 +94,12 @@ test("a draft invoice is checked, then voided: its orders can be billed again", 
   await sheet.getByRole("button", { name: "Save as draft" }).click();
   await expect(page.getByText(/saved as a draft to check\.$/)).toBeVisible();
 
-  const invoices = page.getByRole("main").locator("section", { has: page.getByRole("heading", { name: "Invoices" }) });
-  const row = invoices.getByRole("listitem").filter({ hasText: customer.name });
+  await page.goto("/invoices?view=list");
+  const row = openRow(page, new RegExp(`^Open INV-\\d{4}-\\d{4}, ${customer.name}$`));
   // The two orders' own drafts became this one invoice once the list refreshes.
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Draft");
-  await row.getByRole("button").click();
+  await row.click();
   const invoice = page.getByRole("dialog", { name: new RegExp(customer.name) });
   await invoice.getByRole("button", { name: "Void it" }).click();
   const confirm = page.getByRole("dialog", { name: /^Void INV-/ });
@@ -108,7 +108,6 @@ test("a draft invoice is checked, then voided: its orders can be billed again", 
   await confirm.getByLabel("Why it's void").fill("Wrong discount");
   await confirm.getByRole("button", { name: "Void invoice" }).click();
   await expect(page.getByText(/^INV-\d{4}-\d{4} is void\.$/)).toBeVisible();
-  await page.getByRole("radio", { name: "All" }).click();
   await expect(row).toContainText("Void");
 
   await page.getByRole("main").getByRole("button", { name: "New invoice" }).first().click();
@@ -139,10 +138,10 @@ test("₦300,000 paid on a ₦500,000 invoice leaves it part paid with ₦200,00
   ).json();
   expect(invoice.totalKobo).toBe(50_000_000);
 
-  await page.goto("/invoices");
+  await page.goto("/invoices?view=list");
   const main = page.getByRole("main");
-  const row = main.getByRole("listitem").filter({ hasText: invoice.number });
-  await row.getByRole("button").click();
+  const row = openRow(page, `${invoice.number},`);
+  await row.click();
   const sheet = page.getByRole("dialog", { name: new RegExp(invoice.number) });
   await sheet.getByRole("button", { name: "Record a payment" }).click();
   const pay = page.getByRole("dialog", { name: "Record a payment" });
@@ -155,14 +154,14 @@ test("₦300,000 paid on a ₦500,000 invoice leaves it part paid with ₦200,00
   await expect(row).toContainText("Part paid");
   await expect(row).toContainText("₦200,000.00");
 
-  await row.getByRole("button").click();
+  await row.click();
   await expect(sheet.getByRole("listitem").filter({ hasText: "GTB-77821" })).toContainText("Bank transfer");
   await expect(sheet.getByRole("button", { name: "Void it" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Record a payment" }).click();
   await pay.getByRole("radio", { name: "Cash" }).click();
   await pay.getByRole("button", { name: "Record ₦200,000.00" }).click();
   await expect(page.getByText(`₦200,000.00 recorded: ${invoice.number} is paid in full.`)).toBeVisible();
-  await page.getByRole("radio", { name: "Paid", exact: true }).click();
+  await showOnly(page, "Paid");
   await expect(row).toContainText("Paid");
   expect(errors).toEqual([]);
 });

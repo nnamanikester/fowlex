@@ -1,0 +1,401 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-react";
+import { toast } from "sonner";
+
+import { InvoiceSheet } from "./invoice-sheet";
+import { NewInvoiceSheet } from "./new-invoice-sheet";
+import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { BreakdownBar, TrendChart } from "@/components/charts";
+import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
+import { type Column, DataTable } from "@/components/tables/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { daysBetween } from "@/lib/batches/rules";
+import { delta, pointsDelta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { formatRange } from "@/lib/dates";
+import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
+import { INVOICE_STATUS_LABELS, INVOICE_TONE, type InvoiceStatus, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
+import type { InvoiceView } from "@/lib/invoices/service";
+import { formatNaira } from "@/lib/money";
+import { Figure } from "../../reports/_components/reports-board";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
+const day = (d: string) => formatRange({ from: d, to: d });
+const n = (x: number) => x.toLocaleString("en-NG");
+const live = (i: InvoiceView) => i.status !== "paid" && i.status !== "void";
+
+/**
+ * Invoices: first what's billed and collected (against the period before, how much of it is paid
+ * and how fast, what's late and how late, who owes, and the transfer accounts), then every invoice
+ * of the period, and every one still to be paid, in a table.
+ */
+export function InvoicesBoard({
+  data,
+  invoices,
+  customers,
+  vatRateBps,
+  period,
+  view,
+  query,
+  today,
+  canWrite,
+  canPay,
+  simulated,
+  start,
+  openId,
+  owing,
+}: {
+  data: InvoiceAnalytics;
+  invoices: InvoiceView[];
+  customers: { id: string; name: string; email: string }[];
+  vatRateBps: number | null;
+  period: PeriodRange;
+  view: View;
+  query: Record<string, string | string[] | undefined>;
+  today: string;
+  canWrite: boolean;
+  canPay: boolean;
+  simulated: boolean;
+  /** Open "New invoice" at once, for a customer and orders (from an order's "Make an invoice"). */
+  start?: { customerId?: string; orderIds?: string[] };
+  /** Open this invoice at once (from an order's "See its invoice"). */
+  openId?: string;
+  /** Who owes, by customer and age (the aging panel). */
+  owing: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(
+    start ? "new" : (invoices.find((i) => i.id === openId) ?? null),
+  );
+  const add = canWrite ? (
+    <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={() => setOpen("new")}>
+      <Plus /> New invoice
+    </Button>
+  ) : undefined;
+  const done = (message: string) => {
+    setOpen(null);
+    toast.success(message);
+    router.refresh();
+  };
+  // The period's invoices, and every one still to be paid whatever its day.
+  const listed = invoices.filter((i) => live(i) || (i.issueDate >= period.from && i.issueDate <= period.to));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <ViewTabs view={view} listLabel="Invoices" path="/invoices" query={query} />
+        </div>
+        {add}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PeriodPicker value={period.period} />
+        <p className="text-sm text-fg-muted">
+          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
+        </p>
+      </div>
+
+      {view === "analytics" ? (
+        <Analytics data={data} owing={owing} />
+      ) : (
+        <InvoiceTable
+          invoices={listed}
+          today={today}
+          onOpen={setOpen}
+          empty={
+            <Panel>
+              <EmptyState
+                icon={<ReceiptText />}
+                title={invoices.length ? "No invoices in this period" : "No invoices yet"}
+                description={
+                  invoices.length
+                    ? "Choose a longer period to see more."
+                    : "Once an order is delivered, bill it here: the invoice is numbered, worked out with VAT if it's on, and emailed as a PDF."
+                }
+                action={add}
+              />
+            </Panel>
+          }
+        />
+      )}
+
+      {canWrite && customers.length > 0 && <Fab label="New invoice" icon={<Plus />} onClick={() => setOpen("new")} />}
+      {open === "new" ? (
+        <NewInvoiceSheet
+          customers={customers}
+          customerId={start?.customerId}
+          orderIds={start?.orderIds}
+          vatRateBps={vatRateBps}
+          today={today}
+          onClose={() => {
+            setOpen(null);
+            if (start) router.replace("/invoices", { scroll: false });
+          }}
+          onSaved={(message) => {
+            done(message);
+            if (start) router.replace("/invoices", { scroll: false });
+          }}
+        />
+      ) : (
+        open && (
+          <InvoiceSheet
+            invoice={open}
+            canWrite={canWrite}
+            canPay={canPay}
+            simulated={simulated}
+            today={today}
+            onClose={() => setOpen(null)}
+            onSaved={done}
+          />
+        )
+      )}
+    </div>
+  );
+}
+
+function Analytics({ data: d, owing }: { data: InvoiceAnalytics; owing: React.ReactNode }) {
+  const vs = "vs the period before";
+  const c = d.collections;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Billed"
+          icon={<ReceiptText />}
+          value={<Figure kobo={d.billedKobo} />}
+          valueText={formatNaira(d.billedKobo)}
+          delta={delta(d.billedKobo, d.previous.billedKobo)}
+          comparedTo={vs}
+          hint={`${n(d.billed)} invoice${d.billed === 1 ? "" : "s"} sent`}
+          spark={d.months.map((m) => m.billedKobo)}
+          href="/invoices?view=list"
+          action="Open the invoice list"
+        />
+        <MetricCard
+          label="Collected"
+          icon={<Banknote />}
+          value={<Figure kobo={d.collectedKobo} />}
+          valueText={formatNaira(d.collectedKobo)}
+          delta={delta(d.collectedKobo, d.previous.collectedKobo)}
+          comparedTo={vs}
+          hint="Payments recorded"
+          spark={d.months.map((m) => m.collectedKobo)}
+          href="/invoices?view=list"
+          action="Open the invoice list"
+        />
+        <MetricCard
+          label="Collection rate"
+          icon={<Gauge />}
+          value={d.collectionRate === null ? "–" : `${d.collectionRate}%`}
+          delta={pointsDelta(d.collectionRate, d.previous.collectionRate)}
+          comparedTo={vs}
+          hint="Of what was billed, paid so far"
+          href="/invoices?view=list"
+          action="Open the invoice list"
+        />
+        <MetricCard
+          label="Days to pay"
+          icon={<Clock />}
+          value={d.daysToPay === null ? "–" : `${d.daysToPay} days`}
+          delta={d.daysToPay === null ? null : delta(d.daysToPay, d.previous.daysToPay)}
+          invert
+          comparedTo={vs}
+          hint="From invoice to paid in full"
+          href="/invoices?view=list"
+          action="Open the invoice list"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Billed and collected" description="Invoices sent each month, and payments recorded.">
+          <TrendChart
+            title="Billed and collected by month"
+            data={d.months.map((m) => ({ label: short(m.month), billed: m.billedKobo, collected: m.collectedKobo }))}
+            series={[
+              { key: "billed", label: "Billed" },
+              { key: "collected", label: "Collected" },
+            ]}
+          />
+        </Panel>
+        <Panel
+          title="Overdue"
+          description={
+            d.overdue
+              ? `${formatNaira(d.overdueKobo)} on ${n(d.overdue)} invoice${d.overdue === 1 ? "" : "s"} past due, of ${formatNaira(d.owedKobo)} owed.`
+              : `Nothing past due. ${formatNaira(d.owedKobo)} owed, not yet due.`
+          }
+        >
+          <BreakdownBar
+            title="Overdue by how late"
+            parts={LATE_BANDS.map((b) => ({ label: LATE_LABELS[b], value: d.late[b] }))}
+          />
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {owing}
+        <Panel
+          title="Transfer accounts"
+          description="Accounts and checkouts made for customers to pay into, in the period."
+        >
+          <dl className="grid grid-cols-3 gap-4 text-sm">
+            {(
+              [
+                ["paid", "Paid", "text-success-fg"],
+                ["waiting", "Waiting", "text-warning-fg"],
+                ["expired", "Expired", "text-fg-muted"],
+              ] as const
+            ).map(([key, label, tone]) => (
+              <div key={key}>
+                <dt className="text-xs font-semibold text-fg-muted">{label}</dt>
+                <dd className={`num text-2xl font-bold ${tone}`}>{n(c[key].count)}</dd>
+                <dd className="num text-xs text-fg-subtle">{formatNaira(c[key].kobo)}</dd>
+              </div>
+            ))}
+          </dl>
+          {c.waiting.count > 0 && (
+            <p className="mt-4 flex items-center gap-2 text-sm text-fg-muted">
+              <AlarmClock className="size-4 text-warning-fg" aria-hidden />
+              {formatNaira(c.waiting.kobo)} is waiting to come in on transfer accounts.
+            </p>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+const SHOW = [
+  { value: "unpaid", label: "To be paid" },
+  { value: "overdue", label: "Overdue" },
+  { value: "paid", label: "Paid" },
+  { value: "draft", label: "Draft" },
+  { value: "void", label: "Void" },
+] as const;
+
+function InvoiceTable({
+  invoices,
+  today,
+  onOpen,
+  empty,
+}: {
+  invoices: InvoiceView[];
+  today: string;
+  onOpen: (i: InvoiceView) => void;
+  empty: React.ReactNode;
+}) {
+  const [show, setShow] = React.useState<(typeof SHOW)[number]["value"] | "">("");
+  const shown = invoices.filter((i) =>
+    !show ? true : show === "unpaid" ? live(i) : i.status === (show as InvoiceStatus),
+  );
+  const columns: Column<InvoiceView>[] = [
+    {
+      id: "customer",
+      header: "Invoice",
+      cell: (i) => (
+        <span className="block min-w-0">
+          <span className="block truncate font-semibold text-fg">{i.customerName}</span>
+          <span className="block truncate text-xs font-normal text-fg-muted">{i.number}</span>
+        </span>
+      ),
+      sortValue: (i) => i.customerName,
+      csv: (i) => i.customerName,
+    },
+    {
+      id: "number",
+      header: "Number",
+      cell: (i) => <span className="whitespace-nowrap font-mono text-xs">{i.number}</span>,
+      sortValue: (i) => i.number,
+      csv: (i) => i.number,
+      defaultHidden: true,
+      onPhone: false,
+    },
+    {
+      id: "issued",
+      header: "Issued",
+      cell: (i) => <span className="whitespace-nowrap">{day(i.issueDate)}</span>,
+      sortValue: (i) => i.issueDate,
+      csv: (i) => i.issueDate,
+      hideBelow: "md",
+    },
+    {
+      id: "due",
+      header: "Due",
+      cell: (i) => {
+        const late = i.status === "overdue" ? daysBetween(i.dueDate, today) : 0;
+        return (
+          <span className="whitespace-nowrap">
+            {day(i.dueDate)}
+            {late > 0 && <span className="block text-xs font-medium text-danger-fg">{n(late)} days late</span>}
+          </span>
+        );
+      },
+      sortValue: (i) => i.dueDate,
+      csv: (i) => i.dueDate,
+    },
+    {
+      id: "total",
+      header: "Total",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (i) => formatNaira(i.totalKobo),
+      sortValue: (i) => i.totalKobo,
+      csv: (i) => i.totalKobo / 100,
+      total: (rows) => formatNaira(rows.reduce((t, i) => t + (i.status === "void" ? 0 : i.totalKobo), 0)),
+      totalCsv: (rows) => rows.reduce((t, i) => t + (i.status === "void" ? 0 : i.totalKobo), 0) / 100,
+      hideBelow: "md",
+    },
+    {
+      id: "paid",
+      header: "Paid",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (i) => (i.paidKobo ? formatNaira(i.paidKobo) : <span className="text-fg-subtle">–</span>),
+      sortValue: (i) => i.paidKobo,
+      csv: (i) => i.paidKobo / 100,
+      total: (rows) => formatNaira(rows.reduce((t, i) => t + i.paidKobo, 0)),
+      totalCsv: (rows) => rows.reduce((t, i) => t + i.paidKobo, 0) / 100,
+      hideBelow: "lg",
+      onPhone: false,
+    },
+    {
+      id: "balance",
+      header: "To pay",
+      align: "right",
+      className: "whitespace-nowrap",
+      cell: (i) => (live(i) && i.balanceKobo ? formatNaira(i.balanceKobo) : <span className="text-fg-subtle">–</span>),
+      sortValue: (i) => (live(i) ? i.balanceKobo : 0),
+      csv: (i) => (live(i) ? i.balanceKobo / 100 : 0),
+      total: (rows) => formatNaira(rows.reduce((t, i) => t + (live(i) ? i.balanceKobo : 0), 0)),
+      totalCsv: (rows) => rows.reduce((t, i) => t + (live(i) ? i.balanceKobo : 0), 0) / 100,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (i) => <Badge tone={INVOICE_TONE[i.status]}>{INVOICE_STATUS_LABELS[i.status]}</Badge>,
+      sortValue: (i) => INVOICE_STATUS_LABELS[i.status],
+      csv: (i) => INVOICE_STATUS_LABELS[i.status],
+    },
+  ];
+  return (
+    <DataTable
+      label="Invoices"
+      rows={shown}
+      columns={columns}
+      getRowId={(i) => i.id}
+      searchPlaceholder="Search by customer or number"
+      initialSort={{ id: "issued", dir: "desc" }}
+      csv={{ filename: "fowlex-invoices" }}
+      onRowClick={onOpen}
+      rowLabel={(i) => `Open ${i.number}, ${i.customerName}`}
+      filtered={shown.length < invoices.length}
+      toolbar={<FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="All" />}
+      empty={empty}
+    />
+  );
+}
