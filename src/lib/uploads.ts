@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { put } from "@vercel/blob";
+import { get, put } from "@vercel/blob";
 
 import { HttpError } from "@/lib/auth/guard";
 
@@ -17,8 +17,9 @@ const local = () =>
   !process.env.BLOB_READ_WRITE_TOKEN && (process.env.NODE_ENV !== "production" || process.env.UPLOADS_LOCAL === "1");
 
 /**
- * Keeps a receipt (a photo or a PDF, up to 5 MB) in Vercel Blob under a path nobody can guess, and
- * returns its address. Without a Blob store it's kept in memory in development and tests.
+ * Keeps a receipt (a photo or a PDF, up to 5 MB) privately in Vercel Blob under the farm's folder,
+ * and returns the app address it's served from. Without a Blob store it's kept in memory in
+ * development and tests.
  */
 export async function storeUpload(farmId: string, file: unknown) {
   if (!(file instanceof File) || file.size === 0)
@@ -29,13 +30,21 @@ export async function storeUpload(farmId: string, file: unknown) {
   const name = file.name.replace(/[^\w.\- ]+/g, "").slice(-80) || "receipt";
   const id = randomUUID();
   if (process.env.BLOB_READ_WRITE_TOKEN) {
-    const blob = await put(`receipts/${farmId}/${id}-${name.replace(/\s+/g, "-")}`, file, {
-      access: "public",
-      contentType: file.type,
-    });
-    return { url: blob.url, name };
+    await put(`receipts/${farmId}/${id}`, file, { access: "private", contentType: file.type });
+    return { url: `/api/uploads/${id}`, name };
   }
   if (!local()) throw new HttpError(503, "uploads_off", "Receipt uploads aren't set up yet: add the Blob store.");
   localUploads().set(id, { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name, farmId });
   return { url: `/api/uploads/${id}`, name };
+}
+
+/** A stored receipt for this farm, or null when it isn't there (or belongs to another farm). */
+export async function readUpload(farmId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const kept = localUploads().get(id);
+  if (kept) return kept.farmId === farmId ? { body: kept.bytes, type: kept.type, name: kept.name } : null;
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
+  const blob = await get(`receipts/${farmId}/${id}`, { access: "private" });
+  if (blob?.statusCode !== 200) return null;
+  return { body: blob.stream, type: blob.blob.contentType, name: "" };
 }
