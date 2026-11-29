@@ -123,9 +123,16 @@ test("a supplier's page shows what's owed after two unpaid purchases", async ({ 
         method: "later",
       },
     });
+  // On Suppliers: what they're owed, in what the farm owes and in their row.
   await page.goto("/suppliers");
-  await expect(page.getByRole("link", { name: new RegExp(supplier.name) })).toContainText("You owe ₦50,000.00");
-  await page.getByRole("link", { name: new RegExp(supplier.name) }).click();
+  const owing = page
+    .getByRole("main")
+    .locator("section", { has: page.getByRole("heading", { name: "What you owe, and how long" }) });
+  await expect(owing.getByRole("listitem").filter({ hasText: supplier.name })).toContainText("₦50,000.00");
+  await page.goto("/suppliers?view=list");
+  await page.getByRole("main").getByRole("searchbox", { name: "Search suppliers" }).fill(supplier.name);
+  // A row (or a phone's card) opens the supplier.
+  await page.getByRole("main").getByLabel(`Open ${supplier.name}`).locator("visible=true").click();
   await expect(page.getByRole("main").getByText("₦50,000.00").first()).toBeVisible();
   await expect(page.getByText("2 not paid yet")).toBeVisible();
 });

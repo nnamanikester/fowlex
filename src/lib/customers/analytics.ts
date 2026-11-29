@@ -100,13 +100,14 @@ function totalsOf(
   from: string,
   owes = { owes: 0, overdue: 0 },
 ): CustomerTotals {
-  const boughtKobo = a.invoices.reduce((n, i) => n + i.totalKobo - (i.vatKobo ?? 0), 0);
+  const boughtKobo = a.invoices.reduce((n, i) => n + i.totalKobo - i.vatKobo, 0);
   const buyers = new Set(a.invoices.map((i) => String(i.customerId)));
   const orderKobo = a.orders.reduce((n, o) => n + o.totalKobo, 0);
   return {
     boughtKobo,
     buying: buyers.size,
-    newCustomers: [...buyers].filter((id) => (a.firsts.get(id) ?? "") >= from).length,
+    // Everyone invoiced has a first invoice.
+    newCustomers: [...buyers].filter((id) => a.firsts.get(id)! >= from).length,
     orders: a.orders.length,
     averageOrderKobo: a.orders.length ? Math.round(orderKobo / a.orders.length) : null,
     daysToPay: mean(a.paid.map((p) => p.days)),
@@ -155,11 +156,12 @@ export async function customerAnalytics(
     const debt = owedBy.get(c.id);
     const overdue = lateOf.get(c.id) ?? 0;
     const oldest = debt
-      ? ((["90+", "61-90", "31-60", "0-30"] as AgingBand[]).find((b) => debt.bands[b] > 0) ?? null)
+      ? // A debt is in some band.
+        (["90+", "61-90", "31-60", "0-30"] as AgingBand[]).find((b) => debt.bands[b] > 0)!
       : null;
     return {
       ...c,
-      boughtKobo: invoices.reduce((n, i) => n + i.totalKobo - (i.vatKobo ?? 0), 0),
+      boughtKobo: invoices.reduce((n, i) => n + i.totalKobo - i.vatKobo, 0),
       orders: orders.length,
       birds: orders.reduce((n, o) => n + o.lines.reduce((m, l) => m + l.birds, 0), 0),
       averageOrderKobo: orders.length ? Math.round(orders.reduce((n, o) => n + o.totalKobo, 0) / orders.length) : null,
@@ -168,7 +170,7 @@ export async function customerAnalytics(
       overdueKobo: overdue,
       oldest,
       lastOrder: lastOf.get(c.id) ?? null,
-      isNew: invoices.length > 0 && (now.firsts.get(c.id) ?? "") >= period.from,
+      isNew: invoices.length > 0 && now.firsts.get(c.id)! >= period.from,
     };
   });
 
@@ -180,12 +182,12 @@ export async function customerAnalytics(
     months: period.months.map((month) => {
       const of = now.invoices.filter((i) => i.issueDate.startsWith(month));
       const buyers = new Set(of.map((i) => String(i.customerId)));
-      const fresh = [...buyers].filter((id) => (now.firsts.get(id) ?? "").startsWith(month)).length;
+      const fresh = [...buyers].filter((id) => now.firsts.get(id)!.startsWith(month)).length;
       return {
         month,
         newCustomers: fresh,
         returning: buyers.size - fresh,
-        boughtKobo: of.reduce((n, i) => n + i.totalKobo - (i.vatKobo ?? 0), 0),
+        boughtKobo: of.reduce((n, i) => n + i.totalKobo - i.vatKobo, 0),
       };
     }),
   };
