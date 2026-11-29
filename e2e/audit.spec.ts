@@ -17,10 +17,14 @@ test("a change to someone's role shows in the audit log as the owner's, with bef
   await page.getByRole("button", { name: "Who: Anyone" }).click();
   await page.getByRole("menuitem", { name: E2E_USERS.owner.name }).click();
 
-  const row = page.getByRole("row").filter({ hasText: name }).first();
+  // A table row on a computer; a card on a phone, which shows every column.
+  const row = page
+    .getByRole(test.info().project.use.isMobile ? "listitem" : "row")
+    .filter({ hasText: name })
+    .first();
   await expect(row).toContainText(E2E_USERS.owner.name);
   await expect(row).toContainText("Changed");
-  if (!test.info().project.use.isMobile) await expect(row).toContainText("Role: staff → manager");
+  await expect(row).toContainText("Role: staff → manager");
 
   // Put them back for the other tests.
   await page.goto("/settings/users");

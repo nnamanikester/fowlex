@@ -13,6 +13,8 @@ test("design page components work with no console errors", async ({ page }) => {
 
   // Menu: opens, moves with the keyboard, closes on Escape and gives focus back.
   const menuButton = page.getByRole("button", { name: "Batch actions" });
+  // Once the page is interactive: a button replaced while hydrating takes the focus with it.
+  await ready(menuButton);
   await menuButton.click();
   await expect(page.getByRole("menu", { name: "Batch actions" })).toBeVisible();
   await page.keyboard.press("ArrowDown");

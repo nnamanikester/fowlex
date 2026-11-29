@@ -171,8 +171,13 @@ number with its change and a `Sparkline`; `invert` when down is good, like feed 
   are checked; previews with remove. Uploading is the form's job.
 - `DataTable` (`components/tables`): sortable headers, search over the CSV columns, a toolbar slot
   for filters, pages, an empty state, Export CSV (`lib/csv.ts`: byte-order mark for Excel, formulas
-  neutralised, money as naira numbers) and row clicks. Put a link in the first cell so rows work
-  from the keyboard too. `hideBelow` drops less important columns on phones.
+  neutralised, money as naira numbers) and row clicks (Enter opens a focused row). Columns can be
+  shown or hidden (remembered in the browser; `defaultHidden` starts one off), `total` adds a
+  totals row over every row the search keeps, and the header stays put while rows scroll. The CSV
+  is exactly what's shown: the columns on, every kept row in order, and the totals. On a phone each
+  row is a card (first column as its title, the rest as labelled pairs) with a Sort by dropdown;
+  `phone="scroll"` keeps the table where figures are read down a column (profit and loss).
+  `hideBelow` drops less important columns from the table on smaller screens.
 
 **Charts** (`components/charts`, Recharts): `TrendChart` (one to six lines over time; a single series
 gets a wash), `ForecastChart` (actual, a dashed forecast in the same colour, the 80% range as a band,
