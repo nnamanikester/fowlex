@@ -5,6 +5,7 @@ import type { CsvValue } from "@/lib/csv";
 
 type Expense = {
   number: string;
+  approval?: string;
   date: string;
   category: string;
   description: string;
@@ -25,12 +26,18 @@ export type ExpenseFilter = {
   month: string;
   /** A category key, or "" for all. */
   category: string;
-  status: "all" | "owed" | "paid";
+  status: "all" | "owed" | "paid" | "waiting" | "approved";
+  /** Days from and to (Lagos), both included; either left out is open. */
+  from?: string;
+  to?: string;
+  /** A batch id, "shared" for spending charged to no batch, or "" for all. */
+  batch?: string;
 };
 
 /**
  * The expenses matching a filter: words found in the number, description, category, payee or
- * notes (any order, any case); a month; a category; owed (including transfers on their way) or paid.
+ * notes (any order, any case); a month, or days from and to; a category; a batch, or shared; owed
+ * (including transfers on their way), paid, waiting for approval, or approved (what counts).
  */
 export function filterExpenses<E extends Expense>(
   expenses: E[],
@@ -40,6 +47,11 @@ export function filterExpenses<E extends Expense>(
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
   return expenses.filter((e) => {
     if (f.month && e.date.slice(0, 7) !== f.month) return false;
+    if (f.from && e.date < f.from) return false;
+    if (f.to && e.date > f.to) return false;
+    if (f.batch && (f.batch === "shared" ? e.batchId : e.batchId !== f.batch)) return false;
+    if (f.status === "waiting" && e.approval !== "pending") return false;
+    if (f.status === "approved" && e.approval !== "approved") return false;
     if (f.category && e.category !== f.category) return false;
     if (f.status === "paid" && e.paymentStatus !== "paid") return false;
     if (f.status === "owed" && e.paymentStatus === "paid") return false;

@@ -79,3 +79,13 @@ export async function choose(
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * An expense in the Expenses list (`/expenses?view=list`): its table row on a computer, its card
+ * on a phone, by words in its description. A tap opens it.
+ */
+export const expenseRow = (page: import("@playwright/test").Page, words: string) =>
+  page
+    .getByRole("main")
+    .getByLabel(new RegExp(`^Open EXP-\\S+, .*${escape(words)}`))
+    .locator("visible=true");
