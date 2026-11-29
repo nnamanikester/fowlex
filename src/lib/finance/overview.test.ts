@@ -88,6 +88,8 @@ async function farm() {
       farmId,
       customerId,
       number,
+      pricing: "perKg",
+      priceKobo: 300_000,
       status: "active",
       startDate: "2026-06-01",
       endDate,
@@ -125,12 +127,25 @@ describe("the Overview", () => {
     expect(data.owedKobo).toBe(75_000_000);
     expect(data.overdue).toEqual({ count: 1, kobo: 50_000_000 });
 
-    // Six months of trend, the last two with income.
-    expect(data.trend.map((t) => t.month)).toEqual(["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]);
+    // Twelve months of trend, the last two with income.
+    expect(data.trend).toHaveLength(12);
+    expect(data.trend[0].month).toBe("2025-12");
     expect(data.trend.slice(-2)).toEqual([
-      { month: "2026-10", incomeKobo: 60_000_000, costKobo: 3_000_000 },
-      { month: "2026-11", incomeKobo: 25_000_000, costKobo: 5_000_000 },
+      { month: "2026-10", incomeKobo: 60_000_000, costKobo: 3_000_000, profitKobo: 57_000_000 },
+      { month: "2026-11", incomeKobo: 25_000_000, costKobo: 5_000_000, profitKobo: 20_000_000 },
     ]);
+    // Last month to the same day, to compare this month so far with.
+    const october = await monthPnl(owner.farmId, "2026-10", "accrual", "2026-10-28");
+    expect(data.lastMonth).toMatchObject({
+      month: "2026-10",
+      incomeKobo: october.incomeKobo,
+      costKobo: october.costKobo,
+    });
+    // The batch on the farm: its birds at today's weight, at the contracts' ₦3,000 a kg.
+    expect(data.headingToSale.map((b) => b.liveBirds)).toEqual([1000]);
+    const [b] = data.headingToSale;
+    expect(data.live).toEqual({ birds: 1000, valueKobo: Math.round((1000 * b.weightNowGrams * 300_000) / 1000) });
+    expect(data.owingKobo).toBe(0);
     expect(data.paystackKobo).toBeNull();
     expect(data.alerts).toEqual([
       { kind: "overdue", title: "1 invoice overdue", detail: expect.any(String), href: "/invoices" },
@@ -144,8 +159,30 @@ describe("the Overview", () => {
     ]);
   });
 
+  it("adds up what's owed to suppliers: unpaid and on its way, not paid", async () => {
+    const { owner } = await farm();
+    const farmId = new Types.ObjectId(owner.farmId);
+    const expense = (paymentStatus: string, amountKobo: number) =>
+      ExpenseModel.collection.insertOne({
+        farmId,
+        number: `EXP-${Math.random()}`,
+        supplierId: new Types.ObjectId(),
+        category: "feed",
+        date: "2026-11-02",
+        amountKobo,
+        approval: "approved",
+        paymentStatus,
+        deletedAt: null,
+      });
+    await expense("unpaid", 4_000_000);
+    await expense("paying", 1_000_000);
+    await expense("paid", 9_000_000);
+    expect((await overview(owner.farmId, TODAY)).owingKobo).toBe(5_000_000);
+  });
+
   it("is calm for a new farm", async () => {
     const data = await overview(String(oid()), TODAY);
+    expect(data.live).toEqual({ birds: 0, valueKobo: null });
     expect(data).toMatchObject({ owedKobo: 0, overdue: { count: 0, kobo: 0 }, alerts: [] });
     expect(data.month).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });
   });

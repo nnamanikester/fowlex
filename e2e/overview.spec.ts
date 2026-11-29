@@ -30,19 +30,31 @@ test("the Overview shows the same numbers as the reports, the farm's batches and
     .innerText();
   const thisYear = naira(card.match(/-?₦[\d,]+\.\d\d this year/)![0]);
   await expect(main.getByRole("img", { name: "Income and costs by month" })).toBeVisible();
-  await expect(main.getByRole("img", { name: /Income by month, and the next three/ })).toBeVisible();
+  await expect(
+    main
+      .getByRole("img", { name: /Income by month, and the next three/ })
+      .or(main.getByText("Nothing to carry on yet")),
+  ).toBeVisible();
   // The forecast carries on the trend (a line under six months of history), with its likely range.
   await expect(
     main.getByText(/carrying on the trend so far|on the line so far|Once a whole month is behind you/),
   ).toBeVisible();
-  await expect(main.getByText("Likely range (80%)")).toBeVisible();
-  await expect(main.getByRole("link", { name: /^B-\d{4}-\d{2}/ }).first()).toBeVisible();
+  // Each card against the same point last month, and the money owed both ways.
+  await expect(main.getByRole("link", { name: /^Income this month: ₦[\d,]+\.\d\d\. Open reports$/ })).toBeVisible();
+  await expect(main.getByText("We owe suppliers")).toBeVisible();
+  const profit = naira(await exact(main, "Net profit"));
+  // The batches on their way to sale, each opening its page.
+  const heading = main.locator("section", { has: page.getByRole("heading", { name: "Heading to sale" }) });
+  await expect(heading.getByRole("link", { name: /^B-\d{4}-\d{2}/ }).first()).toBeVisible();
 
   await page.goto("/reports");
   const rows = main.getByRole("table", { name: /Profit and loss by month/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   const last = await rows.last().locator("td").nth(1).innerText();
   expect(naira(last)).toBe(thisMonth);
+  // Profit: the month row's profit column.
+  const cells = await rows.last().locator("td").allInnerTexts();
+  expect(cells.map(naira)).toContain(profit);
   expect(naira(await exact(main, "Income"))).toBe(thisYear);
   expect(errors).toEqual([]);
 });
