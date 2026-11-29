@@ -1,31 +1,54 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const put = vi.hoisted(() => vi.fn(async (path: string) => ({ url: `https://blob.example/${path}` })));
-vi.mock("@vercel/blob", () => ({ put }));
+const { get, put } = vi.hoisted(() => ({
+  put: vi.fn(async (path: string) => ({ url: `https://blob.example/${path}` })),
+  get: vi.fn(),
+}));
+vi.mock("@vercel/blob", () => ({ get, put }));
 
-import { localUploads, storeUpload } from "./uploads";
+import { localUploads, readUpload, storeUpload } from "./uploads";
 
 afterEach(() => vi.unstubAllEnvs());
 const file = (type = "image/jpeg", bytes = 10, name = "My receipt (1).jpg") =>
   new File([new Uint8Array(bytes)], name, { type });
 
 describe("receipt uploads", () => {
-  it("puts receipts in Blob under a path nobody can guess", async () => {
+  it("puts receipts in the private Blob store under the farm's folder, served from the app", async () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_x");
     const kept = await storeUpload("farm1", file());
     expect(kept.name).toBe("My receipt 1.jpg");
-    expect(kept.url).toMatch(/^https:\/\/blob\.example\/receipts\/farm1\/[\w-]{36}-My-receipt-1\.jpg$/);
-    expect(put).toHaveBeenCalledWith(expect.any(String), expect.any(File), {
-      access: "public",
+    expect(kept.url).toMatch(/^\/api\/uploads\/[0-9a-f-]{36}$/);
+    const id = kept.url.split("/").pop();
+    expect(put).toHaveBeenCalledWith(`receipts/farm1/${id}`, expect.any(File), {
+      access: "private",
       contentType: "image/jpeg",
     });
+  });
+
+  it("reads them back from the farm's own folder only", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_x");
+    const id = "0b7c6f1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e";
+    const stream = new ReadableStream();
+    get.mockResolvedValueOnce({ statusCode: 200, stream, blob: { contentType: "application/pdf" } });
+    expect(await readUpload("farm1", id)).toEqual({ body: stream, type: "application/pdf", name: "" });
+    expect(get).toHaveBeenCalledWith(`receipts/farm1/${id}`, { access: "private" });
+    get.mockResolvedValueOnce(null);
+    expect(await readUpload("farm2", id)).toBeNull();
+    get.mockClear();
+    expect(await readUpload("farm1", "../farm2/x")).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    expect(await readUpload("farm1", id)).toBeNull();
   });
 
   it("keeps them in memory without a store in development or tests, and refuses in production", async () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     const kept = await storeUpload("farm1", file("application/pdf", 3, "%%%"));
     expect(kept).toMatchObject({ name: "receipt" });
-    expect(localUploads().get(kept.url.split("/").pop()!)).toMatchObject({ type: "application/pdf", farmId: "farm1" });
+    const id = kept.url.split("/").pop()!;
+    expect(localUploads().get(id)).toMatchObject({ type: "application/pdf", farmId: "farm1" });
+    expect(await readUpload("farm1", id)).toMatchObject({ type: "application/pdf", name: "receipt" });
+    expect(await readUpload("farm2", id)).toBeNull();
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("UPLOADS_LOCAL", "");
     await expect(storeUpload("farm1", file())).rejects.toMatchObject({ status: 503 });
