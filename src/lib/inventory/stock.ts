@@ -9,9 +9,9 @@
  */
 /**
  * Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. Set:
- * eggs put in an incubator to hatch.
+ * eggs put in an incubator to hatch. Clear: infertile eggs taken out at candling, back to sell.
  */
-export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment", "laid", "sold", "set"] as const;
+export const MOVEMENT_TYPES = ["opening", "purchase", "usage", "adjustment", "laid", "sold", "set", "clear"] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 export const MOVEMENT_LABELS: Record<MovementType, string> = {
@@ -22,6 +22,7 @@ export const MOVEMENT_LABELS: Record<MovementType, string> = {
   laid: "Laid",
   sold: "Sold",
   set: "Set to hatch",
+  clear: "Clears back",
 };
 
 export type Movement = {

@@ -1,7 +1,7 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
-import { SETTING_STATUSES } from "@/lib/hatchery/rules";
+import { CLEARS_TO, SETTING_STATUSES } from "@/lib/hatchery/rules";
 
 /**
  * A setting: eggs from a breeder flock's day, set in an incubator to hatch 21 days later. Its
@@ -21,6 +21,31 @@ const schema = new Schema(
     eggs: { type: Number, required: true, min: 1 },
     /** The farm's price a tray of eggs when they were set; 0 before any egg sale. */
     trayValueKobo: { type: Number, default: 0, min: 0 },
+    /** The first candling (day 7 to 10): clear eggs and early dead taken out; clears sold or thrown away. */
+    candling: {
+      type: new Schema(
+        {
+          on: { type: String, required: true },
+          clear: { type: Number, required: true, min: 0 },
+          earlyDead: { type: Number, required: true, min: 0 },
+          clearsTo: { type: String, enum: CLEARS_TO, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    /** The move to the hatcher (day 18), and the late dead taken out then. */
+    transfer: {
+      type: new Schema(
+        {
+          on: { type: String, required: true },
+          lateDead: { type: Number, required: true, min: 0 },
+          hatcherId: { type: Schema.Types.ObjectId, ref: "Incubator", default: null },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     status: { type: String, enum: SETTING_STATUSES, default: "incubating" },
     notes: { type: String, trim: true, default: "" },
   },

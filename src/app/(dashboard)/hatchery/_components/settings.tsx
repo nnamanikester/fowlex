@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Egg, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Egg, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Field } from "@/components/auth";
@@ -11,12 +11,20 @@ import { ConfirmDialog, EmptyState, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
-import { hatchDayOf, INCUBATION_DAYS } from "@/lib/hatchery/rules";
+import {
+  CANDLING_FROM_DAY,
+  type ClearsTo,
+  fertility,
+  hatchDayOf,
+  INCUBATION_DAYS,
+  TRANSFER_FROM_DAY,
+} from "@/lib/hatchery/rules";
 import type { SetChoices, SettingView } from "@/lib/hatchery/settings";
 import { trays } from "@/lib/logs/rules";
 import { formatNaira } from "@/lib/money";
@@ -49,6 +57,14 @@ export function Settings({
   const router = useRouter();
   const [setting, setSetting] = React.useState(start ?? null);
   const [removing, setRemoving] = React.useState<SettingView | null>(null);
+  const [candling, setCandling] = React.useState<SettingView | null>(null);
+  const [moving, setMoving] = React.useState<SettingView | null>(null);
+  const done = (message: string) => {
+    setCandling(null);
+    setMoving(null);
+    toast.success(message);
+    router.refresh();
+  };
   const running = settings.filter((s) => s.status === "incubating");
 
   return (
@@ -90,12 +106,35 @@ export function Settings({
                   <Badge tone="info">
                     Day {Math.max(0, s.day)} of {INCUBATION_DAYS}
                   </Badge>
+                  {s.fertility !== null && <Badge tone="success">{s.fertility}% fertile</Badge>}
                 </p>
                 <p className="num text-sm text-fg-muted">
-                  {n(s.eggs)} eggs from {s.flockCode} in {s.incubatorName} · hatch {day(s.hatchOn)}
+                  {n(s.eggs)} eggs from {s.flockCode} in {s.transfer?.hatcherName ?? s.incubatorName} · hatch{" "}
+                  {day(s.hatchOn)}
+                  {s.eggsIn !== s.eggs ? ` · ${n(s.eggsIn)} still in` : ""}
                   {s.eggValueKobo ? ` · worth ${formatNaira(s.eggValueKobo)}` : ""}
                 </p>
               </div>
+              {canLog && s.day >= CANDLING_FROM_DAY && (
+                <Button
+                  variant={s.candling ? "ghost" : "secondary"}
+                  size="sm"
+                  aria-label={`${s.candling ? "Candling of" : "Candle"} ${s.number}`}
+                  onClick={() => setCandling(s)}
+                >
+                  <Lightbulb /> {s.candling ? "Candling" : "Candle"}
+                </Button>
+              )}
+              {canLog && s.day >= TRANSFER_FROM_DAY && (
+                <Button
+                  variant={s.transfer ? "ghost" : "secondary"}
+                  size="sm"
+                  aria-label={`${s.transfer ? "Move of" : "Move to hatcher"} ${s.number}`}
+                  onClick={() => setMoving(s)}
+                >
+                  <ArrowRightLeft /> {s.transfer ? "Moved" : "Move to hatcher"}
+                </Button>
+              )}
               {canLog && s.day <= 0 && (
                 <Button variant="ghost" size="sm" aria-label={`Take back ${s.number}`} onClick={() => setRemoving(s)}>
                   <Trash2 /> Take back
@@ -118,6 +157,16 @@ export function Settings({
             router.replace("/hatchery");
             router.refresh();
           }}
+        />
+      )}
+      {candling && <CandleSheet setting={candling} today={today} onClose={() => setCandling(null)} onDone={done} />}
+      {moving && (
+        <MoveSheet
+          setting={moving}
+          hatchers={choices.hatchers}
+          today={today}
+          onClose={() => setMoving(null)}
+          onDone={done}
         />
       )}
       <ConfirmDialog
@@ -310,6 +359,196 @@ function SetEggsSheet({
           </p>
         </div>
       )}
+    </Sheet>
+  );
+}
+
+const whole = (v: string) => v.replace(/\D/g, "").slice(0, 7);
+
+/**
+ * The first candling, on day 7 to 10: the clear (infertile) eggs and early dead taken out. Clear
+ * eggs are good to eat: sold, they go back into the egg stock.
+ */
+function CandleSheet({
+  setting,
+  today,
+  onClose,
+  onDone,
+}: {
+  setting: SettingView;
+  today: string;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [clear, setClear] = React.useState(setting.candling ? String(setting.candling.clear) : "");
+  const [earlyDead, setEarlyDead] = React.useState(setting.candling ? String(setting.candling.earlyDead) : "");
+  const [clearsTo, setClearsTo] = React.useState<ClearsTo>(setting.candling?.clearsTo ?? "sold");
+  const action = useAction();
+  const clears = Number(clear || 0);
+  const rate = fertility(setting.eggs, clears);
+
+  const save = () =>
+    void action.run(
+      () =>
+        apiRequest<SettingView>(`/api/hatchery/settings/${setting.id}/candling`, "POST", {
+          on: setting.candling?.on ?? today,
+          clear: clears,
+          earlyDead: Number(earlyDead || 0),
+          clearsTo,
+          version: setting.version,
+        }),
+      { onSuccess: (s) => onDone(`${s.number} candled: ${s.fertility}% fertile, ${n(s.eggsIn)} eggs still in.`) },
+    );
+
+  return (
+    <Sheet
+      open
+      onClose={() => !action.busy && onClose()}
+      title={`Candle ${setting.number}`}
+      subtitle={`${n(setting.eggs)} eggs from ${setting.flockCode}, day ${setting.day}`}
+      footer={
+        <div className="space-y-2">
+          <ActionFeedback action={action} />
+          <p className="num flex items-baseline justify-between text-sm" aria-live="polite">
+            <span className="text-fg-muted">Fertility</span>
+            <span className="text-lg font-semibold text-fg">{rate === null ? "–" : `${rate}%`}</span>
+          </p>
+          <Button size="lg" fullWidth loading={action.busy} onClick={save}>
+            Save candling
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="clear" label="Clear eggs" error={action.fieldError("clear")} hint="Infertile: light shows through">
+            {(a11y) => (
+              <Input
+                {...a11y}
+                inputMode="numeric"
+                className="num"
+                placeholder="0"
+                value={clear}
+                onChange={(e) => setClear(whole(e.target.value))}
+              />
+            )}
+          </Field>
+          <Field
+            id="earlyDead"
+            label="Early dead"
+            error={action.fieldError("earlyDead")}
+            hint="A blood ring, no growth"
+          >
+            {(a11y) => (
+              <Input
+                {...a11y}
+                inputMode="numeric"
+                className="num"
+                placeholder="0"
+                value={earlyDead}
+                onChange={(e) => setEarlyDead(whole(e.target.value))}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-sm font-semibold text-fg">What happens to the clears</span>
+          <Segmented<ClearsTo>
+            label="What happens to the clears"
+            className="w-full"
+            value={clearsTo}
+            onChange={setClearsTo}
+            options={[
+              { value: "sold", label: "Back to stock to sell" },
+              { value: "discarded", label: "Thrown away" },
+            ]}
+          />
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** The move to the hatcher on day 18, with the late dead taken out. */
+function MoveSheet({
+  setting,
+  hatchers,
+  today,
+  onClose,
+  onDone,
+}: {
+  setting: SettingView;
+  hatchers: { id: string; name: string }[];
+  today: string;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [lateDead, setLateDead] = React.useState(setting.transfer ? String(setting.transfer.lateDead) : "");
+  const others = hatchers.filter((h) => h.id !== setting.incubatorId);
+  const [hatcherId, setHatcherId] = React.useState(
+    setting.transfer ? (setting.transfer.hatcherId ?? "") : (others[0]?.id ?? ""),
+  );
+  const action = useAction();
+  const still = setting.eggs - (setting.candling ? setting.candling.clear + setting.candling.earlyDead : 0);
+
+  const save = () =>
+    void action.run(
+      () =>
+        apiRequest<SettingView>(`/api/hatchery/settings/${setting.id}/transfer`, "POST", {
+          on: setting.transfer?.on ?? today,
+          lateDead: Number(lateDead || 0),
+          hatcherId: hatcherId || null,
+          version: setting.version,
+        }),
+      {
+        onSuccess: (s) =>
+          onDone(
+            `${s.number}: ${n(s.eggsIn)} eggs ${s.transfer?.hatcherName ? `in ${s.transfer.hatcherName}` : "left to hatch"}.`,
+          ),
+      },
+    );
+
+  return (
+    <Sheet
+      open
+      onClose={() => !action.busy && onClose()}
+      title={`Move ${setting.number} to hatch`}
+      subtitle={`Day ${setting.day}: the last three days, without turning`}
+      footer={
+        <div className="space-y-2">
+          <ActionFeedback action={action} />
+          <Button size="lg" fullWidth loading={action.busy} onClick={save}>
+            Save the move
+          </Button>
+        </div>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="lateDead" label="Late dead" error={action.fieldError("lateDead")} hint={`Of ${n(still)} still in`}>
+          {(a11y) => (
+            <Input
+              {...a11y}
+              inputMode="numeric"
+              className="num"
+              placeholder="0"
+              value={lateDead}
+              onChange={(e) => setLateDead(whole(e.target.value))}
+            />
+          )}
+        </Field>
+        <Field id="hatcherId" label="Into" error={action.fieldError("hatcherId")}>
+          {(a11y) => (
+            <Select {...a11y} value={hatcherId} onChange={(e) => setHatcherId(e.target.value)}>
+              <option value="">Stays in {setting.incubatorName}</option>
+              {others.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
     </Sheet>
   );
 }
