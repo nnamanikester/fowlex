@@ -1,0 +1,37 @@
+import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
+
+import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { SETTING_STATUSES } from "@/lib/hatchery/rules";
+
+/**
+ * A setting: eggs from a breeder flock's day, set in an incubator to hatch 21 days later. Its
+ * number (S-2026-04) never changes. The eggs left the egg stock as Set when it was made, valued
+ * at the farm's price a tray then (`trayValueKobo`), which goes into what each chick cost.
+ */
+const schema = new Schema(
+  {
+    number: { type: String, required: true },
+    year: { type: Number, required: true },
+    seq: { type: Number, required: true },
+    flockId: { type: Schema.Types.ObjectId, ref: "Batch", required: true, index: true },
+    incubatorId: { type: Schema.Types.ObjectId, ref: "Incubator", required: true, index: true },
+    collectedOn: { type: String, required: true },
+    setOn: { type: String, required: true },
+    hatchOn: { type: String, required: true },
+    eggs: { type: Number, required: true, min: 1 },
+    /** The farm's price a tray of eggs when they were set; 0 before any egg sale. */
+    trayValueKobo: { type: Number, default: 0, min: 0 },
+    status: { type: String, enum: SETTING_STATUSES, default: "incubating" },
+    notes: { type: String, trim: true, default: "" },
+  },
+  { optimisticConcurrency: true },
+);
+schema.plugin(basePlugin, { audit: { label: (s) => String(s.number) } });
+schema.index({ farmId: 1, number: 1 }, { unique: true });
+schema.index({ farmId: 1, status: 1, hatchOn: 1 });
+
+export type EggSetting = InferSchemaType<typeof schema> & Base;
+export type EggSettingDocument = HydratedDocument<EggSetting, SoftDeleteMethods>;
+
+export const EggSettingModel =
+  (models.EggSetting as Model<EggSetting, object, SoftDeleteMethods>) ?? model("EggSetting", schema);
