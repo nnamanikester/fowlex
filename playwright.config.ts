@@ -19,6 +19,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${APP_PORT}`,
     trace: "retain-on-failure",
+    // The service worker keeps pages for offline; tests see the network, except the offline spec.
+    serviceWorkers: "block",
   },
   projects: [
     // Signs in as the owner once; the other projects start signed in.

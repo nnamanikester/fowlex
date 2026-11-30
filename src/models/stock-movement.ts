@@ -25,9 +25,15 @@ const schema = new Schema({
     id: { type: Schema.Types.ObjectId, default: null },
   },
   notes: { type: String, trim: true, default: "" },
+  /** The phone's id for the request that recorded it by hand: sent again, it finds this one. */
+  clientRequestId: { type: String, default: null },
 });
 
 schema.plugin(basePlugin, { audit: { label: (m) => `${String(m.type)} ${String(m.quantity)}` } });
+schema.index(
+  { farmId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
+);
 schema.index({ farmId: 1, itemId: 1, date: 1 });
 schema.index({ farmId: 1, batchId: 1 });
 // A daily log takes its feed off once. (A purchase can list one item on several lines.)

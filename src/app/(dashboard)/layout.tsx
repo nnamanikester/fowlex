@@ -2,7 +2,9 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { TestModeBanner } from "@/components/kit";
+import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
+import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
@@ -44,6 +46,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     ) : undefined;
   return (
     <WorkspaceProvider me={{ id, name, email, role }} farmName={appNameOf(settings)} batches={batches} badges={badges}>
+      <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <DashboardShell banner={banner}>{children}</DashboardShell>
     </WorkspaceProvider>
   );

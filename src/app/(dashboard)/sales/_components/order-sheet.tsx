@@ -18,6 +18,7 @@ import { apiRequest } from "@/lib/auth/client";
 import { PER_UNIT, type Pricing } from "@/lib/contracts/rules";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { type Sent, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   type ChickLine,
   type EggLine,
@@ -116,6 +117,8 @@ export function OrderSheet({
   const [cancelling, setCancelling] = React.useState(false);
   const [q, setQ] = React.useState<{ key: string; quote: Quote | null; error?: string } | null>(null);
   const action = useAction();
+  // One id for a new order: sent again (back online, or tapped twice), it's booked once.
+  const [requestId] = useRequestId();
 
   const status = order?.status ?? "pending";
   // Delivered or not, an order can be put right until its invoice is paid.
@@ -199,27 +202,41 @@ export function OrderSheet({
       notes,
       confirm,
     };
+    const now = (request: Promise<OrderView>): Promise<Sent<OrderView>> =>
+      request.then((result) => ({ queued: false, result }));
     void action.run(
       () =>
         !order
-          ? apiRequest<OrderView>("/api/sales", "POST", body)
+          ? sendOrKeep<OrderView>("/api/sales", body, {
+              requestId,
+              label: `Order for ${customers.find((c) => c.id === customer)?.name ?? "a customer"}, ${date}`,
+            })
           : delivering
-            ? apiRequest<OrderView>(`/api/sales/${order.id}/deliver`, "POST", {
-                ...body,
-                deliveredOn,
-                version: order.version,
-              })
-            : apiRequest<OrderView>(`/api/sales/${order.id}`, "PATCH", { ...body, version: order.version }),
+            ? now(
+                apiRequest<OrderView>(`/api/sales/${order.id}/deliver`, "POST", {
+                  ...body,
+                  deliveredOn,
+                  version: order.version,
+                }),
+              )
+            : now(apiRequest<OrderView>(`/api/sales/${order.id}`, "PATCH", { ...body, version: order.version })),
       {
         key: delivering ? "deliver" : "save",
-        onSuccess: (saved) =>
+        onSuccess: (sent) => {
+          // A new order with no signal is kept on this phone and booked when the signal is back.
+          if (sent.queued)
+            return onSaved(
+              "No signal: the order is saved on this phone. It's booked by itself when the signal is back.",
+            );
+          const saved = sent.result;
           onSaved(
             delivering
               ? `${saved.number} delivered: ${orderGoods(saved)} off the farm.`
               : order
                 ? `${saved.number} saved.`
                 : `${saved.number} booked for ${saved.customerName}.`,
-          ),
+          );
+        },
       },
     );
   };

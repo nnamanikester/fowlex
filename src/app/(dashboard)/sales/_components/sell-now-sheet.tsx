@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Banknote, Check, Clock, Landmark, UserRound, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Field } from "@/components/auth";
 import { TransferAccount } from "@/components/payments/transfer-account";
@@ -17,6 +18,8 @@ import { apiRequest } from "@/lib/auth/client";
 import type { CollectionView } from "@/lib/collections/service";
 import type { Pricing } from "@/lib/contracts/rules";
 import { formatNaira } from "@/lib/money";
+import type { BreakEven } from "@/lib/batches/break-even";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import type { QuickSale } from "@/lib/sales/quick";
 import { type PriceOption, priceLabel } from "@/lib/shop/prices";
 import { useAction } from "@/lib/use-action";
@@ -55,7 +58,7 @@ export function SellNowSheet({
   onDone,
 }: {
   /** `birdGrams`: a bird's weight there (last weighing or target), for a sale not weighed. */
-  batches: { id: string; code: string; free: number; birdGrams?: number }[];
+  batches: { id: string; code: string; free: number; birdGrams?: number; breakEven?: BreakEven | null }[];
   /** The farm's prices, the usual one first: one tap each. */
   prices?: PriceOption[];
   eggs?: EggsOnHand;
@@ -85,6 +88,8 @@ export function SellNowSheet({
   const [collection, setCollection] = React.useState<CollectionView | null>(null);
   const [sold, setSold] = React.useState<QuickSale | null>(null);
   const action = useAction();
+  // One id for this sale: sent again (back online, or tapped twice), it's sold once.
+  const [requestId] = useRequestId();
 
   // Without a price list, the last price per bird used on this device: walk-in prices rarely change.
   React.useEffect(() => {
@@ -109,6 +114,14 @@ export function SellNowSheet({
   const batch = batches.find((b) => b.id === batchId);
   // Not weighed: the batch's weight a bird (the oldest batch's, when none is chosen), as the sale is priced.
   const estimate = Math.round((batch ?? batches[0])?.birdGrams ?? 0) * birds;
+  // The least the batch sold from must fetch to make back what it has cost (shown to those who see costs).
+  const from = batch ?? batches[0];
+  const floor =
+    from?.breakEven && !from.breakEven.covered
+      ? pricing === "perKg"
+        ? from.breakEven.perKgKobo
+        : from.breakEven.perBirdKobo
+      : null;
   const grams = weighed || estimate;
   const birdTotal = !sellBirds || !price ? 0 : pricing === "perKg" ? Math.round((grams * price) / 1000) : birds * price;
   const eggTotal = sellEggs && trayPrice ? trays * trayPrice : 0;
@@ -143,25 +156,48 @@ export function SellNowSheet({
       ? "Add the price to see the total"
       : [sellBirds && birdSum, sellEggs && eggSum].filter(Boolean).join(" + ");
 
-  const sell = () =>
+  const selling = [
+    sellBirds && `${birds.toLocaleString("en-NG")} bird${birds === 1 ? "" : "s"}`,
+    sellEggs && `${trays.toLocaleString("en-NG")} tray${trays === 1 ? "" : "s"} of eggs`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+
+  const sell = () => {
+    // A transfer needs the bank's account details, so it waits for a signal; cash and later don't.
+    if (paidBy === "transfer" && typeof navigator !== "undefined" && navigator.onLine === false) {
+      toast.error("A transfer needs a signal. Take cash or mark it paid later, and it's sent when the signal is back.");
+      return;
+    }
     void action.run(
       () =>
-        apiRequest<QuickSale>("/api/sales/quick", "POST", {
-          ...(sellBirds && {
-            birds,
-            batchId: batchId || undefined,
-            pricing,
-            priceKobo: price,
-            // Left empty, the farm prices it on the batch's weight.
-            weightGrams: pricing === "perKg" ? weighed : 0,
-          }),
-          ...(sellEggs && { trays, trayPriceKobo: trayPrice }),
-          paidBy,
-          name: who.name,
-          phone: who.phone,
-        }),
+        sendOrKeep<QuickSale>(
+          "/api/sales/quick",
+          {
+            ...(sellBirds && {
+              birds,
+              batchId: batchId || undefined,
+              pricing,
+              priceKobo: price,
+              // Left empty, the farm prices it on the batch's weight.
+              weightGrams: pricing === "perKg" ? weighed : 0,
+            }),
+            ...(sellEggs && { trays, trayPriceKobo: trayPrice }),
+            paidBy,
+            name: who.name,
+            phone: who.phone,
+          },
+          { requestId, label: `Sold ${selling}${paidBy === "cash" ? ", paid in cash" : ", to be paid"}` },
+        ),
       {
-        onSuccess: (sale) => {
+        onSuccess: (sent) => {
+          if (sent.queued) {
+            onDone(
+              `No signal: the sale of ${selling} is saved on this phone. It sends by itself when the signal is back.`,
+            );
+            return;
+          }
+          const sale = sent.result;
           if (sellBirds && pricing === "perBird" && perBird)
             try {
               window.localStorage.setItem(PER_BIRD, String(perBird));
@@ -169,11 +205,7 @@ export function SellNowSheet({
               // Not kept: typed again next time.
             }
           setSold(sale);
-          const goodsSold = [
-            sellBirds && `${birds.toLocaleString("en-NG")} bird${birds === 1 ? "" : "s"}`,
-            sellEggs && `${trays.toLocaleString("en-NG")} tray${trays === 1 ? "" : "s"} of eggs`,
-          ].filter(Boolean);
-          const what = `${goodsSold.join(" and ")} for ${naira(sale.invoice.totalKobo)}`;
+          const what = `${selling} for ${naira(sale.invoice.totalKobo)}`;
           if (sale.collection) setCollection(sale.collection);
           else
             onDone(
@@ -184,6 +216,7 @@ export function SellNowSheet({
         },
       },
     );
+  };
 
   if (collection && sold) {
     const leave = () => onDone(`${sold.invoice.number} is waiting for the transfer: it's marked paid when it lands.`);
@@ -405,6 +438,16 @@ export function SellNowSheet({
                 <Field id="sellPerBird" label="Price a bird" error={action.fieldError("priceKobo")}>
                   {(a11y) => <MoneyInput {...a11y} value={perBird} onChange={setPerBird} placeholder="7,000.00" />}
                 </Field>
+              )}
+              {floor !== null && floor !== undefined && (
+                <p
+                  role="status"
+                  className={cn("text-sm", price && price < floor ? "font-semibold text-warning-fg" : "text-fg-muted")}
+                >
+                  {price && price < floor ? "Below break-even: " : "Break-even: "}
+                  {from!.code} needs {naira(floor)} {pricing === "perKg" ? "a kg" : "a bird"} to make back what it has
+                  cost.
+                </p>
               )}
             </section>
           </>

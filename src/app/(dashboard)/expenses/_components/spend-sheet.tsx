@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CircleCheck, HandCoins, Plus, Send, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { BankAccountField, type BankState } from "@/components/bank-account-field";
 import { Field } from "@/components/auth";
@@ -14,7 +15,8 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetKind, DEFAULT_LIFE } from "@/lib/assets/rules";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { type ExpenseInput, expenseTotal, lineTotal, type PayMethod } from "@/lib/expenses/rules";
 import { type CategoryView, SYSTEM_CATEGORIES } from "@/lib/expenses/categories";
 import type { ExpenseView } from "@/lib/expenses/service";
@@ -203,11 +205,29 @@ export function SpendSheet({
       setFailure({ status: 400, code: "invalid", message: "Add what was bought.", field: "lines.0" });
       return;
     }
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    if (offline && choice === "paystack") {
+      setFailure({
+        status: 0,
+        code: "offline",
+        message: "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.",
+      });
+      return;
+    }
     setBusy(true);
     try {
-      if (files[0]) body.receipt = await uploadReceipt(files[0]);
-      const expense = await apiRequest<ExpenseView>("/api/expenses", "POST", body);
-      onSaved(expense, { pay: choice === "paystack" });
+      // A receipt can't go up with no signal: the expense is kept without it.
+      if (files[0] && !offline) body.receipt = await uploadReceipt(files[0]);
+      const label = `Spent ${formatNaira(total)}${description.trim() ? ` on ${description.trim()}` : ""}`;
+      const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, { requestId, label });
+      if (sent.queued) {
+        toast.success(
+          `No signal: saved on this phone. It sends by itself when the signal is back.${
+            files[0] ? " Add the receipt to it then." : ""
+          }`,
+        );
+        onClose();
+      } else onSaved(sent.result, { pay: choice === "paystack" });
     } catch (e) {
       setFailure(asProblem(e));
       const field = (e as AuthError).field;

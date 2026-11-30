@@ -88,6 +88,10 @@ export async function recordMovement(
   today = lagosToday(),
 ): Promise<MovementView | null> {
   await connectDb();
+  // Sent again (a phone back online): the record it made the first time.
+  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
+  const earlier = rid ? await StockMovementModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc);
   const item = await loadItem(actor.farmId, input.itemId);
   const type = input.type;
   const date = input.date === undefined || input.date === "" ? today : input.date;
@@ -139,6 +143,7 @@ export async function recordMovement(
     unitCostKobo,
     batchId,
     notes: notes || (type === "count" ? `Counted ${formatQuantity(input.counted as number, item.unit)}` : ""),
+    clientRequestId: rid,
   });
   return view(doc.toObject() as unknown as Doc);
 }

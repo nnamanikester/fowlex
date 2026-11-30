@@ -2,6 +2,7 @@ import "server-only";
 
 import { Types } from "mongoose";
 
+import { type BreakEven, breakEven } from "./break-even";
 import { connectDb } from "@/lib/db";
 import { costSheets, type CostSheet } from "@/lib/finance/batch-costs";
 import { batchOverhead } from "@/lib/finance/overhead";
@@ -10,6 +11,8 @@ import { BatchModel } from "@/models/batch";
 import { ledger } from "@/lib/inventory/stock";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
+import { lineAmount } from "@/lib/sales/rules";
+import { SalesOrderModel } from "@/models/sales-order";
 import { StockMovementModel } from "@/models/stock-movement";
 
 export type BatchCosts = {
@@ -34,6 +37,8 @@ export type BatchCosts = {
   sharedKobo: number;
   /** The direct costs by kind: chicks, feed, drugs and vaccines, labour, everything else. */
   byKind: CostSheet["byKind"];
+  /** What its birds have sold for on orders delivered so far: what's already been made back. */
+  soldKobo: number;
 };
 
 /**
@@ -50,15 +55,25 @@ export async function batchCosts(farmId: string, batchId: string, today = lagosT
     totalKobo: 0,
     sharedKobo: 0,
     byKind: { chicks: 0, feed: 0, medication: 0, labour: 0, other: 0 },
+    soldKobo: 0,
   };
   if (!Types.ObjectId.isValid(batchId)) return empty;
   const id = new Types.ObjectId(batchId);
-  const [expenses, used] = await Promise.all([
+  const [expenses, used, orders] = await Promise.all([
     ExpenseModel.find({ farmId, batchId: id, approval: { $ne: "rejected" } })
       .sort({ date: -1, createdAt: -1 })
       .lean(),
     StockMovementModel.find({ farmId, batchId: id, quantity: { $lt: 0 } }, { itemId: 1 }).lean(),
+    SalesOrderModel.find(
+      { farmId, status: { $in: ["delivered", "invoiced"] }, "lines.batchId": id },
+      { lines: 1 },
+    ).lean(),
   ]);
+  // Only this batch's birds: an order may take birds from several batches, and eggs besides.
+  const soldKobo = orders
+    .flatMap((o) => o.lines)
+    .filter((l) => l.batchId && id.equals(l.batchId))
+    .reduce((n, l) => n + lineAmount(l), 0);
 
   // Cost each item's usage by replaying its whole ledger: usage leaves at the average of the day.
   const itemIds = [...new Set(used.map((m) => String(m.itemId)))];
@@ -119,5 +134,29 @@ export async function batchCosts(farmId: string, batchId: string, today = lagosT
     totalKobo: sheet.totalKobo + sharedKobo,
     sharedKobo,
     byKind: sheet.byKind,
+    soldKobo,
   };
+}
+
+/** The break-even price of each batch given (ids to prices), from its costs and sales so far. */
+export async function breakEvens(
+  farmId: string,
+  batches: { id: string; liveBirds: number; totals: { lastWeight: { grams: number } | null } }[],
+  today = lagosToday(),
+): Promise<Record<string, BreakEven>> {
+  const priced = await Promise.all(
+    batches.map(async (b) => {
+      const costs = await batchCosts(farmId, b.id, today);
+      return [
+        b.id,
+        breakEven({
+          costKobo: costs.totalKobo,
+          soldKobo: costs.soldKobo,
+          liveBirds: b.liveBirds,
+          weightGrams: b.totals.lastWeight?.grams ?? null,
+        }),
+      ] as const;
+    }),
+  );
+  return Object.fromEntries(priced);
 }

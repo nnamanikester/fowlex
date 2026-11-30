@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import type { BatchView } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import {
@@ -286,9 +287,18 @@ function HealthSheet({
         costKobo: fromStock ? 0 : v.costKobo,
         paidBy,
       };
+      const what = v.product || KIND_LABELS[v.kind];
       if (event) await apiRequest(`/api/health/${event.id}`, "PATCH", { ...body, version: event.version });
-      else await apiRequest("/api/health", "POST", { ...body, requestId });
-      toast.success(event ? "Health record updated." : `${v.product || KIND_LABELS[v.kind]} recorded.`);
+      else {
+        // A new record is kept on the phone with no signal, and sent when it's back.
+        const sent = await sendOrKeep("/api/health", body, { requestId, label: `${what} for ${batch.code}` });
+        if (sent.queued) {
+          toast.success(`No signal: ${what} is saved on this phone. It sends by itself when the signal is back.`);
+          onClose();
+          return;
+        }
+      }
+      toast.success(event ? "Health record updated." : `${what} recorded.`);
       router.refresh();
       onClose();
     } catch (e) {
