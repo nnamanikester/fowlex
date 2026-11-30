@@ -339,22 +339,39 @@ function checkCredit(
  */
 export async function createOrder(actor: CurrentUser, input: Record<string, unknown>) {
   await connectDb();
+  // Sent again (a phone back online): the order it booked the first time.
+  const rid = requestIdOf(input.requestId);
+  const earlier = rid ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  if (earlier) return fresh(actor.farmId, earlier._id);
   const { values, contractId, customer } = await prepare(actor.farmId, input);
   const total = orderTotal(values);
   checkCredit(customer, await outstanding(actor.farmId, values.customerId), total, input.confirm);
   const year = values.deliveryDate.slice(0, 4);
   const seq = await nextSequence(actor.farmId, `order:${year}`);
-  const doc = await SalesOrderModel.create({
-    ...values,
-    contractId,
-    totalKobo: total,
-    number: `SO-${year}-${String(seq).padStart(4, "0")}`,
-    farmId: actor.farmId,
-    createdBy: actor.id,
-  });
+  let doc;
+  try {
+    doc = await SalesOrderModel.create({
+      ...values,
+      contractId,
+      totalKobo: total,
+      number: `SO-${year}-${String(seq).padStart(4, "0")}`,
+      farmId: actor.farmId,
+      createdBy: actor.id,
+      clientRequestId: rid,
+    });
+  } catch (error) {
+    // The same request, twice at once: the other one booked it.
+    const won = rid && (error as { code?: number }).code === 11000;
+    const other = won ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+    if (other) return fresh(actor.farmId, other._id);
+    throw error;
+  }
   await syncOrderInvoice(actor.farmId, actor.id, doc._id);
   return fresh(actor.farmId, doc._id);
 }
+
+/** A client's id for one request ("8 to 64 letters, digits, - or _"), or null. */
+export const requestIdOf = (v: unknown) => (typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : null);
 
 /** The order as it is now (its invoice may have just been made). */
 async function fresh(farmId: string, id: unknown) {

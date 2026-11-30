@@ -30,6 +30,7 @@ import {
 } from "@/lib/sales/insights";
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { Figure } from "../../reports/_components/reports-board";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -154,7 +155,7 @@ export function SalesBoard({
           onSaved={(message) => {
             setOpen(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

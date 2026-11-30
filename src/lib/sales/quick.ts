@@ -10,7 +10,7 @@ import { connectDb } from "@/lib/db";
 import { eggTraysInStock } from "@/lib/inventory/movements";
 import { getInvoice, type InvoiceView } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
-import { createOrder, deliverOrder } from "@/lib/sales/service";
+import { createOrder, deliverOrder, requestIdOf } from "@/lib/sales/service";
 import { findOrAddCustomer, sellable } from "@/lib/shop/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { InvoiceModel } from "@/models/invoice";
@@ -38,6 +38,11 @@ export async function quickSale(
   today = lagosToday(),
 ): Promise<QuickSale> {
   await connectDb();
+  // Sent again (a phone back online): the sale it made the first time.
+  const rid = requestIdOf(input.requestId);
+  const earlier = rid ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  if (earlier?.invoiceId)
+    return { invoice: (await getInvoice(actor.farmId, String(earlier.invoiceId), today))!, collection: null };
   const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
   const birds = input.birds ?? 0;
   if (!count(birds)) throw new HttpError(400, "invalid_sale", "Enter how many birds.", "birds");
@@ -132,6 +137,7 @@ export async function quickSale(
     deliveryKobo: 0,
     notes: name && !phone && !email ? `Sold to ${name}` : "Sold over the counter",
     confirm: true,
+    requestId: rid ?? undefined,
   });
   await SalesOrderModel.updateOne(
     { _id: order.id },

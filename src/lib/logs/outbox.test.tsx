@@ -90,7 +90,7 @@ describe("useLogOutbox", () => {
     });
     expect(() => act(() => result.current.enqueue(item(2)))).not.toThrow();
     set.mockRestore();
-    window.localStorage.setItem("fowlex_log_outbox", "not json");
+    window.localStorage.setItem("fowlex_outbox", "not json");
     await act(() => result.current.flush());
     expect(result.current.queued).toEqual([]);
   });
