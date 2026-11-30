@@ -13,6 +13,7 @@ export function Panel({
   footer,
   flush,
   className,
+  label,
   children,
 }: {
   title?: React.ReactNode;
@@ -21,10 +22,15 @@ export function Panel({
   footer?: React.ReactNode;
   flush?: boolean;
   className?: string;
+  /** Names the panel, so it's a landmark people (and tests) can find by name. */
+  label?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <section className={cn("overflow-hidden rounded-xl border border-line bg-surface shadow-card", className)}>
+    <section
+      aria-label={label}
+      className={cn("overflow-hidden rounded-xl border border-line bg-surface shadow-card", className)}
+    >
       {(title || actions) && (
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
           <div className="min-w-0 space-y-0.5">

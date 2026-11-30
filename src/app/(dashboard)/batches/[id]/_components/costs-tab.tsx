@@ -22,6 +22,8 @@ import { quantity } from "@/lib/inventory/rules";
 import { COST_KIND_LABELS, COST_KINDS } from "@/lib/finance/kinds";
 import { formatNaira } from "@/lib/money";
 
+import { BreakEvenPanel } from "./break-even";
+
 const day = (d: string) => formatRange({ from: d, to: d });
 
 /** Everything charged to a batch so far: its expenses and the stock it used, with the total. */
@@ -69,6 +71,7 @@ export function CostsTab({
           }
         />
       </div>
+      {batch.type !== "layer" && <BreakEvenPanel batch={batch} costs={costs} />}
       {spend}
 
       {costs.totalKobo > 0 && (
