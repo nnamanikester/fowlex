@@ -14,11 +14,14 @@ export const appOrigin = () => (process.env.APP_URL ?? "https://app.fowlex.com")
 export async function farmBrand(farmId: string, origin = appOrigin()): Promise<Brand> {
   await connectDb();
   const [s, farm] = await Promise.all([
-    SettingsModel.findOne({ farmId }, { businessName: 1, logoUrl: 1, address: 1, phone: 1, email: 1 }).lean(),
+    SettingsModel.findOne(
+      { farmId },
+      { businessName: 1, appName: 1, logoUrl: 1, address: 1, phone: 1, email: 1 },
+    ).lean(),
     FarmModel.findById(farmId, { name: 1 }).lean(),
   ]);
-  // The business name once it's set; until then the farm's own name.
-  const named = s?.businessName && s.businessName !== "Fowlex Farms" ? s.businessName : null;
+  // The app name, else the business name once it's set; until then the farm's own name.
+  const named = s?.appName?.trim() || (s?.businessName && s.businessName !== "Fowlex Farms" ? s.businessName : null);
   // Mail apps don't show SVG: only a PNG or JPEG logo goes in; otherwise the Fowlex mark and the name.
   const logo = s?.logoUrl && /^https:\/\/.+\.(png|jpe?g)(\?.*)?$/i.test(s.logoUrl) ? s.logoUrl : null;
   return {

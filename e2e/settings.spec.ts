@@ -21,6 +21,9 @@ test("settings save, survive a reload, and change the next invoice number's pref
   await expect(prefix).toHaveValue("FWX");
   await expect(page.getByText(/Next invoice: FWX-\d{4}-\d{4}/)).toBeVisible();
   await page.getByLabel("Expense approval limit").fill("250000");
+  // The name it goes by in the app, apart from the business name on its papers.
+  await expect(page.getByLabel("Business name")).toHaveValue("Fowlex Farms");
+  await page.getByLabel("App name").fill("Kester Birds");
   await save.click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
   await expect(save).toBeDisabled();
@@ -29,6 +32,8 @@ test("settings save, survive a reload, and change the next invoice number's pref
   await expect(prefix).toHaveValue("FWX");
   await expect(page.getByLabel("Account number")).toHaveValue("0123456789");
   await expect(page.getByLabel("Expense approval limit")).toHaveValue("250,000.00");
+  await expect(page.getByLabel("App name")).toHaveValue("Kester Birds");
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Kester Birds");
 
   // The change is in the audit log.
   await page.goto("/settings/audit");
@@ -39,6 +44,7 @@ test("settings save, survive a reload, and change the next invoice number's pref
   // Put it back for the other project's run.
   await page.goto("/settings");
   await prefix.fill("INV");
+  await page.getByLabel("App name").fill("");
   await save.click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
   expect(errors).toEqual([]);

@@ -11,6 +11,7 @@ import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
 import { startCheckout, startTransferCharge, verifyCharge } from "@/lib/paystack/collect";
 import { recordPayment } from "@/lib/payments/service";
+import { appNameOf } from "@/lib/settings/rules";
 import { CollectionModel } from "@/models/collection";
 import { CustomerModel } from "@/models/customer";
 import { nextSequence } from "@/models/counter";
@@ -301,7 +302,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
   ]);
   return {
     token,
-    farm: { name: settings.businessName, phone: settings.phone, email: settings.email },
+    farm: { name: appNameOf(settings), phone: settings.phone, email: settings.email },
     customerName: customer?.name ?? "",
     number: invoice.number,
     issueDate: invoice.issueDate,

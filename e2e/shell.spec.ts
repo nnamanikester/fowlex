@@ -56,7 +56,8 @@ test.describe("desktop", () => {
     for (const [label] of PAGES)
       await expect(sidebar.getByRole("link", { name: new RegExp(`^${label}(, \\d+ need attention)?$`) })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Fowlex Farms");
+    // The farm's name, then the page ("Fowlex Farms › Invoices"; the name is a setting).
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Invoices");
   });
 
   test("G then a letter jumps to a page; [ folds the sidebar and it stays folded", async ({ page }) => {

@@ -12,6 +12,7 @@ import { SettingsModel } from "@/models/settings";
 
 const FIELDS = [
   "businessName",
+  "appName",
   "address",
   "phone",
   "email",
@@ -62,6 +63,8 @@ export async function updateSettings(actor: CurrentUser, input: Record<string, u
     FIELDS.map((f) => [f, typeof input[f] === "string" ? (input[f] as string).trim() : input[f]]),
   );
   if (typeof values.invoicePrefix === "string") values.invoicePrefix = values.invoicePrefix.toUpperCase();
+  // No app name sent (an older form): none, so the business name is used.
+  values.appName ??= "";
   const errors = validateSettings(values);
   const [field] = Object.keys(errors) as (keyof SettingsInput)[];
   if (field) throw new HttpError(400, "invalid_settings", errors[field]!, field);

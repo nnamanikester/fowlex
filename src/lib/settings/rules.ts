@@ -10,7 +10,10 @@ export function formatInvoiceNumber(prefix: string, year: string | number, n: nu
 }
 
 export type SettingsInput = {
+  /** The registered name: on invoices, receipts, statements, payslips, contracts and reports. */
   businessName: string;
+  /** What the farm goes by everywhere else (the app, the order link, the portal, emails); empty: the business name. */
+  appName: string;
   address: string;
   phone: string;
   email: string;
@@ -31,6 +34,10 @@ export type SettingsInput = {
 
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
 
+/** The name the farm goes by day to day: its app name, or its business name until one is set. */
+export const appNameOf = (s: { appName?: string | null; businessName?: string | null }) =>
+  s.appName?.trim() || s.businessName?.trim() || "";
+
 /** Checks a full settings form. Returns field → message for anything wrong; empty when fine. */
 export function validateSettings(input: Partial<Record<keyof SettingsInput, unknown>>) {
   const errors: Partial<Record<keyof SettingsInput, string>> = {};
@@ -41,6 +48,7 @@ export function validateSettings(input: Partial<Record<keyof SettingsInput, unkn
     else if (v.length > max) errors[key] = `Use at most ${max} characters.`;
   };
   text("businessName", 120, true);
+  if (input.appName !== undefined && input.appName !== null) text("appName", 60);
   text("address", 300);
   text("phone", 30);
   text("email", 200);

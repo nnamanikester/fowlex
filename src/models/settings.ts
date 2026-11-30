@@ -9,6 +9,8 @@ import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
  */
 const schema = new Schema({
   businessName: { type: String, trim: true, default: "Fowlex Farms" },
+  /** The name used in the app, on the order link, the portal and emails; empty: the business name. */
+  appName: { type: String, trim: true, default: "" },
   address: { type: String, trim: true, default: "" },
   phone: { type: String, trim: true, default: "" },
   email: { type: String, trim: true, lowercase: true, default: "" },
