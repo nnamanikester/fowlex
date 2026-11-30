@@ -65,7 +65,9 @@ test("a buyer pays by transfer to an account made for the sale, and it turns pai
 
   const pay = page.getByRole("dialog", { name: "Pay by transfer" });
   await expect(pay).toContainText("Transfer exactly");
-  await expect(pay).toContainText("₦7,040");
+  // The ₦7,040 sale, with Paystack's charge on top so the farm gets all of it.
+  await expect(pay).toContainText("₦7,248.73");
+  await expect(pay).toContainText(/₦7,040 for INV-\d{4}-\d{4}, plus ₦208\.73 Paystack charge/);
   await expect(pay).toContainText("Paystack-Titan");
   await expect(pay.getByRole("button", { name: "Copy the account number" })).toBeVisible();
   await expect(pay.getByText(/Waiting for the money/)).toBeVisible();

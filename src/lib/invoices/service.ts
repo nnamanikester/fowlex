@@ -530,12 +530,45 @@ export async function assertOrderUnpaid(farmId: string, order: { number: string;
 }
 
 /**
+ * Paid in advance, an order can still be delivered: its invoice follows what was delivered (a
+ * heavier weighing leaves a balance to pay). Refused only when that bill would come to less than
+ * what's already been paid on it: the difference is refunded first.
+ */
+export async function assertDeliveryCoversPaid(
+  farmId: string,
+  order: { _id: unknown; number: string; invoiceId?: unknown },
+  delivered: Record<string, unknown>,
+) {
+  if (!order.invoiceId) return;
+  const invoice = await InvoiceModel.findOne({ _id: order.invoiceId, farmId }).lean();
+  if (!invoice || invoice.state === "void" || !(invoice.paidKobo > 0)) return;
+  const orders = await SalesOrderModel.find({ farmId, _id: { $in: invoice.orderIds } }).lean();
+  const after = orders.map((o) => (String(o._id) === String(order._id) ? { ...o, ...delivered } : o));
+  const lines = await linesFor(farmId, after as never);
+  const subtotal = lines.reduce((n, l) => n + l.amountKobo, 0);
+  const { totalKobo } = invoiceTotals(lines, Math.min(invoice.discountKobo, subtotal), invoice.vatRateBps ?? null);
+  if (totalKobo < invoice.paidKobo)
+    throw new HttpError(
+      409,
+      "paid_more",
+      `${order.number} comes to ${formatNaira(totalKobo)} delivered, but ${formatNaira(invoice.paidKobo)} was paid on ${invoice.number}. Record a refund of ${formatNaira(invoice.paidKobo - totalKobo)} first.`,
+    );
+}
+
+/**
  * An order's invoice, made with the order and kept in step with it: every change to the order
  * (birds, weight, price, delivery, the day) rewrites its lines and totals, until money is paid on
  * it. Issued on the delivery day, due after the contract's or customer's terms. Not sent: that
- * stays a choice. An invoice billing several orders is rewritten from all of them.
+ * stays a choice. An invoice billing several orders is rewritten from all of them. `delivered`:
+ * an order paid in advance has just been delivered, so its paid invoice follows it too (never to
+ * less than what's been paid, which `assertDeliveryCoversPaid` checked).
  */
-export async function syncOrderInvoice(farmId: string, by: string | null, orderId: unknown) {
+export async function syncOrderInvoice(
+  farmId: string,
+  by: string | null,
+  orderId: unknown,
+  { delivered = false }: { delivered?: boolean } = {},
+) {
   await connectDb();
   const order = await SalesOrderModel.findOne({ _id: orderId, farmId }).lean();
   if (!order || order.status === "cancelled") return null;
@@ -548,7 +581,8 @@ export async function syncOrderInvoice(farmId: string, by: string | null, orderI
   const terms = contract?.termsDays ?? customer?.termsDays ?? settings.paymentTermsDays;
   const existing = order.invoiceId ? await InvoiceModel.findOne({ _id: order.invoiceId, farmId }) : null;
   if (existing && existing.state !== "void") {
-    if (existing.paidKobo > 0) return existing;
+    const paid = existing.paidKobo > 0;
+    if (paid && !delivered) return existing;
     const orders = await SalesOrderModel.find({ farmId, _id: { $in: existing.orderIds } }).lean();
     const lines = await linesFor(farmId, orders as never);
     const totals = invoiceTotals(
@@ -559,7 +593,9 @@ export async function syncOrderInvoice(farmId: string, by: string | null, orderI
       ),
       existing.vatRateBps ?? null,
     );
-    existing.set({ lines, ...totals, issueDate, dueDate: addDays(issueDate, terms) });
+    if (paid && totals.totalKobo < existing.paidKobo) return existing;
+    // Paid in advance, it keeps the days it was billed on; otherwise it's billed from delivery.
+    existing.set(paid ? { lines, ...totals } : { lines, ...totals, issueDate, dueDate: addDays(issueDate, terms) });
     await existing.save();
     return existing;
   }
