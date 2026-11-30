@@ -60,6 +60,8 @@ const schema = new Schema(
       default: [],
     },
     deliveryKobo: { type: Number, default: 0, min: 0 },
+    /** The phone's id for the request that booked it: sent again, it finds this order. */
+    clientRequestId: { type: String, default: null },
     totalKobo: { type: Number, required: true, min: 0 },
     notes: { type: String, trim: true, default: "" },
     status: { type: String, enum: ORDER_STATUSES, default: "pending" },
@@ -89,6 +91,10 @@ const schema = new Schema(
 );
 
 schema.plugin(basePlugin, { audit: { label: (o) => String(o.number) } });
+schema.index(
+  { farmId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
+);
 schema.index({ farmId: 1, number: 1 }, { unique: true });
 schema.index({ farmId: 1, customerId: 1, status: 1 });
 schema.index({ farmId: 1, "lines.batchId": 1, status: 1 });

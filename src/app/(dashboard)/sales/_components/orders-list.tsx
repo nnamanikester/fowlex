@@ -14,6 +14,7 @@ import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, ORDER_TONE, orderGoods } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
@@ -142,7 +143,7 @@ export function OrdersList({
           onSaved={(message) => {
             setOpen(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

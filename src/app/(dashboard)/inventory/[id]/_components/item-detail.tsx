@@ -18,12 +18,14 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
 import type { MovementView } from "@/lib/inventory/movements";
 import { CATEGORY_LABELS, quantity } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 type Action = "opening" | "count" | "usage";
@@ -212,7 +214,7 @@ export function ItemDetail({
           onSaved={(message) => {
             setAction(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}
@@ -269,6 +271,8 @@ function MovementSheet({
   const [notes, setNotes] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
+  // One id for this entry: sent again (back online, or tapped twice), it's recorded once.
+  const [requestId] = useRequestId();
   const n = amount === "" ? Number.NaN : Number(amount);
   const q = (x: number) => quantity(x, item.unit);
   const difference = action === "count" && Number.isFinite(n) ? Math.round((n - item.onHand) * 1000) / 1000 : null;
@@ -277,15 +281,29 @@ function MovementSheet({
     setFailure(null);
     setBusy(true);
     try {
-      await apiRequest("/api/inventory/movements", "POST", {
-        itemId: item.id,
-        type: action,
-        date,
-        notes,
-        ...(action === "count" ? { counted: n } : { quantity: n }),
-        ...(action === "opening" && { unitCostKobo: costKobo }),
-        ...(action === "usage" && batchId && { batchId }),
-      });
+      const what =
+        action === "count"
+          ? `Counted ${q(n)} of ${item.name}`
+          : action === "opening"
+            ? `${q(n)} of ${item.name} added`
+            : `${q(n)} of ${item.name} used`;
+      const sent = await sendOrKeep(
+        "/api/inventory/movements",
+        {
+          itemId: item.id,
+          type: action,
+          date,
+          notes,
+          ...(action === "count" ? { counted: n } : { quantity: n }),
+          ...(action === "opening" && { unitCostKobo: costKobo }),
+          ...(action === "usage" && batchId && { batchId }),
+        },
+        { requestId, label: what },
+      );
+      if (sent.queued) {
+        onSaved(`No signal: "${what}" is saved on this phone. It sends by itself when the signal is back.`);
+        return;
+      }
       onSaved(
         action === "count"
           ? difference === 0
