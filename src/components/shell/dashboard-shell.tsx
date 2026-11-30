@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Menu as MenuIcon, Search, X } from "lucide-r
 
 import { CommandPalette } from "./command-palette";
 import { isActive, navFor, pageFor } from "./nav";
+import { OutboxIndicator } from "./outbox-indicator";
 import { ShellContext, useModKey } from "./shell-context";
 import { badgeLabel, NavBadge, Sidebar } from "./sidebar";
 import { useStored } from "@/lib/use-stored";
@@ -237,6 +238,7 @@ function Header({
         >
           <Search className="size-5" aria-hidden />
         </button>
+        <OutboxIndicator />
         {actions}
       </div>
     </header>

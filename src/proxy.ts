@@ -3,10 +3,11 @@ import { type NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/jwt";
 import { homeFor } from "@/lib/auth/permissions";
 
-/** Pages and APIs anyone may reach: sign-in, the design system, the public order page, and the auth endpoints. */
+/** Pages and APIs anyone may reach: sign-in, the offline page, the design system, the public order page, and the auth endpoints. */
 // Webhooks prove who they are with a signature, not a session; cron jobs with CRON_SECRET.
 const PUBLIC = [
   "/auth",
+  "/offline",
   "/design",
   "/order",
   "/pay",
@@ -51,5 +52,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything but Next's own files and the public folder's images.
-  matcher: ["/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/).*)"],
+  // The app's manifest, icons and service worker load for anyone (a phone installs it before signing in).
+  matcher: ["/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|sw.js|manifest.webmanifest).*)"],
 };

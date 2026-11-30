@@ -9,6 +9,7 @@ import { type EggsOnHand, NO_EGGS, SellNowSheet } from "./sell-now-sheet";
 import { Fab } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import type { PriceOption } from "@/lib/shop/prices";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 /** The Sales page's first action: sell to whoever's in front of you, in one sheet. */
 export function SellNow({
@@ -60,12 +61,12 @@ export function SellNow({
           simulated={simulated}
           onClose={() => {
             setOpen(false);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
           onDone={(message) => {
             setOpen(false);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}
