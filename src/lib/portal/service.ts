@@ -13,6 +13,7 @@ import { listOrders } from "@/lib/sales/service";
 import { readSettings } from "@/lib/settings/service";
 import { statementPdf } from "@/lib/statements/service";
 import type { DateRange } from "@/lib/dates";
+import { appNameOf } from "@/lib/settings/rules";
 import { CustomerModel } from "@/models/customer";
 
 /**
@@ -48,7 +49,7 @@ export async function portalHome(user: CurrentUser, today = lagosToday()) {
   return {
     customer: { id, name: customer.name, termsDays: customer.termsDays },
     farm: {
-      name: settings.businessName,
+      name: appNameOf(settings),
       phone: settings.phone,
       email: settings.email,
       bank:

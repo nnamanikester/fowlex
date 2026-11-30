@@ -5,7 +5,8 @@ import { TestModeBanner } from "@/components/kit";
 import { DashboardShell } from "@/components/shell";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadBatchSummaries, loadItems } from "@/lib/page-data";
+import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
+import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { paystackMode } from "@/lib/paystack/client";
 import { WorkspaceProvider } from "@/lib/workspace";
@@ -25,10 +26,11 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 async function SignedIn({ children }: { children: React.ReactNode }) {
   const { id, name, email, role, farmId } = await requireUser();
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting] = await Promise.all([
+  const [batches, items, waiting, settings] = await Promise.all([
     can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
     can(role, "inventory.read") ? loadItems(farmId) : [],
     can(role, "expense.approve") ? pendingApprovals(farmId) : 0,
+    loadSettings(farmId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   const low = items.filter((i) => i.low).length;
@@ -41,7 +43,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <TestModeBanner simulated={mode === "simulated"} />
     ) : undefined;
   return (
-    <WorkspaceProvider me={{ id, name, email, role }} batches={batches} badges={badges}>
+    <WorkspaceProvider me={{ id, name, email, role }} farmName={appNameOf(settings)} batches={batches} badges={badges}>
       <DashboardShell banner={banner}>{children}</DashboardShell>
     </WorkspaceProvider>
   );

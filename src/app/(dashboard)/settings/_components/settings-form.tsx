@@ -19,6 +19,7 @@ type Values = SettingsInput & { overheadMethod: string };
 
 const ORDER = [
   "businessName",
+  "appName",
   "address",
   "phone",
   "email",
@@ -77,10 +78,23 @@ export function SettingsForm({ initial }: { initial: Values }) {
 
   return (
     <form noValidate onSubmit={form.handleSubmit} className="space-y-6">
-      <Panel title="Business" description="How the farm appears on invoices, statements and payslips.">
+      <Panel title="Business" description="Your names, and how customers reach you.">
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="businessName" label="Business name" error={error("businessName")} className="sm:col-span-2">
+          <Field
+            id="businessName"
+            label="Business name"
+            error={error("businessName")}
+            hint="The registered name: on invoices, receipts, statements, payslips, contracts and reports."
+          >
             {(a11y) => <Input {...a11y} {...text("businessName")} autoComplete="organization" />}
+          </Field>
+          <Field
+            id="appName"
+            label="App name"
+            error={error("appName")}
+            hint="What the farm goes by everywhere else: in the app, on your order link, the customer portal and emails. Empty: the business name."
+          >
+            {(a11y) => <Input {...a11y} {...text("appName")} placeholder={form.values.businessName} />}
           </Field>
           <Field id="address" label="Address" error={error("address")} className="sm:col-span-2">
             {(a11y) => <Textarea {...a11y} {...text("address")} rows={2} autoComplete="street-address" />}
