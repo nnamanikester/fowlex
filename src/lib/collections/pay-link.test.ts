@@ -124,7 +124,8 @@ describe("an invoice's pay link", () => {
     const { owner, invoice } = await bill();
     const token = await payLinkToken(owner.farmId, invoice.id);
     const account = await transferByLink(token);
-    expect(account).toMatchObject({ amountKobo: 7_000_000, status: "waiting" });
+    // ₦70,000 owed: the transfer is ₦71,167.51, Paystack's charge passed on.
+    expect(account).toMatchObject({ amountKobo: 7_116_751, invoiceKobo: 7_000_000, status: "waiting" });
     expect((await payPage(token))!.account?.id).toBe(account.id);
     // An account for another invoice isn't this link's to check.
     const other = await bill();
@@ -132,7 +133,9 @@ describe("an invoice's pay link", () => {
     expect(await refusal(checkByLink(token, theirs.id))).toMatchObject({ status: 404 });
     payCharge(account.reference);
     expect((await checkByLink(token, account.id)).status).toBe("paid");
-    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(1);
+    // The invoice is paid in full, and the customer's charge covered Paystack's fee: no bank charge.
+    expect((await payPage(token))!.balanceKobo).toBe(0);
+    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(0);
   });
 
   it("goes in the invoice email; a void or unknown link can't be paid", async () => {

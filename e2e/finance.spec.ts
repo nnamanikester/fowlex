@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { lagosDaysAgo, ready, watchErrors } from "./helpers";
 
 const naira = (text: string) => {
   const m = text.match(/(-?)₦([\d,]+(?:\.\d\d)?)/);
@@ -18,7 +18,7 @@ test("the Finance page: money against the period before, where it goes, who owes
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 20,
       pricePerChickKobo: 85_000,

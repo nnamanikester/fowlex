@@ -14,7 +14,7 @@ import { salesInsights } from "@/lib/sales/insights";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listBatches } from "@/lib/batches/service";
-import { eggTraysInStock } from "@/lib/inventory/movements";
+import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { eggTrayPrice } from "@/lib/layers/price";
 import { listCustomers } from "@/lib/customers/service";
 import { requestToday } from "@/lib/page-data";
@@ -43,7 +43,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
   const now = await requestToday();
   const query = await searchParams;
   const period = periodRange(readPeriod(query.period), now);
-  const [orders, customers, batches, shop, free, methods, coming, trays, trayPrice] = await Promise.all([
+  const [orders, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] = await Promise.all([
     listOrders(user.farmId),
     listCustomers(user.farmId),
     listBatches(user.farmId, now),
@@ -52,6 +52,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
     paymentMix(user.farmId, period.from, period.to),
     comingSales(user.farmId, now),
     eggTraysInStock(user.farmId),
+    chicksInStock(user.farmId),
     eggTrayPrice(user.farmId, now),
   ]);
   const canSell = can(user.role, "sales.write");
@@ -68,6 +69,8 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
       query={query}
       customers={customers.filter((c) => c.status === "active").map((c) => ({ id: c.id, name: c.name }))}
       batches={sellable(batches)}
+      eggTrays={Math.max(0, Math.floor(trays))}
+      chicksInStock={Math.max(0, chicks)}
       today={now}
       canWrite={canSell}
       openId={typeof query.open === "string" ? query.open : undefined}

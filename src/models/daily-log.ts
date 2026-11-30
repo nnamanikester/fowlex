@@ -17,6 +17,8 @@ const schema = new Schema(
     deaths: { type: Number, default: 0, min: 0 },
     culls: { type: Number, default: 0, min: 0 },
     sold: { type: Number, default: 0, min: 0 },
+    /** A breeder flock's cocks that died; deaths count the hens. */
+    cockDeaths: { type: Number, default: 0, min: 0 },
     feedKg: { type: Number, default: 0, min: 0 },
     feedType: { type: String, trim: true, default: "" },
     feedItemId: { type: Schema.Types.ObjectId, ref: "InventoryItem", default: null },

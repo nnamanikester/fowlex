@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { lagosDaysAgo, signInAs, watchErrors } from "./helpers";
 import { E2E_USERS } from "./users";
 
 test("staff log a layer flock's eggs and its day's numbers in one form", async ({ page, browser, baseURL }, info) => {
@@ -14,7 +14,7 @@ test("staff log a layer flock's eggs and its day's numbers in one form", async (
       data: {
         type: "layer",
         houseId: house.id,
-        placedOn: new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(150),
         breed: "Isa Brown",
         delivered: 1000,
         pricePerChickKobo: 70_000,

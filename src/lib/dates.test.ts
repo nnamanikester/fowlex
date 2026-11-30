@@ -33,6 +33,14 @@ describe("presetRange", () => {
     expect(matchPreset({ from: "2026-11-01", to: "2026-11-26" }, on)).toBe("this-month");
     expect(matchPreset({ from: "2026-11-02", to: "2026-11-26" }, on)).toBeUndefined();
   });
+
+  it("calls days that are two presets at once by the calendar's name", () => {
+    // 30 November: this month is also the last 30 days; 7 November: also the last 7.
+    expect(matchPreset({ from: "2026-11-01", to: "2026-11-30" }, "2026-11-30")).toBe("this-month");
+    expect(matchPreset({ from: "2026-11-01", to: "2026-11-07" }, "2026-11-07")).toBe("this-month");
+    expect(matchPreset({ from: "2026-11-24", to: "2026-11-30" }, "2026-11-30")).toBe("last-7");
+    expect(matchPreset({ from: "2026-11-30", to: "2026-11-30" }, "2026-11-30")).toBe("today");
+  });
 });
 
 describe("formatRange", () => {

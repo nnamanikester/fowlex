@@ -26,6 +26,8 @@ export function OrdersList({
   customers,
   customerId,
   batches,
+  eggTrays = 0,
+  chicksInStock = 0,
   today,
   canWrite,
   title = "Orders",
@@ -41,6 +43,9 @@ export function OrdersList({
   customers: CustomerOption[];
   customerId?: string;
   batches: BatchOption[];
+  /** Trays of eggs and day-old chicks in stock: an order can be for these alone. */
+  eggTrays?: number;
+  chicksInStock?: number;
   today: string;
   canWrite: boolean;
   title?: string;
@@ -57,8 +62,8 @@ export function OrdersList({
     : orders;
   const reason = !customers.length
     ? "Add a customer first."
-    : !batches.length
-      ? "There's no batch with birds to sell."
+    : !batches.length && !eggTrays && !chicksInStock
+      ? "There's nothing to sell: no birds, eggs or day-old chicks."
       : "";
   const add = canWrite ? (
     <Button size="sm" disabled={!!reason} reason={reason} onClick={() => setOpen("new")}>
@@ -130,6 +135,7 @@ export function OrdersList({
           customers={customers}
           customerId={customerId}
           batches={batches}
+          chicksInStock={chicksInStock}
           today={today}
           canWrite={canWrite}
           onClose={() => setOpen(null)}

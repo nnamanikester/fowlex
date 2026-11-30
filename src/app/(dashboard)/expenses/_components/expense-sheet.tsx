@@ -268,7 +268,7 @@ export function ExpenseSheet({
                   value={current.paymentStatus === "paid" ? PAY_METHOD_LABELS[current.method] : "Not yet"}
                 />
                 <Fact label="Paid on" value={current.paidOn ? day(current.paidOn) : "–"} />
-                <Fact label="Batch" value={batch?.code ?? "The whole farm"} />
+                <Fact label="Batch" value={batch?.code ?? (current.hatchery ? "The hatchery" : "The whole farm")} />
                 <Fact label="Recorded" value={day(current.createdAt.slice(0, 10))} />
               </dl>
 

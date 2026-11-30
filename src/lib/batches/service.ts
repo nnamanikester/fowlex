@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 
 import {
   ageOn,
@@ -56,6 +56,10 @@ export type BatchView = BatchInput & {
   paid: number;
   chickCostKobo: number;
   liveBirds: number;
+  /** A breeder flock's cocks still alive (0 for any other flock). */
+  liveCocks: number;
+  /** Hatched on the farm: the setting the chicks came from. */
+  hatchedFrom: string | null;
   ageDays: number;
   /** What the daily logs add up to. */
   totals: LogTotals;
@@ -77,6 +81,7 @@ type Doc = BatchInput & {
   closedOn?: string | null;
   bookedChicks?: number | null;
   pickedUp?: boolean;
+  hatchedFrom?: unknown;
 };
 
 function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_TOTALS): BatchView {
@@ -106,6 +111,10 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     targetWeightGrams: b.targetWeightGrams,
     pointOfLayAgeDays: b.pointOfLayAgeDays ?? LAYER_DEFAULTS.pointOfLayAgeDays,
     layWeeks: b.layWeeks ?? LAYER_DEFAULTS.layWeeks,
+    breeder: b.breeder ?? false,
+    cocks: b.cocks ?? 0,
+    liveCocks: Math.max(0, (b.cocks ?? 0) - totals.cockDeaths),
+    hatchedFrom: b.hatchedFrom ? String(b.hatchedFrom) : null,
     notes: b.notes ?? "",
     placed: placedCount(b),
     paid: paidCount(b),
@@ -195,6 +204,9 @@ function clean(input: Record<string, unknown>, today: string): BatchInput {
     targetWeightGrams: type === "layer" ? DEFAULTS.targetWeightGrams : input.targetWeightGrams,
     pointOfLayAgeDays: type === "layer" ? input.pointOfLayAgeDays : LAYER_DEFAULTS.pointOfLayAgeDays,
     layWeeks: type === "layer" ? input.layWeeks : LAYER_DEFAULTS.layWeeks,
+    // Only layers can be a breeder flock, and only a breeder flock has cocks.
+    breeder: type === "layer" ? (input.breeder ?? false) : false,
+    cocks: type === "layer" && input.breeder === true ? input.cocks : 0,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateBatch(values, today);
@@ -312,7 +324,10 @@ export async function createBatch(
   // A booking: the chicks are paid for now and picked up later, so what's paid stays fixed.
   const booking = input.booking === true;
   const booked = booking ? { pickedUp: false, bookedChicks: paidCount(values) } : {};
-  const pending = await chicksNeedApproval(actor, values);
+  // Chicks hatched on the farm: their cost comes with them through stock, so no chicks expense.
+  const hatchedFrom =
+    typeof input.hatchedFrom === "string" && Types.ObjectId.isValid(input.hatchedFrom) ? input.hatchedFrom : null;
+  const pending = hatchedFrom ? false : await chicksNeedApproval(actor, values);
 
   const year = Number(values.placedOn.slice(0, 4));
   try {
@@ -329,11 +344,12 @@ export async function createBatch(
             year,
             seq,
             clientRequestId: id,
+            hatchedFrom,
           },
         ],
         { session },
       );
-      await recordChicks(session, actor, doc, { paidBy, pending, today });
+      if (!hatchedFrom) await recordChicks(session, actor, doc, { paidBy, pending, today });
       return String(doc._id);
     });
     return { batch: (await getBatch(actor.farmId, batchId, today))!, created: true };

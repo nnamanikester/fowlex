@@ -34,6 +34,11 @@ const schema = new Schema(
     /** Layers: the age they start laying, and how many weeks they're expected to lay. */
     pointOfLayAgeDays: { type: Number, default: LAYER_DEFAULTS.pointOfLayAgeDays },
     layWeeks: { type: Number, default: LAYER_DEFAULTS.layWeeks },
+    /** A layer flock kept with cocks for fertile eggs to hatch, and the cocks placed with it. */
+    breeder: { type: Boolean, default: false },
+    cocks: { type: Number, default: 0, min: 0 },
+    /** Chicks hatched on the farm: the setting they came from. Their cost came through stock, not an expense. */
+    hatchedFrom: { type: Schema.Types.ObjectId, ref: "EggSetting", default: null },
     status: { type: String, enum: BATCH_STATUSES, default: "active" },
     closedOn: { type: String, default: null },
     notes: { type: String, trim: true, default: "" },

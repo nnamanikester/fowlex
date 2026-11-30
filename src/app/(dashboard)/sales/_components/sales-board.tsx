@@ -53,6 +53,8 @@ export function SalesBoard({
   query,
   customers,
   batches,
+  eggTrays = 0,
+  chicksInStock = 0,
   today,
   canWrite,
   openId,
@@ -69,6 +71,9 @@ export function SalesBoard({
   query: Record<string, string | string[] | undefined>;
   customers: CustomerOption[];
   batches: BatchOption[];
+  /** Trays of eggs and day-old chicks in stock: an order can be for these alone. */
+  eggTrays?: number;
+  chicksInStock?: number;
   today: string;
   canWrite: boolean;
   /** An order to open at once (from the new-order email). */
@@ -82,8 +87,8 @@ export function SalesBoard({
   const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
   const reason = !customers.length
     ? "Add a customer first."
-    : !batches.length
-      ? "There's no batch with birds to sell."
+    : !batches.length && !eggTrays && !chicksInStock
+      ? "There's nothing to sell: no birds, eggs or day-old chicks."
       : "";
   const add = canWrite ? (
     <Button size="sm" disabled={!!reason} reason={reason} onClick={() => setOpen("new")}>
@@ -142,6 +147,7 @@ export function SalesBoard({
           order={open === "new" ? null : open}
           customers={customers}
           batches={batches}
+          chicksInStock={chicksInStock}
           today={today}
           canWrite={canWrite}
           onClose={() => setOpen(null)}

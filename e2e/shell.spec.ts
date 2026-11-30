@@ -8,6 +8,7 @@ const PAGES = [
   ["Batches", "/batches"],
   ["Daily log", "/log"],
   ["Inventory", "/inventory"],
+  ["Hatchery", "/hatchery"],
   ["Suppliers", "/suppliers"],
   ["Customers", "/customers"],
   ["Contracts", "/contracts"],

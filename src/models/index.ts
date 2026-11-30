@@ -10,6 +10,7 @@ import { ContractModel, ContractTemplateModel } from "./contract";
 import { ContractChangeModel } from "./contract-change";
 import { CustomerModel } from "./customer";
 import { DailyLogModel } from "./daily-log";
+import { EggSettingModel } from "./egg-setting";
 import { EmployeeModel } from "./employee";
 import { ExpenseModel } from "./expense";
 import { ExpenseCategoryModel } from "./expense-category";
@@ -17,6 +18,7 @@ import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
+import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
@@ -49,6 +51,7 @@ export const ALL_MODELS = [
   ContractTemplateModel,
   CustomerModel,
   DailyLogModel,
+  EggSettingModel,
   EmployeeModel,
   ExpenseCategoryModel,
   ExpenseModel,
@@ -56,6 +59,7 @@ export const ALL_MODELS = [
   ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,
+  IncubatorModel,
   InventoryItemModel,
   InviteModel,
   InvoiceModel,

@@ -46,6 +46,19 @@ const schema = new Schema(
       ],
       default: [],
     },
+    /** Day-old chicks the farm hatched, at a price a chick, taken from their stock when delivered. */
+    chickLines: {
+      type: [
+        new Schema(
+          {
+            chicks: { type: Number, required: true, min: 1 },
+            priceKobo: { type: Number, required: true, min: 1 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     deliveryKobo: { type: Number, default: 0, min: 0 },
     totalKobo: { type: Number, required: true, min: 0 },
     notes: { type: String, trim: true, default: "" },

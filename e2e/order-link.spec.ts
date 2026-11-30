@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { lagosDaysAgo, watchErrors } from "./helpers";
 
 test("turn on the order link, and a buyer orders from it in one go; the farm sees it as an online order", async ({
   page,
@@ -21,7 +21,7 @@ test("turn on the order link, and a buyer orders from it in one go; the farm see
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 1000,
       pricePerChickKobo: 85_000,

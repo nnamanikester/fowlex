@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { ready, watchErrors, openRow, showOnly } from "./helpers";
+import { lagosDaysAgo, openRow, ready, showOnly, watchErrors } from "./helpers";
 
 /** Birds to sell: a batch of this test's own, 40 days old. */
 async function birds(page: Page, label: string) {
@@ -11,7 +11,7 @@ async function birds(page: Page, label: string) {
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 200,
       pricePerChickKobo: 85_000,
@@ -65,7 +65,9 @@ test("a buyer pays by transfer to an account made for the sale, and it turns pai
 
   const pay = page.getByRole("dialog", { name: "Pay by transfer" });
   await expect(pay).toContainText("Transfer exactly");
-  await expect(pay).toContainText("₦7,040");
+  // The ₦7,040 sale, with Paystack's charge on top so the farm gets all of it.
+  await expect(pay).toContainText("₦7,248.73");
+  await expect(pay).toContainText(/₦7,040 for INV-\d{4}-\d{4}, plus ₦208\.73 Paystack charge/);
   await expect(pay).toContainText("Paystack-Titan");
   await expect(pay.getByRole("button", { name: "Copy the account number" })).toBeVisible();
   await expect(pay.getByText(/Waiting for the money/)).toBeVisible();
@@ -114,7 +116,7 @@ test("sell trays of eggs on their own, then eggs with a bird, over the counter",
       data: {
         type: "layer",
         houseId: house.id,
-        placedOn: new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(150),
         breed: "Isa Brown",
         delivered: 1000,
         pricePerChickKobo: 70_000,
@@ -127,7 +129,7 @@ test("sell trays of eggs on their own, then eggs with a bird, over the counter",
   const logged = await page.request.post("/api/logs", {
     data: {
       batchId: hens.id,
-      date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      date: lagosDaysAgo(1),
       feedKg: 110,
       eggs: { collected: 900, cracked: 0 },
     },

@@ -17,6 +17,8 @@ export type LogInput = {
   deaths: number;
   culls: number;
   sold: number;
+  /** A breeder flock's cocks that died (deaths count the hens); 0 for any other flock. */
+  cockDeaths: number;
   feedKg: number;
   feedType: string;
   /** The feed item the kg came out of, so stock goes down; null when not tracked. */
@@ -134,11 +136,19 @@ const amount = (v: unknown, max: number) => typeof v === "number" && Number.isFi
 
 /**
  * Field → message. `context` is what the server knows: the batch's placement day, today, and how
- * many birds were alive before this log (so a log can't remove more than there are).
+ * many birds (and a breeder flock's cocks) were alive before this log, so a log can't remove more
+ * than there are.
  */
 export function validateLog(
   input: Partial<Record<keyof LogInput, unknown>>,
-  context: { today: string; placedOn?: string; aliveBefore?: number; layer?: boolean },
+  context: {
+    today: string;
+    placedOn?: string;
+    aliveBefore?: number;
+    layer?: boolean;
+    breeder?: boolean;
+    cocksBefore?: number;
+  },
 ) {
   const errors: Partial<Record<keyof LogInput, string>> = {};
   if (typeof input.batchId !== "string" || !input.batchId) errors.batchId = "Choose the batch.";
@@ -158,6 +168,11 @@ export function validateLog(
 
   for (const field of ["deaths", "culls", "sold"] as const)
     if (!count(input[field])) errors[field] = "Enter 0 or more, as a whole number.";
+  const cockDeaths = input.cockDeaths ?? 0;
+  if (!count(cockDeaths)) errors.cockDeaths = "Enter 0 or more, as a whole number.";
+  else if (cockDeaths > 0 && context.breeder === false) errors.cockDeaths = "Cocks are logged for breeder flocks only.";
+  else if (context.cocksBefore !== undefined && cockDeaths > context.cocksBefore)
+    errors.cockDeaths = `Only ${context.cocksBefore.toLocaleString("en-NG")} cocks were left.`;
 
   if (!amount(input.feedKg, 100_000)) errors.feedKg = "Enter the feed used in kg (0 if none).";
   else if (Math.round((input.feedKg as number) * 10) !== (input.feedKg as number) * 10)
