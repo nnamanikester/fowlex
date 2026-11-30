@@ -6,6 +6,7 @@ import { Types } from "mongoose";
 
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { withFee } from "@/lib/paystack/fees";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
@@ -44,7 +45,10 @@ export type CollectionView = {
   reference: string;
   invoiceId: string;
   invoiceNumber: string;
+  /** What to pay: what it pays off on the invoice, and Paystack's charge on top for a transfer. */
   amountKobo: number;
+  invoiceKobo: number;
+  chargeKobo: number;
   accountNumber: string;
   accountName: string;
   bankName: string;
@@ -59,6 +63,7 @@ type Doc = {
   reference: string;
   invoiceId: unknown;
   amountKobo: number;
+  invoiceKobo?: number | null;
   accountNumber: string;
   accountName: string;
   bankName: string;
@@ -73,6 +78,8 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
   invoiceId: String(c.invoiceId),
   invoiceNumber,
   amountKobo: c.amountKobo,
+  invoiceKobo: c.invoiceKobo ?? c.amountKobo,
+  chargeKobo: c.amountKobo - (c.invoiceKobo ?? c.amountKobo),
   accountNumber: c.accountNumber,
   accountName: c.accountName,
   bankName: c.bankName,
@@ -82,9 +89,10 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
 });
 
 /**
- * A bank account to pay what's left on an invoice by transfer. One still waiting for the same
- * amount is shown again rather than made anew, so the customer never has two accounts for one
- * bill. `by` is who asked (someone at the farm, or the customer in the portal).
+ * A bank account to pay what's left on an invoice by transfer, with Paystack's charge on top so
+ * the farm gets the whole of it (as Paystack's checkout passes its charge on). One still waiting
+ * for the same bill is shown again rather than made anew, so the customer never has two accounts
+ * for one bill. `by` is who asked (someone at the farm, or the customer in the portal).
  */
 export async function collectByTransfer(farmId: string, invoiceId: string, by: string, now = new Date()) {
   await connectDb();
@@ -94,8 +102,9 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   if (invoice.state === "void")
     throw new HttpError(409, "void", `${invoice.number} is void, so nothing is owed on it.`);
-  const amount = invoice.totalKobo - invoice.paidKobo;
-  if (amount <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
+  const owed = invoice.totalKobo - invoice.paidKobo;
+  if (owed <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
+  const amount = withFee(owed);
 
   const open = await CollectionModel.findOne({
     farmId,
@@ -103,6 +112,7 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
     kind: { $ne: "checkout" },
     status: "waiting",
     amountKobo: amount,
+    invoiceKobo: owed,
     expiresAt: { $gt: new Date(now.getTime() + 5 * 60_000) },
   }).lean();
   if (open) return view(open as unknown as Doc, invoice.number);
@@ -123,6 +133,7 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
     invoiceId: invoice._id,
     reference: account.reference,
     amountKobo: amount,
+    invoiceKobo: owed,
     email,
     accountNumber: account.accountNumber,
     accountName: account.accountName,
@@ -164,12 +175,16 @@ export async function settleByReference(reference: string, now = new Date()) {
     { returnDocument: "after" },
   );
   if (!claimed) return false;
-  await bookFee(doc, found.feeKobo, lagosToday(found.paidAt ?? now));
+  // What the customer paid on top of the bill (Paystack's charge, passed on) covers the fee.
+  const bill = doc.invoiceKobo ?? doc.amountKobo;
+  const paidIn = found.amountKobo || doc.amountKobo;
+  const covered = Math.max(0, paidIn - bill);
+  await bookFee(doc, Math.max(0, found.feeKobo - covered), lagosToday(found.paidAt ?? now));
   const invoice = await InvoiceModel.findById(doc.invoiceId).lean();
   // Voided meanwhile: the money is in (to refund from Paystack), but nothing is owed on it.
   if (!invoice || invoice.state === "void") return true;
   const left = invoice.totalKobo - invoice.paidKobo;
-  const amount = Math.min(found.amountKobo || doc.amountKobo, left);
+  const amount = Math.min(paidIn - covered, left);
   // Paid some other way meanwhile: the money is in, but the invoice owes nothing more.
   if (amount <= 0) return true;
   const actor: CurrentUser = {

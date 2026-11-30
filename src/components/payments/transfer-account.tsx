@@ -130,7 +130,11 @@ export function TransferAccount({
         <div className="space-y-1 border-b border-line px-5 py-4">
           <p className="text-sm text-fg-muted">Transfer exactly</p>
           <p className="num text-3xl font-extrabold tracking-tight text-fg-heading">{naira(c.amountKobo)}</p>
-          <p className="text-xs text-fg-subtle">For {c.invoiceNumber}, and nothing else</p>
+          <p className="text-xs text-fg-subtle">
+            {c.chargeKobo > 0
+              ? `${naira(c.invoiceKobo)} for ${c.invoiceNumber}, plus ${naira(c.chargeKobo)} Paystack charge`
+              : `For ${c.invoiceNumber}, and nothing else`}
+          </p>
         </div>
         <dl className="divide-y divide-line">
           <div className="flex items-center justify-between gap-3 px-5 py-3">

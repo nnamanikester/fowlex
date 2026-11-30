@@ -1,3 +1,4 @@
+import { chargeFee } from "./fees";
 import "server-only";
 
 import type { PaystackResponse } from "./client";
@@ -110,9 +111,7 @@ export function simulateLedger(difference: number, reason: string, model: string
   move(difference, reason, model, state().ledger.length + 1);
 }
 
-/** Paystack's fee for taking a local payment: 1.5%, plus ₦100 from ₦2,500, at most ₦2,000. */
-export const chargeFee = (amount: number) =>
-  Math.min(Math.round(amount * 0.015) + (amount >= 250_000 ? 10_000 : 0), 200_000);
+export { chargeFee };
 
 /** A charge the simulator holds: for its checkout page. */
 export function simulatedCharge(reference: string) {

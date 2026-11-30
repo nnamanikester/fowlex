@@ -170,3 +170,59 @@ test("a delivered order is put right until it's paid, then deleted with its invo
   expect((await page.request.get(`/api/invoices/${order.invoiceId}`)).status()).toBe(404);
   expect(errors).toEqual([]);
 });
+
+test("an order paid in advance is delivered when it goes, its invoice still paid", async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const tag = `ahead ${info.project.name} ${Date.now().toString(36)}`;
+  const house = await (
+    await page.request.post("/api/houses", { data: { name: `Ahead ${tag}`, capacity: 5000 } })
+  ).json();
+  const made = await (
+    await page.request.post("/api/batches", {
+      data: {
+        houseId: house.id,
+        placedOn: lagosDaysAgo(38),
+        breed: "Ross 308",
+        delivered: 300,
+        pricePerChickKobo: 85_000,
+        targetSellAgeDays: 42,
+        targetWeightGrams: 2200,
+        confirm: true,
+      },
+    })
+  ).json();
+  const batch = made.batch ?? made;
+  const customer = await (
+    await page.request.post("/api/customers", { data: { name: `Paid ahead ${tag}`, type: "restaurant" } })
+  ).json();
+  const order = await (
+    await page.request.post("/api/sales", {
+      data: {
+        customerId: customer.id,
+        deliveryDate: lagosDaysAgo(0),
+        lines: [{ batchId: batch.id, birds: 20, weightGrams: 0, priceKobo: 700_000, pricing: "perBird" }],
+      },
+    })
+  ).json();
+  // The customer pays the whole ₦140,000 before anything is delivered.
+  const paid = await page.request.post(`/api/invoices/${order.invoiceId}/payments`, {
+    data: { amountKobo: 14_000_000, method: "bank-transfer" },
+  });
+  expect(paid.ok()).toBe(true);
+
+  await page.goto(`/customers/${customer.id}`);
+  const main = page.getByRole("main");
+  await main.getByRole("listitem").filter({ hasText: order.number }).getByRole("button").click();
+  await page
+    .getByRole("dialog", { name: new RegExp(`^${order.number}`) })
+    .getByRole("button", { name: "Delivered" })
+    .click();
+  await page
+    .getByRole("dialog", { name: /^Deliver SO-/ })
+    .getByRole("button", { name: "Mark delivered" })
+    .click();
+  await expect(page.getByText(`${order.number} delivered: 20 birds off the farm.`)).toBeVisible();
+  const invoice = await (await page.request.get(`/api/invoices/${order.invoiceId}`)).json();
+  expect(invoice).toMatchObject({ status: "paid", balanceKobo: 0 });
+  expect(errors).toEqual([]);
+});

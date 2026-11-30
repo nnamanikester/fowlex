@@ -24,7 +24,12 @@ import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
 import { readSettings } from "@/lib/settings/service";
-import { assertOrderUnpaid, dropOrderInvoice, syncOrderInvoice } from "@/lib/invoices/service";
+import {
+  assertDeliveryCoversPaid,
+  assertOrderUnpaid,
+  dropOrderInvoice,
+  syncOrderInvoice,
+} from "@/lib/invoices/service";
 import { farmPrices } from "@/lib/shop/service";
 import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
@@ -483,7 +488,6 @@ export async function deliverOrder(
   if (typeof version !== "number" || version !== doc.__v) throw stale();
   if (doc.status !== "pending")
     throw new HttpError(409, "not_pending", `${doc.number} is ${doc.status}, not waiting to be delivered.`);
-  await assertOrderUnpaid(actor.farmId, doc);
   const on = input.deliveredOn === undefined || input.deliveredOn === "" ? today : input.deliveredOn;
   if (typeof on !== "string" || !isISODate(on) || on > today)
     throw new HttpError(400, "invalid_order", "Choose the day it was delivered: today or before.", "deliveredOn");
@@ -508,6 +512,8 @@ export async function deliverOrder(
   const wanted = await assertBirds(actor.farmId, values.lines, [], on);
   await assertEggs(actor.farmId, values, doc._id);
   await assertChicks(actor.farmId, values, doc._id);
+  // Paid in advance: fine, as long as what's delivered comes to at least what was paid.
+  await assertDeliveryCoversPaid(actor.farmId, doc, { ...values, deliveredOn: on });
   const total = orderTotal(values);
   checkCredit(customer, await outstanding(actor.farmId, values.customerId, doc._id), total, input.confirm);
   doc.set({ ...values, contractId, totalKobo: total, status: "delivered", deliveredOn: on });
@@ -519,7 +525,7 @@ export async function deliverOrder(
     { farmId: actor.farmId, _id: { $in: [...wanted.keys()] }, status: "active" },
     { $set: { status: "selling" } },
   );
-  await syncOrderInvoice(actor.farmId, actor.id, doc._id);
+  await syncOrderInvoice(actor.farmId, actor.id, doc._id, { delivered: true });
   return fresh(actor.farmId, doc._id);
 }
 

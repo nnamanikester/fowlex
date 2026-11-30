@@ -119,8 +119,11 @@ export function OrderSheet({
 
   const status = order?.status ?? "pending";
   // Delivered or not, an order can be put right until its invoice is paid.
-  const editable = canWrite && (status === "pending" || status === "delivered") && !order?.locked;
   const delivering = mode === "deliver";
+  // Paid in advance and still to go: it stays as booked, but can be delivered (weighed on the day).
+  const paidAhead = canWrite && !!order?.locked && status === "pending";
+  const editable =
+    canWrite && (status === "pending" || status === "delivered") && (!order?.locked || (paidAhead && delivering));
   // The price on the day it's delivered (when delivering) or booked for.
   const priceDay = delivering ? deliveredOn : date;
   const quoteKey = `${customer}|${priceDay}`;
@@ -311,6 +314,10 @@ export function OrderSheet({
                 </Button>
               )}
             </div>
+          ) : paidAhead ? (
+            <Button size="lg" fullWidth onClick={() => setMode("deliver")}>
+              <Truck /> Delivered
+            </Button>
           ) : undefined
         }
       >
@@ -764,11 +771,13 @@ function OrderSummary({ order }: { order: OrderView }) {
       )}
       {order.invoiceId && (
         <p className="text-sm text-fg-muted">
-          {order.locked && order.status !== "invoiced"
-            ? "Money is paid on its invoice, so it stays as it is. "
-            : order.status === "invoiced"
-              ? "It's on an invoice with other orders. "
-              : ""}
+          {order.locked && order.status === "pending"
+            ? "Paid in advance: it stays as booked until it's delivered. "
+            : order.locked && order.status !== "invoiced"
+              ? "Money is paid on its invoice, so it stays as it is. "
+              : order.status === "invoiced"
+                ? "It's on an invoice with other orders. "
+                : ""}
           <Link href={`/invoices?open=${order.invoiceId}`} className="focus-ring rounded font-semibold text-brand-fg">
             See its invoice
           </Link>

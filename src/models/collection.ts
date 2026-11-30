@@ -13,6 +13,8 @@ const schema = new Schema({
   invoiceId: { type: Schema.Types.ObjectId, ref: "Invoice", required: true },
   reference: { type: String, required: true },
   amountKobo: { type: Number, required: true, min: 1 },
+  /** What it pays off on the invoice, when the customer also pays Paystack's charge on top. */
+  invoiceKobo: { type: Number, default: null, min: 1 },
   /** The email Paystack was given: the customer's, or one made from the invoice number. */
   email: { type: String, required: true },
   accountNumber: { type: String, default: "" },
