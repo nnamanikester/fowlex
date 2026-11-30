@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { lagosDaysAgo, watchErrors } from "./helpers";
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const daysAgo = lagosDaysAgo;
 
 test("a laying flock shows hen-day %, feed per dozen and the eggs (and money) still to come", async ({
   page,

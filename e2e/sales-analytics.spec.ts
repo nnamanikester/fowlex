@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { lagosDaysAgo, watchErrors } from "./helpers";
 
 test("sales analytics: a delivered order counts in this month's birds sold and is in the list", async ({
   page,
@@ -19,7 +19,7 @@ test("sales analytics: a delivered order counts in this month's birds sold and i
     await page.request.post("/api/batches", {
       data: {
         houseId: house.id,
-        placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(40),
         breed: "Ross 308",
         delivered: 50,
         pricePerChickKobo: 85_000,

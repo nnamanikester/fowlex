@@ -2,6 +2,16 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 import { E2E_PASSWORD } from "./users";
 
+/**
+ * The Lagos day `days` before today ("YYYY-MM-DD"), as the app counts days. Not UTC's: between
+ * 23:00 and midnight UTC, Lagos is already on the next day.
+ */
+export function lagosDaysAgo(days: number) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+    new Date(Date.now() - days * 86_400_000),
+  );
+}
+
 /** Signs in on the sign-in page as `email`. */
 export async function signIn(page: Page, email: string, password = E2E_PASSWORD) {
   await page.getByLabel("Email").fill(email);

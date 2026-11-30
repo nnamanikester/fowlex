@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signInAs, watchErrors } from "./helpers";
+import { lagosDaysAgo, signInAs, watchErrors } from "./helpers";
 import { E2E_USERS } from "./users";
 
 const lagos = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
@@ -20,7 +20,7 @@ test("invite a customer to the portal: they set a password and see only their ow
     await page.request.post("/api/batches", {
       data: {
         houseId: house.id,
-        placedOn: new Date(Date.now() - 38 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(38),
         breed: "Ross 308",
         delivered: 500,
         pricePerChickKobo: 85_000,
