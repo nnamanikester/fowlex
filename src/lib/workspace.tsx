@@ -20,6 +20,8 @@ export type BatchSummary = {
 
 type Workspace = {
   me: Me;
+  /** What the farm goes by in the app (its app name, or its business name). */
+  farmName: string;
   can: (permission: Permission) => boolean;
   /** Batches on the farm now (active or selling), newest first. */
   batches: BatchSummary[];
@@ -36,11 +38,13 @@ const NO_BADGES: Record<string, number> = {};
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
   me,
+  farmName = "",
   batches,
   badges = NO_BADGES,
   children,
 }: {
   me: Me;
+  farmName?: string;
   batches: BatchSummary[];
   badges?: Record<string, number>;
   children: React.ReactNode;
@@ -50,13 +54,14 @@ export function WorkspaceProvider({
   const value = React.useMemo<Workspace>(
     () => ({
       me,
+      farmName,
       can: (permission) => roleCan(me.role, permission),
       batches,
       batch,
       setBatch: setChosen,
       badges,
     }),
-    [me, batches, batch, setChosen, badges],
+    [me, farmName, batches, batch, setChosen, badges],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

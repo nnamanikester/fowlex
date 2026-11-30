@@ -17,6 +17,7 @@ import { syncOrderInvoice } from "@/lib/invoices/service";
 import { orderTotal } from "@/lib/sales/rules";
 import { readSettings } from "@/lib/settings/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
+import { appNameOf } from "@/lib/settings/rules";
 import { nextSequence } from "@/models/counter";
 import { CustomerModel } from "@/models/customer";
 import { SalesOrderModel } from "@/models/sales-order";
@@ -108,7 +109,7 @@ export async function updateShop(actor: CurrentUser, input: Record<string, unkno
   doc.set({
     shopEnabled: enabled,
     shopDelivers: input.delivers === undefined ? doc.shopDelivers : input.delivers === true,
-    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.farmId, doc.businessName) }),
+    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.farmId, appNameOf(doc)) }),
   });
   await doc.save();
   return shopSettings(actor.farmId);
@@ -186,7 +187,7 @@ export async function shopOffer(slug: string, today = lagosToday()): Promise<Off
   const total = batches.reduce((sum, b) => sum + b.free, 0);
   const weightGrams = total ? Math.round(batches.reduce((sum, b) => sum + b.weightGrams * b.free, 0) / total) : 0;
   return {
-    farm: { name: doc.businessName, phone: doc.phone, email: doc.email, address: doc.address },
+    farm: { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address },
     slug: doc.shopSlug!,
     prices: doc.priceList,
     delivers: doc.shopDelivers,
@@ -257,7 +258,7 @@ export async function placeOnlineOrder(
   const phone = normalisePhone(v.phone)!;
   const requestId =
     typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
-  const farm = { name: doc.businessName, phone: doc.phone, email: doc.email, address: doc.address };
+  const farm = { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address };
 
   if (requestId) {
     const again = await SalesOrderModel.findOne({ farmId, requestId }).lean();

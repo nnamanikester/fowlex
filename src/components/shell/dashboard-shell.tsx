@@ -161,6 +161,7 @@ function Header({
 }) {
   const pathname = usePathname();
   const { item, child } = pageFor(pathname);
+  const { farmName } = useWorkspace();
   const mod = useModKey();
   const [scrolled, setScrolled] = React.useState(false);
   React.useEffect(() => {
@@ -190,7 +191,7 @@ function Header({
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm">
           <li className="hidden min-w-0 items-center gap-1.5 sm:flex">
-            <span className="truncate text-fg-subtle">Fowlex Farms</span>
+            <span className="truncate text-fg-subtle">{farmName || "Fowlex"}</span>
             <ChevronRight className="size-3.5 shrink-0 text-fg-subtle/60" aria-hidden />
           </li>
           {item && (
