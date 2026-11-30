@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, ready, settled, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, ready, settled, watchErrors } from "./helpers";
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const daysAgo = lagosDaysAgo;
 
 test("a breeder flock keeps cocks with its hens, shows hens to a cock and warns past 1 to 12", async ({
   page,

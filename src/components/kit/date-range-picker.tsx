@@ -28,7 +28,15 @@ export function DateRangePicker({
 }) {
   const [open, setOpen] = React.useState(false);
   const on = useToday();
-  const preset = on ? matchPreset(value, on) : undefined;
+  // The preset picked, while the range is still its days ("last 7 days" on the 7th is this month too).
+  const [picked, setPicked] = React.useState<PresetId | null>(null);
+  const pickedRange = picked && on ? presetRange(picked, on) : null;
+  const preset =
+    pickedRange && pickedRange.from === value.from && pickedRange.to === value.to
+      ? picked!
+      : on
+        ? matchPreset(value, on)
+        : undefined;
   const id = React.useId();
   const shown = preset ? PRESETS.find((p) => p.id === preset)!.label : formatRange(value);
 
@@ -69,7 +77,10 @@ export function DateRangePicker({
             <li key={p.id}>
               <button
                 type="button"
-                onClick={() => choose(presetRange(p.id, on ?? value.to))}
+                onClick={() => {
+                  setPicked(p.id);
+                  choose(presetRange(p.id, on ?? value.to));
+                }}
                 aria-pressed={p.id === preset}
                 className="focus-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-fg hover:bg-surface-subtle"
               >
@@ -82,7 +93,15 @@ export function DateRangePicker({
             </li>
           ))}
         </ul>
-        <CustomRange key={`${value.from}:${value.to}`} value={value} max={on ?? undefined} onApply={choose} />
+        <CustomRange
+          key={`${value.from}:${value.to}`}
+          value={value}
+          max={on ?? undefined}
+          onApply={(range) => {
+            setPicked(null);
+            choose(range);
+          }}
+        />
       </div>
     </Popover>
   );

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { lagosDaysAgo, watchErrors } from "./helpers";
 
 type Mail = { to: string; subject: string; text: string; html?: string };
 
@@ -11,7 +11,7 @@ test("a payment sends the customer a branded receipt, as HTML and plain text", a
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 20,
       pricePerChickKobo: 85_000,

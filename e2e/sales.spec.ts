@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, watchErrors } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -112,7 +112,7 @@ test("a delivered order is put right until it's paid, then deleted with its invo
     await page.request.post("/api/batches", {
       data: {
         houseId: house.id,
-        placedOn: new Date(Date.now() - 38 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(38),
         breed: "Ross 308",
         delivered: 300,
         pricePerChickKobo: 85_000,
@@ -130,7 +130,7 @@ test("a delivered order is put right until it's paid, then deleted with its invo
     await page.request.post("/api/sales", {
       data: {
         customerId: customer.id,
-        deliveryDate: new Date().toISOString().slice(0, 10),
+        deliveryDate: lagosDaysAgo(0),
         lines: [{ batchId: batch.id, birds: 50, weightGrams: 0, priceKobo: 700_000, pricing: "perBird" }],
       },
     })

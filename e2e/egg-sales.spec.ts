@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { lagosDaysAgo, watchErrors } from "./helpers";
 
 test("sell trays of eggs on an order: delivered, they leave the egg stock", async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -14,7 +14,7 @@ test("sell trays of eggs on an order: delivered, they leave the egg stock", asyn
       data: {
         type: "layer",
         houseId: house.id,
-        placedOn: new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(150),
         breed: "Isa Brown",
         delivered: 2000,
         pricePerChickKobo: 70_000,
@@ -27,7 +27,7 @@ test("sell trays of eggs on an order: delivered, they leave the egg stock", asyn
   const logged = await page.request.post("/api/logs", {
     data: {
       batchId: batch.id,
-      date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      date: lagosDaysAgo(1),
       feedKg: 200,
       eggs: { collected: 1800, cracked: 0 },
     },

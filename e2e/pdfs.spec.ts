@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 
-import { openRow, watchErrors } from "./helpers";
+import { lagosDaysAgo, openRow, watchErrors } from "./helpers";
 
 /** The names of the fonts a PDF carries. */
 async function fontsIn(bytes: Buffer) {
@@ -22,7 +22,7 @@ test("an invoice downloads as a designed PDF: our fonts, its title, one page", a
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 20,
       pricePerChickKobo: 85_000,

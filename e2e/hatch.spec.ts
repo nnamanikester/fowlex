@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { choose, ready, settled, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, ready, settled, watchErrors } from "./helpers";
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const daysAgo = lagosDaysAgo;
 
 /** 600 eggs of this test's own set 21 days ago and candled on day 8 with 48 clears (552 fertile). */
 async function dueToHatch(page: Page, tag: string) {

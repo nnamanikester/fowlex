@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, watchErrors } from "./helpers";
 
 test("add a restaurant with 14-day terms and a ₦2,000,000 limit, edit it, and archive it", async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -79,7 +79,7 @@ test("customer analytics: sales by customer add up to invoiced sales, and the li
     await page.request.post("/api/batches", {
       data: {
         houseId: house.id,
-        placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(40),
         breed: "Ross 308",
         delivered: 50,
         pricePerChickKobo: 85_000,

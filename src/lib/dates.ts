@@ -60,11 +60,18 @@ export function presetRange(id: PresetId, on: ISODate = today()): DateRange {
 }
 
 /** The preset a range matches today, if any. */
+/** When two presets give the same days, the calendar's name for them is the one people mean. */
+const MATCH_ORDER: PresetId[] = ["today", "this-month", "last-month", "this-year", "last-7", "last-30"];
+
+/**
+ * The preset a range is, if any. On the 30th of a 30-day month "this month" and "last 30 days"
+ * are the same days: it's called this month.
+ */
 export function matchPreset(range: DateRange, on: ISODate = today()): PresetId | undefined {
-  return PRESETS.find(({ id }) => {
+  return MATCH_ORDER.find((id) => {
     const p = presetRange(id, on);
     return p.from === range.from && p.to === range.to;
-  })?.id;
+  });
 }
 
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" });

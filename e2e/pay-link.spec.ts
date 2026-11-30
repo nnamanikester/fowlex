@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { watchErrors, expenseRow, openRow, showOnly } from "./helpers";
+import { expenseRow, lagosDaysAgo, openRow, showOnly, watchErrors } from "./helpers";
 
 /** A bill to pay later: 1 bird at ₦7,000 to a walk-in, from a batch of this test's own. */
 async function bill(page: Page, tag: string) {
@@ -8,7 +8,7 @@ async function bill(page: Page, tag: string) {
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 50,
       pricePerChickKobo: 85_000,

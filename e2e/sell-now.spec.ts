@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { ready, watchErrors, openRow, showOnly } from "./helpers";
+import { lagosDaysAgo, openRow, ready, showOnly, watchErrors } from "./helpers";
 
 /** Birds to sell: a batch of this test's own, 40 days old. */
 async function birds(page: Page, label: string) {
@@ -11,7 +11,7 @@ async function birds(page: Page, label: string) {
   await page.request.post("/api/batches", {
     data: {
       houseId: house.id,
-      placedOn: new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10),
+      placedOn: lagosDaysAgo(40),
       breed: "Ross 308",
       delivered: 200,
       pricePerChickKobo: 85_000,
@@ -114,7 +114,7 @@ test("sell trays of eggs on their own, then eggs with a bird, over the counter",
       data: {
         type: "layer",
         houseId: house.id,
-        placedOn: new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10),
+        placedOn: lagosDaysAgo(150),
         breed: "Isa Brown",
         delivered: 1000,
         pricePerChickKobo: 70_000,
@@ -127,7 +127,7 @@ test("sell trays of eggs on their own, then eggs with a bird, over the counter",
   const logged = await page.request.post("/api/logs", {
     data: {
       batchId: hens.id,
-      date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      date: lagosDaysAgo(1),
       feedKg: 110,
       eggs: { collected: 900, cracked: 0 },
     },

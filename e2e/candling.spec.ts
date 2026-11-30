@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { choose, ready, settled, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, ready, settled, watchErrors } from "./helpers";
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const daysAgo = lagosDaysAgo;
 
 test("candle 600 eggs with 48 clears: 92% fertile; then move them to the hatcher on day 18", async ({ page }, info) => {
   const errors = watchErrors(page);
