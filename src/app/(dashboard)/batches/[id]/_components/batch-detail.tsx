@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { CloseSheet } from "./close-sheet";
+import { BreakEvenPanel } from "./break-even";
 import { ChicksExpense, CostsTab } from "./costs-tab";
 import { PickUpSheet } from "../../_components/book-chicks";
 import { HealthTab, type StockChoice } from "./health-tab";
@@ -300,6 +301,10 @@ export function BatchDetail({
           </div>
 
           {/* Sale weight, FCR to it and the growth curve are a broiler's: a layer has none. */}
+          {/* What to sell at, for those who see the money; a layer's birds earn by laying instead. */}
+          {!layer && costs && b.phase !== "planned" && (
+            <BreakEvenPanel batch={b} costs={costs} costsHref={`/batches/${b.id}?tab=costs`} />
+          )}
           {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
           {!layer && projection && <HeadingToSale p={projection} />}
           {layer && b.phase !== "planned" && <Laying batch={b} logs={logs} today={today} trayKobo={trayKobo} />}

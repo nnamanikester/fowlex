@@ -17,6 +17,7 @@ import { listBatches } from "@/lib/batches/service";
 import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { eggTrayPrice } from "@/lib/layers/price";
 import { listCustomers } from "@/lib/customers/service";
+import { breakEvens } from "@/lib/batches/costs";
 import { requestToday } from "@/lib/page-data";
 import { listOrders } from "@/lib/sales/service";
 import { paystackMode } from "@/lib/paystack/client";
@@ -56,6 +57,15 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
     eggTrayPrice(user.farmId, now),
   ]);
   const canSell = can(user.role, "sales.write");
+  // What each batch must sell at to make back its costs: for those allowed to see what it cost.
+  const floors =
+    canSell && can(user.role, "expense.read")
+      ? await breakEvens(
+          user.farmId,
+          batches.filter((b) => free.some((f) => f.id === b.id)),
+          now,
+        )
+      : {};
   const walkInIds = customers.filter((c) => c.walkIn).map((c) => c.id);
   return (
     <SalesBoard
@@ -77,7 +87,13 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
       top={
         canSell ? (
           <SellNow
-            batches={free.map((b) => ({ id: b.id, code: b.code, free: b.free, birdGrams: b.weightGrams }))}
+            batches={free.map((b) => ({
+              id: b.id,
+              code: b.code,
+              free: b.free,
+              birdGrams: b.weightGrams,
+              breakEven: floors[b.id] ?? null,
+            }))}
             prices={shop.prices}
             eggs={{ trays: Math.max(0, Math.floor(trays)), trayPriceKobo: trayPrice }}
             simulated={paystackMode() === "simulated"}

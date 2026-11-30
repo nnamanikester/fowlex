@@ -17,6 +17,7 @@ import { apiRequest } from "@/lib/auth/client";
 import type { CollectionView } from "@/lib/collections/service";
 import type { Pricing } from "@/lib/contracts/rules";
 import { formatNaira } from "@/lib/money";
+import type { BreakEven } from "@/lib/batches/break-even";
 import type { QuickSale } from "@/lib/sales/quick";
 import { type PriceOption, priceLabel } from "@/lib/shop/prices";
 import { useAction } from "@/lib/use-action";
@@ -55,7 +56,7 @@ export function SellNowSheet({
   onDone,
 }: {
   /** `birdGrams`: a bird's weight there (last weighing or target), for a sale not weighed. */
-  batches: { id: string; code: string; free: number; birdGrams?: number }[];
+  batches: { id: string; code: string; free: number; birdGrams?: number; breakEven?: BreakEven | null }[];
   /** The farm's prices, the usual one first: one tap each. */
   prices?: PriceOption[];
   eggs?: EggsOnHand;
@@ -109,6 +110,14 @@ export function SellNowSheet({
   const batch = batches.find((b) => b.id === batchId);
   // Not weighed: the batch's weight a bird (the oldest batch's, when none is chosen), as the sale is priced.
   const estimate = Math.round((batch ?? batches[0])?.birdGrams ?? 0) * birds;
+  // The least the batch sold from must fetch to make back what it has cost (shown to those who see costs).
+  const from = batch ?? batches[0];
+  const floor =
+    from?.breakEven && !from.breakEven.covered
+      ? pricing === "perKg"
+        ? from.breakEven.perKgKobo
+        : from.breakEven.perBirdKobo
+      : null;
   const grams = weighed || estimate;
   const birdTotal = !sellBirds || !price ? 0 : pricing === "perKg" ? Math.round((grams * price) / 1000) : birds * price;
   const eggTotal = sellEggs && trayPrice ? trays * trayPrice : 0;
@@ -405,6 +414,16 @@ export function SellNowSheet({
                 <Field id="sellPerBird" label="Price a bird" error={action.fieldError("priceKobo")}>
                   {(a11y) => <MoneyInput {...a11y} value={perBird} onChange={setPerBird} placeholder="7,000.00" />}
                 </Field>
+              )}
+              {floor !== null && floor !== undefined && (
+                <p
+                  role="status"
+                  className={cn("text-sm", price && price < floor ? "font-semibold text-warning-fg" : "text-fg-muted")}
+                >
+                  {price && price < floor ? "Below break-even: " : "Break-even: "}
+                  {from!.code} needs {naira(floor)} {pricing === "perKg" ? "a kg" : "a bird"} to make back what it has
+                  cost.
+                </p>
               )}
             </section>
           </>
