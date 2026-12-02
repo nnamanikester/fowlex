@@ -2,7 +2,7 @@ import "server-only";
 
 import { type ClientSession, Types } from "mongoose";
 
-import { paidCount } from "@/lib/batches/rules";
+import { chickCostKobo, paidCount } from "@/lib/batches/rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { can } from "@/lib/auth/permissions";
@@ -24,14 +24,18 @@ type Batch = {
   delivered: number;
   freeExtras: number;
   pricePerChickKobo: number;
+  cocks?: number | null;
+  pricePerCockKobo?: number | null;
   supplierId?: Types.ObjectId | string | null;
   supplierName?: string;
 };
 
-const cost = (b: Batch) => paidCount(b) * b.pricePerChickKobo;
+// The cocks of a breeder flock were bought with the hens: their cost is part of the same expense.
+const cost = (b: Batch) => chickCostKobo(b);
 const describe = (b: Batch) =>
   `${paidCount(b).toLocaleString("en-NG")} day-old chicks for ${b.code}` +
-  (b.freeExtras ? ` (+${b.freeExtras.toLocaleString("en-NG")} free)` : "");
+  (b.freeExtras ? ` (+${b.freeExtras.toLocaleString("en-NG")} free)` : "") +
+  (b.cocks && b.pricePerCockKobo ? `, and ${b.cocks.toLocaleString("en-NG")} cock${b.cocks === 1 ? "" : "s"}` : "");
 // Chicks are often paid for before they arrive: never a day in the future.
 const dayOf = (b: Batch, today: string) => (b.placedOn > today ? today : b.placedOn);
 
