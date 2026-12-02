@@ -4,6 +4,7 @@ import { AttendanceModel } from "./attendance";
 import { AuditLogModel } from "./audit-log";
 import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
+import { CheckedRecordModel } from "./checked-record";
 import { CounterModel } from "./counter";
 import { CollectionModel } from "./collection";
 import { ContractModel, ContractTemplateModel } from "./contract";
@@ -44,6 +45,7 @@ export const ALL_MODELS = [
   AuditLogModel,
   BalanceEntryModel,
   BatchModel,
+  CheckedRecordModel,
   CounterModel,
   CollectionModel,
   ContractModel,

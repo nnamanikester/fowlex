@@ -431,6 +431,35 @@ export async function updateBatch(
 }
 
 /**
+ * Sets what a breeder flock's cocks cost, after it was placed: the chicks expense grows by them, or
+ * one is recorded (paid as said) if the batch had none.
+ */
+export async function priceCocks(
+  actor: CurrentUser,
+  id: string,
+  priceKobo: unknown,
+  paidBy: unknown,
+  today = lagosToday(),
+) {
+  const batch = await load(actor, id);
+  if (!batch.breeder || !batch.cocks)
+    throw new HttpError(409, "no_cocks", `${batch.code} isn't a breeder flock with cocks.`);
+  if (typeof priceKobo !== "number" || !Number.isSafeInteger(priceKobo) || priceKobo <= 0)
+    throw new HttpError(400, "invalid_batch", "Enter what one cock cost.", "pricePerCockKobo");
+  batch.pricePerCockKobo = priceKobo;
+  const how = CHICK_PAYMENTS.includes(paidBy as ChickPayment) ? (paidBy as ChickPayment) : "later";
+  const had = !!(await chickExpenseOf(batch._id));
+  const pending = had ? false : await chicksNeedApproval(actor, batch);
+  await withTransaction(async (session) => {
+    batch.$session(session);
+    await batch.save();
+    if (had) await syncChicks(session, batch, today);
+    else await recordChicks(session, actor, batch, { paidBy: how, pending, today });
+  });
+  return (await getBatch(actor.farmId, id, today))!;
+}
+
+/**
  * Records the chicks of a batch placed before Fowlex did it by itself, as an expense charged to it.
  * Refused if it already has one.
  */
