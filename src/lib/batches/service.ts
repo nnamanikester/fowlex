@@ -113,6 +113,7 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     layWeeks: b.layWeeks ?? LAYER_DEFAULTS.layWeeks,
     breeder: b.breeder ?? false,
     cocks: b.cocks ?? 0,
+    pricePerCockKobo: b.pricePerCockKobo ?? 0,
     liveCocks: Math.max(0, (b.cocks ?? 0) - totals.cockDeaths),
     hatchedFrom: b.hatchedFrom ? String(b.hatchedFrom) : null,
     notes: b.notes ?? "",
@@ -207,6 +208,12 @@ function clean(input: Record<string, unknown>, today: string): BatchInput {
     // Only layers can be a breeder flock, and only a breeder flock has cocks.
     breeder: type === "layer" ? (input.breeder ?? false) : false,
     cocks: type === "layer" && input.breeder === true ? input.cocks : 0,
+    pricePerCockKobo:
+      type === "layer" && input.breeder === true
+        ? input.pricePerCockKobo === "" || input.pricePerCockKobo === undefined
+          ? 0
+          : input.pricePerCockKobo
+        : 0,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateBatch(values, today);

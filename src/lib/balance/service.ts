@@ -5,6 +5,8 @@ import { Types } from "mongoose";
 import { type Channel, type Direction, type EntryCategory, signed, type TopUpAccount, validateTopUp } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { nextSequence } from "@/models/counter";
+import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
 import { balanceFunded } from "@/lib/emails/templates";
@@ -430,7 +432,38 @@ async function importRow(
     },
   };
   const added = await book(entry);
+  // A charge Paystack took that Fowlex didn't start (a service charge, or the fee on a transfer made
+  // in the Dashboard) is money spent: it goes into spending as a bank charge.
+  if (added && row.differenceKobo < 0 && (category === "service_charge" || (category === "transfer_fee" && !payout)))
+    await bookCharge(farmId, entry.key, entry.amountKobo, row.at, row.reason || "Paystack charge");
   return { added, fundedKobo: added && category === "funding" ? entry.amountKobo : null };
+}
+
+/** A Paystack charge, as a paid bank-charges expense on the day it was taken. Once per entry. */
+async function bookCharge(farmId: Types.ObjectId, key: string, amountKobo: number, at: Date, reason: string) {
+  const entry = await BalanceEntryModel.findOne({ farmId, key }, { _id: 1 }).lean();
+  if (!entry) return;
+  const day = lagosToday(at);
+  const year = day.slice(0, 4);
+  try {
+    await ExpenseModel.create({
+      farmId,
+      createdBy: null,
+      number: `EXP-${year}-${String(await nextSequence(String(farmId), `expense:${year}`)).padStart(4, "0")}`,
+      date: day,
+      category: "bank-charges",
+      description: `Paystack: ${reason}`,
+      payeeName: "Paystack",
+      amountKobo,
+      method: "paystack",
+      paymentStatus: "paid",
+      paidOn: day,
+      source: { kind: "paystack-charge", id: entry._id },
+    });
+  } catch (error) {
+    // Booked already (the same entry, read twice at once).
+    if ((error as { code?: number }).code !== 11000) throw error;
+  }
 }
 
 export type SyncResult = { opened: boolean; added: number; fundedKobo: number[] };
