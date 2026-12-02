@@ -70,7 +70,7 @@ describe("plannerBaseline", () => {
     const feed = await createItem(a, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     await recordMovement(
       a,
-      { itemId: feed.id, type: "opening", quantity: 10, unitCostKobo: 2_000_000, date: "2026-11-01" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 2_000_000, date: "2026-11-01" },
       TODAY,
     );
     await spend("2026-10-05", "rent", 31_000_000); // ₦10,000 a day in October.

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
+import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
@@ -269,6 +270,8 @@ function MovementSheet({
   const [batchId, setBatchId] = React.useState(batches[0]?.id ?? "");
   const [date, setDate] = React.useState(today);
   const [notes, setNotes] = React.useState("");
+  // Stock on hand was bought: how it was paid, so it shows in spending.
+  const [paidBy, setPaidBy] = React.useState<"cash" | "transfer" | "pos" | "later">("cash");
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   // One id for this entry: sent again (back online, or tapped twice), it's recorded once.
@@ -295,7 +298,7 @@ function MovementSheet({
           date,
           notes,
           ...(action === "count" ? { counted: n } : { quantity: n }),
-          ...(action === "opening" && { unitCostKobo: costKobo }),
+          ...(action === "opening" && { unitCostKobo: costKobo, paidBy }),
           ...(action === "usage" && batchId && { batchId }),
         },
         { requestId, label: what },
@@ -310,7 +313,7 @@ function MovementSheet({
             ? "The count matches. Nothing to change."
             : `Stock set to ${q(n)}.`
           : action === "opening"
-            ? `${q(n)} of ${item.name} added.`
+            ? `${q(n)} of ${item.name} added, and recorded in spending${paidBy === "later" ? " as owed" : ""}.`
             : `${q(n)} of ${item.name} used.`,
       );
     } catch (e) {
@@ -359,7 +362,12 @@ function MovementSheet({
             )}
           </Field>
           {action === "opening" ? (
-            <Field id="unitCostKobo" label={`Cost per ${item.unit}`} hint="What you paid">
+            <Field
+              id="unitCostKobo"
+              label={`Cost per ${item.unit}`}
+              hint="What you paid"
+              error={failure?.field === "unitCostKobo" || failure?.field === "lines.0" ? failure.message : undefined}
+            >
               {(a11y) => <MoneyInput {...a11y} value={costKobo} onChange={setCostKobo} placeholder="18,000.00" />}
             </Field>
           ) : (
@@ -370,6 +378,34 @@ function MovementSheet({
             </Field>
           )}
         </div>
+        {action === "opening" && (
+          <>
+            <Field id="date" label="Bought on" hint="The day it was paid for, or best guess">
+              {(a11y) => (
+                <Input {...a11y} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+              )}
+            </Field>
+            <div className="space-y-1.5">
+              <Segmented
+                label="How it was paid"
+                className="w-full"
+                value={paidBy}
+                onChange={setPaidBy}
+                options={[
+                  { value: "cash", label: "Cash" },
+                  { value: "transfer", label: "Transfer" },
+                  { value: "pos", label: "POS" },
+                  { value: "later", label: "Still owed" },
+                ]}
+              />
+              <p className="text-sm text-fg-muted">
+                {Number.isFinite(n) && costKobo
+                  ? `${formatNaira(Math.round(n * costKobo))} goes into spending, so the books add up.`
+                  : "It goes into spending as a purchase, so the books add up."}
+              </p>
+            </div>
+          </>
+        )}
         {difference !== null && (
           <p aria-live="polite" className="text-sm text-fg-muted">
             The app expects <strong className="num text-fg">{q(item.onHand)}</strong>.{" "}

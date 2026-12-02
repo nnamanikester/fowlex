@@ -173,6 +173,8 @@ function AssetSheet({
     },
   );
   const [submitted, setSubmitted] = React.useState(false);
+  // Equipment on the farm was bought: how it was paid, so it shows in spending.
+  const [paidBy, setPaidBy] = React.useState<"cash" | "transfer" | "pos" | "later">("cash");
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [disposing, setDisposing] = React.useState(false);
@@ -193,8 +195,12 @@ function AssetSheet({
     setBusy(true);
     try {
       if (asset) await apiRequest(`/api/assets/${asset.id}`, "PATCH", { ...v, version: asset.version });
-      else await apiRequest("/api/assets", "POST", v);
-      onSaved(asset ? `${v.name} saved.` : `${v.name} added.`);
+      else await apiRequest("/api/assets", "POST", { ...v, paidBy });
+      onSaved(
+        asset
+          ? `${v.name} saved.`
+          : `${v.name} added, and its ${formatNaira(v.costKobo)} recorded in spending${paidBy === "later" ? " as owed" : ""}.`,
+      );
     } catch (e) {
       setFailure(e as AuthError);
     } finally {
@@ -286,6 +292,26 @@ function AssetSheet({
               )}
             </Field>
           </div>
+          {!asset && (
+            <div className="space-y-1.5">
+              <Segmented
+                label="How it was paid"
+                className="w-full"
+                value={paidBy}
+                onChange={setPaidBy}
+                options={[
+                  { value: "cash", label: "Cash" },
+                  { value: "transfer", label: "Transfer" },
+                  { value: "pos", label: "POS" },
+                  { value: "later", label: "Still owed" },
+                ]}
+              />
+              {failure?.field === "paidBy" && <p className="text-sm text-danger-fg">{failure.message}</p>}
+              <p className="text-sm text-fg-muted">
+                It goes into spending as the purchase it was, so the books add up.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field
               id="usefulLifeMonths"

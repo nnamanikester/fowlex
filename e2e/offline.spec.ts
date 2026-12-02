@@ -111,7 +111,7 @@ test("a cash sale, a health record and a stock count made offline all land once 
     })
   ).json();
   await page.request.post("/api/inventory/movements", {
-    data: { itemId: item.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000 },
+    data: { itemId: item.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000 },
   });
 
   // Sold for cash at the gate.

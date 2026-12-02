@@ -15,7 +15,7 @@ test("inventory analytics: days of feed left, feed used a day, and what to reord
     })
   ).json();
   await page.request.post("/api/inventory/movements", {
-    data: { itemId: item.id, type: "opening", quantity: 30, unitCostKobo: 1_800_000, date: lagos(-10) },
+    data: { itemId: item.id, type: "opening", paidBy: "cash", quantity: 30, unitCostKobo: 1_800_000, date: lagos(-10) },
   });
   for (let d = -6; d <= 0; d++)
     await page.request.post("/api/inventory/movements", {

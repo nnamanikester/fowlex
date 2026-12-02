@@ -10,6 +10,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { TRAY } from "@/lib/logs/rules";
 import { connectDb } from "@/lib/db";
+import { createExpense } from "@/lib/expenses/service";
 import { BatchModel } from "@/models/batch";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
@@ -82,6 +83,10 @@ const bad = (field: string, message: string) => new HttpError(400, "invalid_move
  * Records stock by hand: opening stock (what's already on the shelf, with its cost), usage
  * (optionally charged to a batch), or a count (`counted` units found, recorded as the difference).
  */
+/** How stock already on hand was paid for: paid (cash, a transfer, POS) or still owed. */
+export const OPENING_PAYMENTS = ["cash", "transfer", "pos", "later"] as const;
+type OpeningPayment = (typeof OPENING_PAYMENTS)[number];
+
 export async function recordMovement(
   actor: CurrentUser,
   input: Record<string, unknown>,
@@ -102,15 +107,31 @@ export async function recordMovement(
   const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 10_000_000;
 
   let quantity: number;
-  let unitCostKobo: number | null = null;
   let batchId: Types.ObjectId | null = null;
   if (type === "opening") {
     if (!positive(amount)) throw bad("quantity", "Enter how many are on hand.");
     const cost = input.unitCostKobo;
     if (typeof cost !== "number" || !Number.isInteger(cost) || cost < 0)
       throw bad("unitCostKobo", "Enter what one cost, so its value is known.");
-    quantity = amount;
-    unitCostKobo = cost;
+    // Stock on hand was bought with money: it's recorded as the purchase it was, so it shows in
+    // spending (paid, or owed to whoever sold it) and the books add up.
+    const method = input.paidBy;
+    if (!OPENING_PAYMENTS.includes(method as OpeningPayment))
+      throw bad("paidBy", "Choose how it was paid, or that it's still owed.");
+    const { expense } = await createExpense(
+      actor,
+      {
+        date,
+        lines: [{ itemId: String(item._id), quantity: amount, unitCostKobo: cost }],
+        method,
+        supplierId: input.supplierId || null,
+        notes: notes || "Stock on hand when it was first recorded",
+      },
+      { requestId: rid ?? undefined },
+      today,
+    );
+    const bought = await StockMovementModel.findOne({ "source.kind": "purchase", "source.id": expense.id }).lean();
+    return view(bought as unknown as Doc);
   } else if (type === "usage") {
     if (!positive(amount)) throw bad("quantity", "Enter how many were used.");
     quantity = -amount;
@@ -140,7 +161,7 @@ export async function recordMovement(
     type: type === "count" ? "adjustment" : type,
     date,
     quantity,
-    unitCostKobo,
+    unitCostKobo: null,
     batchId,
     notes: notes || (type === "count" ? `Counted ${formatQuantity(input.counted as number, item.unit)}` : ""),
     clientRequestId: rid,

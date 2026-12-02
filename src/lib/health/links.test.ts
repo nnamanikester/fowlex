@@ -53,7 +53,7 @@ async function farm() {
   const lasota = await createItem(owner, { name: "Lasota vaccine", category: "vaccine", unit: "vial" });
   await recordMovement(
     owner,
-    { itemId: lasota.id, type: "opening", quantity: 10, unitCostKobo: 450_000, date: "2026-11-15" },
+    { itemId: lasota.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 450_000, date: "2026-11-15" },
     TODAY,
   );
   const event = (over: Record<string, unknown> = {}) => ({
@@ -224,7 +224,11 @@ describe("buying again", () => {
   it("remembers who an item was last bought from, and at what price", async () => {
     const { owner, lasota } = await farm();
     const store = await createSupplier(owner, { name: "Agro store" });
-    expect((await listItems(owner.farmId)).find((i) => i.id === lasota.id)?.lastBought).toBeNull();
+    // Its opening stock was bought too, at ₦4,500, from nobody saved.
+    expect((await listItems(owner.farmId)).find((i) => i.id === lasota.id)?.lastBought).toMatchObject({
+      supplierId: null,
+      unitCostKobo: 450_000,
+    });
     await createExpense(
       owner,
       {
