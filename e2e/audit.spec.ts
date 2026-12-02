@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchErrors } from "./helpers";
+import { signInAs, watchErrors } from "./helpers";
 import { E2E_USERS } from "./users";
 
 test("a change to someone's role shows in the audit log as the owner's, with before and after", async ({ page }) => {
@@ -34,9 +34,12 @@ test("a change to someone's role shows in the audit log as the owner's, with bef
   expect(errors).toEqual([]);
 });
 
-test("signing in shows in the audit log as the person's own action", async ({ page }) => {
+test("signing in shows in the audit log as the person's own action", async ({ page, browser }) => {
   const errors = watchErrors(page);
-  // The owner signed in to start the tests: that sign-in is in the log.
+  // The owner signs in again on another device: the newest of their entries.
+  const elsewhere = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  await signInAs(await elsewhere.newPage(), E2E_USERS.owner.email);
+  await elsewhere.close();
   await page.goto("/settings/audit");
   await page.getByRole("button", { name: "Who: Anyone" }).click();
   await page.getByRole("menuitem", { name: E2E_USERS.owner.name }).click();
