@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import { Types } from "mongoose";
 
+import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { withFee } from "@/lib/paystack/fees";
@@ -337,6 +338,9 @@ async function payable(token: string) {
   const invoice = await byToken(token);
   if (!invoice)
     throw new HttpError(404, "not_found", "This pay link doesn't work any more. Ask the farm for a new one.");
+  // Whoever opened the farm's pay link is paying for the customer on it.
+  const customer = await CustomerModel.findById(invoice.customerId, { name: 1 }).lean();
+  setActor({ id: null, name: `${customer?.name ?? "A customer"} (pay link)`, origin: "customer" });
   return invoice;
 }
 

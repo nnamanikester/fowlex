@@ -33,3 +33,18 @@ test("a change to someone's role shows in the audit log as the owner's, with bef
   await expect(page.getByText(`${name} is now staff.`)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("signing in shows in the audit log as the person's own action", async ({ page }) => {
+  const errors = watchErrors(page);
+  // The owner signed in to start the tests: that sign-in is in the log.
+  await page.goto("/settings/audit");
+  await page.getByRole("button", { name: "Who: Anyone" }).click();
+  await page.getByRole("menuitem", { name: E2E_USERS.owner.name }).click();
+  const row = page
+    .getByRole(test.info().project.use.isMobile ? "listitem" : "row")
+    .filter({ hasText: "Signed in" })
+    .first();
+  await expect(row).toContainText(E2E_USERS.owner.name);
+  await expect(row).toContainText(E2E_USERS.owner.email);
+  expect(errors).toEqual([]);
+});

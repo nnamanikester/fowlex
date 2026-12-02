@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { PAYSTACK, runAs } from "@/lib/audit/context";
 import { handleWebhook, validSignature } from "@/lib/paystack/webhook";
 
 /**
@@ -17,7 +18,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "bad body" }, { status: 400 });
   }
   try {
-    return NextResponse.json({ result: await handleWebhook(payload) });
+    // What a webhook changes (a payment landing, a transfer done) is Paystack's doing.
+    return NextResponse.json({ result: await runAs(PAYSTACK, () => handleWebhook(payload)) });
   } catch {
     return NextResponse.json({ error: "try again" }, { status: 500 });
   }

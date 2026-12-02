@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 
+import { logEvent } from "@/lib/audit/events";
+import { getSessionUser } from "@/lib/auth/current-user";
 import { clearedSessionCookie } from "@/lib/auth/jwt";
 
-/** Signs out of this browser by clearing the session cookie. */
+/** Signs out of this browser by clearing the session cookie, logged for whoever it was. */
 export async function DELETE() {
+  const user = await getSessionUser().catch(() => null);
+  if (user) await logEvent("signed_out", { id: user.id, farmId: user.farmId, name: user.name, email: user.email });
   const response = new NextResponse(null, { status: 204 });
   response.cookies.set(clearedSessionCookie);
   return response;
