@@ -178,6 +178,13 @@ export function LogForm({
   };
 
   const [values, setValues] = React.useState<Values>(() => (existing ? fromLog(existing) : blank(feedFor(age, feeds))));
+  // A new log taking more feed than the store has: it was bought and not recorded, so it would cost nothing.
+  const feedItem = feeds.find((f) => f.id === values.feedItemId);
+  const overStock =
+    !existing &&
+    !!feedItem?.unitKg &&
+    Number.isFinite(values.feedKg) &&
+    values.feedKg > Math.max(0, feedItem.onHand) * feedItem.unitKg + 1e-9;
   // Switching batch or day loads that day's log, or a blank one: reset while rendering.
   const key = `${batchId}|${date}|${endDate}|${existing?.id ?? ""}|${existing?.version ?? ""}`;
   const [shownKey, setShownKey] = React.useState(key);
@@ -582,7 +589,13 @@ export function LogForm({
           id="feedKg"
           label={`Feed used (kg)${over}`}
           error={show("feedKg")}
-          hint={Number.isFinite(values.feedKg) && values.feedKg > 0 ? `= ${bags(values.feedKg)}` : "25 kg a bag"}
+          hint={
+            overStock
+              ? `More than the ${feedLeft(values.feedItemId)!.replace(/ left$/, "")} in store. Record the feed bought in Spend money, so what it cost counts.`
+              : Number.isFinite(values.feedKg) && values.feedKg > 0
+                ? `= ${bags(values.feedKg)}`
+                : "25 kg a bag"
+          }
         >
           {(a11y) => (
             <Input

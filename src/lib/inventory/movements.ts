@@ -152,6 +152,31 @@ export async function recordMovement(
     quantity = Math.round((counted - (level?.onHand ?? 0)) * 1000) / 1000;
     // Nothing to record when the count matches.
     if (quantity === 0) return null;
+    // More than expected: bought and never recorded (a purchase, in spending), or miscounted before.
+    if (quantity > 0) {
+      if (input.extra !== "bought" && input.extra !== "miscounted")
+        throw bad("extra", "Say where the extra came from: bought, or miscounted before.");
+      if (input.extra === "bought") {
+        const cost = input.unitCostKobo;
+        if (typeof cost !== "number" || !Number.isInteger(cost) || cost <= 0)
+          throw bad("unitCostKobo", "Enter what one cost.");
+        if (!OPENING_PAYMENTS.includes(input.paidBy as OpeningPayment))
+          throw bad("paidBy", "Choose how it was paid, or that it's still owed.");
+        const { expense } = await createExpense(
+          actor,
+          {
+            date,
+            lines: [{ itemId: String(item._id), quantity, unitCostKobo: cost }],
+            method: input.paidBy,
+            notes: notes || `Found in a count of ${formatQuantity(counted, item.unit)}: bought, not recorded then`,
+          },
+          { requestId: rid ?? undefined },
+          today,
+        );
+        const bought = await StockMovementModel.findOne({ "source.kind": "purchase", "source.id": expense.id }).lean();
+        return view(bought as unknown as Doc);
+      }
+    }
   } else throw bad("type", "Choose opening stock, usage or a count.");
 
   const doc = await StockMovementModel.create({
