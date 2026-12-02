@@ -611,6 +611,7 @@ describe("stock movement routes", () => {
       req("POST", "/api/inventory/movements", {
         itemId: item.id,
         type: "opening",
+        paidBy: "cash",
         quantity: 50,
         unitCostKobo: 120_000,
       }),
@@ -624,14 +625,17 @@ describe("stock movement routes", () => {
     expect(
       (await recordMovement(new Request(`${BASE}/api/inventory/movements`, { method: "POST", body: "{oops" }))).status,
     ).toBe(400);
+    // Opening stock is a purchase: it changes with its expense, not here.
+    expect(
+      (await deleteMovement(req("DELETE", `/api/inventory/movements/${movement.id}`), ctx(movement.id))).status,
+    ).toBe(409);
+    const used = await (
+      await recordMovement(req("POST", "/api/inventory/movements", { itemId: item.id, type: "usage", quantity: 5 }))
+    ).json();
     session.user = { ...manager, role: "staff" };
-    expect(
-      (await deleteMovement(req("DELETE", `/api/inventory/movements/${movement.id}`), ctx(movement.id))).status,
-    ).toBe(403);
+    expect((await deleteMovement(req("DELETE", `/api/inventory/movements/${used.id}`), ctx(used.id))).status).toBe(403);
     session.user = manager;
-    expect(
-      (await deleteMovement(req("DELETE", `/api/inventory/movements/${movement.id}`), ctx(movement.id))).status,
-    ).toBe(204);
+    expect((await deleteMovement(req("DELETE", `/api/inventory/movements/${used.id}`), ctx(used.id))).status).toBe(204);
   });
 });
 
@@ -819,6 +823,7 @@ describe("equipment routes", () => {
       costKobo: 60_000_000,
       purchasedOn: "2026-01-10",
       usefulLifeMonths: 24,
+      paidBy: "cash",
     };
     const created = await createAsset(req("POST", "/api/assets", body));
     expect(created.status).toBe(201);
@@ -854,7 +859,9 @@ describe("equipment routes", () => {
     session.user = { ...manager, role: "staff" };
     expect((await listAssets()).status).toBe(403);
     session.user = manager;
-    expect((await deleteAsset(req("DELETE", `/api/assets/${asset.id}`), ctx(asset.id))).status).toBe(204);
+    // Its purchase is in spending: it goes when that expense is deleted, not on its own.
+    expect((await deleteAsset(req("DELETE", `/api/assets/${asset.id}`), ctx(asset.id))).status).toBe(409);
+    expect((await createAsset(req("POST", "/api/assets", { ...body, paidBy: undefined }))).status).toBe(400);
   });
 });
 

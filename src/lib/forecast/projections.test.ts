@@ -56,7 +56,7 @@ describe("feedKoboPerKg", () => {
     const a = owner();
     const feed = await createItem(a, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     const buy = (date: string, quantity: number, unitCostKobo: number) =>
-      recordMovement(a, { itemId: feed.id, type: "opening", quantity, unitCostKobo, date }, TODAY);
+      recordMovement(a, { itemId: feed.id, type: "opening", paidBy: "cash", quantity, unitCostKobo, date }, TODAY);
     await buy("2026-05-01", 10, 2_500_000);
     expect(await feedKoboPerKg(a.farmId, TODAY)).toBe(100_000); // ₦25,000 a 25 kg bag: ₦1,000 a kg.
     // 50 bags at ₦18,000 lately: the old price no longer counts.
@@ -67,7 +67,7 @@ describe("feedKoboPerKg", () => {
     const drug = await createItem(b, { name: "Amprolium", category: "medication", unit: "bottle" });
     await recordMovement(
       b,
-      { itemId: drug.id, type: "opening", quantity: 5, unitCostKobo: 500_000, date: "2026-11-01" },
+      { itemId: drug.id, type: "opening", paidBy: "cash", quantity: 5, unitCostKobo: 500_000, date: "2026-11-01" },
       TODAY,
     );
     expect(await feedKoboPerKg(b.farmId, TODAY)).toBeNull();
@@ -152,7 +152,7 @@ describe("batchProjections", () => {
     const feed = await createItem(a, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     await recordMovement(
       a,
-      { itemId: feed.id, type: "opening", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-31" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-31" },
       TODAY,
     );
     await createLog(a, { batchId: small.id, date: "2026-11-20", deaths: 10, avgWeightGrams: 1200 }, {}, TODAY);

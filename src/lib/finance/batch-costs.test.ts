@@ -49,13 +49,13 @@ async function farm() {
   const feed = await createItem(owner, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
   await recordMovement(
     owner,
-    { itemId: feed.id, type: "opening", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-31" },
+    { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-31" },
     TODAY,
   );
   const vaccine = await createItem(owner, { name: "Gumboro", category: "vaccine", unit: "vial" });
   await recordMovement(
     owner,
-    { itemId: vaccine.id, type: "opening", quantity: 10, unitCostKobo: 450_000, date: "2026-10-31" },
+    { itemId: vaccine.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 450_000, date: "2026-10-31" },
     TODAY,
   );
   await createLog(

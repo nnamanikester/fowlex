@@ -41,7 +41,7 @@ async function farm() {
     const item = await createItem(owner, { name, category, unit, ...(category === "feed" && { unitKg: 25 }) });
     await recordMovement(
       owner,
-      { itemId: item.id, type: "opening", quantity, unitCostKobo: 100_000, date: "2026-11-01" },
+      { itemId: item.id, type: "opening", paidBy: "cash", quantity, unitCostKobo: 100_000, date: "2026-11-01" },
       TODAY,
     );
     return item;

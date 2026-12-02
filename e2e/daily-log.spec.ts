@@ -176,7 +176,14 @@ test("vaccines given and other things used go in the log: on the health record, 
   const stocked = async (name: string, category: string, unit: string) => {
     const item = await (await owner.post("/api/inventory/items", { data: { name, category, unit } })).json();
     await owner.post("/api/inventory/movements", {
-      data: { itemId: item.id, type: "opening", quantity: 10, unitCostKobo: 100_000, date: todayLagos() },
+      data: {
+        itemId: item.id,
+        type: "opening",
+        paidBy: "cash",
+        quantity: 10,
+        unitCostKobo: 100_000,
+        date: todayLagos(),
+      },
     });
     return item as { id: string; name: string };
   };

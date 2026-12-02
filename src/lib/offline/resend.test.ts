@@ -90,7 +90,11 @@ describe("sent twice, recorded once", () => {
   it("records a count or usage once, against the stock on hand when it first lands", async () => {
     const { owner } = await farm();
     const feed = await createItem(owner, { name: "Grower feed", category: "feed", unit: "bag", unitKg: 25 });
-    await recordMovement(owner, { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000 }, TODAY);
+    await recordMovement(
+      owner,
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000 },
+      TODAY,
+    );
     const used = { itemId: feed.id, type: "usage", quantity: 3, requestId: "usage-req-0001" };
     const first = await recordMovement(owner, used, TODAY);
     const again = await recordMovement(owner, used, TODAY);

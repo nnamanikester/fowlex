@@ -21,7 +21,7 @@ test("opening stock, feed logged from it comes off, and a count sets it right", 
   await opening.getByLabel("On hand (bags)").fill("20");
   await opening.getByLabel("Cost per bag").fill("18000");
   await opening.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(`20 bags of ${name} added.`)).toBeVisible();
+  await expect(page.getByText(`20 bags of ${name} added, and recorded in spending.`)).toBeVisible();
   const main = page.getByRole("main");
   await expect(main.getByText("₦360,000.00").first()).toBeVisible();
 

@@ -42,7 +42,7 @@ describe("costsByKind", () => {
     const feed = await createItem(owner, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     await recordMovement(
       owner,
-      { itemId: feed.id, type: "opening", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-19" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 50, unitCostKobo: 1_800_000, date: "2026-10-19" },
       TODAY,
     );
     await createLog(owner, { batchId: batch.id, date: "2026-11-10", feedKg: 100, feedItemId: feed.id }, {}, TODAY);

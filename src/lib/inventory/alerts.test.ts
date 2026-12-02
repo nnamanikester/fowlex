@@ -28,7 +28,13 @@ async function farm() {
     reorderLevel: 10,
   });
   await createItem(actor, { name: "Diesel", category: "fuel", unit: "litre" });
-  await recordMovement(actor, { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000 });
+  await recordMovement(actor, {
+    itemId: feed.id,
+    type: "opening",
+    paidBy: "cash",
+    quantity: 20,
+    unitCostKobo: 1_800_000,
+  });
   return { actor, feed };
 }
 
@@ -52,7 +58,13 @@ describe("low-stock alerts", () => {
     // Still low tomorrow: no repeat.
     expect(await sendLowStockAlerts("https://app.fowlex.com")).toBe(0);
 
-    await recordMovement(actor, { itemId: feed.id, type: "opening", quantity: 10, unitCostKobo: 1_800_000 });
+    await recordMovement(actor, {
+      itemId: feed.id,
+      type: "opening",
+      paidBy: "cash",
+      quantity: 10,
+      unitCostKobo: 1_800_000,
+    });
     expect(await sendLowStockAlerts("https://app.fowlex.com")).toBe(0);
     await recordMovement(actor, { itemId: feed.id, type: "usage", quantity: 9 });
     expect(await sendLowStockAlerts("https://app.fowlex.com")).toBe(1);
