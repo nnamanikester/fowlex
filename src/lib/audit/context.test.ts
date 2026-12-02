@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { currentActor, runAs, setActor, withAuditContext } from "./context";
 
@@ -27,5 +27,19 @@ describe("audit context", () => {
       runAs({ id: "b", name: "B" }, async () => currentActor()?.id),
     ]);
     expect([a, b]).toEqual(["a", "b"]);
+  });
+
+  it("is one context however many times the build bundles this file", async () => {
+    // A production build can load this module twice: the route's copy and the models' copy.
+    vi.resetModules();
+    const routeCopy = await import("./context");
+    vi.resetModules();
+    const modelCopy = await import("./context");
+    expect(routeCopy).not.toBe(modelCopy);
+    const seen = await routeCopy.withAuditContext(async () => {
+      routeCopy.setActor({ id: "u1", name: "Musa Manager" });
+      return { actor: modelCopy.currentActor(), op: modelCopy.currentOp() === routeCopy.currentOp() };
+    });
+    expect(seen).toEqual({ actor: { id: "u1", name: "Musa Manager" }, op: true });
   });
 });

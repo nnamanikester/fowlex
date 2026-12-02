@@ -21,7 +21,15 @@ export const SCHEDULE: Actor = { id: null, name: "Fowlex (scheduled)", origin: "
  * bought 20 bags of feed" once, not the expense, the stock line and the item as three things.
  */
 type Store = { actor: Actor | null; opId: string };
-const storage = new AsyncLocalStorage<Store>();
+/**
+ * One store for the whole server. A production build can bundle this file more than once (the
+ * route's copy and the models' copy); each copy making its own store would leave the models unable
+ * to see who the route said was acting, and log people's changes as "System". Kept on globalThis
+ * under a shared key, every copy uses the same one.
+ */
+const KEY = Symbol.for("fowlex.audit.context");
+const shared = globalThis as typeof globalThis & { [KEY]?: AsyncLocalStorage<Store> };
+const storage = (shared[KEY] ??= new AsyncLocalStorage<Store>());
 
 /**
  * Runs `fn` as one operation, with room for an actor filled in by the auth guard once it knows who
