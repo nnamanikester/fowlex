@@ -28,6 +28,8 @@ test("a breeder flock keeps cocks with its hens, shows hens to a cock and warns 
   await sheet.getByRole("switch", { name: "Kept with cocks for hatching" }).click();
   await sheet.getByLabel("Cocks with the hens").fill("100");
   await expect(sheet.getByText("1 cock to 10 hens. About 1 to 10 is right.")).toBeVisible();
+  // The cocks were bought with the hens: their price goes into the same chicks expense.
+  await sheet.getByLabel("Price per cock").fill("1500");
   await sheet.getByRole("button", { name: "Place batch" }).click();
   // Placed 150 days back: asked to confirm, as for any earlier batch.
   await sheet
@@ -42,6 +44,8 @@ test("a breeder flock keeps cocks with its hens, shows hens to a cock and warns 
   await page.getByRole("link", { name: new RegExp(code) }).click();
   const main = page.getByRole("main");
   await expect(main.getByText("100 of 100 cocks")).toBeVisible();
+  // 1,000 hens at ₦700 and 100 cocks at ₦1,500.
+  await expect(main.getByText("₦850,000.00").first()).toBeVisible();
   await expect(main.getByText("1 to 10", { exact: true })).toBeVisible();
   await expect(main.getByRole("alert").filter({ hasText: "hens to each cock" })).toHaveCount(0);
 

@@ -261,7 +261,7 @@ function Analytics({
           icon={<Clock />}
           value={<Figure kobo={i.waitingKobo} />}
           valueText={formatNaira(i.waitingKobo)}
-          hint={i.waitingCount ? `${n(i.waitingCount)} above the approval limit` : "Nothing waiting"}
+          hint={i.waitingCount ? `${n(i.waitingCount)} not in the totals until approved` : "Nothing waiting"}
           href="/expenses?view=list"
           action="Open the expense list"
         />

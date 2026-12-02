@@ -37,6 +37,8 @@ const schema = new Schema(
     /** A layer flock kept with cocks for fertile eggs to hatch, and the cocks placed with it. */
     breeder: { type: Boolean, default: false },
     cocks: { type: Number, default: 0, min: 0 },
+    /** What each cock cost, in kobo: part of the batch's chicks expense. */
+    pricePerCockKobo: { type: Number, default: 0, min: 0 },
     /** Chicks hatched on the farm: the setting they came from. Their cost came through stock, not an expense. */
     hatchedFrom: { type: Schema.Types.ObjectId, ref: "EggSetting", default: null },
     status: { type: String, enum: BATCH_STATUSES, default: "active" },

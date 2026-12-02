@@ -18,6 +18,7 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import { configureSimulator, resetSimulator, simulate, simulateLedger } from "@/lib/paystack/simulator";
 import { payExpense, settle, submitOtp } from "@/lib/payouts/service";
 import { BalanceEntryModel } from "@/models/balance-entry";
+import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
@@ -196,8 +197,23 @@ describe("the Paystack balance book", () => {
       ["opening", "paystack"],
     ]);
     expect(await balanceSummary(owner.farmId)).toMatchObject({ differenceKobo: 0 });
+    // Charges Fowlex didn't start are money spent: in spending as bank charges, on their day.
+    const fee = entries.find((e) => e.category === "transfer_fee")!;
+    const charges = async () =>
+      (
+        await ExpenseModel.find({ farmId: owner.farmId, "source.kind": "paystack-charge" })
+          .sort({ amountKobo: 1 })
+          .lean()
+      ).map((e) => [e.category, e.description, e.amountKobo, e.paymentStatus]);
+    expect(await charges()).toEqual(
+      [
+        ["bank-charges", "Paystack: Identity verification charge", 5_000, "paid"],
+        ["bank-charges", `Paystack: ${fee.paystack.reason || "Paystack charge"}`, fee.amountKobo, "paid"],
+      ].sort((a, b) => (a[2] as number) - (b[2] as number)),
+    );
     // Read twice, booked once.
     expect(await syncBalance(owner.farmId)).toMatchObject({ added: 0 });
+    expect(await charges()).toHaveLength(2);
   });
 
   it("leaves a payment made before the book opened to the opening balance", async () => {

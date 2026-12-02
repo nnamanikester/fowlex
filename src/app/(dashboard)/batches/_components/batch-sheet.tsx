@@ -61,6 +61,7 @@ const ORDER = [
   "layWeeks",
   "breeder",
   "cocks",
+  "pricePerCockKobo",
   "ageAtPlacementDays",
   "notes",
 ] as const;
@@ -136,6 +137,7 @@ export function BatchSheet({
         layWeeks: batch.layWeeks,
         breeder: batch.breeder,
         cocks: batch.cocks,
+        pricePerCockKobo: batch.pricePerCockKobo,
         notes: batch.notes,
       }
     : {
@@ -156,6 +158,7 @@ export function BatchSheet({
         layWeeks: LAYER_DEFAULTS.layWeeks,
         breeder: false,
         cocks: 0,
+        pricePerCockKobo: 0,
         notes: "",
       };
 
@@ -495,6 +498,24 @@ export function BatchSheet({
                 }
               >
                 {(a11y) => <Input {...a11y} {...numberField("cocks")} placeholder="100" />}
+              </Field>
+            )}
+            {/* Cocks are bought with the hens: their cost goes into the same expense. */}
+            {v.breeder && (
+              <Field
+                id="pricePerCockKobo"
+                label="Price per cock"
+                error={error("pricePerCockKobo")}
+                hint="0 if they came free"
+              >
+                {(a11y) => (
+                  <MoneyInput
+                    {...a11y}
+                    value={Number.isFinite(v.pricePerCockKobo) ? (v.pricePerCockKobo ?? null) : null}
+                    onChange={(kobo) => void form.setFieldValue("pricePerCockKobo", kobo ?? Number.NaN)}
+                    placeholder="4,500.00"
+                  />
+                )}
               </Field>
             )}
           </fieldset>
