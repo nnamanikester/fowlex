@@ -71,7 +71,7 @@ const schema = new Schema(
     source: {
       kind: {
         type: String,
-        enum: ["payout-fee", "collection-fee", "batch", "health", "advance", "payslip", null],
+        enum: ["payout-fee", "collection-fee", "paystack-charge", "batch", "health", "advance", "payslip", null],
         default: null,
       },
       id: { type: Schema.Types.ObjectId, default: null },

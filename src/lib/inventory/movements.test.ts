@@ -51,12 +51,12 @@ describe("stock by hand", () => {
     const { actor, feed, batch } = await farm();
     await recordMovement(
       actor,
-      { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-01" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-01" },
       TODAY,
     );
     await recordMovement(
       actor,
-      { itemId: feed.id, type: "opening", quantity: 10, unitCostKobo: 1_950_000, date: "2026-11-03" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 1_950_000, date: "2026-11-03" },
       TODAY,
     );
     const used = await recordMovement(
@@ -75,15 +75,19 @@ describe("stock by hand", () => {
     const history = await listMovements(actor.farmId, feed.id);
     expect(history.map((m) => [m.type, m.balance])).toEqual([
       ["usage", 25],
-      ["opening", 30],
-      ["opening", 20],
+      ["purchase", 30],
+      ["purchase", 20],
     ]);
     expect(await listMovements(actor.farmId, "nope")).toEqual([]);
   });
 
   it("records a count as the difference, nothing when it matches, and flags low stock", async () => {
     const { actor, feed } = await farm();
-    await recordMovement(actor, { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000 }, TODAY);
+    await recordMovement(
+      actor,
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000 },
+      TODAY,
+    );
     const counted = await recordMovement(actor, { itemId: feed.id, type: "count", counted: 8 }, TODAY);
     expect(counted).toMatchObject({ type: "adjustment", quantity: -12, notes: "Counted 8 bags", date: TODAY });
     expect(await recordMovement(actor, { itemId: feed.id, type: "count", counted: 8 }, TODAY)).toBeNull();
@@ -93,7 +97,7 @@ describe("stock by hand", () => {
   it.each([
     [{ type: "opening", quantity: 0, unitCostKobo: 100 }, "quantity"],
     [{ type: "opening", quantity: 5 }, "unitCostKobo"],
-    [{ type: "opening", quantity: 5, unitCostKobo: 1.5 }, "unitCostKobo"],
+    [{ type: "opening", paidBy: "cash", quantity: 5, unitCostKobo: 1.5 }, "unitCostKobo"],
     [{ type: "usage", quantity: -1 }, "quantity"],
     [{ type: "usage", quantity: 1, batchId: "nope" }, "batchId"],
     [{ type: "count", counted: -1 }, "counted"],
@@ -125,12 +129,18 @@ describe("stock by hand", () => {
 
   it("deletes a record made by hand, and keeps an item with history (archive it instead)", async () => {
     const { actor, feed } = await farm();
-    const m = await recordMovement(actor, { itemId: feed.id, type: "opening", quantity: 3, unitCostKobo: 100 }, TODAY);
+    await recordMovement(
+      actor,
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 5, unitCostKobo: 100 },
+      TODAY,
+    );
+    const m = await recordMovement(actor, { itemId: feed.id, type: "usage", quantity: 5 }, TODAY);
     expect(await refusal(deleteItem(actor, feed.id))).toMatchObject({ status: 409, code: "has_history" });
     await deleteMovement(actor, m!.id);
-    expect((await stockLevels(actor.farmId)).get(feed.id)).toBeUndefined();
+    expect((await stockLevels(actor.farmId)).get(feed.id)?.onHand).toBe(5);
     expect(await refusal(deleteMovement(actor, m!.id))).toMatchObject({ status: 404 });
-    await deleteItem(actor, feed.id);
+    // Its opening stock is a purchase on the books: the item stays, to archive.
+    expect(await refusal(deleteItem(actor, feed.id))).toMatchObject({ status: 409, code: "has_history" });
   });
 });
 
@@ -139,7 +149,7 @@ describe("feed from the daily log", () => {
     const { actor, feed, batch } = await farm();
     await recordMovement(
       actor,
-      { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-02" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-02" },
       TODAY,
     );
     const { log } = await createLog(

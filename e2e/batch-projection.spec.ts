@@ -69,7 +69,7 @@ test("a growing batch shows where it's heading: its sale day, birds left, weight
     })
   ).json();
   const bought = await page.request.post("/api/inventory/movements", {
-    data: { itemId: feed.id, type: "opening", quantity: 10, unitCostKobo: 1_800_000, date: lagos(-1) },
+    data: { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 1_800_000, date: lagos(-1) },
   });
   expect(bought.status()).toBe(201);
 

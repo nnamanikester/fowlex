@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ScanSearch } from "lucide-react";
 import type { Metadata } from "next";
 
 import { ExpensesBoard } from "./_components/expenses-board";
@@ -6,6 +7,7 @@ import { ExpensesTabs } from "./_components/expenses-tabs";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
+import { LinkButton } from "@/components/ui/button";
 import { periodRange, readPeriod } from "@/lib/analytics/period";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -28,6 +30,11 @@ export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
       <PageHeader
         title="Expenses"
         description="What the farm spends and on what, against budgets and the period before: then every expense."
+        actions={
+          <LinkButton href="/expenses/check" variant="secondary" size="sm">
+            <ScanSearch /> Money check
+          </LinkButton>
+        }
       />
       <Suspense fallback={<PageSkeleton />}>
         <Expenses searchParams={searchParams} />

@@ -44,7 +44,11 @@ describe("inventoryAnalytics", () => {
             createdAt: new Date(`${date}T09:00:00Z`),
             deletedAt: null,
           })
-        : recordMovement(owner, { itemId, type, quantity: Math.abs(quantity), date, unitCostKobo }, TODAY);
+        : recordMovement(
+            owner,
+            { itemId, type, paidBy: "cash", quantity: Math.abs(quantity), date, unitCostKobo },
+            TODAY,
+          );
     // Starter: 40 bags at ₦18,000 in October, 20 more at ₦19,800 in November.
     await move(starter.id, "opening", 40, "2026-10-01", 1_800_000);
     await move(starter.id, "purchase", 20, "2026-11-03", 1_980_000);

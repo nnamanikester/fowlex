@@ -55,6 +55,8 @@ export type BatchInput = {
    */
   breeder: boolean;
   cocks: number;
+  /** What a cock cost: they're bought with the hens, so they go into the same expense. */
+  pricePerCockKobo?: number;
   notes: string;
 };
 
@@ -74,7 +76,13 @@ type Paid = Pick<BatchInput, "delivered" | "freeExtras"> & { bookedChicks?: numb
  */
 export const paidCount = (b: Paid) => b.bookedChicks ?? b.delivered - b.freeExtras;
 /** What the chicks cost, in kobo. */
-export const chickCostKobo = (b: Paid & Pick<BatchInput, "pricePerChickKobo">) => paidCount(b) * b.pricePerChickKobo;
+export const chickCostKobo = (
+  b: Paid & Pick<BatchInput, "pricePerChickKobo"> & { cocks?: number | null; pricePerCockKobo?: number | null },
+) => {
+  // Cocks still being typed in (no number yet) cost nothing so far.
+  const cocks = (b.cocks ?? 0) * (b.pricePerCockKobo ?? 0);
+  return paidCount(b) * b.pricePerChickKobo + (Number.isFinite(cocks) ? cocks : 0);
+};
 /** Chicks paid for that the hatchery didn't hand over (0 when all came). */
 export const shortfall = (b: Paid) => (b.bookedChicks ? Math.max(0, b.bookedChicks - (b.delivered - b.freeExtras)) : 0);
 
@@ -228,6 +236,10 @@ export function validateBatch(input: Partial<Record<keyof BatchInput, unknown>>,
       const cocks = input.cocks;
       if (!int(cocks) || cocks < 1) errors.cocks = "Enter how many cocks are with the hens.";
       else if (int(delivered) && cocks > delivered) errors.cocks = "There can't be more cocks than hens.";
+      const price = input.pricePerCockKobo ?? 0;
+      if (!int(price) || price < 0) errors.pricePerCockKobo = "Enter the price per cock (0 if they were free).";
+      else if (price > LIMITS.pricePerChickKobo)
+        errors.pricePerCockKobo = "That's more than any cock costs. Check the amount.";
     }
     if (typeof input.notes !== "string") errors.notes = "Enter text.";
     else if (input.notes.length > 500) errors.notes = "Use at most 500 characters.";

@@ -113,6 +113,7 @@ function view(b: Doc, houseName: string, today: string, totals: LogTotals = NO_T
     layWeeks: b.layWeeks ?? LAYER_DEFAULTS.layWeeks,
     breeder: b.breeder ?? false,
     cocks: b.cocks ?? 0,
+    pricePerCockKobo: b.pricePerCockKobo ?? 0,
     liveCocks: Math.max(0, (b.cocks ?? 0) - totals.cockDeaths),
     hatchedFrom: b.hatchedFrom ? String(b.hatchedFrom) : null,
     notes: b.notes ?? "",
@@ -207,6 +208,12 @@ function clean(input: Record<string, unknown>, today: string): BatchInput {
     // Only layers can be a breeder flock, and only a breeder flock has cocks.
     breeder: type === "layer" ? (input.breeder ?? false) : false,
     cocks: type === "layer" && input.breeder === true ? input.cocks : 0,
+    pricePerCockKobo:
+      type === "layer" && input.breeder === true
+        ? input.pricePerCockKobo === "" || input.pricePerCockKobo === undefined
+          ? 0
+          : input.pricePerCockKobo
+        : 0,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateBatch(values, today);
@@ -420,6 +427,35 @@ export async function updateBatch(
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }
+  return (await getBatch(actor.farmId, id, today))!;
+}
+
+/**
+ * Sets what a breeder flock's cocks cost, after it was placed: the chicks expense grows by them, or
+ * one is recorded (paid as said) if the batch had none.
+ */
+export async function priceCocks(
+  actor: CurrentUser,
+  id: string,
+  priceKobo: unknown,
+  paidBy: unknown,
+  today = lagosToday(),
+) {
+  const batch = await load(actor, id);
+  if (!batch.breeder || !batch.cocks)
+    throw new HttpError(409, "no_cocks", `${batch.code} isn't a breeder flock with cocks.`);
+  if (typeof priceKobo !== "number" || !Number.isSafeInteger(priceKobo) || priceKobo <= 0)
+    throw new HttpError(400, "invalid_batch", "Enter what one cock cost.", "pricePerCockKobo");
+  batch.pricePerCockKobo = priceKobo;
+  const how = CHICK_PAYMENTS.includes(paidBy as ChickPayment) ? (paidBy as ChickPayment) : "later";
+  const had = !!(await chickExpenseOf(batch._id));
+  const pending = had ? false : await chicksNeedApproval(actor, batch);
+  await withTransaction(async (session) => {
+    batch.$session(session);
+    await batch.save();
+    if (had) await syncChicks(session, batch, today);
+    else await recordChicks(session, actor, batch, { paidBy: how, pending, today });
+  });
   return (await getBatch(actor.farmId, id, today))!;
 }
 

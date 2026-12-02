@@ -14,7 +14,7 @@ test("stock used below its reorder level shows on the menu and the overview, and
     })
   ).json();
   await page.request.post("/api/inventory/movements", {
-    data: { itemId: item.id, type: "opening", quantity: 12, unitCostKobo: 1_800_000 },
+    data: { itemId: item.id, type: "opening", paidBy: "cash", quantity: 12, unitCostKobo: 1_800_000 },
   });
   await page.request.post("/api/inventory/movements", { data: { itemId: item.id, type: "usage", quantity: 3 } });
 

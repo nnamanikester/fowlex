@@ -236,6 +236,7 @@ const CHILD_NAMES: Record<string, string> = {
   "/settings/audit": "Audit log",
   "/inventory/equipment": "Equipment",
   "/expenses/categories": "Categories",
+  "/expenses/check": "Money check",
   "/people/attendance": "Attendance",
   "/forecasts/what-if": "What if",
 };

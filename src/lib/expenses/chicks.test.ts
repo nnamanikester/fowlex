@@ -164,7 +164,7 @@ describe("what a batch has cost", () => {
     const feed = await createItem(owner, { name: "Starter feed", category: "feed", unit: "bag", unitKg: 25 });
     await recordMovement(
       owner,
-      { itemId: feed.id, type: "opening", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-20" },
+      { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 20, unitCostKobo: 1_800_000, date: "2026-11-20" },
       TODAY,
     );
     await createLog(owner, { batchId: placed.id, date: "2026-11-25", feedKg: 50, feedItemId: feed.id }, {}, TODAY);

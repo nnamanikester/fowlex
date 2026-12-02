@@ -16,7 +16,7 @@ test("a due vaccination uses the vaccine in stock: the vial comes off stock and 
     })
   ).json();
   await page.request.post("/api/inventory/movements", {
-    data: { itemId: vaccine.id, type: "opening", quantity: 10, unitCostKobo: 450_000, date: lagos(-8) },
+    data: { itemId: vaccine.id, type: "opening", paidBy: "cash", quantity: 10, unitCostKobo: 450_000, date: lagos(-8) },
   });
   const house = await (
     await page.request.post("/api/houses", { data: { name: `Vax house ${tag}`, capacity: 5000 } })
