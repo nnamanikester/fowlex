@@ -18,12 +18,14 @@ const schema = new Schema({
   failedLogins: { type: Number, default: 0 },
   lockedUntil: { type: Date, default: null },
   lastLoginAt: { type: Date, default: null },
+  /** Notifications: what happened after this is new to them. */
+  activitySeenAt: { type: Date, default: null },
 });
 schema.plugin(basePlugin, {
   audit: {
     label: (u) => `${u.name} (${u.email})`,
     // Sign-in bookkeeping changes on every login: not worth a row.
-    exclude: ["failedLogins", "lockedUntil", "lastLoginAt", "sessionVersion"],
+    exclude: ["failedLogins", "lockedUntil", "lastLoginAt", "sessionVersion", "activitySeenAt"],
     redact: ["passwordHash"],
   },
 });

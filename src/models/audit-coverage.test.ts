@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+
+import { ALL_MODELS } from "./index";
+import { isAudited } from "./plugins/audit";
+
+/**
+ * Every record people keep is in the audit log. The only ones left out, and why: the log itself
+ * (append-only), the number counters (bookkeeping), Paystack's raw webhook events (Paystack's own
+ * messages, logged through what they change) and password-reset links (secrets).
+ */
+const NOT_AUDITED = ["AuditLog", "Counter", "WebhookEvent", "PasswordReset"];
+
+const audited = isAudited;
+
+describe("audit coverage", () => {
+  it("logs every model's changes, except the few that mustn't be", () => {
+    const missing = ALL_MODELS.filter((m) => !NOT_AUDITED.includes(m.modelName) && !audited(m.schema));
+    expect(missing.map((m) => m.modelName)).toEqual([]);
+    // And the exceptions really are exceptions: a model moved into the log is taken off this list.
+    const listed = ALL_MODELS.filter((m) => NOT_AUDITED.includes(m.modelName));
+    expect(listed.filter((m) => audited(m.schema)).map((m) => m.modelName)).toEqual([]);
+    expect(listed.map((m) => m.modelName).sort()).toEqual([...NOT_AUDITED].sort());
+  });
+});

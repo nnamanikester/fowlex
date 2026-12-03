@@ -68,7 +68,7 @@ describe("apiRoute", () => {
       seen = currentActor();
       return new Response(null);
     })();
-    expect(seen).toEqual({ id: "u1", name: "Ada" });
+    expect(seen).toEqual({ id: "u1", name: "Ada", origin: "person" });
     expect(currentActor()).toBeNull();
   });
 });

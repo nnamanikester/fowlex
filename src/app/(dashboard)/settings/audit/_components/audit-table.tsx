@@ -1,20 +1,28 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { History } from "lucide-react";
 
 import { EmptyState, FilterMenu, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { resourceOf } from "@/lib/activity/resources";
 import { describeChange } from "@/lib/audit/format";
+import { eventLabel, WARNING_EVENTS } from "@/lib/audit/labels";
 import type { AuditRow } from "@/lib/audit/service";
 
-const ACTIONS: Record<AuditRow["action"], { label: string; tone: BadgeTone }> = {
+const ACTIONS: Record<Exclude<AuditRow["action"], "event">, { label: string; tone: BadgeTone }> = {
   create: { label: "Created", tone: "success" },
   update: { label: "Changed", tone: "info" },
   delete: { label: "Deleted", tone: "danger" },
   restore: { label: "Restored", tone: "warning" },
 };
+/** An edit's kind, or an account event by name ("Signed in", "Wrong password"). */
+const actionOf = (r: AuditRow): { label: string; tone: BadgeTone } =>
+  r.action === "event"
+    ? { label: eventLabel(r.event), tone: WARNING_EVENTS.includes(r.event ?? "") ? "danger" : "neutral" }
+    : ACTIONS[r.action];
 
 const WHEN = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -37,16 +45,22 @@ const COLUMNS: Column<AuditRow>[] = [
   {
     id: "action",
     header: "Action",
-    cell: (r) => <Badge tone={ACTIONS[r.action].tone}>{ACTIONS[r.action].label}</Badge>,
-    csv: (r) => ACTIONS[r.action].label,
+    cell: (r) => <Badge tone={actionOf(r).tone}>{actionOf(r).label}</Badge>,
+    csv: (r) => actionOf(r).label,
   },
   {
     id: "record",
     header: "Record",
     cell: (r) => (
       <span>
-        <span className="block font-medium">{r.label || r.model}</span>
-        <span className="text-xs text-fg-subtle">{r.model}</span>
+        {r.href ? (
+          <Link href={r.href} className="focus-ring block rounded font-medium text-fg hover:underline">
+            {r.label || r.model}
+          </Link>
+        ) : (
+          <span className="block font-medium">{r.label || r.model}</span>
+        )}
+        <span className="text-xs text-fg-subtle">{resourceOf(r.model).noun}</span>
       </span>
     ),
     sortValue: (r) => r.model,

@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 
 import { defaultName, type PriceDraft, type PriceOption, validatePrices } from "./prices";
 import { ORDER_DAYS, type OnlineOrderInput, readyOn, slugFrom, validateOnlineOrder } from "./rules";
+import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { layerStage } from "@/lib/batches/rules";
@@ -255,6 +256,8 @@ export async function placeOnlineOrder(
   const [field] = Object.keys(errors) as (keyof OnlineOrderInput)[];
   if (field) throw new HttpError(400, "invalid_order", errors[field]!, field);
   const v = values as OnlineOrderInput;
+  // What this order adds to the farm (the customer, the order) is the buyer's doing.
+  setActor({ id: null, name: `${v.name} (order page)`, origin: "customer" });
   const phone = normalisePhone(v.phone)!;
   const requestId =
     typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
