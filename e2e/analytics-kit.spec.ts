@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { choose, watchErrors } from "./helpers";
 
 test("the analytics kit on /design: change against last period, period and view in the address, a ranking and a projection, light and dark", async ({
   page,
@@ -26,9 +26,7 @@ test("the analytics kit on /design: change against last period, period and view 
   await expect(kit.getByText("Likely range (80%)")).toBeVisible();
 
   // Period and view live in the address, each keeping the other.
-  const period = kit.getByRole("radiogroup", { name: "Period" });
-  await ready(period.getByRole("radio", { name: "12 months" }));
-  await period.getByRole("radio", { name: "12 months" }).click();
+  await choose(kit.getByLabel("Period", { exact: true }), { label: "Last 12 months" });
   await expect(page).toHaveURL(/period=12m/);
   const views = kit.getByRole("navigation", { name: "Views" });
   await expect(views.getByRole("link", { name: "Analytics" })).toHaveAttribute("aria-current", "page");

@@ -10,26 +10,29 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can, homeFor } from "@/lib/auth/permissions";
 import { batchAlerts } from "@/lib/batches/alerts";
+import { readRange } from "@/lib/analytics/period";
 import { overview } from "@/lib/finance/overview";
 import { loadBatches, loadItems, requestToday } from "@/lib/page-data";
 
-export default function OverviewPage() {
+export default function OverviewPage({ searchParams }: PageProps<"/">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Overview />
+      <Overview searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Overview() {
+async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   // The overview is money; staff land on their daily log instead.
   const user = await requireUser();
   const now = await requestToday();
   if (!can(user.role, "finance.read")) redirect(homeFor(user.role));
+  // The money cards' period: this month, unless another is chosen.
+  const asked = readRange(await searchParams, now, "month");
   const [items, batches, data] = await Promise.all([
     loadItems(user.farmId),
     loadBatches(user.farmId),
-    overview(user.farmId, now),
+    overview(user.farmId, now, asked),
   ]);
   const low = items.filter((i) => i.low).sort((a, b) => a.onHand - b.onHand);
   const toPickUp = batches.filter((b) => b.phase === "planned").sort((a, b) => a.placedOn.localeCompare(b.placedOn));
@@ -41,7 +44,11 @@ async function Overview() {
       <div className="space-y-4">
         <BatchAlerts alerts={alerts} />
         <PickupCard batches={toPickUp} today={now} />
-        <OverviewBoard data={data} batches={batches.filter((b) => b.phase === "active" || b.phase === "selling")} />
+        <OverviewBoard
+          data={data}
+          asked={asked}
+          batches={batches.filter((b) => b.phase === "active" || b.phase === "selling")}
+        />
         <LowStockCard items={low} />
       </div>
     </>

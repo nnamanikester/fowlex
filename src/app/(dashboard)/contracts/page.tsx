@@ -9,7 +9,7 @@ import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { contractAnalytics } from "@/lib/contracts/analytics";
 import { listTemplates } from "@/lib/contracts/service";
 import { listCustomers } from "@/lib/customers/service";
@@ -37,7 +37,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   const query = await searchParams;
   // Old links (emails, bookmarks) opened a contract on this page: it has its own now.
   if (typeof query.open === "string") redirect(`/contracts/${query.open}`);
-  const period = periodRange(readPeriod(query.period), now);
+  const period = readRange(query, now);
   const view = readView(query.view);
   const [data, customers, templates] = await Promise.all([
     contractAnalytics(user.farmId, period, now),

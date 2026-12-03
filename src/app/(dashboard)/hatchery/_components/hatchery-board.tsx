@@ -11,7 +11,7 @@ import { EmptyState, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import type { HatcheryAnalytics } from "@/lib/hatchery/analytics";
 import type { SettingView } from "@/lib/hatchery/settings";
@@ -48,10 +48,7 @@ export function HatcheryBoard({
     <div className="space-y-4">
       <ViewTabs view={view} listLabel="Settings" path="/hatchery" query={query} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-        </p>
+        <PeriodPicker period={period} />
       </div>
       {view === "analytics" ? (
         <Analytics data={data} today={today}>

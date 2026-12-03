@@ -27,7 +27,7 @@ import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { filterExpenses } from "@/lib/expenses/filter";
 import { expenseInsights } from "@/lib/expenses/insights";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange } from "@/lib/analytics/period";
 import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
 
@@ -136,11 +136,8 @@ export function ExpensesBoard({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
+        <PeriodPicker period={period} />
         <div className="flex items-center gap-3">
-          <p className="hidden text-sm text-fg-muted md:block">
-            {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-          </p>
           {props.canWrite && (
             <Button size="sm" className="hidden lg:inline-flex" onClick={() => spend({})}>
               <Plus /> Spend money

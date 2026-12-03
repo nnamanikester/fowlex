@@ -15,7 +15,9 @@ import {
 import { ForecastChart, TrendChart } from "@/components/charts";
 import { EmptyState, MetricCard, Panel, StatCard } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
+import { PeriodPicker } from "@/components/analytics";
 import { delta, pointsDelta } from "@/lib/analytics/change";
+import { PERIOD_LABELS, type PeriodRange, PRESET_PERIODS } from "@/lib/analytics/period";
 import type { BatchView } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import type { Overview } from "@/lib/finance/overview";
@@ -27,21 +29,47 @@ const short = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1];
 const day = (d: string) => formatRange({ from: d, to: d });
 const ICONS = { overdue: FileClock, contract: FileSignature, approval: Receipt };
 
+/** The money cards' periods: every preset, this month first. */
+const OVERVIEW_PERIODS = PRESET_PERIODS;
+
 /**
- * The whole business on one screen: this month's money against the same point last month, the
+ * The whole business on one screen: the period's money (this month, unless another is chosen) against the same point last month, the
  * birds on the farm and what they're worth, who owes and is owed, Paystack, the trend and where
  * it's heading, each batch on its way to sale, and what needs someone's attention.
  */
-export function OverviewBoard({ data, batches }: { data: Overview; batches: BatchView[] }) {
-  const { month, year, lastMonth } = data;
+export function OverviewBoard({
+  data,
+  batches,
+  asked,
+}: {
+  data: Overview;
+  batches: BatchView[];
+  /** The period as chosen (its days may have been widened to whole months for the money). */
+  asked: Pick<PeriodRange, "period" | "from" | "to">;
+}) {
+  const { current: month, year, previous: lastMonth } = data;
   const birds = batches.reduce((n, b) => n + b.liveBirds, 0);
   const spark = (key: "incomeKobo" | "costKobo" | "profitKobo") => data.trend.map((m) => m[key]);
-  const vs = "vs this time last month";
+  const thisMonth = asked.period === "month";
+  // "this month", "last 30 days", or the days chosen.
+  const when = thisMonth
+    ? "this month"
+    : asked.period === "custom"
+      ? formatRange(month)
+      : PERIOD_LABELS[asked.period].toLowerCase();
+  const vs = thisMonth ? "vs this time last month" : "vs the period before";
+  const widened = month.from !== asked.from || month.to !== asked.to;
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PeriodPicker period={asked} options={OVERVIEW_PERIODS} />
+        {widened && (
+          <p className="text-sm text-fg-muted">Money is counted in whole months, so this is {formatRange(month)}.</p>
+        )}
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          label="Income this month"
+          label={`Income ${when}`}
           icon={<TrendingUp />}
           value={<Figure kobo={month.incomeKobo} />}
           valueText={formatNaira(month.incomeKobo)}
@@ -53,7 +81,7 @@ export function OverviewBoard({ data, batches }: { data: Overview; batches: Batc
           action="Open reports"
         />
         <MetricCard
-          label="Costs this month"
+          label={`Costs ${when}`}
           icon={<Receipt />}
           value={<Figure kobo={month.costKobo} />}
           valueText={formatNaira(month.costKobo)}

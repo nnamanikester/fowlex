@@ -4,7 +4,7 @@ import { contractDashboard } from "./dashboard";
 import type { Fulfilment } from "./fulfilment";
 import { RENEWAL_DAYS } from "./rules";
 import { listContracts, type ContractView } from "./service";
-import type { PeriodRange } from "@/lib/analytics/period";
+import { monthIn, type PeriodRange } from "@/lib/analytics/period";
 import { connectDb } from "@/lib/db";
 import { daysBetween } from "@/lib/batches/rules";
 
@@ -83,7 +83,7 @@ export async function contractAnalytics(
             .reduce((m, p) => m + (p.promised ?? 0), 0),
         0,
       ),
-      delivered: deliveredIn(`${month}-01`, `${month}-31`),
+      delivered: deliveredIn(monthIn(period, month).from, monthIn(period, month).to),
     })),
     delivered: deliveredIn(period.from, period.to),
     previousDelivered: deliveredIn(period.previous.from, period.previous.to),

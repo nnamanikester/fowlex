@@ -6,7 +6,7 @@ import { InventoryAnalyticsView } from "./_components/inventory-analytics";
 import { InventoryTabs } from "./_components/inventory-tabs";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { inventoryAnalytics } from "@/lib/inventory/analytics";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -40,7 +40,7 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
     </div>
   );
   if (query.view !== "stock") {
-    const period = periodRange(readPeriod(query.period), now);
+    const period = readRange(query, now);
     const data = await inventoryAnalytics(user.farmId, period, now);
     return (
       <>

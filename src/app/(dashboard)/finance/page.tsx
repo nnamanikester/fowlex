@@ -5,7 +5,7 @@ import { FinanceBoard } from "./_components/finance-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange, wholeMonths } from "@/lib/analytics/period";
 import { financeAnalytics } from "@/lib/finance/analytics";
 import { requestToday } from "@/lib/page-data";
 
@@ -28,6 +28,9 @@ export default function FinancePage({ searchParams }: PageProps<"/finance">) {
 async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchParams">) {
   const user = await requireUser();
   const today = await requestToday();
-  const period = periodRange(readPeriod((await searchParams).period), today);
-  return <FinanceBoard data={await financeAnalytics(user.farmId, period, today)} />;
+  const asked = readRange(await searchParams, today);
+  // Profit and loss shares the farm's costs out month by month: a part month can't be cut.
+  const period = wholeMonths(asked, today);
+  const widened = period.from !== asked.from || period.to !== asked.to;
+  return <FinanceBoard data={await financeAnalytics(user.farmId, period, today)} asked={widened ? asked : null} />;
 }

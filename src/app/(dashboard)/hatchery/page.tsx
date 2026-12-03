@@ -7,7 +7,7 @@ import { Hatched, Settings } from "./_components/settings";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { listAssets } from "@/lib/assets/service";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -38,7 +38,7 @@ async function Hatchery({ searchParams }: Pick<PageProps<"/hatchery">, "searchPa
   const today = await requestToday();
   const query = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
-  const period = periodRange(readPeriod(query.period), today);
+  const period = readRange(query, today);
   const [incubators, assets, costs, data, choices, houses] = await Promise.all([
     listIncubators(user.farmId),
     listAssets(user.farmId, today),

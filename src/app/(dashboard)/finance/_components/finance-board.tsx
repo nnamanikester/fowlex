@@ -7,7 +7,8 @@ import { PeriodPicker } from "@/components/analytics";
 import { BreakdownBar, ForecastChart, StackChart, TrendChart } from "@/components/charts";
 import { EmptyState, MetricCard, Panel } from "@/components/kit";
 import { delta, pointsDelta } from "@/lib/analytics/change";
-import { PERIOD_LABELS } from "@/lib/analytics/period";
+import { type DayRange, periodWords } from "@/lib/analytics/period";
+import { formatRange } from "@/lib/dates";
 import type { FinanceAnalytics } from "@/lib/finance/analytics";
 import { COST_KIND_LABELS, COST_KINDS } from "@/lib/finance/kinds";
 import { AGING_BANDS, AGING_LABELS } from "@/lib/statements/rules";
@@ -22,7 +23,14 @@ const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${mon
  * profit and loss and cash, where the money goes, the Paystack balance month by month, who owes
  * the farm and whom it owes, and the cash the next three months are likely to bring.
  */
-export function FinanceBoard({ data }: { data: FinanceAnalytics }) {
+export function FinanceBoard({
+  data,
+  asked = null,
+}: {
+  data: FinanceAnalytics;
+  /** The days chosen, when they had to be widened to whole months. */
+  asked?: DayRange | null;
+}) {
   const { pnl, previousPnl: was, cashTotals: cash, previousCash: cashWas } = data;
   const vs = `vs the ${data.period.period === "month" ? "same days last month" : "period before"}`;
   const net = cash.inKobo - cash.outKobo;
@@ -30,10 +38,12 @@ export function FinanceBoard({ data }: { data: FinanceAnalytics }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={data.period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[data.period.period]}: {data.period.from} to {data.period.to}
-        </p>
+        <PeriodPicker period={asked ? { ...data.period, ...asked } : data.period} />
+        {asked && (
+          <p className="text-sm text-fg-muted">
+            Money is counted in whole months, so this is {formatRange(data.period)}.
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -148,7 +158,7 @@ export function FinanceBoard({ data }: { data: FinanceAnalytics }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Where the money goes" description="The period's costs by kind; they add up to its costs.">
           <BreakdownBar
-            title={`Costs by kind, ${PERIOD_LABELS[data.period.period].toLowerCase()}`}
+            title={`Costs by kind, ${periodWords(asked ? { ...data.period, ...asked } : data.period)}`}
             parts={[
               ...COST_KINDS.map((k) => ({
                 label: COST_KIND_LABELS[k],
