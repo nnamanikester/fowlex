@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 
 import { BatchesBoard } from "./_components/batches-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { BatchAlerts } from "@/components/batch-alerts";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
+import { batchAlerts } from "@/lib/batches/alerts";
 import { loadBatches, loadHouses, loadSuppliers, requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Batches" };
@@ -29,8 +31,11 @@ async function Batches() {
     loadHouses(user.farmId),
     can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
   ]);
+  // What the batch pages warn about, for every batch at once.
+  const alerts = await batchAlerts(user.farmId, batches, now);
   return (
     <BatchesBoard
+      alerts={<BatchAlerts alerts={alerts} />}
       batches={batches}
       houses={houses}
       today={now}

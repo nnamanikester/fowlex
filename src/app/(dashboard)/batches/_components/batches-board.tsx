@@ -37,8 +37,11 @@ export function BatchesBoard({
   canManageHouses,
   hatcheries = [],
   canPay = false,
+  alerts,
 }: {
   canPay?: boolean;
+  /** What the batch pages warn about, across every batch: under the buttons, above the batches. */
+  alerts?: React.ReactNode;
   batches: BatchView[];
   houses: HouseView[];
   today: string;
@@ -80,6 +83,7 @@ export function BatchesBoard({
           </Button>
         </div>
       )}
+      {alerts}
 
       {toPickUp.length > 0 && (
         <section aria-labelledby="to-pick-up" className="space-y-2">
