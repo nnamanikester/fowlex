@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 
 import { LATE_BANDS, type LateBand, lateBand } from "./rules";
 import { listInvoices } from "./service";
-import type { PeriodRange } from "@/lib/analytics/period";
+import { monthIn, type PeriodRange } from "@/lib/analytics/period";
 import { daysBetween } from "@/lib/batches/rules";
 import { connectDb } from "@/lib/db";
 import { CollectionModel } from "@/models/collection";
@@ -44,7 +44,17 @@ export async function invoiceAnalytics(farmId: string, period: PeriodRange, toda
     listInvoices(farmId, { today }),
     PaymentModel.find({ farmId, deletedAt: null }, { invoiceId: 1, amountKobo: 1, date: 1 }).lean(),
     CollectionModel.aggregate<{ _id: string; count: number; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, createdAt: { $gte: new Date(`${period.from}T00:00:00+01:00`) } } },
+      {
+        $match: {
+          farmId: farm,
+          deletedAt: null,
+          // Lagos days, the period's last one included: a past period stops where it ends.
+          createdAt: {
+            $gte: new Date(`${period.from}T00:00:00+01:00`),
+            $lt: new Date(Date.parse(`${period.to}T00:00:00+01:00`) + 86_400_000),
+          },
+        },
+      },
       { $group: { _id: "$status", count: { $sum: 1 }, kobo: { $sum: "$amountKobo" } } },
     ]),
   ]);
@@ -83,7 +93,8 @@ export async function invoiceAnalytics(farmId: string, period: PeriodRange, toda
     ...totals(period.from, period.to),
     previous: totals(period.previous.from, period.previous.to),
     months: period.months.map((month) => {
-      const t = totals(`${month}-01`, `${month}-31`);
+      const r = monthIn(period, month);
+      const t = totals(r.from, r.to);
       return { month, billedKobo: t.billedKobo, collectedKobo: t.collectedKobo };
     }),
     owedKobo: live.reduce((n, i) => n + i.balanceKobo, 0),

@@ -9,7 +9,8 @@ import { aging } from "@/lib/statements/service";
 import { monthsBetween } from "./overhead";
 import { addMonths } from "@/lib/forecast/points";
 import { businessForecast, type MeasureForecast } from "@/lib/forecast/series";
-import { monthPnl, type Pnl, yearPnl } from "./pnl";
+import { addPnl, monthPnl, type Pnl, yearPnl } from "./pnl";
+import { type Period, type PeriodRange, periodRange, wholeMonths } from "@/lib/analytics/period";
 import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
@@ -17,9 +18,10 @@ import { InvoiceModel } from "@/models/invoice";
 export type Alert = { kind: "overdue" | "contract" | "approval"; title: string; detail: string; href: string };
 
 export type Overview = {
-  month: Pnl & { month: string };
-  /** Last month up to the same day, to compare this month so far with. */
-  lastMonth: Pnl & { month: string };
+  /** The period chosen (whole months: money is shared out month by month), and its days. */
+  current: Pnl & { period: Period; from: string; to: string };
+  /** The same length just before it, to compare with ("this month" with last month to the same day). */
+  previous: Pnl;
   year: Pnl & { year: number };
   /** The last twelve months, this one last, for the trend and the cards' sparklines. */
   trend: { month: string; incomeKobo: number; costKobo: number; profitKobo: number }[];
@@ -39,13 +41,19 @@ export type Overview = {
 };
 
 /** Everything the Overview shows, from the same sums the reports use, so the numbers always agree. */
-export async function overview(farmId: string, today: string): Promise<Overview> {
+export async function overview(
+  farmId: string,
+  today: string,
+  chosen: PeriodRange = periodRange("month", today),
+): Promise<Overview> {
   await connectDb();
+  const period = wholeMonths(chosen, today);
+  // Each month's profit and loss, the last one to the period's last day.
+  const pnlOf = (months: string[], end: string) =>
+    Promise.all(months.map((m, i) => monthPnl(farmId, m, "accrual", i === months.length - 1 ? end : today)));
   const current = today.slice(0, 7);
   const sixAgo = addMonths(current, -5);
   const yearAgo = addMonths(current, -11);
-  const before = addMonths(current, -1);
-  const lastDay = sameDay(before, today);
   const [year, trendMonths, owed, overdueRows, balance, approvals, ending, ahead, previous, projections, suppliers] =
     await Promise.all([
       yearPnl(farmId, Number(today.slice(0, 4)), "accrual", today),
@@ -64,11 +72,10 @@ export async function overview(farmId: string, today: string): Promise<Overview>
         .sort({ endDate: 1 })
         .lean(),
       businessForecast(farmId, today, 3),
-      monthPnl(farmId, before, "accrual", lastDay),
+      Promise.all([pnlOf(period.months, period.to), pnlOf(period.previous.months, period.previous.to)]),
       batchProjections(farmId, today),
       supplierBalances(farmId),
     ]);
-  const month = trendMonths.at(-1)!;
   const overdue = { count: overdueRows.length, kobo: overdueRows.reduce((n, i) => n + i.totalKobo - i.paidKobo, 0) };
   const names = new Map(
     (
@@ -102,8 +109,8 @@ export async function overview(farmId: string, today: string): Promise<Overview>
     });
 
   return {
-    month: { month: month.month, ...pick(month) },
-    lastMonth: { month: previous.month, ...pick(previous) },
+    current: { period: chosen.period, from: period.from, to: period.to, ...pick(addPnl(previous[0])) },
+    previous: pick(addPnl(previous[1])),
     year: { year: year.year, ...pick(year) },
     trend: trendMonths.map((m) => ({
       month: m.month,
@@ -132,13 +139,6 @@ export async function overview(farmId: string, today: string): Promise<Overview>
     paystackKobo: balance.mode === "off" ? null : balance.fowlexKobo,
     alerts,
   };
-}
-
-/** The same day of `month` as `today`, or its last day when it's shorter. */
-function sameDay(month: string, today: string) {
-  const [y, m] = month.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return `${month}-${String(Math.min(Number(today.slice(8)), last)).padStart(2, "0")}`;
 }
 
 const pick = (p: Pnl): Pnl => ({

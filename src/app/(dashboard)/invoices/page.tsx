@@ -6,7 +6,7 @@ import { InvoicesBoard } from "./_components/invoices-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { invoiceAnalytics } from "@/lib/invoices/analytics";
 import { requireUser } from "@/lib/auth/current-user";
 import { paystackMode } from "@/lib/paystack/client";
@@ -37,7 +37,7 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
   const user = await requireUser();
   const now = await requestToday();
   const params = await searchParams;
-  const period = periodRange(readPeriod(params.period), now);
+  const period = readRange(params, now);
   const [invoices, customers, settings, owed, data] = await Promise.all([
     listInvoices(user.farmId, { today: now }),
     listCustomers(user.farmId),

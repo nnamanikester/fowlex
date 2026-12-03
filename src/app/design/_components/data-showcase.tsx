@@ -302,7 +302,7 @@ function AnalyticsDemo() {
   return (
     <div className="space-y-4">
       <ViewTabs view="analytics" listLabel="Customers" path="/design" query={{}} />
-      <PeriodPicker value="6m" />
+      <PeriodPicker period={{ period: "6m", from: "2026-06-01", to: "2026-11-29" }} today="2026-11-29" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <MetricCard
           label="Revenue"

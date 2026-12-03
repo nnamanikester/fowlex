@@ -14,7 +14,7 @@ import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange, periodWords } from "@/lib/analytics/period";
 import type { CustomerAnalytics, CustomerRow } from "@/lib/customers/analytics";
 import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, type CustomerType, termsLine } from "@/lib/customers/rules";
 import { formatRange } from "@/lib/dates";
@@ -72,10 +72,7 @@ export function CustomersBoard({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-        </p>
+        <PeriodPicker period={period} />
       </div>
 
       {real.length === 0 ? (
@@ -90,7 +87,7 @@ export function CustomersBoard({
       ) : view === "analytics" ? (
         <Analytics data={data} seesMoney={seesMoney} />
       ) : (
-        <CustomerTable rows={data.rows} periodLabel={PERIOD_LABELS[period.period].toLowerCase()} />
+        <CustomerTable rows={data.rows} periodLabel={periodWords(period)} />
       )}
 
       {canWrite && <Fab label="Add a customer" icon={<Plus />} onClick={() => setAdding(true)} />}

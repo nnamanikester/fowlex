@@ -8,7 +8,7 @@ import { PageSkeleton, RequirePermission } from "../_components/require-permissi
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { LinkButton } from "@/components/ui/button";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listIncubators } from "@/lib/hatchery/service";
@@ -62,7 +62,7 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
     <>
       <ExpensesTabs current={view} query={params} />
       <ExpensesBoard
-        period={periodRange(readPeriod(params.period), now)}
+        period={readRange(params, now)}
         view={view}
         expenses={expenses}
         recurring={recurring}

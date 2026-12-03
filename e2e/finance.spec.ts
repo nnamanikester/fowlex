@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { lagosDaysAgo, ready, watchErrors } from "./helpers";
+import { choose, lagosDaysAgo, watchErrors } from "./helpers";
 
 const naira = (text: string) => {
   const m = text.match(/(-?)₦([\d,]+(?:\.\d\d)?)/);
@@ -77,9 +77,7 @@ test("the Finance page: money against the period before, where it goes, who owes
   }
 
   // A year at a time: in the address.
-  const period = main.getByRole("radiogroup", { name: "Period" });
-  await ready(period.getByRole("radio", { name: "12 months" }));
-  await period.getByRole("radio", { name: "12 months" }).click();
+  await choose(main.getByLabel("Period", { exact: true }), { label: "Last 12 months" });
   await expect(page).toHaveURL(/period=12m/);
   await expect(book.locator("tbody tr")).toHaveCount(12);
   expect(errors).toEqual([]);

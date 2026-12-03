@@ -8,7 +8,7 @@ import { sellable } from "./_components/sellable";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { comingSales, paymentMix } from "@/lib/sales/analytics";
 import { salesInsights } from "@/lib/sales/insights";
 import { requireUser } from "@/lib/auth/current-user";
@@ -43,7 +43,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
   const user = await requireUser();
   const now = await requestToday();
   const query = await searchParams;
-  const period = periodRange(readPeriod(query.period), now);
+  const period = readRange(query, now);
   const [orders, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] = await Promise.all([
     listOrders(user.farmId),
     listCustomers(user.farmId),
