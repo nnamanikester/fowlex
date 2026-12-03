@@ -17,6 +17,7 @@ const PAGES = [
   "/inventory",
   "/hatchery",
   "/finance",
+  "/reports",
 ];
 
 test("every analytics page shows the days chosen, from the address", async ({ page }) => {
@@ -74,5 +75,47 @@ test("the overview's money follows the period; money in part months is counted i
 
   await page.goto(`/finance?period=custom&from=${lagosDaysAgo(40)}&to=${lagosDaysAgo(35)}`);
   await expect(page.getByRole("main").getByText(/^Money is counted in whole months, so this is /)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a report covers the days chosen, and its downloads do too", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/reports?report=cashflow");
+  const main = page.getByRole("main");
+  const period = main.getByLabel("Period", { exact: true });
+  await ready(period);
+  // Reports cover this year, unless another period is chosen.
+  await expect(period).toContainText("This year");
+  await choose(period, { label: "Last month" });
+  await expect(page).toHaveURL(/report=cashflow/);
+  await expect(page).toHaveURL(/period=last-month/);
+  await expect(main.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", /period=last-month/);
+
+  await page.goto(`/reports?report=expenses&period=custom&from=${lagosDaysAgo(30)}&to=${lagosDaysAgo(2)}`);
+  await expect(main.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
+    "href",
+    new RegExp(`period=custom&from=${lagosDaysAgo(30)}&to=${lagosDaysAgo(2)}`),
+  );
+  const csv = await page.request.get((await main.getByRole("link", { name: "Download CSV" }).getAttribute("href"))!);
+  expect(csv.headers()["content-disposition"]).toContain(`${lagosDaysAgo(30)}-to-${lagosDaysAgo(2)}`);
+  expect(errors).toEqual([]);
+});
+
+test("a forecast looks ahead as far as chosen, up to any month", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/forecasts");
+  const main = page.getByRole("main");
+  const upTo = main.getByRole("button", { name: /^Up to / });
+  await ready(upTo);
+  await upTo.click();
+  const pick = page.getByRole("dialog", { name: "Forecast up to" });
+  await settled(pick);
+  // Eight months after this one: nine months of forecast.
+  const [y, m] = lagosDaysAgo(0).split("-").map(Number);
+  const later = new Date(Date.UTC(y, m - 1 + 8, 1)).toISOString().slice(0, 7);
+  await pick.getByLabel("Up to").fill(later);
+  await pick.getByRole("button", { name: "Show the forecast" }).click();
+  await expect(page).toHaveURL(/ahead=9/);
+  await expect(main.getByLabel("Look ahead")).toContainText("Up to a month");
   expect(errors).toEqual([]);
 });

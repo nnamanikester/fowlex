@@ -11,7 +11,7 @@ import { addMonths } from "@/lib/forecast/points";
 import { batchProjections } from "@/lib/forecast/projections";
 import { businessForecast } from "@/lib/forecast/series";
 import { forecastAccuracy } from "@/lib/forecast/snapshots";
-import { AHEAD, type Measure, MEASURES } from "@/lib/forecast/view";
+import { type Measure, MEASURES, readAhead } from "@/lib/forecast/view";
 import { requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Forecasts" };
@@ -40,7 +40,7 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
   const user = await requireUser();
   const today = await requestToday();
   const measure: Measure = MEASURES.includes(params.measure as Measure) ? (params.measure as Measure) : "revenue";
-  const ahead = AHEAD.includes(Number(params.ahead) as (typeof AHEAD)[number]) ? Number(params.ahead) : 6;
+  const ahead = readAhead(params.ahead);
   const current = today.slice(0, 7);
   const [forecast, projections, costs, accuracy] = await Promise.all([
     businessForecast(user.farmId, today, ahead),
@@ -56,6 +56,7 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
     <ForecastsBoard
       measure={measure}
       ahead={ahead}
+      current={current}
       forecast={forecast}
       projections={projections}
       accuracy={accuracy}

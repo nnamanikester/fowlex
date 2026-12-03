@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import { buildReport, readOptions } from "./build";
+import { customRange, periodRange } from "@/lib/analytics/period";
 import { reportCsv, reportPdf } from "./export";
 import { csvCell, csvHeader, monthLabel, showCell } from "./table";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -20,7 +21,7 @@ setupTestDb();
 
 const TODAY = "2026-11-28";
 const options = (over: Partial<Parameters<typeof buildReport>[2]> = {}) => ({
-  year: 2026,
+  period: periodRange("year", TODAY),
   basis: "accrual" as const,
   by: "month" as const,
   today: TODAY,
@@ -172,6 +173,35 @@ describe("the reports", () => {
     expect(r.total).toEqual(["Total", 2, 42_000_000, 10_000_000, 32_000_000]);
   });
 
+  it("covers any days chosen: exact for cash, spending and pay; profit in whole months", async () => {
+    const { owner } = await farm();
+    // 1 to 11 November: the ₦100,000 payment of the 2nd and the ₦200,000 feed paid on the 10th.
+    const days = options({ period: customRange("2026-11-01", "2026-11-11", TODAY) });
+    const cash = await buildReport(owner.farmId, "cashflow", days);
+    expect(cash.period).toBe("1–11 Nov 2026");
+    expect(cash.rows).toEqual([["2026-11", 10_000_000, 20_000_000, -10_000_000, -10_000_000]]);
+    expect(cash.filename).toBe("fowlex-cash-flow-2026-11-01-to-2026-11-11");
+    // The transport on the 12th is after these days.
+    expect((await buildReport(owner.farmId, "expenses", days)).rows).toEqual([["Feed", 1, 20_000_000, 100]]);
+    expect((await buildReport(owner.farmId, "sales", days)).rows).toEqual([
+      ["Suya Spot", 0, 0, 10_000_000, 20_000_000],
+    ]);
+    // October's pay run is before these days.
+    expect((await buildReport(owner.farmId, "payroll", days)).rows).toEqual([]);
+    // Profit is shared out month by month: November, to today.
+    const profit = await buildReport(owner.farmId, "profit", days);
+    expect(profit.period).toBe("1–28 Nov 2026, invoiced");
+    expect(profit.rows.map((r) => r[0])).toEqual(["2026-11"]);
+    expect(profit.note).toContain("Profit is worked out in whole months.");
+    // Quarters across a new year, in order.
+    const quarters = await buildReport(
+      owner.farmId,
+      "profit",
+      options({ by: "quarter", period: customRange("2025-12-01", "2026-01-31", TODAY) }),
+    );
+    expect(quarters.rows.map((r) => r[0])).toEqual(["Q4 2025", "Q1 2026"]);
+  });
+
   it("who owes what: by how late, as of today", async () => {
     const { owner } = await farm();
     const r = await buildReport(owner.farmId, "aging", options());
@@ -281,8 +311,18 @@ describe("exports", () => {
 
   it("reads its options from the address, with defaults", () => {
     const read = (q: string) => readOptions(new URLSearchParams(q), TODAY);
-    expect(read("")).toEqual({ year: 2026, basis: "accrual", by: "month", today: TODAY });
-    expect(read("year=2025&basis=cash&by=batch")).toEqual({ year: 2025, basis: "cash", by: "batch", today: TODAY });
-    expect(read("year=2099&by=week")).toMatchObject({ year: 2026, by: "month" });
+    const days = (q: string) => {
+      const { period } = read(q);
+      return [period.period, period.from, period.to];
+    };
+    expect(read("")).toMatchObject({ basis: "accrual", by: "month", today: TODAY });
+    expect(days("")).toEqual(["year", "2026-01-01", TODAY]);
+    expect(read("basis=cash&by=batch")).toMatchObject({ basis: "cash", by: "batch" });
+    expect(read("by=week").by).toBe("month");
+    expect(days("period=last-month")).toEqual(["last-month", "2026-10-01", "2026-10-31"]);
+    expect(days("period=custom&from=2026-03-05&to=2026-04-20")).toEqual(["custom", "2026-03-05", "2026-04-20"]);
+    // Links from when reports were by year: that year.
+    expect(days("year=2025")).toEqual(["custom", "2025-01-01", "2025-12-31"]);
+    expect(days("year=2099")).toEqual(["year", "2026-01-01", TODAY]);
   });
 });

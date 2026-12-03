@@ -26,6 +26,7 @@ const board = (accuracy: Parameters<typeof ForecastsBoard>[0]["accuracy"], measu
     <ForecastsBoard
       measure={measure}
       ahead={6}
+      current="2026-12"
       forecast={{ history: [], months: [], revenue: empty, costs: empty, profit: empty }}
       projections={{ batches: [], price: null, feedKoboPerKg: null, sharedKoboPerDay: 0 }}
       costs={[]}
