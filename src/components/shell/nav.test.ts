@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ALL_ITEMS, NAV, navFor, pageFor } from "./nav";
+import { ALL_ITEMS, batchHref, NAV, navFor, pageFor } from "./nav";
 
 const labels = (role: Parameters<typeof navFor>[0]) => navFor(role).flatMap((g) => g.items.map((i) => i.label));
 
@@ -64,5 +64,15 @@ describe("nav", () => {
       item: expect.objectContaining({ label: "Invoices" }),
       child: "Details",
     });
+  });
+});
+
+describe("choosing a batch in the switcher", () => {
+  it("logs for it on the daily log, shows it on a batch's page on the same tab, and opens it elsewhere", () => {
+    expect(batchHref("/log", "?batch=old", "b2")).toBe("/log?batch=b2");
+    expect(batchHref("/batches/b1", "?tab=health", "b2")).toBe("/batches/b2?tab=health");
+    expect(batchHref("/batches/b1", "", "b2")).toBe("/batches/b2");
+    expect(batchHref("/batches", "", "b2")).toBe("/batches/b2");
+    expect(batchHref("/sales", "?period=6m", "b2")).toBe("/batches/b2");
   });
 });

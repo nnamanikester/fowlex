@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 
+import { batchHref } from "./nav";
 import { RailTip } from "./rail-tip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { type BatchSummary, useWorkspace } from "@/lib/workspace";
@@ -33,10 +34,25 @@ const describe = (b: BatchSummary) =>
     ? `Arrives in ${-b.day} day${b.day === -1 ? "" : "s"} · ${b.liveBirds.toLocaleString("en-NG")} chicks`
     : `Day ${b.day} · ${b.liveBirds.toLocaleString("en-NG")} birds`;
 
+/**
+ * Choosing a batch: it's remembered (the daily log starts on it), and it opens. On the daily log,
+ * the log is for it; on a batch's page, it's shown on the same tab; anywhere else, its page.
+ */
+export function useOpenBatch() {
+  const { setBatch } = useWorkspace();
+  const router = useRouter();
+  const pathname = usePathname();
+  return (id: string) => {
+    setBatch(id);
+    router.push(batchHref(pathname, window.location.search, id));
+  };
+}
+
 /** The batch the farm pages look at, how it's doing, and the way to move to another one. */
 export function BatchSwitcher({ rail = false }: { rail?: boolean }) {
-  const { batches, batch, setBatch, can } = useWorkspace();
+  const { batches, batch, can } = useWorkspace();
   const router = useRouter();
+  const open = useOpenBatch();
   const card = cn(
     "flex w-full items-center gap-3 rounded-xl bg-white/[0.06] ring-1 ring-inset ring-white/[0.08]",
     rail ? "justify-center p-1.5" : "p-2 pr-2.5",
@@ -93,7 +109,7 @@ export function BatchSwitcher({ rail = false }: { rail?: boolean }) {
         <MenuItem
           key={b.id}
           selected={b.id === batch.id}
-          onSelect={() => setBatch(b.id)}
+          onSelect={() => open(b.id)}
           icon={<BatchTile code={b.code} size={22} />}
           hint={
             b.id === batch.id ? (

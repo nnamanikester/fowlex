@@ -84,16 +84,66 @@ test.describe("desktop", () => {
     // The newest placement is chosen first; other tests may have placed newer ones, so open it as it is.
     await page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ }).click();
     await page.getByRole("menuitem", { name: new RegExp(older.code) }).click();
+    // Choosing a batch opens it.
+    await expect(page).toHaveURL(/\/batches\/[a-f\d]{24}$/);
+    await expect(page.getByRole("heading", { name: new RegExp(older.code), level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: `Batch: ${older.code}. Switch batch` })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText(`Day ${older.day}`);
     await page.reload();
     await expect(page.getByRole("button", { name: `Batch: ${older.code}. Switch batch` })).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test("choosing a batch keeps the batch page's tab, and on the daily log logs for it", async ({ page }) => {
+    const errors = watchErrors(page);
+    const [first, second] = E2E_BATCHES;
+    const switchTo = async (code: string) => {
+      const trigger = page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ });
+      await ready(trigger);
+      await trigger.click();
+      await page.getByRole("menuitem", { name: new RegExp(code) }).click();
+    };
+    await page.goto("/batches");
+    const href = (await page
+      .getByRole("link", { name: new RegExp(first.code) })
+      .first()
+      .getAttribute("href"))!;
+    await page.goto(`${href}?tab=health`);
+    await switchTo(second.code);
+    await expect(page).toHaveURL(/\/batches\/[a-f\d]{24}\?tab=health$/);
+    await expect(page.getByRole("heading", { name: new RegExp(second.code), level: 1 })).toBeVisible();
+
+    await page.goto("/log");
+    await switchTo(first.code);
+    await expect(page).toHaveURL(/\/log\?batch=[a-f\d]{24}$/);
+    await expect(page.getByRole("radio", { name: new RegExp(first.code) })).toBeChecked();
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("phone", () => {
   test.skip(({ isMobile }) => !isMobile, "Phone layout");
+
+  test("choosing a batch in the phone's menu opens it, and the menu closes", async ({ page }) => {
+    const errors = watchErrors(page);
+    const [first] = E2E_BATCHES;
+    await page.goto("/invoices");
+    const more = page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" });
+    await ready(more);
+    await more.click();
+    const drawer = page.getByRole("complementary", { name: "Menu" });
+    await drawer.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ }).click();
+    // However many batches the farm has, the list stays on the screen and scrolls inside.
+    const menu = page.getByRole("menu", { name: "Switch batch" });
+    await expect(menu).toBeVisible();
+    const box = (await menu.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await menu.getByRole("menuitem", { name: new RegExp(first.code) }).click();
+    await expect(page).toHaveURL(/\/batches\/[a-f\d]{24}$/);
+    await expect(page.getByRole("heading", { name: new RegExp(first.code), level: 1 })).toBeVisible();
+    await expect(drawer).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 
   test("the sidebar becomes a drawer with a tab bar along the bottom", async ({ page }) => {
     const errors = watchErrors(page);

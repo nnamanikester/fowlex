@@ -123,6 +123,12 @@ export function LogForm({
     () =>
       batches.find((b) => b.id === asked)?.id ?? batches.find((b) => b.id === chosen?.id)?.id ?? batches[0]?.id ?? "",
   );
+  // Another batch chosen in the sidebar while here: the log is for it now.
+  const [lastAsked, setLastAsked] = React.useState(asked);
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    if (asked && batches.some((b) => b.id === asked)) setBatchId(asked);
+  }
   const [date, setDate] = React.useState(today);
   // A day, or a week or month logged together (counted from the farm's notebook, say).
   const [span, setSpan] = React.useState<Span>("day");

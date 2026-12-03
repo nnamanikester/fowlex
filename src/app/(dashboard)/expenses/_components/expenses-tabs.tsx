@@ -15,7 +15,11 @@ export function ExpensesTabs({
 }) {
   const keep = (view?: string) => {
     const params = new URLSearchParams();
-    if (typeof query.period === "string") params.set("period", query.period);
+    // The period, and its days when they were chosen.
+    for (const key of ["period", "from", "to"]) {
+      const value = query[key];
+      if (typeof value === "string") params.set(key, value);
+    }
     if (view) params.set("view", view);
     const s = params.toString();
     return s ? `/expenses?${s}` : "/expenses";
