@@ -2,6 +2,7 @@ import "server-only";
 
 import { Types } from "mongoose";
 
+import { type PeriodRange, wholeMonths } from "@/lib/analytics/period";
 import { liveBirds } from "@/lib/batches/bird-count";
 import { placedCount } from "@/lib/batches/rules";
 import { connectDb } from "@/lib/db";
@@ -174,6 +175,19 @@ export async function yearPnl(farmId: string, year: number, basis: Basis, today:
       ? []
       : await Promise.all(monthsBetween(`${year}-01-01`, last).map((m) => monthPnl(farmId, m, basis, today)));
   return { year, ...addPnl(months), months };
+}
+
+/**
+ * Profit and loss for a period, month by month: its whole months (shared costs are spread over
+ * each month, so a part month can't be cut), the last to the period's end.
+ */
+export async function periodPnl(farmId: string, period: PeriodRange, basis: Basis, today: string) {
+  const p = wholeMonths(period, today);
+  const months =
+    p.from > today
+      ? []
+      : await Promise.all(p.months.map((m, i) => monthPnl(farmId, m, basis, i === p.months.length - 1 ? p.to : today)));
+  return { from: p.from, to: p.to, ...addPnl(months), months };
 }
 
 export type BatchPnl = Pnl & {

@@ -63,7 +63,7 @@ test("profit and loss by month adds up to the year, and by batch lists every bat
   // Every other report: cash flow by month, with its totals.
   await choose(main.getByRole("combobox", { name: "Report" }), { value: "cashflow" });
   await expect(page).toHaveURL(/report=cashflow/);
-  const flow = main.getByRole("table", { name: /^Cash flow, \d{4}$/ });
+  const flow = main.getByRole("table", { name: /^Cash flow, .*\d{4}$/ });
   await expect(flow.locator("tfoot")).toContainText("Total");
   for (const report of ["expenses", "sales", "aging", "payroll"]) {
     await choose(main.getByRole("combobox", { name: "Report" }), { value: report });

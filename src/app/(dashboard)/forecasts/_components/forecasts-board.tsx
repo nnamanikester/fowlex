@@ -15,7 +15,8 @@ import type { BatchProjection, Projections } from "@/lib/forecast/projections";
 import { runningTotal } from "@/lib/forecast/running";
 import type { BusinessForecast } from "@/lib/forecast/series";
 import type { Accuracy } from "@/lib/forecast/snapshots";
-import { AHEAD, type Measure, MEASURE_LABELS as NAMES, MEASURES } from "@/lib/forecast/view";
+import { type Measure, MEASURE_LABELS as NAMES, MEASURES } from "@/lib/forecast/view";
+import { AheadPicker } from "./ahead-picker";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { Figure } from "../../reports/_components/reports-board";
@@ -40,11 +41,14 @@ const METHODS = {
 export function ForecastsBoard({
   measure,
   ahead,
+  current,
   forecast,
   projections,
   costs,
   accuracy,
 }: {
+  /** This month, "YYYY-MM": the forecast's first. */
+  current: string;
   /** Each past month's forecast from its 1st, against what happened (9.5). */
   accuracy: Accuracy;
   measure: Measure;
@@ -120,12 +124,7 @@ export function ForecastsBoard({
           onChange={(m) => go({ measure: m })}
           options={MEASURES.map((m) => ({ value: m, label: NAMES[m] }))}
         />
-        <Segmented
-          label="Look ahead"
-          value={String(ahead) as `${(typeof AHEAD)[number]}`}
-          onChange={(a) => go({ ahead: Number(a) })}
-          options={AHEAD.map((a) => ({ value: `${a}` as const, label: `${a} months` }))}
-        />
+        <AheadPicker ahead={ahead} current={current} onChange={(a) => go({ ahead: a })} />
       </div>
 
       <Panel
