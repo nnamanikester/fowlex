@@ -1,7 +1,9 @@
 import type { ClientSession, HydratedDocument, Query, Schema } from "mongoose";
 
-import { currentActor } from "@/lib/audit/context";
-import { type AuditChange, AuditLogModel } from "@/models/audit-log";
+import { randomUUID } from "node:crypto";
+
+import { currentActor, currentOp } from "@/lib/audit/context";
+import { type AuditChange, AuditLogModel, type AuditRefs } from "@/models/audit-log";
 
 export type AuditOptions = {
   /** How the record reads in the log ("Ada Obi (ada@fowlex.com)"). */
@@ -24,8 +26,55 @@ export const REDACTED = "•••";
  */
 export const SKIP_AUDIT = { skipAudit: true } as const;
 
+/**
+ * Fields that name the record something belongs to (a stock line's item and batch, a payment's
+ * invoice): kept on each row, so the change can be found from where it happened.
+ */
+export const REF_FIELDS = [
+  "batchId",
+  "itemId",
+  "invoiceId",
+  "orderId",
+  "expenseId",
+  "payoutId",
+  "customerId",
+  "supplierId",
+  "employeeId",
+  "contractId",
+  "houseId",
+  "incubatorId",
+  "settingId",
+  "runId",
+  "assetId",
+  "userId",
+] as const;
+
+const idOf = (v: unknown) => {
+  const s = v === null || v === undefined ? "" : String(v);
+  return /^[a-f\d]{24}$/i.test(s) ? s : null;
+};
+
+/** The records a document belongs to, and what made it (a purchase, a daily log), as strings. */
+function refsOf(doc: Plain): AuditRefs {
+  const refs: AuditRefs = {};
+  for (const field of REF_FIELDS) {
+    const id = idOf(doc[field]);
+    if (id) refs[field] = id;
+  }
+  const source = doc.source as { kind?: unknown; id?: unknown } | null | undefined;
+  if (source && typeof source.kind === "string" && idOf(source.id)) {
+    refs.sourceKind = source.kind;
+    refs.sourceId = idOf(source.id)!;
+  }
+  return refs;
+}
+
 /** Values as the log stores them: ids and dates as strings, everything else as JSON allows. */
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
+
+const AUDITED = new WeakSet<Schema>();
+/** Whether a model's changes are logged: every model's are, but for the few listed in its test. */
+export const isAudited = (schema: Schema) => AUDITED.has(schema);
 
 /**
  * Logs every create, update, delete and restore of this model to AuditLog, with who made it (from
@@ -34,6 +83,7 @@ const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? nu
  * rolled-back change leaves no trace. Added to every model by basePlugin.
  */
 export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
+  AUDITED.add(schema);
   const excluded = new Set([...ALWAYS_EXCLUDED, ...(options.exclude ?? [])]);
   const redacted = new Set(options.redact ?? []);
 
@@ -64,6 +114,8 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
 
   async function write(modelName: string, pairs: [Plain | null, Plain | null][], session?: ClientSession | null) {
     const actor = currentActor();
+    // Outside a request or job, each write stands alone.
+    const opId = currentOp() ?? randomUUID();
     const rows = pairs.flatMap(([before, after]) => {
       const action = actionFor(before, after);
       const changes = diff(before, after);
@@ -75,10 +127,13 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
           farmId: doc.farmId ?? doc._id,
           actorId: actor?.id ?? null,
           actorName: actor?.name ?? "System",
+          origin: actor ? (actor.origin ?? "person") : "system",
+          opId,
           action,
           model: modelName,
           docId: doc._id,
           label: options.label?.(doc) ?? "",
+          refs: refsOf(doc),
           changes,
         },
       ];

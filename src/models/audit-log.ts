@@ -1,19 +1,31 @@
 import { type InferSchemaType, model, models, Schema, type Model, type Types } from "mongoose";
 
+import { ORIGINS } from "@/lib/audit/context";
+
 /**
- * One change to one record: who (or the system), what (create, update, delete, restore), which
- * record, and the before and after values of each field that changed. Append-only: never edited,
- * never deleted, so it has no soft delete of its own.
+ * One change to one record: who (or what: a customer, Paystack, a scheduled job, Fowlex), what
+ * (create, update, delete, restore, or an event such as a sign-in), which record, and the before
+ * and after values of each field that changed. Append-only: never edited, never deleted, so it has
+ * no soft delete of its own.
+ *
+ * `opId` ties together every row one request or job wrote, so it reads as the one thing someone
+ * did. `refs` keeps the records it belongs to (its batch, item, invoice), taken when it was
+ * written, so it can always be found again, even once deleted.
  */
 const schema = new Schema(
   {
     farmId: { type: Schema.Types.ObjectId, ref: "Farm", required: true },
     actorId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     actorName: { type: String, default: "System" },
-    action: { type: String, enum: ["create", "update", "delete", "restore"], required: true },
+    origin: { type: String, enum: [...ORIGINS, null], default: null },
+    opId: { type: String, default: null },
+    action: { type: String, enum: ["create", "update", "delete", "restore", "event"], required: true },
+    /** For an event: what happened ("signed_in", "sign_in_locked"). */
+    event: { type: String, default: null },
     model: { type: String, required: true },
     docId: { type: Schema.Types.ObjectId, required: true },
     label: { type: String, default: "" },
+    refs: { type: Schema.Types.Mixed, default: () => ({}) },
     changes: [
       {
         _id: false,
@@ -23,12 +35,15 @@ const schema = new Schema(
       },
     ],
   },
-  { timestamps: { createdAt: true, updatedAt: false } },
+  { timestamps: { createdAt: true, updatedAt: false }, minimize: false },
 );
 schema.index({ farmId: 1, createdAt: -1 });
 schema.index({ farmId: 1, model: 1, docId: 1 });
+schema.index({ farmId: 1, opId: 1 });
 
 export type AuditLog = InferSchemaType<typeof schema> & { _id: Types.ObjectId; createdAt: Date };
 export type AuditChange = { field: string; before: unknown; after: unknown };
+/** The records a row belongs to, by field: `{ batchId: "…", itemId: "…", sourceKind: "purchase" }`. */
+export type AuditRefs = Record<string, string>;
 
 export const AuditLogModel = (models.AuditLog as Model<AuditLog>) ?? model("AuditLog", schema);

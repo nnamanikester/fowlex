@@ -26,7 +26,7 @@ export async function requireSession(): Promise<CurrentUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "unauthenticated", "Sign in first.");
   // Every change for the rest of this request is logged as theirs.
-  setActor({ id: user.id, name: user.name });
+  setActor({ id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" });
   return user;
 }
 

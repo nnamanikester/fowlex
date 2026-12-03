@@ -3,6 +3,7 @@ import "server-only";
 import { hashPassword, verifyPassword } from "./hash";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, newToken } from "./tokens";
+import { logEvent } from "@/lib/audit/events";
 import { connectDb, withTransaction } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { passwordReset } from "@/lib/emails/templates";
@@ -40,11 +41,13 @@ export async function login(email: string, password: string, now = new Date()): 
   if (!user || !matches) {
     if (user) {
       user.failedLogins += 1;
-      if (user.failedLogins >= LOCK_AFTER) {
+      const locked = user.failedLogins >= LOCK_AFTER;
+      if (locked) {
         user.failedLogins = 0;
         user.lockedUntil = new Date(now.getTime() + LOCK_MINUTES * 60_000);
       }
       await user.save();
+      await logEvent(locked ? "sign_in_locked" : "sign_in_failed", user);
     }
     return { ok: false, reason: "invalid" };
   }
@@ -54,6 +57,7 @@ export async function login(email: string, password: string, now = new Date()): 
   user.lockedUntil = null;
   user.lastLoginAt = now;
   await user.save();
+  await logEvent("signed_in", user);
   return { ok: true, user };
 }
 
@@ -66,6 +70,7 @@ export async function requestPasswordReset(email: string, origin: string, now = 
   const user = await UserModel.findOne({ email: normalise(email), status: "active" });
   if (!user) return;
 
+  await logEvent("password_reset_requested", user, { by: "nobody" });
   const token = newToken();
   await PasswordResetModel.updateMany({ userId: user._id, usedAt: null }, { usedAt: now });
   await PasswordResetModel.create({
@@ -97,7 +102,7 @@ export async function resetPassword(token: string, password: string, now = new D
   await connectDb();
   const passwordHash = await hashPassword(password);
 
-  return withTransaction(async (session) => {
+  const result = await withTransaction(async (session) => {
     const reset = await PasswordResetModel.findOneAndUpdate(
       { tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: now } },
       { usedAt: now },
@@ -113,4 +118,6 @@ export async function resetPassword(token: string, password: string, now = new D
     if (!user) return { ok: false, reason: "invalid-link" } as const;
     return { ok: true, user } as const;
   });
+  if (result.ok) await logEvent("password_reset", result.user);
+  return result;
 }

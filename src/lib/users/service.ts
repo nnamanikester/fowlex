@@ -1,7 +1,9 @@
 import "server-only";
 
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 
+import { runAs, setActor } from "@/lib/audit/context";
+import { logEvent } from "@/lib/audit/events";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
@@ -161,38 +163,46 @@ export async function acceptInvite(
   await connectDb();
   const passwordHash = await hashPassword(input.password);
 
-  return withTransaction(async (session) => {
-    const invite = await InviteModel.findOneAndUpdate(
-      { tokenHash: hashToken(token), acceptedAt: null, revokedAt: null, expiresAt: { $gt: now } },
-      { acceptedAt: now },
-      { session },
-    );
-    if (!invite) return { ok: false, reason: "invalid-link" } as const;
-    if (await UserModel.exists({ email: invite.email }).session(session))
-      return { ok: false, reason: "invalid-link" } as const;
-    const [user] = await UserModel.create(
-      [
-        {
-          farmId: invite.farmId,
-          createdBy: invite.createdBy,
-          email: invite.email,
-          name,
-          role: invite.role,
-          passwordHash,
-          lastLoginAt: now,
-        },
-      ],
-      { session },
-    );
-    // A customer's login sees that customer in the portal.
-    if (invite.customerId)
-      await CustomerModel.updateOne(
-        { _id: invite.customerId, farmId: invite.farmId },
-        { $set: { userId: user._id } },
+  // Joining is the new person's own doing: the account and the invite it used are logged as theirs.
+  const userId = new Types.ObjectId();
+  const joined = await runAs({ id: String(userId), name }, async () =>
+    withTransaction(async (session) => {
+      const invite = await InviteModel.findOneAndUpdate(
+        { tokenHash: hashToken(token), acceptedAt: null, revokedAt: null, expiresAt: { $gt: now } },
+        { acceptedAt: now },
         { session },
       );
-    return { ok: true, user } as const;
-  });
+      if (!invite) return { ok: false, reason: "invalid-link" } as const;
+      if (await UserModel.exists({ email: invite.email }).session(session))
+        return { ok: false, reason: "invalid-link" } as const;
+      if (invite.role === "customer") setActor({ id: String(userId), name, origin: "customer" });
+      const [user] = await UserModel.create(
+        [
+          {
+            _id: userId,
+            farmId: invite.farmId,
+            createdBy: invite.createdBy,
+            email: invite.email,
+            name,
+            role: invite.role,
+            passwordHash,
+            lastLoginAt: now,
+          },
+        ],
+        { session },
+      );
+      // A customer's login sees that customer in the portal.
+      if (invite.customerId)
+        await CustomerModel.updateOne(
+          { _id: invite.customerId, farmId: invite.farmId },
+          { $set: { userId: user._id } },
+          { session },
+        );
+      return { ok: true, user } as const;
+    }),
+  );
+  if (joined.ok) await logEvent("joined", joined.user);
+  return joined;
 }
 
 /** How many active owners would remain if `userId` stopped being one. */
