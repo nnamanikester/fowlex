@@ -46,6 +46,8 @@ export const PERMISSIONS = [
   "payroll.run",
   "payout.send",
   "settings.manage",
+  /** Notified of everything anyone does on the farm (pay and money included): owners only. */
+  "activity.watch",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -56,6 +58,7 @@ const OWNER_ONLY: Permission[] = [
   "payroll.run",
   "payout.send",
   "settings.manage",
+  "activity.watch",
 ];
 /** Farm hands log the day and see the birds and stock they look after, but no money. */
 const STAFF: Permission[] = ["batch.read", "log.write", "inventory.read"];

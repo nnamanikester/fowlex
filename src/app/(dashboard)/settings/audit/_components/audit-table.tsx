@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { History } from "lucide-react";
 
 import { EmptyState, FilterMenu, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { resourceOf } from "@/lib/activity/resources";
 import { describeChange } from "@/lib/audit/format";
 import { eventLabel, WARNING_EVENTS } from "@/lib/audit/labels";
 import type { AuditRow } from "@/lib/audit/service";
@@ -51,8 +53,14 @@ const COLUMNS: Column<AuditRow>[] = [
     header: "Record",
     cell: (r) => (
       <span>
-        <span className="block font-medium">{r.label || r.model}</span>
-        <span className="text-xs text-fg-subtle">{r.model}</span>
+        {r.href ? (
+          <Link href={r.href} className="focus-ring block rounded font-medium text-fg hover:underline">
+            {r.label || r.model}
+          </Link>
+        ) : (
+          <span className="block font-medium">{r.label || r.model}</span>
+        )}
+        <span className="text-xs text-fg-subtle">{resourceOf(r.model).noun}</span>
       </span>
     ),
     sortValue: (r) => r.model,

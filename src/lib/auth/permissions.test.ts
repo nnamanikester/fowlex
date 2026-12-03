@@ -39,6 +39,7 @@ const EXPECTED: Record<(typeof PERMISSIONS)[number], string[]> = {
   "payroll.run": [O],
   "payout.send": [O],
   "settings.manage": [O],
+  "activity.watch": [O],
 };
 
 describe("permissions", () => {
