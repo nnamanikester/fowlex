@@ -224,7 +224,8 @@ export function pageFor(pathname: string): { item?: NavItem; child?: string } {
   const item = [...ALL_ITEMS].sort((a, b) => b.href.length - a.href.length).find((i) => isActive(pathname, i.href));
   const child =
     item && pathname !== item.href && item.href !== "/"
-      ? (CHILD_NAMES[pathname] ?? (pathname.endsWith("/new") ? "New" : "Details"))
+      ? (CHILD_NAMES[pathname] ??
+        (pathname.endsWith("/new") ? "New" : pathname.startsWith("/batches/houses/") ? "House" : "Details"))
       : undefined;
   return { item, child };
 }
@@ -232,6 +233,7 @@ export function pageFor(pathname: string): { item?: NavItem; child?: string } {
 /** Deeper pages with names of their own. */
 const CHILD_NAMES: Record<string, string> = {
   "/settings/houses": "Houses",
+  "/batches/houses": "Houses",
   "/settings/users": "Users",
   "/settings/audit": "Audit log",
   "/inventory/equipment": "Equipment",

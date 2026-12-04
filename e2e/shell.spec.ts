@@ -82,7 +82,7 @@ test.describe("desktop", () => {
     const [older] = E2E_BATCHES;
     await page.goto("/batches");
     // The newest placement is chosen first; other tests may have placed newer ones, so open it as it is.
-    await page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ }).click();
+    await page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2,}\. Switch batch$/ }).click();
     await page.getByRole("menuitem", { name: new RegExp(older.code) }).click();
     // Choosing a batch opens it.
     await expect(page).toHaveURL(/\/batches\/[a-f\d]{24}$/);
@@ -98,7 +98,7 @@ test.describe("desktop", () => {
     const errors = watchErrors(page);
     const [first, second] = E2E_BATCHES;
     const switchTo = async (code: string) => {
-      const trigger = page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ });
+      const trigger = page.getByRole("button", { name: /^Batch: B-\d{4}-\d{2,}\. Switch batch$/ });
       await ready(trigger);
       await trigger.click();
       await page.getByRole("menuitem", { name: new RegExp(code) }).click();
@@ -132,7 +132,7 @@ test.describe("phone", () => {
     await ready(more);
     await more.click();
     const drawer = page.getByRole("complementary", { name: "Menu" });
-    await drawer.getByRole("button", { name: /^Batch: B-\d{4}-\d{2}\. Switch batch$/ }).click();
+    await drawer.getByRole("button", { name: /^Batch: B-\d{4}-\d{2,}\. Switch batch$/ }).click();
     // However many batches the farm has, the list stays on the screen and scrolls inside.
     const menu = page.getByRole("menu", { name: "Switch batch" });
     await expect(menu).toBeVisible();

@@ -75,7 +75,7 @@ test("hatch 497 of 600 eggs: 82.8% of set, 90% of fertile, placed as a new batch
     new RegExp(`^${setting.number} hatched: 497 chicks in B-\\d{4}-\\d{2}, 82\\.8% of the eggs set\\.$`),
   );
   await expect(toast).toBeVisible();
-  const code = (await toast.textContent())!.match(/B-\d{4}-\d{2}/)![0];
+  const code = (await toast.textContent())!.match(/B-\d{4}-\d{2,}/)![0];
 
   const row = main
     .getByRole("list", { name: "Hatched settings" })

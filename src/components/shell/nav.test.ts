@@ -60,6 +60,11 @@ describe("nav", () => {
     expect(pageFor("/inventory/equipment").child).toBe("Equipment");
     expect(pageFor("/forecasts/what-if").child).toBe("What if");
     expect(pageFor("/expenses/check").child).toBe("Money check");
+    expect(pageFor("/batches/houses")).toEqual({
+      item: expect.objectContaining({ label: "Batches" }),
+      child: "Houses",
+    });
+    expect(pageFor("/batches/houses/h1").child).toBe("House");
     expect(pageFor("/invoices/abc")).toEqual({
       item: expect.objectContaining({ label: "Invoices" }),
       child: "Details",

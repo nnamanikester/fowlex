@@ -45,7 +45,7 @@ test("the Overview shows the same numbers as the reports, the farm's batches and
   const profit = naira(await exact(main, "Net profit"));
   // The batches on their way to sale, each opening its page.
   const heading = main.locator("section", { has: page.getByRole("heading", { name: "Heading to sale" }) });
-  await expect(heading.getByRole("link", { name: /^B-\d{4}-\d{2}/ }).first()).toBeVisible();
+  await expect(heading.getByRole("link", { name: /^B-\d{4}-\d{2,}/ }).first()).toBeVisible();
   // Every card's trend line stays inside its card, a loss included.
   for (const label of ["Income this month", "Net profit"]) {
     const card = main.getByRole("link", { name: new RegExp(`^${label}:`) });
