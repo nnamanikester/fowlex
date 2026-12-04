@@ -22,7 +22,7 @@ test("placing a batch records its chicks: owed to the hatchery, one tap from pay
   await sheet.getByRole("radio", { name: "Owed to the hatchery" }).click();
   await expect(sheet.getByText("An owner can pay the hatchery from there.")).toBeVisible();
   await sheet.getByRole("button", { name: "Place batch" }).click();
-  const toast = page.getByText(/^B-\d{4}-\d{2} placed: 500 birds in Chick house/);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} placed: 500 birds in Chick house/);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
 

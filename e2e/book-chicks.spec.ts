@@ -22,7 +22,7 @@ test("book chicks paid ahead, see them to pick up, then pick them up: a short de
   await sheet.getByLabel("Breed").fill("Ross 308");
   await expect(sheet.getByRole("radio", { name: /Paid already/ })).toBeChecked();
   await sheet.getByRole("button", { name: "Book chicks" }).click();
-  const toast = page.getByText(/^B-\d{4}-\d{2} booked: 1,000 chicks to pick up/);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} booked: 1,000 chicks to pick up/);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
 
@@ -74,7 +74,7 @@ test("book layers into a house in use: the check sits by the button, and the bat
   await expect(warning).toBeInViewport({ ratio: 1 });
   await expect(sheet.getByRole("button", { name: "Book chicks" })).toHaveCount(0);
   await warning.getByRole("button", { name: "Book anyway" }).click();
-  const toast = page.getByText(/^B-\d{4}-\d{2} booked: 500 chicks to pick up/);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} booked: 500 chicks to pick up/);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
 

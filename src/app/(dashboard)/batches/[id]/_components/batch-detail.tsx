@@ -158,7 +158,13 @@ export function BatchDetail({
               <Badge tone={PHASE_TONE[b.phase]}>{stageLabel(b, today)}</Badge>
             </div>
             <p className="text-sm text-fg-muted">
-              {b.houseName} · {b.breed} · placed {day(b.placedOn)}
+              <Link
+                href={`/batches/houses/${b.houseId}`}
+                className="focus-ring rounded font-medium text-fg underline-offset-4 hover:underline"
+              >
+                {b.houseName}
+              </Link>{" "}
+              · {b.breed} · placed {day(b.placedOn)}
             </p>
           </div>
           {canWrite && (
@@ -313,7 +319,17 @@ export function BatchDetail({
             <Panel title="Placement">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 <Fact label="Placed on" value={day(b.placedOn)} />
-                <Fact label="House" value={b.houseName} />
+                <Fact
+                  label="House"
+                  value={
+                    <Link
+                      href={`/batches/houses/${b.houseId}`}
+                      className="focus-ring rounded font-medium text-brand-fg underline-offset-4 hover:underline"
+                    >
+                      {b.houseName}
+                    </Link>
+                  }
+                />
                 <Fact label="Chicks delivered" value={n(b.delivered)} />
                 <Fact label="Dead on arrival" value={n(b.deadOnArrival)} />
                 <Fact label="Free extras" value={n(b.freeExtras)} />

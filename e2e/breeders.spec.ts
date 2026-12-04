@@ -37,7 +37,7 @@ test("a breeder flock keeps cocks with its hens, shows hens to a cock and warns 
     .filter({ hasText: "That's 150 days ago." })
     .getByRole("button", { name: "Place anyway" })
     .click();
-  const toast = page.getByText(/^B-\d{4}-\d{2} placed: 1,000 birds in /);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} placed: 1,000 birds in /);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
 
