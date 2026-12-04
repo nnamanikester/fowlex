@@ -18,7 +18,14 @@ const g = globalThis as typeof globalThis & { __fowlexOutbox?: Sent[] };
 export const outbox = () => (g.__fowlexOutbox ??= []);
 
 /**
- * Sends through Resend's API when RESEND_API_KEY is set. Without it (local development and tests)
+ * Who emails come from: EMAIL_FROM ("Fowlex <hello@fowlex.com>"). An address people can answer,
+ * not a no-reply one: inboxes trust mail they can reply to (and report) more.
+ */
+export const DEFAULT_FROM = "Fowlex <hello@fowlex.com>";
+
+/**
+ * Sends through Resend's API when RESEND_API_KEY is set. Replies go to the farm's own address when
+ * it has one, else to EMAIL_REPLY_TO, so a reply always reaches someone who reads it. Without it (local development and tests)
  * the email is printed to the server console and kept in the outbox instead.
  */
 export async function sendEmail(email: Email) {
@@ -32,12 +39,14 @@ export async function sendEmail(email: Email) {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "Fowlex <noreply@fowlex.com>",
+      from: process.env.EMAIL_FROM || DEFAULT_FROM,
       to: [email.to],
       subject: email.subject,
       text: email.text,
       html: email.html,
-      ...(email.replyTo && { reply_to: email.replyTo }),
+      ...((email.replyTo || process.env.EMAIL_REPLY_TO) && {
+        reply_to: email.replyTo || process.env.EMAIL_REPLY_TO,
+      }),
       ...(email.attachments?.length && { attachments: email.attachments }),
     }),
   });
