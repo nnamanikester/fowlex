@@ -14,7 +14,7 @@ import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange } from "@/lib/analytics/period";
 import type { ContractAnalytics, ContractRow } from "@/lib/contracts/analytics";
 import { type ContractStatus, PER_UNIT, RENEWAL_DAYS, STATUS_LABELS } from "@/lib/contracts/rules";
 import type { TemplateView } from "@/lib/contracts/service";
@@ -75,10 +75,7 @@ export function ContractsBoard({
         {write}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-        </p>
+        <PeriodPicker period={period} />
       </div>
 
       {data.rows.length === 0 ? (

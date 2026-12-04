@@ -98,14 +98,15 @@ function moneyColumns<T extends Pnl>(): Column<T>[] {
 export function ReportsBoard({
   by,
   basis,
-  year,
+  scope: days = "",
   total,
   months,
   batches,
 }: {
   by: "month" | "batch";
   basis: Basis;
-  year: number;
+  /** The days it covers, as words ("1 Jan – 3 Dec 2026"); by batch, it's every batch. */
+  scope?: string;
   total: Pnl;
   months: MonthPnl[];
   batches: BatchPnl[];
@@ -161,7 +162,7 @@ export function ReportsBoard({
     { id: "verdict", header: "", hideBelow: "sm", cell: (r) => <Verdict p={r} /> },
   ];
 
-  const scope = by === "month" ? String(year) : "All batches";
+  const scope = by === "month" ? days : "All batches";
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -185,7 +186,7 @@ export function ReportsBoard({
 
       {by === "month" ? (
         <DataTable
-          label={`Profit and loss by month, ${year}`}
+          label={`Profit and loss by month, ${days}`}
           // Figures read down a column: keep the table on a phone.
           phone="scroll"
           rows={months}
@@ -194,7 +195,9 @@ export function ReportsBoard({
           search={false}
           pageSize={12}
           initialSort={{ id: "month", dir: "asc" }}
-          empty={<p className="px-5 py-8 text-center text-sm text-fg-muted">Nothing earned or spent in {year} yet.</p>}
+          empty={
+            <p className="px-5 py-8 text-center text-sm text-fg-muted">Nothing earned or spent in these days yet.</p>
+          }
         />
       ) : (
         <DataTable

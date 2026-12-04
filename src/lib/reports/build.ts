@@ -7,7 +7,8 @@ import { connectDb } from "@/lib/db";
 import { listCategories } from "@/lib/expenses/categories-service";
 import { categoryName } from "@/lib/expenses/categories";
 import { monthsBetween } from "@/lib/finance/overhead";
-import { addPnl, type Basis, batchesPnl, type Pnl, yearPnl } from "@/lib/finance/pnl";
+import { customRange, type PeriodRange, readRange } from "@/lib/analytics/period";
+import { addPnl, type Basis, batchesPnl, periodPnl, type Pnl } from "@/lib/finance/pnl";
 import { aging } from "@/lib/statements/service";
 import { AGING_BANDS, AGING_LABELS } from "@/lib/statements/rules";
 import { CustomerModel } from "@/models/customer";
@@ -19,7 +20,7 @@ import { type Cell, PROFIT_BY, type ProfitBy, type ReportKind, type ReportTable 
 
 export { PROFIT_BY, type ProfitBy, REPORT_LABELS, REPORTS, type ReportKind } from "./table";
 
-export type ReportOptions = { year: number; basis: Basis; by: ProfitBy; today: string };
+export type ReportOptions = { period: PeriodRange; basis: Basis; by: ProfitBy; today: string };
 
 const pnlCells = (p: Pnl): Cell[] => [p.incomeKobo, p.directKobo, p.sharedKobo, p.profitKobo, p.marginPct];
 const PNL_COLUMNS = [
@@ -30,10 +31,9 @@ const PNL_COLUMNS = [
   { header: "Margin", kind: "percent" },
 ] as const;
 const sum = (rows: Cell[][], i: number) => rows.reduce((n, r) => n + ((r[i] as number) ?? 0), 0);
-const range = (year: number, today: string) => ({
-  from: `${year}-01-01`,
-  to: `${year}-12-31` < today ? `${year}-12-31` : today,
-});
+/** The period as a report names it, and as its file name ends: "1 Jan – 3 Dec 2026", "2026-01-01-to-2026-12-03". */
+const named = (p: { from: string; to: string }) => formatRange(p);
+const fileDays = (p: { from: string; to: string }) => `${p.from}-to-${p.to}`;
 
 /** One report, ready for the page, a CSV or a PDF. */
 export async function buildReport(farmId: string, kind: ReportKind, o: ReportOptions): Promise<ReportTable> {
@@ -55,7 +55,7 @@ export async function buildReport(farmId: string, kind: ReportKind, o: ReportOpt
 }
 
 /** Profit and loss by month, quarter or batch. */
-async function profit(farmId: string, { year, basis, by, today }: ReportOptions): Promise<ReportTable> {
+async function profit(farmId: string, { period, basis, by, today }: ReportOptions): Promise<ReportTable> {
   const basisWord = basis === "accrual" ? "invoiced" : "cash received";
   const note =
     "Direct costs are what each batch used; shared costs (rent, power, staff, equipment wear) are shared by bird-days. Income is net of VAT.";
@@ -79,35 +79,31 @@ async function profit(farmId: string, { year, basis, by, today }: ReportOptions)
       note,
     };
   }
-  const report = await yearPnl(farmId, year, basis, today);
+  const report = await periodPnl(farmId, period, basis, today);
+  // Quarters in the order they come, across years: "Q4 2025", "Q1 2026".
+  const quarterOf = (month: string) => `Q${Math.ceil(Number(month.slice(5, 7)) / 3)} ${month.slice(0, 4)}`;
+  const quarters = [...new Set(report.months.map((m) => quarterOf(m.month)))];
   const groups =
     by === "month"
       ? report.months.map((m) => ({ label: m.month, p: m as Pnl }))
-      : [1, 2, 3, 4]
-          .map((q) => ({
-            label: `Q${q} ${year}`,
-            months: report.months.filter((m) => Math.ceil(Number(m.month.slice(5, 7)) / 3) === q),
-          }))
-          .filter((g) => g.months.length)
-          .map((g) => ({ label: g.label, p: addPnl(g.months) }));
+      : quarters.map((label) => ({ label, p: addPnl(report.months.filter((m) => quarterOf(m.month) === label)) }));
   return {
     kind: "profit",
     title: by === "month" ? "Profit and loss by month" : "Profit and loss by quarter",
-    period: `${year}, ${basisWord}`,
+    period: `${named(report)}, ${basisWord}`,
     columns: [
       { header: by === "month" ? "Month" : "Quarter", kind: by === "month" ? "month" : "text" },
       ...PNL_COLUMNS,
     ],
     rows: groups.map((g) => [g.label, ...pnlCells(g.p)]),
     total: ["Total", ...pnlCells(report)],
-    filename: `fowlex-profit-by-${by}-${year}-${basis}`,
-    note,
+    filename: `fowlex-profit-by-${by}-${fileDays(report)}-${basis}`,
+    note: `${note} Profit is worked out in whole months.`,
   };
 }
 
-/** Money in (customers' payments) and out (expenses paid), by month, and the year's running net. */
-async function cashflow(farmId: string, { year, today }: ReportOptions): Promise<ReportTable> {
-  const r = range(year, today);
+/** Money in (customers' payments) and out (expenses paid), by month, and the running net. */
+async function cashflow(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
   const farm = new Types.ObjectId(farmId);
   const [ins, outs] = await Promise.all([
     PaymentModel.aggregate<{ _id: string; kobo: number }>([
@@ -130,7 +126,7 @@ async function cashflow(farmId: string, { year, today }: ReportOptions): Promise
   return {
     kind: "cashflow",
     title: "Cash flow",
-    period: String(year),
+    period: named(r),
     columns: [
       { header: "Month", kind: "month" },
       { header: "Money in", kind: "money" },
@@ -140,14 +136,13 @@ async function cashflow(farmId: string, { year, today }: ReportOptions): Promise
     ],
     rows,
     total: ["Total", sum(rows, 1), sum(rows, 2), sum(rows, 3), null],
-    filename: `fowlex-cash-flow-${year}`,
+    filename: `fowlex-cash-flow-${fileDays(r)}`,
     note: "Money in is what customers paid; money out is every expense paid, by the day it was paid.",
   };
 }
 
-/** Approved spending in the year, by category, biggest first. */
-async function expenses(farmId: string, { year, today }: ReportOptions): Promise<ReportTable> {
-  const r = range(year, today);
+/** Approved spending in the period, by category, biggest first. */
+async function expenses(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
   const [rows, categories] = await Promise.all([
     ExpenseModel.aggregate<{ _id: string; count: number; kobo: number }>([
       {
@@ -168,7 +163,7 @@ async function expenses(farmId: string, { year, today }: ReportOptions): Promise
   return {
     kind: "expenses",
     title: "Expenses by category",
-    period: String(year),
+    period: named(r),
     columns: [
       { header: "Category", kind: "text" },
       { header: "Expenses", kind: "number" },
@@ -177,14 +172,13 @@ async function expenses(farmId: string, { year, today }: ReportOptions): Promise
     ],
     rows: rows.map((x) => [categoryName(categories, x._id), x.count, x.kobo, share(x.kobo)]),
     total: ["Total", rows.reduce((n, x) => n + x.count, 0), total, total ? 100 : null],
-    filename: `fowlex-expenses-by-category-${year}`,
+    filename: `fowlex-expenses-by-category-${fileDays(r)}`,
     note: "Approved expenses by the day they were spent, equipment and stock bought included.",
   };
 }
 
-/** Each customer's year: invoiced, paid, and what they owe now. */
-async function sales(farmId: string, { year, today }: ReportOptions): Promise<ReportTable> {
-  const r = range(year, today);
+/** Each customer's period: invoiced, paid, and what they owe now. */
+async function sales(farmId: string, { period: r, today }: ReportOptions): Promise<ReportTable> {
   const farm = new Types.ObjectId(farmId);
   const [invoiced, paid, owing] = await Promise.all([
     InvoiceModel.aggregate<{ _id: Types.ObjectId; count: number; kobo: number }>([
@@ -225,7 +219,7 @@ async function sales(farmId: string, { year, today }: ReportOptions): Promise<Re
   return {
     kind: "sales",
     title: "Sales by customer",
-    period: String(year),
+    period: named(r),
     columns: [
       { header: "Customer", kind: "text" },
       { header: "Invoices", kind: "number" },
@@ -235,8 +229,8 @@ async function sales(farmId: string, { year, today }: ReportOptions): Promise<Re
     ],
     rows,
     total: ["Total", sum(rows, 1), sum(rows, 2), sum(rows, 3), sum(rows, 4)],
-    filename: `fowlex-sales-by-customer-${year}`,
-    note: "Invoiced includes VAT. Paid is what came in during the year, whichever invoice it was for.",
+    filename: `fowlex-sales-by-customer-${fileDays(r)}`,
+    note: "Invoiced includes VAT. Paid is what came in during these days, whichever invoice it was for.",
   };
 }
 
@@ -259,9 +253,13 @@ async function whoOwes(farmId: string, { today }: ReportOptions): Promise<Report
   };
 }
 
-/** Each approved pay run in the year: people paid, gross, bonuses, deductions, advances, net. */
-async function payroll(farmId: string, { year }: ReportOptions): Promise<ReportTable> {
-  const runs = await PayrollRunModel.find({ farmId, status: "approved", period: { $regex: `^${year}-` } })
+/** Each approved pay run in the period's months: people paid, gross, bonuses, deductions, advances, net. */
+async function payroll(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
+  const runs = await PayrollRunModel.find({
+    farmId,
+    status: "approved",
+    period: { $gte: r.from.slice(0, 7), $lte: r.to.slice(0, 7) },
+  })
     .sort({ period: 1 })
     .lean();
   const rows = runs.map((run) => {
@@ -281,7 +279,7 @@ async function payroll(farmId: string, { year }: ReportOptions): Promise<ReportT
   return {
     kind: "payroll",
     title: "Payroll summary",
-    period: String(year),
+    period: named(r),
     columns: [
       { header: "Month", kind: "month" },
       { header: "People", kind: "number" },
@@ -293,7 +291,7 @@ async function payroll(farmId: string, { year }: ReportOptions): Promise<ReportT
     ],
     rows,
     total: ["Total", null, sum(rows, 2), sum(rows, 3), sum(rows, 4), sum(rows, 5), sum(rows, 6)],
-    filename: `fowlex-payroll-${year}`,
+    filename: `fowlex-payroll-${fileDays(r)}`,
     note: "Approved pay runs only.",
   };
 }
@@ -302,8 +300,9 @@ async function payroll(farmId: string, { year }: ReportOptions): Promise<ReportT
 export function readOptions(params: URLSearchParams, today: string): ReportOptions {
   const thisYear = Number(today.slice(0, 4));
   const year = Number(params.get("year"));
+  const old = !params.has("period") && Number.isInteger(year) && year >= 2000 && year <= thisYear;
   return {
-    year: Number.isInteger(year) && year >= 2000 && year <= thisYear ? year : thisYear,
+    period: old ? customRange(`${year}-01-01`, `${year}-12-31`, today) : readRange(params, today, "year"),
     basis: params.get("basis") === "cash" ? "cash" : "accrual",
     by: PROFIT_BY.includes(params.get("by") as ProfitBy) ? (params.get("by") as ProfitBy) : "month",
     today,

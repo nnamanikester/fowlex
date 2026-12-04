@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { invoiceAnalytics } from "./analytics";
 import { lateBand } from "./rules";
-import { periodRange } from "@/lib/analytics/period";
+import { customRange, periodRange } from "@/lib/analytics/period";
 import { CollectionModel } from "@/models/collection";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
@@ -128,5 +128,15 @@ describe("invoiceAnalytics", () => {
     ]);
     const a = await invoiceAnalytics(String(oid()), periodRange("3m", TODAY), TODAY);
     expect(a).toMatchObject({ billedKobo: 0, collectedKobo: 0, owedKobo: 0, overdue: 0, collectionRate: null });
+  });
+
+  it("counts only the days chosen, in its totals and in the month's bar", async () => {
+    const farmId = await farm();
+    // 5 to 12 November: the ₦300,000 invoice of the 10th, and the payments of the 5th, 8th and 12th.
+    const a = await invoiceAnalytics(farmId, customRange("2026-11-05", "2026-11-12", TODAY), TODAY);
+    expect(a).toMatchObject({ billedKobo: 30_000_000, collectedKobo: 60_000_000 });
+    expect(a.months).toEqual([{ month: "2026-11", billedKobo: 30_000_000, collectedKobo: 60_000_000 }]);
+    // The transfer accounts were made on the 19th: after these days.
+    expect(a.collections.paid).toEqual({ count: 0, kobo: 0 });
   });
 });

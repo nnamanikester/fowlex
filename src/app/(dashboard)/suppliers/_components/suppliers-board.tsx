@@ -13,7 +13,7 @@ import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import type { SupplierAnalytics, SupplierRow } from "@/lib/suppliers/analytics";
@@ -74,10 +74,7 @@ export function SuppliersBoard({
       </div>
       {money && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <PeriodPicker value={period.period} />
-          <p className="text-sm text-fg-muted">
-            {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-          </p>
+          <PeriodPicker period={period} />
         </div>
       )}
 

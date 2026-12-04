@@ -8,8 +8,7 @@ import { StackChart, TrendChart } from "@/components/charts";
 import { EmptyState, MetricCard, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { delta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
-import { formatRange } from "@/lib/dates";
+import { type PeriodRange } from "@/lib/analytics/period";
 import type { InventoryAnalytics } from "@/lib/inventory/analytics";
 import { formatNaira } from "@/lib/money";
 import { Figure } from "../../reports/_components/reports-board";
@@ -17,7 +16,6 @@ import { Figure } from "../../reports/_components/reports-board";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
 const dayLabel = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
-const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
 const daysTone = (days: number | null) =>
   days === null ? "neutral" : days <= 3 ? "danger" : days <= 7 ? "warning" : "success";
@@ -38,10 +36,7 @@ export function InventoryAnalyticsView({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-        </p>
+        <PeriodPicker period={period} />
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard

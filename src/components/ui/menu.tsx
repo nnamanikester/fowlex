@@ -75,11 +75,15 @@ export function Menu({
         Math.max(8, align === "start" ? anchor.left : anchor.right - width),
         window.innerWidth - width - 8,
       );
+      // A long list (every batch on a busy farm) fits the room on its side and scrolls inside,
+      // so its last choices are never off the screen.
+      const room = Math.max(120, (up ? above : below) - 8);
       setPlace({
         position: "fixed",
         left,
-        top: up ? Math.max(8, anchor.top - gap - height) : anchor.bottom + gap,
+        top: up ? Math.max(8, anchor.top - gap - Math.min(height, room)) : anchor.bottom + gap,
         width: matchWidth ? anchor.width : undefined,
+        maxHeight: room,
         transformOrigin: up ? "bottom" : "top",
       });
     };
@@ -150,7 +154,7 @@ export function Menu({
               aria-label={label}
               style={place ?? { position: "fixed", visibility: "hidden", top: 0, left: 0 }}
               className={cn(
-                "z-[60] min-w-[14rem] max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-surface-raised p-1.5 text-fg shadow-pop",
+                "z-[60] min-w-[14rem] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface-raised p-1.5 text-fg shadow-pop",
                 place && "animate-pop-in",
                 className,
               )}

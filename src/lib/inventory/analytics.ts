@@ -2,10 +2,9 @@ import "server-only";
 
 import { listItems } from "./items";
 import { ledger } from "./stock";
-import type { PeriodRange } from "@/lib/analytics/period";
+import { monthIn, type PeriodRange } from "@/lib/analytics/period";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { monthBounds } from "@/lib/finance/overhead";
 import { StockMovementModel } from "@/models/stock-movement";
 
 /** How many days of use make the average that feed left is counted in. */
@@ -111,7 +110,8 @@ export async function inventoryAnalytics(
     valueKobo: valueAt(today),
     startValueKobo: valueAt(addDays(period.from, -1)),
     values: period.months.map((month) => {
-      const { to } = monthBounds(month);
+      // Worth at the month's end, or the period's end in its last month.
+      const { to } = monthIn(period, month);
       return { month, kobo: valueAt(to < today ? to : today) };
     }),
     feedKg: round1(feedKg),
@@ -127,7 +127,8 @@ export async function inventoryAnalytics(
       .map((i) => ({ id: i.id, name: i.name, unit: i.unit, onHand: i.onHand, reorderLevel: i.reorderLevel! }))
       .sort((a, b) => a.onHand / Math.max(1, a.reorderLevel) - b.onHand / Math.max(1, b.reorderLevel)),
     feedCost: period.months.map((month) => {
-      const of = bought.filter((m) => m.date.startsWith(month));
+      const r = monthIn(period, month);
+      const of = bought.filter((m) => m.date >= r.from && m.date <= r.to);
       const units = of.reduce((n, m) => n + m.quantity, 0);
       return {
         month,

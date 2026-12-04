@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { daysBetween } from "@/lib/batches/rules";
 import { delta, pointsDelta } from "@/lib/analytics/change";
-import { PERIOD_LABELS, type PeriodRange } from "@/lib/analytics/period";
+import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
 import { INVOICE_STATUS_LABELS, INVOICE_TONE, type InvoiceStatus, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
@@ -94,10 +94,7 @@ export function InvoicesBoard({
         {add}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodPicker value={period.period} />
-        <p className="text-sm text-fg-muted">
-          {PERIOD_LABELS[period.period]}: {day(period.from)} to {day(period.to)}
-        </p>
+        <PeriodPicker period={period} />
       </div>
 
       {view === "analytics" ? (

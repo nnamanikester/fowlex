@@ -108,8 +108,10 @@ describe("the Overview", () => {
     // The plan's check: every number matches the report it comes from.
     const month = await monthPnl(owner.farmId, "2026-11", "accrual", TODAY);
     const year = await yearPnl(owner.farmId, 2026, "accrual", TODAY);
-    expect(data.month).toMatchObject({
-      month: "2026-11",
+    expect(data.current).toMatchObject({
+      period: "month",
+      from: "2026-11-01",
+      to: TODAY,
       incomeKobo: month.incomeKobo,
       costKobo: month.costKobo,
       profitKobo: month.profitKobo,
@@ -122,7 +124,7 @@ describe("the Overview", () => {
       profitKobo: year.profitKobo,
     });
     expect(data.owedKobo).toBe((await aging(owner.farmId, TODAY)).totalKobo);
-    expect(data.month).toMatchObject({ incomeKobo: 25_000_000, costKobo: 5_000_000 });
+    expect(data.current).toMatchObject({ incomeKobo: 25_000_000, costKobo: 5_000_000 });
     expect(data.year).toMatchObject({ incomeKobo: 85_000_000, costKobo: 8_000_000 });
     expect(data.owedKobo).toBe(75_000_000);
     expect(data.overdue).toEqual({ count: 1, kobo: 50_000_000 });
@@ -136,8 +138,7 @@ describe("the Overview", () => {
     ]);
     // Last month to the same day, to compare this month so far with.
     const october = await monthPnl(owner.farmId, "2026-10", "accrual", "2026-10-28");
-    expect(data.lastMonth).toMatchObject({
-      month: "2026-10",
+    expect(data.previous).toMatchObject({
       incomeKobo: october.incomeKobo,
       costKobo: october.costKobo,
     });
@@ -232,6 +233,6 @@ describe("the Overview", () => {
     const data = await overview(String(oid()), TODAY);
     expect(data.live).toEqual({ birds: 0, valueKobo: null });
     expect(data).toMatchObject({ owedKobo: 0, overdue: { count: 0, kobo: 0 }, alerts: [] });
-    expect(data.month).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });
+    expect(data.current).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });
   });
 });

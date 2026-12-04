@@ -7,10 +7,10 @@ import { ReportView } from "./_components/report-view";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { addPnl, batchesPnl, yearPnl } from "@/lib/finance/pnl";
+import { formatRange } from "@/lib/dates";
+import { addPnl, batchesPnl, periodPnl } from "@/lib/finance/pnl";
 import { requestToday } from "@/lib/page-data";
 import { buildReport, readOptions, REPORTS, type ReportKind } from "@/lib/reports/build";
-import { BatchModel } from "@/models/batch";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -39,31 +39,27 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
     ? (params.get("report") as ReportKind)
     : "profit";
   const options = readOptions(params, today);
-  const thisYear = Number(today.slice(0, 4));
-  const first = await BatchModel.findOne({ farmId: user.farmId }, { placedOn: 1 }).sort({ placedOn: 1 }).lean();
-  const firstYear = Math.min(thisYear, first ? Number(first.placedOn.slice(0, 4)) : thisYear);
-  const years = Array.from({ length: thisYear - firstYear + 1 }, (_, i) => thisYear - i);
-  const year = years.includes(options.year) ? options.year : thisYear;
-  const controls = <ReportControls state={{ report, by: options.by, basis: options.basis, year }} years={years} />;
+  const controls = <ReportControls state={{ report, by: options.by, basis: options.basis }} period={options.period} />;
 
   let body: React.ReactNode;
   if (report === "profit" && options.by === "batch") {
     const batches = await batchesPnl(user.farmId, options.basis, today);
+    body = <ReportsBoard by="batch" basis={options.basis} total={addPnl(batches)} months={[]} batches={batches} />;
+  } else if (report === "profit" && options.by === "month") {
+    // Profit is worked out in whole months: the period's, which the board names.
+    const pnl = await periodPnl(user.farmId, options.period, options.basis, today);
     body = (
       <ReportsBoard
-        by="batch"
+        by="month"
         basis={options.basis}
-        year={year}
-        total={addPnl(batches)}
-        months={[]}
-        batches={batches}
+        scope={formatRange(pnl)}
+        total={pnl}
+        months={pnl.months}
+        batches={[]}
       />
     );
-  } else if (report === "profit" && options.by === "month") {
-    const pnl = await yearPnl(user.farmId, year, options.basis, today);
-    body = <ReportsBoard by="month" basis={options.basis} year={year} total={pnl} months={pnl.months} batches={[]} />;
   } else {
-    body = <ReportView table={await buildReport(user.farmId, report, { ...options, year })} />;
+    body = <ReportView table={await buildReport(user.farmId, report, options)} />;
   }
   return (
     <div className="space-y-4">

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ready, watchErrors } from "./helpers";
+import { choose, ready, watchErrors } from "./helpers";
 
 const lagos = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -47,9 +47,9 @@ test("the forecasts page: the trend by month, profit added up, costs by kind and
   await measure.getByRole("radio", { name: "Profit" }).click();
   await expect(page).toHaveURL(/measure=profit/);
   await expect(main.getByRole("heading", { name: "Profit by month" })).toBeVisible();
-  await main.getByRole("radiogroup", { name: "Look ahead" }).getByRole("radio", { name: "12 months" }).click();
+  await choose(main.getByLabel("Look ahead"), { label: "Next 12 months" });
   await expect(page).toHaveURL(/ahead=12/);
-  await expect(main.getByRole("radio", { name: "12 months" })).toBeChecked();
+  await expect(main.getByLabel("Look ahead")).toContainText("Next 12 months");
 
   // The batch growing now, 12 days from its sale; a tap opens it.
   await main.getByPlaceholder("Search batches").fill(batch.code);

@@ -129,7 +129,12 @@ describe("financeAnalytics", () => {
 
     // Cash is the cash flow report's.
     expect(a.cash).toEqual([{ month: "2026-11", inKobo: 60_000_000, outKobo: 15_000_000, netKobo: 45_000_000 }]);
-    const report = await buildReport(farmId, "cashflow", { year: 2026, by: "month", basis: "accrual", today: TODAY });
+    const report = await buildReport(farmId, "cashflow", {
+      period: periodRange("year", TODAY),
+      by: "month",
+      basis: "accrual",
+      today: TODAY,
+    });
     expect(report.rows.find((r) => r[0] === "2026-11")!.slice(1, 3)).toEqual([60_000_000, 15_000_000]);
     expect(a.cashTotals).toEqual({ inKobo: 60_000_000, outKobo: 15_000_000 });
     expect(a.previousCash).toEqual({ inKobo: 30_000_000, outKobo: 10_000_000 });

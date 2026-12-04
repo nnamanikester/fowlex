@@ -7,7 +7,7 @@ import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { customerAnalytics } from "@/lib/customers/analytics";
 import { requestToday } from "@/lib/page-data";
 import { readSettings } from "@/lib/settings/service";
@@ -32,7 +32,7 @@ async function Customers({ searchParams }: Pick<PageProps<"/customers">, "search
   const query = await searchParams;
   const user = await requireUser();
   const today = await requestToday();
-  const period = periodRange(readPeriod(query.period), today);
+  const period = readRange(query, today);
   const [data, settings] = await Promise.all([
     customerAnalytics(user.farmId, period, today),
     readSettings(user.farmId),

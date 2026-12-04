@@ -2,7 +2,7 @@ import "server-only";
 
 import { breederStandard, type HatcheryEvent, hatcheryEvents } from "./rules";
 import { listSettings, type SettingView } from "./settings";
-import type { PeriodRange } from "@/lib/analytics/period";
+import { monthIn, type PeriodRange } from "@/lib/analytics/period";
 import { ageOn } from "@/lib/batches/rules";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -134,7 +134,7 @@ export async function hatcheryAnalytics(
     costPerChickKobo: now.costPerChickKobo,
     previousCostPerChickKobo: before.costPerChickKobo,
     months: period.months.map((month) => {
-      const m = hatches(settings, { from: `${month}-01`, to: `${month}-31` });
+      const m = hatches(settings, monthIn(period, month));
       return { month, chicks: m.good, costPerChickKobo: m.costPerChickKobo };
     }),
     byAge,

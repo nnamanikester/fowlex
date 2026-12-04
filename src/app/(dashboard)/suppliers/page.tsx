@@ -7,7 +7,7 @@ import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { periodRange, readPeriod } from "@/lib/analytics/period";
+import { readRange } from "@/lib/analytics/period";
 import { requestToday } from "@/lib/page-data";
 import { type SupplierAnalytics, supplierAnalytics } from "@/lib/suppliers/analytics";
 import { listSuppliers } from "@/lib/suppliers/service";
@@ -32,7 +32,7 @@ async function Suppliers({ searchParams }: Pick<PageProps<"/suppliers">, "search
   const query = await searchParams;
   const user = await requireUser();
   const today = await requestToday();
-  const period = periodRange(readPeriod(query.period), today);
+  const period = readRange(query, today);
   const money = can(user.role, "expense.read");
   // Without the money, the list of suppliers alone: no spending leaves the server.
   const data: SupplierAnalytics = money
