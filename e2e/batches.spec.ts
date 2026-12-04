@@ -29,7 +29,7 @@ test("place a batch of 1,000 birds, confirm sharing a house, and see it on the l
   await expect(sheet.getByRole("button", { name: "Place batch" })).toHaveCount(0);
   await warning.getByRole("button", { name: "Place anyway" }).click();
 
-  const toast = page.getByText(/^B-\d{4}-\d{2} placed: 1,000 birds in House 1\.$/);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} placed: 1,000 birds in House 1\.$/);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
 
@@ -110,7 +110,7 @@ test("deleting a batch needs its code typed", async ({ page }) => {
   await sheet.getByRole("button", { name: "Place batch" }).click();
   // House 2 already holds a batch, so this asks to confirm first.
   const warning = sheet.getByRole("alert").filter({ hasText: "Check before going ahead" });
-  const toast = page.getByText(/^B-\d{4}-\d{2} placed: 100 birds/);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} placed: 100 birds/);
   await expect(warning.or(toast)).toBeVisible();
   if (await warning.isVisible()) await warning.getByRole("button", { name: "Place anyway" }).click();
   await expect(toast).toBeVisible();

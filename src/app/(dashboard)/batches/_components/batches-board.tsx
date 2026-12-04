@@ -3,14 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Bird, CalendarPlus, PackageCheck, Plus, Search } from "lucide-react";
+import { Bird, CalendarPlus, PackageCheck, Plus, Search, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 
 import { BatchSheet } from "./batch-sheet";
 import { BookChicksSheet, type Hatchery, PickUpSheet } from "./book-chicks";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { formatAge, layerTimeline, type Phase, stageLabel } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
@@ -73,16 +73,22 @@ export function BatchesBoard({
 
   return (
     <div className="space-y-4">
-      {canWrite && (
-        <div className="flex flex-wrap gap-2 lg:-mt-14 lg:mb-6 lg:justify-end">
-          <Button onClick={() => go("book=1")}>
-            <CalendarPlus /> Book chicks
-          </Button>
-          <Button variant="secondary" onClick={() => setCreating(true)}>
-            <Plus /> Chicks already here
-          </Button>
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2 lg:-mt-14 lg:mb-6 lg:justify-end">
+        {canWrite && (
+          <>
+            <Button onClick={() => go("book=1")}>
+              <CalendarPlus /> Book chicks
+            </Button>
+            <Button variant="secondary" onClick={() => setCreating(true)}>
+              <Plus /> Chicks already here
+            </Button>
+          </>
+        )}
+        {/* Every house, how full it is and what's in it. */}
+        <LinkButton href="/batches/houses" variant="secondary">
+          <Warehouse /> Houses
+        </LinkButton>
+      </div>
       {alerts}
 
       {toPickUp.length > 0 && (
@@ -195,7 +201,8 @@ export function BatchesBoard({
   );
 }
 
-function BatchCard({ batch: b, today }: { batch: BatchView; today: string }) {
+/** A batch as a card: its code, house and breed, stage, age and birds; it opens the batch. */
+export function BatchCard({ batch: b, today }: { batch: BatchView; today: string }) {
   const layer = b.type === "layer" ? layerTimeline(b, today) : null;
   const progress = layer ? layer.progress : Math.max(0, Math.min(1, b.ageDays / b.targetSellAgeDays));
   const daysLeft = b.targetSellAgeDays - b.ageDays;

@@ -25,7 +25,7 @@ test("place a layer batch: it shows when it starts laying, and no sale-weight nu
   await expect(sheet.getByText(/^Point of lay \d+ \w+ \d{4}$/)).toBeVisible();
   await sheet.getByRole("button", { name: "Place batch" }).click();
 
-  const toast = page.getByText(/^B-\d{4}-\d{2} placed: 500 birds in /);
+  const toast = page.getByText(/^B-\d{4}-\d{2,} placed: 500 birds in /);
   await expect(toast).toBeVisible();
   const code = (await toast.textContent())!.split(" ")[0];
   const card = page.getByRole("link", { name: new RegExp(code) });

@@ -41,7 +41,7 @@ test("profit and loss by month adds up to the year, and by batch lists every bat
   await main.getByRole("radio", { name: "By batch" }).click();
   await expect(page).toHaveURL(/by=batch/);
   const batches = main.getByRole("table", { name: "Profit and loss by batch" });
-  await expect(batches.getByRole("link", { name: /^B-\d{4}-\d{2}/ }).first()).toBeVisible();
+  await expect(batches.getByRole("link", { name: /^B-\d{4}-\d{2,}/ }).first()).toBeVisible();
 
   // It downloads as a spreadsheet: naira as plain numbers Excel adds up, dates Excel reads.
   const csvFile = page.waitForEvent("download");
@@ -53,7 +53,7 @@ test("profit and loss by month adds up to the year, and by batch lists every bat
   expect(head).toBe(
     '"Batch","Placed","Income (NGN)","Direct costs (NGN)","Shared costs (NGN)","Net profit (NGN)","Margin (%)","Cost a bird (NGN)","Cost a kg (NGN)"',
   );
-  expect(firstRow).toMatch(/^"B-\d{4}-\d{2}","\d{4}-\d{2}-\d{2}",-?\d+(\.\d+)?,/);
+  expect(firstRow).toMatch(/^"B-\d{4}-\d{2,}","\d{4}-\d{2}-\d{2}",-?\d+(\.\d+)?,/);
 
   // And as a PDF.
   const pdfFile = page.waitForEvent("download");

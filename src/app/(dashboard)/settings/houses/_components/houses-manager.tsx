@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormik } from "formik";
 import { Plus, Sparkles, Trash2, Warehouse } from "lucide-react";
@@ -98,6 +99,12 @@ export function HousesManager({ houses, density }: { houses: HouseView[]; densit
                     .join(" · ")}
                 </span>
               </button>
+              <Link
+                href={`/batches/houses/${house.id}`}
+                className="focus-ring mt-1.5 inline-block rounded px-1 text-sm font-semibold text-brand-fg underline-offset-4 hover:underline"
+              >
+                See what&apos;s in {house.name}
+              </Link>
             </li>
           ))}
         </ul>
