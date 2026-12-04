@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { outbox, sendEmail } from "./email";
+import { DEFAULT_FROM, outbox, sendEmail } from "./email";
 
 const email = { to: "ada@fowlex.com", subject: "Hello", text: "Body" };
 
@@ -40,6 +40,24 @@ describe("sendEmail", () => {
     expect(JSON.parse(withFile.body as string).attachments).toEqual([{ filename: "Payslip.pdf", content: "JVBERi0=" }]);
     // Replies reach the farm.
     expect(JSON.parse(withFile.body as string).reply_to).toBe("farm@x.ng");
+  });
+
+  it("comes from an address people can answer, and replies always reach someone", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("EMAIL_FROM", "");
+    vi.stubEnv("EMAIL_REPLY_TO", "hello@fowlex.com");
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const body = (i: number) => JSON.parse((fetch.mock.calls[i] as unknown as [string, RequestInit])[1].body as string);
+    // No EMAIL_FROM: a real address, never a no-reply one.
+    await sendEmail(email);
+    expect(body(0).from).toBe(DEFAULT_FROM);
+    expect(DEFAULT_FROM).not.toMatch(/no-?reply/i);
+    // The farm without an email of its own: replies go to EMAIL_REPLY_TO.
+    expect(body(0).reply_to).toBe("hello@fowlex.com");
+    // The farm's own address wins.
+    await sendEmail({ ...email, replyTo: "farm@x.ng" });
+    expect(body(1).reply_to).toBe("farm@x.ng");
   });
 
   it("fails loudly when Resend refuses", async () => {
