@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { BatchTile } from "./batch-switcher";
+import { BatchTile, useOpenBatch } from "./batch-switcher";
 import { navFor } from "./nav";
 import { useSignOut } from "./use-sign-out";
 import { useWorkspace } from "@/lib/workspace";
@@ -218,7 +218,8 @@ function Kbd({ children }: { children: React.ReactNode }) {
 
 function useCommands(close: () => void): Command[] {
   const router = useRouter();
-  const { me, can, batches, batch, setBatch } = useWorkspace();
+  const { me, can, batches, batch } = useWorkspace();
+  const openBatch = useOpenBatch();
   const { setTheme } = useTheme();
   const signOut = useSignOut();
 
@@ -293,7 +294,7 @@ function useCommands(close: () => void): Command[] {
         hint: b.house,
         icon: <BatchTile code={b.code} size={20} />,
         keywords: "batch switch flock",
-        run: act(() => setBatch(b.id)),
+        run: act(() => openBatch(b.id)),
       });
 
   commands.push(

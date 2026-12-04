@@ -240,3 +240,16 @@ const CHILD_NAMES: Record<string, string> = {
   "/people/attendance": "Attendance",
   "/forecasts/what-if": "What if",
 };
+
+/**
+ * Where a batch chosen in the switcher opens, from the page someone is on: the daily log logs
+ * for it; a batch's page shows it instead, on the same tab; anywhere else, its page.
+ */
+export function batchHref(pathname: string, search: string, id: string) {
+  if (pathname === "/log") return `/log?batch=${id}`;
+  if (pathname.startsWith("/batches/")) {
+    const tab = new URLSearchParams(search).get("tab");
+    return `/batches/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
+  }
+  return `/batches/${id}`;
+}
