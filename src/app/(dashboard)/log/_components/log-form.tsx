@@ -61,7 +61,15 @@ type Values = Omit<LogInput, "batchId" | "date" | "endDate">;
 /** A feed item a log can take from: id, name, kg in a unit, and what's left. */
 export type FeedStock = { id: string; name: string; unit: string; unitKg: number | null; onHand: number };
 /** Anything else a log can take from stock: drugs, vaccines, disinfectant, litter, fuel… */
-export type SupplyStock = { id: string; name: string; unit: string; category: string; onHand: number };
+export type SupplyStock = {
+  id: string;
+  name: string;
+  unit: string;
+  category: string;
+  onHand: number;
+  /** Drugs: days after a dose before birds can go for meat. */
+  withdrawalDays?: number | null;
+};
 
 /** The feed for this age: the stock item named after it (Starter, Finisher…), else the first. */
 function feedFor(age: number, feeds: FeedStock[]) {

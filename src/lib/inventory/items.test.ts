@@ -32,6 +32,19 @@ describe("inventory items", () => {
     expect(await listItems(String(oid()))).toEqual([]);
   });
 
+  it("keeps a drug's withdrawal period, and drops one sent for anything else", async () => {
+    const a = actor();
+    const drug = await createItem(a, { name: "Tylosin", category: "medication", unit: "bottle", withdrawalDays: 7 });
+    expect(drug.withdrawalDays).toBe(7);
+    const edited = await updateItem(a, drug.id, { ...drug, withdrawalDays: "" }, drug.version);
+    expect(edited.withdrawalDays).toBeNull();
+    // Only drugs and vaccines carry one: feed sent with one keeps none.
+    expect((await createItem(a, { ...starter, withdrawalDays: 4 })).withdrawalDays).toBeNull();
+    expect(
+      await refusal(createItem(a, { name: "X", category: "vaccine", unit: "vial", withdrawalDays: 99 })),
+    ).toMatchObject({ status: 400, field: "withdrawalDays" });
+  });
+
   it("refuses a second item with the same name on a farm, but not on another", async () => {
     const a = actor();
     await createItem(a, starter);
