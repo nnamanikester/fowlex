@@ -36,6 +36,8 @@ export function LogScreens({
           logged={logged}
           marks={props.marks ?? []}
           feeds={props.feeds ?? []}
+          health={props.health ?? []}
+          stock={props.stock ?? []}
           today={props.today}
         />
       ) : (
