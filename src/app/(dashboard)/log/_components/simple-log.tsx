@@ -5,18 +5,21 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, CloudOff, House } from "lucide-react";
 import { toast } from "sonner";
 
-import { type FeedStock } from "./log-form";
+import { type FeedStock, type SupplyStock } from "./log-form";
 import { Field } from "@/components/auth";
 import { EmptyState, Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { BagLevel } from "@/components/ui/bag-level";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Stepper } from "@/components/ui/stepper";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
-import { formatRange } from "@/lib/dates";
+import { addDays, formatRange } from "@/lib/dates";
+import { needsAttention, vaccinationPlan } from "@/lib/health/rules";
+import type { HealthView } from "@/lib/health/service";
+import { quantity, type Unit } from "@/lib/inventory/rules";
 import { useLogOutbox } from "@/lib/logs/outbox";
 import {
   BAG_KG,
@@ -27,7 +30,9 @@ import {
   kgFromBags,
   type LogInput,
   levelBefore,
+  MAX_SPAN_DAYS,
   spanChoices,
+  spanDays,
   spanLabel,
   suggestedFeed,
   TRAY,
@@ -40,8 +45,9 @@ import { cn } from "@/lib/utils";
 
 /** A log already on the farm: which days of which batch it covers. */
 export type Logged = { batchId: string; date: string; endDate: string | null };
-type Period = { key: "today" | "week" | "month"; label: string; from: string; to: string | null };
-type Step = "batch" | "period" | "normal" | "counts" | "eggs" | "feed" | "notes" | "check";
+type Period = { key: "today" | "week" | "month" | "missed"; label: string; from: string; to: string | null };
+type Step =
+  "batch" | "period" | "normal" | "counts" | "eggs" | "feed" | "vaccines" | "used" | "weight" | "notes" | "check";
 
 const newRequestId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -62,26 +68,35 @@ const STEP_OF: Partial<Record<keyof LogInput, Step>> = {
   bagLeftBefore: "feed",
   bagLeft: "feed",
   feedItemId: "feed",
+  supplies: "used",
+  avgWeightGrams: "weight",
   notes: "notes",
 };
 
 /**
  * The daily log for farm hands: one question a screen, big buttons, nothing to measure. Which
- * house, for today or last week or month, was everything normal, how many fell sick or died, the
- * bags of feed opened and how full the open bag is, then a check in plain words before it's saved.
- * The same log as the detailed screen, so reports don't care which wrote it.
+ * house, for today, last week, last month or the days not logged yet, was everything normal, how
+ * many fell sick or died, the bags of feed opened and how full the open bag is, the vaccines that
+ * were due, anything else used from the store, a weight if they weighed, then a check in plain
+ * words before it's saved. The same log as the detailed screen, so reports don't care which wrote it.
  */
 export function SimpleLog({
   batches,
   logged,
   marks,
   feeds,
+  health = [],
+  stock = [],
   today,
 }: {
   batches: BatchView[];
   logged: Logged[];
   marks: BagMark[];
   feeds: FeedStock[];
+  /** Health records, so the vaccines already given aren't asked about. */
+  health?: HealthView[];
+  /** What else the store holds that a log can use (not feed, not chicks). */
+  stock?: SupplyStock[];
   today: string;
 }) {
   const router = useRouter();
@@ -99,6 +114,12 @@ export function SimpleLog({
   const [startLevel, setStartLevel] = React.useState<number | null>(null);
   const [level, setLevel] = React.useState<number | null>(null);
   const [notes, setNotes] = React.useState("");
+  // Each vaccine due: given or not, as answered.
+  const [given, setGiven] = React.useState<Record<string, boolean>>({});
+  const [usedAny, setUsedAny] = React.useState<boolean | null>(null);
+  const [usedQty, setUsedQty] = React.useState<Record<string, number>>({});
+  const [weighed, setWeighed] = React.useState<boolean | null>(null);
+  const [weightKg, setWeightKg] = React.useState("");
   const [at, setAt] = React.useState<Step>(first ? "period" : "batch");
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -136,11 +157,41 @@ export function SimpleLog({
   const covers = (id: string, from: string, to: string | null) =>
     known.some((l) => l.batchId === id && l.date <= (to ?? from) && (l.endDate ?? l.date) >= from);
 
-  // Today, last week and last month, each with why it can't be chosen when it can't.
+  // The days since the batch's last log, up to yesterday: the ones nobody logged (31 at most).
+  const missed = (b: BatchView, week?: { from: string; to: string }, month?: { from: string; to: string }) => {
+    const ends = known.filter((l) => l.batchId === b.id).map((l) => l.endDate ?? l.date);
+    const last = ends.length ? ends.reduce((a, c) => (c > a ? c : a)) : null;
+    const to = addDays(today, -1);
+    let from = last ? addDays(last, 1) : b.placedOn;
+    if (from > to) return null;
+    if (spanDays(from, to) > MAX_SPAN_DAYS) from = addDays(to, -(MAX_SPAN_DAYS - 1));
+    // Already offered as last week or last month.
+    if ([week, month].some((p) => p && p.from === from && p.to === to)) return null;
+    return from === to
+      ? {
+          key: "missed" as const,
+          label: from === to && to === addDays(today, -1) ? "Yesterday" : day(from),
+          from,
+          to: null,
+        }
+      : { key: "missed" as const, label: "Days not logged yet", from, to };
+  };
+
+  // The days not logged yet, today, last week and last month, each with why it can't be chosen when it can't.
   const periods = (b: BatchView) => {
     const week = spanChoices("week", today, b.placedOn)[0];
     const month = spanChoices("month", today, b.placedOn)[0];
+    const gap = missed(b, week, month);
     const out: { period: Period | null; label: string; detail: string; reason?: string }[] = [
+      ...(gap
+        ? [
+            {
+              period: gap,
+              label: gap.label,
+              detail: gap.to ? `${spanLabel(gap.from, gap.to)}, ${spanDays(gap.from, gap.to)} days` : day(gap.from),
+            },
+          ]
+        : []),
       {
         period: { key: "today", label: "Today", from: today, to: null },
         label: "Today",
@@ -172,6 +223,18 @@ export function SimpleLog({
   };
 
   const layer = batch?.type === "layer";
+  // The vaccines due by the end of the period, not yet on the batch's health record.
+  const due = batch
+    ? needsAttention(
+        vaccinationPlan(
+          batch,
+          new Map(health.filter((e) => e.batchId === batch.id && e.scheduleKey).map((e) => [e.scheduleKey!, e.date])),
+          period?.to ?? period?.from ?? today,
+        ),
+      )
+    : [];
+  // Vaccines are asked about from the schedule: the rest of the store is "anything else used".
+  const usable = stock.filter((i) => i.category !== "vaccine");
   const steps: Step[] = [
     ...(batches.length > 1 ? (["batch"] as const) : []),
     "period",
@@ -179,6 +242,9 @@ export function SimpleLog({
     ...(normal === false ? (["counts"] as const) : []),
     ...(layer ? (["eggs"] as const) : []),
     "feed",
+    ...(due.length ? (["vaccines"] as const) : []),
+    "used",
+    "weight",
     "notes",
     "check",
   ];
@@ -219,21 +285,43 @@ export function SimpleLog({
     feedItemId: feed?.id ?? null,
     feedType: feed?.name ?? suggestedFeed(age),
     waterLitres: null,
-    avgWeightGrams: null,
+    avgWeightGrams: weighed && weightKg.trim() ? Math.round(Number(weightKg) * 1000) : null,
     notes: notes.trim(),
-    supplies: [],
+    supplies: usedAny
+      ? Object.entries(usedQty)
+          .filter(([, q]) => q > 0)
+          .map(([itemId, quantity]) => ({ itemId, quantity }))
+      : [],
     eggs,
     entry: "simple" as const,
   };
   const errors = validateLog(body, { today, placedOn: batch?.placedOn, aliveBefore: alive, layer });
-  const when = period ? (period.key === "today" ? "today" : period.label.toLowerCase()) : "";
+  const when = !period
+    ? ""
+    : period.key === "today"
+      ? "today"
+      : period.key === "missed"
+        ? period.to
+          ? "on those days"
+          : period.label === "Yesterday"
+            ? "yesterday"
+            : `on ${period.label}`
+        : period.label.toLowerCase();
+  const vaccines = due.filter((d) => given[d.key]).map((d) => ({ scheduleKey: d.key, itemId: null, quantity: null }));
+  const usedLines = body.supplies.map((sup) => {
+    const item = usable.find((i) => i.id === sup.itemId);
+    return item ? `${quantity(sup.quantity, item.unit as Unit)} ${item.name}` : "";
+  });
 
   // What it says before it's saved, in plain words.
   const summary = [
-    `${batch?.houseName ?? ""} (${batch?.code ?? ""}), ${period ? (period.key === "today" ? "today" : `${period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`) : ""}`,
+    `${batch?.houseName ?? ""} (${batch?.code ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
     normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
     used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
+    ...due.filter((d) => d.key in given).map((d) => `${d.vaccine}: ${given[d.key] ? "given" : "not given"}.`),
+    ...(usedLines.filter(Boolean).length ? [`Also used: ${usedLines.filter(Boolean).join(", ")}.`] : []),
+    ...(body.avgWeightGrams ? [`Average weight ${n(body.avgWeightGrams / 1000)} kg.`] : []),
     ...(notes.trim() ? [`Note: ${notes.trim()}`] : []),
   ].filter(Boolean);
 
@@ -250,6 +338,19 @@ export function SimpleLog({
         : level === null
           ? "Show how full the bag is now first."
           : (errors.bagLeft ?? errors.feedBags),
+    vaccines: due.every((d) => d.key in given) ? undefined : "Say whether each vaccine was given first.",
+    used:
+      usedAny === null
+        ? "Say whether you used anything else first."
+        : usedAny && !body.supplies.length
+          ? "Tap + on what you used, or go back and say No."
+          : errors.supplies,
+    weight:
+      weighed === null
+        ? "Say whether you weighed any birds first."
+        : weighed && !weightKg.trim()
+          ? "Type the average weight first."
+          : errors.avgWeightGrams,
     notes: errors.notes,
   };
 
@@ -265,6 +366,11 @@ export function SimpleLog({
     setStartLevel(null);
     setLevel(null);
     setNotes("");
+    setGiven({});
+    setUsedAny(null);
+    setUsedQty({});
+    setWeighed(null);
+    setWeightKg("");
     setFailure(null);
     setDone(null);
     setRequestId(newRequestId());
@@ -281,7 +387,7 @@ export function SimpleLog({
     setBusy(true);
     setFailure(null);
     try {
-      const log = await apiRequest<LogView>("/api/logs", "POST", { ...body, requestId });
+      const log = await apiRequest<LogView>("/api/logs", "POST", { ...body, vaccines, requestId });
       setSavedHere((s) => [log, ...s]);
       setDone({ summary, offline: false });
       router.refresh();
@@ -291,7 +397,7 @@ export function SimpleLog({
         // No signal: kept on the phone, sent when there is one.
         outbox.enqueue({
           requestId,
-          body: { ...body },
+          body: { ...body, vaccines },
           label: `${batch!.code}, ${period?.to ? spanLabel(period.from, period.to) : day(period?.from ?? today)}`,
           savedAt: new Date().toISOString(),
         });
@@ -338,6 +444,11 @@ export function SimpleLog({
       </div>
     );
 
+  // Steps answered by tapping a choice go on by themselves; the rest have a Next button.
+  const choosing =
+    ["batch", "period", "normal"].includes(at) ||
+    (at === "used" && usedAny !== true) ||
+    (at === "weight" && weighed !== true);
   const next = () => {
     setTried(true);
     const stop = blocker[at];
@@ -525,6 +636,129 @@ export function SimpleLog({
         </Question>
       )}
 
+      {at === "vaccines" && (
+        <Question title="Vaccines that were due" hint="Say whether each was given.">
+          <div className="space-y-6">
+            {due.map((d) => (
+              <fieldset key={d.key} className="min-w-0 space-y-3">
+                <legend className="text-lg font-semibold text-fg">
+                  {d.vaccine}, due {day(d.dueOn)}. Was it given?
+                </legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <Choice
+                    selected={given[d.key] === true}
+                    tone="success"
+                    onSelect={() => setGiven((g) => ({ ...g, [d.key]: true }))}
+                    title="Yes"
+                    label={`${d.vaccine}: given`}
+                  />
+                  <Choice
+                    selected={given[d.key] === false}
+                    onSelect={() => setGiven((g) => ({ ...g, [d.key]: false }))}
+                    title="No"
+                    label={`${d.vaccine}: not given`}
+                  />
+                </div>
+              </fieldset>
+            ))}
+          </div>
+        </Question>
+      )}
+
+      {at === "used" && (
+        <Question title="Did you use anything else from the store?" hint="Medicine, disinfectant, wood shavings, fuel…">
+          {usedAny !== true ? (
+            <div className="grid gap-3">
+              <Choice
+                selected={usedAny === false}
+                onSelect={() => {
+                  setUsedAny(false);
+                  go("weight");
+                }}
+                title="No"
+              />
+              <Choice
+                selected={false}
+                onSelect={() => setUsedAny(true)}
+                title="Yes"
+                disabledReason={usable.length ? undefined : "Nothing is in the store to use."}
+              />
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {usable.map((item) => (
+                <Count
+                  key={item.id}
+                  id={`used-${item.id}`}
+                  label={item.name}
+                  unit={item.unit}
+                  hint={`${quantity(item.onHand, item.unit as Unit)} in the store`}
+                  value={usedQty[item.id] ?? 0}
+                  onChange={(q) => setUsedQty((u) => ({ ...u, [item.id]: q }))}
+                />
+              ))}
+              <Button
+                variant="ghost"
+                fullWidth
+                onClick={() => {
+                  setUsedAny(false);
+                  setUsedQty({});
+                  go("weight");
+                }}
+              >
+                I didn&apos;t use anything
+              </Button>
+            </div>
+          )}
+        </Question>
+      )}
+
+      {at === "weight" && (
+        <Question title="Did you weigh any birds?" hint="Only if you weighed some. Most days, say No.">
+          {weighed !== true ? (
+            <div className="grid gap-3">
+              <Choice
+                selected={weighed === false}
+                onSelect={() => {
+                  setWeighed(false);
+                  go("notes");
+                }}
+                title="No"
+              />
+              <Choice selected={false} onSelect={() => setWeighed(true)} title="Yes" />
+            </div>
+          ) : (
+            <Field id="avgWeight" label="Their average weight in kg" hint="Weigh 10 or more, add up and divide.">
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  inputMode="decimal"
+                  aria-invalid={(tried && !!blocker.weight) || undefined}
+                  className="num h-16 text-center text-3xl font-semibold"
+                  placeholder="1.8"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value.replace(/[^\d.]/g, ""))}
+                />
+              )}
+            </Field>
+          )}
+          {weighed === true && (
+            <Button
+              variant="ghost"
+              fullWidth
+              className="mt-4"
+              onClick={() => {
+                setWeighed(false);
+                setWeightKg("");
+                go("notes");
+              }}
+            >
+              I didn&apos;t weigh any
+            </Button>
+          )}
+        </Question>
+      )}
+
       {at === "notes" && (
         <Question title="Anything else to say?" hint="You can leave this empty.">
           <Field id="notes" label="Note">
@@ -574,7 +808,7 @@ export function SimpleLog({
               <CircleCheck /> Save
             </Button>
           ) : (
-            !["batch", "period", "normal"].includes(at) && (
+            !choosing && (
               <Button size="lg" fullWidth onClick={next}>
                 Next <ArrowRight />
               </Button>
@@ -608,7 +842,10 @@ function Choice({
   icon,
   tone = "brand",
   disabledReason,
+  label,
 }: {
+  /** Its name when the title alone isn't enough ("Yes" for which vaccine?). */
+  label?: string;
   selected: boolean;
   onSelect: () => void;
   title: string;
@@ -623,6 +860,7 @@ function Choice({
       type="button"
       aria-pressed={selected}
       aria-disabled={off || undefined}
+      aria-label={label}
       onClick={() => !off && onSelect()}
       className={cn(
         "focus-ring flex min-h-20 w-full items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left transition-colors [&_svg]:size-7 [&_svg]:shrink-0",
@@ -653,7 +891,9 @@ function Count({
   onChange,
   max,
   invalid,
+  hint,
 }: {
+  hint?: string;
   id: string;
   label: string;
   unit: string;
@@ -664,7 +904,7 @@ function Count({
   invalid?: boolean;
 }) {
   return (
-    <Field id={id} label={label}>
+    <Field id={id} label={label} hint={hint}>
       {(a11y) => (
         <Stepper
           id={a11y.id}
