@@ -653,8 +653,12 @@ export function LogForm({
       )}
 
       <fieldset className="min-w-0 space-y-4">
+        {/* The legend names the group, so it's its first child; the visible title sits beside the switch. */}
+        <legend className="sr-only">Feed used{over}</legend>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <legend className="text-sm font-semibold text-fg">Feed used{over}</legend>
+          <span className="text-sm font-semibold text-fg" aria-hidden>
+            Feed used{over}
+          </span>
           <Segmented
             label="Feed counted in"
             value={values.feedSource}
