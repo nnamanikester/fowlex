@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { LogForm } from "./log-form";
+import type { BatchView } from "@/lib/batches/service";
+import { addDays } from "@/lib/dates";
+import { NO_TOTALS } from "@/lib/logs/service";
+import { WorkspaceProvider } from "@/lib/workspace";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/log",
+}));
+vi.mock("@/lib/logs/service", () => ({
+  NO_TOTALS: {
+    deaths: 0,
+    sick: 0,
+    culls: 0,
+    sold: 0,
+    cockDeaths: 0,
+    feedKg: 0,
+    days: 0,
+    lastWeight: null,
+    eggs: { collected: 0, cracked: 0 },
+  },
+}));
+
+const TODAY = "2026-12-07"; // A Monday.
+
+function batch(over: Partial<BatchView> = {}): BatchView {
+  return {
+    id: "b".repeat(24),
+    version: 0,
+    code: "B-2026-07",
+    status: "active",
+    phase: "active",
+    closedOn: null,
+    houseName: "House by the gate",
+    placed: 500,
+    paid: 500,
+    chickCostKobo: 0,
+    liveBirds: 500,
+    liveCocks: 0,
+    hatchedFrom: null,
+    ageDays: 10,
+    totals: NO_TOTALS,
+    bookedChicks: null,
+    pickedUp: true,
+    shortfall: 0,
+    type: "broiler",
+    houseId: "h".repeat(24),
+    placedOn: addDays(TODAY, -10),
+    breed: "Ross 308",
+    delivered: 500,
+    deadOnArrival: 0,
+    freeExtras: 0,
+    pricePerChickKobo: 85_000,
+    supplierName: "",
+    ageAtPlacementDays: 0,
+    targetSellAgeDays: 42,
+    targetWeightGrams: 2200,
+    pointOfLayAgeDays: 0,
+    layWeeks: 0,
+    breeder: false,
+    cocks: 0,
+    ...over,
+  } as BatchView;
+}
+
+function renderLog(props: Partial<React.ComponentProps<typeof LogForm>> = {}) {
+  return render(
+    <WorkspaceProvider me={{ id: "u", name: "Tunde", email: "t@f.com", role: "staff" }} batches={[]}>
+      <LogForm batches={[batch()]} recent={[]} today={TODAY} {...props} />
+    </WorkspaceProvider>,
+  );
+}
+
+let sent: Record<string, unknown>[] = [];
+beforeEach(() => {
+  sent = [];
+  window.localStorage.clear();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        sent.push(body);
+        return new Response(JSON.stringify({ ...body, id: "l".repeat(24), version: 0, sold: 0 }), { status: 201 });
+      }
+      return new Response("[]", { status: 200 });
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const more = (name: string, times = 1) => {
+  for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole("button", { name }));
+};
+const level = (name: string) => screen.getByRole("slider", { name });
+
+describe("the detailed log", () => {
+  it("counts feed in bags and sick birds, and sends the bags for the server to weigh", async () => {
+    renderLog();
+    // Birds sold come from Sales: the log doesn't ask.
+    expect(screen.queryByText("Birds taken for sale")).toBeNull();
+    more("One more sick bird", 2);
+    fireEvent.click(screen.getByRole("radio", { name: "In bags" }));
+    expect(screen.queryByLabelText("Feed used (kg)")).toBeNull();
+    more("One more bag", 2);
+    // The first bag log asks how full the open bag was to start with, then now.
+    const start = level("How full was the open bag at the start?");
+    const now = level("How full is the open bag now?");
+    fireEvent.keyDown(start, { key: "End" });
+    fireEvent.keyDown(now, { key: "End" });
+    fireEvent.keyDown(now, { key: "ArrowDown" });
+    fireEvent.keyDown(now, { key: "ArrowDown" });
+    expect(now.getAttribute("aria-valuetext")).toBe("Half left");
+    expect(screen.getByText("Used: 2½ bags, 62.5 kg")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      date: TODAY,
+      sick: 2,
+      deaths: 0,
+      feedSource: "bags",
+      feedBags: 2,
+      bagLeftBefore: 1,
+      bagLeft: 0.5,
+      entry: "detailed",
+    });
+    expect(sent[0]).not.toHaveProperty("sold");
+  });
+
+  it("goes on from where the last bag log left the bag, and won't save more in the bag than before", async () => {
+    renderLog({
+      marks: [{ batchId: batch().id, date: addDays(TODAY, -1), endDate: null, bagLeft: 0.5 }],
+    });
+    expect(screen.getByRole("radio", { name: "In bags" }).getAttribute("aria-checked")).toBe("true");
+    expect(level("How full was the open bag at the start?").getAttribute("aria-valuetext")).toBe("Half left");
+    expect(screen.getByText("Where the last log left it")).toBeTruthy();
+    // Full now, with nothing opened: someone added feed.
+    fireEvent.keyDown(level("How full is the open bag now?"), { key: "End" });
+    fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
+    expect(await screen.findByText(/^That's more than was in the bag before/)).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    fireEvent.keyDown(level("How full is the open bag now?"), { key: "Home" });
+    expect(screen.getByText("Used: ½ bag, 12.5 kg")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ feedBags: 0, bagLeftBefore: 0.5, bagLeft: 0 });
+  });
+
+  it("goes back to kg when asked, and sends the kg typed", async () => {
+    renderLog();
+    fireEvent.click(screen.getByRole("radio", { name: "In bags" }));
+    fireEvent.click(screen.getByRole("radio", { name: "In kg" }));
+    fireEvent.change(screen.getByLabelText("Feed used (kg)"), { target: { value: "87.5" } });
+    expect(screen.getByText("= 3.5 bags")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ feedSource: "kg", feedKg: 87.5, feedBags: null, bagLeft: null });
+  });
+
+  it("offers only finished weeks, from last week", () => {
+    renderLog();
+    fireEvent.click(screen.getByRole("radio", { name: "A week" }));
+    expect(screen.getByRole("radio", { name: /^Last week/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /^This week/ })).toBeNull();
+  });
+
+  it("says when a batch has no finished week yet", () => {
+    renderLog({ batches: [batch({ placedOn: TODAY })] });
+    fireEvent.click(screen.getByRole("radio", { name: "A week" }));
+    expect(
+      screen.getByText("B-2026-07 has no finished week yet. Log it day by day until the week is over."),
+    ).toBeTruthy();
+  });
+});

@@ -544,6 +544,11 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
               <span>
                 <strong className="text-fg">{l.deaths}</strong> dead
               </span>
+              {l.sick > 0 && (
+                <span>
+                  <strong className="text-fg">{n(l.sick)}</strong> fell sick
+                </span>
+              )}
               <span>
                 <strong className="text-fg">{l.culls}</strong> culled
               </span>

@@ -14,6 +14,7 @@ import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
 import { SettingsModel } from "@/models/settings";
 import { oid, setupTestDb } from "@/test/db";
+import { sellBirds } from "@/test/sales";
 
 setupTestDb();
 
@@ -53,7 +54,7 @@ describe("plannerBaseline", () => {
     // One closed batch: 1,000 placed, 60 lost and 940 sold, ₦240,000 of drugs and labour.
     const old = await place("2026-07-01", 1000, 80_000);
     await createLog(a, { batchId: old.id, date: "2026-07-20", deaths: 50, culls: 10 }, {}, TODAY);
-    await createLog(a, { batchId: old.id, date: "2026-08-12", sold: 940 }, {}, TODAY);
+    await sellBirds(a.farmId, old.id, 940, "2026-08-12");
     const spend = (date: string, category: string, amountKobo: number, batchId?: string) =>
       createExpense(
         a,

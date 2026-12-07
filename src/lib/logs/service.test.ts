@@ -7,6 +7,7 @@ import { createHouse } from "@/lib/houses/service";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
 import { oid, setupTestDb } from "@/test/db";
+import { sellBirds } from "@/test/sales";
 
 setupTestDb();
 
@@ -71,6 +72,34 @@ describe("daily logs", () => {
     await createLog(actor, log({ date: "2026-11-25", avgWeightGrams: 1100 }), {}, TODAY);
     expect((await listLogs(actor.farmId, batch.id)).map((l) => l.date)).toEqual(["2026-11-25", "2026-11-24"]);
     expect(await listLogs(actor.farmId, "nope")).toEqual([]);
+  });
+
+  it("counts sick birds without taking them off, and leaves birds sold to Sales", async () => {
+    const { actor, batch, log } = await farm(100);
+    // An old screen still sending "taken for sale": new logs don't take birds that way any more.
+    const { log: first } = await createLog(actor, log({ deaths: 2, sick: 5, sold: 30 }), {}, TODAY);
+    expect(first).toMatchObject({ deaths: 2, sick: 5, sold: 0, entry: "detailed" });
+    const totals = (await logTotals(actor.farmId, [batch.id])).get(batch.id)!;
+    expect([totals.deaths, totals.sick, totals.sold]).toEqual([2, 5, 0]);
+    // Sick birds are among the 98 alive: no more than that.
+    expect(await refusal(createLog(actor, log({ date: "2026-11-25", deaths: 0, sick: 99 }), {}, TODAY))).toMatchObject({
+      status: 400,
+      field: "sick",
+    });
+  });
+
+  it("keeps the birds an older log took for sale when it's edited", async () => {
+    const { actor, batch, log } = await farm(100);
+    // Logged before Sales kept the birds sold.
+    const old = await DailyLogModel.create({ farmId: actor.farmId, batchId: batch.id, date: "2026-11-20", sold: 90 });
+    const [saved] = await listLogs(actor.farmId, batch.id);
+    expect(saved.sold).toBe(90);
+    // 10 birds left: an edit can't lose more than those, and the 90 stay sold.
+    expect(
+      await refusal(updateLog(actor, String(old._id), { ...log({ date: "2026-11-20" }), deaths: 11 }, 0, TODAY)),
+    ).toMatchObject({ field: "deaths" });
+    const edited = await updateLog(actor, String(old._id), { ...log({ date: "2026-11-20" }), deaths: 10 }, 0, TODAY);
+    expect(edited).toMatchObject({ deaths: 10, sold: 90 });
   });
 
   it("refuses a second log for the same day, pointing at the first", async () => {
@@ -165,13 +194,16 @@ describe("daily logs", () => {
     );
     await createLog(
       actor,
-      log({ date: "2026-11-24", deaths: 2, sold: 10, feedKg: 60.2, avgWeightGrams: 1300 }),
+      log({ date: "2026-11-24", deaths: 2, sick: 4, feedKg: 60.2, avgWeightGrams: 1300 }),
       {},
       TODAY,
     );
+    // Birds sold come from Sales, not the log.
+    await sellBirds(actor.farmId, batch.id, 10, "2026-11-24");
     await createLog(actor, log({ date: "2026-11-25", deaths: 1, feedKg: 70 }), {}, TODAY);
     expect((await logTotals(actor.farmId, [batch.id])).get(batch.id)).toEqual({
       deaths: 6,
+      sick: 4,
       culls: 1,
       sold: 10,
       cockDeaths: 0,

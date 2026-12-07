@@ -2,7 +2,17 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { EGG_SIZES, type EggSize, spanLabel, SUPPLY_CATEGORIES, type LogInput, validateLog } from "./rules";
+import {
+  BAG_KG,
+  bagsUsed,
+  EGG_SIZES,
+  type EggSize,
+  kgFromBags,
+  spanLabel,
+  SUPPLY_CATEGORIES,
+  type LogInput,
+  validateLog,
+} from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { placedCount } from "@/lib/batches/rules";
@@ -16,9 +26,11 @@ import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
 import { SalesOrderModel } from "@/models/sales-order";
 
-export type LogView = LogInput & { id: string; version: number };
+/** A saved log. `sold` is only on logs from before Sales kept the birds sold; it's 0 on new ones. */
+export type LogView = LogInput & { id: string; version: number; sold: number };
 
 type Doc = Omit<LogInput, "batchId" | "feedItemId" | "supplies"> & {
+  sold?: number;
   _id: unknown;
   __v?: number;
   batchId: unknown;
@@ -33,10 +45,16 @@ const view = (l: Doc): LogView => ({
   date: l.date,
   endDate: l.endDate ?? null,
   deaths: l.deaths,
+  sick: l.sick ?? 0,
   culls: l.culls,
-  sold: l.sold,
+  sold: l.sold ?? 0,
   cockDeaths: l.cockDeaths ?? 0,
   feedKg: l.feedKg,
+  feedSource: l.feedSource ?? "kg",
+  feedBags: l.feedBags ?? null,
+  bagLeftBefore: l.bagLeftBefore ?? null,
+  bagLeft: l.bagLeft ?? null,
+  entry: l.entry ?? "detailed",
   feedType: l.feedType ?? "",
   feedItemId: l.feedItemId ? String(l.feedItemId) : null,
   waterLitres: l.waterLitres ?? null,
@@ -64,6 +82,8 @@ export async function listLogs(farmId: string, batchId: string): Promise<LogView
 
 export type LogTotals = {
   deaths: number;
+  /** Birds that fell sick, over all the logs (a bird sick twice counts twice). */
+  sick: number;
   culls: number;
   sold: number;
   /** A breeder flock's cocks that died. */
@@ -77,6 +97,7 @@ export type LogTotals = {
 };
 export const NO_TOTALS: LogTotals = {
   deaths: 0,
+  sick: 0,
   culls: 0,
   sold: 0,
   cockDeaths: 0,
@@ -114,6 +135,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
       $group: {
         _id: "$batchId",
         deaths: { $sum: "$deaths" },
+        sick: { $sum: { $ifNull: ["$sick", 0] } },
         culls: { $sum: "$culls" },
         sold: { $sum: "$sold" },
         cockDeaths: { $sum: { $ifNull: ["$cockDeaths", 0] } },
@@ -152,6 +174,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
       String(r._id),
       {
         deaths: r.deaths,
+        sick: r.sick,
         culls: r.culls,
         sold: r.sold,
         cockDeaths: r.cockDeaths,
@@ -182,16 +205,23 @@ async function deliveredBirds(farmId: string, ids: Types.ObjectId[]) {
 
 function clean(input: Record<string, unknown>) {
   const num = (v: unknown, empty: number | null) => (v === "" || v === undefined || v === null ? empty : v);
+  const bags = input.feedSource === "bags";
   return {
     batchId: input.batchId,
     date: input.date,
     // A span of one day is just a day.
     endDate: input.endDate === "" || input.endDate === undefined || input.endDate === input.date ? null : input.endDate,
     deaths: num(input.deaths, 0),
+    sick: num(input.sick, 0),
     culls: num(input.culls, 0),
-    sold: num(input.sold, 0),
     cockDeaths: num(input.cockDeaths, 0),
-    feedKg: num(input.feedKg, 0),
+    feedSource: input.feedSource ?? "kg",
+    // Worked out from the bags on the server (withFeed); a typed figure is ignored.
+    feedKg: bags ? 0 : num(input.feedKg, 0),
+    feedBags: bags ? num(input.feedBags, 0) : null,
+    bagLeftBefore: bags ? input.bagLeftBefore : null,
+    bagLeft: bags ? input.bagLeft : null,
+    entry: input.entry ?? "detailed",
     feedType: typeof input.feedType === "string" ? input.feedType.trim() : (input.feedType ?? ""),
     feedItemId: input.feedItemId === "" || input.feedItemId === undefined ? null : input.feedItemId,
     waterLitres: num(input.waterLitres, null),
@@ -392,7 +422,8 @@ export async function updateLog(
   if (typeof version !== "number" || version !== doc.__v)
     throw new HttpError(409, "stale", "Someone changed this log while you were editing. Open it again.");
   const totals = (await logTotals(actor.farmId, [String(batch._id)], id)).get(String(batch._id));
-  const removed = totals ? totals.deaths + totals.culls + totals.sold : 0;
+  // Birds an older log recorded as taken for sale stay gone: that figure can't be edited any more.
+  const removed = (totals ? totals.deaths + totals.culls + totals.sold : 0) + (doc.sold ?? 0);
   const log = check(values, {
     today,
     placedOn: batch.placedOn,
@@ -432,7 +463,10 @@ export async function deleteLog(actor: CurrentUser, id: string) {
   });
 }
 
-/** Checks the chosen feed is a feed item on the farm, and names the log's feed after it. */
+/**
+ * Checks the chosen feed is a feed item on the farm and names the log's feed after it, and works
+ * out the kg from bags when feed was counted that way.
+ */
 async function withFeed(farmId: string, log: LogInput) {
   // Everything else used must be on the farm's stock list, and not feed (that has its own field).
   if (log.supplies.length) {
@@ -444,8 +478,14 @@ async function withFeed(farmId: string, log: LogInput) {
     if (items.length !== new Set(ids).size)
       throw new HttpError(400, "invalid_log", "Choose things from your stock (feed goes in its own box).", "supplies");
   }
-  if (!log.feedItemId) return;
-  const item = await InventoryItemModel.findOne({ _id: log.feedItemId, farmId, category: "feed" }).lean();
-  if (!item) throw new HttpError(400, "invalid_log", "Choose a feed from your stock.", "feedItemId");
-  log.feedType = item.name.slice(0, 40);
+  const item = log.feedItemId
+    ? await InventoryItemModel.findOne({ _id: log.feedItemId, farmId, category: "feed" }).lean()
+    : null;
+  if (log.feedItemId && !item) throw new HttpError(400, "invalid_log", "Choose a feed from your stock.", "feedItemId");
+  if (item) log.feedType = item.name.slice(0, 40);
+  // Counted by bags: the kg those bags held (the item's bag size, else 25 kg).
+  if (log.feedSource === "bags") {
+    const used = bagsUsed({ before: log.bagLeftBefore!, opened: log.feedBags!, after: log.bagLeft! });
+    log.feedKg = kgFromBags(used, item?.unit === "bag" && item.unitKg ? item.unitKg : BAG_KG);
+  }
 }

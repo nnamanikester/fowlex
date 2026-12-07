@@ -23,13 +23,21 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 describe("log spans: the rules", () => {
-  it("offers calendar weeks and months, cut to the batch's first day and to today", () => {
+  it("offers finished calendar weeks and months, from last week or month, cut to the batch's first day", () => {
+    // The week still going isn't offered: it's logged once it's over.
     expect(spanChoices("week", TODAY, "2026-11-02")).toEqual([
-      { from: "2026-11-23", to: TODAY, label: "This week" },
       { from: "2026-11-16", to: "2026-11-22", label: "Last week" },
       { from: "2026-11-09", to: "2026-11-15", label: "Week of 9 Nov" },
       { from: "2026-11-02", to: "2026-11-08", label: "Week of 2 Nov" },
     ]);
+    // On a Monday, last week ended yesterday.
+    expect(spanChoices("week", "2026-11-23", "2026-11-02")[0]).toEqual({
+      from: "2026-11-16",
+      to: "2026-11-22",
+      label: "Last week",
+    });
+    // Placed this week: no finished week yet.
+    expect(spanChoices("week", TODAY, "2026-11-24")).toEqual([]);
     // Placed mid-week: the first week starts the day the chicks came.
     expect(spanChoices("week", TODAY, "2026-11-12").at(-1)).toEqual({
       from: "2026-11-12",
@@ -37,7 +45,6 @@ describe("log spans: the rules", () => {
       label: "Week of 9 Nov",
     });
     expect(spanChoices("month", TODAY, "2026-09-20")).toEqual([
-      { from: "2026-11-01", to: TODAY, label: "This month" },
       { from: "2026-10-01", to: "2026-10-31", label: "Last month" },
       { from: "2026-09-20", to: "2026-09-30", label: "September" },
     ]);
