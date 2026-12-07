@@ -1,4 +1,4 @@
-# Every pull request, and every push to dev and main, must pass both jobs before it can merge.
+# Every pull request, and every push to dev and main, must pass this job before it can merge.
 # Pushes to dev also give the automatic dev → main release PR its checks (PRs opened by the
 # release workflow can't trigger workflows themselves).
 name: CI
@@ -47,58 +47,3 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
       - run: yarn build
-
-  # Desktop and phone run side by side, each against its own app and in-memory database, so
-  # they can't touch each other's data. Within each, the tests still run one at a time.
-  e2e:
-    name: End-to-end tests on ${{ matrix.device.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        device:
-          - { name: desktop, project: chromium }
-          - { name: phone, project: mobile }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-      - run: yarn install --frozen-lockfile
-      - name: Cache the MongoDB binary
-        uses: actions/cache@v6
-        with:
-          path: /home/runner/.cache/mongodb-binaries
-          key: mongodb-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-      - name: Cache Playwright's browser
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-      - name: Install Chromium and its system libraries
-        run: npx playwright install --with-deps chromium
-      # Built here rather than inside Playwright's web server, so a slow build can't time it out.
-      - run: yarn build
-      - name: End-to-end tests (${{ matrix.device.name }})
-        run: yarn e2e --project=${{ matrix.device.project }}
-      - name: Keep the report when something fails
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report-${{ matrix.device.name }}
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 14
-
-  # The one check the dev and main rulesets require: passes only when both devices pass.
-  e2e-result:
-    name: End-to-end tests
-    needs: e2e
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Both devices passed
-        run: test "${{ needs.e2e.result }}" = success

@@ -43,7 +43,15 @@ export type ItemInput = {
   /** Alert when stock falls below this many units; null for no alert. */
   reorderLevel: number | null;
   notes: string;
+  /**
+   * Drugs and vaccines: days after a dose before birds can go for meat (from the label), so
+   * whoever gives it never has to. Null when not known; only for drugs and vaccines.
+   */
+  withdrawalDays?: number | null;
 };
+
+/** Kinds of item that can carry a withdrawal period. */
+export const WITHDRAWAL_CATEGORIES: readonly Category[] = ["medication", "vaccine"];
 
 /** Items most Nigerian broiler farms keep, one tap to add. */
 export const COMMON_ITEMS: ItemInput[] = [
@@ -87,6 +95,13 @@ export function validateItem(v: Partial<Record<keyof ItemInput, unknown>>) {
   if (v.reorderLevel !== null && v.reorderLevel !== undefined) {
     if (typeof v.reorderLevel !== "number" || !(v.reorderLevel >= 0) || v.reorderLevel > LIMITS.units)
       errors.reorderLevel = "Enter how low stock can go before you reorder, or leave it empty.";
+  }
+  const w = v.withdrawalDays;
+  if (w !== null && w !== undefined) {
+    if (!WITHDRAWAL_CATEGORIES.includes(v.category as Category))
+      errors.withdrawalDays = "Only drugs and vaccines have a withdrawal period.";
+    else if (typeof w !== "number" || !Number.isInteger(w) || w < 0 || w > 90)
+      errors.withdrawalDays = "Enter the days from the label, 0 to 90, or leave it empty.";
   }
   if (typeof v.notes !== "string") errors.notes = "Enter text.";
   else if (v.notes.length > LIMITS.notes) errors.notes = `Keep it under ${LIMITS.notes} characters.`;

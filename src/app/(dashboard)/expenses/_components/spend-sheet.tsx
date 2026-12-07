@@ -14,6 +14,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetKind, DEFAULT_LIFE } from "@/lib/assets/rules";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { sendOrKeep } from "@/lib/offline/outbox";
@@ -35,6 +36,7 @@ import type { SupplierView } from "@/lib/suppliers/service";
 import { ordinal } from "@/lib/recurring/rules";
 import { uploadReceipt } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 export type SpendDefaults = {
   kind?: "stock" | "other";
@@ -43,6 +45,10 @@ export type SpendDefaults = {
   supplierId?: string;
   itemId?: string;
   batchId?: string;
+  /** How many of the item, to start with (what was used and never bought). */
+  quantity?: number;
+  /** The day it was bought, to start with (when it first ran short, so that usage is costed). */
+  date?: string;
 };
 type NewItem = { name: string; category: Category; unit: Unit; unitKg: number | null };
 type Row = { key: number; itemId: string; newItem: NewItem | null; quantity: string; unitCostKobo: number | null };
@@ -102,7 +108,7 @@ export function SpendSheet({
         key: 0,
         itemId: item?.id ?? "",
         newItem: active.length ? null : freshItem(),
-        quantity: "",
+        quantity: item && defaults.quantity ? String(defaults.quantity) : "",
         unitCostKobo: item?.lastBought?.unitCostKobo ?? item?.avgCostKobo ?? null,
       },
     ];
@@ -113,7 +119,7 @@ export function SpendSheet({
   const [description, setDescription] = React.useState("");
   const [payeeName, setPayeeName] = React.useState("");
   const [batchId, setBatchId] = React.useState(defaults.batchId ?? "");
-  const [date, setDate] = React.useState(today);
+  const [date, setDate] = React.useState(defaults.date && defaults.date <= today ? defaults.date : today);
   const [paid, setPaid] = React.useState<Paid>("already");
   const [how, setHow] = React.useState<Extract<PayMethod, "cash" | "transfer" | "pos">>("cash");
   const [files, setFiles] = React.useState<File[]>([]);
@@ -363,7 +369,7 @@ export function SpendSheet({
                           inputMode="decimal"
                           className="num"
                           value={r.quantity}
-                          onChange={(e) => setRow(r.key, { quantity: e.target.value.replace(/[^\d.]/g, "") })}
+                          onChange={(e) => setRow(r.key, { quantity: decimalText(e.target.value) })}
                         />
                       )}
                     </Field>
@@ -743,13 +749,7 @@ function NewItemFields({ index, value, onChange }: { index: number; value: NewIt
       {value.category === "feed" && value.unit !== "kg" && (
         <Field id={`newItem.${index}.unitKg`} label={`Kg per ${value.unit}`}>
           {(a11y) => (
-            <Input
-              {...a11y}
-              inputMode="decimal"
-              className="num"
-              value={value.unitKg === null ? "" : String(value.unitKg)}
-              onChange={(e) => set({ unitKg: e.target.value === "" ? null : Number(e.target.value) })}
-            />
+            <DecimalInput {...a11y} className="num" value={value.unitKg} onValueChange={(unitKg) => set({ unitKg })} />
           )}
         </Field>
       )}

@@ -13,8 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { BagLevel } from "@/components/ui/bag-level";
 import { Stepper } from "@/components/ui/stepper";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
@@ -24,8 +26,14 @@ import type { HealthView } from "@/lib/health/service";
 import { useLogOutbox } from "@/lib/logs/outbox";
 import { quantity, type Unit } from "@/lib/inventory/rules";
 import {
+  BAG_KG,
+  type BagMark,
+  bagCount,
   bags,
+  bagsUsed,
   FEED_TYPES,
+  kgFromBags,
+  levelBefore,
   type LogInput,
   type Span,
   SPAN_LABELS,
@@ -44,6 +52,7 @@ import {
 import type { LogView } from "@/lib/logs/service";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 const newRequestId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -54,7 +63,15 @@ type Values = Omit<LogInput, "batchId" | "date" | "endDate">;
 /** A feed item a log can take from: id, name, kg in a unit, and what's left. */
 export type FeedStock = { id: string; name: string; unit: string; unitKg: number | null; onHand: number };
 /** Anything else a log can take from stock: drugs, vaccines, disinfectant, litter, fuel… */
-export type SupplyStock = { id: string; name: string; unit: string; category: string; onHand: number };
+export type SupplyStock = {
+  id: string;
+  name: string;
+  unit: string;
+  category: string;
+  onHand: number;
+  /** Drugs: days after a dose before birds can go for meat. */
+  withdrawalDays?: number | null;
+};
 
 /** The feed for this age: the stock item named after it (Starter, Finisher…), else the first. */
 function feedFor(age: number, feeds: FeedStock[]) {
@@ -65,10 +82,15 @@ function feedFor(age: number, feeds: FeedStock[]) {
 
 const blank = ({ feedType, feedItemId }: { feedType: string; feedItemId: string | null }): Values => ({
   deaths: 0,
+  sick: 0,
   culls: 0,
-  sold: 0,
   cockDeaths: 0,
   feedKg: Number.NaN,
+  feedSource: "kg",
+  feedBags: null,
+  bagLeftBefore: null,
+  bagLeft: null,
+  entry: "detailed",
   feedType,
   feedItemId,
   waterLitres: null,
@@ -79,10 +101,16 @@ const blank = ({ feedType, feedItemId }: { feedType: string; feedItemId: string 
 });
 const fromLog = (l: LogView): Values => ({
   deaths: l.deaths,
+  sick: l.sick,
   culls: l.culls,
-  sold: l.sold,
   cockDeaths: l.cockDeaths ?? 0,
   feedKg: l.feedKg,
+  feedSource: l.feedSource,
+  feedBags: l.feedBags,
+  bagLeftBefore: l.bagLeftBefore,
+  bagLeft: l.bagLeft,
+  // Saved from here, it's a detailed log, whichever screen wrote it first.
+  entry: "detailed",
   feedType: l.feedType,
   feedItemId: l.feedItemId,
   waterLitres: l.waterLitres,
@@ -104,8 +132,11 @@ export function LogForm({
   health = [],
   feeds = [],
   stock = [],
+  marks = [],
   today,
 }: {
+  /** Where each batch's open bag stood after its logs counted by bags. */
+  marks?: BagMark[];
   /** Everything else in stock a log can use (not feed, not chicks). */
   stock?: SupplyStock[];
   batches: BatchView[];
@@ -183,20 +214,44 @@ export function LogForm({
     return item ? `${quantity(item.onHand, item.unit as Unit)} left` : undefined;
   };
 
-  const [values, setValues] = React.useState<Values>(() => (existing ? fromLog(existing) : blank(feedFor(age, feeds))));
-  // A new log taking more feed than the store has: it was bought and not recorded, so it would cost nothing.
+  // A new log goes on counting feed the way the last one did: by bags, from where it left the bag.
+  // The page's marks, and any log saved or loaded here since, so the next one knows at once.
+  const allMarks = [
+    ...marks,
+    ...known.flatMap((l) =>
+      l.feedSource === "bags" && l.bagLeft !== null
+        ? [{ batchId: l.batchId, date: l.date, endDate: l.endDate, bagLeft: l.bagLeft }]
+        : [],
+    ),
+  ];
+  const before = levelBefore(allMarks, batchId, date);
+  const fresh = (): Values => ({
+    ...blank(feedFor(age, feeds)),
+    ...(before !== null && { feedSource: "bags", feedBags: 0, bagLeftBefore: before, bagLeft: null }),
+  });
+  const [values, setValues] = React.useState<Values>(() => (existing ? fromLog(existing) : fresh()));
   const feedItem = feeds.find((f) => f.id === values.feedItemId);
+  // Counted by bags: the bags eaten, and the kg they held (the item's bag size, else 25 kg).
+  const bagKg = feedItem?.unit === "bag" && feedItem.unitKg ? feedItem.unitKg : BAG_KG;
+  const bagUse =
+    values.feedSource === "bags" && values.bagLeft !== null && values.bagLeftBefore !== null
+      ? bagsUsed({ before: values.bagLeftBefore, opened: values.feedBags ?? 0, after: values.bagLeft })
+      : null;
+  const feedKg =
+    values.feedSource === "bags" ? (bagUse !== null && bagUse >= 0 ? kgFromBags(bagUse, bagKg) : 0) : values.feedKg;
+  // A new log taking more feed than the store has: it was bought and not recorded, so it would cost nothing.
   const overStock =
     !existing &&
     !!feedItem?.unitKg &&
-    Number.isFinite(values.feedKg) &&
-    values.feedKg > Math.max(0, feedItem.onHand) * feedItem.unitKg + 1e-9;
+    Number.isFinite(feedKg) &&
+    feedKg > Math.max(0, feedItem.onHand) * feedItem.unitKg + 1e-9;
   // Switching batch or day loads that day's log, or a blank one: reset while rendering.
-  const key = `${batchId}|${date}|${endDate}|${existing?.id ?? ""}|${existing?.version ?? ""}`;
+  // A new log also starts again if where the bag stood comes in late (the page refreshing).
+  const key = `${batchId}|${date}|${endDate}|${existing?.id ?? ""}|${existing?.version ?? ""}|${existing ? "" : before}`;
   const [shownKey, setShownKey] = React.useState(key);
   if (key !== shownKey) {
     setShownKey(key);
-    setValues(existing ? fromLog(existing) : blank(feedFor(age, feeds)));
+    setValues(existing ? fromLog(existing) : fresh());
     setVaccines({});
     setOthers([]);
     setFailure(null);
@@ -306,7 +361,7 @@ export function LogForm({
           savedAt: new Date().toISOString(),
         });
         setRequestId(newRequestId());
-        setValues(blank(feedFor(age, feeds)));
+        setValues(fresh());
         setSubmitted(false);
         toast.message("No signal: saved on this phone. It sends by itself when you're back online.");
       } else if (error.code === "already_logged") {
@@ -432,6 +487,11 @@ export function LogForm({
           <span id="span-label" className="text-sm font-semibold text-fg">
             Which {span}?
           </span>
+          {!choices.length && (
+            <p className="text-sm text-fg-muted">
+              {batch?.code} has no finished {span} yet. Log it day by day until the {span} is over.
+            </p>
+          )}
           <div role="radiogroup" aria-labelledby="span-label" className="grid gap-2 sm:grid-cols-2">
             {choices.map((c) => {
               const on = c.from === date && c.to === endDate;
@@ -539,7 +599,7 @@ export function LogForm({
         </div>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-5 sm:grid-cols-3">
         <Field id="deaths" label={`Deaths${over}`} error={show("deaths")}>
           {(a11y) => (
             <Stepper
@@ -547,6 +607,18 @@ export function LogForm({
               label="Death"
               value={values.deaths}
               onChange={(n) => set("deaths", n)}
+              invalid={a11y["aria-invalid"]}
+              describedBy={a11y["aria-describedby"]}
+            />
+          )}
+        </Field>
+        <Field id="sick" label={`Fell sick${over}`} error={show("sick")} hint="Still alive">
+          {(a11y) => (
+            <Stepper
+              id={a11y.id}
+              label="Sick bird"
+              value={values.sick}
+              onChange={(n) => set("sick", n)}
               invalid={a11y["aria-invalid"]}
               describedBy={a11y["aria-describedby"]}
             />
@@ -590,83 +662,169 @@ export function LogForm({
         <EggsCollected eggs={values.eggs} onChange={(eggs) => set("eggs", eggs)} error={show("eggs")} over={over} />
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field
-          id="feedKg"
-          label={`Feed used (kg)${over}`}
-          error={show("feedKg")}
-          hint={
-            overStock
-              ? `More than the ${feedLeft(values.feedItemId)!.replace(/ left$/, "")} in store. Record the feed bought in Spend money, so what it cost counts.`
-              : Number.isFinite(values.feedKg) && values.feedKg > 0
-                ? `= ${bags(values.feedKg)}`
-                : "25 kg a bag"
-          }
-        >
-          {(a11y) => (
-            <Input
-              {...a11y}
-              inputMode="decimal"
-              className="num h-14 text-xl"
-              placeholder="0"
-              value={Number.isFinite(values.feedKg) ? String(values.feedKg) : ""}
-              onChange={(e) => set("feedKg", e.target.value === "" ? Number.NaN : Number(e.target.value))}
-            />
+      <fieldset className="min-w-0 space-y-4">
+        {/* The legend names the group, so it's its first child; the visible title sits beside the switch. */}
+        <legend className="sr-only">Feed used{over}</legend>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-fg" aria-hidden>
+            Feed used{over}
+          </span>
+          <Segmented
+            label="Feed counted in"
+            value={values.feedSource}
+            onChange={(source) =>
+              setValues((v) => ({
+                ...v,
+                feedSource: source,
+                feedBags: source === "bags" ? (v.feedBags ?? 0) : null,
+                bagLeftBefore: source === "bags" ? (v.bagLeftBefore ?? before) : null,
+                bagLeft: source === "bags" ? v.bagLeft : null,
+              }))
+            }
+            options={[
+              { value: "kg", label: "In kg" },
+              { value: "bags", label: "In bags" },
+            ]}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {values.feedSource === "kg" ? (
+            <Field
+              id="feedKg"
+              label={`Feed used (kg)${over}`}
+              error={show("feedKg")}
+              hint={
+                overStock
+                  ? `More than the ${feedLeft(values.feedItemId)!.replace(/ left$/, "")} in store. Record the feed bought in Spend money, so what it cost counts.`
+                  : Number.isFinite(values.feedKg) && values.feedKg > 0
+                    ? `= ${bags(values.feedKg)}`
+                    : "25 kg a bag"
+              }
+            >
+              {(a11y) => (
+                <DecimalInput
+                  {...a11y}
+                  className="num h-14 text-xl"
+                  placeholder="0"
+                  decimals={1}
+                  value={Number.isFinite(values.feedKg) ? values.feedKg : null}
+                  onValueChange={(n) => set("feedKg", n ?? Number.NaN)}
+                />
+              )}
+            </Field>
+          ) : (
+            <Field
+              id="feedBags"
+              label="New bags opened"
+              error={show("feedBags")}
+              hint={
+                overStock
+                  ? `More than the ${feedLeft(values.feedItemId)!.replace(/ left$/, "")} in store. Record the feed bought in Spend money, so what it cost counts.`
+                  : `${bagKg} kg a bag`
+              }
+            >
+              {(a11y) => (
+                <Stepper
+                  id={a11y.id}
+                  label="Bag"
+                  value={values.feedBags ?? 0}
+                  onChange={(n) => set("feedBags", n)}
+                  invalid={a11y["aria-invalid"]}
+                  describedBy={a11y["aria-describedby"]}
+                />
+              )}
+            </Field>
           )}
-        </Field>
-        {feeds.length ? (
-          <Field id="feedItemId" label="Feed" error={show("feedItemId")} hint={feedLeft(values.feedItemId)}>
-            {(a11y) => (
-              <Select
-                {...a11y}
-                className="h-14"
-                value={values.feedItemId ?? ""}
-                onChange={(e) => {
-                  const item = feeds.find((f) => f.id === e.target.value);
-                  setValues((v) => ({
-                    ...v,
-                    feedItemId: item?.id ?? null,
-                    feedType: item?.name ?? suggestedFeed(age),
-                  }));
-                }}
-              >
-                {feeds.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-                <option value="">Not from stock</option>
-              </Select>
+          {feeds.length ? (
+            <Field id="feedItemId" label="Feed" error={show("feedItemId")} hint={feedLeft(values.feedItemId)}>
+              {(a11y) => (
+                <Select
+                  {...a11y}
+                  className="h-14"
+                  value={values.feedItemId ?? ""}
+                  onChange={(e) => {
+                    const item = feeds.find((f) => f.id === e.target.value);
+                    setValues((v) => ({
+                      ...v,
+                      feedItemId: item?.id ?? null,
+                      feedType: item?.name ?? suggestedFeed(age),
+                    }));
+                  }}
+                >
+                  {feeds.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          ) : (
+            <Field id="feedType" label="Feed" error={show("feedType")}>
+              {(a11y) => (
+                <Select
+                  {...a11y}
+                  className="h-14"
+                  value={values.feedType}
+                  onChange={(e) => set("feedType", e.target.value)}
+                >
+                  {[...new Set([...FEED_TYPES, values.feedType].filter(Boolean))].map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+        </div>
+        {values.feedSource === "bags" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="bagLeftBefore"
+              label="The open bag at the start"
+              error={show("bagLeftBefore")}
+              hint={before !== null && values.bagLeftBefore === before ? "Where the last log left it" : undefined}
+            >
+              {(a11y) => (
+                <BagLevel
+                  id={a11y.id}
+                  label="How full was the open bag at the start?"
+                  value={values.bagLeftBefore}
+                  onChange={(n) => set("bagLeftBefore", n)}
+                  invalid={a11y["aria-invalid"]}
+                  describedBy={a11y["aria-describedby"]}
+                />
+              )}
+            </Field>
+            <Field id="bagLeft" label="The open bag now" error={show("bagLeft")}>
+              {(a11y) => (
+                <BagLevel
+                  id={a11y.id}
+                  label="How full is the open bag now?"
+                  value={values.bagLeft}
+                  onChange={(n) => set("bagLeft", n)}
+                  invalid={a11y["aria-invalid"]}
+                  describedBy={a11y["aria-describedby"]}
+                />
+              )}
+            </Field>
+            {bagUse !== null && bagUse >= 0 && (
+              <p className="num text-sm font-semibold text-fg sm:col-span-2" aria-live="polite">
+                Used: {bagCount(bagUse)}, {feedKg.toLocaleString("en-NG")} kg
+              </p>
             )}
-          </Field>
-        ) : (
-          <Field id="feedType" label="Feed" error={show("feedType")}>
-            {(a11y) => (
-              <Select
-                {...a11y}
-                className="h-14"
-                value={values.feedType}
-                onChange={(e) => set("feedType", e.target.value)}
-              >
-                {[...new Set([...FEED_TYPES, values.feedType].filter(Boolean))].map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          </div>
         )}
-      </div>
+      </fieldset>
 
       <Field id="waterLitres" label="Water (litres)" error={show("waterLitres")} hint="Optional">
         {(a11y) => (
-          <Input
+          <DecimalInput
             {...a11y}
-            inputMode="decimal"
             className="num"
-            value={values.waterLitres === null ? "" : String(values.waterLitres)}
-            onChange={(e) => set("waterLitres", e.target.value === "" ? null : Number(e.target.value))}
+            value={values.waterLitres}
+            onValueChange={(n) => set("waterLitres", n)}
           />
         )}
       </Field>
@@ -707,32 +865,12 @@ export function LogForm({
           hint="Optional: weigh 10 or more birds from different spots and divide."
         >
           {(a11y) => (
-            <Input
+            <DecimalInput
               {...a11y}
-              inputMode="decimal"
               className="num"
               placeholder="1.25"
-              value={values.avgWeightGrams === null ? "" : String(values.avgWeightGrams / 1000)}
-              onChange={(e) =>
-                set("avgWeightGrams", e.target.value === "" ? null : Math.round(Number(e.target.value) * 1000))
-              }
-            />
-          )}
-        </Field>
-        <Field
-          id="sold"
-          label="Birds taken for sale"
-          error={show("sold")}
-          hint="Taken by buyers without a sales order: birds on orders come off by themselves."
-        >
-          {(a11y) => (
-            <Stepper
-              id={a11y.id}
-              label="Bird taken"
-              value={values.sold}
-              onChange={(n) => set("sold", n)}
-              invalid={a11y["aria-invalid"]}
-              describedBy={a11y["aria-describedby"]}
+              value={values.avgWeightGrams === null ? null : values.avgWeightGrams / 1000}
+              onValueChange={(n) => set("avgWeightGrams", n === null ? null : Math.round(n * 1000))}
             />
           )}
         </Field>
@@ -840,7 +978,6 @@ function HealthGiven({
                       value={on.itemId}
                       onChange={(e) => onChange({ ...ticked, [d.key]: { ...on, itemId: e.target.value } })}
                     >
-                      <option value="">Not from stock</option>
                       {vaccines.map((i) => (
                         <option key={i.id} value={i.id}>
                           {i.name} ({quantity(i.onHand, i.unit as Unit)} left)
@@ -857,7 +994,7 @@ function HealthGiven({
                         onChange={(e) =>
                           onChange({
                             ...ticked,
-                            [d.key]: { ...on, quantity: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) },
+                            [d.key]: { ...on, quantity: decimalText(e.target.value).slice(0, 8) },
                           })
                         }
                       />
@@ -920,7 +1057,6 @@ function HealthGiven({
                   });
                 }}
               >
-                <option value="">Not from stock</option>
                 {stock.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name} ({quantity(x.onHand, x.unit as Unit)} left)
@@ -934,7 +1070,7 @@ function HealthGiven({
                   className="num"
                   placeholder="1"
                   value={o.quantity}
-                  onChange={(e) => edit(i, { quantity: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })}
+                  onChange={(e) => edit(i, { quantity: decimalText(e.target.value).slice(0, 8) })}
                 />
               )}
             </div>
@@ -1031,9 +1167,7 @@ export function SuppliesUsed({
               placeholder="0"
               value={r.qty}
               onChange={(e) =>
-                commit(
-                  rows.map((x, j) => (j === i ? { ...x, qty: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) } : x)),
-                )
+                commit(rows.map((x, j) => (j === i ? { ...x, qty: decimalText(e.target.value).slice(0, 9) } : x)))
               }
             />
             {item(r.itemId) && (

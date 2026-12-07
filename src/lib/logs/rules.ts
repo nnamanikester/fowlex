@@ -8,6 +8,63 @@ export const FEED_TYPES = ["Pre-starter", "Starter", "Grower", "Finisher"];
 /** Nigerian feed comes in 25 kg bags. */
 export const BAG_KG = 25;
 
+/** How feed was counted: weighed in kg, or by bags opened and how full the open bag is. */
+export const FEED_SOURCES = ["kg", "bags"] as const;
+export type FeedSource = (typeof FEED_SOURCES)[number];
+/** Which screen wrote the log: the simple one for the farm hands, or the detailed one. */
+export const ENTRIES = ["simple", "detailed"] as const;
+export type Entry = (typeof ENTRIES)[number];
+/**
+ * How full the open bag is, judged by eye in sixteenths: each quarter of the bag in four, for a
+ * day's small use. 0 is empty, 1 is full.
+ */
+export const BAG_STEP = 1 / 16;
+export const BAG_LEVELS = Array.from({ length: 17 }, (_, i) => i / 16);
+const GLYPHS: Record<number, string> = { 2: "⅛", 4: "¼", 6: "⅜", 8: "½", 10: "⅝", 12: "¾", 14: "⅞" };
+/** A part of a bag in plain fractions: "⅜", "3/16", "¾". Empty for none. */
+export function bagPart(part: number) {
+  const sixteenths = Math.round(part * 16) % 16;
+  return sixteenths ? (GLYPHS[sixteenths] ?? `${sixteenths}/16`) : "";
+}
+/** How full the open bag is, in words: "Empty", "⅜ left", "3/16 left", "Full". */
+export const bagLevelLabel = (level: number) => (level <= 0 ? "Empty" : level >= 1 ? "Full" : `${bagPart(level)} left`);
+const isLevel = (v: unknown): v is number =>
+  typeof v === "number" && v >= 0 && v <= 1 && Number.isInteger(Math.round(v * 16 * 1e6) / 1e6);
+
+/** Bags eaten: what was left in the open bag before, plus the bags opened, less what's left now. */
+export const bagsUsed = ({ before, opened, after }: { before: number; opened: number; after: number }) =>
+  before + opened - after;
+/** The kg those bags held, to one decimal. */
+export const kgFromBags = (used: number, bagKg: number) => Math.round(used * bagKg * 10) / 10;
+/** Where a batch's open bag stood after a log counted by bags. */
+export type BagMark = { batchId: string; date: string; endDate: string | null; bagLeft: number };
+/**
+ * How full the open bag was when a log starting on `date` begins: where the batch's last log
+ * counted by bags left it. Null when nothing before says, so the phone asks.
+ */
+export function levelBefore(marks: BagMark[], batchId: string, date: string): number | null {
+  let best: BagMark | null = null;
+  for (const m of marks)
+    if (
+      m.batchId === batchId &&
+      (m.endDate ?? m.date) < date &&
+      (!best || (m.endDate ?? m.date) > (best.endDate ?? best.date))
+    )
+      best = m;
+  return best ? best.bagLeft : null;
+}
+
+/** "2¼ bags", "½ bag", "1 3/16 bags", "No feed": to the nearest sixteenth of a bag. */
+export function bagCount(n: number, none = "No feed") {
+  const sixteenths = Math.round(n * 16);
+  if (sixteenths <= 0) return none;
+  const whole = Math.floor(sixteenths / 16);
+  const part = bagPart((sixteenths % 16) / 16);
+  // A glyph sits on the number (2¼); a slash fraction needs a space (2 3/16).
+  const amount = !whole ? part : !part ? String(whole) : part.includes("/") ? `${whole} ${part}` : `${whole}${part}`;
+  return `${amount} bag${sixteenths > 16 ? "s" : ""}`;
+}
+
 export type LogInput = {
   batchId: string;
   /** The day it's for, or the first day of the week or month it covers. */
@@ -15,11 +72,19 @@ export type LogInput = {
   /** The last day it covers, for a week or a month; null for one day. */
   endDate: string | null;
   deaths: number;
+  /** Birds that fell sick: they're still alive, so they don't come off the count. */
+  sick: number;
   culls: number;
-  sold: number;
   /** A breeder flock's cocks that died (deaths count the hens); 0 for any other flock. */
   cockDeaths: number;
+  /** The feed used, in kg: typed, or worked out from bags when `feedSource` is "bags". */
   feedKg: number;
+  feedSource: FeedSource;
+  /** Bags opened in the period, when feed is counted by bags. */
+  feedBags: number | null;
+  /** How full the open bag was at the start, and is now (0 to 1 in quarters), when counted by bags. */
+  bagLeftBefore: number | null;
+  bagLeft: number | null;
   feedType: string;
   /** The feed item the kg came out of, so stock goes down; null when not tracked. */
   feedItemId: string | null;
@@ -30,6 +95,7 @@ export type LogInput = {
   supplies: Supply[];
   /** Layers: the eggs collected; null for broilers, or a day nobody counted. */
   eggs: Eggs | null;
+  entry: Entry;
 };
 
 /** Eggs are counted out in trays (crates) of 30. */
@@ -81,13 +147,14 @@ export const spanDays = (from: string, to: string | null) =>
   to ? Math.round((utc(to) - utc(from)) / 86_400_000) + 1 : 1;
 
 /**
- * The weeks or months to choose from, most recent first: calendar weeks (Monday to Sunday) and
- * months, cut to the batch's first day and to today (so "this week" runs to today).
+ * The weeks or months to choose from, most recent first: finished calendar weeks (Monday to
+ * Sunday) and months, starting with last week or last month, cut to the batch's first day. The
+ * week or month still going isn't offered: its days are logged one by one, or once it's over.
  */
 export function spanChoices(span: Exclude<Span, "day">, today: string, placedOn: string, count = 4) {
   const out: { from: string; to: string; label: string }[] = [];
   const weekday = (new Date(utc(today)).getUTCDay() + 6) % 7; // Monday is 0.
-  for (let i = 0; i < count; i++) {
+  for (let i = 1; i <= count; i++) {
     let from: string;
     let to: string;
     if (span === "week") {
@@ -102,17 +169,13 @@ export function spanChoices(span: Exclude<Span, "day">, today: string, placedOn:
     if (to < placedOn) break;
     const label =
       span === "week"
-        ? i === 0
-          ? "This week"
-          : i === 1
-            ? "Last week"
-            : `Week of ${shortDay(from)}`
-        : i === 0
-          ? "This month"
-          : i === 1
-            ? "Last month"
-            : monthName(from);
-    out.push({ from: from < placedOn ? placedOn : from, to: to > today ? today : to, label });
+        ? i === 1
+          ? "Last week"
+          : `Week of ${shortDay(from)}`
+        : i === 1
+          ? "Last month"
+          : monthName(from);
+    out.push({ from: from < placedOn ? placedOn : from, to, label });
   }
   return out;
 }
@@ -166,15 +229,35 @@ export function validateLog(
       errors.endDate = `A log covers ${MAX_SPAN_DAYS} days at most.`;
   }
 
-  for (const field of ["deaths", "culls", "sold"] as const)
+  for (const field of ["deaths", "culls"] as const)
     if (!count(input[field])) errors[field] = "Enter 0 or more, as a whole number.";
+  // Logs from before sick birds were counted (one waiting on a phone, say) have none.
+  const sick = input.sick ?? 0;
+  if (!count(sick)) errors.sick = "Enter 0 or more, as a whole number.";
   const cockDeaths = input.cockDeaths ?? 0;
   if (!count(cockDeaths)) errors.cockDeaths = "Enter 0 or more, as a whole number.";
   else if (cockDeaths > 0 && context.breeder === false) errors.cockDeaths = "Cocks are logged for breeder flocks only.";
   else if (context.cocksBefore !== undefined && cockDeaths > context.cocksBefore)
     errors.cockDeaths = `Only ${context.cocksBefore.toLocaleString("en-NG")} cocks were left.`;
 
-  if (!amount(input.feedKg, 100_000)) errors.feedKg = "Enter the feed used in kg (0 if none).";
+  if (input.feedSource === "bags") {
+    if (!count(input.feedBags) || (input.feedBags as number) > 1000)
+      errors.feedBags = "Enter the bags opened, 0 or more.";
+    if (!isLevel(input.bagLeftBefore)) errors.bagLeftBefore = "Say how full the open bag was to start with.";
+    if (!isLevel(input.bagLeft)) errors.bagLeft = "Say how full the open bag is now.";
+    else if (
+      !errors.feedBags &&
+      !errors.bagLeftBefore &&
+      bagsUsed({
+        before: input.bagLeftBefore as number,
+        opened: input.feedBags as number,
+        after: input.bagLeft as number,
+      }) < 0
+    )
+      errors.bagLeft = "That's more than was in the bag before. Did someone add feed? Check the bags opened.";
+  } else if (input.feedSource !== "kg" && input.feedSource !== undefined)
+    errors.feedSource = "Choose how the feed was counted.";
+  else if (!amount(input.feedKg, 100_000)) errors.feedKg = "Enter the feed used in kg (0 if none).";
   else if (Math.round((input.feedKg as number) * 10) !== (input.feedKg as number) * 10)
     errors.feedKg = "Use one decimal place at most.";
   if (typeof input.feedType !== "string" || input.feedType.length > 40) errors.feedType = "Use at most 40 characters.";
@@ -187,6 +270,8 @@ export function validateLog(
   if (weight !== null && weight !== undefined && (!count(weight) || weight < 20 || weight > 8000))
     errors.avgWeightGrams = "Enter the average weight in grams (20 to 8,000), or leave it empty.";
   if (typeof input.notes !== "string" || input.notes.length > 500) errors.notes = "Use at most 500 characters.";
+  if (input.entry !== undefined && !(ENTRIES as readonly unknown[]).includes(input.entry))
+    errors.entry = "Choose the simple or the detailed log.";
   const supplies = input.supplies ?? [];
   if (!Array.isArray(supplies) || supplies.length > MAX_SUPPLIES)
     errors.supplies = `At most ${MAX_SUPPLIES} things used.`;
@@ -220,10 +305,12 @@ export function validateLog(
     }
   }
 
-  const removed = [input.deaths, input.culls, input.sold].every(count)
-    ? (input.deaths as number) + (input.culls as number) + (input.sold as number)
-    : 0;
-  if (context.aliveBefore !== undefined && removed > context.aliveBefore && !errors.deaths)
-    errors.deaths = `Only ${context.aliveBefore.toLocaleString("en-NG")} birds were left; deaths, culls and sold add up to ${removed.toLocaleString("en-NG")}.`;
+  const alive = context.aliveBefore;
+  const removed = [input.deaths, input.culls].every(count) ? (input.deaths as number) + (input.culls as number) : 0;
+  if (alive !== undefined && removed > alive && !errors.deaths)
+    errors.deaths = `Only ${alive.toLocaleString("en-NG")} birds were left; deaths and culls add up to ${removed.toLocaleString("en-NG")}.`;
+  // Sick birds are among the living: no more than are left after this log's deaths and culls.
+  else if (alive !== undefined && count(sick) && sick > alive - removed && !errors.sick)
+    errors.sick = `Only ${(alive - removed).toLocaleString("en-NG")} birds are left to fall sick.`;
   return errors;
 }

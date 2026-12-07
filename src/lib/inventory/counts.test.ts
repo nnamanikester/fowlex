@@ -1,0 +1,205 @@
+import { describe, expect, it } from "vitest";
+
+import { applyCount, discardCount, submitCount, waitingCounts, waitingCountTotal } from "./counts";
+import { createItem } from "./items";
+import { listMovements, recordMovement, stockLevels } from "./movements";
+import type { CurrentUser } from "@/lib/auth/current-user";
+import { listExpenses } from "@/lib/expenses/service";
+import { oid, setupTestDb } from "@/test/db";
+
+setupTestDb();
+
+const TODAY = "2026-11-26";
+const refusal = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: { status: number; code: string; field?: string; message: string }) => ({
+      status: e.status,
+      code: e.code,
+      field: e.field,
+      message: e.message,
+    }),
+  );
+
+async function store() {
+  const farmId = String(oid());
+  const owner: CurrentUser = { id: String(oid()), farmId, name: "Ada", email: "a@f.com", role: "owner" };
+  const staff: CurrentUser = { ...owner, id: String(oid()), name: "Tunde", role: "staff" };
+  const stocked = async (name: string, category: string, unit: string, quantity: number) => {
+    const item = await createItem(owner, { name, category, unit, ...(category === "feed" && { unitKg: 25 }) });
+    await recordMovement(
+      owner,
+      { itemId: item.id, type: "opening", paidBy: "cash", quantity, unitCostKobo: 100_000, date: "2026-11-01" },
+      TODAY,
+    );
+    return item;
+  };
+  const feed = await stocked("Starter feed", "feed", "bag", 10);
+  const shavings = await stocked("Wood shavings", "litter", "bag", 4);
+  const virkon = await stocked("Virkon S", "disinfectant", "sachet", 6);
+  const onHand = async (id: string) => (await stockLevels(farmId)).get(id)?.onHand;
+  return { owner, staff, feed, shavings, virkon, onHand };
+}
+
+describe("a store count", () => {
+  it("keeps what was counted against what Fowlex had then, and changes nothing until it's checked", async () => {
+    const { staff, feed, shavings, virkon, onHand } = await store();
+    const count = await submitCount(
+      staff,
+      {
+        lines: [
+          { itemId: feed.id, counted: 8.375 },
+          { itemId: shavings.id, counted: 4 },
+          { itemId: virkon.id, counted: 7 },
+        ],
+        requestId: "count-request-1",
+      },
+      TODAY,
+    );
+    expect(count).toMatchObject({ date: TODAY, countedByName: "Tunde", status: "waiting" });
+    expect(count.lines).toEqual([
+      { itemId: feed.id, name: "Starter feed", unit: "bag", counted: 8.375, expected: 10, difference: -1.625 },
+      { itemId: shavings.id, name: "Wood shavings", unit: "bag", counted: 4, expected: 4, difference: 0 },
+      { itemId: virkon.id, name: "Virkon S", unit: "sachet", counted: 7, expected: 6, difference: 1 },
+    ]);
+    expect(await onHand(feed.id)).toBe(10);
+    // Sent again from a phone back online: the same count, once.
+    const again = await submitCount(staff, { lines: [{ itemId: feed.id, counted: 1 }], requestId: "count-request-1" });
+    expect(again.id).toBe(count.id);
+    expect(await waitingCounts(staff.farmId)).toHaveLength(1);
+    expect(await waitingCountTotal(staff.farmId)).toBe(1);
+  });
+
+  it("refuses a count with nothing in it, a thing twice, a thing not in the store, or a day to come", async () => {
+    const { staff, feed } = await store();
+    const send = (input: Record<string, unknown>) => refusal(submitCount(staff, input, TODAY));
+    expect(await send({ lines: [] })).toMatchObject({ status: 400, field: "lines" });
+    expect(await send({ lines: "x" })).toMatchObject({ field: "lines" });
+    expect(await send({ lines: Array.from({ length: 501 }, () => ({ itemId: feed.id, counted: 1 })) })).toMatchObject({
+      field: "lines",
+    });
+    expect(await send({ lines: [{ itemId: feed.id, counted: -1 }] })).toMatchObject({ field: "lines" });
+    expect(
+      await send({
+        lines: [
+          { itemId: feed.id, counted: 1 },
+          { itemId: feed.id, counted: 2 },
+        ],
+      }),
+    ).toMatchObject({ message: "Each thing once." });
+    expect(await send({ lines: [{ itemId: String(oid()), counted: 1 }] })).toMatchObject({
+      message: "Count things in your store.",
+    });
+    expect(await send({ date: "2026-11-27", lines: [{ itemId: feed.id, counted: 1 }] })).toMatchObject({
+      field: "date",
+    });
+    expect(await send({ date: "soon", lines: [{ itemId: feed.id, counted: 1 }] })).toMatchObject({ field: "date" });
+  });
+
+  it("puts the stock right: what's missing comes off, extra is bought (into spending) or miscounted", async () => {
+    const { owner, staff, feed, shavings, virkon, onHand } = await store();
+    const count = await submitCount(
+      staff,
+      {
+        lines: [
+          { itemId: feed.id, counted: 8.375 },
+          { itemId: shavings.id, counted: 6 },
+          { itemId: virkon.id, counted: 7 },
+        ],
+      },
+      TODAY,
+    );
+    // Every extra needs its answer first.
+    expect(await refusal(applyCount(owner, count.id, { version: count.version, extras: {} }, TODAY))).toMatchObject({
+      status: 400,
+      field: `extras.${shavings.id}`,
+    });
+    expect(
+      await refusal(
+        applyCount(
+          owner,
+          count.id,
+          {
+            version: count.version,
+            extras: { [shavings.id]: { extra: "bought" }, [virkon.id]: { extra: "miscounted" } },
+          },
+          TODAY,
+        ),
+      ),
+    ).toMatchObject({ message: "Enter what one cost." });
+    expect(
+      await refusal(
+        applyCount(
+          owner,
+          count.id,
+          {
+            version: count.version,
+            extras: {
+              [shavings.id]: { extra: "bought", unitCostKobo: 300_000, paidBy: "card" },
+              [virkon.id]: { extra: "miscounted" },
+            },
+          },
+          TODAY,
+        ),
+      ),
+    ).toMatchObject({ message: "Choose how it was paid, or that it's still owed." });
+    // Nothing changed while it was refused.
+    expect(await onHand(feed.id)).toBe(10);
+
+    // Feed used since the count is still counted: only the difference found then applies.
+    await recordMovement(owner, { itemId: feed.id, type: "usage", quantity: 1, date: TODAY }, TODAY);
+    const applied = await applyCount(
+      owner,
+      count.id,
+      {
+        version: count.version,
+        extras: {
+          [shavings.id]: { extra: "bought", unitCostKobo: 300_000, paidBy: "later" },
+          [virkon.id]: { extra: "miscounted" },
+        },
+      },
+      TODAY,
+    );
+    expect(applied.status).toBe("applied");
+    expect([await onHand(feed.id), await onHand(shavings.id), await onHand(virkon.id)]).toEqual([7.375, 6, 7]);
+    expect((await listMovements(owner.farmId, feed.id))[0]).toMatchObject({
+      type: "adjustment",
+      quantity: -1.625,
+      notes: "Store count by Tunde",
+    });
+    // The 2 bags of shavings bought and never recorded are owed in spending.
+    const bought = (await listExpenses(owner.farmId)).find((e) =>
+      e.lines.some((l) => l.itemId === shavings.id && l.quantity === 2),
+    );
+    expect(bought).toMatchObject({ amountKobo: 600_000, paymentStatus: "unpaid" });
+    expect(await waitingCounts(owner.farmId)).toEqual([]);
+    // Checked once.
+    expect(await refusal(applyCount(owner, count.id, { version: applied.version }, TODAY))).toMatchObject({
+      status: 409,
+      code: "decided",
+    });
+  });
+
+  it("throws a count away without changing stock, and refuses a stale or unknown one", async () => {
+    const { owner, staff, feed, onHand } = await store();
+    const count = await submitCount(staff, { lines: [{ itemId: feed.id, counted: 2 }] }, TODAY);
+    expect(await refusal(discardCount(owner, count.id, { version: 99 }))).toMatchObject({ code: "stale" });
+    expect(await refusal(discardCount(owner, String(oid()), { version: 0 }))).toMatchObject({ status: 404 });
+    expect(await refusal(discardCount(owner, "nope", { version: 0 }))).toMatchObject({ status: 404 });
+    await discardCount(owner, count.id, { version: count.version });
+    expect(await onHand(feed.id)).toBe(10);
+    expect(await waitingCounts(owner.farmId)).toEqual([]);
+    expect(await refusal(discardCount(owner, count.id, { version: count.version + 1 }))).toMatchObject({
+      code: "decided",
+      message: "This count was already thrown away.",
+    });
+  });
+
+  it("names a thing deleted since it was counted, and lists counts newest first", async () => {
+    const { staff, feed } = await store();
+    await submitCount(staff, { date: "2026-11-20", lines: [{ itemId: feed.id, counted: 9 }] }, TODAY);
+    await submitCount(staff, { lines: [{ itemId: feed.id, counted: 10 }] }, TODAY);
+    expect((await waitingCounts(staff.farmId)).map((c) => c.date)).toEqual([TODAY, "2026-11-20"]);
+    expect(await waitingCounts(String(oid()))).toEqual([]);
+  });
+});

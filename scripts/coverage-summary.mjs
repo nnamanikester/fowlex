@@ -14,6 +14,6 @@ console.log(
     "|---|---:|---:|",
     ...["statements", "branches", "functions", "lines"].map(row),
     "",
-    "Covers `src/lib`, `src/models`, `src/app/api` and `src/proxy.ts`; pages and components are covered by the e2e job.",
+    "Covers `src/lib`, `src/models`, `src/app/api` and `src/proxy.ts`; components and screens have their own integration tests.",
   ].join("\n"),
 );

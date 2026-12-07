@@ -2,23 +2,35 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { EGG_SIZES, type EggSize, spanLabel, SUPPLY_CATEGORIES, type LogInput, validateLog } from "./rules";
+import {
+  BAG_KG,
+  bagsUsed,
+  EGG_SIZES,
+  type EggSize,
+  kgFromBags,
+  spanLabel,
+  SUPPLY_CATEGORIES,
+  type LogInput,
+  validateLog,
+} from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { placedCount } from "@/lib/batches/rules";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { scheduleFor } from "@/lib/health/rules";
+import { scheduleFor, vaccineFor } from "@/lib/health/rules";
 import { createHealthEvent } from "@/lib/health/service";
-import { dropLogFeed, syncLogFeed } from "@/lib/inventory/movements";
+import { dropLogFeed, stockItem, syncLogFeed } from "@/lib/inventory/movements";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
 import { SalesOrderModel } from "@/models/sales-order";
 
-export type LogView = LogInput & { id: string; version: number };
+/** A saved log. `sold` is only on logs from before Sales kept the birds sold; it's 0 on new ones. */
+export type LogView = LogInput & { id: string; version: number; sold: number };
 
 type Doc = Omit<LogInput, "batchId" | "feedItemId" | "supplies"> & {
+  sold?: number;
   _id: unknown;
   __v?: number;
   batchId: unknown;
@@ -33,10 +45,16 @@ const view = (l: Doc): LogView => ({
   date: l.date,
   endDate: l.endDate ?? null,
   deaths: l.deaths,
+  sick: l.sick ?? 0,
   culls: l.culls,
-  sold: l.sold,
+  sold: l.sold ?? 0,
   cockDeaths: l.cockDeaths ?? 0,
   feedKg: l.feedKg,
+  feedSource: l.feedSource ?? "kg",
+  feedBags: l.feedBags ?? null,
+  bagLeftBefore: l.bagLeftBefore ?? null,
+  bagLeft: l.bagLeft ?? null,
+  entry: l.entry ?? "detailed",
   feedType: l.feedType ?? "",
   feedItemId: l.feedItemId ? String(l.feedItemId) : null,
   waterLitres: l.waterLitres ?? null,
@@ -64,6 +82,8 @@ export async function listLogs(farmId: string, batchId: string): Promise<LogView
 
 export type LogTotals = {
   deaths: number;
+  /** Birds that fell sick, over all the logs (a bird sick twice counts twice). */
+  sick: number;
   culls: number;
   sold: number;
   /** A breeder flock's cocks that died. */
@@ -77,6 +97,7 @@ export type LogTotals = {
 };
 export const NO_TOTALS: LogTotals = {
   deaths: 0,
+  sick: 0,
   culls: 0,
   sold: 0,
   cockDeaths: 0,
@@ -114,6 +135,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
       $group: {
         _id: "$batchId",
         deaths: { $sum: "$deaths" },
+        sick: { $sum: { $ifNull: ["$sick", 0] } },
         culls: { $sum: "$culls" },
         sold: { $sum: "$sold" },
         cockDeaths: { $sum: { $ifNull: ["$cockDeaths", 0] } },
@@ -152,6 +174,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
       String(r._id),
       {
         deaths: r.deaths,
+        sick: r.sick,
         culls: r.culls,
         sold: r.sold,
         cockDeaths: r.cockDeaths,
@@ -182,16 +205,23 @@ async function deliveredBirds(farmId: string, ids: Types.ObjectId[]) {
 
 function clean(input: Record<string, unknown>) {
   const num = (v: unknown, empty: number | null) => (v === "" || v === undefined || v === null ? empty : v);
+  const bags = input.feedSource === "bags";
   return {
     batchId: input.batchId,
     date: input.date,
     // A span of one day is just a day.
     endDate: input.endDate === "" || input.endDate === undefined || input.endDate === input.date ? null : input.endDate,
     deaths: num(input.deaths, 0),
+    sick: num(input.sick, 0),
     culls: num(input.culls, 0),
-    sold: num(input.sold, 0),
     cockDeaths: num(input.cockDeaths, 0),
-    feedKg: num(input.feedKg, 0),
+    feedSource: input.feedSource ?? "kg",
+    // Worked out from the bags on the server (withFeed); a typed figure is ignored.
+    feedKg: bags ? 0 : num(input.feedKg, 0),
+    feedBags: bags ? num(input.feedBags, 0) : null,
+    bagLeftBefore: bags ? input.bagLeftBefore : null,
+    bagLeft: bags ? input.bagLeft : null,
+    entry: input.entry ?? "detailed",
     feedType: typeof input.feedType === "string" ? input.feedType.trim() : (input.feedType ?? ""),
     feedItemId: input.feedItemId === "" || input.feedItemId === undefined ? null : input.feedItemId,
     waterLitres: num(input.waterLitres, null),
@@ -301,7 +331,7 @@ export async function createLog(
     if (id && existing.clientRequestId === id) return { log: view(existing as unknown as Doc), created: false };
     throw alreadyLogged(log, String(existing._id));
   }
-  await withFeed(actor.farmId, log);
+  await withFeed(actor, log);
   try {
     const saved = await withTransaction(async (session) => {
       const [doc] = await DailyLogModel.create(
@@ -333,7 +363,8 @@ async function load(actor: CurrentUser, id: string) {
 /**
  * The vaccines and medicine given that day (or week): doses ticked from the schedule, and any
  * other vaccine or medicine typed by name. Each goes on the batch's health record like one entered
- * there, from stock when an item is chosen. A scheduled dose already recorded is left as it is.
+ * there, and comes off stock: the item chosen, else the farm's vaccine for that dose, else an item
+ * made for it, which then asks for its purchase. A scheduled dose already recorded is left as it is.
  */
 async function recordVaccines(
   actor: CurrentUser,
@@ -349,24 +380,43 @@ async function recordVaccines(
     const dose = schedule.find((d) => d.key === raw?.scheduleKey);
     const product = typeof raw?.product === "string" ? raw.product.trim() : "";
     if (!dose && !product) continue;
-    const fromStock =
-      typeof raw.itemId === "string" && raw.itemId && typeof raw.quantity === "number" && raw.quantity > 0;
+    const kind = dose ? "vaccination" : raw.kind === "medication" ? "medication" : "vaccination";
+    // Always from stock: the item chosen, else the farm's vaccine for this dose, else one made for
+    // it (empty, so it asks for its purchase). One bottle unless the log says how many.
+    const item =
+      typeof raw.itemId === "string" && Types.ObjectId.isValid(raw.itemId)
+        ? raw.itemId
+        : String(
+            (dose && (await vaccineItem(actor.farmId, dose)))?._id ??
+              (
+                await stockItem(null, actor, {
+                  name: dose ? dose.vaccine : product,
+                  category: kind === "medication" ? "medication" : "vaccine",
+                  unit: kind === "medication" ? "bottle" : "vial",
+                })
+              )._id,
+          );
+    const used = typeof raw.quantity === "number" && raw.quantity > 0 ? raw.quantity : 1;
+    // The days before birds can go for meat: the drug's own, set once on its item.
+    const withdrawalDays =
+      (await InventoryItemModel.findOne({ _id: item, farmId: actor.farmId }, { withdrawalDays: 1 }).lean())
+        ?.withdrawalDays ?? 0;
     try {
       await createHealthEvent(
         actor,
         {
           batchId: String(batch._id),
           date: log.endDate ?? log.date,
-          kind: dose ? "vaccination" : raw.kind === "medication" ? "medication" : "vaccination",
+          kind,
           product: dose ? dose.vaccine : product,
           scheduleKey: dose ? dose.key : null,
           route: dose ? dose.route : "",
           dose: "",
           givenBy: actor.name,
           costKobo: 0,
-          itemId: fromStock ? raw.itemId : null,
-          quantity: fromStock ? raw.quantity : null,
-          withdrawalDays: 0,
+          itemId: item,
+          quantity: used,
+          withdrawalDays,
           notes: "From the daily log",
         },
         {},
@@ -392,7 +442,8 @@ export async function updateLog(
   if (typeof version !== "number" || version !== doc.__v)
     throw new HttpError(409, "stale", "Someone changed this log while you were editing. Open it again.");
   const totals = (await logTotals(actor.farmId, [String(batch._id)], id)).get(String(batch._id));
-  const removed = totals ? totals.deaths + totals.culls + totals.sold : 0;
+  // Birds an older log recorded as taken for sale stay gone: that figure can't be edited any more.
+  const removed = (totals ? totals.deaths + totals.culls + totals.sold : 0) + (doc.sold ?? 0);
   const log = check(values, {
     today,
     placedOn: batch.placedOn,
@@ -404,7 +455,7 @@ export async function updateLog(
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);
   if (clash) throw alreadyLogged(log, String(clash._id));
-  await withFeed(actor.farmId, log);
+  await withFeed(actor, log);
   doc.set({ ...log, batchId: batch._id });
   try {
     await withTransaction(async (session) => {
@@ -432,8 +483,12 @@ export async function deleteLog(actor: CurrentUser, id: string) {
   });
 }
 
-/** Checks the chosen feed is a feed item on the farm, and names the log's feed after it. */
-async function withFeed(farmId: string, log: LogInput) {
+/**
+ * Checks the chosen feed is a feed item on the farm and names the log's feed after it, and works
+ * out the kg from bags when feed was counted that way.
+ */
+async function withFeed(actor: CurrentUser, log: LogInput) {
+  const farmId = actor.farmId;
   // Everything else used must be on the farm's stock list, and not feed (that has its own field).
   if (log.supplies.length) {
     const ids = log.supplies.map((s) => s.itemId);
@@ -444,8 +499,34 @@ async function withFeed(farmId: string, log: LogInput) {
     if (items.length !== new Set(ids).size)
       throw new HttpError(400, "invalid_log", "Choose things from your stock (feed goes in its own box).", "supplies");
   }
-  if (!log.feedItemId) return;
-  const item = await InventoryItemModel.findOne({ _id: log.feedItemId, farmId, category: "feed" }).lean();
-  if (!item) throw new HttpError(400, "invalid_log", "Choose a feed from your stock.", "feedItemId");
-  log.feedType = item.name.slice(0, 40);
+  const item = log.feedItemId
+    ? await InventoryItemModel.findOne({ _id: log.feedItemId, farmId, category: "feed" }).lean()
+    : null;
+  if (log.feedItemId && !item) throw new HttpError(400, "invalid_log", "Choose a feed from your stock.", "feedItemId");
+  if (item) log.feedType = item.name.slice(0, 40);
+  // Counted by bags: the kg those bags held (the item's bag size, else 25 kg).
+  if (log.feedSource === "bags") {
+    const used = bagsUsed({ before: log.bagLeftBefore!, opened: log.feedBags!, after: log.bagLeft! });
+    log.feedKg = kgFromBags(used, item?.unit === "bag" && item.unitKg ? item.unitKg : BAG_KG);
+  }
+  // Feed eaten that isn't in the store: it comes off a feed item made for it, which then asks for
+  // its purchase, so the feed is counted and its cost isn't lost.
+  if (!item && log.feedKg > 0) {
+    const made = await stockItem(null, actor, {
+      name: !log.feedType ? "Feed" : /feed/i.test(log.feedType) ? log.feedType : `${log.feedType} feed`,
+      category: "feed",
+      unit: "bag",
+      unitKg: BAG_KG,
+    });
+    log.feedItemId = String(made._id);
+    log.feedType = made.name.slice(0, 40);
+  }
+}
+
+/** The farm's vaccine item for a scheduled dose, if it has one. */
+async function vaccineItem(farmId: string, dose: { vaccine: string; disease: string }) {
+  const items = await InventoryItemModel.find({ farmId, category: "vaccine", archived: { $ne: true } })
+    .sort({ _id: 1 })
+    .lean();
+  return vaccineFor(items, dose);
 }

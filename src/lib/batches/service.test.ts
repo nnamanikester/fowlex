@@ -17,6 +17,7 @@ import { createHealthEvent } from "@/lib/health/service";
 import { createLog, updateLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { oid, setupTestDb } from "@/test/db";
+import { sellBirds } from "@/test/sales";
 
 setupTestDb();
 
@@ -325,7 +326,8 @@ describe("live birds from the logs", () => {
     const { actor, house, input } = await farm();
     const { batch } = await createBatch(actor, input(), {}, TODAY);
     await createLog(actor, { batchId: batch.id, date: "2026-11-20", deaths: 7, culls: 3 }, {}, TODAY);
-    await createLog(actor, { batchId: batch.id, date: "2026-11-25", deaths: 5, sold: 200 }, {}, TODAY);
+    await createLog(actor, { batchId: batch.id, date: "2026-11-25", deaths: 5 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 200, "2026-11-25");
 
     expect((await getBatch(actor.farmId, batch.id, TODAY))?.liveBirds).toBe(785);
     const [listed] = await listBatches(actor.farmId, TODAY);
@@ -340,7 +342,7 @@ describe("live birds from the logs", () => {
     expect((await refusal(createBatch(actor, input({ delivered: 300 }), { confirm: false }, TODAY)))?.warnings).toEqual(
       ["house_shared", "over_capacity"],
     );
-    await createLog(actor, { batchId: batch.id, date: TODAY, sold: 200 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 200, TODAY);
     expect((await refusal(createBatch(actor, input({ delivered: 300 }), {}, TODAY)))?.warnings).toEqual([
       "house_shared",
     ]);
@@ -349,7 +351,8 @@ describe("live birds from the logs", () => {
   it("won't place fewer birds than the logs already removed, or delete a logged batch", async () => {
     const { actor, input } = await farm();
     const { batch } = await createBatch(actor, input({ delivered: 100 }), {}, TODAY);
-    await createLog(actor, { batchId: batch.id, date: TODAY, deaths: 40, sold: 40 }, {}, TODAY);
+    await createLog(actor, { batchId: batch.id, date: TODAY, deaths: 40 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 40, TODAY);
     expect(await refusal(updateBatch(actor, batch.id, input({ delivered: 79 }), { version: 0 }, TODAY))).toMatchObject({
       status: 400,
       field: "delivered",
@@ -368,7 +371,8 @@ describe("closing a batch", () => {
 
   it("refuses while 5 birds are unaccounted for, saying how many", async () => {
     const { actor, batch } = await closing(100);
-    await createLog(actor, { batchId: batch.id, date: "2026-11-20", deaths: 3, culls: 2, sold: 90 }, {}, TODAY);
+    await createLog(actor, { batchId: batch.id, date: "2026-11-20", deaths: 3, culls: 2 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 90, "2026-11-20");
     const refused = await closeBatch(actor, batch.id, { version: 0 }, TODAY).catch((e) => e);
     expect(refused).toMatchObject({
       status: 409,
@@ -381,7 +385,8 @@ describe("closing a batch", () => {
 
   it("closes when every bird is accounted for, then locks logs, health records and edits", async () => {
     const { actor, batch, input } = await closing(100);
-    const { log } = await createLog(actor, { batchId: batch.id, date: "2026-11-20", deaths: 1, sold: 98 }, {}, TODAY);
+    const { log } = await createLog(actor, { batchId: batch.id, date: "2026-11-20", deaths: 1 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 98, "2026-11-20");
     expect((await refusal(closeBatch(actor, batch.id, { version: 0 }, TODAY)))?.code).toBe("birds_unaccounted");
     await createLog(actor, { batchId: batch.id, date: "2026-11-21", culls: 1 }, {}, TODAY);
 
@@ -409,7 +414,7 @@ describe("closing a batch", () => {
 
   it("closes on a day after the last record and not in the future, today by default", async () => {
     const { actor, batch } = await closing(10);
-    await createLog(actor, { batchId: batch.id, date: "2026-11-24", sold: 10 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 10, "2026-11-24");
     await createHealthEvent(
       actor,
       { batchId: batch.id, date: "2026-11-25", kind: "vet-visit", notes: "Clearance" },
@@ -437,7 +442,7 @@ describe("closing a batch", () => {
       code: "not_placed",
     });
 
-    await createLog(actor, { batchId: batch.id, date: TODAY, sold: 10 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 10, TODAY);
     const closed = await closeBatch(actor, batch.id, { version: 0 }, TODAY);
     expect(await refusal(reopenBatch(actor, planned.batch.id, TODAY))).toMatchObject({ code: "not_closed" });
     const reopened = await reopenBatch(actor, batch.id, TODAY);
@@ -448,7 +453,7 @@ describe("closing a batch", () => {
 
   it("refuses a close that loses a race", async () => {
     const { actor, batch } = await closing(10);
-    await createLog(actor, { batchId: batch.id, date: TODAY, sold: 10 }, {}, TODAY);
+    await sellBirds(actor.farmId, batch.id, 10, TODAY);
     const lost = Object.assign(new Error("No matching document"), { name: "VersionError" });
     const save = vi.spyOn(BatchModel.prototype, "save").mockRejectedValueOnce(lost);
     expect(await refusal(closeBatch(actor, batch.id, { version: 0 }, TODAY))).toMatchObject({ code: "stale" });

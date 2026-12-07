@@ -1,9 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { ClipboardList } from "lucide-react";
 
 import { InventoryBoard } from "./_components/inventory-board";
 import { InventoryAnalyticsView } from "./_components/inventory-analytics";
 import { InventoryTabs } from "./_components/inventory-tabs";
+import { UsedNotBought } from "./_components/used-not-bought";
+import { CountsToCheck } from "./_components/counts-to-check";
+import { LinkButton } from "@/components/ui/button";
+import { waitingCounts } from "@/lib/inventory/counts";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { readRange } from "@/lib/analytics/period";
@@ -34,17 +39,29 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
   const now = await requestToday();
   // Equipment and what stock is worth are money: only for those who see it.
   const money = can(user.role, "expense.read");
+  // Counts waiting to be checked, for those who put stock right; counting, for anyone who logs.
+  const counts = can(user.role, "inventory.write") ? await waitingCounts(user.farmId) : [];
   const tabs = (current: "analytics" | "stock") => (
-    <div className="mb-4">
+    <div className="mb-4 space-y-4">
       <InventoryTabs current={current} equipment={money} />
+      {can(user.role, "log.write") && (
+        <LinkButton href="/inventory/count" variant="secondary" size="sm">
+          <ClipboardList /> Count the store
+        </LinkButton>
+      )}
+      <CountsToCheck counts={counts} />
     </div>
   );
   if (query.view !== "stock") {
     const period = readRange(query, now);
-    const data = await inventoryAnalytics(user.farmId, period, now);
+    const [data, items] = await Promise.all([inventoryAnalytics(user.farmId, period, now), loadItems(user.farmId)]);
     return (
       <>
         {tabs("analytics")}
+        {/* Used and never bought needs doing, whichever tab Inventory opens on. */}
+        <div className="mb-4">
+          <UsedNotBought items={items} linked={can(user.role, "expense.write")} />
+        </div>
         <InventoryAnalyticsView
           data={money ? data : { ...data, valueKobo: 0, startValueKobo: 0, values: [], feedCost: [] }}
           period={period}

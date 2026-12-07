@@ -143,3 +143,30 @@ export function withdrawalUntil(events: Pick<HealthInput, "date" | "withdrawalDa
   const ends = events.map(withdrawalEnds).filter((d): d is string => d !== null && d >= today);
   return ends.length ? ends.sort().at(-1)! : null;
 }
+
+/** Words that name a vaccine or its disease ("newcastle", "lasota", "b1", "gumboro", "ibd"). */
+const vaccineWords = (dose: Pick<ScheduleItem, "vaccine" | "disease">) =>
+  [...new Set(`${dose.vaccine} ${dose.disease}`.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])].filter(
+    (w) => !["or", "and", "the", "disease", "booster", "vaccine", "dose"].includes(w),
+  );
+
+/**
+ * The farm's stock item for a scheduled dose: the first vaccine whose name has the vaccine's or the
+ * disease's name in it ("Lasota" for Newcastle (Lasota or B1), "IBD vaccine" for Gumboro).
+ */
+export function vaccineFor<I extends { name: string; category: string }>(
+  items: I[],
+  dose: Pick<ScheduleItem, "vaccine" | "disease">,
+): I | null {
+  const words = vaccineWords(dose);
+  return (
+    items.find(
+      (i) =>
+        i.category === "vaccine" &&
+        i.name
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .some((w) => words.includes(w)),
+    ) ?? null
+  );
+}

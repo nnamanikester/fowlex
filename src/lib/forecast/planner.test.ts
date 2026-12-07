@@ -77,12 +77,17 @@ describe("readLever and leverText", () => {
     expect(readLever("feedBagKobo", "18,500")).toBe(1_850_000);
     expect(readLever("feedBagKobo", " ₦18,500.50 ")).toBe(1_850_050);
     expect(readLever("chickKobo", "0")).toBe(0);
+    // A European keyboard's comma for the point.
+    expect(readLever("feedBagKobo", "18500,50")).toBe(1_850_050);
     expect(leverText("feedBagKobo", 1_850_050)).toBe("18500.5");
   });
 
   it("reads rates and counts to a tenth, and refuses what isn't a number or is too big", () => {
     expect(readLever("deathPct", "7.25%")).toBe(7.3);
     expect(readLever("batchesPerMonth", "2")).toBe(2);
+    // A comma is the decimal point here: these are small numbers.
+    expect(readLever("deathPct", "4,5")).toBe(4.5);
+    expect(readLever("batchesPerMonth", "1,5")).toBe(1.5);
     expect(leverText("deathPct", 7.3)).toBe("7.3");
     for (const bad of ["", "abc", "-5", "1.2.3", "5e3"]) expect(readLever("deathPct", bad)).toBeNull();
     expect(readLever("deathPct", "101")).toBeNull();

@@ -32,12 +32,20 @@ const TYPED = /^\d[\d,]*(\.\d{0,2})?$|^\.\d{1,2}$/;
  * isn't a number gives null rather than a rounded guess. Integer maths only.
  */
 export function nairaToKobo(input: string): number | null {
-  const text = input.replace(/[₦\s]/g, "");
+  const text = decimalComma(input.replace(/[₦\s]/g, ""));
   if (!text || !TYPED.test(text)) return null;
   const [whole = "", fraction = ""] = text.replace(/,/g, "").split(".");
   const kobo = Number(whole || "0") * 100 + Number(fraction.padEnd(2, "0"));
   return Number.isSafeInteger(kobo) ? kobo : null;
 }
+
+/**
+ * A comma used as the decimal point (a European phone keyboard): with no point, a comma followed by
+ * one or two digits at the end is the decimal point ("18500,50"). Commas before three digits group
+ * thousands as usual ("18,500").
+ */
+export const decimalComma = (text: string) =>
+  !text.includes(".") && /,\d{1,2}$/.test(text) ? text.replace(/,(\d{1,2})$/, ".$1") : text;
 
 /** True while `input` could still become a valid amount: what MoneyInput lets someone type. */
 export function isTypingNaira(input: string) {

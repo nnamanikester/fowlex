@@ -8,6 +8,7 @@ import { Archive, Boxes, LoaderCircle, Plus, Search, ShoppingCart, Trash2 } from
 import { toast } from "sonner";
 
 import { type SpendProps, useSpending } from "../../expenses/_components/expenses-board";
+import { recordPurchase, UsedNotBought } from "./used-not-bought";
 import { Field, useFocusFirstError } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import type { ItemView } from "@/lib/inventory/items";
@@ -29,6 +31,7 @@ import {
   quantity,
   UNITS,
   validateItem,
+  WITHDRAWAL_CATEGORIES,
 } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -114,6 +117,7 @@ export function InventoryBoard({
               )}
             </p>
           )}
+          <UsedNotBought items={items} onRecord={spending ? (i) => buying.spend(recordPurchase(i)) : undefined} />
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-0 flex-1 basis-56">
               <span className="sr-only">Search items</span>
@@ -177,7 +181,7 @@ export function InventoryBoard({
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-fg">{item.name}</span>
                           {item.low && <Badge tone="warning">Low</Badge>}
-                          {item.onHand < 0 && <Badge tone="danger">Count needed</Badge>}
+                          {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
                           {item.archived && <Badge>Archived</Badge>}
                         </span>
                         <span className="block text-xs text-fg-muted">
@@ -322,6 +326,7 @@ export function ItemSheet({
       unit: item.unit,
       unitKg: item.unitKg,
       reorderLevel: item.reorderLevel,
+      withdrawalDays: item.withdrawalDays ?? null,
       notes: item.notes,
     },
     validate: (values) => validateItem(values),
@@ -337,7 +342,7 @@ export function ItemSheet({
       }
     },
   });
-  useFocusFirstError(form, ["name", "category", "unit", "unitKg", "reorderLevel", "notes"]);
+  useFocusFirstError(form, ["name", "category", "unit", "unitKg", "reorderLevel", "withdrawalDays", "notes"]);
 
   const error = (name: keyof ItemInput) =>
     (form.submitCount > 0 || form.touched[name]) && typeof form.errors[name] === "string"
@@ -450,17 +455,14 @@ export function ItemSheet({
                 hint={weighed ? "So daily feed in kg comes off stock" : "Optional"}
               >
                 {(a11y) => (
-                  <Input
+                  <DecimalInput
                     {...a11y}
                     name="unitKg"
-                    inputMode="decimal"
                     className="num"
                     placeholder="25"
-                    value={numberValue(v.unitKg)}
+                    value={v.unitKg}
                     onBlur={form.handleBlur}
-                    onChange={(e) =>
-                      void form.setFieldValue("unitKg", e.target.value === "" ? null : Number(e.target.value))
-                    }
+                    onValueChange={(n) => void form.setFieldValue("unitKg", n)}
                   />
                 )}
               </Field>
@@ -472,21 +474,44 @@ export function ItemSheet({
               hint="Optional: alerts you when stock runs low"
             >
               {(a11y) => (
-                <Input
+                <DecimalInput
                   {...a11y}
                   name="reorderLevel"
-                  inputMode="decimal"
                   className="num"
                   placeholder="10"
-                  value={numberValue(v.reorderLevel)}
+                  value={v.reorderLevel}
                   onBlur={form.handleBlur}
-                  onChange={(e) =>
-                    void form.setFieldValue("reorderLevel", e.target.value === "" ? null : Number(e.target.value))
-                  }
+                  onValueChange={(n) => void form.setFieldValue("reorderLevel", n)}
                 />
               )}
             </Field>
           </div>
+          {WITHDRAWAL_CATEGORIES.includes(v.category) && (
+            <Field
+              id="withdrawalDays"
+              label="Days before birds can be sold for meat"
+              error={error("withdrawalDays")}
+              hint="From the label (withdrawal period). Set once: every dose given then warns until it's over."
+            >
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  name="withdrawalDays"
+                  inputMode="numeric"
+                  className="num"
+                  placeholder="5"
+                  value={numberValue(v.withdrawalDays ?? null)}
+                  onBlur={form.handleBlur}
+                  onChange={(e) =>
+                    void form.setFieldValue(
+                      "withdrawalDays",
+                      e.target.value === "" ? null : Number(e.target.value.replace(/\D/g, "")),
+                    )
+                  }
+                />
+              )}
+            </Field>
+          )}
           <Field id="notes" label="Notes" error={error("notes")} hint="Optional: brand, where it's kept">
             {(a11y) => <Textarea {...a11y} {...form.getFieldProps("notes")} rows={2} maxLength={500} />}
           </Field>
