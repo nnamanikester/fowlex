@@ -32,6 +32,7 @@ import { RecurringExpenseModel } from "./recurring-expense";
 import { ScenarioModel } from "./scenario";
 import { SalesOrderModel } from "./sales-order";
 import { SettingsModel } from "./settings";
+import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
 import { SupplierModel } from "./supplier";
 import { UserModel } from "./user";
@@ -74,6 +75,7 @@ export const ALL_MODELS = [
   SalesOrderModel,
   ScenarioModel,
   SettingsModel,
+  StockCountModel,
   StockMovementModel,
   SupplierModel,
   UserModel,
