@@ -123,6 +123,12 @@ const next = () => tap(/^Next/);
 const heading = (name: string | RegExp) => screen.getByRole("heading", { name });
 const slider = (name: string) => screen.getByRole("slider", { name });
 
+/** The first question, every time: which batch. */
+function pick(code = "B-2026-07") {
+  expect(heading("Which batch?")).toBeTruthy();
+  tap(new RegExp(`^${code}`));
+}
+
 /** Nothing else used from the store, and no birds weighed. */
 function noExtras() {
   tap("No");
@@ -140,7 +146,8 @@ function feed(opened: number, now: "End" | "Home" = "Home") {
 describe("the simple log", () => {
   it("logs a normal day in a few taps, says it back in plain words, then saves", async () => {
     renderSimple();
-    // One batch: no house to choose.
+    pick();
+    // Picked first, even with one batch.
     expect(heading("Which days are you logging?")).toBeTruthy();
     tap(/^Today/);
     expect(heading("Was everything normal today?")).toBeTruthy();
@@ -157,7 +164,7 @@ describe("the simple log", () => {
     expect(heading("Anything else to say?")).toBeTruthy();
     next();
     expect(heading("Is this right?")).toBeTruthy();
-    expect(screen.getByText("House by the gate (B-2026-07), today")).toBeTruthy();
+    expect(screen.getByText("B-2026-07 (House by the gate), today")).toBeTruthy();
     expect(screen.getByText("All fine: nobody sick, nobody died.")).toBeTruthy();
     expect(screen.getByText("3 bags of feed (75 kg).")).toBeTruthy();
 
@@ -179,11 +186,13 @@ describe("the simple log", () => {
     expect(typeof sent[0].requestId).toBe("string");
     // Logged: today can't be chosen again.
     tap("Log again");
+    pick();
     expect(screen.getByText("Today is already logged.")).toBeTruthy();
   });
 
   it("counts the sick and the dead when something happened, and won't go on without what it needs", async () => {
     renderSimple({ batches: [batch({ liveBirds: 3 })] });
+    pick();
     tap(/^Today/);
     tap(/^No, something happened/);
     expect(heading("What happened?")).toBeTruthy();
@@ -219,6 +228,7 @@ describe("the simple log", () => {
 
   it("goes back a step, keeping the answers", () => {
     renderSimple();
+    pick();
     tap(/^Today/);
     tap(/^No, something happened/);
     tap("One more death");
@@ -235,6 +245,7 @@ describe("the simple log", () => {
       // Last month's 3 Nov is logged already; last week isn't.
       logged: [{ batchId: b.id, date: "2026-11-03", endDate: null }],
     });
+    pick();
     expect(screen.getByRole("button", { name: /^Last week/ }).textContent).toContain("30 Nov to 6 Dec");
     const month = screen.getByRole("button", { name: /^Last month/ });
     expect(month.getAttribute("aria-disabled")).toBe("true");
@@ -251,7 +262,7 @@ describe("the simple log", () => {
     next();
     noExtras();
     next();
-    expect(screen.getByText("House by the gate (B-2026-07), last week, 30 Nov to 6 Dec")).toBeTruthy();
+    expect(screen.getByText("B-2026-07 (House by the gate), last week, 30 Nov to 6 Dec")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0]).toMatchObject({ date: "2026-11-30", endDate: "2026-12-06" });
@@ -259,17 +270,17 @@ describe("the simple log", () => {
 
   it("says when a batch is too young for a full week or month", () => {
     renderSimple({ batches: [batch({ placedOn: TODAY })] });
+    pick();
     expect(screen.getByRole("button", { name: /^Last week/ }).textContent).toContain(
       "B-2026-07 hasn't had a full week yet.",
     );
     expect(screen.getByRole("button", { name: /^Last month/ }).getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("asks which house when there are several, and counts a layer flock's eggs in trays", async () => {
+  it("asks which batch, and counts a layer flock's eggs in trays", async () => {
     const layers = batch({ id: "c".repeat(24), code: "L-2026-01", houseName: "Layer house", type: "layer" });
     renderSimple({ batches: [batch(), layers] });
-    expect(heading("Which house?")).toBeTruthy();
-    tap(/^Layer house/);
+    pick("L-2026-01");
     tap(/^Today/);
     tap(/^Yes, all fine/);
     expect(heading("How many eggs were collected?")).toBeTruthy();
@@ -291,6 +302,7 @@ describe("the simple log", () => {
   it("starts the feed from where the last bag log left the bag", () => {
     const b = batch();
     renderSimple({ marks: [{ batchId: b.id, date: addDays(TODAY, -1), endDate: null, bagLeft: 0.5 }] });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     // Not asked again: yesterday's log left it half full.
@@ -302,6 +314,7 @@ describe("the simple log", () => {
   it("keeps the log on the phone when there's no signal", async () => {
     answer = () => Promise.reject(new TypeError("Failed to fetch"));
     renderSimple();
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -325,6 +338,7 @@ describe("the simple log", () => {
         { status: 409 },
       );
     renderSimple();
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -340,6 +354,7 @@ describe("the simple log", () => {
     const b = batch();
     // Day 40 with nothing on the health record: Newcastle, Gumboro and the boosters are all due.
     renderSimple({ health: [] });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -367,6 +382,7 @@ describe("the simple log", () => {
   it("takes a given vaccine from the farm's own, in its unit", async () => {
     const lasota = { id: "f".repeat(24), name: "Lasota", unit: "bottle", category: "vaccine", onHand: 3 };
     renderSimple({ health: [], stock: [lasota] });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -395,6 +411,7 @@ describe("the simple log", () => {
       { id: "e".repeat(24), name: "Lasota", unit: "vial", category: "vaccine", onHand: 3 },
     ];
     renderSimple({ stock });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -420,8 +437,51 @@ describe("the simple log", () => {
     ]);
   });
 
+  it("asks how much of another bag was used, for things kept in bags", async () => {
+    const shavings = { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 };
+    renderSimple({ stock: [shavings] });
+    pick();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(1);
+    next();
+    tap("Yes");
+    expect(screen.getByLabelText("Full bags used")).toBeTruthy();
+    const part = slider("How much of another bag of Wood shavings was used?");
+    expect(part.getAttribute("aria-valuetext")).toBe("None of another bag");
+    tap("One more bag");
+    // Up three sixteenths: 3/16 of a bag besides the full one.
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(part, { key: "ArrowUp" });
+    expect(part.getAttribute("aria-valuetext")).toBe("3/16 of a bag used");
+    next();
+    tap("No");
+    next();
+    expect(screen.getByText("Also used: 1 3/16 bags Wood shavings.")).toBeTruthy();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(sent[0].supplies).toEqual([{ itemId: shavings.id, quantity: 1.1875 }]);
+  });
+
+  it("takes part of a bag alone, with no full bag", async () => {
+    const shavings = { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 };
+    renderSimple({ stock: [shavings] });
+    pick();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(1);
+    next();
+    tap("Yes");
+    for (let i = 0; i < 8; i++)
+      fireEvent.keyDown(slider("How much of another bag of Wood shavings was used?"), { key: "ArrowUp" });
+    next();
+    tap("No");
+    next();
+    expect(screen.getByText("Also used: ½ bag Wood shavings.")).toBeTruthy();
+  });
+
   it("changes its mind about using something, and can't say Yes with an empty store", () => {
     renderSimple({ stock: [] });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -434,6 +494,7 @@ describe("the simple log", () => {
     renderSimple({
       stock: [{ id: "a".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 }],
     });
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -446,6 +507,7 @@ describe("the simple log", () => {
 
   it("takes an average weight when birds were weighed", async () => {
     renderSimple();
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -469,6 +531,7 @@ describe("the simple log", () => {
 
   it("changes its mind about weighing", () => {
     renderSimple();
+    pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
@@ -483,12 +546,14 @@ describe("the simple log", () => {
     const b = batch();
     // Logged up to two days ago: only yesterday is missing.
     renderSimple({ logged: [{ batchId: b.id, date: addDays(TODAY, -2), endDate: null }] });
+    pick();
     tap(/^Yesterday/);
     expect(heading("Was everything normal yesterday?")).toBeTruthy();
     cleanup();
 
     // Last logged on Wednesday 2 Dec: Thursday to Sunday are missing.
     renderSimple({ logged: [{ batchId: b.id, date: "2026-12-02", endDate: null }] });
+    pick();
     const gap = screen.getByRole("button", { name: /^Days not logged yet/ });
     expect(gap.textContent).toContain("3 Dec to 6 Dec, 4 days");
     tap(/^Days not logged yet/);
@@ -498,7 +563,7 @@ describe("the simple log", () => {
     next();
     noExtras();
     next();
-    expect(screen.getByText("House by the gate (B-2026-07), the days not logged, 3 Dec to 6 Dec")).toBeTruthy();
+    expect(screen.getByText("B-2026-07 (House by the gate), the days not logged, 3 Dec to 6 Dec")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0]).toMatchObject({ date: "2026-12-03", endDate: "2026-12-06" });
@@ -508,10 +573,12 @@ describe("the simple log", () => {
     const b = batch();
     // Last logged on Sunday 29 Nov: the gap is exactly last week, already offered.
     renderSimple({ logged: [{ batchId: b.id, date: "2026-11-29", endDate: null }] });
+    pick();
     expect(screen.queryByRole("button", { name: /^Days not logged yet/ })).toBeNull();
     cleanup();
     // Never logged, placed 40 days ago: the last 31 days.
     renderSimple({ logged: [] });
+    pick();
     expect(screen.getByRole("button", { name: /^Days not logged yet/ }).textContent).toContain("31 days");
   });
 
@@ -526,7 +593,7 @@ describe("the two log screens", () => {
 
   it("opens staff on the simple log and remembers a switch to the detailed one", () => {
     wrap(<LogScreens simpleFirst {...props} />);
-    expect(heading("Which days are you logging?")).toBeTruthy();
+    expect(heading("Which batch?")).toBeTruthy();
     tap(/Use the detailed log/);
     expect(screen.getByRole("radio", { name: "A day" })).toBeTruthy();
     cleanup();

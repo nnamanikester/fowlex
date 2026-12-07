@@ -118,9 +118,9 @@ describe("the detailed log", () => {
     const now = level("How full is the open bag now?");
     fireEvent.keyDown(start, { key: "End" });
     fireEvent.keyDown(now, { key: "End" });
-    fireEvent.keyDown(now, { key: "ArrowDown" });
-    fireEvent.keyDown(now, { key: "ArrowDown" });
-    expect(now.getAttribute("aria-valuetext")).toBe("Half left");
+    // Down a sixteenth at a time to half.
+    for (let i = 0; i < 8; i++) fireEvent.keyDown(now, { key: "ArrowDown" });
+    expect(now.getAttribute("aria-valuetext")).toBe("½ left");
     expect(screen.getByText("Used: 2½ bags, 62.5 kg")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
@@ -143,7 +143,7 @@ describe("the detailed log", () => {
       marks: [{ batchId: batch().id, date: addDays(TODAY, -1), endDate: null, bagLeft: 0.5 }],
     });
     expect(screen.getByRole("radio", { name: "In bags" }).getAttribute("aria-checked")).toBe("true");
-    expect(level("How full was the open bag at the start?").getAttribute("aria-valuetext")).toBe("Half left");
+    expect(level("How full was the open bag at the start?").getAttribute("aria-valuetext")).toBe("½ left");
     expect(screen.getByText("Where the last log left it")).toBeTruthy();
     // Full now, with nothing opened: someone added feed.
     fireEvent.keyDown(level("How full is the open bag now?"), { key: "End" });

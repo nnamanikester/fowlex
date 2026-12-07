@@ -14,16 +14,22 @@ export type FeedSource = (typeof FEED_SOURCES)[number];
 /** Which screen wrote the log: the simple one for the farm hands, or the detailed one. */
 export const ENTRIES = ["simple", "detailed"] as const;
 export type Entry = (typeof ENTRIES)[number];
-/** How full the open bag is, judged by eye: empty, a quarter, half, three quarters, full. */
-export const BAG_LEVELS = [0, 0.25, 0.5, 0.75, 1] as const;
-export const BAG_LEVEL_LABELS: Record<number, string> = {
-  0: "Empty",
-  0.25: "A quarter left",
-  0.5: "Half left",
-  0.75: "Three quarters left",
-  1: "Full",
-};
-const isLevel = (v: unknown): v is number => typeof v === "number" && (BAG_LEVELS as readonly number[]).includes(v);
+/**
+ * How full the open bag is, judged by eye in sixteenths: each quarter of the bag in four, for a
+ * day's small use. 0 is empty, 1 is full.
+ */
+export const BAG_STEP = 1 / 16;
+export const BAG_LEVELS = Array.from({ length: 17 }, (_, i) => i / 16);
+const GLYPHS: Record<number, string> = { 2: "⅛", 4: "¼", 6: "⅜", 8: "½", 10: "⅝", 12: "¾", 14: "⅞" };
+/** A part of a bag in plain fractions: "⅜", "3/16", "¾". Empty for none. */
+export function bagPart(part: number) {
+  const sixteenths = Math.round(part * 16) % 16;
+  return sixteenths ? (GLYPHS[sixteenths] ?? `${sixteenths}/16`) : "";
+}
+/** How full the open bag is, in words: "Empty", "⅜ left", "3/16 left", "Full". */
+export const bagLevelLabel = (level: number) => (level <= 0 ? "Empty" : level >= 1 ? "Full" : `${bagPart(level)} left`);
+const isLevel = (v: unknown): v is number =>
+  typeof v === "number" && v >= 0 && v <= 1 && Number.isInteger(Math.round(v * 16 * 1e6) / 1e6);
 
 /** Bags eaten: what was left in the open bag before, plus the bags opened, less what's left now. */
 export const bagsUsed = ({ before, opened, after }: { before: number; opened: number; after: number }) =>
@@ -48,12 +54,15 @@ export function levelBefore(marks: BagMark[], batchId: string, date: string): nu
   return best ? best.bagLeft : null;
 }
 
-/** "2¼ bags", "½ bag", "No feed". */
-export function bagCount(n: number) {
-  if (n <= 0) return "No feed";
-  const whole = Math.floor(n);
-  const part = ({ 0.25: "¼", 0.5: "½", 0.75: "¾" } as Record<number, string>)[Math.round((n - whole) * 4) / 4] ?? "";
-  return `${whole || ""}${part} bag${n > 1 ? "s" : ""}`;
+/** "2¼ bags", "½ bag", "1 3/16 bags", "No feed": to the nearest sixteenth of a bag. */
+export function bagCount(n: number, none = "No feed") {
+  const sixteenths = Math.round(n * 16);
+  if (sixteenths <= 0) return none;
+  const whole = Math.floor(sixteenths / 16);
+  const part = bagPart((sixteenths % 16) / 16);
+  // A glyph sits on the number (2¼); a slash fraction needs a space (2 3/16).
+  const amount = !whole ? part : !part ? String(whole) : part.includes("/") ? `${whole} ${part}` : `${whole}${part}`;
+  return `${amount} bag${sixteenths > 16 ? "s" : ""}`;
 }
 
 export type LogInput = {
