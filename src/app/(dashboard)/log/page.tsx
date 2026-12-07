@@ -16,10 +16,7 @@ export const metadata: Metadata = { title: "Daily log" };
 export default function LogPage() {
   return (
     <RequirePermission permission="log.write">
-      <PageHeader
-        title="Daily log"
-        description="Each batch's deaths, sick birds, culls, feed, water, vaccines, medicine and anything else used."
-      />
+      <PageHeader title="Daily log" description="How the birds are, the feed they ate and anything used." />
       <Suspense fallback={<PageSkeleton />}>
         <Log />
       </Suspense>
