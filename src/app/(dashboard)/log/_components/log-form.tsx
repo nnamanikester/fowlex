@@ -746,7 +746,6 @@ export function LogForm({
                       {f.name}
                     </option>
                   ))}
-                  <option value="">Not from stock</option>
                 </Select>
               )}
             </Field>
@@ -973,7 +972,6 @@ function HealthGiven({
                       value={on.itemId}
                       onChange={(e) => onChange({ ...ticked, [d.key]: { ...on, itemId: e.target.value } })}
                     >
-                      <option value="">Not from stock</option>
                       {vaccines.map((i) => (
                         <option key={i.id} value={i.id}>
                           {i.name} ({quantity(i.onHand, i.unit as Unit)} left)
@@ -1053,7 +1051,6 @@ function HealthGiven({
                   });
                 }}
               >
-                <option value="">Not from stock</option>
                 {stock.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name} ({quantity(x.onHand, x.unit as Unit)} left)

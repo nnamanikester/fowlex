@@ -3,7 +3,7 @@ import "server-only";
 import type { ClientSession } from "mongoose";
 import { Types } from "mongoose";
 
-import { quantity as formatQuantity, nameKey } from "./rules";
+import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit } from "./rules";
 import { ledger, type LedgerRow, type Movement, type MovementType, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -273,6 +273,52 @@ export async function syncLogFeed(
         ],
         { session },
       );
+  }
+}
+
+/**
+ * A stock item by name, made the first time a log uses something the store doesn't list (a vaccine
+ * given, feed from a bag never recorded), so whatever is used is counted. It starts empty: using it
+ * takes it below zero, and it asks for the purchase to be recorded (with what it cost) until it is.
+ * A name already taken by another kind of thing gets the kind added ("Starter (feed)").
+ */
+export async function stockItem(
+  session: ClientSession | null,
+  actor: Pick<CurrentUser, "farmId" | "id">,
+  want: { name: string; category: Category; unit: Unit; unitKg?: number | null },
+) {
+  const find = (name: string) =>
+    InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
+      .session(session)
+      .lean();
+  let name = want.name.trim().slice(0, 60) || CATEGORY_LABELS[want.category];
+  let found = await find(name);
+  if (found && found.category !== want.category) {
+    name = `${name.slice(0, 50)} (${CATEGORY_LABELS[want.category].toLowerCase()})`;
+    found = await find(name);
+  }
+  if (found) return found;
+  try {
+    const [item] = await InventoryItemModel.create(
+      [
+        {
+          farmId: actor.farmId,
+          createdBy: actor.id,
+          name,
+          nameKey: nameKey(name),
+          category: want.category,
+          unit: want.unit,
+          unitKg: want.unitKg ?? null,
+          notes: "Added by a daily log: record its purchase so what it cost counts.",
+        },
+      ],
+      { session },
+    );
+    return item.toObject();
+  } catch (error) {
+    // Made by another log a moment ago.
+    if ((error as { code?: number }).code !== 11000) throw error;
+    return (await find(name))!;
   }
 }
 

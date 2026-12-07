@@ -6,6 +6,7 @@ import {
   scheduleFor,
   validateHealth,
   vaccinationPlan,
+  vaccineFor,
   withdrawalEnds,
   withdrawalUntil,
 } from "./rules";
@@ -113,5 +114,22 @@ describe("validateHealth", () => {
   it("only counts vaccinations towards the programme, and needs a vet's findings", () => {
     expect(validateHealth({ ...good, kind: "medication" }, ctx)).toHaveProperty("scheduleKey");
     expect(validateHealth({ ...good, kind: "vet-visit", product: "", scheduleKey: null }, ctx)).toHaveProperty("notes");
+  });
+});
+
+describe("vaccineFor", () => {
+  const items = [
+    { name: "Amprolium", category: "medication" },
+    { name: "IBD vaccine", category: "vaccine" },
+    { name: "Lasota", category: "vaccine" },
+    { name: "Newcastle tonic", category: "medication" },
+  ];
+  it("finds the farm's vaccine for a dose by the vaccine's or the disease's name", () => {
+    const [nd, ibd] = BROILER_SCHEDULE;
+    expect(vaccineFor(items, nd)?.name).toBe("Lasota");
+    expect(vaccineFor(items, ibd)?.name).toBe("IBD vaccine");
+    // Only vaccines: a drug with the disease in its name isn't one.
+    expect(vaccineFor(items.slice(0, 2).concat(items[3]), nd)).toBeNull();
+    expect(vaccineFor([], nd)).toBeNull();
   });
 });

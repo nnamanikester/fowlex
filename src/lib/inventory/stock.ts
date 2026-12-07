@@ -5,7 +5,9 @@
  * Weighted average cost: a purchase (or opening stock, or a count that finds more) adds its units
  * at its own cost; anything taken out (usage, a count that finds less) leaves at the average cost
  * of what was there at the time. Stock can go below zero when usage is logged before the purchase
- * is: those units are costed at the last average, and the item is flagged for a count.
+ * is (or for something never bought through Fowlex): those units are costed at the last average,
+ * and the item is flagged as used and not bought until the purchase is recorded. A purchase dated
+ * on or before the day it went short costs that usage properly.
  */
 /**
  * Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. Set:
@@ -56,16 +58,30 @@ export type LedgerRow<M extends Movement = Movement> = M & {
   balanceValueKobo: number;
 };
 
-export type StockLevel = { onHand: number; valueKobo: number; avgCostKobo: number | null };
+export type StockLevel = {
+  onHand: number;
+  valueKobo: number;
+  avgCostKobo: number | null;
+  /** Below zero (used and never bought): the day it went short. Null when it isn't. */
+  shortSince: string | null;
+};
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
 
 /** Every movement in order, with its cost and the running balance. */
 export function ledger<M extends Movement>(movements: M[]): { rows: LedgerRow<M>[]; level: StockLevel } {
-  const sorted = [...movements].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  // By day; within a day, what came in before what went out (stock bought that day was there to
+  // use, whenever it was entered), then in the order recorded.
+  const sorted = [...movements].sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      Number(a.quantity < 0) - Number(b.quantity < 0) ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
   let onHand = 0;
   let value = 0;
   let avg: number | null = null;
+  let shortSince: string | null = null;
   const rows = sorted.map((m) => {
     let moved: number;
     if (m.quantity >= 0) {
@@ -75,7 +91,10 @@ export function ledger<M extends Movement>(movements: M[]): { rows: LedgerRow<M>
     } else {
       moved = -Math.round(-m.quantity * (avg ?? 0));
     }
+    const before = onHand;
     onHand = round(onHand + m.quantity);
+    if (onHand < 0 && before >= 0) shortSince = m.date;
+    else if (onHand >= 0) shortSince = null;
     value += moved;
     if (onHand > 0) avg = value / onHand;
     else if (onHand === 0) value = 0;
@@ -87,6 +106,7 @@ export function ledger<M extends Movement>(movements: M[]): { rows: LedgerRow<M>
       onHand,
       valueKobo: onHand > 0 ? Math.round(value) : 0,
       avgCostKobo: avg === null ? null : Math.round(avg),
+      shortSince,
     },
   };
 }

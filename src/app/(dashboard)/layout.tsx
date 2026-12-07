@@ -35,7 +35,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     loadSettings(farmId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
-  const low = items.filter((i) => i.low).length;
+  // Running low, or used and never bought: either needs a purchase.
+  const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length;
   const badges =
     low || waiting ? { ...(low && { "/inventory": low }), ...(waiting && { "/expenses": waiting }) } : undefined;
   // Anyone who sees money is told when it isn't real.

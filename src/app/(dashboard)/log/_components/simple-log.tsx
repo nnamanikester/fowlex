@@ -17,7 +17,7 @@ import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
 import { addDays, formatRange } from "@/lib/dates";
-import { needsAttention, vaccinationPlan } from "@/lib/health/rules";
+import { needsAttention, vaccinationPlan, vaccineFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
 import { quantity, type Unit } from "@/lib/inventory/rules";
 import { useLogOutbox } from "@/lib/logs/outbox";
@@ -116,6 +116,8 @@ export function SimpleLog({
   const [notes, setNotes] = React.useState("");
   // Each vaccine due: given or not, as answered.
   const [given, setGiven] = React.useState<Record<string, boolean>>({});
+  // How many vials (or bottles) of each given: one unless they say more.
+  const [vials, setVials] = React.useState<Record<string, number>>({});
   const [usedAny, setUsedAny] = React.useState<boolean | null>(null);
   const [usedQty, setUsedQty] = React.useState<Record<string, number>>({});
   const [weighed, setWeighed] = React.useState<boolean | null>(null);
@@ -307,7 +309,11 @@ export function SimpleLog({
             ? "yesterday"
             : `on ${period.label}`
         : period.label.toLowerCase();
-  const vaccines = due.filter((d) => given[d.key]).map((d) => ({ scheduleKey: d.key, itemId: null, quantity: null }));
+  // Each comes off stock: the farm's vaccine for the dose, or (with none) one the server makes for it.
+  const vaccines = due
+    .filter((d) => given[d.key])
+    .map((d) => ({ scheduleKey: d.key, itemId: vaccineFor(stock, d)?.id ?? null, quantity: vials[d.key] ?? 1 }));
+  const unitOf = (d: (typeof due)[number]) => vaccineFor(stock, d)?.unit ?? "vial";
   const usedLines = body.supplies.map((sup) => {
     const item = usable.find((i) => i.id === sup.itemId);
     return item ? `${quantity(sup.quantity, item.unit as Unit)} ${item.name}` : "";
@@ -319,7 +325,13 @@ export function SimpleLog({
     normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
     used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
-    ...due.filter((d) => d.key in given).map((d) => `${d.vaccine}: ${given[d.key] ? "given" : "not given"}.`),
+    ...due
+      .filter((d) => d.key in given)
+      .map((d) =>
+        given[d.key]
+          ? `${d.vaccine}: given, ${quantity(vials[d.key] ?? 1, unitOf(d) as Unit)}.`
+          : `${d.vaccine}: not given.`,
+      ),
     ...(usedLines.filter(Boolean).length ? [`Also used: ${usedLines.filter(Boolean).join(", ")}.`] : []),
     ...(body.avgWeightGrams ? [`Average weight ${n(body.avgWeightGrams / 1000)} kg.`] : []),
     ...(notes.trim() ? [`Note: ${notes.trim()}`] : []),
@@ -367,6 +379,7 @@ export function SimpleLog({
     setLevel(null);
     setNotes("");
     setGiven({});
+    setVials({});
     setUsedAny(null);
     setUsedQty({});
     setWeighed(null);
@@ -659,6 +672,19 @@ export function SimpleLog({
                     label={`${d.vaccine}: not given`}
                   />
                 </div>
+                {given[d.key] && (
+                  <Count
+                    id={`vials-${d.key}`}
+                    label={`How many ${unitOf(d)}s of ${d.vaccine}?`}
+                    unit={unitOf(d)}
+                    hint={(() => {
+                      const item = vaccineFor(stock, d);
+                      return item ? `${quantity(item.onHand, item.unit as Unit)} in the store` : "None in the store";
+                    })()}
+                    value={vials[d.key] ?? 1}
+                    onChange={(v) => setVials((x) => ({ ...x, [d.key]: Math.max(1, v) }))}
+                  />
+                )}
               </fieldset>
             ))}
           </div>

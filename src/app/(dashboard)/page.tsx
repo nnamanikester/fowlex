@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { LowStockCard } from "./_components/low-stock-card";
+import { UsedNotBought } from "./inventory/_components/used-not-bought";
 import { PickupCard } from "./_components/pickup-card";
 import { OverviewBoard } from "./_components/overview-board";
 import { PageSkeleton } from "./_components/require-permission";
@@ -34,7 +35,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
     loadBatches(user.farmId),
     overview(user.farmId, now, asked),
   ]);
-  const low = items.filter((i) => i.low).sort((a, b) => a.onHand - b.onHand);
+  // Used and never bought has its own card; low is what's left, and running out.
+  const low = items.filter((i) => i.low && i.onHand >= 0).sort((a, b) => a.onHand - b.onHand);
   const toPickUp = batches.filter((b) => b.phase === "planned").sort((a, b) => a.placedOn.localeCompare(b.placedOn));
   // Vaccines due, drug withdrawals and breeder flocks short of cocks, across every batch.
   const alerts = await batchAlerts(user.farmId, batches, now);
@@ -43,6 +45,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
       <PageHeader title="Overview" description="Money at a glance, the batches on the farm and what needs attention." />
       <div className="space-y-4">
         <BatchAlerts alerts={alerts} />
+        <UsedNotBought items={items} linked={can(user.role, "expense.write")} />
         <PickupCard batches={toPickUp} today={now} />
         <OverviewBoard
           data={data}
