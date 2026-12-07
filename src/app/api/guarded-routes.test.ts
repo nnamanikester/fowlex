@@ -22,6 +22,9 @@ import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
 import { POST as emailPayslip } from "./payroll/[id]/payslips/email/route";
 import { GET as payslips } from "./payroll/[id]/payslips/route";
+import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
+import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
+import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
 import { DELETE as deleteItem, PATCH as updateItem } from "./inventory/items/[id]/route";
 import { GET as listItems, POST as createItem } from "./inventory/items/route";
 import { POST as disposeAsset } from "./assets/[id]/dispose/route";
@@ -577,6 +580,60 @@ describe("close and reopen routes", () => {
     session.user = owner;
     const reopened = await reopenBatch(req("POST", `/api/batches/${batch.id}/reopen`), ctx(batch.id));
     expect((await reopened.json()).status).toBe("selling");
+  });
+});
+
+describe("store count routes", () => {
+  it("farm hands send a count; owners and managers check it, put it right or throw it away", async () => {
+    const manager = await signInAs("manager");
+    const item = await (
+      await createItem(
+        req("POST", "/api/inventory/items", { name: "Virkon S", category: "disinfectant", unit: "sachet" }),
+      )
+    ).json();
+    session.user = { ...manager, role: "staff" };
+    const sent = await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }));
+    expect(sent.status).toBe(201);
+    const count = await sent.json();
+    expect(
+      (await submitCount(new Request(`${BASE}/api/inventory/counts`, { method: "POST", body: "{oops" }))).status,
+    ).toBe(400);
+    // Checking is for those who put stock right.
+    expect((await listCounts()).status).toBe(403);
+    expect(
+      (await applyCount(req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }), ctx(count.id))).status,
+    ).toBe(403);
+
+    session.user = manager;
+    expect(await (await listCounts()).json()).toHaveLength(1);
+    const applied = await applyCount(
+      req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }),
+      ctx(count.id),
+    );
+    expect((await applied.json()).status).toBe("applied");
+    const other = await (
+      await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }))
+    ).json();
+    expect(
+      (await discardCount(req("POST", `/api/inventory/counts/${other.id}/discard`, { version: 0 }), ctx(other.id)))
+        .status,
+    ).toBe(204);
+    expect(
+      (
+        await applyCount(
+          new Request(`${BASE}/api/inventory/counts/${other.id}/apply`, { method: "POST", body: "{oops" }),
+          ctx(other.id),
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await discardCount(
+          new Request(`${BASE}/api/inventory/counts/${other.id}/discard`, { method: "POST", body: "{oops" }),
+          ctx(other.id),
+        )
+      ).status,
+    ).toBe(409);
   });
 });
 

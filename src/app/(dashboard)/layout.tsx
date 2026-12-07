@@ -10,6 +10,7 @@ import { can } from "@/lib/auth/permissions";
 import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
+import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
 import { WorkspaceProvider } from "@/lib/workspace";
 
@@ -28,15 +29,17 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 async function SignedIn({ children }: { children: React.ReactNode }) {
   const { id, name, email, role, farmId } = await requireUser();
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings] = await Promise.all([
+  const [batches, items, waiting, settings, counts] = await Promise.all([
     can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
     can(role, "inventory.read") ? loadItems(farmId) : [],
     can(role, "expense.approve") ? pendingApprovals(farmId) : 0,
     loadSettings(farmId),
+    // Store counts waiting for someone who can put the stock right.
+    can(role, "inventory.write") ? waitingCountTotal(farmId) : 0,
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
-  const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length;
+  const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length + counts;
   const badges =
     low || waiting ? { ...(low && { "/inventory": low }), ...(waiting && { "/expenses": waiting }) } : undefined;
   // Anyone who sees money is told when it isn't real.
