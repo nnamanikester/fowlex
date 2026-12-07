@@ -32,6 +32,7 @@ import {
 import type { OrderView, Quote } from "@/lib/sales/service";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 export type BatchOption = { id: string; code: string; liveBirds: number; birdGrams?: number };
 export type CustomerOption = { id: string; name: string };
@@ -556,9 +557,7 @@ export function OrderSheet({
                                 onChange={(e) =>
                                   setRows((list) =>
                                     list.map((x) =>
-                                      x.key === r.key
-                                        ? { ...x, kg: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) }
-                                        : x,
+                                      x.key === r.key ? { ...x, kg: decimalText(e.target.value).slice(0, 9) } : x,
                                     ),
                                   )
                                 }

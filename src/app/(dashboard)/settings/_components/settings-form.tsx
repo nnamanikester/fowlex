@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatInvoiceNumber, type SettingsInput, validateSettings } from "@/lib/settings/rules";
 import { useToday } from "@/lib/use-today";
@@ -154,17 +155,14 @@ export function SettingsForm({ initial }: { initial: Values }) {
               </span>
               {form.values.vatEnabled && (
                 <span className="flex items-center gap-1.5">
-                  <Input
+                  <DecimalInput
                     aria-label="VAT rate (%)"
                     aria-invalid={error("vatRateBps") ? true : undefined}
-                    inputMode="decimal"
                     className="num w-20"
-                    value={Number.isFinite(form.values.vatRateBps) ? String(form.values.vatRateBps / 100) : ""}
-                    onChange={(e) =>
-                      void form.setFieldValue(
-                        "vatRateBps",
-                        e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * 100),
-                      )
+                    decimals={2}
+                    value={Number.isFinite(form.values.vatRateBps) ? form.values.vatRateBps / 100 : null}
+                    onValueChange={(n) =>
+                      void form.setFieldValue("vatRateBps", n === null ? Number.NaN : Math.round(n * 100))
                     }
                   />
                   <span className="text-sm text-fg-muted">%</span>
@@ -251,19 +249,13 @@ export function SettingsForm({ initial }: { initial: Values }) {
             hint="House capacity is suggested from floor area at this density. 10–12 suits open-sided houses; less in the hot season."
           >
             {(a11y) => (
-              <Input
+              <DecimalInput
                 {...a11y}
                 name="stockingDensity"
-                inputMode="decimal"
                 className="num"
-                value={Number.isFinite(form.values.stockingDensity) ? String(form.values.stockingDensity) : ""}
+                value={Number.isFinite(form.values.stockingDensity) ? form.values.stockingDensity : null}
                 onBlur={form.handleBlur}
-                onChange={(e) =>
-                  void form.setFieldValue(
-                    "stockingDensity",
-                    e.target.value === "" ? Number.NaN : Number(e.target.value),
-                  )
-                }
+                onValueChange={(n) => void form.setFieldValue("stockingDensity", n ?? Number.NaN)}
               />
             )}
           </Field>

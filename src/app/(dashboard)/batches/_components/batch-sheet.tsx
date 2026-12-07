@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import {
   ageOn,
@@ -221,12 +222,12 @@ export function BatchSheet({
   /** A weeks field stored in days (point of lay) or in weeks (the laying period). */
   const weeksField = (name: "pointOfLayAgeDays" | "layWeeks", perWeek: number) => ({
     name,
-    inputMode: "decimal" as const,
     className: "num",
-    value: Number.isFinite(v[name]) ? String(Math.round((v[name] / perWeek) * 10) / 10) : "",
+    decimals: 1,
+    value: Number.isFinite(v[name]) ? Math.round((v[name] / perWeek) * 10) / 10 : null,
     onBlur: form.handleBlur,
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      void form.setFieldValue(name, e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * perWeek)),
+    onValueChange: (n: number | null) =>
+      void form.setFieldValue(name, n === null ? Number.NaN : Math.round(n * perWeek)),
   });
 
   const title = batch ? `Edit ${batch.code}` : "New batch";
@@ -531,7 +532,7 @@ export function BatchSheet({
                 error={error("pointOfLayAgeDays")}
                 hint={layOn ? <>Point of lay {day(layOn)}</> : undefined}
               >
-                {(a11y) => <Input {...a11y} {...weeksField("pointOfLayAgeDays", 7)} />}
+                {(a11y) => <DecimalInput {...a11y} {...weeksField("pointOfLayAgeDays", 7)} />}
               </Field>
               <Field
                 id="layWeeks"
@@ -539,7 +540,7 @@ export function BatchSheet({
                 error={error("layWeeks")}
                 hint={layEnds ? <>Until {day(layEnds)}</> : undefined}
               >
-                {(a11y) => <Input {...a11y} {...weeksField("layWeeks", 1)} />}
+                {(a11y) => <DecimalInput {...a11y} {...weeksField("layWeeks", 1)} />}
               </Field>
             </div>
           ) : (
@@ -561,18 +562,14 @@ export function BatchSheet({
               </Field>
               <Field id="targetWeightGrams" label="Target weight (kg)" error={error("targetWeightGrams")}>
                 {(a11y) => (
-                  <Input
+                  <DecimalInput
                     {...a11y}
                     name="targetWeightGrams"
-                    inputMode="decimal"
                     className="num"
-                    value={Number.isFinite(v.targetWeightGrams) ? String(v.targetWeightGrams / 1000) : ""}
+                    value={Number.isFinite(v.targetWeightGrams) ? v.targetWeightGrams / 1000 : null}
                     onBlur={form.handleBlur}
-                    onChange={(e) =>
-                      void form.setFieldValue(
-                        "targetWeightGrams",
-                        e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value) * 1000),
-                      )
+                    onValueChange={(n) =>
+                      void form.setFieldValue("targetWeightGrams", n === null ? Number.NaN : Math.round(n * 1000))
                     }
                   />
                 )}

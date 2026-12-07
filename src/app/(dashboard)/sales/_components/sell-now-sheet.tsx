@@ -24,6 +24,7 @@ import type { QuickSale } from "@/lib/sales/quick";
 import { type PriceOption, priceLabel } from "@/lib/shop/prices";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 type PaidBy = "cash" | "transfer" | "later";
 type Goods = "birds" | "eggs" | "both";
@@ -426,7 +427,7 @@ export function SellNowSheet({
                           estimate ? `About ${(Math.round(estimate / 100) / 10).toLocaleString("en-NG")}` : "4.4"
                         }
                         value={kg}
-                        onChange={(e) => setKg(e.target.value.replace(/[^\d.]/g, "").slice(0, 8))}
+                        onChange={(e) => setKg(decimalText(e.target.value).slice(0, 8))}
                       />
                     )}
                   </Field>

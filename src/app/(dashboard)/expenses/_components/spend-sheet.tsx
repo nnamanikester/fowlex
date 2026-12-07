@@ -14,6 +14,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetKind, DEFAULT_LIFE } from "@/lib/assets/rules";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { sendOrKeep } from "@/lib/offline/outbox";
@@ -35,6 +36,7 @@ import type { SupplierView } from "@/lib/suppliers/service";
 import { ordinal } from "@/lib/recurring/rules";
 import { uploadReceipt } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 export type SpendDefaults = {
   kind?: "stock" | "other";
@@ -367,7 +369,7 @@ export function SpendSheet({
                           inputMode="decimal"
                           className="num"
                           value={r.quantity}
-                          onChange={(e) => setRow(r.key, { quantity: e.target.value.replace(/[^\d.]/g, "") })}
+                          onChange={(e) => setRow(r.key, { quantity: decimalText(e.target.value) })}
                         />
                       )}
                     </Field>
@@ -747,13 +749,7 @@ function NewItemFields({ index, value, onChange }: { index: number; value: NewIt
       {value.category === "feed" && value.unit !== "kg" && (
         <Field id={`newItem.${index}.unitKg`} label={`Kg per ${value.unit}`}>
           {(a11y) => (
-            <Input
-              {...a11y}
-              inputMode="decimal"
-              className="num"
-              value={value.unitKg === null ? "" : String(value.unitKg)}
-              onChange={(e) => set({ unitKg: e.target.value === "" ? null : Number(e.target.value) })}
-            />
+            <DecimalInput {...a11y} className="num" value={value.unitKg} onValueChange={(unitKg) => set({ unitKg })} />
           )}
         </Field>
       )}

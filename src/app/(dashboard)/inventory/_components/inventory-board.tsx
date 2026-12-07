@@ -17,6 +17,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import type { ItemView } from "@/lib/inventory/items";
@@ -454,17 +455,14 @@ export function ItemSheet({
                 hint={weighed ? "So daily feed in kg comes off stock" : "Optional"}
               >
                 {(a11y) => (
-                  <Input
+                  <DecimalInput
                     {...a11y}
                     name="unitKg"
-                    inputMode="decimal"
                     className="num"
                     placeholder="25"
-                    value={numberValue(v.unitKg)}
+                    value={v.unitKg}
                     onBlur={form.handleBlur}
-                    onChange={(e) =>
-                      void form.setFieldValue("unitKg", e.target.value === "" ? null : Number(e.target.value))
-                    }
+                    onValueChange={(n) => void form.setFieldValue("unitKg", n)}
                   />
                 )}
               </Field>
@@ -476,17 +474,14 @@ export function ItemSheet({
               hint="Optional: alerts you when stock runs low"
             >
               {(a11y) => (
-                <Input
+                <DecimalInput
                   {...a11y}
                   name="reorderLevel"
-                  inputMode="decimal"
                   className="num"
                   placeholder="10"
-                  value={numberValue(v.reorderLevel)}
+                  value={v.reorderLevel}
                   onBlur={form.handleBlur}
-                  onChange={(e) =>
-                    void form.setFieldValue("reorderLevel", e.target.value === "" ? null : Number(e.target.value))
-                  }
+                  onValueChange={(n) => void form.setFieldValue("reorderLevel", n)}
                 />
               )}
             </Field>

@@ -15,6 +15,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import {
   type HouseInput,
@@ -240,17 +241,14 @@ function HouseSheet({
           <div className="grid grid-cols-2 gap-3">
             <Field id="floorAreaSqm" label="Floor area (m²)" error={error("floorAreaSqm")} hint="Optional">
               {(a11y) => (
-                <Input
+                <DecimalInput
                   {...a11y}
                   name="floorAreaSqm"
-                  inputMode="decimal"
                   className="num"
                   placeholder="120"
-                  value={numberValue(form.values.floorAreaSqm)}
+                  value={form.values.floorAreaSqm}
                   onBlur={form.handleBlur}
-                  onChange={(e) =>
-                    void form.setFieldValue("floorAreaSqm", e.target.value === "" ? null : Number(e.target.value))
-                  }
+                  onValueChange={(n) => void form.setFieldValue("floorAreaSqm", n)}
                 />
               )}
             </Field>

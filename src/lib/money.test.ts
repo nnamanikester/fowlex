@@ -68,4 +68,15 @@ describe("isTypingNaira", () => {
     for (const ok of ["", "1", "1,2", "12.", "12.3", "12.34", ".5"]) expect(isTypingNaira(ok)).toBe(true);
     for (const bad of ["12.345", "a", "-", "1..2"]) expect(isTypingNaira(bad)).toBe(false);
   });
+
+  describe("naira typed with a comma for the point", () => {
+    it("reads a comma before one or two digits at the end as the point, and commas before three as thousands", () => {
+      expect(nairaToKobo("18500,50")).toBe(1_850_050);
+      expect(nairaToKobo("1,5")).toBe(150);
+      expect(nairaToKobo("18,500")).toBe(1_850_000);
+      expect(nairaToKobo("1,234,567")).toBe(123_456_700);
+      // A point already there: commas are thousands.
+      expect(nairaToKobo("1,234.5")).toBe(123_450);
+    });
+  });
 });
