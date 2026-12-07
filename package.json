@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test",
+    "check:app": "playwright test",
     "format": "prettier --write .",
     "prepare": "husky",
     "db": "node scripts/dev-db.mjs",
