@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { validateLog } from "./rules";
-import { createLog, deleteLog, updateLog } from "./service";
+import { createLog, listLogs, deleteLog, updateLog } from "./service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { listHealth } from "@/lib/health/service";
@@ -180,5 +180,78 @@ describe("a log records what was used, like feed", () => {
       ["Lasota booster", "vaccination", null, "From the daily log"],
     ]);
     expect(await onHand(vaccine.id)).toBe(3);
+  });
+
+  it("counts feed by bags: the kg come from the bags eaten, and stock goes down by them", async () => {
+    const { owner, batch, feed, onHand } = await farm();
+    const byBags = { batchId: batch.id, feedItemId: feed.id, feedSource: "bags", entry: "simple" };
+    // A full bag open at the start, two more opened, half of one left: 2½ bags, 62.5 kg.
+    const { log } = await createLog(
+      owner,
+      { ...byBags, date: "2026-11-20", feedBags: 2, bagLeftBefore: 1, bagLeft: 0.5, feedKg: 999 },
+      {},
+      TODAY,
+    );
+    expect(log).toMatchObject({
+      feedSource: "bags",
+      feedBags: 2,
+      bagLeftBefore: 1,
+      bagLeft: 0.5,
+      feedKg: 62.5,
+      feedType: "Starter feed",
+      entry: "simple",
+    });
+    expect(await onHand(feed.id)).toBe(37.5);
+
+    // The next day starts from the half bag: nothing opened, a quarter left, ¼ bag eaten.
+    const next = await createLog(
+      owner,
+      { ...byBags, date: "2026-11-21", feedBags: 0, bagLeftBefore: 0.5, bagLeft: 0.25 },
+      {},
+      TODAY,
+    );
+    expect(next.log.feedKg).toBe(6.3);
+    // Editing the first log's level changes what it used, and the stock with it.
+    await updateLog(owner, log.id, { ...log, bagLeft: 0 }, log.version, TODAY);
+    expect((await listLogs(owner.farmId, batch.id)).find((l) => l.id === log.id)?.feedKg).toBe(75);
+
+    // More in the bag than before with nothing opened is refused, on the level now.
+    expect(
+      await createLog(
+        owner,
+        { ...byBags, date: "2026-11-22", feedBags: 0, bagLeftBefore: 0.25, bagLeft: 0.5 },
+        {},
+        TODAY,
+      ).catch((e) => e.field),
+    ).toBe("bagLeft");
+
+    // No feed from stock: a bag is 25 kg.
+    const { log: loose } = await createLog(
+      owner,
+      { ...byBags, feedItemId: null, date: "2026-11-23", feedBags: 1, bagLeftBefore: 0, bagLeft: 0 },
+      {},
+      TODAY,
+    );
+    expect(loose.feedKg).toBe(25);
+  });
+
+  it("uses the feed's own bag size", async () => {
+    const { owner, batch } = await farm();
+    const big = await createItem(owner, { name: "Finisher 50", category: "feed", unit: "bag", unitKg: 50 });
+    const { log } = await createLog(
+      owner,
+      {
+        batchId: batch.id,
+        date: "2026-11-20",
+        feedItemId: big.id,
+        feedSource: "bags",
+        feedBags: 1,
+        bagLeftBefore: 0,
+        bagLeft: 0.5,
+      },
+      {},
+      TODAY,
+    );
+    expect(log.feedKg).toBe(25);
   });
 });

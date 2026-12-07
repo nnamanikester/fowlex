@@ -18,7 +18,7 @@ export default function LogPage() {
     <RequirePermission permission="log.write">
       <PageHeader
         title="Daily log"
-        description="Each batch's deaths, culls, feed, water, vaccines, medicine and anything else used."
+        description="Each batch's deaths, sick birds, culls, feed, water, vaccines, medicine and anything else used."
       />
       <Suspense fallback={<PageSkeleton />}>
         <Log />
@@ -32,10 +32,13 @@ async function Log() {
   const now = await requestToday();
   const on = now;
   const batches = (await loadBatches(user.farmId)).filter((b) => b.phase === "active" || b.phase === "selling");
+  const logs = (await Promise.all(batches.map((b) => loadLogs(user.farmId, b.id)))).flat();
   // Today's and yesterday's logs for every batch on the farm, so the form opens them instantly.
-  const recent = (await Promise.all(batches.map((b) => loadLogs(user.farmId, b.id))))
-    .flat()
-    .filter((l) => l.date >= addDays(on, -1));
+  const recent = logs.filter((l) => l.date >= addDays(on, -1));
+  // Where each batch's open bag of feed stood after the logs that counted bags.
+  const marks = logs
+    .filter((l) => l.feedSource === "bags" && l.bagLeft !== null)
+    .map((l) => ({ batchId: l.batchId, date: l.date, endDate: l.endDate, bagLeft: l.bagLeft! }));
   const health = (await Promise.all(batches.map((b) => loadHealth(user.farmId, b.id)))).flat();
   const feeds = (await loadItems(user.farmId))
     .filter((i) => i.category === "feed" && !i.archived)
@@ -48,7 +51,7 @@ async function Log() {
   return (
     <>
       <HatcheryDue events={due} today={on} />
-      <LogForm batches={batches} recent={recent} health={health} feeds={feeds} stock={stock} today={on} />
+      <LogForm batches={batches} recent={recent} marks={marks} health={health} feeds={feeds} stock={stock} today={on} />
     </>
   );
 }

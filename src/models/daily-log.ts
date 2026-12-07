@@ -15,11 +15,18 @@ const schema = new Schema(
     /** The last day a week's or month's log covers; null for a single day. */
     endDate: { type: String, default: null },
     deaths: { type: Number, default: 0, min: 0 },
+    sick: { type: Number, default: 0, min: 0 },
     culls: { type: Number, default: 0, min: 0 },
+    /** Birds taken for sale, on logs from before Sales kept them; new logs leave it at 0. */
     sold: { type: Number, default: 0, min: 0 },
     /** A breeder flock's cocks that died; deaths count the hens. */
     cockDeaths: { type: Number, default: 0, min: 0 },
     feedKg: { type: Number, default: 0, min: 0 },
+    /** How the feed was counted: "kg", or "bags" (bags opened, and the open bag's level before and after). */
+    feedSource: { type: String, enum: ["kg", "bags"], default: "kg" },
+    feedBags: { type: Number, default: null, min: 0 },
+    bagLeftBefore: { type: Number, default: null, min: 0, max: 1 },
+    bagLeft: { type: Number, default: null, min: 0, max: 1 },
     feedType: { type: String, trim: true, default: "" },
     feedItemId: { type: Schema.Types.ObjectId, ref: "InventoryItem", default: null },
     waterLitres: { type: Number, default: null, min: 0 },
@@ -61,6 +68,8 @@ const schema = new Schema(
       ),
       default: null,
     },
+    /** Which screen wrote it: "simple" (the farm hands') or "detailed". */
+    entry: { type: String, enum: ["simple", "detailed"], default: "detailed" },
     /** The phone's id for the request that created it: a resent log returns this one. */
     clientRequestId: { type: String, default: null },
   },

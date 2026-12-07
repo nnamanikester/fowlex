@@ -126,6 +126,7 @@ import { FarmModel } from "@/models/farm";
 import { InviteModel } from "@/models/invite";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
+import { sellBirds } from "@/test/sales";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
 vi.mock("@/lib/auth/current-user", () => ({
@@ -557,7 +558,8 @@ describe("close and reopen routes", () => {
     });
 
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
-    await createLog(req("POST", "/api/logs", { batchId: batch.id, date: today, deaths: 2, sold: 8 }));
+    await createLog(req("POST", "/api/logs", { batchId: batch.id, date: today, deaths: 2 }));
+    await sellBirds(owner.farmId, batch.id, 8, today);
     const closed = await close();
     expect(closed.status).toBe(200);
     expect((await closed.json()).status).toBe("closed");
