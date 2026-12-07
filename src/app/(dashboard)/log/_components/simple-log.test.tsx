@@ -349,15 +349,42 @@ describe("the simple log", () => {
     next();
     expect(screen.getByRole("alert").textContent).toBe("Say whether each vaccine was given first.");
     tap(`${due[0].vaccine}: given`);
+    // Given: how many vials, one unless they say more. None in the store: it still logs.
+    expect(screen.getByText("None in the store")).toBeTruthy();
+    tap("One more vial");
     for (const d of due.slice(1)) tap(`${d.vaccine}: not given`);
     next();
     noExtras();
     next();
-    expect(screen.getByText(`${due[0].vaccine}: given.`)).toBeTruthy();
+    expect(screen.getByText(`${due[0].vaccine}: given, 2 vials.`)).toBeTruthy();
     expect(screen.getByText(`${due[1].vaccine}: not given.`)).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
-    expect(sent[0].vaccines).toEqual([{ scheduleKey: due[0].key, itemId: null, quantity: null }]);
+    // No item: the server makes one for it, below zero until it's bought.
+    expect(sent[0].vaccines).toEqual([{ scheduleKey: due[0].key, itemId: null, quantity: 2 }]);
+  });
+
+  it("takes a given vaccine from the farm's own, in its unit", async () => {
+    const lasota = { id: "f".repeat(24), name: "Lasota", unit: "bottle", category: "vaccine", onHand: 3 };
+    renderSimple({ health: [], stock: [lasota] });
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(1);
+    next();
+    const [nd, ...rest] = scheduleFor(batch().breed);
+    tap(`${nd.vaccine}: given`);
+    expect(screen.getByText("3 bottles in the store")).toBeTruthy();
+    expect(screen.getByLabelText(`How many bottles of ${nd.vaccine}?`)).toBeTruthy();
+    // Can't go below one.
+    tap("One less bottle");
+    expect((screen.getByLabelText(`How many bottles of ${nd.vaccine}?`) as HTMLInputElement).value).toBe("1");
+    for (const d of rest) tap(`${d.vaccine}: not given`);
+    next();
+    noExtras();
+    next();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(sent[0].vaccines).toEqual([{ scheduleKey: nd.key, itemId: lasota.id, quantity: 1 }]);
   });
 
   it("takes what else was used from the store, in each thing's own unit", async () => {

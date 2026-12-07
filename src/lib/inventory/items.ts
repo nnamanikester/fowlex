@@ -23,7 +23,7 @@ export type ItemView = ItemInput &
     lastBought?: { supplierId: string | null; unitCostKobo: number; date: string } | null;
   };
 
-const NONE: StockLevel = { onHand: 0, valueKobo: 0, avgCostKobo: null };
+const NONE: StockLevel = { onHand: 0, valueKobo: 0, avgCostKobo: null, shortSince: null };
 
 type Doc = ItemInput & { _id: unknown; __v?: number; archived?: boolean };
 const view = (i: Doc, level: StockLevel = NONE): ItemView => ({

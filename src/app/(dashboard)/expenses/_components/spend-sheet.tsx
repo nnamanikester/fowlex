@@ -43,6 +43,10 @@ export type SpendDefaults = {
   supplierId?: string;
   itemId?: string;
   batchId?: string;
+  /** How many of the item, to start with (what was used and never bought). */
+  quantity?: number;
+  /** The day it was bought, to start with (when it first ran short, so that usage is costed). */
+  date?: string;
 };
 type NewItem = { name: string; category: Category; unit: Unit; unitKg: number | null };
 type Row = { key: number; itemId: string; newItem: NewItem | null; quantity: string; unitCostKobo: number | null };
@@ -102,7 +106,7 @@ export function SpendSheet({
         key: 0,
         itemId: item?.id ?? "",
         newItem: active.length ? null : freshItem(),
-        quantity: "",
+        quantity: item && defaults.quantity ? String(defaults.quantity) : "",
         unitCostKobo: item?.lastBought?.unitCostKobo ?? item?.avgCostKobo ?? null,
       },
     ];
@@ -113,7 +117,7 @@ export function SpendSheet({
   const [description, setDescription] = React.useState("");
   const [payeeName, setPayeeName] = React.useState("");
   const [batchId, setBatchId] = React.useState(defaults.batchId ?? "");
-  const [date, setDate] = React.useState(today);
+  const [date, setDate] = React.useState(defaults.date && defaults.date <= today ? defaults.date : today);
   const [paid, setPaid] = React.useState<Paid>("already");
   const [how, setHow] = React.useState<Extract<PayMethod, "cash" | "transfer" | "pos">>("cash");
   const [files, setFiles] = React.useState<File[]>([]);

@@ -7,6 +7,7 @@ import { ArrowLeft, ClipboardCheck, MinusCircle, PackagePlus, Pencil, ShoppingCa
 import { toast } from "sonner";
 
 import { ItemSheet } from "../../_components/inventory-board";
+import { recordPurchase, shortfall } from "../../_components/used-not-bought";
 import { type SpendProps, useSpending } from "../../../expenses/_components/expenses-board";
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Panel, StatCard } from "@/components/kit";
@@ -59,7 +60,10 @@ export function ItemDetail({
   const [action, setAction] = React.useState<Action | null>(null);
   const buying = useSpending(
     spending ?? { categories: [], suppliers: [], items: [], batches: [], today, canWrite: false, canPay: false },
-    { spend: buyNow && spending ? { kind: "stock", itemId: item.id } : null },
+    // Opened to buy (a link from a list): a short item starts filled in to put it right.
+    {
+      spend: buyNow && spending ? (item.onHand < 0 ? recordPurchase(item) : { kind: "stock", itemId: item.id }) : null,
+    },
   );
   const [editing, setEditing] = React.useState(false);
   const [removing, setRemoving] = React.useState<MovementView | null>(null);
@@ -79,7 +83,7 @@ export function ItemDetail({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-fg-heading">{item.name}</h1>
               {item.low && <Badge tone="warning">Low</Badge>}
-              {item.onHand < 0 && <Badge tone="danger">Count needed</Badge>}
+              {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
               {item.archived && <Badge>Archived</Badge>}
             </div>
             <p className="text-sm text-fg-muted">
@@ -122,8 +126,17 @@ export function ItemDetail({
       </div>
 
       {item.onHand < 0 && (
-        <FormAlert title="More has been used than was recorded coming in.">
-          <p>A purchase may be missing. Record it, or count what&apos;s on the shelf.</p>
+        <FormAlert title={`${shortfall(item)}`}>
+          <p>
+            {spending
+              ? "Record what was bought and what it cost, so the stock is right and the cost counts. Or count what's on the shelf."
+              : "An owner or manager can record what was bought and what it cost."}
+          </p>
+          {spending && (
+            <Button size="sm" className="mt-2" onClick={() => buying.spend(recordPurchase(item))}>
+              <ShoppingCart /> Record the purchase
+            </Button>
+          )}
         </FormAlert>
       )}
 

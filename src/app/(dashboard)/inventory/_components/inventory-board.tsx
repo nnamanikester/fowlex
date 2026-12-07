@@ -8,6 +8,7 @@ import { Archive, Boxes, LoaderCircle, Plus, Search, ShoppingCart, Trash2 } from
 import { toast } from "sonner";
 
 import { type SpendProps, useSpending } from "../../expenses/_components/expenses-board";
+import { recordPurchase, UsedNotBought } from "./used-not-bought";
 import { Field, useFocusFirstError } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
@@ -114,6 +115,7 @@ export function InventoryBoard({
               )}
             </p>
           )}
+          <UsedNotBought items={items} onRecord={spending ? (i) => buying.spend(recordPurchase(i)) : undefined} />
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-0 flex-1 basis-56">
               <span className="sr-only">Search items</span>
@@ -177,7 +179,7 @@ export function InventoryBoard({
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-fg">{item.name}</span>
                           {item.low && <Badge tone="warning">Low</Badge>}
-                          {item.onHand < 0 && <Badge tone="danger">Count needed</Badge>}
+                          {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
                           {item.archived && <Badge>Archived</Badge>}
                         </span>
                         <span className="block text-xs text-fg-muted">

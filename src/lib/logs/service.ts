@@ -18,9 +18,9 @@ import { HttpError } from "@/lib/auth/guard";
 import { placedCount } from "@/lib/batches/rules";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { scheduleFor } from "@/lib/health/rules";
+import { scheduleFor, vaccineFor } from "@/lib/health/rules";
 import { createHealthEvent } from "@/lib/health/service";
-import { dropLogFeed, syncLogFeed } from "@/lib/inventory/movements";
+import { dropLogFeed, stockItem, syncLogFeed } from "@/lib/inventory/movements";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
@@ -331,7 +331,7 @@ export async function createLog(
     if (id && existing.clientRequestId === id) return { log: view(existing as unknown as Doc), created: false };
     throw alreadyLogged(log, String(existing._id));
   }
-  await withFeed(actor.farmId, log);
+  await withFeed(actor, log);
   try {
     const saved = await withTransaction(async (session) => {
       const [doc] = await DailyLogModel.create(
@@ -363,7 +363,8 @@ async function load(actor: CurrentUser, id: string) {
 /**
  * The vaccines and medicine given that day (or week): doses ticked from the schedule, and any
  * other vaccine or medicine typed by name. Each goes on the batch's health record like one entered
- * there, from stock when an item is chosen. A scheduled dose already recorded is left as it is.
+ * there, and comes off stock: the item chosen, else the farm's vaccine for that dose, else an item
+ * made for it, which then asks for its purchase. A scheduled dose already recorded is left as it is.
  */
 async function recordVaccines(
   actor: CurrentUser,
@@ -379,23 +380,38 @@ async function recordVaccines(
     const dose = schedule.find((d) => d.key === raw?.scheduleKey);
     const product = typeof raw?.product === "string" ? raw.product.trim() : "";
     if (!dose && !product) continue;
-    const fromStock =
-      typeof raw.itemId === "string" && raw.itemId && typeof raw.quantity === "number" && raw.quantity > 0;
+    const kind = dose ? "vaccination" : raw.kind === "medication" ? "medication" : "vaccination";
+    // Always from stock: the item chosen, else the farm's vaccine for this dose, else one made for
+    // it (empty, so it asks for its purchase). One bottle unless the log says how many.
+    const item =
+      typeof raw.itemId === "string" && Types.ObjectId.isValid(raw.itemId)
+        ? raw.itemId
+        : String(
+            (dose && (await vaccineItem(actor.farmId, dose)))?._id ??
+              (
+                await stockItem(null, actor, {
+                  name: dose ? dose.vaccine : product,
+                  category: kind === "medication" ? "medication" : "vaccine",
+                  unit: kind === "medication" ? "bottle" : "vial",
+                })
+              )._id,
+          );
+    const used = typeof raw.quantity === "number" && raw.quantity > 0 ? raw.quantity : 1;
     try {
       await createHealthEvent(
         actor,
         {
           batchId: String(batch._id),
           date: log.endDate ?? log.date,
-          kind: dose ? "vaccination" : raw.kind === "medication" ? "medication" : "vaccination",
+          kind,
           product: dose ? dose.vaccine : product,
           scheduleKey: dose ? dose.key : null,
           route: dose ? dose.route : "",
           dose: "",
           givenBy: actor.name,
           costKobo: 0,
-          itemId: fromStock ? raw.itemId : null,
-          quantity: fromStock ? raw.quantity : null,
+          itemId: item,
+          quantity: used,
           withdrawalDays: 0,
           notes: "From the daily log",
         },
@@ -435,7 +451,7 @@ export async function updateLog(
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);
   if (clash) throw alreadyLogged(log, String(clash._id));
-  await withFeed(actor.farmId, log);
+  await withFeed(actor, log);
   doc.set({ ...log, batchId: batch._id });
   try {
     await withTransaction(async (session) => {
@@ -467,7 +483,8 @@ export async function deleteLog(actor: CurrentUser, id: string) {
  * Checks the chosen feed is a feed item on the farm and names the log's feed after it, and works
  * out the kg from bags when feed was counted that way.
  */
-async function withFeed(farmId: string, log: LogInput) {
+async function withFeed(actor: CurrentUser, log: LogInput) {
+  const farmId = actor.farmId;
   // Everything else used must be on the farm's stock list, and not feed (that has its own field).
   if (log.supplies.length) {
     const ids = log.supplies.map((s) => s.itemId);
@@ -488,4 +505,24 @@ async function withFeed(farmId: string, log: LogInput) {
     const used = bagsUsed({ before: log.bagLeftBefore!, opened: log.feedBags!, after: log.bagLeft! });
     log.feedKg = kgFromBags(used, item?.unit === "bag" && item.unitKg ? item.unitKg : BAG_KG);
   }
+  // Feed eaten that isn't in the store: it comes off a feed item made for it, which then asks for
+  // its purchase, so the feed is counted and its cost isn't lost.
+  if (!item && log.feedKg > 0) {
+    const made = await stockItem(null, actor, {
+      name: !log.feedType ? "Feed" : /feed/i.test(log.feedType) ? log.feedType : `${log.feedType} feed`,
+      category: "feed",
+      unit: "bag",
+      unitKg: BAG_KG,
+    });
+    log.feedItemId = String(made._id);
+    log.feedType = made.name.slice(0, 40);
+  }
+}
+
+/** The farm's vaccine item for a scheduled dose, if it has one. */
+async function vaccineItem(farmId: string, dose: { vaccine: string; disease: string }) {
+  const items = await InventoryItemModel.find({ farmId, category: "vaccine", archived: { $ne: true } })
+    .sort({ _id: 1 })
+    .lean();
+  return vaccineFor(items, dose);
 }

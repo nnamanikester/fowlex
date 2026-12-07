@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createItem, deleteItem, listItems } from "./items";
-import { deleteMovement, listMovements, recordMovement, stockLevels } from "./movements";
+import { deleteMovement, listMovements, recordMovement, stockItem, stockLevels } from "./movements";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
@@ -69,6 +69,7 @@ describe("stock by hand", () => {
       onHand: 25,
       valueKobo: 46_250_000,
       avgCostKobo: 1_850_000,
+      shortSince: null,
     });
     const [item] = await listItems(actor.farmId);
     expect(item).toMatchObject({ onHand: 25, low: false, valueKobo: 46_250_000 });
@@ -198,7 +199,7 @@ describe("feed from the daily log", () => {
     expect((await stockLevels(actor.farmId)).get(feed.id)?.onHand).toBe(20);
   });
 
-  it("only takes feed from a feed item on the farm, and keeps logs without one", async () => {
+  it("only takes feed from a feed item on the farm, and makes one for feed the store doesn't list", async () => {
     const { actor, batch } = await farm();
     const diesel = await createItem(actor, { name: "Diesel", category: "fuel", unit: "litre" });
     expect(
@@ -213,7 +214,37 @@ describe("feed from the daily log", () => {
       {},
       TODAY,
     );
-    expect(log.feedItemId).toBeNull();
-    expect(await StockMovementModel.countDocuments({ farmId: actor.farmId })).toBe(0);
+    // Starter isn't in the store: a Starter feed item takes it, below zero until it's bought.
+    const made = (await listItems(actor.farmId)).find((i) => i.id === log.feedItemId);
+    expect(made).toMatchObject({ name: "Starter feed", category: "feed", onHand: -0.4, shortSince: TODAY });
+    expect(await StockMovementModel.countDocuments({ farmId: actor.farmId })).toBe(1);
+  });
+});
+
+describe("stockItem", () => {
+  it("finds an item by name, makes it empty when there's none, and names it apart from another kind", async () => {
+    const { actor } = await farm();
+    const made = await stockItem(null, actor, { name: "Tylosin", category: "medication", unit: "bottle" });
+    expect(made).toMatchObject({ name: "Tylosin", category: "medication", unit: "bottle" });
+    // Found again, whatever the spacing or case.
+    expect(
+      String((await stockItem(null, actor, { name: " tylosin ", category: "medication", unit: "bottle" }))._id),
+    ).toBe(String(made._id));
+    // "Starter" taken by something that isn't feed: the feed is "Starter (feed)".
+    await createItem(actor, { name: "Starter", category: "other", unit: "piece" });
+    const feed = await stockItem(null, actor, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
+    expect(feed).toMatchObject({ name: "Starter (feed)", category: "feed", unitKg: 25 });
+    // No name: named after its kind.
+    expect((await stockItem(null, actor, { name: "  ", category: "vaccine", unit: "vial" })).name).toBe("Vaccines");
+  });
+
+  it("returns the one another log made a moment before", async () => {
+    const { actor } = await farm();
+    const both = await Promise.all([
+      stockItem(null, actor, { name: "Lasota", category: "vaccine", unit: "vial" }),
+      stockItem(null, actor, { name: "Lasota", category: "vaccine", unit: "vial" }),
+    ]);
+    expect(String(both[0]._id)).toBe(String(both[1]._id));
+    expect((await listItems(actor.farmId)).filter((i) => i.name === "Lasota")).toHaveLength(1);
   });
 });

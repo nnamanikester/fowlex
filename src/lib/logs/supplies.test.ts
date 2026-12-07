@@ -6,8 +6,9 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { listHealth } from "@/lib/health/service";
 import { createHouse } from "@/lib/houses/service";
-import { createItem } from "@/lib/inventory/items";
-import { recordMovement, stockLevels } from "@/lib/inventory/movements";
+import { createExpense } from "@/lib/expenses/service";
+import { createItem, listItems } from "@/lib/inventory/items";
+import { listMovements, recordMovement, stockLevels } from "@/lib/inventory/movements";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -145,6 +146,9 @@ describe("a log records what was used, like feed", () => {
       ["nd-2", "vaccination", TODAY, "Ada", "From the daily log"],
     ]);
     expect(await onHand(vaccine.id)).toBe(4);
+    // No Newcastle vaccine in the store: one is made for it, used, and asks for its purchase.
+    const made = (await listItems(owner.farmId)).find((i) => i.category === "vaccine" && /newcastle/i.test(i.name))!;
+    expect(made).toMatchObject({ unit: "vial", onHand: -1, shortSince: TODAY });
     // Ticked again on an edit: already recorded, so nothing more.
     await updateLog(
       owner,
@@ -157,7 +161,7 @@ describe("a log records what was used, like feed", () => {
   });
 
   it("records any other vaccine or medicine given, typed by name, from stock when chosen", async () => {
-    const { owner, batch, vaccine, onHand } = await farm();
+    const { owner, batch, vaccine, drug, onHand } = await farm();
     await createLog(
       owner,
       {
@@ -180,6 +184,74 @@ describe("a log records what was used, like feed", () => {
       ["Lasota booster", "vaccination", null, "From the daily log"],
     ]);
     expect(await onHand(vaccine.id)).toBe(3);
+    // Amprolium typed by name is the Amprolium in the store: one comes off it.
+    expect(await onHand(drug.id)).toBe(19);
+  });
+
+  it("logs a dose given with nothing in the store, and the purchase recorded later costs it", async () => {
+    const { owner, batch } = await farm();
+    // A stocked Lasota is the Newcastle vaccine; none for Gumboro.
+    const lasota = await createItem(owner, { name: "Lasota", category: "vaccine", unit: "vial" });
+    await createLog(
+      owner,
+      {
+        batchId: batch.id,
+        date: "2026-11-20",
+        vaccines: [
+          { scheduleKey: "nd-1", quantity: 2 },
+          { product: "Tylosin", kind: "medication" },
+        ],
+      },
+      {},
+      TODAY,
+    );
+    const items = await listItems(owner.farmId);
+    expect(items.find((i) => i.id === lasota.id)).toMatchObject({ onHand: -2, shortSince: "2026-11-20" });
+    expect(items.find((i) => i.name === "Tylosin")).toMatchObject({
+      category: "medication",
+      unit: "bottle",
+      onHand: -1,
+      shortSince: "2026-11-20",
+    });
+
+    // Bought on the day it ran short: stock comes right, and the doses used are costed.
+    await createExpense(
+      owner,
+      { date: "2026-11-20", lines: [{ itemId: lasota.id, quantity: 2, unitCostKobo: 250_000 }], method: "cash" },
+      {},
+      TODAY,
+    );
+    expect((await listItems(owner.farmId)).find((i) => i.id === lasota.id)).toMatchObject({
+      onHand: 0,
+      shortSince: null,
+    });
+    const used = (await listMovements(owner.farmId, lasota.id)).find((m) => m.type === "usage")!;
+    expect(used.valueKobo).toBe(-500_000);
+  });
+
+  it("logs feed with nothing in the store: a feed item is made for it, and it asks for its purchase", async () => {
+    const { owner, batch } = await farm();
+    // The farm's only feed is Starter feed; this log says Finisher, with no item.
+    const { log } = await createLog(
+      owner,
+      { batchId: batch.id, date: "2026-11-20", feedKg: 50, feedType: "Finisher", feedItemId: null },
+      {},
+      TODAY,
+    );
+    expect(log.feedType).toBe("Finisher feed");
+    const made = (await listItems(owner.farmId)).find((i) => i.id === log.feedItemId)!;
+    expect(made).toMatchObject({ name: "Finisher feed", category: "feed", unit: "bag", unitKg: 25, onHand: -2 });
+    // The next log of Finisher uses the same item.
+    const next = await createLog(
+      owner,
+      { batchId: batch.id, date: "2026-11-21", feedKg: 25, feedType: "Finisher feed", feedItemId: null },
+      {},
+      TODAY,
+    );
+    expect(next.log.feedItemId).toBe(log.feedItemId);
+    // No feed at all: nothing is made.
+    const none = await createLog(owner, { batchId: batch.id, date: "2026-11-22", feedKg: 0 }, {}, TODAY);
+    expect(none.log.feedItemId).toBeNull();
   });
 
   it("counts feed by bags: the kg come from the bags eaten, and stock goes down by them", async () => {

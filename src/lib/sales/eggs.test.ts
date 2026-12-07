@@ -67,8 +67,12 @@ describe("egg stock", () => {
       unit: "tray",
     });
     expect(await eggTraysInStock(owner.farmId)).toBe(60);
-    // Feed out and eggs in come from the same log, each its own movement.
-    expect((await StockMovementModel.find({ "source.id": log.id }).lean()).map((m) => m.type)).toEqual(["laid"]);
+    // Feed out and eggs in come from the same log, each its own movement. The feed isn't in the
+    // store, so it comes off a feed item made for it.
+    expect((await StockMovementModel.find({ "source.id": log.id }).lean()).map((m) => m.type).sort()).toEqual([
+      "laid",
+      "usage",
+    ]);
     await updateLog(owner, log.id, { ...log, eggs: { collected: 915, cracked: 15 } }, log.version, TODAY);
     expect(await eggTraysInStock(owner.farmId)).toBe(30);
     await deleteLog(owner, log.id);

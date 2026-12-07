@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { InventoryBoard } from "./_components/inventory-board";
 import { InventoryAnalyticsView } from "./_components/inventory-analytics";
 import { InventoryTabs } from "./_components/inventory-tabs";
+import { UsedNotBought } from "./_components/used-not-bought";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { readRange } from "@/lib/analytics/period";
@@ -41,10 +42,14 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
   );
   if (query.view !== "stock") {
     const period = readRange(query, now);
-    const data = await inventoryAnalytics(user.farmId, period, now);
+    const [data, items] = await Promise.all([inventoryAnalytics(user.farmId, period, now), loadItems(user.farmId)]);
     return (
       <>
         {tabs("analytics")}
+        {/* Used and never bought needs doing, whichever tab Inventory opens on. */}
+        <div className="mb-4">
+          <UsedNotBought items={items} linked={can(user.role, "expense.write")} />
+        </div>
         <InventoryAnalyticsView
           data={money ? data : { ...data, valueKobo: 0, startValueKobo: 0, values: [], feedCost: [] }}
           period={period}
