@@ -61,13 +61,14 @@ describe("audit log", () => {
   });
 
   it("never stores a redacted field's value", async () => {
-    const expense = await Expense.create({ farmId, payee: "Vet", amountKobo: 5, pin: "1234" });
-    expense.pin = "9999";
+    // Values no id or timestamp can contain (ids are hex), so finding one means it leaked.
+    const expense = await Expense.create({ farmId, payee: "Vet", amountKobo: 5, pin: "secret-pin-one" });
+    expense.pin = "secret-pin-two";
     await expense.save();
     const [create, update] = await logs();
     expect(create.changes).toContainEqual({ field: "pin", before: null, after: REDACTED });
     expect(update.changes).toEqual([{ field: "pin", before: REDACTED, after: REDACTED }]);
-    expect(JSON.stringify(await logs())).not.toMatch(/1234|9999/);
+    expect(JSON.stringify(await logs())).not.toMatch(/secret-pin/);
   });
 
   it("logs soft delete and restore", async () => {
