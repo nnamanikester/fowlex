@@ -12,6 +12,27 @@ describe("inventory item rules", () => {
     expect(validateItem({ ...good, category: "fuel", unit: "litre", unitKg: null, reorderLevel: null })).toEqual({});
   });
 
+  it("takes a withdrawal period for drugs and vaccines only, in whole days up to 90", () => {
+    const drug = {
+      name: "Amprolium",
+      category: "medication",
+      unit: "sachet",
+      unitKg: null,
+      reorderLevel: null,
+      notes: "",
+    };
+    expect(validateItem({ ...drug, withdrawalDays: 5 })).toEqual({});
+    expect(validateItem({ ...drug, category: "vaccine", withdrawalDays: 0 })).toEqual({});
+    expect(validateItem({ ...drug, withdrawalDays: null })).toEqual({});
+    for (const days of [-1, 1.5, 91, "5"])
+      expect(validateItem({ ...drug, withdrawalDays: days }).withdrawalDays).toBe(
+        "Enter the days from the label, 0 to 90, or leave it empty.",
+      );
+    expect(validateItem({ ...good, withdrawalDays: 3 }).withdrawalDays).toBe(
+      "Only drugs and vaccines have a withdrawal period.",
+    );
+  });
+
   it.each([
     ["name", ""],
     ["name", "x".repeat(61)],

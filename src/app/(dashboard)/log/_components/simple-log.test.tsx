@@ -129,8 +129,10 @@ function pick(code = "B-2026-07") {
   tap(new RegExp(`^${code}`));
 }
 
-/** Nothing else used from the store, and no birds weighed. */
+/** No medicine, nothing else used from the store, and no birds weighed. */
 function noExtras() {
+  // No medicine, nothing else used, nobody weighed.
+  tap("No");
   tap("No");
   tap("No");
 }
@@ -156,7 +158,9 @@ describe("the simple log", () => {
     feed(2);
     expect(screen.getByText("Eaten: 3 bags")).toBeTruthy();
     next();
-    // Nothing else used, nobody weighed.
+    // No medicine, nothing else used, nobody weighed.
+    expect(heading("Did the birds get any medicine?")).toBeTruthy();
+    tap("No");
     expect(heading("Did you use anything else from the store?")).toBeTruthy();
     tap("No");
     expect(heading("Did you weigh any birds?")).toBeTruthy();
@@ -405,8 +409,10 @@ describe("the simple log", () => {
 
   it("takes what else was used from the store, in each thing's own unit", async () => {
     const stock = [
-      { id: "a".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 },
+      { id: "a".repeat(24), name: "Virkon S", unit: "sachet", category: "disinfectant", onHand: 10 },
       { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 },
+      // Drugs are asked about on their own, not here.
+      { id: "b".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 },
       // Vaccines are asked about from the schedule, not here.
       { id: "e".repeat(24), name: "Lasota", unit: "vial", category: "vaccine", onHand: 3 },
     ];
@@ -416,8 +422,10 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("Yes");
     expect(screen.queryByLabelText("Lasota")).toBeNull();
+    expect(screen.queryByLabelText("Amprolium")).toBeNull();
     expect(screen.getByText("10 sachets in the store")).toBeTruthy();
     // Yes, then nothing tapped: say so.
     next();
@@ -428,7 +436,7 @@ describe("the simple log", () => {
     next();
     tap("No");
     next();
-    expect(screen.getByText("Also used: 2 sachets Amprolium, 1 bag Wood shavings.")).toBeTruthy();
+    expect(screen.getByText("Also used: 2 sachets Virkon S, 1 bag Wood shavings.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0].supplies).toEqual([
@@ -445,6 +453,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("Yes");
     expect(screen.getByLabelText("Full bags used")).toBeTruthy();
     const part = slider("How much of another bag of Wood shavings was used?");
@@ -470,6 +479,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("Yes");
     for (let i = 0; i < 8; i++)
       fireEvent.keyDown(slider("How much of another bag of Wood shavings was used?"), { key: "ArrowUp" });
@@ -479,6 +489,70 @@ describe("the simple log", () => {
     expect(screen.getByText("Also used: ½ bag Wood shavings.")).toBeTruthy();
   });
 
+  it("asks about medicine every time, and keeps the days birds can't be sold for meat", async () => {
+    const amprolium = {
+      id: "a".repeat(24),
+      name: "Amprolium",
+      unit: "sachet",
+      category: "medication",
+      onHand: 10,
+      withdrawalDays: 5,
+    };
+    const vitamins = { id: "c".repeat(24), name: "Multivitamin", unit: "bag", category: "medication", onHand: 2 };
+    renderSimple({ stock: [amprolium, vitamins] });
+    pick();
+    tap(/^Today/);
+    tap(/^No, something happened/);
+    tap("One more sick bird");
+    tap("One more sick bird");
+    next();
+    feed(1);
+    next();
+    expect(heading("Did the birds get any medicine?")).toBeTruthy();
+    expect(screen.getByText("2 fell sick. Drugs or vitamins, in the water, the feed or by hand.")).toBeTruthy();
+    tap("Yes");
+    // Yes, then nothing: say so.
+    next();
+    expect(screen.getByRole("alert").textContent).toBe("Tap + on the medicine given, or type its name.");
+    tap("One more sachet");
+    tap("One more sachet");
+    // Vitamins in a bag: part of a bag, judged on the bag.
+    for (let i = 0; i < 4; i++)
+      fireEvent.keyDown(slider("How much of another bag of Multivitamin was used?"), { key: "ArrowUp" });
+    fireEvent.change(screen.getByLabelText("Something not in the store?"), { target: { value: " Tylosin " } });
+    // Amprolium keeps birds from sale for 5 days after today.
+    expect(screen.getByRole("status").textContent).toBe("No birds sold for meat until after 12 Dec 2026.");
+    next();
+    tap("No");
+    tap("No");
+    next();
+    expect(screen.getByText("Medicine: 2 sachets Amprolium, ¼ bag Multivitamin, Tylosin.")).toBeTruthy();
+    expect(screen.getByText("No birds sold for meat until after 12 Dec 2026.")).toBeTruthy();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    // On the health record (and off stock), not as "anything else used".
+    expect(sent[0].vaccines).toEqual([
+      { product: "Amprolium", kind: "medication", itemId: amprolium.id, quantity: 2 },
+      { product: "Multivitamin", kind: "medication", itemId: vitamins.id, quantity: 0.25 },
+      { product: "Tylosin", kind: "medication", itemId: null, quantity: 1 },
+    ]);
+    expect(sent[0].supplies).toEqual([]);
+  });
+
+  it("takes a medicine typed by name when the store has none, and changes its mind", () => {
+    renderSimple({ stock: [] });
+    pick();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(1);
+    next();
+    tap("Yes");
+    expect(screen.getByLabelText("Which medicine?")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    tap("They didn't get any");
+    expect(heading("Did you use anything else from the store?")).toBeTruthy();
+  });
+
   it("changes its mind about using something, and can't say Yes with an empty store", () => {
     renderSimple({ stock: [] });
     pick();
@@ -486,19 +560,21 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     const yes = screen.getByRole("button", { name: /^Yes/ });
     expect(yes.getAttribute("aria-disabled")).toBe("true");
     expect(yes.textContent).toContain("Nothing is in the store to use.");
     cleanup();
 
     renderSimple({
-      stock: [{ id: "a".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 }],
+      stock: [{ id: "a".repeat(24), name: "Virkon S", unit: "sachet", category: "disinfectant", onHand: 10 }],
     });
     pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("Yes");
     tap("One more sachet");
     tap("I didn't use anything");
@@ -512,6 +588,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("No");
     tap("Yes");
     next();
@@ -536,6 +613,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    tap("No"); // No medicine.
     tap("No");
     tap("Yes");
     tap("I didn't weigh any");

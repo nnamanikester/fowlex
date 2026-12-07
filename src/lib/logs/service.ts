@@ -397,6 +397,10 @@ async function recordVaccines(
               )._id,
           );
     const used = typeof raw.quantity === "number" && raw.quantity > 0 ? raw.quantity : 1;
+    // The days before birds can go for meat: the drug's own, set once on its item.
+    const withdrawalDays =
+      (await InventoryItemModel.findOne({ _id: item, farmId: actor.farmId }, { withdrawalDays: 1 }).lean())
+        ?.withdrawalDays ?? 0;
     try {
       await createHealthEvent(
         actor,
@@ -412,7 +416,7 @@ async function recordVaccines(
           costKobo: 0,
           itemId: item,
           quantity: used,
-          withdrawalDays: 0,
+          withdrawalDays,
           notes: "From the daily log",
         },
         {},

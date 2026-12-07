@@ -42,7 +42,14 @@ async function Log() {
     .map(({ id, name, unit, unitKg, onHand }) => ({ id, name, unit, unitKg, onHand }));
   const stock = (await loadItems(user.farmId))
     .filter((i) => i.category !== "feed" && i.category !== "chicks" && !i.archived)
-    .map(({ id, name, unit, category, onHand }) => ({ id, name, unit, category, onHand }));
+    .map(({ id, name, unit, category, onHand, withdrawalDays }) => ({
+      id,
+      name,
+      unit,
+      category,
+      onHand,
+      withdrawalDays,
+    }));
   // Every log's days, so the simple screen knows which periods are already logged.
   const logged = logs.map(({ batchId, date, endDate }) => ({ batchId, date, endDate }));
   // Hatchery work today and tomorrow: candling, the move to the hatcher, hatch day.

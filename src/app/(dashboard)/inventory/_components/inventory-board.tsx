@@ -30,6 +30,7 @@ import {
   quantity,
   UNITS,
   validateItem,
+  WITHDRAWAL_CATEGORIES,
 } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -324,6 +325,7 @@ export function ItemSheet({
       unit: item.unit,
       unitKg: item.unitKg,
       reorderLevel: item.reorderLevel,
+      withdrawalDays: item.withdrawalDays ?? null,
       notes: item.notes,
     },
     validate: (values) => validateItem(values),
@@ -339,7 +341,7 @@ export function ItemSheet({
       }
     },
   });
-  useFocusFirstError(form, ["name", "category", "unit", "unitKg", "reorderLevel", "notes"]);
+  useFocusFirstError(form, ["name", "category", "unit", "unitKg", "reorderLevel", "withdrawalDays", "notes"]);
 
   const error = (name: keyof ItemInput) =>
     (form.submitCount > 0 || form.touched[name]) && typeof form.errors[name] === "string"
@@ -489,6 +491,32 @@ export function ItemSheet({
               )}
             </Field>
           </div>
+          {WITHDRAWAL_CATEGORIES.includes(v.category) && (
+            <Field
+              id="withdrawalDays"
+              label="Days before birds can be sold for meat"
+              error={error("withdrawalDays")}
+              hint="From the label (withdrawal period). Set once: every dose given then warns until it's over."
+            >
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  name="withdrawalDays"
+                  inputMode="numeric"
+                  className="num"
+                  placeholder="5"
+                  value={numberValue(v.withdrawalDays ?? null)}
+                  onBlur={form.handleBlur}
+                  onChange={(e) =>
+                    void form.setFieldValue(
+                      "withdrawalDays",
+                      e.target.value === "" ? null : Number(e.target.value.replace(/\D/g, "")),
+                    )
+                  }
+                />
+              )}
+            </Field>
+          )}
           <Field id="notes" label="Notes" error={error("notes")} hint="Optional: brand, where it's kept">
             {(a11y) => <Textarea {...a11y} {...form.getFieldProps("notes")} rows={2} maxLength={500} />}
           </Field>

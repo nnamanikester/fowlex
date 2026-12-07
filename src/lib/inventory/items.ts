@@ -3,7 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { stockLevels } from "./movements";
-import { type ItemInput, nameKey, tidyName, validateItem } from "./rules";
+import { type Category, type ItemInput, nameKey, tidyName, validateItem, WITHDRAWAL_CATEGORIES } from "./rules";
 import { isLow, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -34,6 +34,7 @@ const view = (i: Doc, level: StockLevel = NONE): ItemView => ({
   unit: i.unit,
   unitKg: i.unitKg ?? null,
   reorderLevel: i.reorderLevel ?? null,
+  withdrawalDays: i.withdrawalDays ?? null,
   notes: i.notes ?? "",
   archived: i.archived ?? false,
   ...level,
@@ -65,6 +66,11 @@ function clean(input: Record<string, unknown>): ItemInput {
     unit: input.unit,
     unitKg: empty(input.unitKg) ? null : input.unitKg,
     reorderLevel: empty(input.reorderLevel) ? null : input.reorderLevel,
+    // Only drugs and vaccines carry one: anything else drops it.
+    withdrawalDays:
+      empty(input.withdrawalDays) || !WITHDRAWAL_CATEGORIES.includes(input.category as Category)
+        ? null
+        : input.withdrawalDays,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
   };
   const errors = validateItem(values);

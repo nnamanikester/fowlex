@@ -4,6 +4,7 @@ import { validateLog } from "./rules";
 import { createLog, listLogs, deleteLog, updateLog } from "./service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
+import { withdrawalUntil } from "@/lib/health/rules";
 import { listHealth } from "@/lib/health/service";
 import { createHouse } from "@/lib/houses/service";
 import { createExpense } from "@/lib/expenses/service";
@@ -227,6 +228,36 @@ describe("a log records what was used, like feed", () => {
     });
     const used = (await listMovements(owner.farmId, lasota.id)).find((m) => m.type === "usage")!;
     expect(used.valueKobo).toBe(-500_000);
+  });
+
+  it("gives a drug's withdrawal period to the dose a log records, so the batch can't go for meat", async () => {
+    const { owner, batch } = await farm();
+    const tylosin = await createItem(owner, {
+      name: "Tylosin",
+      category: "medication",
+      unit: "bottle",
+      withdrawalDays: 7,
+    });
+    await createLog(
+      owner,
+      {
+        batchId: batch.id,
+        date: "2026-11-20",
+        vaccines: [
+          { product: "Tylosin", kind: "medication", itemId: tylosin.id, quantity: 2 },
+          // A drug with no period on its item: none.
+          { product: "Vitamin C", kind: "medication" },
+        ],
+      },
+      {},
+      TODAY,
+    );
+    const health = await listHealth(owner.farmId, batch.id);
+    expect(health.map((e) => [e.product, e.withdrawalDays, e.quantity]).sort()).toEqual([
+      ["Tylosin", 7, 2],
+      ["Vitamin C", 0, 1],
+    ]);
+    expect(withdrawalUntil(health, TODAY)).toBe("2026-11-27");
   });
 
   it("logs feed with nothing in the store: a feed item is made for it, and it asks for its purchase", async () => {
