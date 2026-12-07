@@ -7,7 +7,7 @@ Paystack invoicing, profit/loss and forecasts.
 
 - Next.js 16 (App Router, React 19) · TypeScript · Tailwind CSS 3
 - MongoDB Atlas + Mongoose · Paystack · Resend · Vercel (hosting, Blob, Cron)
-- Vitest (unit) · Playwright (e2e) · ESLint · Prettier · husky + lint-staged
+- Vitest (unit and integration, with Testing Library) · ESLint · Prettier · husky + lint-staged
 
 Money is stored as whole kobo integers, never floats.
 
@@ -40,8 +40,9 @@ yarn user:create --email you@fowlex.com --name "Your Name"   # owner; prints a p
 
 Without `RESEND_API_KEY`, emails (password resets) are printed in the `yarn dev` terminal.
 
-The e2e tests start their own in-memory MongoDB with one owner, manager and staff member
-(`e2e/users.ts`) and need nothing running.
+`yarn check:app` drives the app in a real browser (Playwright) for a quick look while building:
+it starts its own in-memory MongoDB with one owner, manager and staff member (`e2e/users.ts`) and
+runs whatever throwaway checks are in `e2e/checks/`. It isn't a test suite and CI doesn't run it.
 
 ## Scripts
 
@@ -51,8 +52,8 @@ The e2e tests start their own in-memory MongoDB with one owner, manager and staf
 | `yarn build`       | Production build                          |
 | `yarn lint`        | ESLint                                    |
 | `yarn typecheck`   | Generate route types, then `tsc --noEmit` |
-| `yarn test`        | Unit tests (Vitest)                       |
-| `yarn e2e`         | End-to-end tests (Playwright)             |
+| `yarn test`        | Unit and integration tests (Vitest)       |
+| `yarn check:app`   | Drive the app in a browser (Playwright)   |
 | `yarn format`      | Prettier over the repo                    |
 | `yarn db`          | Local MongoDB for development             |
 | `yarn user:create` | Create someone who can sign in            |

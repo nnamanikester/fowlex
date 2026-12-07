@@ -58,3 +58,6 @@ next-env.d.ts
 
 # unit test coverage
 /coverage/
+
+# Throwaway browser checks (see playwright.config.ts): never committed.
+/e2e/checks/

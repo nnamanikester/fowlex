@@ -17,7 +17,8 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: "v8",
-      // Logic is unit-tested here; pages and components by the e2e suite (yarn e2e) on every PR.
+      // The floor covers logic. Components and screens have integration tests too (jsdom, Testing
+      // Library), which run with the rest but aren't measured here yet.
       include: ["src/lib/**", "src/models/**", "src/app/api/**", "src/proxy.ts"],
       exclude: ["**/*.test.*"],
       reporter: ["text-summary", "text", "html", "json-summary"],

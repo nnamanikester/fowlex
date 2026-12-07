@@ -92,7 +92,7 @@ no display-size numbers outside a page's one hero figure.
 
 - **Breathing room:** nothing touches. A title and the line under it get `space-y-1`; an amount
   over its status pill is a column with `gap-1.5`; a label (`dt`) over its value (`dd`) gets 4px
-  on its own (a base rule). `e2e/spacing.spec.ts` fails if any two controls overlap on any page.
+  on its own (a base rule).
 - **Radius:** buttons `rounded-xl` (12px), inputs `rounded-lg`, cards and panels `rounded-xl`,
   modals `rounded-2xl` (a bottom sheet with `rounded-t-2xl` on phones), pills `rounded-full`.
 - **Heights:** buttons and inputs 44px (`min-h-11`), small buttons 36px.
@@ -219,7 +219,7 @@ Every choice from a list is the `Select` in `components/ui/select.tsx`: a dropdo
 Tap it and type a few letters (or start typing on the closed field); arrows move, Enter picks,
 Escape closes the list but not the drawer it's in. It's written like a native select, `<option>`s
 and `<optgroup>`s as children, so forms never build lists another way. Its name comes from its
-label like any field. In e2e tests, pick with `choose()` from `e2e/helpers.ts`.
+label like any field. In a browser check, pick with `choose()` from `e2e/helpers.ts`.
 
 ## Writing
 
