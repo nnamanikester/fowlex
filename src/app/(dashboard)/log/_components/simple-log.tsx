@@ -25,6 +25,7 @@ import {
   BAG_KG,
   type BagMark,
   bagCount,
+  bagPart,
   bagsUsed,
   type Eggs,
   kgFromBags,
@@ -120,9 +121,12 @@ export function SimpleLog({
   const [vials, setVials] = React.useState<Record<string, number>>({});
   const [usedAny, setUsedAny] = React.useState<boolean | null>(null);
   const [usedQty, setUsedQty] = React.useState<Record<string, number>>({});
+  // For things kept in bags: how much of another bag was used, besides the full bags.
+  const [usedPart, setUsedPart] = React.useState<Record<string, number>>({});
   const [weighed, setWeighed] = React.useState<boolean | null>(null);
   const [weightKg, setWeightKg] = React.useState("");
-  const [at, setAt] = React.useState<Step>(first ? "period" : "batch");
+  // Always asked first, so nobody logs the wrong batch: the one chosen in the sidebar is ticked.
+  const [at, setAt] = React.useState<Step>("batch");
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
@@ -238,7 +242,7 @@ export function SimpleLog({
   // Vaccines are asked about from the schedule: the rest of the store is "anything else used".
   const usable = stock.filter((i) => i.category !== "vaccine");
   const steps: Step[] = [
-    ...(batches.length > 1 ? (["batch"] as const) : []),
+    "batch",
     "period",
     "normal",
     ...(normal === false ? (["counts"] as const) : []),
@@ -290,9 +294,12 @@ export function SimpleLog({
     avgWeightGrams: weighed && weightKg.trim() ? Math.round(Number(weightKg) * 1000) : null,
     notes: notes.trim(),
     supplies: usedAny
-      ? Object.entries(usedQty)
-          .filter(([, q]) => q > 0)
-          .map(([itemId, quantity]) => ({ itemId, quantity }))
+      ? usable
+          .map((i) => ({
+            itemId: i.id,
+            quantity: (usedQty[i.id] ?? 0) + (i.unit === "bag" ? (usedPart[i.id] ?? 0) : 0),
+          }))
+          .filter((sup) => sup.quantity > 0)
       : [],
     eggs,
     entry: "simple" as const,
@@ -316,12 +323,13 @@ export function SimpleLog({
   const unitOf = (d: (typeof due)[number]) => vaccineFor(stock, d)?.unit ?? "vial";
   const usedLines = body.supplies.map((sup) => {
     const item = usable.find((i) => i.id === sup.itemId);
-    return item ? `${quantity(sup.quantity, item.unit as Unit)} ${item.name}` : "";
+    if (!item) return "";
+    return `${item.unit === "bag" ? bagCount(sup.quantity, "") : quantity(sup.quantity, item.unit as Unit)} ${item.name}`;
   });
 
   // What it says before it's saved, in plain words.
   const summary = [
-    `${batch?.houseName ?? ""} (${batch?.code ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
+    `${batch?.code ?? ""} (${batch?.houseName ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
     normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
     used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
@@ -382,12 +390,13 @@ export function SimpleLog({
     setVials({});
     setUsedAny(null);
     setUsedQty({});
+    setUsedPart({});
     setWeighed(null);
     setWeightKg("");
     setFailure(null);
     setDone(null);
     setRequestId(newRequestId());
-    setAt(batches.length > 1 ? "batch" : "period");
+    setAt("batch");
   };
 
   const save = async () => {
@@ -452,7 +461,7 @@ export function SimpleLog({
           ))}
         </ul>
         <Button size="lg" fullWidth onClick={reset}>
-          {batches.length > 1 ? "Log another house" : "Log again"}
+          {batches.length > 1 ? "Log another batch" : "Log again"}
         </Button>
       </div>
     );
@@ -488,7 +497,7 @@ export function SimpleLog({
       </p>
 
       {at === "batch" && (
-        <Question title="Which house?">
+        <Question title="Which batch?">
           <div className="grid gap-3">
             {batches.map((b) => (
               <Choice
@@ -501,8 +510,8 @@ export function SimpleLog({
                   setLevel(null);
                   go("period");
                 }}
-                title={b.houseName}
-                detail={`${b.code} · Day ${ageOn(b, today)} · ${n(b.liveBirds)} birds`}
+                title={b.code}
+                detail={`${b.houseName} · Day ${ageOn(b, today)} · ${n(b.liveBirds)} birds`}
                 icon={<House aria-hidden />}
               />
             ))}
@@ -511,7 +520,7 @@ export function SimpleLog({
       )}
 
       {at === "period" && batch && (
-        <Question title="Which days are you logging?" hint={`${batch.houseName} · ${batch.code}`}>
+        <Question title="Which days are you logging?" hint={`${batch.code} · ${batch.houseName}`}>
           <div className="grid gap-3">
             {periods(batch).map((p) => (
               <Choice
@@ -712,23 +721,51 @@ export function SimpleLog({
             </div>
           ) : (
             <div className="space-y-6">
-              {usable.map((item) => (
-                <Count
-                  key={item.id}
-                  id={`used-${item.id}`}
-                  label={item.name}
-                  unit={item.unit}
-                  hint={`${quantity(item.onHand, item.unit as Unit)} in the store`}
-                  value={usedQty[item.id] ?? 0}
-                  onChange={(q) => setUsedQty((u) => ({ ...u, [item.id]: q }))}
-                />
-              ))}
+              {usable.map((item) =>
+                item.unit === "bag" ? (
+                  // Bags: the full ones, then how much of another, judged on the bag like feed.
+                  <fieldset key={item.id} className="min-w-0 space-y-4">
+                    <legend className="text-lg font-semibold text-fg">{item.name}</legend>
+                    <Count
+                      id={`used-${item.id}`}
+                      label="Full bags used"
+                      unit="bag"
+                      hint={`${quantity(item.onHand, "bag")} in the store`}
+                      value={usedQty[item.id] ?? 0}
+                      onChange={(q) => setUsedQty((u) => ({ ...u, [item.id]: q }))}
+                    />
+                    <Field id={`part-${item.id}`} label="And part of another bag?">
+                      {(a11y) => (
+                        <BagLevel
+                          id={a11y.id}
+                          label={`How much of another bag of ${item.name} was used?`}
+                          value={usedPart[item.id] ?? 0}
+                          onChange={(part) => setUsedPart((u) => ({ ...u, [item.id]: part }))}
+                          describe={(part) => (part ? `${bagPart(part)} of a bag used` : "None of another bag")}
+                          describedBy={a11y["aria-describedby"]}
+                        />
+                      )}
+                    </Field>
+                  </fieldset>
+                ) : (
+                  <Count
+                    key={item.id}
+                    id={`used-${item.id}`}
+                    label={item.name}
+                    unit={item.unit}
+                    hint={`${quantity(item.onHand, item.unit as Unit)} in the store`}
+                    value={usedQty[item.id] ?? 0}
+                    onChange={(q) => setUsedQty((u) => ({ ...u, [item.id]: q }))}
+                  />
+                ),
+              )}
               <Button
                 variant="ghost"
                 fullWidth
                 onClick={() => {
                   setUsedAny(false);
                   setUsedQty({});
+                  setUsedPart({});
                   go("weight");
                 }}
               >

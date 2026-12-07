@@ -17,7 +17,7 @@ function Bag({ start = null as number | null }) {
 }
 
 describe("BagLevel", () => {
-  it("asks for a level until one is set, then moves in quarters with the buttons", () => {
+  it("asks for a level until one is set, then moves a sixteenth at a time with the buttons", () => {
     render(<Bag />);
     const bag = screen.getByRole("slider", { name: "How full is the open bag now?" });
     expect(bag.getAttribute("aria-valuetext")).toBe("Not set");
@@ -25,16 +25,17 @@ describe("BagLevel", () => {
     fireEvent.click(screen.getByRole("button", { name: "More in the bag" }));
     expect(bag.getAttribute("aria-valuetext")).toBe("Full");
     fireEvent.click(screen.getByRole("button", { name: "Less in the bag" }));
+    expect(bag.getAttribute("aria-valuetext")).toBe("15/16 left");
     fireEvent.click(screen.getByRole("button", { name: "Less in the bag" }));
-    expect(bag.getAttribute("aria-valuenow")).toBe("0.5");
-    expect(screen.getByText("Half left")).toBeTruthy();
+    expect(bag.getAttribute("aria-valuenow")).toBe("0.875");
+    expect(screen.getByText("⅞ left")).toBeTruthy();
   });
 
   it("takes the arrow keys, Home and End, and stops at empty and full", () => {
     render(<Bag start={0.25} />);
     const bag = screen.getByRole("slider");
     fireEvent.keyDown(bag, { key: "ArrowUp" });
-    expect(bag.getAttribute("aria-valuetext")).toBe("Half left");
+    expect(bag.getAttribute("aria-valuetext")).toBe("5/16 left");
     fireEvent.keyDown(bag, { key: "End" });
     fireEvent.keyDown(bag, { key: "ArrowRight" });
     expect(bag.getAttribute("aria-valuenow")).toBe("1");
@@ -56,13 +57,39 @@ describe("BagLevel", () => {
       ({ top: 0, height: 120, left: 0, width: 100, bottom: 120, right: 100 }) as DOMRect;
     // Half-way between the base (118) and the neck (18).
     fireEvent.pointerDown(bag, { clientY: 68, pointerId: 1 });
-    expect(bag.getAttribute("aria-valuetext")).toBe("Half left");
+    expect(bag.getAttribute("aria-valuetext")).toBe("½ left");
     fireEvent.pointerMove(bag, { clientY: 10, pointerId: 1 });
     expect(bag.getAttribute("aria-valuetext")).toBe("Full");
     fireEvent.pointerUp(bag, { pointerId: 1 });
     // Not dragging any more: moving doesn't change it.
     fireEvent.pointerMove(bag, { clientY: 118, pointerId: 1 });
     expect(bag.getAttribute("aria-valuetext")).toBe("Full");
+  });
+});
+
+describe("BagLevel for part of a bag used", () => {
+  it("says it in its own words, and snaps a tap to the nearest sixteenth", () => {
+    function Part() {
+      const [value, setValue] = React.useState<number | null>(0);
+      return (
+        <BagLevel
+          id="part"
+          label="How much of another bag was used?"
+          value={value}
+          onChange={setValue}
+          describe={(p) => (p ? `${p * 16}/16 used` : "None")}
+        />
+      );
+    }
+    render(<Part />);
+    const bag = screen.getByRole("slider");
+    expect(bag.getAttribute("aria-valuetext")).toBe("None");
+    const svg = bag.querySelector("svg")!;
+    svg.getBoundingClientRect = () =>
+      ({ top: 0, height: 120, left: 0, width: 100, bottom: 120, right: 100 }) as DOMRect;
+    // A little over a sixteenth up from the base: one sixteenth.
+    fireEvent.pointerDown(bag, { clientY: 111, pointerId: 1 });
+    expect(bag.getAttribute("aria-valuetext")).toBe("1/16 used");
   });
 });
 

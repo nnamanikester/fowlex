@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { bagCount, bags, bagsUsed, kgFromBags, levelBefore, suggestedFeed, trays, validateLog } from "./rules";
+import {
+  bagCount,
+  bagLevelLabel,
+  bagPart,
+  bags,
+  bagsUsed,
+  kgFromBags,
+  levelBefore,
+  suggestedFeed,
+  trays,
+  validateLog,
+} from "./rules";
 
 const TODAY = "2026-11-26";
 const good = {
@@ -76,7 +87,7 @@ describe("log rules", () => {
     expect(bagsUsed({ before: 0.5, opened: 2, after: 0.25 })).toBe(2.25);
     expect(kgFromBags(2.25, 25)).toBe(56.3);
     expect(kgFromBags(1, 50)).toBe(50);
-    expect([0, 0.25, 0.5, 1, 2.25, 3.75].map(bagCount)).toEqual([
+    expect([0, 0.25, 0.5, 1, 2.25, 3.75].map((n) => bagCount(n))).toEqual([
       "No feed",
       "¼ bag",
       "½ bag",
@@ -94,11 +105,32 @@ describe("log rules", () => {
     );
     expect(validateLog({ ...byBags, feedBags: -1 }, { today: TODAY })).toHaveProperty("feedBags");
     expect(validateLog({ ...byBags, feedBags: 1.5 }, { today: TODAY })).toHaveProperty("feedBags");
-    // Levels are quarters, judged by eye.
+    // Levels are sixteenths, judged by eye: each quarter in four.
     expect(validateLog({ ...byBags, bagLeft: 0.3 }, { today: TODAY })).toHaveProperty("bagLeft");
+    expect(validateLog({ ...byBags, bagLeft: 1.25 }, { today: TODAY })).toHaveProperty("bagLeft");
+    expect(validateLog({ ...byBags, bagLeftBefore: 7 / 16, bagLeft: 3 / 16 }, { today: TODAY })).toEqual({});
     expect(validateLog({ ...byBags, bagLeftBefore: null }, { today: TODAY })).toHaveProperty("bagLeftBefore");
     // The kg box isn't checked when bags are counted: the server works the kg out.
     expect(validateLog({ ...byBags, feedKg: -5 }, { today: TODAY })).toEqual({});
+  });
+
+  it("says parts of a bag in plain fractions, to the sixteenth", () => {
+    expect([1 / 16, 2 / 16, 3 / 16, 4 / 16, 6 / 16, 8 / 16, 12 / 16, 15 / 16, 0, 1].map(bagPart)).toEqual([
+      "1/16",
+      "⅛",
+      "3/16",
+      "¼",
+      "⅜",
+      "½",
+      "¾",
+      "15/16",
+      "",
+      "",
+    ]);
+    expect([0, 3 / 16, 0.5, 1].map(bagLevelLabel)).toEqual(["Empty", "3/16 left", "½ left", "Full"]);
+    expect([1 + 3 / 16, 2 + 6 / 16, 1 / 16].map((n) => bagCount(n))).toEqual(["1 3/16 bags", "2⅜ bags", "1/16 bag"]);
+    // Nothing: said the caller's way.
+    expect(bagCount(0, "")).toBe("");
   });
 
   it("finds where the last log counted by bags left the bag", () => {
