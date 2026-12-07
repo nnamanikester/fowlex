@@ -44,6 +44,7 @@ import {
 import type { LogView } from "@/lib/logs/service";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 /** A log already on the farm: which days of which batch it covers. */
 export type Logged = { batchId: string; date: string; endDate: string | null };
@@ -868,7 +869,7 @@ export function SimpleLog({
                   className="num h-16 text-center text-3xl font-semibold"
                   placeholder="1.8"
                   value={weightKg}
-                  onChange={(e) => setWeightKg(e.target.value.replace(/[^\d.]/g, ""))}
+                  onChange={(e) => setWeightKg(decimalText(e.target.value))}
                 />
               )}
             </Field>

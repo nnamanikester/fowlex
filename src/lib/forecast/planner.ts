@@ -13,6 +13,7 @@
  * early eat little, so it's left out.
  */
 export const BAG_KG = 25;
+import { decimalComma } from "@/lib/money";
 
 export type PlanInput = {
   chicksPerBatch: number;
@@ -118,7 +119,10 @@ export const leverText = (lever: Lever, v: number) => String(isMoney(lever) ? v 
  * a number from nothing up to the lever's most. ₦, commas, % and spaces are ignored.
  */
 export function readLever(lever: Lever, typed: string): number | null {
-  const cleaned = typed.replace(/[₦,%\s]/g, "");
+  const raw = typed.replace(/[₦%\s]/g, "");
+  // Money: commas group thousands, or end in the decimal point ("18500,50"); other levers are small
+  // numbers, where a comma is always the decimal point (a European phone keyboard).
+  const cleaned = isMoney(lever) ? decimalComma(raw).replace(/,/g, "") : raw.replace(/,/g, ".");
   if (!/^\d*\.?\d+$/.test(cleaned)) return null;
   const n = Number(cleaned);
   const v = isMoney(lever) ? Math.round(n * 100) : Math.round(n * 10) / 10;

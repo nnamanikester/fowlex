@@ -15,6 +15,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { sendOrKeep } from "@/lib/offline/outbox";
 import type { BatchView } from "@/lib/batches/service";
@@ -33,6 +34,7 @@ import {
 import type { HealthView } from "@/lib/health/service";
 import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
+import { decimalText } from "@/lib/numbers";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const newRequestId = () =>
@@ -439,14 +441,11 @@ function HealthSheet({
               hint={item ? `${quantity(item.onHand, item.unit as never)} left` : undefined}
             >
               {(a11y) => (
-                <Input
+                <DecimalInput
                   {...a11y}
-                  inputMode="decimal"
                   className="num"
-                  value={v.quantity === null || v.quantity === undefined ? "" : String(v.quantity)}
-                  onChange={(e) =>
-                    set("quantity", e.target.value === "" ? null : Number(e.target.value.replace(/[^\d.]/g, "")))
-                  }
+                  value={v.quantity ?? null}
+                  onValueChange={(n) => set("quantity", n)}
                 />
               )}
             </Field>

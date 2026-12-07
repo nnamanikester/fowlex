@@ -28,6 +28,7 @@ import { CATEGORY_LABELS, quantity } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { decimalText } from "@/lib/numbers";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 type Action = "opening" | "count" | "usage";
@@ -376,7 +377,7 @@ function MovementSheet({
                 inputMode="decimal"
                 className="num"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+                onChange={(e) => setAmount(decimalText(e.target.value))}
               />
             )}
           </Field>

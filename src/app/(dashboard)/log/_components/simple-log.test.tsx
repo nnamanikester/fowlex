@@ -596,7 +596,8 @@ describe("the simple log", () => {
     fireEvent.change(screen.getByLabelText("Their average weight in kg"), { target: { value: "90" } });
     next();
     expect(screen.getByRole("alert").textContent).toMatch(/average weight/);
-    fireEvent.change(screen.getByLabelText("Their average weight in kg"), { target: { value: "1.8kg" } });
+    // A European keyboard types a comma for the point: it's the same.
+    fireEvent.change(screen.getByLabelText("Their average weight in kg"), { target: { value: "1,8kg" } });
     expect((screen.getByLabelText("Their average weight in kg") as HTMLInputElement).value).toBe("1.8");
     next();
     next();

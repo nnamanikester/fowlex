@@ -161,7 +161,10 @@ describe("the detailed log", () => {
     renderLog();
     fireEvent.click(screen.getByRole("radio", { name: "In bags" }));
     fireEvent.click(screen.getByRole("radio", { name: "In kg" }));
-    fireEvent.change(screen.getByLabelText("Feed used (kg)"), { target: { value: "87.5" } });
+    // Typed with a comma for the point (a European keyboard): the same 87.5.
+    fireEvent.change(screen.getByLabelText("Feed used (kg)"), { target: { value: "87," } });
+    expect((screen.getByLabelText("Feed used (kg)") as HTMLInputElement).value).toBe("87.");
+    fireEvent.change(screen.getByLabelText("Feed used (kg)"), { target: { value: "87,5" } });
     expect(screen.getByText("= 3.5 bags")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
     await waitFor(() => expect(sent).toHaveLength(1));

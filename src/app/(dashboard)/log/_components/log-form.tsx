@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { BagLevel } from "@/components/ui/bag-level";
 import { Stepper } from "@/components/ui/stepper";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
@@ -51,6 +52,7 @@ import {
 import type { LogView } from "@/lib/logs/service";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
+import { decimalText } from "@/lib/numbers";
 
 const newRequestId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -700,13 +702,13 @@ export function LogForm({
               }
             >
               {(a11y) => (
-                <Input
+                <DecimalInput
                   {...a11y}
-                  inputMode="decimal"
                   className="num h-14 text-xl"
                   placeholder="0"
-                  value={Number.isFinite(values.feedKg) ? String(values.feedKg) : ""}
-                  onChange={(e) => set("feedKg", e.target.value === "" ? Number.NaN : Number(e.target.value))}
+                  decimals={1}
+                  value={Number.isFinite(values.feedKg) ? values.feedKg : null}
+                  onValueChange={(n) => set("feedKg", n ?? Number.NaN)}
                 />
               )}
             </Field>
@@ -818,12 +820,11 @@ export function LogForm({
 
       <Field id="waterLitres" label="Water (litres)" error={show("waterLitres")} hint="Optional">
         {(a11y) => (
-          <Input
+          <DecimalInput
             {...a11y}
-            inputMode="decimal"
             className="num"
-            value={values.waterLitres === null ? "" : String(values.waterLitres)}
-            onChange={(e) => set("waterLitres", e.target.value === "" ? null : Number(e.target.value))}
+            value={values.waterLitres}
+            onValueChange={(n) => set("waterLitres", n)}
           />
         )}
       </Field>
@@ -864,15 +865,12 @@ export function LogForm({
           hint="Optional: weigh 10 or more birds from different spots and divide."
         >
           {(a11y) => (
-            <Input
+            <DecimalInput
               {...a11y}
-              inputMode="decimal"
               className="num"
               placeholder="1.25"
-              value={values.avgWeightGrams === null ? "" : String(values.avgWeightGrams / 1000)}
-              onChange={(e) =>
-                set("avgWeightGrams", e.target.value === "" ? null : Math.round(Number(e.target.value) * 1000))
-              }
+              value={values.avgWeightGrams === null ? null : values.avgWeightGrams / 1000}
+              onValueChange={(n) => set("avgWeightGrams", n === null ? null : Math.round(n * 1000))}
             />
           )}
         </Field>
@@ -996,7 +994,7 @@ function HealthGiven({
                         onChange={(e) =>
                           onChange({
                             ...ticked,
-                            [d.key]: { ...on, quantity: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) },
+                            [d.key]: { ...on, quantity: decimalText(e.target.value).slice(0, 8) },
                           })
                         }
                       />
@@ -1072,7 +1070,7 @@ function HealthGiven({
                   className="num"
                   placeholder="1"
                   value={o.quantity}
-                  onChange={(e) => edit(i, { quantity: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })}
+                  onChange={(e) => edit(i, { quantity: decimalText(e.target.value).slice(0, 8) })}
                 />
               )}
             </div>
@@ -1169,9 +1167,7 @@ export function SuppliesUsed({
               placeholder="0"
               value={r.qty}
               onChange={(e) =>
-                commit(
-                  rows.map((x, j) => (j === i ? { ...x, qty: e.target.value.replace(/[^\d.]/g, "").slice(0, 9) } : x)),
-                )
+                commit(rows.map((x, j) => (j === i ? { ...x, qty: decimalText(e.target.value).slice(0, 9) } : x)))
               }
             />
             {item(r.itemId) && (
