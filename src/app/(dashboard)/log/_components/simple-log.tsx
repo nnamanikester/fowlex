@@ -1,0 +1,682 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, CloudOff, House } from "lucide-react";
+import { toast } from "sonner";
+
+import { type FeedStock } from "./log-form";
+import { Field } from "@/components/auth";
+import { EmptyState, Panel } from "@/components/kit";
+import { ActionFeedback } from "@/components/ui/action-feedback";
+import { BagLevel } from "@/components/ui/bag-level";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
+import { Stepper } from "@/components/ui/stepper";
+import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { ageOn } from "@/lib/batches/rules";
+import type { BatchView } from "@/lib/batches/service";
+import { formatRange } from "@/lib/dates";
+import { useLogOutbox } from "@/lib/logs/outbox";
+import {
+  BAG_KG,
+  type BagMark,
+  bagCount,
+  bagsUsed,
+  type Eggs,
+  kgFromBags,
+  type LogInput,
+  levelBefore,
+  spanChoices,
+  spanLabel,
+  suggestedFeed,
+  TRAY,
+  trays,
+  validateLog,
+} from "@/lib/logs/rules";
+import type { LogView } from "@/lib/logs/service";
+import { useWorkspace } from "@/lib/workspace";
+import { cn } from "@/lib/utils";
+
+/** A log already on the farm: which days of which batch it covers. */
+export type Logged = { batchId: string; date: string; endDate: string | null };
+type Period = { key: "today" | "week" | "month"; label: string; from: string; to: string | null };
+type Step = "batch" | "period" | "normal" | "counts" | "eggs" | "feed" | "notes" | "check";
+
+const newRequestId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+const day = (d: string) => formatRange({ from: d, to: d });
+const n = (v: number) => v.toLocaleString("en-NG");
+
+/** Which step asks for a field, so a refused save goes back to it. */
+const STEP_OF: Partial<Record<keyof LogInput, Step>> = {
+  batchId: "batch",
+  date: "period",
+  endDate: "period",
+  deaths: "counts",
+  sick: "counts",
+  eggs: "eggs",
+  feedBags: "feed",
+  bagLeftBefore: "feed",
+  bagLeft: "feed",
+  feedItemId: "feed",
+  notes: "notes",
+};
+
+/**
+ * The daily log for farm hands: one question a screen, big buttons, nothing to measure. Which
+ * house, for today or last week or month, was everything normal, how many fell sick or died, the
+ * bags of feed opened and how full the open bag is, then a check in plain words before it's saved.
+ * The same log as the detailed screen, so reports don't care which wrote it.
+ */
+export function SimpleLog({
+  batches,
+  logged,
+  marks,
+  feeds,
+  today,
+}: {
+  batches: BatchView[];
+  logged: Logged[];
+  marks: BagMark[];
+  feeds: FeedStock[];
+  today: string;
+}) {
+  const router = useRouter();
+  const { batch: chosen } = useWorkspace();
+  const first = batches.find((b) => b.id === chosen?.id) ?? (batches.length === 1 ? batches[0] : undefined);
+  const [batchId, setBatchId] = React.useState(first?.id ?? "");
+  const [period, setPeriod] = React.useState<Period | null>(null);
+  const [normal, setNormal] = React.useState<boolean | null>(null);
+  const [deaths, setDeaths] = React.useState(0);
+  const [sick, setSick] = React.useState(0);
+  const [eggTrays, setEggTrays] = React.useState(0);
+  const [eggsLoose, setEggsLoose] = React.useState(0);
+  const [cracked, setCracked] = React.useState(0);
+  const [opened, setOpened] = React.useState(0);
+  const [startLevel, setStartLevel] = React.useState<number | null>(null);
+  const [level, setLevel] = React.useState<number | null>(null);
+  const [notes, setNotes] = React.useState("");
+  const [at, setAt] = React.useState<Step>(first ? "period" : "batch");
+  const [tried, setTried] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [done, setDone] = React.useState<{ summary: string[]; offline: boolean } | null>(null);
+  const [requestId, setRequestId] = React.useState(newRequestId);
+  // Logs saved here since the page loaded, so the next one knows them at once.
+  const [savedHere, setSavedHere] = React.useState<LogView[]>([]);
+  const outbox = useLogOutbox({
+    onSent: (count) => {
+      toast.success(count === 1 ? "The log saved on this phone has been sent." : `${count} saved logs have been sent.`);
+      router.refresh();
+    },
+  });
+
+  if (!batches.length)
+    return (
+      <Panel>
+        <EmptyState
+          icon={<CircleCheck />}
+          title="No birds to log"
+          description="Logs are kept for batches that are growing or selling. Once chicks are placed, they show here."
+        />
+      </Panel>
+    );
+
+  const batch = batches.find((b) => b.id === batchId);
+  const known: Logged[] = [...logged, ...savedHere];
+  const allMarks: BagMark[] = [
+    ...marks,
+    ...savedHere.flatMap((l) =>
+      l.bagLeft !== null ? [{ batchId: l.batchId, date: l.date, endDate: l.endDate, bagLeft: l.bagLeft }] : [],
+    ),
+  ];
+  const covers = (id: string, from: string, to: string | null) =>
+    known.some((l) => l.batchId === id && l.date <= (to ?? from) && (l.endDate ?? l.date) >= from);
+
+  // Today, last week and last month, each with why it can't be chosen when it can't.
+  const periods = (b: BatchView) => {
+    const week = spanChoices("week", today, b.placedOn)[0];
+    const month = spanChoices("month", today, b.placedOn)[0];
+    const out: { period: Period | null; label: string; detail: string; reason?: string }[] = [
+      {
+        period: { key: "today", label: "Today", from: today, to: null },
+        label: "Today",
+        detail: day(today),
+        reason: covers(b.id, today, null) ? "Today is already logged." : undefined,
+      },
+      {
+        period: week ? { key: "week", label: "Last week", from: week.from, to: week.to } : null,
+        label: "Last week",
+        detail: week ? spanLabel(week.from, week.to) : "Not a full week yet",
+        reason: !week
+          ? `${b.code} hasn't had a full week yet.`
+          : covers(b.id, week.from, week.to)
+            ? "Some of last week is already logged. Use the detailed log for the rest."
+            : undefined,
+      },
+      {
+        period: month ? { key: "month", label: "Last month", from: month.from, to: month.to } : null,
+        label: "Last month",
+        detail: month ? spanLabel(month.from, month.to) : "Not a full month yet",
+        reason: !month
+          ? `${b.code} hasn't had a full month yet.`
+          : covers(b.id, month.from, month.to)
+            ? "Some of last month is already logged. Use the detailed log for the rest."
+            : undefined,
+      },
+    ];
+    return out;
+  };
+
+  const layer = batch?.type === "layer";
+  const steps: Step[] = [
+    ...(batches.length > 1 ? (["batch"] as const) : []),
+    "period",
+    "normal",
+    ...(normal === false ? (["counts"] as const) : []),
+    ...(layer ? (["eggs"] as const) : []),
+    "feed",
+    "notes",
+    "check",
+  ];
+  const index = steps.indexOf(at);
+  const go = (step: Step) => {
+    setTried(false);
+    setAt(step);
+    window.scrollTo?.({ top: 0 });
+  };
+  const back = () => index > 0 && go(steps[index - 1]);
+
+  // Where the open bag stood when this log starts: the last bag log, else asked.
+  const before = batch && period ? levelBefore(allMarks, batch.id, period.from) : null;
+  const start = before ?? startLevel;
+  const age = batch ? ageOn(batch, period?.from ?? today) : 0;
+  const feed = (() => {
+    const type = suggestedFeed(age);
+    return feeds.find((f) => f.name.toLowerCase().includes(type.toLowerCase())) ?? feeds[0] ?? null;
+  })();
+  const bagKg = feed?.unit === "bag" && feed.unitKg ? feed.unitKg : BAG_KG;
+  const used = start !== null && level !== null ? bagsUsed({ before: start, opened, after: level }) : null;
+  const eggs: Eggs | null = layer ? { collected: eggTrays * TRAY + eggsLoose, cracked, sizes: null } : null;
+  const alive = batch?.liveBirds ?? 0;
+
+  const body = {
+    batchId,
+    date: period?.from ?? today,
+    endDate: period?.to ?? null,
+    deaths: normal ? 0 : deaths,
+    sick: normal ? 0 : sick,
+    culls: 0,
+    cockDeaths: 0,
+    feedSource: "bags" as const,
+    feedBags: opened,
+    bagLeftBefore: start,
+    bagLeft: level,
+    feedKg: 0,
+    feedItemId: feed?.id ?? null,
+    feedType: feed?.name ?? suggestedFeed(age),
+    waterLitres: null,
+    avgWeightGrams: null,
+    notes: notes.trim(),
+    supplies: [],
+    eggs,
+    entry: "simple" as const,
+  };
+  const errors = validateLog(body, { today, placedOn: batch?.placedOn, aliveBefore: alive, layer });
+  const when = period ? (period.key === "today" ? "today" : period.label.toLowerCase()) : "";
+
+  // What it says before it's saved, in plain words.
+  const summary = [
+    `${batch?.houseName ?? ""} (${batch?.code ?? ""}), ${period ? (period.key === "today" ? "today" : `${period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`) : ""}`,
+    normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
+    ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
+    used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
+    ...(notes.trim() ? [`Note: ${notes.trim()}`] : []),
+  ].filter(Boolean);
+
+  // What stops each step going on, said on its Next button.
+  const blocker: Partial<Record<Step, string>> = {
+    batch: batch ? undefined : "Choose the house first.",
+    period: period ? undefined : "Choose today, last week or last month first.",
+    normal: normal === null ? "Say whether everything was normal first." : undefined,
+    counts: errors.sick ?? errors.deaths,
+    eggs: errors.eggs,
+    feed:
+      start === null
+        ? "Show how full the bag was at the start first."
+        : level === null
+          ? "Show how full the bag is now first."
+          : (errors.bagLeft ?? errors.feedBags),
+    notes: errors.notes,
+  };
+
+  const reset = () => {
+    setPeriod(null);
+    setNormal(null);
+    setDeaths(0);
+    setSick(0);
+    setEggTrays(0);
+    setEggsLoose(0);
+    setCracked(0);
+    setOpened(0);
+    setStartLevel(null);
+    setLevel(null);
+    setNotes("");
+    setFailure(null);
+    setDone(null);
+    setRequestId(newRequestId());
+    setAt(batches.length > 1 ? "batch" : "period");
+  };
+
+  const save = async () => {
+    const [field] = Object.keys(errors) as (keyof LogInput)[];
+    if (field) {
+      setFailure({ status: 400, code: "invalid_log", message: errors[field]!, field });
+      go(STEP_OF[field] ?? "check");
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      const log = await apiRequest<LogView>("/api/logs", "POST", { ...body, requestId });
+      setSavedHere((s) => [log, ...s]);
+      setDone({ summary, offline: false });
+      router.refresh();
+    } catch (e) {
+      const problem = asProblem(e);
+      if (problem.status === 0) {
+        // No signal: kept on the phone, sent when there is one.
+        outbox.enqueue({
+          requestId,
+          body: { ...body },
+          label: `${batch!.code}, ${period?.to ? spanLabel(period.from, period.to) : day(period?.from ?? today)}`,
+          savedAt: new Date().toISOString(),
+        });
+        setDone({ summary, offline: true });
+      } else {
+        setFailure(problem);
+        const step = problem.field ? STEP_OF[problem.field as keyof LogInput] : undefined;
+        if (step) go(step);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done)
+    return (
+      <div className="mx-auto max-w-md space-y-6 py-6 text-center">
+        <span
+          className={cn(
+            "mx-auto grid size-20 place-items-center rounded-full",
+            done.offline ? "bg-warning-subtle text-warning-fg" : "bg-success-subtle text-success-fg",
+          )}
+        >
+          {done.offline ? (
+            <CloudOff className="size-10" aria-hidden />
+          ) : (
+            <CircleCheck className="size-10" aria-hidden />
+          )}
+        </span>
+        <div className="space-y-2">
+          <h2 className="font-display text-2xl font-bold text-fg-heading">
+            {done.offline ? "Saved on this phone" : "Saved"}
+          </h2>
+          {done.offline && <p className="text-fg-muted">There&apos;s no signal. It sends by itself when there is.</p>}
+        </div>
+        <ul className="space-y-1 text-left text-lg text-fg">
+          {done.summary.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <Button size="lg" fullWidth onClick={reset}>
+          {batches.length > 1 ? "Log another house" : "Log again"}
+        </Button>
+      </div>
+    );
+
+  const next = () => {
+    setTried(true);
+    const stop = blocker[at];
+    if (stop) return;
+    setFailure(null);
+    go(steps[index + 1]);
+  };
+
+  return (
+    <div className="mx-auto max-w-md space-y-6 pb-4">
+      {outbox.queued.length > 0 && (
+        <p
+          role="status"
+          className="flex items-center gap-3 rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-sm text-fg"
+        >
+          <CloudOff className="size-5 shrink-0 text-warning-fg" aria-hidden />
+          {outbox.queued.length === 1 ? "1 log is" : `${outbox.queued.length} logs are`} waiting on this phone for a
+          signal.
+        </p>
+      )}
+
+      <p className="text-sm font-semibold text-fg-muted" aria-live="polite">
+        Step {index + 1} of {steps.length}
+      </p>
+
+      {at === "batch" && (
+        <Question title="Which house?">
+          <div className="grid gap-3">
+            {batches.map((b) => (
+              <Choice
+                key={b.id}
+                selected={b.id === batchId}
+                onSelect={() => {
+                  setBatchId(b.id);
+                  setPeriod(null);
+                  setStartLevel(null);
+                  setLevel(null);
+                  go("period");
+                }}
+                title={b.houseName}
+                detail={`${b.code} · Day ${ageOn(b, today)} · ${n(b.liveBirds)} birds`}
+                icon={<House aria-hidden />}
+              />
+            ))}
+          </div>
+        </Question>
+      )}
+
+      {at === "period" && batch && (
+        <Question title="Which days are you logging?" hint={`${batch.houseName} · ${batch.code}`}>
+          <div className="grid gap-3">
+            {periods(batch).map((p) => (
+              <Choice
+                key={p.label}
+                selected={!!p.period && period?.key === p.period.key}
+                disabledReason={p.reason}
+                onSelect={() => {
+                  setPeriod(p.period);
+                  setStartLevel(null);
+                  setLevel(null);
+                  go("normal");
+                }}
+                title={p.label}
+                detail={p.detail}
+              />
+            ))}
+          </div>
+        </Question>
+      )}
+
+      {at === "normal" && (
+        <Question title={`Was everything normal ${when}?`} hint="No birds sick, none died.">
+          <div className="grid gap-3">
+            <Choice
+              selected={normal === true}
+              tone="success"
+              onSelect={() => {
+                setNormal(true);
+                go(layer ? "eggs" : "feed");
+              }}
+              title="Yes, all fine"
+              icon={<CircleCheck aria-hidden />}
+            />
+            <Choice
+              selected={normal === false}
+              tone="warning"
+              onSelect={() => {
+                setNormal(false);
+                go("counts");
+              }}
+              title="No, something happened"
+              detail="Some birds fell sick or died"
+              icon={<CircleAlert aria-hidden />}
+            />
+          </div>
+        </Question>
+      )}
+
+      {at === "counts" && (
+        <Question title="What happened?">
+          <div className="space-y-6">
+            <Count
+              id="sick"
+              label="How many fell sick?"
+              unit="Sick bird"
+              value={sick}
+              onChange={setSick}
+              invalid={tried && !!errors.sick}
+            />
+            <Count
+              id="deaths"
+              label="How many died?"
+              unit="Death"
+              value={deaths}
+              onChange={setDeaths}
+              invalid={tried && !!errors.deaths}
+            />
+          </div>
+        </Question>
+      )}
+
+      {at === "eggs" && (
+        <Question title="How many eggs were collected?" hint={`A tray holds ${TRAY}.`}>
+          <div className="space-y-6">
+            <Count id="eggTrays" label="Full trays" unit="Tray" value={eggTrays} onChange={setEggTrays} />
+            <Count
+              id="eggsLoose"
+              label="Loose eggs"
+              unit="Loose egg"
+              value={eggsLoose}
+              max={TRAY - 1}
+              onChange={setEggsLoose}
+            />
+            <Count
+              id="cracked"
+              label="Cracked eggs"
+              unit="Cracked egg"
+              value={cracked}
+              onChange={setCracked}
+              invalid={tried && !!errors.eggs}
+            />
+            <p className="text-lg font-semibold text-fg" aria-live="polite">
+              {trays(eggTrays * TRAY + eggsLoose)} collected
+            </p>
+          </div>
+        </Question>
+      )}
+
+      {at === "feed" && (
+        <Question title="Feed" hint={feed ? `${feed.name}, ${bagKg} kg a bag` : `${bagKg} kg a bag`}>
+          <div className="space-y-8">
+            <Count id="feedBags" label={`New bags opened ${when}`} unit="Bag" value={opened} onChange={setOpened} />
+            {before === null && (
+              <Field id="bagLeftBefore" label="How full was the open bag when you started?">
+                {(a11y) => (
+                  <BagLevel
+                    id={a11y.id}
+                    label="How full was the open bag when you started?"
+                    value={startLevel}
+                    onChange={setStartLevel}
+                    invalid={tried && startLevel === null}
+                    describedBy={a11y["aria-describedby"]}
+                  />
+                )}
+              </Field>
+            )}
+            <Field id="bagLeft" label="How much is left in the open bag now?">
+              {(a11y) => (
+                <BagLevel
+                  id={a11y.id}
+                  label="How much is left in the open bag now?"
+                  value={level}
+                  onChange={setLevel}
+                  invalid={tried && (level === null || !!errors.bagLeft)}
+                  describedBy={a11y["aria-describedby"]}
+                />
+              )}
+            </Field>
+            {used !== null && used >= 0 && (
+              <p className="text-center text-lg font-semibold text-fg" aria-live="polite">
+                Eaten: {bagCount(used)}
+              </p>
+            )}
+          </div>
+        </Question>
+      )}
+
+      {at === "notes" && (
+        <Question title="Anything else to say?" hint="You can leave this empty.">
+          <Field id="notes" label="Note">
+            {(a11y) => (
+              <Textarea
+                {...a11y}
+                rows={4}
+                maxLength={500}
+                className="text-lg"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            )}
+          </Field>
+        </Question>
+      )}
+
+      {at === "check" && (
+        <Question title="Is this right?">
+          <ul className="space-y-2 rounded-2xl border border-line bg-surface p-5 text-lg text-fg">
+            {summary.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </Question>
+      )}
+
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">
+        {tried && blocker[at] ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-base text-fg"
+          >
+            {blocker[at]}
+          </p>
+        ) : (
+          <ActionFeedback action={{ failure }} />
+        )}
+        <div className="flex gap-3">
+          {index > 0 && (
+            <Button size="lg" variant="secondary" onClick={back} disabled={busy} aria-label="Back">
+              <ArrowLeft />
+            </Button>
+          )}
+          {at === "check" ? (
+            <Button size="lg" fullWidth loading={busy} onClick={() => void save()}>
+              <CircleCheck /> Save
+            </Button>
+          ) : (
+            !["batch", "period", "normal"].includes(at) && (
+              <Button size="lg" fullWidth onClick={next}>
+                Next <ArrowRight />
+              </Button>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One question a screen: big words, then the answers. */
+function Question({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-5">
+      <div className="space-y-1">
+        <h2 className="font-display text-2xl font-bold text-fg-heading">{title}</h2>
+        {hint && <p className="text-base text-fg-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A big answer to tap. Disabled with a reason, it says why under the title. */
+function Choice({
+  selected,
+  onSelect,
+  title,
+  detail,
+  icon,
+  tone = "brand",
+  disabledReason,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  title: string;
+  detail?: string;
+  icon?: React.ReactNode;
+  tone?: "brand" | "success" | "warning";
+  disabledReason?: string;
+}) {
+  const off = !!disabledReason;
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-disabled={off || undefined}
+      onClick={() => !off && onSelect()}
+      className={cn(
+        "focus-ring flex min-h-20 w-full items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left transition-colors [&_svg]:size-7 [&_svg]:shrink-0",
+        off
+          ? "cursor-not-allowed border-line bg-surface-muted text-fg-subtle"
+          : selected
+            ? "border-brand bg-brand-subtle"
+            : "border-line bg-surface hover:border-line-strong",
+        !off && tone === "success" && "[&_svg]:text-success-fg",
+        !off && tone === "warning" && "[&_svg]:text-warning-fg",
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span className="block text-xl font-bold">{title}</span>
+        {detail && <span className="block text-base text-fg-muted">{detail}</span>}
+        {disabledReason && <span className="block text-base font-medium">{disabledReason}</span>}
+      </span>
+    </button>
+  );
+}
+
+function Count({
+  id,
+  label,
+  unit,
+  value,
+  onChange,
+  max,
+  invalid,
+}: {
+  id: string;
+  label: string;
+  unit: string;
+  value: number;
+  onChange: (n: number) => void;
+  max?: number;
+  /** Marks it: the words are said once, above the Next button. */
+  invalid?: boolean;
+}) {
+  return (
+    <Field id={id} label={label}>
+      {(a11y) => (
+        <Stepper
+          id={a11y.id}
+          label={unit}
+          value={value}
+          onChange={(v) => onChange(Number.isFinite(v) ? v : 0)}
+          max={max}
+          size="lg"
+          invalid={invalid}
+          describedBy={a11y["aria-describedby"]}
+        />
+      )}
+    </Field>
+  );
+}

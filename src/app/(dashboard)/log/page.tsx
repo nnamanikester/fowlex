@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { HatcheryDue } from "./_components/hatchery-due";
-import { LogForm } from "./_components/log-form";
+import { LogScreens } from "./_components/log-screens";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
@@ -46,12 +46,24 @@ async function Log() {
   const stock = (await loadItems(user.farmId))
     .filter((i) => i.category !== "feed" && i.category !== "chicks" && !i.archived)
     .map(({ id, name, unit, category, onHand }) => ({ id, name, unit, category, onHand }));
+  // Every log's days, so the simple screen knows which periods are already logged.
+  const logged = logs.map(({ batchId, date, endDate }) => ({ batchId, date, endDate }));
   // Hatchery work today and tomorrow: candling, the move to the hatcher, hatch day.
   const due = hatcheryEvents(await listSettings(user.farmId, on), on, addDays(on, 1));
   return (
     <>
       <HatcheryDue events={due} today={on} />
-      <LogForm batches={batches} recent={recent} marks={marks} health={health} feeds={feeds} stock={stock} today={on} />
+      <LogScreens
+        simpleFirst={user.role === "staff"}
+        logged={logged}
+        batches={batches}
+        recent={recent}
+        marks={marks}
+        health={health}
+        feeds={feeds}
+        stock={stock}
+        today={on}
+      />
     </>
   );
 }
