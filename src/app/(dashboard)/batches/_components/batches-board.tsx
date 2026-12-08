@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Bird, CalendarPlus, PackageCheck, Plus, Search, Warehouse } from "lucide-react";
+import { Bird, CalendarPlus, PackageCheck, Plus, Search, Warehouse, ChartColumn } from "lucide-react";
 import { toast } from "sonner";
 
 import { BatchSheet } from "./batch-sheet";
@@ -83,6 +83,12 @@ export function BatchesBoard({
               <Plus /> Chicks already here
             </Button>
           </>
+        )}
+        {/* Every batch side by side, and all of them together as one. */}
+        {batches.some((b) => b.phase !== "planned") && (
+          <LinkButton href="/batches/compare" variant="secondary">
+            <ChartColumn /> How they&apos;re doing
+          </LinkButton>
         )}
         {/* Every house, how full it is and what's in it. */}
         <LinkButton href="/batches/houses" variant="secondary">
