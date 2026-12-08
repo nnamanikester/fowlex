@@ -236,6 +236,7 @@ const CHILD_NAMES: Record<string, string> = {
   "/batches/houses": "Houses",
   "/settings/users": "Users",
   "/settings/audit": "Audit log",
+  "/batches/compare": "How they are doing",
   "/inventory/count": "Count the store",
   "/inventory/equipment": "Equipment",
   "/expenses/categories": "Categories",
