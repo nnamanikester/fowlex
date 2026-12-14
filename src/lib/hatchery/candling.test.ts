@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { fertility, validateCandling, validateTransfer } from "./rules";
 import { createIncubator } from "./service";
 import { createSetting, deleteSetting, recordCandling, recordTransfer } from "./settings";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { eggTraysInStock } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -26,7 +26,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** 600 eggs from a breeder flock set on 10 November, with a setter and a hatcher. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "Breeders", capacity: 5000 });
   const { batch } = await createBatch(
     owner,

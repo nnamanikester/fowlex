@@ -11,6 +11,7 @@ beforeEach(() => forgetFarmBusinesses());
 describe("businessOfFarm", () => {
   it("answers from the farm, then from memory", async () => {
     const farm = await makeFarm({ name: "Green Acres" });
+    forgetFarmBusinesses(); // Making it already asked (for its own audit row).
     const find = vi.spyOn(mongoose.connection.collection("farms"), "findOne");
     expect(await businessOfFarm(farm._id)).toEqual(farm.businessId);
     expect(await businessOfFarm(String(farm._id))).toEqual(farm.businessId);

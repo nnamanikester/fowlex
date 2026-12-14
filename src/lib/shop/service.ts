@@ -24,6 +24,7 @@ import { CustomerModel } from "@/models/customer";
 import { SalesOrderModel } from "@/models/sales-order";
 import { SettingsModel } from "@/models/settings";
 import { UserModel } from "@/models/user";
+import { ALL_BUSINESSES, setBusiness } from "@/lib/tenancy/context";
 
 export type ShopSettings = { enabled: boolean; slug: string | null; delivers: boolean; prices: PriceOption[] };
 
@@ -75,7 +76,9 @@ async function freeSlug(farmId: string, name: string) {
   const base = slugFrom(name);
   for (let n = 1; n < 100; n++) {
     const slug = n === 1 ? base : `${base}-${n}`;
-    if (!(await SettingsModel.exists({ shopSlug: slug, farmId: { $ne: farmId } }))) return slug;
+    // A link is one farm's, across every business.
+    if (!(await SettingsModel.exists({ shopSlug: slug, farmId: { $ne: farmId } }).setOptions(ALL_BUSINESSES)))
+      return slug;
   }
   return `${base}-${Date.now().toString(36)}`;
 }
@@ -169,7 +172,10 @@ export type Offer = {
 async function shopFarm(slug: string) {
   await connectDb();
   if (typeof slug !== "string" || !/^[a-z0-9-]{1,60}$/.test(slug)) return null;
-  const doc = await SettingsModel.findOne({ shopSlug: slug, shopEnabled: true }).lean();
+  // The link names the farm, and so the business.
+  const doc = await SettingsModel.findOne({ shopSlug: slug, shopEnabled: true }).setOptions(ALL_BUSINESSES).lean();
+  // The rest of the request is that business's alone.
+  if (doc) setBusiness(doc.businessId);
   return doc && pricesOf(doc).length ? { ...doc, priceList: pricesOf(doc) } : null;
 }
 

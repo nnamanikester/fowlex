@@ -5,8 +5,8 @@ import { inventoryAnalytics, USE_DAYS } from "./analytics";
 import { createItem } from "./items";
 import { recordMovement } from "./movements";
 import { periodRange } from "@/lib/analytics/period";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { StockMovementModel } from "@/models/stock-movement";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -15,13 +15,8 @@ const TODAY = "2026-11-28";
 
 describe("inventoryAnalytics", () => {
   it("counts days of feed left as stock over the last seven days' average use (the plan's check)", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const starter = await createItem(owner, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     const grower = await createItem(owner, { name: "Grower", category: "feed", unit: "bag", unitKg: 50 });
     const drug = await createItem(owner, {

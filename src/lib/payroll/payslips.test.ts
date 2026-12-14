@@ -38,6 +38,7 @@ async function approved() {
   const owner: CurrentUser = {
     id: String(oid()),
     farmId: String(farm._id),
+    businessId: String(farm.businessId),
     name: "Ada",
     email: "a@f.com",
     role: "owner",
@@ -151,6 +152,7 @@ describe("payslips", () => {
     const owner: CurrentUser = {
       id: String(oid()),
       farmId: String(farm._id),
+      businessId: String(farm.businessId),
       name: "Ada",
       email: "a@f.com",
       role: "owner",

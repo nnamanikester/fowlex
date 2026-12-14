@@ -15,7 +15,14 @@ const ORIGIN = "https://app.fowlex.com";
 async function setup() {
   const farm = await makeFarm({ name: "Fowlex Farms" });
   const owner = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-  const actor: CurrentUser = { id: owner.id, farmId: String(farm._id), name: "Ada", email: owner.email, role: "owner" };
+  const actor: CurrentUser = {
+    id: owner.id,
+    businessId: String(farm.businessId),
+    farmId: String(farm._id),
+    name: "Ada",
+    email: owner.email,
+    role: "owner",
+  };
   return { farm, owner, actor };
 }
 
@@ -47,7 +54,7 @@ describe("invites", () => {
 
     const accepted = await acceptInvite(token, { name: "Musa Bello", password: "musa-password-1" });
     expect(accepted.ok).toBe(true);
-    const user = await UserModel.findOne({ email: "musa@fowlex.com" });
+    const user = await UserModel.findOne({ farmId: actor.farmId, email: "musa@fowlex.com" });
     expect(user).toMatchObject({ name: "Musa Bello", role: "manager", status: "active" });
 
     // A reused link is refused.
@@ -137,7 +144,7 @@ describe("updateMember", () => {
     const musa = await UserModel.create({ farmId: actor.farmId, email: "m@fowlex.com", name: "M", role: "manager" });
     await updateMember(actor, musa.id, { role: "staff" });
     await updateMember(actor, musa.id, { status: "disabled" });
-    expect(await UserModel.findById(musa._id).lean()).toMatchObject({
+    expect(await UserModel.findOne({ _id: musa._id, farmId: actor.farmId }).lean()).toMatchObject({
       role: "staff",
       status: "disabled",
       sessionVersion: 2,

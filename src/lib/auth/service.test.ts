@@ -4,14 +4,16 @@ import { hashPassword } from "./hash";
 import { verifySession, signSession } from "./jwt";
 import { LOCK_AFTER, login, requestPasswordReset, resetPassword } from "./service";
 import { outbox } from "@/lib/email";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { PasswordResetModel } from "@/models/password-reset";
 import { UserModel } from "@/models/user";
-import { oid, setupTestDb } from "@/test/db";
+import { actor } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 
-const farmId = oid();
+const { farmId } = actor();
 const PASSWORD = "lagos-broilers-2026";
 
 async function makeUser(overrides: Record<string, unknown> = {}) {
@@ -74,12 +76,12 @@ describe("password reset", () => {
     const token = linkFor("ada@fowlex.com");
 
     // Only the hash is stored.
-    expect(await PasswordResetModel.countDocuments({ tokenHash: token })).toBe(0);
+    expect(await PasswordResetModel.countDocuments({ tokenHash: token }).setOptions(ALL_BUSINESSES)).toBe(0);
 
     const result = await resetPassword(token, "a-brand-new-password");
     expect(result.ok).toBe(true);
     expect((await login("ada@fowlex.com", "a-brand-new-password")).ok).toBe(true);
-    expect((await UserModel.findById(user._id))!.sessionVersion).toBe(before + 1);
+    expect((await UserModel.findById(user._id).setOptions(ALL_BUSINESSES))!.sessionVersion).toBe(before + 1);
 
     expect(await resetPassword(token, "another-password-here")).toEqual({ ok: false, reason: "invalid-link" });
   });

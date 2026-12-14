@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { plannerBaseline, TYPICAL } from "./baseline";
 import { deleteScenario, listScenarios, MAX_SCENARIOS, saveScenario } from "./scenarios";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { closeBatch, createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -13,26 +12,30 @@ import { createLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
 import { SettingsModel } from "@/models/settings";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 import { sellBirds } from "@/test/sales";
 
 setupTestDb();
 
 const TODAY = "2026-11-28";
 
-function owner(): CurrentUser {
-  return { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+/** An owner on a farm of their own, seated. */
+async function owner() {
+  const a = actor({ email: "a@f.com" });
+  await seatActors();
+  return a;
 }
 
 describe("plannerBaseline", () => {
   it("starts from a typical farm when nothing is recorded", async () => {
-    const b = await plannerBaseline(owner().farmId, TODAY);
+    const b = await plannerBaseline((await owner()).farmId, TODAY);
     expect(b.input).toEqual(TYPICAL);
     expect(Object.values(b.sources).every((s) => s === "typical")).toBe(true);
   });
 
   it("starts from the farm's own batches, feed, prices and shared costs", async () => {
-    const a = owner();
+    const a = await owner();
     const house = await createHouse(a, { name: "House 1", capacity: 5000 });
     const place = async (placedOn: string, delivered: number, pricePerChickKobo: number) =>
       (
@@ -91,7 +94,7 @@ describe("plannerBaseline", () => {
 
 describe("plannerBaseline prices", () => {
   it("takes a per-kg price as it is, turns a per-bird one into a kg at the target weight, and counts a closed batch with no logs as no deaths", async () => {
-    const a = owner();
+    const a = await owner();
     const farmId = new Types.ObjectId(a.farmId);
     const house = await createHouse(a, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
@@ -139,7 +142,7 @@ describe("scenarios", () => {
   const input = { ...TYPICAL, feedBagKobo: 1_980_000 };
 
   it("keeps plans by name, replaces one saved again, and deletes", async () => {
-    const a = owner();
+    const a = await owner();
     const kept = await saveScenario(a, { name: "  Feed up   10% ", input });
     expect(kept).toMatchObject({ name: "Feed up 10%", input });
     // The same name (any case) updates it.
@@ -148,7 +151,7 @@ describe("scenarios", () => {
     expect(list).toHaveLength(1);
     expect(list[0].input.deathPct).toBe(8);
     // Another farm's plans are its own.
-    expect(await listScenarios(owner().farmId)).toEqual([]);
+    expect(await listScenarios((await owner()).farmId)).toEqual([]);
     await deleteScenario(a, kept.id);
     expect(await listScenarios(a.farmId)).toEqual([]);
     await expect(deleteScenario(a, kept.id)).rejects.toMatchObject({ status: 404 });
@@ -156,7 +159,7 @@ describe("scenarios", () => {
   });
 
   it("refuses a plan with no name, numbers out of range, or one too many", async () => {
-    const a = owner();
+    const a = await owner();
     await expect(saveScenario(a, { name: " ", input })).rejects.toMatchObject({ status: 400, field: "name" });
     await expect(saveScenario(a, { name: "x".repeat(61), input })).rejects.toMatchObject({ field: "name" });
     await expect(saveScenario(a, { name: "Bad", input: { ...input, deathPct: 120 } })).rejects.toMatchObject({

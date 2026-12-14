@@ -36,7 +36,14 @@ async function farm() {
   await UserModel.create({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "staff" });
   await UserModel.create({ farmId, email: "sola@fowlex.com", name: "Sola", role: "sales" });
   await UserModel.create({ farmId, email: "gone@fowlex.com", name: "Gone", role: "staff", status: "disabled" });
-  const actor: CurrentUser = { id: String(owner._id), farmId, name: "Ada", email: owner.email, role: "owner" };
+  const actor: CurrentUser = {
+    id: String(owner._id),
+    farmId,
+    businessId: String(f.businessId),
+    name: "Ada",
+    email: owner.email,
+    role: "owner",
+  };
   const house = await createHouse(actor, { name: "Breeders", capacity: 5000 });
   const { batch: flock } = await createBatch(
     actor,

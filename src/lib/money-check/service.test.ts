@@ -2,7 +2,6 @@ import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { findGaps, fixGap, markChecked } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
@@ -12,7 +11,8 @@ import { BalanceEntryModel } from "@/models/balance-entry";
 import { DailyLogModel } from "@/models/daily-log";
 import { ExpenseModel } from "@/models/expense";
 import { StockMovementModel } from "@/models/stock-movement";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -30,7 +30,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm recorded the old way: things that cost money, with no expense behind them. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const base = { farmId: owner.farmId, createdBy: owner.id };
   const feed = await createItem(owner, { name: "Grower mash", category: "feed", unit: "bag", unitKg: 25 });
   const drug = await createItem(owner, { name: "Amprolium", category: "medication", unit: "litre" });
@@ -184,8 +185,8 @@ describe("the money check", () => {
     expect((await stockLevels(owner.farmId)).get(drug.id)!.onHand).toBe(0);
 
     await fix(`equipment:${generator._id}`, { paidBy: "transfer" });
-    const asset = (await AssetModel.findById(generator._id).lean())!;
-    expect((await ExpenseModel.findById(asset.expenseId).lean())!).toMatchObject({
+    const asset = (await AssetModel.findOne({ _id: generator._id, farmId: owner.farmId }).lean())!;
+    expect((await ExpenseModel.findOne({ _id: asset.expenseId, farmId: owner.farmId }).lean())!).toMatchObject({
       amountKobo: 60_000_000,
       category: "equipment",
       capital: true,
@@ -194,7 +195,11 @@ describe("the money check", () => {
 
     await fix(`chicks:${broilers.id}`, { paidBy: "cash" });
     expect(
-      await ExpenseModel.countDocuments({ "source.kind": "batch", "source.id": new Types.ObjectId(broilers.id) }),
+      await ExpenseModel.countDocuments({
+        farmId: owner.farmId,
+        "source.kind": "batch",
+        "source.id": new Types.ObjectId(broilers.id),
+      }),
     ).toBe(1);
 
     expect(await refusal(fix(`cocks:${breeders.id}`, { paidBy: "cash" }))).toEqual({
@@ -210,7 +215,9 @@ describe("the money check", () => {
       field: "description",
     });
     await fix(`paystack:${sent._id}`, { category: "transport", description: "Truck to market" });
-    expect((await ExpenseModel.findOne({ "source.kind": "paystack-charge" }).lean())!).toMatchObject({
+    expect(
+      (await ExpenseModel.findOne({ farmId: owner.farmId, "source.kind": "paystack-charge" }).lean())!,
+    ).toMatchObject({
       amountKobo: 2_500_000,
       date: "2026-11-15",
       payeeName: "Musa Vet",
@@ -273,11 +280,17 @@ describe("the money check", () => {
     ).toMatchObject({ status: 409 });
     // A short of stock bought on an unknown day is put on today.
     await fixGap(owner, `short:${drug.id}:4`, { paidBy: "cash", unitCostKobo: 450_000 }, TODAY);
-    expect((await ExpenseModel.findOne({ notes: /Bought and used before/ }).lean())!.date).toBe(TODAY);
+    expect((await ExpenseModel.findOne({ farmId: owner.farmId, notes: /Bought and used before/ }).lean())!.date).toBe(
+      TODAY,
+    );
     // Breeder chicks already in spending: the cocks' price grows that expense.
     await fixGap(owner, `cocks:${breeders.id}`, { paidBy: "later", pricePerCockKobo: 100_000 }, TODAY);
     expect(
-      await ExpenseModel.countDocuments({ "source.kind": "batch", "source.id": new Types.ObjectId(breeders.id) }),
+      await ExpenseModel.countDocuments({
+        farmId: owner.farmId,
+        "source.kind": "batch",
+        "source.id": new Types.ObjectId(breeders.id),
+      }),
     ).toBe(1);
   });
 });

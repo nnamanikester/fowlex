@@ -3,6 +3,7 @@ import type { ClientSession, HydratedDocument, Query, Schema } from "mongoose";
 import { randomUUID } from "node:crypto";
 
 import { currentActor, currentOp } from "@/lib/audit/context";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { type AuditChange, AuditLogModel, type AuditRefs } from "@/models/audit-log";
 
 export type AuditOptions = {
@@ -172,13 +173,15 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
   const before = new WeakMap<object, Plain[]>();
   type Q = Query<unknown, unknown>;
   const session = (q: Q) => (q.getOptions().session as ClientSession | undefined) ?? null;
+  // Reads what the write will touch, held to a business the same way the write is.
+  const reading = (q: Q) => ({ withDeleted: true, allBusinesses: q.getOptions().allBusinesses });
 
   for (const op of ["updateOne", "updateMany", "findOneAndUpdate", "replaceOne", "findOneAndReplace"] as const) {
     schema.pre(op, async function (this: Q) {
       if (this.getOptions().skipAudit) return;
       const filter = this.getFilter();
       const found = op === "updateMany" ? this.model.find(filter) : this.model.find(filter).limit(1);
-      before.set(this, (await found.setOptions({ withDeleted: true }).session(session(this)).lean()) as Plain[]);
+      before.set(this, (await found.setOptions(reading(this)).session(session(this)).lean()) as Plain[]);
     });
     schema.post(op, async function (this: Q) {
       const old = before.get(this) ?? [];
@@ -186,7 +189,8 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
       const ids = old.map((d) => d._id);
       const now = (await this.model
         .find({ _id: { $in: ids } })
-        .setOptions({ withDeleted: true })
+        // The same records the write's own (business-held) filter found, by id.
+        .setOptions({ withDeleted: true, ...ALL_BUSINESSES })
         .session(session(this))
         .lean()) as Plain[];
       const byId = new Map(now.map((d) => [String(d._id), d]));
@@ -202,7 +206,7 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
     schema.pre(op, { document: false, query: true }, async function (this: Q) {
       const filter = this.getFilter();
       const found = op === "deleteMany" ? this.model.find(filter) : this.model.find(filter).limit(1);
-      before.set(this, (await found.setOptions({ withDeleted: true }).session(session(this)).lean()) as Plain[]);
+      before.set(this, (await found.setOptions(reading(this)).session(session(this)).lean()) as Plain[]);
     });
     schema.post(op, { document: false, query: true }, async function (this: Q) {
       const old = before.get(this) ?? [];

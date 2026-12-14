@@ -20,7 +20,7 @@ describe("createBusiness", () => {
       locale: "en-NG",
     });
     // Logged as the business's own record.
-    const row = await AuditLogModel.findOne({ model: "Business" }).lean();
+    const row = await AuditLogModel.findOne({ businessId: business._id, model: "Business" }).lean();
     expect(row).toMatchObject({ action: "create", businessId: business._id, farmId: null, label: "Green Acres" });
   });
 
@@ -59,7 +59,7 @@ describe("createFarm", () => {
       state: "Ogun",
       status: "active",
     });
-    const row = await AuditLogModel.findOne({ model: "Farm" }).lean();
+    const row = await AuditLogModel.findOne({ businessId: business._id, model: "Farm" }).lean();
     expect(row).toMatchObject({ businessId: business._id, farmId: farm._id });
     await expect(createFarm("", { name: "Nowhere" })).rejects.toThrow(/businessId/);
   });

@@ -8,11 +8,11 @@ import {
   payableRecipient,
   updateSupplier,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import * as banks from "@/lib/paystack/banks";
 import { HttpError } from "@/lib/auth/guard";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { SupplierModel } from "@/models/supplier";
+import { actor as signedIn, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -24,13 +24,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const actor = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own, signed in and seated for this test. */
+async function actor() {
+  const someone = signedIn({ email: "a@f.com" });
+  await seatActors();
+  return someone;
+}
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -41,7 +40,7 @@ const gtb = { bankCode: "058", bankName: "", accountNumber: "0123456781", accoun
 
 describe("suppliers", () => {
   it("adds a supplier with a bank account the bank has named, ready to pay", async () => {
-    const a = actor();
+    const a = await actor();
     const supplier = await createSupplier(a, {
       name: " Amo   Byng ",
       supplies: ["chicks", "chicks", "feed"],
@@ -63,7 +62,7 @@ describe("suppliers", () => {
   });
 
   it("refuses an account the bank can't find, and asks to retry when Paystack is down", async () => {
-    const a = actor();
+    const a = await actor();
     expect(
       await refusal(createSupplier(a, { name: "X", bank: { ...gtb, accountNumber: "0000000000" } })),
     ).toMatchObject({
@@ -81,7 +80,7 @@ describe("suppliers", () => {
   });
 
   it("keeps an account Paystack couldn't make a recipient for, and makes it when first paid", async () => {
-    const a = actor();
+    const a = await actor();
     const create = vi
       .spyOn(banks, "createRecipient")
       .mockRejectedValueOnce(new HttpError(503, "paystack_unavailable", "busy"))
@@ -95,14 +94,14 @@ describe("suppliers", () => {
   });
 
   it("refuses to pay a supplier without a bank account, or one that's gone", async () => {
-    const a = actor();
+    const a = await actor();
     const supplier = await createSupplier(a, { name: "Cash seller" });
     expect(await refusal(payableRecipient(a.farmId, supplier.id))).toMatchObject({ status: 409, code: "no_bank" });
     expect(await refusal(payableRecipient(a.farmId, String(oid())))).toMatchObject({ status: 404 });
   });
 
   it("edits without asking the bank again for the same account, archives, refuses stale forms and clashes", async () => {
-    const a = actor();
+    const a = await actor();
     const supplier = await createSupplier(a, { name: "Amo Byng", bank: gtb });
     await createSupplier(a, { name: "Feed mill" });
     const resolve = vi.spyOn(banks, "resolveAccount");
@@ -128,7 +127,7 @@ describe("suppliers", () => {
   });
 
   it("refuses saves that lose a race, or clash at the last moment", async () => {
-    const a = actor();
+    const a = await actor();
     const supplier = await createSupplier(a, { name: "Amo Byng" });
     const lost = Object.assign(new Error("No matching document"), { name: "VersionError" });
     const save = vi.spyOn(SupplierModel.prototype, "save").mockRejectedValueOnce(lost);

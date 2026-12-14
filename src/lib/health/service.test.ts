@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createHealthEvent, deleteHealthEvent, listHealth, updateHealthEvent } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { BatchModel } from "@/models/batch";
 import { HealthEventModel } from "@/models/health-event";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -23,13 +23,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const actor: CurrentUser = {
-    id: String(oid()),
-    farmId: String(oid()),
-    name: "Tunde",
-    email: "t@f.com",
-    role: "staff",
-  };
+  const actor = person({ name: "Tunde", email: "t@f.com", role: "staff" });
+  await seatActors();
   const owner = { ...actor, role: "owner" as const };
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
@@ -96,7 +91,7 @@ describe("health events", () => {
       createHealthEvent(actor, vaccine(), { requestId }, TODAY),
     ]);
     expect(a.event.id).toBe(b.event.id);
-    expect(await HealthEventModel.countDocuments()).toBe(1);
+    expect(await HealthEventModel.countDocuments({ farmId: actor.farmId })).toBe(1);
   });
 
   it("returns the saved record when its resend arrives while the first copy is being saved", async () => {
@@ -114,7 +109,7 @@ describe("health events", () => {
       createHealthEvent(actor, vaccine(), {}, TODAY),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await HealthEventModel.countDocuments()).toBe(1);
+    expect(await HealthEventModel.countDocuments({ farmId: actor.farmId })).toBe(1);
   });
 
   it("refuses doses outside the programme, other farms' batches and bad dates", async () => {

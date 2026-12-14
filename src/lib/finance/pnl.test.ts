@@ -2,7 +2,6 @@ import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { addPnl, batchesPnl, income, monthPnl, pnl, yearPnl } from "./pnl";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -10,6 +9,7 @@ import { BatchModel } from "@/models/batch";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { SalesOrderModel } from "@/models/sales-order";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -28,7 +28,8 @@ const TODAY = "2026-12-10";
  * labour ₦20,000 and rent ₦50,000, shared 30,000 : 15,000 bird-days, ₦33,333.33 and ₦16,666.67.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const place = async (placedOn: string, delivered: number) =>
@@ -213,13 +214,8 @@ describe("profit and loss", () => {
   });
 
   it("keeps sales of a closed batch, and batches with no sales, in their months", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const farmId = new Types.ObjectId(owner.farmId);
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const make = (placedOn: string) =>

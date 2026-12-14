@@ -9,7 +9,6 @@ import {
   settleByReference,
   transferByLink,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
@@ -21,7 +20,9 @@ import { handleWebhook } from "@/lib/paystack/webhook";
 import { quickSale } from "@/lib/sales/quick";
 import { CollectionModel } from "@/models/collection";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { FarmModel } from "@/models/farm";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -42,7 +43,9 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm, a customer with an email, and an unpaid invoice of ₦70,000 (10 birds at ₦7,000). */
 async function bill() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   await createBatch(
     owner,
@@ -83,7 +86,11 @@ describe("an invoice's pay link", () => {
     });
 
     const { url } = await checkoutByLink(token, ORIGIN);
-    const [checkout] = await CollectionModel.find({ invoiceId: invoice.id, kind: "checkout" }).lean();
+    const [checkout] = await CollectionModel.find({
+      farmId: owner.farmId,
+      invoiceId: invoice.id,
+      kind: "checkout",
+    }).lean();
     expect(url).toBe(`${ORIGIN}/dev/paystack/checkout?reference=${checkout.reference}`);
     expect(checkout).toMatchObject({
       amountKobo: 7_000_000,
@@ -102,7 +109,7 @@ describe("an invoice's pay link", () => {
     expect(await returnFromCheckout(token, checkout.reference)).toBe(true);
     expect(await getInvoice(owner.farmId, invoice.id, TODAY)).toMatchObject({ status: "paid", paidKobo: 7_000_000 });
     const fee = chargeFee(7_000_000);
-    expect(await ExpenseModel.find({ "source.kind": "collection-fee" }).lean()).toEqual([
+    expect(await ExpenseModel.find({ farmId: owner.farmId, "source.kind": "collection-fee" }).lean()).toEqual([
       expect.objectContaining({
         amountKobo: fee,
         category: "bank-charges",
@@ -115,7 +122,7 @@ describe("an invoice's pay link", () => {
     expect(
       await handleWebhook({ event: "charge.success", data: { reference: checkout.reference, status: "success" } }),
     ).toBe("handled");
-    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(1);
+    expect(await ExpenseModel.countDocuments({ farmId: owner.farmId, "source.kind": "collection-fee" })).toBe(1);
     expect((await payPage(token))!).toMatchObject({ balanceKobo: 0, lastPaid: { amountKobo: 7_000_000 } });
     expect(await refusal(checkoutByLink(token, ORIGIN))).toMatchObject({ code: "paid" });
   });
@@ -135,7 +142,7 @@ describe("an invoice's pay link", () => {
     expect((await checkByLink(token, account.id)).status).toBe("paid");
     // The invoice is paid in full, and the customer's charge covered Paystack's fee: no bank charge.
     expect((await payPage(token))!.balanceKobo).toBe(0);
-    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(0);
+    expect(await ExpenseModel.countDocuments({ farmId: owner.farmId, "source.kind": "collection-fee" })).toBe(0);
   });
 
   it("goes in the invoice email; a void or unknown link can't be paid", async () => {

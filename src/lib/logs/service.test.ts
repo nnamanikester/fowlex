@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createLog, deleteLog, listLogs, logTotals, updateLog } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as signedIn, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 import { sellBirds } from "@/test/sales";
 
 setupTestDb();
@@ -24,13 +24,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm(delivered = 1000) {
-  const actor: CurrentUser = {
-    id: String(oid()),
-    farmId: String(oid()),
-    name: "Tunde",
-    email: "t@f.com",
-    role: "staff",
-  };
+  const actor = signedIn({ name: "Tunde", email: "t@f.com", role: "staff" });
+  await seatActors();
   const owner = { ...actor, role: "owner" as const };
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
@@ -122,7 +117,7 @@ describe("daily logs", () => {
     ]);
     expect(a.log.id).toBe(b.log.id);
     expect([a.created, b.created].sort()).toEqual([false, true]);
-    expect(await DailyLogModel.countDocuments()).toBe(1);
+    expect(await DailyLogModel.countDocuments({ farmId: actor.farmId })).toBe(1);
   });
 
   it("returns the saved log when its resend arrives while the first copy is being saved", async () => {
@@ -155,7 +150,7 @@ describe("daily logs", () => {
   it("locks logs on a closed batch", async () => {
     const { actor, batch, log } = await farm();
     const { log: saved } = await createLog(actor, log(), {}, TODAY);
-    await BatchModel.updateOne({ _id: batch.id }, { status: "closed", closedOn: TODAY });
+    await BatchModel.updateOne({ _id: batch.id, farmId: actor.farmId }, { status: "closed", closedOn: TODAY });
     expect(await refusal(createLog(actor, log({ date: "2026-11-25" }), {}, TODAY))).toMatchObject({ code: "closed" });
     expect(await refusal(updateLog(actor, saved.id, log(), saved.version, TODAY))).toMatchObject({ code: "closed" });
     expect(await refusal(deleteLog(actor, saved.id))).toMatchObject({ code: "closed" });

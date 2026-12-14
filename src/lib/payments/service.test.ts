@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { listPayments, recordPayment, removePayment } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { createInvoice, getInvoice, voidInvoice } from "@/lib/invoices/service";
 import { createOrder, deliverOrder, outstanding } from "@/lib/sales/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -20,7 +20,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A ₦500,000 invoice: 50 birds at ₦10,000, sent to The Grill. */
 async function invoiced() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,

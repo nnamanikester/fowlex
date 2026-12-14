@@ -11,8 +11,10 @@ import { createInvoice, sendInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { acceptInvite } from "@/lib/users/service";
+import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -29,7 +31,9 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm with two customers, each with a sent invoice, and The Grill signed in to the portal. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -63,6 +67,7 @@ async function farm() {
   if (!accepted.ok) throw new Error(accepted.reason);
   const customerUser: CurrentUser = {
     id: String(accepted.user._id),
+    businessId: owner.businessId,
     farmId: owner.farmId,
     name: accepted.user.name,
     email: accepted.user.email,

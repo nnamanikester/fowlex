@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { batchLines } from "./compare";
 import { createBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -14,13 +14,8 @@ const TODAY = "2026-11-26";
 
 describe("the batches side by side", () => {
   it("gives each batch its birds, health and growth, and its money only to those who see it", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,

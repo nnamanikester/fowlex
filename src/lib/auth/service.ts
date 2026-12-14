@@ -7,6 +7,7 @@ import { logEvent } from "@/lib/audit/events";
 import { connectDb, withTransaction } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { passwordReset } from "@/lib/emails/templates";
+import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { PasswordResetModel } from "@/models/password-reset";
 import { type UserDocument, UserModel } from "@/models/user";
 
@@ -30,7 +31,10 @@ const normalise = (email: string) => email.trim().toLowerCase();
  */
 export async function login(email: string, password: string, now = new Date()): Promise<LoginResult> {
   await connectDb();
-  const user = await UserModel.findOne({ email: normalise(email) }).select("+passwordHash");
+  // Who it is decides which business: the one lookup made before any business is known.
+  const user = await UserModel.findOne({ email: normalise(email) })
+    .select("+passwordHash")
+    .setOptions(ALL_BUSINESSES);
 
   if (user?.lockedUntil && user.lockedUntil > now) {
     await verifyPassword(password, null); // Same work as a real check.
@@ -67,9 +71,12 @@ export async function login(email: string, password: string, now = new Date()): 
  */
 export async function requestPasswordReset(email: string, origin: string, now = new Date()) {
   await connectDb();
-  const user = await UserModel.findOne({ email: normalise(email), status: "active" });
+  const user = await UserModel.findOne({ email: normalise(email), status: "active" }).setOptions(ALL_BUSINESSES);
   if (!user) return;
+  await inBusiness(user.businessId, () => sendResetLink(user, origin, now));
+}
 
+async function sendResetLink(user: UserDocument, origin: string, now: Date) {
   await logEvent("password_reset_requested", user, { by: "nobody" });
   const token = newToken();
   await PasswordResetModel.updateMany({ userId: user._id, usedAt: null }, { usedAt: now });
@@ -103,15 +110,16 @@ export async function resetPassword(token: string, password: string, now = new D
   const passwordHash = await hashPassword(password);
 
   const result = await withTransaction(async (session) => {
+    // The link names the person, and so the business.
     const reset = await PasswordResetModel.findOneAndUpdate(
       { tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: now } },
       { usedAt: now },
-      { session },
+      { session, ...ALL_BUSINESSES },
     );
     if (!reset) return { ok: false, reason: "invalid-link" } as const;
 
     const user = await UserModel.findOneAndUpdate(
-      { _id: reset.userId, status: "active" },
+      { _id: reset.userId, businessId: reset.businessId, status: "active" },
       { passwordHash, $inc: { sessionVersion: 1 }, failedLogins: 0, lockedUntil: null },
       { session, returnDocument: "after" },
     );

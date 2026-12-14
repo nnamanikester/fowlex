@@ -13,6 +13,7 @@ vi.mock("./current-user", () => ({
 
 const as = (role: CurrentUser["role"]): CurrentUser => ({
   id: "u1",
+  businessId: "b1",
   farmId: "f1",
   name: "Ada",
   email: "a@f.com",

@@ -1,6 +1,7 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { tenantGuard } from "./plugins/business";
 
 export const FARM_STATUSES = ["active", "closed"] as const;
 
@@ -18,6 +19,8 @@ const schema = new Schema({
   status: { type: String, enum: FARM_STATUSES, default: "active" },
 });
 schema.plugin(basePlugin, { farm: false, audit: { label: (f) => String(f.name) } });
+// Held to its business; outside one, a lookup names the business or the farm itself.
+schema.plugin(tenantGuard);
 schema.index({ businessId: 1, status: 1 });
 
 export type Farm = InferSchemaType<typeof schema> & Omit<Base, "farmId" | "businessId">;

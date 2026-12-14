@@ -12,10 +12,11 @@ setupTestDb();
 
 /** A farm with income (₦) invoiced and rent paid in these months. */
 async function farm(months: Record<string, { income: number; costs: number }>) {
-  const { _id: farmId } = await makeFarm({ name: "Fowlex Farms" });
+  const { _id: farmId, businessId } = await makeFarm({ name: "Fowlex Farms" });
   for (const [month, { income, costs }] of Object.entries(months)) {
     await ExpenseModel.collection.insertOne({
       farmId,
+      businessId,
       number: `EXP-${Math.random()}`,
       category: "rent",
       date: `${month}-05`,
@@ -27,6 +28,7 @@ async function farm(months: Record<string, { income: number; costs: number }>) {
     });
     await InvoiceModel.collection.insertOne({
       farmId,
+      businessId,
       customerId: new Types.ObjectId(),
       number: `INV-${Math.random()}`,
       state: "sent",

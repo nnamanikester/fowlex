@@ -10,7 +10,6 @@ import {
   updateInvoice,
   voidInvoice,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createContract } from "@/lib/contracts/service";
 import { createCustomer } from "@/lib/customers/service";
@@ -19,7 +18,9 @@ import { createHouse } from "@/lib/houses/service";
 import { createOrder, deliverOrder, listOrders, outstanding } from "@/lib/sales/service";
 import { getSettings } from "@/lib/settings/service";
 import { InvoiceModel } from "@/models/invoice";
+import { actor } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { makeFarm } from "@/test/farm";
 
 setupTestDb();
 beforeEach(() => {
@@ -34,7 +35,9 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm({ email = "orders@grill.ng" } = {}) {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  // The farm's name heads the invoice email.
+  const f = await makeFarm({ name: "Fowlex Farms" });
+  const owner = actor({ farmId: String(f._id), businessId: String(f.businessId), email: "a@f.com" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,

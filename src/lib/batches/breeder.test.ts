@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { canSetEggs, hensPerCock, MATING, validateBatch } from "./rules";
 import { createBatch, getBatch, updateBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createHouse } from "@/lib/houses/service";
 import { validateLog } from "@/lib/logs/rules";
 import { createLog, listLogs, updateLog } from "@/lib/logs/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -78,13 +78,8 @@ describe("breeder flock rules", () => {
 
 describe("a breeder flock", () => {
   async function farm() {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "Breeders", capacity: 5000 });
     return { owner, house };
   }

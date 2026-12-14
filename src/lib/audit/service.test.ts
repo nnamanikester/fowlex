@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { listAudit } from "./service";
 import { AuditLogModel } from "@/models/audit-log";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 describe("listAudit", () => {
   it("lists only this farm's changes, newest first, in plain values", async () => {
-    const farmId = oid();
+    const me = actor();
+    const other = actor();
+    await seatActors();
+    const farmId = me.farmId;
     const docId = oid();
     await AuditLogModel.create({ farmId, action: "create", model: "User", docId, label: "Ada", changes: [] });
     await AuditLogModel.create({
@@ -20,9 +24,9 @@ describe("listAudit", () => {
       label: "Ada",
       changes: [{ field: "role", before: "staff", after: "manager" }],
     });
-    await AuditLogModel.create({ farmId: oid(), action: "create", model: "User", docId: oid() });
+    await AuditLogModel.create({ farmId: other.farmId, action: "create", model: "User", docId: oid() });
 
-    const rows = await listAudit({ id: "u", farmId: String(farmId), name: "Ada", email: "a@f.com", role: "owner" });
+    const rows = await listAudit(me);
     expect(rows.map((r) => r.action)).toEqual(["update", "create"]);
     expect(rows[0]).toMatchObject({
       actorName: "Ada",

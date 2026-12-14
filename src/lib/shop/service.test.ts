@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { defaultName, priceEstimate, priceLabel, validatePrices } from "./prices";
 import { dayLabel, readyOn, slugFrom, validateOnlineOrder } from "./rules";
 import { farmPrices, placeOnlineOrder, shopOffer, shopSettings, updateShop } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createContract } from "@/lib/contracts/service";
 import { createCustomer, listCustomers } from "@/lib/customers/service";
@@ -12,7 +11,9 @@ import { createLog } from "@/lib/logs/service";
 import { createHouse } from "@/lib/houses/service";
 import { listOrders, priceFor } from "@/lib/sales/service";
 import { getSettings } from "@/lib/settings/service";
+import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -29,7 +30,9 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm with two batches (one ready now, one in five days) and its order page on at ₦3,200 a kg. */
 async function farm({ on = true } = {}) {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
   await UserModel.create({ farmId: owner.farmId, email: `ada-${owner.id}@f.com`, name: "Ada", role: "owner" });
   const house = await createHouse(owner, { name: "House 1", capacity: 50_000 });
   const place = async (placedOn: string, delivered: number) =>

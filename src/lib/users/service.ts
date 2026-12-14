@@ -3,6 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { runAs, setActor } from "@/lib/audit/context";
+import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { logEvent } from "@/lib/audit/events";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { hashPassword } from "@/lib/auth/hash";
@@ -73,7 +74,8 @@ export async function inviteUser(actor: CurrentUser, input: { email: string; rol
   if (!EMAIL.test(email)) throw new HttpError(400, "invalid_email", "Enter a valid email, like musa@fowlex.com.");
   if (!isTeamRole(input.role)) throw new HttpError(400, "invalid_role", "Choose owner, manager or staff.");
   await connectDb();
-  if (await UserModel.exists({ email }))
+  // An email is one person's, whichever business they're in.
+  if (await UserModel.exists({ email }).setOptions(ALL_BUSINESSES))
     throw new HttpError(409, "already_member", `${email} already has a Fowlex account.`);
 
   const now = new Date();
@@ -131,20 +133,26 @@ async function sendInviteEmail(actor: CurrentUser, email: string, role: Role, to
 /** What the invite page shows, or why the link doesn't work. */
 export async function previewInvite(token: string) {
   await connectDb();
+  // The link names the invite, and so the business.
   const invite = await InviteModel.findOne({ tokenHash: hashToken(token) })
-    .populate<{ createdBy: { name: string } | null }>("createdBy", "name")
+    .setOptions(ALL_BUSINESSES)
     .lean();
   if (!invite || invite.revokedAt) return { ok: false, reason: "invalid" } as const;
   if (invite.acceptedAt) return { ok: false, reason: "used" } as const;
   if (invite.expiresAt < new Date()) return { ok: false, reason: "expired" } as const;
-  const farm = await FarmModel.findById(invite.farmId).lean();
-  return {
-    ok: true,
-    email: invite.email,
-    role: invite.role as Role,
-    invitedBy: invite.createdBy?.name ?? null,
-    farmName: farm?.name ?? "Fowlex",
-  } as const;
+  return inBusiness(invite.businessId, async () => {
+    const [inviter, farm] = await Promise.all([
+      invite.createdBy ? UserModel.findById(invite.createdBy, { name: 1 }).lean() : null,
+      FarmModel.findById(invite.farmId).lean(),
+    ]);
+    return {
+      ok: true,
+      email: invite.email,
+      role: invite.role as Role,
+      invitedBy: inviter?.name ?? null,
+      farmName: farm?.name ?? "Fowlex",
+    } as const;
+  });
 }
 
 export type AcceptResult =
@@ -170,10 +178,11 @@ export async function acceptInvite(
       const invite = await InviteModel.findOneAndUpdate(
         { tokenHash: hashToken(token), acceptedAt: null, revokedAt: null, expiresAt: { $gt: now } },
         { acceptedAt: now },
-        { session },
+        { session, ...ALL_BUSINESSES },
       );
       if (!invite) return { ok: false, reason: "invalid-link" } as const;
-      if (await UserModel.exists({ email: invite.email }).session(session))
+      // An email is one person's, whichever business they're in.
+      if (await UserModel.exists({ email: invite.email }).setOptions(ALL_BUSINESSES).session(session))
         return { ok: false, reason: "invalid-link" } as const;
       if (invite.role === "customer") setActor({ id: String(userId), name, origin: "customer" });
       const [user] = await UserModel.create(

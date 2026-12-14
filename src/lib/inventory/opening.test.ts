@@ -5,7 +5,8 @@ import { recordMovement, stockLevels } from "./movements";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { listExpenses } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -17,7 +18,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm(role: CurrentUser["role"] = "owner") {
-  const actor: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role };
+  const actor = person({ email: "a@f.com", role });
+  await seatActors();
   const feed = await createItem(actor, { name: "Layer mash", category: "feed", unit: "bag", unitKg: 25 });
   return { actor, feed };
 }

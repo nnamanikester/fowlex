@@ -31,6 +31,7 @@ import { ContractModel, ContractTemplateModel } from "@/models/contract";
 import { ContractChangeModel } from "@/models/contract-change";
 import { CustomerModel } from "@/models/customer";
 import { UserModel } from "@/models/user";
+import { everyBusiness } from "@/lib/tenancy/jobs";
 
 export type ContractView = ContractInput & {
   id: string;
@@ -609,40 +610,42 @@ export async function deleteTemplate(actor: CurrentUser, id: string) {
  * days, once per end date, so there's time to agree the next one.
  */
 export async function sendEndingWarnings(origin: string, today = lagosToday()) {
-  await connectDb();
-  const soon = await ContractModel.find({
-    status: "active",
-    endingWarnedAt: null,
-    endDate: { $gte: today, $lte: addDays(today, ENDING_WARNING_DAYS) },
-  }).lean();
-  let sent = 0;
-  for (const c of soon) {
-    const [customer, team] = await Promise.all([
-      CustomerModel.findById(c.customerId, { name: 1 }).lean(),
-      UserModel.find(
-        { farmId: c.farmId, role: { $in: ["owner", "sales"] }, status: "active" },
-        { email: 1, name: 1 },
-      ).lean(),
-    ]);
-    const who = customer?.name ?? "a customer";
-    const days = Math.round((Date.parse(c.endDate) - Date.parse(today)) / 86_400_000);
-    for (const person of team)
-      await sendTemplate(
-        String(c.farmId),
-        person.email,
-        contractEnding({
-          name: person.name,
-          number: c.number,
-          customer: who,
-          price: `${formatNaira(c.priceKobo)} ${c.pricing === "perKg" ? "a kg" : "a bird"}`,
-          endDate: c.endDate,
-          days,
-          link: `${origin}/contracts/${String(c._id)}`,
-        }),
-        { origin },
-      );
-    await ContractModel.updateOne({ _id: c._id }, { $set: { endingWarnedAt: new Date() } });
-    sent++;
-  }
-  return sent;
+  return everyBusiness(async () => {
+    await connectDb();
+    const soon = await ContractModel.find({
+      status: "active",
+      endingWarnedAt: null,
+      endDate: { $gte: today, $lte: addDays(today, ENDING_WARNING_DAYS) },
+    }).lean();
+    let sent = 0;
+    for (const c of soon) {
+      const [customer, team] = await Promise.all([
+        CustomerModel.findById(c.customerId, { name: 1 }).lean(),
+        UserModel.find(
+          { farmId: c.farmId, role: { $in: ["owner", "sales"] }, status: "active" },
+          { email: 1, name: 1 },
+        ).lean(),
+      ]);
+      const who = customer?.name ?? "a customer";
+      const days = Math.round((Date.parse(c.endDate) - Date.parse(today)) / 86_400_000);
+      for (const person of team)
+        await sendTemplate(
+          String(c.farmId),
+          person.email,
+          contractEnding({
+            name: person.name,
+            number: c.number,
+            customer: who,
+            price: `${formatNaira(c.priceKobo)} ${c.pricing === "perKg" ? "a kg" : "a bird"}`,
+            endDate: c.endDate,
+            days,
+            link: `${origin}/contracts/${String(c._id)}`,
+          }),
+          { origin },
+        );
+      await ContractModel.updateOne({ _id: c._id }, { $set: { endingWarnedAt: new Date() } });
+      sent++;
+    }
+    return sent;
+  });
 }

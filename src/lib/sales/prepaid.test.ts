@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { cancelOrder, createOrder, deliverOrder, updateOrder } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { getInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -20,7 +20,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** 200 birds at ₦3,200 a kg, about 440 kg before they're weighed, and ₦5,000 delivery: paid in full up front. */
 async function paidAhead() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,

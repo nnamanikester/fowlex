@@ -11,24 +11,23 @@ import {
   setBatchStatus,
   updateBatch,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createHouse, deleteHouse, listHouses, updateHouse } from "@/lib/houses/service";
 import { createHealthEvent } from "@/lib/health/service";
 import { createLog, updateLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 import { sellBirds } from "@/test/sales";
 
 setupTestDb();
 
 const TODAY = "2026-11-26";
-const owner = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own business, seated. */
+const owner = async () => {
+  const a = actor({ email: "a@f.com" });
+  await seatActors();
+  return a;
+};
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -41,7 +40,7 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const actor = owner();
+  const actor = await owner();
   const house = await createHouse(actor, { name: "House 1", capacity: 1200 });
   const input = (over: Record<string, unknown> = {}) => ({
     houseId: house.id,
@@ -129,7 +128,7 @@ describe("createBatch", () => {
     expect([a.created, b.created].sort()).toEqual([false, true]);
     const again = await createBatch(actor, input(), { requestId }, TODAY);
     expect(again).toMatchObject({ created: false, batch: { id: a.batch.id } });
-    expect(await BatchModel.countDocuments()).toBe(1);
+    expect(await BatchModel.countDocuments({ farmId: actor.farmId })).toBe(1);
   });
 
   it("asks to confirm going over capacity, then places when confirmed", async () => {
@@ -249,7 +248,7 @@ describe("updateBatch", () => {
       code: "closed",
     });
     expect(await refusal(setBatchStatus(actor, batch.id, "selling", TODAY))).toMatchObject({ code: "closed" });
-    expect(await refusal(updateBatch(owner(), batch.id, input(), { version: 0 }, TODAY))).toMatchObject({
+    expect(await refusal(updateBatch(await owner(), batch.id, input(), { version: 0 }, TODAY))).toMatchObject({
       status: 404,
     });
   });

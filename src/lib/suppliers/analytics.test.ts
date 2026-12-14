@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { supplierAnalytics } from "./analytics";
 import { createSupplier } from "./service";
 import { periodRange } from "@/lib/analytics/period";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { supplierBalances } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { PayoutModel } from "@/models/payout";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -16,7 +16,8 @@ setupTestDb();
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
   const mill = await createSupplier(owner, { name: "Top Feeds", supplies: ["feed"] });
   const hatchery = await createSupplier(owner, { name: "Amo Hatchery", supplies: ["chicks"] });
@@ -138,13 +139,8 @@ describe("supplierAnalytics", () => {
   });
 
   it("prices items bought once or from no supplier, sorts by the biggest move, and names removed suppliers", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const farmId = new Types.ObjectId(owner.farmId);
     const idle = await createSupplier(owner, { name: "Never Used", supplies: ["other"] });
     const item = async (name: string) =>
@@ -201,13 +197,8 @@ describe("supplierAnalytics", () => {
   });
 
   it("puts the rest together past six suppliers, and is quiet for a new farm", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     for (let i = 0; i < 7; i++) {
       const s = await createSupplier(owner, { name: `Supplier ${i}`, supplies: ["other"] });
       await ExpenseModel.collection.insertOne({

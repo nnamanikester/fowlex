@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { batchOverhead, birdDays, monthBounds, monthOverhead, monthsBetween, splitByBirdDays } from "./overhead";
 import { createAsset } from "@/lib/assets/service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
@@ -12,14 +11,16 @@ import { createItem } from "@/lib/inventory/items";
 import { createLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { SalesOrderModel } from "@/models/sales-order";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-12-05";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const place = async (placedOn: string, delivered: number) =>
     (

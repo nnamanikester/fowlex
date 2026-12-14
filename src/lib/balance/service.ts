@@ -18,6 +18,7 @@ import { ExpenseModel } from "@/models/expense";
 import { PaystackAccountModel } from "@/models/paystack-account";
 import { PayoutModel } from "@/models/payout";
 import { UserModel } from "@/models/user";
+import { everyBusiness } from "@/lib/tenancy/jobs";
 
 type Mode = "live" | "test" | "simulated";
 
@@ -542,18 +543,20 @@ async function tellOwners(farmId: Types.ObjectId, fundedKobo: number[], balanceK
 
 /** Every farm whose book is open in this mode: for the webhook and the daily check. */
 export async function syncAllBalances() {
-  await connectDb();
-  const mode = paystackMode();
-  if (mode === "off") return 0;
-  const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { farmId: 1 }).lean();
-  let synced = 0;
-  for (const a of accounts) {
-    await syncBalance(String(a.farmId)).then(
-      () => synced++,
-      (error) => console.error("[balance] sync", String(a.farmId), error),
-    );
-  }
-  return synced;
+  return everyBusiness(async () => {
+    await connectDb();
+    const mode = paystackMode();
+    if (mode === "off") return 0;
+    const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { farmId: 1 }).lean();
+    let synced = 0;
+    for (const a of accounts) {
+      await syncBalance(String(a.farmId)).then(
+        () => synced++,
+        (error) => console.error("[balance] sync", String(a.farmId), error),
+      );
+    }
+    return synced;
+  });
 }
 
 /** Saves the top-up account the Paystack Dashboard shows, for this mode (live and test differ). */

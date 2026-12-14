@@ -4,7 +4,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { activateContract, createContract } from "@/lib/contracts/service";
 import { createCustomer } from "@/lib/customers/service";
@@ -23,9 +22,11 @@ import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { updateSettings, readSettings } from "@/lib/settings/service";
 import { createSupplier } from "@/lib/suppliers/service";
 import { CustomerModel } from "@/models/customer";
+import { FarmModel } from "@/models/farm";
 import { makeFarm } from "@/test/farm";
 import { InvoiceModel } from "@/models/invoice";
 import { UserModel } from "@/models/user";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -44,7 +45,8 @@ const to = (address: string) => outbox().filter((m) => m.to === address);
 
 /** A ₦500,000 invoice to The Grill (with an email), and an owner and finance person to tell. */
 async function invoiced(email = "grill@x.ng") {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   await UserModel.create({ farmId: owner.farmId, email: "ada@f.com", name: "Ada Obi", role: "owner" });
   await UserModel.create({ farmId: owner.farmId, email: "fin@f.com", name: "Femi", role: "finance" });
   await UserModel.create({ farmId: owner.farmId, email: "sales@f.com", name: "Sade", role: "sales" });
@@ -89,7 +91,7 @@ describe("a customer's payment", () => {
 
   it("tells the owners and finance when it came in online, and links a portal customer to it", async () => {
     const { owner, grill, invoice } = await invoiced();
-    await CustomerModel.updateOne({ _id: grill.id }, { $set: { userId: oid() } });
+    await CustomerModel.updateOne({ _id: grill.id, farmId: owner.farmId }, { $set: { userId: oid() } });
     await recordPayment(owner, invoice.id, { amountKobo: 50_000_000, method: "paystack" }, TODAY);
     expect(to("grill@x.ng")[0].text).toContain(`Left to pay: Nothing: paid in full`);
     expect(to("grill@x.ng")[0].text).toContain(`See the invoice: ${ORIGIN}/portal/invoices/${invoice.id}`);
@@ -127,7 +129,7 @@ describe("overdue reminders", () => {
     expect(await sendOverdueReminders(ORIGIN, day(2))).toBe(0);
     // Missed days: one email, not two, and the steps it passed are done.
     expect(await sendOverdueReminders(ORIGIN, day(15))).toBe(1);
-    expect((await InvoiceModel.findById(invoice.id).lean())?.remindersSent).toBe(3);
+    expect((await InvoiceModel.findOne({ _id: invoice.id, farmId: owner.farmId }).lean())?.remindersSent).toBe(3);
     await updateSettings(owner, { ...(await readSettings(owner.farmId)), remindOverdue: false });
     expect(await sendOverdueReminders(ORIGIN, day(31))).toBe(0);
     expect(outbox()).toHaveLength(2);
@@ -138,13 +140,13 @@ describe("overdue reminders", () => {
     const late = new Date(Date.parse(`${invoice.dueDate}T12:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
     // A draft: never sent, never chased.
     expect(await sendOverdueReminders(ORIGIN, late)).toBe(0);
-    await InvoiceModel.updateOne({ _id: invoice.id }, { $set: { state: "sent" } });
+    await InvoiceModel.updateOne({ _id: invoice.id, farmId: owner.farmId }, { $set: { state: "sent" } });
     expect(await sendOverdueReminders(ORIGIN, late)).toBe(0);
     // Counted as reminded, so it isn't looked at again each day.
-    expect((await InvoiceModel.findById(invoice.id).lean())?.remindersSent).toBe(1);
+    expect((await InvoiceModel.findOne({ _id: invoice.id, farmId: owner.farmId }).lean())?.remindersSent).toBe(1);
     expect(outbox()).toEqual([]);
     await recordPayment(owner, invoice.id, { amountKobo: 50_000_000, method: "cash" }, TODAY);
-    await InvoiceModel.updateOne({ _id: invoice.id }, { $set: { remindersSent: 0 } });
+    await InvoiceModel.updateOne({ _id: invoice.id, farmId: owner.farmId }, { $set: { remindersSent: 0 } });
     expect(await sendOverdueReminders(ORIGIN, late)).toBe(0);
   });
 });
@@ -215,13 +217,10 @@ describe("expense decisions", () => {
 
 describe("contracts", () => {
   it("send the customer the agreed terms", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    // Mail goes out in the farm's name.
+    await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
     const grill = await createCustomer(owner, { name: "The Grill", type: "lounge", email: "grill@x.ng" });
     const draft = await createContract(
       owner,
@@ -252,7 +251,7 @@ describe("the month's summary", () => {
   it("goes to the owners on the first, for a farm that did something last month", async () => {
     expect([previousMonth("2026-12-01"), previousMonth("2027-01-01")]).toEqual(["2026-11", "2026-12"]);
     const { owner, invoice } = await invoiced();
-    await makeFarm({ _id: owner.farmId, name: "Green Acres" });
+    await FarmModel.updateOne({ _id: owner.farmId }, { name: "Green Acres" });
     // A farm that did nothing has no summary.
     await makeFarm({ name: "Quiet farm" });
     await sendInvoice(owner, invoice.id, ORIGIN, TODAY);

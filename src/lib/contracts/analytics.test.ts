@@ -5,9 +5,9 @@ import { contractAnalytics } from "./analytics";
 import { contractDashboard } from "./dashboard";
 import { createContract } from "./service";
 import { periodRange } from "@/lib/analytics/period";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createCustomer } from "@/lib/customers/service";
 import { SalesOrderModel } from "@/models/sales-order";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -15,7 +15,8 @@ setupTestDb();
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const grill = await createCustomer(owner, { name: "The Grill", type: "lounge", termsDays: 14 });
   const bukka = await createCustomer(owner, { name: "Bukka Hut", type: "restaurant", termsDays: 7 });
   const terms = {

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { agingBand } from "./rules";
 import { aging, emailStatement, statementFor, statementPdf } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
@@ -10,6 +9,7 @@ import { createHouse } from "@/lib/houses/service";
 import { createInvoice, listInvoices, sendInvoice, voidInvoice } from "@/lib/invoices/service";
 import { recordPayment, removePayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -25,7 +25,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm that sells to The Grill, with `bill(kobo, on)` making a delivered order and its invoice dated `on`. */
 async function farm({ email = "orders@grill.ng" } = {}) {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 50_000 });
   const { batch } = await createBatch(
     owner,

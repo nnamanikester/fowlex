@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { chickCostKobo, validateBatch } from "./rules";
 import { createBatch, getBatch, updateBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createHouse } from "@/lib/houses/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -28,7 +28,8 @@ const layer = {
 };
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "Breeder house", capacity: 5000 });
   return { owner, houseId: house.id };
 }

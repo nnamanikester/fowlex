@@ -127,7 +127,14 @@ describe("POST /api/auth/invite", () => {
   it("validates, then creates the account, signs in and says where to go", async () => {
     const { user, farm } = await seed();
     await inviteUser(
-      { id: user.id, farmId: String(farm._id), name: "Ada", email: user.email, role: "owner" },
+      {
+        id: user.id,
+        businessId: String(farm.businessId),
+        farmId: String(farm._id),
+        name: "Ada",
+        email: user.email,
+        role: "owner",
+      },
       { email: "tunde@fowlex.com", role: "staff" },
       URL_,
     );

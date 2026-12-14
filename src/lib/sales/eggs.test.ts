@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { orderGoods, orderTotal, validateOrder } from "./rules";
 import { cancelOrder, createOrder, deleteOrder, deliverOrder, updateOrder } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
@@ -11,6 +10,7 @@ import { getInvoice } from "@/lib/invoices/service";
 import { createLog, deleteLog, updateLog } from "@/lib/logs/service";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -29,7 +29,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** Hens laying since August, a log of 1,800 good eggs (60 trays), and a customer for them. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "Layer house", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -69,10 +70,9 @@ describe("egg stock", () => {
     expect(await eggTraysInStock(owner.farmId)).toBe(60);
     // Feed out and eggs in come from the same log, each its own movement. The feed isn't in the
     // store, so it comes off a feed item made for it.
-    expect((await StockMovementModel.find({ "source.id": log.id }).lean()).map((m) => m.type).sort()).toEqual([
-      "laid",
-      "usage",
-    ]);
+    expect(
+      (await StockMovementModel.find({ farmId: owner.farmId, "source.id": log.id }).lean()).map((m) => m.type).sort(),
+    ).toEqual(["laid", "usage"]);
     await updateLog(owner, log.id, { ...log, eggs: { collected: 915, cracked: 15 } }, log.version, TODAY);
     expect(await eggTraysInStock(owner.farmId)).toBe(30);
     await deleteLog(owner, log.id);

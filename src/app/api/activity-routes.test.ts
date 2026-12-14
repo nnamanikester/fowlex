@@ -33,7 +33,14 @@ describe("notification routes", () => {
     const ada = await UserModel.create({ farmId: f._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
     const musa = await UserModel.create({ farmId: f._id, email: "musa@fowlex.com", name: "Musa", role: "manager" });
     const as = (u: typeof ada) =>
-      ({ id: u.id, farmId: String(f._id), name: u.name, email: u.email, role: u.role }) as CurrentUser;
+      ({
+        id: u.id,
+        businessId: String(f.businessId),
+        farmId: String(f._id),
+        name: u.name,
+        email: u.email,
+        role: u.role,
+      }) as CurrentUser;
     session.user = as(ada);
     // Looking for the first time: nothing before now is new.
     expect(await (await unread()).json()).toEqual({ count: 0 });

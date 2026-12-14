@@ -155,7 +155,14 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 async function signInAs(role: CurrentUser["role"]) {
   const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: farm._id, email: `${role}@fowlex.com`, name: `The ${role}`, role });
-  session.user = { id: user.id, farmId: String(farm._id), name: user.name, email: user.email, role };
+  session.user = {
+    id: user.id,
+    businessId: String(farm.businessId),
+    farmId: String(farm._id),
+    name: user.name,
+    email: user.email,
+    role,
+  };
   return session.user;
 }
 
@@ -1614,7 +1621,14 @@ describe("portal routes", () => {
     const buyer = await UserModel.create({ farmId, email: "grill@f.com", name: "Grill", role: "customer" });
     const { CustomerModel } = await import("@/models/customer");
     await CustomerModel.updateOne({ _id: mine.id }, { $set: { userId: buyer._id } });
-    session.user = { id: String(buyer._id), farmId, name: "Grill", email: "grill@f.com", role: "customer" };
+    session.user = {
+      id: String(buyer._id),
+      businessId: session.user!.businessId,
+      farmId,
+      name: "Grill",
+      email: "grill@f.com",
+      role: "customer",
+    };
 
     expect((await (await portalHome()).json()).invoices.map((i: { number: string }) => i.number)).toEqual([
       "INV-2026-0901",
@@ -1751,7 +1765,14 @@ describe("selling now and transfer accounts", () => {
     const buyer = await UserModel.create({ farmId: owner.farmId, email: "g@f.com", name: "Grill", role: "customer" });
     const { CustomerModel } = await import("@/models/customer");
     await CustomerModel.updateOne({ _id: mine.id }, { $set: { userId: buyer._id } });
-    session.user = { id: String(buyer._id), farmId: owner.farmId, name: "Grill", email: "g@f.com", role: "customer" };
+    session.user = {
+      id: String(buyer._id),
+      businessId: owner.businessId,
+      farmId: owner.farmId,
+      name: "Grill",
+      email: "g@f.com",
+      role: "customer",
+    };
     const theirs = await (await portalCollect(req("POST", "/x"), ctx(sale.invoice.id))).json();
     expect(theirs.status).toBe("waiting");
     expect((await (await portalCollection(req("GET", "/x"), ctx(theirs.id))).json()).id).toBe(theirs.id);

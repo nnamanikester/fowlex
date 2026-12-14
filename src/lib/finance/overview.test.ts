@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { overview } from "./overview";
 import { monthPnl, yearPnl } from "./pnl";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -12,6 +11,7 @@ import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
 import { ExpenseModel } from "@/models/expense";
 import { InvoiceModel } from "@/models/invoice";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -19,7 +19,8 @@ setupTestDb();
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   await createBatch(

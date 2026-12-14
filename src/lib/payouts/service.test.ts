@@ -89,7 +89,7 @@ describe("paying a supplier through Paystack", () => {
     const results = await Promise.allSettled([payExpense(owner, expense.id), payExpense(owner, expense.id)]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
-    expect(await PayoutModel.countDocuments({ expenseId: expense.id })).toBe(1);
+    expect(await PayoutModel.countDocuments({ farmId: owner.farmId, expenseId: expense.id })).toBe(1);
   });
 
   it("leaves a failed transfer owed, with a reason, to retry with a new reference", async () => {
@@ -171,13 +171,13 @@ describe("paying a supplier through Paystack", () => {
     expect((await listExpenses(owner.farmId)).filter((e) => e.category === "bank-charges")).toHaveLength(1);
     await settle(payout.reference, "reversed", { failure: "The bank sent the money back." });
     await settle(payout.reference, "reversed", { failure: "again" });
-    expect(await PayoutModel.findById(payout.id).lean()).toMatchObject({
+    expect(await PayoutModel.findOne({ _id: payout.id, farmId: owner.farmId }).lean()).toMatchObject({
       status: "reversed",
       failure: "The bank sent the money back.",
     });
     expect(await getExpense(owner.farmId, expense.id)).toMatchObject({ paymentStatus: "failed", paidOn: null });
     await settle(payout.reference, "success", { feeKobo: 5_000 });
-    expect((await PayoutModel.findById(payout.id).lean())?.status).toBe("reversed");
+    expect((await PayoutModel.findOne({ _id: payout.id, farmId: owner.farmId }).lean())?.status).toBe("reversed");
   });
 
   it("follows what Paystack says when checked: reversed, failed, or held for an OTP", async () => {
@@ -208,7 +208,7 @@ describe("paying a supplier through Paystack", () => {
     );
     expect(await refusal(payExpense(owner, noSupplier.id))).toMatchObject({ code: "no_bank" });
     expect(await refusal(payExpense(owner, "nope"))).toMatchObject({ status: 404 });
-    await ExpenseModel.updateOne({ _id: noBank.id }, { paymentStatus: "otp" });
+    await ExpenseModel.updateOne({ _id: noBank.id, farmId: owner.farmId }, { paymentStatus: "otp" });
     expect(await refusal(payExpense(owner, noBank.id))).toMatchObject({ code: "paying" });
   });
 
@@ -295,7 +295,9 @@ describe("paying a supplier through Paystack", () => {
     });
     const payout = await payExpense(owner, expense.id);
     expect(payout).toMatchObject({ status: "success", recipient: { accountName: "NGOZI OKAFOR" } });
-    expect(await PayoutModel.findById(payout.id).lean()).toMatchObject({ supplierId: null });
+    expect(await PayoutModel.findOne({ _id: payout.id, farmId: owner.farmId }).lean()).toMatchObject({
+      supplierId: null,
+    });
   });
 
   it("keeps a typed-in account as a supplier when asked, and refuses one the bank can't find", async () => {
@@ -352,10 +354,14 @@ describe("paying a supplier through Paystack", () => {
       {},
       TODAY,
     );
-    expect(await ExpenseModel.findById(expense.id).lean()).toMatchObject({ payeeBank: { recipientCode: null } });
+    expect(await ExpenseModel.findOne({ _id: expense.id, farmId: owner.farmId }).lean()).toMatchObject({
+      payeeBank: { recipientCode: null },
+    });
     make.mockRestore();
     expect((await payExpense(owner, expense.id)).status).toBe("success");
-    expect((await ExpenseModel.findById(expense.id).lean())?.payeeBank?.recipientCode).toMatch(/^RCP_/);
+    expect(
+      (await ExpenseModel.findOne({ _id: expense.id, farmId: owner.farmId }).lean())?.payeeBank?.recipientCode,
+    ).toMatch(/^RCP_/);
     vi.spyOn(banks, "createRecipient").mockRejectedValueOnce(new HttpError(400, "recipient_refused", "No"));
     expect(
       await refusal(

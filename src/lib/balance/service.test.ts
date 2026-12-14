@@ -17,6 +17,7 @@ import * as transfers from "@/lib/paystack/transfers";
 import { clearBankCache } from "@/lib/paystack/banks";
 import { configureSimulator, resetSimulator, simulate, simulateLedger } from "@/lib/paystack/simulator";
 import { payExpense, settle, submitOtp } from "@/lib/payouts/service";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BalanceEntryModel } from "@/models/balance-entry";
 import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
@@ -149,11 +150,11 @@ describe("the Paystack balance book", () => {
   it("finds Fowlex's transfer by the expense number when Paystack's transfer id isn't known", async () => {
     const { owner, pay } = await farm();
     const expense = await pay();
-    await PayoutModel.updateMany({}, { $set: { transferId: null } });
+    await PayoutModel.updateMany({ farmId: owner.farmId }, { $set: { transferId: null } });
     await syncBalance(owner.farmId);
     const entries = await listEntries(owner.farmId);
     expect(entries.filter((e) => e.expenseId === expense.id && e.confirmed)).toHaveLength(2);
-    expect((await PayoutModel.findOne().lean())?.transferId).toBe("1");
+    expect((await PayoutModel.findOne({ farmId: owner.farmId }).lean())?.transferId).toBe("1");
   });
 
   it("books test money as funding, says so to the owners, and still matches", async () => {
@@ -266,7 +267,7 @@ describe("the Paystack balance book", () => {
     simulateLedger(10_000, "Balance top-up", "Topup");
     expect(await syncAllBalances()).toBe(1);
     expect((await listEntries(owner.farmId))[0].category).toBe("funding");
-    expect(await BalanceEntryModel.countDocuments()).toBe(2);
+    expect(await BalanceEntryModel.countDocuments().setOptions(ALL_BUSINESSES)).toBe(2);
   });
 
   it("guesses Paystack's fee by size until its ledger says, and ignores a ledger note it can't place", async () => {
@@ -319,7 +320,7 @@ describe("the Paystack balance book", () => {
     vi.stubEnv("PAYSTACK_SIMULATE", "1");
     const closed = await farm({ open: false });
     const expense = await closed.pay();
-    const payout = await PayoutModel.findOne({ expenseId: expense.id }).lean();
+    const payout = await PayoutModel.findOne({ farmId: closed.owner.farmId, expenseId: expense.id }).lean();
     await recordTransferUndone(payout!.reference, "reversed");
     expect(await listEntries(closed.owner.farmId)).toEqual([]);
   });
