@@ -1,4 +1,5 @@
 import { AccountModel } from "./account";
+import { AdminAuditModel } from "./admin-audit";
 import { AdvanceModel } from "./advance";
 import { AssetModel } from "./asset";
 import { AttendanceModel } from "./attendance";
@@ -45,6 +46,7 @@ import { WebhookEventModel } from "./webhook-event";
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
 export const ALL_MODELS = [
   AccountModel,
+  AdminAuditModel,
   AdvanceModel,
   AssetModel,
   AttendanceModel,

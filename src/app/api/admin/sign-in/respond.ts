@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { ADMIN_LOCK_AFTER, type Refusal } from "@/lib/admin/service";
+import { logAdminEvent } from "@/lib/admin/audit";
+import { ADMIN_LOCK_AFTER, normaliseEmail, type Refusal } from "@/lib/admin/service";
+import { PlatformUserModel } from "@/models/platform-user";
 import {
   adminCookie,
   clearedPendingCookie,
@@ -9,6 +11,23 @@ import {
   signAdminSession,
   signPending,
 } from "@/lib/admin/session";
+
+/**
+ * Logs a failed step of a sign-in in the admin audit log, for the staff member it was (by id, from
+ * the pending sign-in) or for the email typed. A refusal that only says "start again" isn't one.
+ */
+export async function logRefusal(refusal: Refusal, who: { adminId?: string; email?: string }, kind: string) {
+  if (refusal.reason === "start-again") return;
+  const user = await PlatformUserModel.findOne(
+    who.adminId ? { _id: who.adminId } : { email: normaliseEmail(who.email ?? "") },
+    { name: 1, email: 1 },
+  ).lean();
+  await logAdminEvent(
+    refusal.reason === "locked" ? "sign_in_locked" : "sign_in_failed",
+    user ? { id: String(user._id), name: user.name, email: user.email } : { email: who.email ?? "" },
+    { kind: refusal.reason === "disabled" ? "turned_off" : kind },
+  );
+}
 
 /** A refusal from a sign-in step, in words, with its status. */
 export function refused(refusal: Refusal, wrong: string) {
@@ -37,12 +56,14 @@ export async function bodyOf(request: Request): Promise<Record<string, unknown> 
   return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 }
 
-/** Signed in: the session cookie set, the pending one gone. */
+/** Signed in: logged, the session cookie set, the pending one gone. */
 export async function startSession(
   response: NextResponse,
-  user: { _id: unknown; sessionVersion: number },
+  user: { _id: unknown; name: string; email: string; sessionVersion: number },
+  kind: string,
   now = new Date(),
 ) {
+  await logAdminEvent("sign_in", { id: String(user._id), name: user.name, email: user.email }, { kind });
   const token = await signAdminSession(
     { adminId: String(user._id), sessionVersion: user.sessionVersion, authTime: Math.floor(now.getTime() / 1000) },
     now,

@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
+import { type AdminUser, ipOf, setAdmin, withAdminContext } from "./context";
 import { type AdminAction, canAdmin } from "./permissions";
 import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
 import { setActor, withAuditContext } from "@/lib/audit/context";
@@ -13,8 +14,7 @@ import { connectDb } from "@/lib/db";
 import { asPlatform, TenantError } from "@/lib/tenancy/context";
 import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
 
-/** A member of Fowlex's staff, signed in to the console. */
-export type AdminUser = { id: string; name: string; email: string; role: AdminRole };
+export type { AdminUser };
 
 /**
  * Whether this request came to the admin console's host. Never caught: while Next prerenders a
@@ -54,7 +54,9 @@ export const getAdmin = cache(lookUpAdmin);
 export async function requireAdmin(): Promise<AdminUser> {
   const admin = await getAdmin();
   if (!admin) throw new HttpError(401, "unauthenticated", "Sign in first.");
-  // Changes they make to a business's records are logged in its trail as Fowlex's.
+  // What they do is logged as theirs (adminAction), and changes they make to a business's
+  // records are logged in its trail as Fowlex's.
+  setAdmin(admin);
   setActor({ id: null, name: `${admin.name} (Fowlex)`, origin: "system" });
   return admin;
 }
@@ -89,28 +91,34 @@ export async function requireAdminPage(): Promise<AdminUser> {
 
 /**
  * Wraps an admin API route: it answers only on the admin host (404 anywhere else, so the console
- * can't be found from the app), runs across businesses on purpose (asPlatform), and turns a guard's
- * refusal into `{ error: { code, message } }`.
+ * can't be found from the app), runs across businesses on purpose (asPlatform), keeps where the
+ * request came from for the admin audit log, and turns a guard's refusal into
+ * `{ error: { code, message } }`.
  */
 export function adminRoute<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>) {
-  return (...args: Args): Promise<Response> =>
-    withAuditContext(() =>
-      asPlatform(async () => {
-        try {
-          if (!(await onAdminHost())) throw new HttpError(404, "not_found", "Not found.");
-          return await handler(...args);
-        } catch (error) {
-          if (error instanceof HttpError)
-            return NextResponse.json(
-              { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-              { status: error.status },
-            );
-          if (error instanceof TenantError) {
-            console.error(error);
-            return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+  return async (...args: Args): Promise<Response> => {
+    const request = await headers();
+    const from = { ip: ipOf(request), userAgent: request.get("user-agent")?.slice(0, 300) ?? null };
+    return withAdminContext(from, () =>
+      withAuditContext(() =>
+        asPlatform(async () => {
+          try {
+            if (!isAdminHost(request.get("host"))) throw new HttpError(404, "not_found", "Not found.");
+            return await handler(...args);
+          } catch (error) {
+            if (error instanceof HttpError)
+              return NextResponse.json(
+                { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+                { status: error.status },
+              );
+            if (error instanceof TenantError) {
+              console.error(error);
+              return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+            }
+            throw error;
           }
-          throw error;
-        }
-      }),
+        }),
+      ),
     );
+  };
 }
