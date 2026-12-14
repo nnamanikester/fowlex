@@ -12,7 +12,8 @@
 /**
  * Laid: eggs a layer flock's log adds. Sold: eggs (or anything) delivered on a sales order. Set:
  * eggs put in an incubator to hatch. Clear: infertile eggs taken out at candling, back to sell.
- * Hatched: day-old chicks from the farm's own incubators.
+ * Hatched: day-old chicks from the farm's own incubators. Transfer: stock moved to or from another
+ * farm of the business at the average cost it left at, so it's never spending or usage.
  */
 export const MOVEMENT_TYPES = [
   "opening",
@@ -24,6 +25,7 @@ export const MOVEMENT_TYPES = [
   "set",
   "clear",
   "hatched",
+  "transfer",
 ] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
@@ -37,6 +39,7 @@ export const MOVEMENT_LABELS: Record<MovementType, string> = {
   set: "Set to hatch",
   clear: "Clears back",
   hatched: "Hatched",
+  transfer: "Moved",
 };
 
 export type Movement = {
