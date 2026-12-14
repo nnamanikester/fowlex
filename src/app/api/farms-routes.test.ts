@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { POST as closeFarm } from "./farms/[id]/close/route";
+import { POST as reopenFarm } from "./farms/[id]/reopen/route";
+import { PATCH as updateFarm } from "./farms/[id]/route";
 import { POST as chooseFarm } from "./farms/current/route";
+import { GET as listFarms, POST as addFarm } from "./farms/route";
 import { POST as createLog } from "./logs/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
@@ -26,6 +30,7 @@ beforeEach(() => {
 
 const TODAY = "2026-12-01";
 const req = (body: unknown) => new Request("https://app.fowlex.com/x", { method: "POST", body: JSON.stringify(body) });
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 /** One business, two farms, a batch on each: 1,000 birds on the north site, 500 on the south. */
 async function twoFarms() {
@@ -103,5 +108,61 @@ describe("two farms in one business", () => {
     expect(await DailyLogModel.countDocuments({ businessId: north.businessId })).toBe(0);
     // The same day on their own farm's batch is fine.
     expect((await createLog(req({ ...day, batchId: northBatch.id }))).status).toBe(201);
+  });
+});
+
+describe("the Farms page's routes", () => {
+  it("are for owners only", async () => {
+    const { north } = await twoFarms();
+    const calls = [
+      () => listFarms(),
+      () => addFarm(req({ name: "East site" })),
+      () => updateFarm(req({ name: "East site" }), params(north.farmId)),
+      () => closeFarm(req({}), params(north.farmId)),
+      () => reopenFarm(req({}), params(north.farmId)),
+    ];
+    for (const call of calls) expect((await call()).status).toBe(401);
+    for (const role of ["manager", "finance", "staff"] as const) {
+      session.user = { ...north, role };
+      for (const call of calls) expect((await call()).status).toBe(403);
+    }
+  });
+
+  it("list, add, rename, close and reopen the business's farms", async () => {
+    const { north, south } = await twoFarms();
+    session.user = north;
+    const listed = await (await listFarms()).json();
+    expect(listed.map((f: { liveBirds: number }) => f.liveBirds)).toEqual([1000, 500]);
+
+    const added = await addFarm(req({ name: "East site", state: "Ogun" }));
+    expect(added.status).toBe(201);
+    const east = await added.json();
+    expect(east).toMatchObject({ name: "East site", state: "Ogun", status: "active" });
+    expect((await addFarm(req({ name: "" }))).status).toBe(400);
+
+    const renamed = await updateFarm(req({ name: "East farm" }), params(east.id));
+    expect(await renamed.json()).toMatchObject({ name: "East farm" });
+
+    // Birds on the south site: it stays open, and says why.
+    const refused = await closeFarm(req({}), params(south.farmId));
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.message).toBe(
+      "South site still has 500 live birds. Sell or close its batches first.",
+    );
+    expect(await (await closeFarm(req({}), params(east.id))).json()).toMatchObject({ status: "closed" });
+    // A closed farm can't be chosen in the switcher until it's open again.
+    expect((await chooseFarm(req({ farm: east.id }))).status).toBe(404);
+    expect(await (await reopenFarm(req({}), params(east.id))).json()).toMatchObject({ status: "active" });
+    expect((await chooseFarm(req({ farm: east.id }))).status).toBe(200);
+  });
+
+  it("can't touch another business's farm", async () => {
+    const { north } = await twoFarms();
+    const stranger = actor();
+    await seatActors();
+    session.user = north;
+    expect((await updateFarm(req({ name: "Mine" }), params(stranger.farmId))).status).toBe(404);
+    expect((await closeFarm(req({}), params(stranger.farmId))).status).toBe(404);
+    expect((await reopenFarm(req({}), params(stranger.farmId))).status).toBe(404);
   });
 });
