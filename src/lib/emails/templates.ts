@@ -866,7 +866,7 @@ export function subscriptionReceipt(p: {
         text:
           p.amountKobo === 0
             ? `Your deal with Fowlex covers Fowlex ${p.plan}${period}, so there was nothing to pay. The invoice ${p.number} is attached for your records.`
-            : `We received **${formatNaira(p.amountKobo)}** for Fowlex ${p.plan}${period}. Your invoice and receipt ${p.number} is attached, and on your billing page.`,
+            : `We received **${formatNaira(p.amountKobo)}** for Fowlex ${p.plan}${period}. Your invoice and receipt ${p.number} is attached, and on your billing page. It's in your expenses too, under Software subscription.`,
       },
       { kind: "button", label: "See your billing", href: p.link },
     ],

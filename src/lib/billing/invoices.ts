@@ -10,7 +10,7 @@ import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
 import { subscriptionReceipt } from "@/lib/emails/templates";
-import { billingInvoicePdf } from "@/lib/pdf/billing-invoice";
+import { type BillingInvoiceForPdf, billingInvoicePdf } from "@/lib/pdf/billing-invoice";
 import { planById } from "@/lib/plans/service";
 import { ALL_BUSINESSES, asPlatform, inBusiness } from "@/lib/tenancy/context";
 import { type BillingInvoice, BillingInvoiceModel } from "@/models/billing-invoice";
@@ -60,20 +60,20 @@ export async function issueInvoice(payment: PaymentDoc, now: Date, session: Clie
         reference: payment.reference,
         issuedAt: now,
         paidAt: payment.paidAt ?? now,
-        channel: payment.channel ?? null,
+        channel: payment.channel,
         seller: { name: settings.companyName, address: settings.address, taxNumber: settings.taxNumber },
         buyer: { name: business?.name ?? "", email: owner?.email ?? "" },
         planName: plan?.name ?? "",
         interval: payment.interval,
-        farms: payment.farms ?? 1,
-        periodStart: payment.periodStart ?? null,
-        periodEnd: payment.periodEnd ?? null,
-        lines: payment.lines ?? [],
-        baseKobo: payment.baseKobo ?? 0,
-        discountKobo: payment.discountKobo ?? 0,
-        vatKobo: payment.vatKobo ?? 0,
-        vatRate: payment.vatRate ?? 0,
-        totalKobo: payment.amountKobo ?? 0,
+        farms: payment.farms,
+        periodStart: payment.periodStart,
+        periodEnd: payment.periodEnd,
+        lines: payment.lines,
+        baseKobo: payment.baseKobo,
+        discountKobo: payment.discountKobo,
+        vatKobo: payment.vatKobo,
+        vatRate: payment.vatRate,
+        totalKobo: payment.amountKobo,
       },
     ],
     { session },
@@ -91,26 +91,17 @@ export async function invoicePdfOf(businessId: string, id: string) {
   return billingInvoicePdf(pdfInput(invoice));
 }
 
-const pdfInput = (i: InvoiceDoc) => ({
-  number: i.number,
-  reference: i.reference,
-  issuedAt: i.issuedAt,
-  paidAt: i.paidAt ?? null,
-  channel: i.channel ?? null,
-  seller: { name: i.seller?.name ?? "Fowlex", address: i.seller?.address ?? "", taxNumber: i.seller?.taxNumber ?? "" },
-  buyer: { name: i.buyer?.name ?? "", email: i.buyer?.email ?? "" },
-  planName: i.planName ?? "",
-  interval: i.interval ?? "monthly",
-  farms: i.farms ?? 1,
-  periodStart: i.periodStart ?? null,
-  periodEnd: i.periodEnd ?? null,
-  lines: (i.lines ?? []).map((l) => ({ label: l.label ?? "", amount: l.amount ?? 0 })),
-  baseKobo: i.baseKobo ?? 0,
-  discountKobo: i.discountKobo ?? 0,
-  vatKobo: i.vatKobo ?? 0,
-  vatRate: i.vatRate ?? 0,
-  totalKobo: i.totalKobo ?? 0,
-});
+/** What the PDF reads: the invoice as stored (every field has its schema default). */
+const pdfInput = (i: InvoiceDoc) => i as unknown as BillingInvoiceForPdf;
+
+/** The PDF of a payment's invoice, with its number and id; null when it has none. */
+export async function pdfOfPayment(businessId: string, paymentId: unknown) {
+  await connectDb();
+  const invoice = await BillingInvoiceModel.findOne({ paymentId: String(paymentId), businessId }).lean<InvoiceDoc>();
+  if (!invoice) return null;
+  const { bytes, filename } = await billingInvoicePdf(pdfInput(invoice));
+  return { bytes, filename, number: invoice.number, id: String(invoice._id) };
+}
 
 /** A business's invoices from Fowlex, newest first, for its billing page. */
 export async function invoicesOf(businessId: unknown, limit = 24) {
@@ -124,7 +115,7 @@ export async function invoicesOf(businessId: unknown, limit = 24) {
     number: i.number,
     paymentId: String(i.paymentId),
     issuedAt: i.issuedAt.toISOString(),
-    totalKobo: i.totalKobo ?? 0,
+    totalKobo: i.totalKobo,
   }));
 }
 
@@ -155,8 +146,8 @@ export async function deliverInvoice(paymentId: unknown, origin = appOrigin()) {
         subscriptionReceipt({
           name: owner.name,
           number: claimed.number,
-          amountKobo: claimed.totalKobo ?? 0,
-          plan: claimed.planName ?? "",
+          amountKobo: claimed.totalKobo,
+          plan: claimed.planName,
           period,
           link: `${origin}/settings/billing`,
         }),

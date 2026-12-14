@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 import { type ClientSession, Types } from "mongoose";
 
 import { applyCardCheck, refundCardCheck } from "./card";
-import { deliverInvoice, issueInvoice } from "./invoices";
+import { afterPaid } from "./expense";
+import { issueInvoice } from "./invoices";
 import { type Verified, verifyPayment } from "./paystack";
 import type { Price } from "./price";
 import { type Interval, periodEnd } from "./status";
@@ -183,7 +184,7 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
     // A card check has done its work once the card is saved: it goes back.
     if (applied && payment.kind === "card_check") await refundCardCheck(payment.reference);
     // A subscription payment's invoice goes to the owners.
-    if (applied && payment.kind === "subscription") await deliverInvoice(payment._id);
+    if (applied && payment.kind === "subscription") await afterPaid(payment._id);
     return applied ? ("success" as const) : ((await statusOf(payment)) ?? "pending");
   }
   if (verified && FAILED.includes(verified.status)) {

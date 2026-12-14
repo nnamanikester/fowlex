@@ -136,6 +136,12 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   none. It's emailed to the owners from Fowlex (`sendFowlexTemplate`, Fowlex's brand, PDF attached)
   once (`emailedAt`); the daily job sends any left behind. Owners download it from the billing page
   (`/api/billing/invoices/[id]/pdf`).
+- The business's own expense (`src/lib/billing/expense.ts`): after a successful payment with something
+  to pay, `afterPaid` books it once as a shared (no farm), paid expense in "Software subscription"
+  (made if missing), incl. VAT, with Fowlex's receipt kept in uploads and `source: { kind:
+"subscription", id: paymentId }` (unique). ₦0 periods book nothing. The owner can change its
+  category and farm (`updateExpense`, `SubscriptionFiling` in the expense sheet) and notes; it
+  can't be deleted. The daily job books any left behind.
 - Seams for what's next: plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is

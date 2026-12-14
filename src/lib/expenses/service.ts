@@ -30,6 +30,7 @@ import { AssetModel } from "@/models/asset";
 import { BatchModel } from "@/models/batch";
 import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
+import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { PayoutModel } from "@/models/payout";
 import { emailPayslip } from "@/lib/payroll/payslips";
@@ -59,6 +60,8 @@ export type ExpenseView = Omit<ExpenseInput, "amountKobo"> & {
   fromHealth: boolean;
   /** Equipment: counted as depreciation over its life. */
   capital: boolean;
+  /** What the business paid Fowlex: its category, farm and notes change here; it stays on record. */
+  fromSubscription: boolean;
   createdAt: string;
 };
 
@@ -123,6 +126,7 @@ const view = (e: Doc): ExpenseView => ({
   fromBatch: e.source?.kind === "batch",
   fromHealth: e.source?.kind === "health",
   capital: e.capital ?? false,
+  fromSubscription: e.source?.kind === "subscription",
   createdAt: (e.createdAt ?? new Date(0)).toISOString(),
 });
 
@@ -463,6 +467,12 @@ export async function updateExpense(actor: CurrentUser, id: string, input: Recor
     values.batchId !== current.batchId
       ? (await resolve(actor, { ...values, lines: [], supplierId: null })).batch
       : null;
+  // What the business paid Fowlex: its category and the farm it's charged to (or shared) change too.
+  if (doc.source?.kind === "subscription") {
+    if ("category" in input && input.category !== doc.category)
+      doc.set({ category: (await assertCategory(actor.businessId, input.category)).key });
+    if ("farmId" in input) doc.set({ farmId: await businessFarm(actor.businessId, input.farmId) });
+  }
   doc.set({
     ...(moved && { farmId: moved.farmId }),
     notes: values.notes,
@@ -479,6 +489,16 @@ export async function updateExpense(actor: CurrentUser, id: string, input: Recor
     throw error;
   }
   return view(doc.toObject() as unknown as Doc);
+}
+
+/** A farm of the business to charge an expense to, or null to share it across them all. */
+async function businessFarm(businessId: string, farmId: unknown) {
+  if (farmId == null || farmId === "") return null;
+  const farm = Types.ObjectId.isValid(String(farmId))
+    ? await FarmModel.findOne({ _id: String(farmId), businessId }, { _id: 1 }).lean()
+    : null;
+  if (!farm) throw new HttpError(400, "invalid_expense", "Choose one of your farms, or all of them.", "farmId");
+  return farm._id;
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]) =>
@@ -527,6 +547,8 @@ export async function deleteExpense(actor: CurrentUser, id: string) {
     throw new HttpError(409, "from_advance", "This is a salary advance: remove it on the person's page in People.");
   if (doc.source?.kind === "payslip")
     throw new HttpError(409, "from_payroll", "This is someone's pay: it comes and goes with its payroll run.");
+  if (doc.source?.kind === "subscription")
+    throw new HttpError(409, "from_subscription", "This is what you paid Fowlex, so it stays on record.");
   if (await PayoutModel.exists({ expenseId: doc._id, status: { $in: ["pending", "otp", "success"] } }))
     throw new HttpError(409, "has_payout", "Money for this went through Paystack, so it stays on record.");
   await withTransaction(async (session) => {

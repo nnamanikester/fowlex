@@ -66,12 +66,23 @@ const schema = new Schema(
     },
     /**
      * A cost Fowlex recorded itself, kept in step with where it came from: the fee Paystack charged
-     * for a transfer, a batch's chicks, a health record's cost, a salary advance or a payslip.
+     * for a transfer, a batch's chicks, a health record's cost, a salary advance or a payslip, and
+     * what the business pays Fowlex (a subscription payment, src/lib/billing/expense.ts).
      */
     source: {
       kind: {
         type: String,
-        enum: ["payout-fee", "collection-fee", "paystack-charge", "batch", "health", "advance", "payslip", null],
+        enum: [
+          "payout-fee",
+          "collection-fee",
+          "paystack-charge",
+          "batch",
+          "health",
+          "advance",
+          "payslip",
+          "subscription",
+          null,
+        ],
         default: null,
       },
       id: { type: Schema.Types.ObjectId, default: null },

@@ -108,6 +108,11 @@ export function useBusinessName() {
   return React.useContext(WorkspaceContext)?.farmName ?? "";
 }
 
+/** The person's farms of the business; none outside the dashboard (no workspace). */
+export function useFarms(): FarmOption[] {
+  return React.useContext(WorkspaceContext)?.farms ?? [];
+}
+
 /** Whether the business's plan includes a feature; everything outside the dashboard (no workspace). */
 export function useFeature(feature: FeatureKey) {
   return React.useContext(WorkspaceContext)?.allows(feature) ?? true;

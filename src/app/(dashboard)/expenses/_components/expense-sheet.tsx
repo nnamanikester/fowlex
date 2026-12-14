@@ -24,7 +24,8 @@ import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
-import { useFeature } from "@/lib/workspace";
+import { useFarms, useFeature } from "@/lib/workspace";
+import { SubscriptionFiling } from "./subscription-filing";
 
 export const PAYMENT_TONE: Record<PaymentStatus, BadgeTone> = {
   unpaid: "warning",
@@ -78,6 +79,7 @@ export function ExpenseSheet({
   const [deleting, setDeleting] = React.useState(false);
   const [rejecting, setRejecting] = React.useState(false);
   const [notes, setNotes] = React.useState(expense.notes);
+  const farms = useFarms();
   const [historyProblem, setHistoryProblem] = React.useState<string | null>(null);
   const action = useAction();
   const supplier = suppliers.find((s) => s.id === current.supplierId);
@@ -207,7 +209,7 @@ export function ExpenseSheet({
                   Save notes
                 </Button>
               )}
-              {canWrite && !current.automatic && current.method !== "paystack" && (
+              {canWrite && !current.automatic && !current.fromSubscription && current.method !== "paystack" && (
                 <Button variant="ghost" className="text-danger-fg" fullWidth onClick={() => setDeleting(true)}>
                   <Trash2 /> Delete
                 </Button>
@@ -311,6 +313,18 @@ export function ExpenseSheet({
                 </a>
               ) : (
                 <p className="text-sm text-fg-subtle">No receipt</p>
+              )}
+
+              {canWrite && current.fromSubscription && (
+                <SubscriptionFiling
+                  expense={current}
+                  categories={categories}
+                  farms={farms}
+                  onSaved={(saved) => {
+                    setCurrent(saved);
+                    router.refresh();
+                  }}
+                />
               )}
 
               {canWrite && !current.automatic ? (
