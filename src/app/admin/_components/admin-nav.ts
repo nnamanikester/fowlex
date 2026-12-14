@@ -49,7 +49,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Plans",
     icon: LayoutList,
     anyOf: ["plans.edit", "subscription.change"],
-    phase: 3,
     about: "The plans businesses choose from: prices, limits and features.",
   },
   {

@@ -84,8 +84,8 @@ describe("the admin shell's navigation, by permission", () => {
     expect(isActive("/staffing", "/staff")).toBe(false);
     for (const item of ADMIN_NAV) expect(mayOpen("super_admin", item)).toBe(true);
     // Every page not built yet says which phase builds it.
-    expect(ADMIN_NAV.filter((i) => !["/staff", "/audit", "/businesses"].includes(i.href)).every((i) => i.phase)).toBe(
-      true,
-    );
+    expect(
+      ADMIN_NAV.filter((i) => !["/staff", "/audit", "/businesses", "/plans"].includes(i.href)).every((i) => i.phase),
+    ).toBe(true);
   });
 });

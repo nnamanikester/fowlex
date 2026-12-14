@@ -43,3 +43,18 @@ assets). Query business records by `businessId`, farm records by `farmId`. The t
 (`src/models/plugins/business.ts`) holds every query to one business: inside a request or
 `inBusiness`, queries are narrowed automatically; outside, a filter must pin exact ids. In tests,
 sign people in with `actor()` (`src/test/actors.ts`).
+
+## Plans and features
+
+What a business may use comes from its plan. `src/lib/plans/features.ts` is the one catalog of
+switchable features (core ones are in every plan) and limits (`farms`, `team`, `houses`,
+`active_batches`; null is unlimited); a test fails if code names a key it doesn't have. A business
+points to one plan version (`Business.planId`, versioned in `src/lib/plans/service.ts`), and
+`entitlementsOf()` (`src/lib/plans/entitlements.ts`) adds Fowlex's per-business overrides on top.
+
+- An API route a non-core feature owns calls `requireFeature("key")` after its permission check
+  (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
+  (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
+  when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- With no plans in the database (a fresh one, and every test that doesn't make plans), everything
+  is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.

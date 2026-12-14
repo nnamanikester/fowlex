@@ -97,6 +97,14 @@ the charcoal sidebar with the cream logo and the badge, the pages the person's r
 who's signed in with their role at the bottom. Below lg it's a drawer behind a menu button. Pages
 not built yet show their title, what they're for and "Coming in phase N" (`ComingSoon`).
 
+Changes in the console always ask **Why** (at least 10 characters, kept in the audit log) in the
+dialog that makes them. **Plans** shows each plan as a panel (prices, farms, limits, trial, how
+many businesses are on it, its features) with up, down, hide or show and Edit; saving a change to a
+plan businesses are on first lists who it affects and, when it makes a new version, asks when they
+move (Now, At renewal, Never). A **business's page** is a column of panels, one per part of it
+staff look after; Features and limits lists each feature and limit with who switched it, why and
+until when.
+
 ## Type
 
 The Pickriders pair: Urbanist for the interface, Geist Mono for codes (invoice numbers, batch

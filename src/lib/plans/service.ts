@@ -269,7 +269,10 @@ export async function updatePlan(
     const current = await PlanModel.findOne({ key, current: true }).session(s).lean<PlanDoc>();
     if (!current) throw new HttpError(404, "not_found", "That plan doesn't exist.");
     const previous = toPlanView(current);
-    const onIt = await BusinessModel.exists({ planId: current._id }).setOptions(ALL_BUSINESSES).session(s);
+    // On it, or set to move to it at renewal: either way, its terms are promised to someone.
+    const onIt = await BusinessModel.exists({ $or: [{ planId: current._id }, { pendingPlanId: current._id }] })
+      .setOptions(ALL_BUSINESSES)
+      .session(s);
     const versioned = !!onIt && termsDiffer(previous, { ...previous, ...values });
     let id = current._id;
     if (versioned) {
@@ -309,4 +312,43 @@ export async function planOf(businessId: unknown, session?: ClientSession): Prom
     .lean();
   const own = business?.planId ? await planById(business.planId, session) : null;
   return own ?? (await defaultPlan(session));
+}
+
+/** A plan as sign-up and the pricing page show it: no ids, no versions, the trial only when there is one. */
+export type PublicPlan = Pick<
+  PlanView,
+  | "key"
+  | "name"
+  | "description"
+  | "monthlyKobo"
+  | "yearlyKobo"
+  | "yearlySavingPercent"
+  | "farmsIncluded"
+  | "extraFarmKobo"
+  | "limits"
+  | "features"
+  | "isDefault"
+> & { trial: { days: number; cardNeeded: boolean } | null };
+
+/**
+ * The plans offered to the public (sign-up and the marketing pages, later): every shown plan's
+ * current version, in order, read fresh, so a change in the console shows at once.
+ */
+export async function publicPlans(): Promise<PublicPlan[]> {
+  return (await listPlans())
+    .filter((p) => p.public)
+    .map((p) => ({
+      key: p.key,
+      name: p.name,
+      description: p.description,
+      monthlyKobo: p.monthlyKobo,
+      yearlyKobo: p.yearlyKobo,
+      yearlySavingPercent: p.yearlySavingPercent,
+      farmsIncluded: p.farmsIncluded,
+      extraFarmKobo: p.extraFarmKobo,
+      limits: p.limits,
+      features: p.features,
+      isDefault: p.isDefault,
+      trial: p.trial.on ? { days: p.trial.days, cardNeeded: p.trial.cardNeeded } : null,
+    }));
 }
