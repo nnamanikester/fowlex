@@ -18,6 +18,8 @@ export type BatchSummary = {
   /** Age in days: Day 0 is placement day; negative while planned. */
   day: number;
   liveBirds: number;
+  /** Its farm, named while every farm is in view (one farm's batches need no saying). */
+  farm?: { id: string; name: string };
 };
 
 type Workspace = {
