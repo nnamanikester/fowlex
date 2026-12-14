@@ -12,6 +12,7 @@ import { can } from "@/lib/auth/permissions";
 import { STATUS_LABELS, SYSTEM_LABELS } from "@/lib/houses/rules";
 import { loadHouses } from "@/lib/page-data";
 import { cn } from "@/lib/utils";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Houses" };
 
@@ -31,6 +32,7 @@ const n = (v: number) => v.toLocaleString("en-NG");
 /** The farm's houses as cards: how full each is now and how many batches are in it; each opens its page. */
 async function Houses() {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Houses" what="houses" />;
   const houses = await loadHouses(user.farmId);
   if (!houses.length)
     return (

@@ -8,6 +8,8 @@ import { redirect } from "next/navigation";
 import { SESSION_COOKIE, verifySession } from "./jwt";
 import type { Role } from "./permissions";
 import { connectDb } from "@/lib/db";
+import { farmOptions } from "@/lib/farms/options";
+import { FARM_COOKIE, resolveFarm } from "@/lib/farms/view";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { UserModel } from "@/models/user";
 
@@ -16,7 +18,13 @@ export type CurrentUser = {
   id: string;
   /** The business they work in: everything they see and change is held to it. */
   businessId: string;
+  /**
+   * The farm they're working on: the one they chose in the switcher, if they may move between
+   * farms, else their own. New farm records (a batch, a log) go to it.
+   */
   farmId: string;
+  /** Looking at every farm of the business at once (owners and finance, from the switcher). */
+  allFarms?: boolean;
   name: string;
   email: string;
   role: Role;
@@ -40,13 +48,16 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     .setOptions(ALL_BUSINESSES)
     .lean();
   if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion) return null;
+  const role = user.role as Role;
+  const farms = await farmOptions(String(user.businessId));
+  const view = resolveFarm({ farmId: String(user.farmId), role }, farms, (await cookies()).get(FARM_COOKIE)?.value);
   return {
     id: String(user._id),
     businessId: String(user.businessId),
-    farmId: String(user.farmId),
+    ...view,
     name: user.name,
     email: user.email,
-    role: user.role as Role,
+    role,
   };
 }
 

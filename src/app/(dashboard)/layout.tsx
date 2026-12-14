@@ -13,6 +13,7 @@ import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { farmOptions } from "@/lib/farms/options";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -27,15 +28,16 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 }
 
 async function SignedIn({ children }: { children: React.ReactNode }) {
-  const { id, name, email, role, farmId, businessId } = await requireUser();
+  const { id, name, email, role, farmId, businessId, allFarms = false } = await requireUser();
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts] = await Promise.all([
+  const [batches, items, waiting, settings, counts, farms] = await Promise.all([
     can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
     can(role, "inventory.read") ? loadItems(farmId) : [],
     can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
     loadSettings(businessId),
     // Store counts waiting for someone who can put the stock right.
     can(role, "inventory.write") ? waitingCountTotal(farmId) : 0,
+    farmOptions(businessId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
@@ -49,7 +51,15 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <TestModeBanner simulated={mode === "simulated"} />
     ) : undefined;
   return (
-    <WorkspaceProvider me={{ id, name, email, role }} farmName={appNameOf(settings)} batches={batches} badges={badges}>
+    <WorkspaceProvider
+      me={{ id, name, email, role }}
+      farmName={appNameOf(settings)}
+      farms={farms}
+      farmId={farmId}
+      allFarms={allFarms}
+      batches={batches}
+      badges={badges}
+    >
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <DashboardShell banner={banner}>{children}</DashboardShell>
     </WorkspaceProvider>

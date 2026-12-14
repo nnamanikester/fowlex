@@ -10,7 +10,7 @@ import { monthsBetween } from "./overhead";
 import { addMonths } from "@/lib/forecast/points";
 import { businessForecast, type MeasureForecast } from "@/lib/forecast/series";
 import { addPnl, monthPnl, type Pnl, yearPnl } from "./pnl";
-import { wholeBusiness } from "./scope";
+import type { Scope } from "./scope";
 import { type Period, type PeriodRange, periodRange, wholeMonths } from "@/lib/analytics/period";
 import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
@@ -42,16 +42,17 @@ export type Overview = {
 };
 
 /**
- * Everything the Overview shows (the whole business: its money is shared by its farms), from the
- * same sums the reports use, so the numbers always agree.
+ * Everything the Overview shows, from the same sums the reports use, so the numbers always agree.
+ * Profit and loss, live birds and batches heading to sale are the scope's: one farm, or every farm
+ * added up. Money owed, cash, approvals and contracts are the business's, shared by its farms.
  */
 export async function overview(
-  businessId: string,
+  scope: Scope,
   today: string,
   chosen: PeriodRange = periodRange("month", today),
 ): Promise<Overview> {
   await connectDb();
-  const scope = wholeBusiness(businessId);
+  const { businessId } = scope;
   const period = wholeMonths(chosen, today);
   // Each month's profit and loss, the last one to the period's last day.
   const pnlOf = (months: string[], end: string) =>

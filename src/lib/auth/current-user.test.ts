@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUser, requireUser } from "./current-user";
 import { SESSION_COOKIE, signSession } from "./jwt";
 import { makeFarm } from "@/test/farm";
+import { createFarm } from "@/lib/businesses/service";
+import { FARM_COOKIE } from "@/lib/farms/view";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -36,6 +38,24 @@ async function signedIn(overrides: Record<string, unknown> = {}) {
   return user;
 }
 
+describe("the farm someone is on", () => {
+  it("is the one chosen in the switcher, if it's theirs to choose, else their own", async () => {
+    const user = await signedIn({ role: "owner" });
+    const south = await createFarm(String(user.businessId), { name: "South site" });
+    expect(await getCurrentUser()).toMatchObject({ farmId: String(user.farmId), allFarms: false });
+
+    jar.set(FARM_COOKIE, String(south._id));
+    expect(await getCurrentUser()).toMatchObject({ farmId: String(south._id), allFarms: false });
+    jar.set(FARM_COOKIE, "all");
+    expect(await getCurrentUser()).toMatchObject({ farmId: String(user.farmId), allFarms: true });
+
+    // Staff stay on their own farm whatever the cookie says.
+    await UserModel.updateOne({ _id: user._id, businessId: user.businessId }, { role: "staff" });
+    jar.set(FARM_COOKIE, String(south._id));
+    expect(await getCurrentUser()).toMatchObject({ farmId: String(user.farmId), allFarms: false });
+  });
+});
+
 describe("getCurrentUser", () => {
   it("is null without a session cookie, or with a forged one", async () => {
     expect(await getCurrentUser()).toBeNull();
@@ -49,6 +69,7 @@ describe("getCurrentUser", () => {
       id: user.id,
       businessId: String(user.businessId),
       farmId: String(user.farmId),
+      allFarms: false,
       name: "Ada",
       email: "ada@fowlex.com",
       role: "manager",

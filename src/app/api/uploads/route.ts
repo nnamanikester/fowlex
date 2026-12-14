@@ -7,5 +7,5 @@ import { storeUpload } from "@/lib/uploads";
 export const POST = apiRoute(async (request: Request) => {
   const actor = await requireAnyPermission("expense.write", "contract.write");
   const form = await request.formData().catch(() => null);
-  return NextResponse.json(await storeUpload(actor.farmId, form?.get("file")), { status: 201 });
+  return NextResponse.json(await storeUpload(actor.businessId, form?.get("file")), { status: 201 });
 });

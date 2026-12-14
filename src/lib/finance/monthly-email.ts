@@ -33,7 +33,7 @@ export async function sendMonthlySummaries(origin: string, today = lagosToday())
     if (!pnl.incomeKobo && !pnl.costKobo) return 0;
     const farms = await FarmModel.find({}, { _id: 1 }).lean();
     const [now, owners] = await Promise.all([
-      overview(businessId, today),
+      overview(wholeBusiness(businessId), today),
       UserModel.find(
         { farmId: { $in: farms.map((f) => f._id) }, role: "owner", status: "active" },
         { email: 1, name: 1 },

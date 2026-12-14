@@ -8,6 +8,7 @@ import { Search } from "lucide-react";
 
 import { AccountMenu } from "./account-menu";
 import { BatchSwitcher } from "./batch-switcher";
+import { FarmSwitcher } from "./farm-switcher";
 import { isActive, navFor } from "./nav";
 import { RailTip } from "./rail-tip";
 import { useModKey, useShell } from "./shell-context";
@@ -69,6 +70,7 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
       </div>
 
       <div className={cn("relative space-y-2", rail ? "px-3" : "px-3.5")}>
+        <FarmSwitcher rail={rail} />
         <BatchSwitcher rail={rail} />
         <button
           type="button"
