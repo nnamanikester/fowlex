@@ -30,6 +30,7 @@ import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { useWorkspace } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
@@ -358,6 +359,10 @@ function ExpenseTable({
   const [batch, setBatch] = React.useState("");
   const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
   const batches = new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code]));
+  // With more than one farm, each cost says whose it is.
+  const { farms } = useWorkspace();
+  const farmName = (e: ExpenseView) =>
+    e.farmId ? (farms.find((f) => f.id === e.farmId)?.name ?? "") : "Whole business";
   const shown = filterExpenses(
     expenses,
     { query: "", month: "", category, status: status || "all", batch },
@@ -432,6 +437,19 @@ function ExpenseTable({
       defaultHidden: true,
       onPhone: false,
     },
+    ...(farms.length > 1
+      ? [
+          {
+            id: "farm",
+            header: "Farm",
+            cell: (e: ExpenseView) => <span className="text-xs">{farmName(e)}</span>,
+            sortValue: farmName,
+            csv: farmName,
+            hideBelow: "lg" as const,
+            onPhone: false,
+          },
+        ]
+      : []),
     {
       id: "amount",
       header: "Amount",

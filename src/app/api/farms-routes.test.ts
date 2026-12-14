@@ -1,0 +1,107 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { POST as chooseFarm } from "./farms/current/route";
+import { POST as createLog } from "./logs/route";
+import type { CurrentUser } from "@/lib/auth/current-user";
+import { createBatch } from "@/lib/batches/service";
+import { createFarm } from "@/lib/businesses/service";
+import { overview } from "@/lib/finance/overview";
+import { wholeBusiness } from "@/lib/finance/scope";
+import { scopeOf } from "@/lib/farms/service";
+import { createHouse } from "@/lib/houses/service";
+import { DailyLogModel } from "@/models/daily-log";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
+
+const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
+vi.mock("@/lib/auth/current-user", () => ({
+  getSessionUser: async () => session.user,
+  getCurrentUser: async () => session.user,
+}));
+
+setupTestDb();
+beforeEach(() => {
+  session.user = null;
+});
+
+const TODAY = "2026-12-01";
+const req = (body: unknown) => new Request("https://app.fowlex.com/x", { method: "POST", body: JSON.stringify(body) });
+
+/** One business, two farms, a batch on each: 1,000 birds on the north site, 500 on the south. */
+async function twoFarms() {
+  const north = actor();
+  await seatActors();
+  const southFarm = await createFarm(north.businessId, { name: "South site" });
+  const south: CurrentUser = { ...north, farmId: String(southFarm._id) };
+  const batches = [];
+  for (const [who, birds] of [
+    [north, 1000],
+    [south, 500],
+  ] as const) {
+    const house = await createHouse(who, { name: "House 1", capacity: 5000 });
+    const { batch } = await createBatch(
+      who,
+      {
+        houseId: house.id,
+        placedOn: "2026-11-10",
+        breed: "Ross 308",
+        delivered: birds,
+        pricePerChickKobo: 85_000,
+        targetSellAgeDays: 42,
+        targetWeightGrams: 2200,
+      },
+      {},
+      TODAY,
+    );
+    batches.push(batch);
+  }
+  return { north, south, northBatch: batches[0], southBatch: batches[1] };
+}
+
+describe("choosing a farm", () => {
+  it("remembers a farm, or every farm, for those who may; refuses everyone else", async () => {
+    const { north, south } = await twoFarms();
+    expect((await chooseFarm(req({ farm: "all" }))).status).toBe(401);
+
+    session.user = north;
+    const all = await chooseFarm(req({ farm: "all" }));
+    expect(all.status).toBe(200);
+    expect(all.headers.get("set-cookie")).toMatch(/^fowlex_farm=all;.*HttpOnly/i);
+    expect((await chooseFarm(req({ farm: south.farmId }))).headers.get("set-cookie")).toContain(
+      `fowlex_farm=${south.farmId}`,
+    );
+
+    // A farm of another business is nowhere to be found.
+    const stranger = actor();
+    await seatActors();
+    expect((await chooseFarm(req({ farm: stranger.farmId }))).status).toBe(404);
+
+    session.user = { ...north, role: "staff" };
+    expect((await chooseFarm(req({ farm: south.farmId }))).status).toBe(403);
+    session.user = { ...north, role: "manager" };
+    expect((await chooseFarm(req({ farm: "all" }))).status).toBe(403);
+  });
+});
+
+describe("two farms in one business", () => {
+  it("shows each farm its own birds, and every farm their sum", async () => {
+    const { north, south } = await twoFarms();
+    expect((await overview(scopeOf(north), TODAY)).live.birds).toBe(1000);
+    expect((await overview(scopeOf(south), TODAY)).live.birds).toBe(500);
+    expect((await overview(scopeOf({ ...north, allFarms: true }), TODAY)).live.birds).toBe(1500);
+    expect((await overview(wholeBusiness(north.businessId), TODAY)).live.birds).toBe(1500);
+  });
+
+  it("never lets someone on one farm log on another farm's batch by its id", async () => {
+    const { north, northBatch, southBatch } = await twoFarms();
+    session.user = { ...north, role: "staff" };
+    const day = { date: TODAY, deaths: 1, feedKg: 80 };
+    // Their farm has no such batch: refused as an unknown batch, saying nothing about the other farm.
+    const refused = await createLog(req({ ...day, batchId: southBatch.id }));
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatchObject({ field: "batchId", message: "Choose a batch on the farm." });
+    expect(await DailyLogModel.countDocuments({ businessId: north.businessId })).toBe(0);
+    // The same day on their own farm's batch is fine.
+    expect((await createLog(req({ ...day, batchId: northBatch.id }))).status).toBe(201);
+  });
+});

@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadAssets, loadBatches, loadCategories, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Equipment" };
 
@@ -25,6 +26,7 @@ export default function EquipmentPage() {
 
 async function Equipment() {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Inventory" what="equipment" />;
   const now = await requestToday();
   const canWrite = can(user.role, "expense.write");
   const [assets, suppliers, items, batches, categories] = await Promise.all([

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadItems, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Count the store" };
 
@@ -24,6 +25,7 @@ export default function CountPage() {
 
 async function Count() {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Count the store" what="store" />;
   const today = await requestToday();
   // Everything kept in the store; chicks are counted in their batches, not on a shelf.
   const items = (await loadItems(user.farmId))

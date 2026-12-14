@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { houseDetail } from "@/lib/houses/detail";
 import { requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
+import { farmOfRecord } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "House" };
 
@@ -23,6 +25,8 @@ export default function HousePage({ params }: PageProps<"/batches/houses/[id]">)
 
 async function House({ params }: Pick<PageProps<"/batches/houses/[id]">, "params">) {
   const [{ id }, user, today] = await Promise.all([params, requireUser(), requestToday()]);
+  if (user.allFarms)
+    return <FarmFirst title="House" what="house" farmId={await farmOfRecord("House", id, user.businessId)} />;
   const detail = /^[a-f\d]{24}$/i.test(id) ? await houseDetail(user.farmId, id, today) : null;
   if (!detail) notFound();
   return <HouseBoard detail={detail} today={today} canEdit={can(user.role, "settings.manage")} />;

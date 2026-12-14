@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { overview } from "./overview";
 import { monthPnl, yearPnl } from "./pnl";
 import { wholeBusiness } from "./scope";
+import { moneyScopeOf } from "@/lib/farms/service";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -105,7 +106,8 @@ async function farm() {
 describe("the Overview", () => {
   it("shows the reports' own numbers, and what needs attention", async () => {
     const { owner, ending } = await farm();
-    const data = await overview(owner.businessId, TODAY);
+    // A lone farm's money is its business's (the Overview page asks moneyScopeOf).
+    const data = await overview(await moneyScopeOf(owner), TODAY);
 
     // The plan's check: every number matches the report it comes from.
     const month = await monthPnl(wholeBusiness(owner.businessId), "2026-11", "accrual", TODAY);
@@ -181,7 +183,7 @@ describe("the Overview", () => {
     await expense("unpaid", 4_000_000);
     await expense("paying", 1_000_000);
     await expense("paid", 9_000_000);
-    expect((await overview(owner.businessId, TODAY)).owingKobo).toBe(5_000_000);
+    expect((await overview(owner, TODAY)).owingKobo).toBe(5_000_000);
   });
 
   it("counts in plurals, names a contract's removed customer, values birds a bird, and reads Paystack", async () => {
@@ -220,7 +222,7 @@ describe("the Overview", () => {
       endDate: TODAY,
       deletedAt: null,
     });
-    const data = await overview(owner.businessId, TODAY);
+    const data = await overview(owner, TODAY);
     expect(data.alerts.map((a) => a.title)).toEqual(
       expect.arrayContaining([
         "2 invoices overdue",
@@ -234,7 +236,7 @@ describe("the Overview", () => {
   });
 
   it("is calm for a new business", async () => {
-    const data = await overview(String(oid()), TODAY);
+    const data = await overview(wholeBusiness(String(oid())), TODAY);
     expect(data.live).toEqual({ birds: 0, valueKobo: null });
     expect(data).toMatchObject({ owedKobo: 0, overdue: { count: 0, kobo: 0 }, alerts: [] });
     expect(data.current).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });

@@ -16,6 +16,7 @@ import { hatcheryAnalytics } from "@/lib/hatchery/analytics";
 import { setChoices } from "@/lib/hatchery/settings";
 import { listHouses } from "@/lib/houses/service";
 import { requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Hatchery" };
 
@@ -35,6 +36,7 @@ export default function HatcheryPage({ searchParams }: PageProps<"/hatchery">) {
 
 async function Hatchery({ searchParams }: Pick<PageProps<"/hatchery">, "searchParams">) {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Hatchery" what="hatchery" />;
   const today = await requestToday();
   const query = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);

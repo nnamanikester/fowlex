@@ -40,6 +40,8 @@ import { createSupplier } from "@/lib/suppliers/service";
 
 export type ExpenseView = Omit<ExpenseInput, "amountKobo"> & {
   id: string;
+  /** The farm it's charged to; null when the whole business shares it. */
+  farmId: string | null;
   version: number;
   number: string;
   amountKobo: number;
@@ -62,6 +64,7 @@ export type ExpenseView = Omit<ExpenseInput, "amountKobo"> & {
 type Doc = {
   _id: unknown;
   __v?: number;
+  farmId?: unknown;
   number: string;
   date: string;
   category: string;
@@ -103,6 +106,7 @@ const view = (e: Doc): ExpenseView => ({
       }
     : null,
   batchId: e.batchId ? String(e.batchId) : null,
+  farmId: e.farmId ? String(e.farmId) : null,
   hatchery: e.hatchery ?? false,
   lines: (e.lines ?? []).map((l) => ({ itemId: String(l.itemId), quantity: l.quantity, unitCostKobo: l.unitCostKobo })),
   deliveryKobo: e.deliveryKobo ?? 0,
