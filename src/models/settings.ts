@@ -1,20 +1,30 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
- * One per farm: the business details on invoices, how invoices are numbered and paid, the expense
+ * One per business: the business details on invoices, how invoices are numbered and paid, the expense
  * approval limit, default pricing, VAT and how shared costs are split. Created with these defaults
  * the first time it's read. Money is in kobo.
  */
 const schema = new Schema({
-  businessName: { type: String, trim: true, default: "Fowlex Farms" },
+  /** The registered name; empty until set, and the business's own name (Business.name) until then. */
+  businessName: { type: String, trim: true, default: "" },
   /** The name used in the app, on the order link, the portal and emails; empty: the business name. */
   appName: { type: String, trim: true, default: "" },
   address: { type: String, trim: true, default: "" },
   phone: { type: String, trim: true, default: "" },
   email: { type: String, trim: true, lowercase: true, default: "" },
   logoUrl: { type: String, default: null },
+  /**
+   * The business's own colours (Settings → Brand): a main colour, an optional accent ("#1F6F43"),
+   * and the ready theme they came from. None set: Fowlex's own look. See src/lib/brand.
+   */
+  brand: {
+    primary: { type: String, default: null, match: /^#[0-9A-F]{6}$/ },
+    accent: { type: String, default: null, match: /^#[0-9A-F]{6}$/ },
+    theme: { type: String, default: null },
+  },
 
   invoicePrefix: { type: String, trim: true, uppercase: true, default: "INV" },
   /** The number the next invoice gets; taken atomically by nextInvoiceNumber(). */
@@ -63,12 +73,9 @@ const schema = new Schema({
   },
 });
 schema.index({ shopSlug: 1 }, { unique: true, partialFilterExpression: { shopSlug: { $type: "string" } } });
-schema.plugin(basePlugin, {
-  uniquePerFarm: true,
-  audit: { label: (s) => String(s.businessName) },
-});
+schema.plugin(basePlugin, { level: "business", unique: true, audit: { label: (s) => String(s.businessName) } });
 
-export type Settings = InferSchemaType<typeof schema> & Base;
+export type Settings = InferSchemaType<typeof schema> & BusinessBase;
 
 export const SettingsModel =
   (models.Settings as Model<Settings, object, SoftDeleteMethods>) ?? model("Settings", schema);

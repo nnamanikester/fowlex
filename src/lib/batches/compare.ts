@@ -5,6 +5,7 @@ import { listBatches } from "./service";
 import { type BatchLine, moneyLine } from "./together";
 import { today as lagosToday } from "@/lib/dates";
 import { batchesPnl } from "@/lib/finance/pnl";
+import type { FarmScope } from "@/lib/finance/scope";
 import { listLogs } from "@/lib/logs/service";
 
 /**
@@ -13,15 +14,16 @@ import { listLogs } from "@/lib/logs/service";
  * own page and the profit-by-batch report.
  */
 export async function batchLines(
-  farmId: string,
+  farm: FarmScope,
   { money }: { money: boolean },
   today = lagosToday(),
 ): Promise<BatchLine[]> {
+  const { farmId } = farm;
   const batches = (await listBatches(farmId, today)).filter((b) => b.phase !== "planned");
   if (!batches.length) return [];
   const [logs, pnl] = await Promise.all([
     Promise.all(batches.map((b) => listLogs(farmId, b.id))),
-    money ? batchesPnl(farmId, "accrual", today) : Promise.resolve([]),
+    money ? batchesPnl(farm, "accrual", today) : Promise.resolve([]),
   ]);
   const byBatch = new Map(pnl.map((p) => [p.batchId, p]));
   return batches.map((b, i) => {

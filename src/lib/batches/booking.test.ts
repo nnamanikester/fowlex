@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { paidCount, phaseOf, shortfall } from "./rules";
 import { createBatch, getBatch, pickUpBatch, updateBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createHealthEvent } from "@/lib/health/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
@@ -10,7 +9,8 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { createSupplier } from "@/lib/suppliers/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -30,7 +30,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const other = await createHouse(owner, { name: "House 2", capacity: 500 });
   const hatchery = await createSupplier(owner, { name: "Amo Byng", supplies: ["chicks"] });

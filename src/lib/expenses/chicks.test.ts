@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deleteExpense, listExpenses } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch, deleteBatch, getBatch, recordBatchChicks, updateBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
@@ -13,6 +12,7 @@ import { resetSimulator } from "@/lib/paystack/simulator";
 import { payExpense } from "@/lib/payouts/service";
 import { createSupplier } from "@/lib/suppliers/service";
 import { ExpenseModel } from "@/models/expense";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -32,8 +32,9 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
-  const manager: CurrentUser = { ...owner, id: String(oid()), role: "manager" };
+  const owner = actor({ email: "a@f.com" });
+  const manager = actor({ farmId: owner.farmId, role: "manager" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const hatchery = await createSupplier(owner, {
     name: "Amo Byng",
@@ -72,7 +73,7 @@ describe("placing a batch records its chicks", () => {
       approval: "approved",
       payeeName: "",
     });
-    const [listed] = await listExpenses(owner.farmId);
+    const [listed] = await listExpenses(owner.businessId);
     expect(listed).toMatchObject({ fromBatch: true, automatic: false, batchId: placed.id, supplierId: hatchery.id });
     expect((await getBatch(owner.farmId, placed.id, TODAY))?.chickExpense).toMatchObject({ number: "EXP-2026-0001" });
   });
@@ -194,7 +195,7 @@ describe("what a batch has cost", () => {
       {},
       TODAY,
     );
-    const costs = await batchCosts(owner.farmId, placed.id, TODAY);
+    const costs = await batchCosts(owner, placed.id, TODAY);
     expect(costs.stock).toEqual([
       { itemId: feed.id, name: "Starter feed", unit: "bag", quantity: 2, costKobo: 3_600_000 },
     ]);
@@ -204,6 +205,6 @@ describe("what a batch has cost", () => {
     // all November's to this batch, the only one on the farm.
     expect(costs.sharedKobo).toBe(208_333);
     expect(costs.totalKobo).toBe(980 * 85_000 + 1_000_000 + 3_600_000 + 208_333);
-    expect(await batchCosts(owner.farmId, "nope")).toMatchObject({ totalKobo: 0 });
+    expect(await batchCosts(owner, "nope")).toMatchObject({ totalKobo: 0 });
   });
 });

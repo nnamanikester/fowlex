@@ -112,7 +112,12 @@ export const NO_TOTALS: LogTotals = {
  * as taken and those delivered on sales orders, so the live count follows every sale. `excludeLogId`
  * leaves one log out.
  */
-export async function logTotals(farmId: string, batchIds: string[], excludeLogId?: string) {
+export async function logTotals(
+  /** The batches' farm, or farms (a business's batches). */
+  farmId: string | Types.ObjectId[],
+  batchIds: string[],
+  excludeLogId?: string,
+) {
   await connectDb();
   const ids = batchIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
   const rows = await DailyLogModel.aggregate<
@@ -125,7 +130,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
   >([
     {
       $match: {
-        farmId: new Types.ObjectId(farmId),
+        farmId: typeof farmId === "string" ? new Types.ObjectId(farmId) : { $in: farmId },
         batchId: { $in: ids },
         ...(excludeLogId && Types.ObjectId.isValid(excludeLogId) && { _id: { $ne: new Types.ObjectId(excludeLogId) } }),
       },
@@ -185,7 +190,7 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
       } satisfies LogTotals,
     ]),
   );
-  for (const [batchId, birds] of await deliveredBirds(farmId, ids)) {
+  for (const [batchId, birds] of await deliveredBirds(ids)) {
     const t = totals.get(batchId) ?? { ...NO_TOTALS };
     totals.set(batchId, { ...t, sold: t.sold + birds });
   }
@@ -193,9 +198,11 @@ export async function logTotals(farmId: string, batchIds: string[], excludeLogId
 }
 
 /** Birds each batch has delivered on sales orders (delivered or since invoiced). */
-async function deliveredBirds(farmId: string, ids: Types.ObjectId[]) {
+async function deliveredBirds(ids: Types.ObjectId[]) {
+  if (!ids.length) return [];
+  // Orders are the business's; the batches pin which of them count.
   const rows = await SalesOrderModel.aggregate<{ _id: Types.ObjectId; birds: number }>([
-    { $match: { farmId: new Types.ObjectId(farmId), status: { $in: ["delivered", "invoiced"] } } },
+    { $match: { "lines.batchId": { $in: ids }, status: { $in: ["delivered", "invoiced"] } } },
     { $unwind: "$lines" },
     { $match: { "lines.batchId": { $in: ids } } },
     { $group: { _id: "$lines.batchId", birds: { $sum: "$lines.birds" } } },

@@ -12,7 +12,6 @@ import {
   reopenRun,
   startRun,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { markPaid } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -24,6 +23,7 @@ import { saveAttendance } from "@/lib/people/attendance";
 import { createEmployee, setEmployeeStatus } from "@/lib/people/service";
 import { BatchModel } from "@/models/batch";
 import { ExpenseModel } from "@/models/expense";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -44,7 +44,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -107,13 +108,13 @@ describe("working out a month's pay", () => {
     expect(line(run, "Tunde")).toMatchObject({ basis: "No batch closed this month", grossKobo: 0 });
 
     // Kept up to date while a draft: the batch closes, Musa works another day.
-    await BatchModel.updateOne({ _id: batch.id }, { status: "closed", closedOn: "2026-11-25" });
+    await BatchModel.updateOne({ _id: batch.id, farmId: owner.farmId }, { status: "closed", closedOn: "2026-11-25" });
     await saveAttendance(
       owner,
       { date: "2026-11-05", entries: [{ employeeId: line(run, "Musa").employeeId, status: "present" }] },
       TODAY,
     );
-    const now = (await getRun(owner.farmId, run.id))!;
+    const now = (await getRun(owner.businessId, run.id))!;
     expect(line(now, "Tunde")).toMatchObject({
       basis: `${batch.code} closed`,
       grossKobo: 15_000_000,
@@ -121,8 +122,8 @@ describe("working out a month's pay", () => {
     });
     expect(line(now, "Musa").grossKobo).toBe(1_400_000);
     expect(now.totals).toMatchObject({ grossKobo: 23_900_000, advanceKobo: 1_500_000, netKobo: 22_400_000, people: 4 });
-    expect(await listRuns(owner.farmId)).toHaveLength(1);
-    expect(await getRun(owner.farmId, "nope")).toBeNull();
+    expect(await listRuns(owner.businessId)).toHaveLength(1);
+    expect(await getRun(owner.businessId, "nope")).toBeNull();
   });
 
   it("adds bonuses and deductions, and leaves someone out", async () => {
@@ -174,7 +175,10 @@ describe("approving and paying", () => {
     const approved = await approveRun(owner, run.id, run.version, "2026-12-02");
     expect(approved).toMatchObject({ status: "approved", payState: "to-pay" });
     expect(line(approved, "Tunde").expense).toBeNull();
-    const bolaPay = await ExpenseModel.findById(line(approved, "Bola").expense!.id).lean();
+    const bolaPay = await ExpenseModel.findOne({
+      _id: line(approved, "Bola").expense!.id,
+      farmId: owner.farmId,
+    }).lean();
     expect(bolaPay).toMatchObject({
       category: "labour",
       description: "November 2026 pay: Bola",
@@ -184,12 +188,14 @@ describe("approving and paying", () => {
       date: "2026-11-30",
     });
     expect(bolaPay?.payeeBank).toMatchObject({ accountName: "CHIOMA EZE" });
-    expect((await ExpenseModel.findById(line(approved, "Kemi").expense!.id).lean())?.method).toBe("later");
-    expect((await listAdvances(owner.farmId, bola.id))[0]).toMatchObject({ id: advance.id, balanceKobo: 0 });
+    expect(
+      (await ExpenseModel.findOne({ _id: line(approved, "Kemi").expense!.id, farmId: owner.farmId }).lean())?.method,
+    ).toBe("later");
+    expect((await listAdvances(owner.businessId, bola.id))[0]).toMatchObject({ id: advance.id, balanceKobo: 0 });
 
     // The month is done: attendance and advances for it can't change, and it can't be approved again.
-    expect(await attendanceLock(owner.farmId, "2026-11-03")).toMatch(/November 2026's pay is approved/);
-    expect(await attendanceLock(owner.farmId, "2026-12-03")).toBeNull();
+    expect(await attendanceLock(owner.businessId, "2026-11-03")).toMatch(/November 2026's pay is approved/);
+    expect(await attendanceLock(owner.businessId, "2026-12-03")).toBeNull();
     expect(await refusal(createAdvance(owner, { employeeId: bola.id, amountKobo: 100_000 }, TODAY))).toMatchObject({
       code: "pay_approved",
     });
@@ -200,10 +206,15 @@ describe("approving and paying", () => {
 
   it("charges a per-batch payslip for one batch to that batch", async () => {
     const { owner, batch } = await farm();
-    await BatchModel.updateOne({ _id: batch.id }, { status: "closed", closedOn: "2026-11-20" });
+    await BatchModel.updateOne({ _id: batch.id, farmId: owner.farmId }, { status: "closed", closedOn: "2026-11-20" });
     const run = await startRun(owner, {}, TODAY);
     const approved = await approveRun(owner, run.id, run.version, TODAY);
-    expect(String((await ExpenseModel.findById(line(approved, "Tunde").expense!.id).lean())?.batchId)).toBe(batch.id);
+    expect(
+      String(
+        (await ExpenseModel.findOne({ _id: line(approved, "Tunde").expense!.id, farmId: owner.farmId }).lean())
+          ?.batchId,
+      ),
+    ).toBe(batch.id);
   });
 
   it("pays everyone with a bank account through Paystack; the rest in cash", async () => {
@@ -220,7 +231,7 @@ describe("approving and paying", () => {
     expect(after.payState).toBe("part-paid");
     expect(await refusal(reopenRun(owner, run.id))).toMatchObject({ code: "run_paid" });
     await markPaid(owner, line(approved, "Kemi").expense!.id, { method: "cash" }, TODAY);
-    expect((await getRun(owner.farmId, run.id))!.payState).toBe("paid");
+    expect((await getRun(owner.businessId, run.id))!.payState).toBe("paid");
     expect((await payRun(owner, run.id)).results).toEqual([]);
   });
 
@@ -245,12 +256,14 @@ describe("approving and paying", () => {
     const reopened = await reopenRun(owner, run.id);
     expect(reopened).toMatchObject({ status: "draft", payState: "draft" });
     expect(line(reopened, "Bola").advanceKobo).toBe(1_000_000);
-    expect(await ExpenseModel.findById(line(approved, "Bola").expense!.id).lean()).toBeNull();
-    expect((await listAdvances(owner.farmId, bola.id))[0].balanceKobo).toBe(1_000_000);
-    expect(await attendanceLock(owner.farmId, "2026-11-03")).toBeNull();
+    expect(
+      await ExpenseModel.findOne({ _id: line(approved, "Bola").expense!.id, farmId: owner.farmId }).lean(),
+    ).toBeNull();
+    expect((await listAdvances(owner.businessId, bola.id))[0].balanceKobo).toBe(1_000_000);
+    expect(await attendanceLock(owner.businessId, "2026-11-03")).toBeNull();
     expect(await refusal(reopenRun(owner, run.id))).toMatchObject({ code: "draft" });
     await deleteRun(owner, run.id);
-    expect(await listRuns(owner.farmId)).toEqual([]);
+    expect(await listRuns(owner.businessId)).toEqual([]);
   });
 
   it("pays a share for a month someone left part-way; skips who's left out; reports a transfer that throws", async () => {
@@ -262,7 +275,7 @@ describe("approving and paying", () => {
     const out = await adjustLine(owner, run.id, kemi.id, { excluded: true }, run.version);
     const approved = await approveRun(owner, run.id, out.version, TODAY);
     expect(line(approved, "Kemi").expense).toBeNull();
-    expect((await listAdvances(owner.farmId, kemi.id))[0].balanceKobo).toBe(100_000);
+    expect((await listAdvances(owner.businessId, kemi.id))[0].balanceKobo).toBe(100_000);
     vi.spyOn(payouts, "payExpense").mockRejectedValueOnce(new Error("Paystack is busy."));
     expect((await payRun(owner, run.id)).results[0]).toEqual({
       name: "Bola",
@@ -273,13 +286,8 @@ describe("approving and paying", () => {
   });
 
   it("has nothing to approve with no pay", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     await createEmployee(owner, { name: "Musa", payType: "daily", rateKobo: 400_000 }, TODAY);
     const run = await startRun(owner, {}, TODAY);
     expect(await refusal(approveRun(owner, run.id, run.version, TODAY))).toMatchObject({ code: "nothing_to_pay" });

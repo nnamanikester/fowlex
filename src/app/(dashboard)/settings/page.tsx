@@ -18,5 +18,5 @@ export default function SettingsPage() {
 
 async function General() {
   const actor = await requireUser();
-  return <SettingsForm initial={await loadSettings(actor.farmId)} />;
+  return <SettingsForm initial={await loadSettings(actor.businessId)} />;
 }

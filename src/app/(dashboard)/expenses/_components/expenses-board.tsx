@@ -30,6 +30,7 @@ import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { useWorkspace } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
@@ -341,7 +342,7 @@ const SHOW = [
   { value: "approved", label: "Approved" },
 ] as const;
 
-function ExpenseTable({
+export function ExpenseTable({
   expenses,
   props,
   onOpen,
@@ -356,13 +357,19 @@ function ExpenseTable({
   const [status, setStatus] = React.useState<(typeof SHOW)[number]["value"] | "">("");
   const [category, setCategory] = React.useState("");
   const [batch, setBatch] = React.useState("");
+  // One farm's costs, or those the whole business shares ("shared").
+  const [farm, setFarm] = React.useState("");
   const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
   const batches = new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code]));
+  // With more than one farm, each cost says whose it is.
+  const { farms } = useWorkspace();
+  const farmName = (e: ExpenseView) =>
+    e.farmId ? (farms.find((f) => f.id === e.farmId)?.name ?? "") : "Whole business";
   const shown = filterExpenses(
     expenses,
     { query: "", month: "", category, status: status || "all", batch },
     { categories, suppliers },
-  );
+  ).filter((e) => !farm || (farm === "shared" ? !e.farmId : e.farmId === farm));
   const payee = (e: ExpenseView) => (e.supplierId ? (suppliers.get(e.supplierId) ?? "") : e.payeeName);
   const columns: Column<ExpenseView>[] = [
     {
@@ -432,6 +439,19 @@ function ExpenseTable({
       defaultHidden: true,
       onPhone: false,
     },
+    ...(farms.length > 1
+      ? [
+          {
+            id: "farm",
+            header: "Farm",
+            cell: (e: ExpenseView) => <span className="text-xs">{farmName(e)}</span>,
+            sortValue: farmName,
+            csv: farmName,
+            hideBelow: "lg" as const,
+            onPhone: false,
+          },
+        ]
+      : []),
     {
       id: "amount",
       header: "Amount",
@@ -515,6 +535,18 @@ function ExpenseTable({
               ...usedBatches.map((b) => ({ value: b, label: batches.get(b) ?? b })),
             ]}
           />
+          {farms.length > 1 && (
+            <FilterMenu
+              label="Farm"
+              value={farm}
+              onChange={setFarm}
+              anyLabel="All farms"
+              options={[
+                ...farms.map((f) => ({ value: f.id, label: f.name })),
+                { value: "shared", label: "Whole business" },
+              ]}
+            />
+          )}
         </>
       }
       empty={

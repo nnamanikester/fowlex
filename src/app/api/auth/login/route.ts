@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 
-import { sessionCookie, signSession } from "@/lib/auth/jwt";
-import type { Role } from "@/lib/auth/permissions";
+import { signInto } from "@/lib/auth/memberships";
 import { LOCK_AFTER, login } from "@/lib/auth/service";
 
-/** Signs in: checks the email and password, then sets the session cookie. */
+/**
+ * Signs in: checks the email and password, then sets the session cookie for their business, or,
+ * for someone in several, lets them choose which to open (`choose: true`, on to /auth/choose).
+ */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { email?: unknown; password?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email : "";
@@ -28,15 +30,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { user } = result;
-  const token = await signSession({
-    userId: String(user._id),
-    sessionVersion: user.sessionVersion,
-    role: user.role as Role,
-  });
-  const response = NextResponse.json({ name: user.name, role: user.role });
-  response.cookies.set(sessionCookie(token));
-  return response;
+  return signInto(result.account);
 }
 
 function error(status: number, code: string, message: string) {

@@ -8,5 +8,5 @@ export const POST = apiRoute(async (request: Request) => {
   const actor = await requirePermission("payout.send");
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const result = await addTestMoney(actor, body.amountKobo);
-  return NextResponse.json({ ...result, summary: await balanceSummary(actor.farmId) }, { status: 201 });
+  return NextResponse.json({ ...result, summary: await balanceSummary(actor.businessId) }, { status: 201 });
 });

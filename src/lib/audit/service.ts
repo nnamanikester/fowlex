@@ -5,10 +5,13 @@ import { hrefOf } from "@/lib/activity/resources";
 import { connectDb } from "@/lib/db";
 import { AuditLogModel } from "@/models/audit-log";
 
-/** The farm's latest changes, newest first, for the audit page. */
+/** The latest changes on the farm and to the whole business's records, newest first, for the audit page. */
 export async function listAudit(actor: CurrentUser, limit = 1000) {
   await connectDb();
-  const rows = await AuditLogModel.find({ farmId: actor.farmId }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+  const rows = await AuditLogModel.find({ businessId: actor.businessId, farmId: { $in: [actor.farmId, null] } })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean();
   return rows.map((r) => ({
     id: String(r._id),
     at: r.createdAt.toISOString(),

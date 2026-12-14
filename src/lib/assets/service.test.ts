@@ -1,22 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createAsset, deleteAsset, disposeAsset, listAssets, updateAsset } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createExpense, deleteExpense } from "@/lib/expenses/service";
 import { AssetModel } from "@/models/asset";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-27";
-const owner = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own business, seated. */
+const owner = async () => {
+  const a = actor({ email: "a@f.com" });
+  await seatActors();
+  return a;
+};
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -32,7 +31,7 @@ const generator = {
 
 describe("equipment", () => {
   it("adds a ₦600,000 generator costing ₦25,000 a month, and values what's left", async () => {
-    const a = owner();
+    const a = await owner();
     const asset = await createAsset(a, generator, TODAY);
     expect(asset).toMatchObject({
       name: "Perkins generator",
@@ -42,7 +41,7 @@ describe("equipment", () => {
       bookValueKobo: 60_000_000 - 11 * 2_500_000,
       expenseId: null,
     });
-    expect((await listAssets(a.farmId, TODAY)).map((x) => x.name)).toEqual(["Perkins generator"]);
+    expect((await listAssets(a.businessId, TODAY)).map((x) => x.name)).toEqual(["Perkins generator"]);
     expect(await refusal(createAsset(a, { ...generator, usefulLifeMonths: 0 }, TODAY))).toMatchObject({
       field: "usefulLifeMonths",
     });
@@ -50,7 +49,7 @@ describe("equipment", () => {
   });
 
   it("edits, refuses stale forms, and records a sale that stops its depreciation", async () => {
-    const a = owner();
+    const a = await owner();
     const asset = await createAsset(a, generator, TODAY);
     const saved = await updateAsset(a, asset.id, { ...generator, usefulLifeMonths: 12, salvageKobo: 0 }, 0, TODAY);
     expect(saved).toMatchObject({ usefulLifeMonths: 12, monthlyKobo: 5_000_000, version: 1 });
@@ -80,7 +79,7 @@ describe("equipment", () => {
   });
 
   it("deletes equipment added by hand, and refuses a save that loses a race", async () => {
-    const a = owner();
+    const a = await owner();
     const asset = await createAsset(a, generator, TODAY);
     const lost = Object.assign(new Error("No matching document"), { name: "VersionError" });
     const save = vi.spyOn(AssetModel.prototype, "save").mockRejectedValueOnce(lost);
@@ -89,7 +88,7 @@ describe("equipment", () => {
     await expect(updateAsset(a, asset.id, generator, 0, TODAY)).rejects.toThrow("disk full");
     save.mockRestore();
     await deleteAsset(a, asset.id);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
     expect(await refusal(deleteAsset(a, asset.id))).toMatchObject({ status: 404 });
   });
 });
@@ -105,7 +104,7 @@ describe("equipment bought through Spend money", () => {
   });
 
   it("is made with its expense (marked capital), keeps the expense's cost and day, and goes with it", async () => {
-    const a = owner();
+    const a = await owner();
     const { expense } = await createExpense(
       a,
       spend({ name: "Perkins generator", kind: "generator", usefulLifeMonths: 24 }),
@@ -113,7 +112,7 @@ describe("equipment bought through Spend money", () => {
       TODAY,
     );
     expect(expense.capital).toBe(true);
-    const [asset] = await listAssets(a.farmId, TODAY);
+    const [asset] = await listAssets(a.businessId, TODAY);
     expect(asset).toMatchObject({
       costKobo: 60_000_000,
       purchasedOn: "2026-11-02",
@@ -130,11 +129,11 @@ describe("equipment bought through Spend money", () => {
     expect(edited).toMatchObject({ costKobo: 60_000_000, purchasedOn: "2026-11-02", usefulLifeMonths: 12 });
     expect(await refusal(deleteAsset(a, asset.id))).toMatchObject({ code: "has_expense" });
     await deleteExpense(a, expense.id);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
   });
 
   it("is checked before anything is saved, and only for equipment bought outright", async () => {
-    const a = owner();
+    const a = await owner();
     expect(
       await refusal(createExpense(a, spend({ name: "Generator", kind: "generator", usefulLifeMonths: 0 }), {}, TODAY)),
     ).toMatchObject({
@@ -149,6 +148,6 @@ describe("equipment bought through Spend money", () => {
     );
     expect(expense.capital).toBe(false);
     expect((await createExpense(a, spend(undefined), {}, TODAY)).expense.capital).toBe(false);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
   });
 });

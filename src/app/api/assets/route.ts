@@ -7,7 +7,7 @@ import { apiRoute, requirePermission } from "@/lib/auth/guard";
 /** The farm's equipment, with book values. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("expense.read");
-  return NextResponse.json(await listAssets(actor.farmId));
+  return NextResponse.json(await listAssets(actor.businessId));
 });
 
 /** Adds equipment the farm already has, with the purchase that paid for it. */

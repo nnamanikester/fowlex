@@ -7,7 +7,7 @@ import { attendanceDay, saveAttendance } from "@/lib/people/attendance";
 /** A day's attendance sheet (`?date=`). */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("people.read");
-  return NextResponse.json(await attendanceDay(actor.farmId, new URL(request.url).searchParams.get("date") ?? ""));
+  return NextResponse.json(await attendanceDay(actor.businessId, new URL(request.url).searchParams.get("date") ?? ""));
 });
 
 /** Saves a day's attendance: `{ date, entries: [{ employeeId, status }] }`. */

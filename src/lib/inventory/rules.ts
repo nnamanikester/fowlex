@@ -72,6 +72,8 @@ export const tidyName = (name: string) => name.trim().replace(/\s+/g, " ");
 export const nameKey = (name: string) => tidyName(name).toLowerCase();
 
 const plural: Partial<Record<Unit, string>> = { bird: "birds", kg: "kg" };
+/** The unit counted in: "bags", "kg". */
+export const unitsOf = (unit: Unit) => plural[unit] ?? `${unit}s`;
 /** "1 bag", "3.5 bags", "20 kg", "1 litre". */
 export function quantity(n: number, unit: Unit) {
   const value = Math.round(n * 100) / 100;

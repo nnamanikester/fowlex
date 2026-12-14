@@ -30,10 +30,10 @@ import { listTeam } from "@/lib/users/service";
  */
 const PRODUCTION = process.env.NODE_ENV === "production";
 
-async function settingsCached(farmId: string) {
+async function settingsCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return readSettings(farmId);
+  return readSettings(businessId);
 }
 
 async function teamCached(actor: CurrentUser) {
@@ -103,68 +103,68 @@ async function movementsCached(farmId: string, itemId: string) {
 export const loadMovements = PRODUCTION
   ? movementsCached
   : (farmId: string, itemId: string) => listMovements(farmId, itemId);
-async function suppliersCached(farmId: string) {
+async function suppliersCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listSuppliers(farmId);
+  return listSuppliers(businessId);
 }
 
-export const loadSuppliers = PRODUCTION ? suppliersCached : (farmId: string) => listSuppliers(farmId);
-async function expensesCached(farmId: string) {
+export const loadSuppliers = PRODUCTION ? suppliersCached : (businessId: string) => listSuppliers(businessId);
+async function expensesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listExpenses(farmId);
+  return listExpenses(businessId);
 }
 
-export const loadExpenses = PRODUCTION ? expensesCached : (farmId: string) => listExpenses(farmId);
+export const loadExpenses = PRODUCTION ? expensesCached : (businessId: string) => listExpenses(businessId);
 
-async function balancesCached(farmId: string) {
+async function balancesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
   // A Map doesn't survive the cache: hand back its entries.
-  return [...(await supplierBalances(farmId))];
+  return [...(await supplierBalances(businessId))];
 }
 
 /** What each supplier is owed, by supplier id. */
-export const loadSupplierBalances = async (farmId: string) =>
-  new Map(PRODUCTION ? await balancesCached(farmId) : await supplierBalances(farmId));
-async function assetsCached(farmId: string) {
+export const loadSupplierBalances = async (businessId: string) =>
+  new Map(PRODUCTION ? await balancesCached(businessId) : await supplierBalances(businessId));
+async function assetsCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listAssets(farmId);
+  return listAssets(businessId);
 }
 
-export const loadAssets = PRODUCTION ? assetsCached : (farmId: string) => listAssets(farmId);
-async function categoriesCached(farmId: string) {
+export const loadAssets = PRODUCTION ? assetsCached : (businessId: string) => listAssets(businessId);
+async function categoriesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listCategories(farmId);
+  return listCategories(businessId);
 }
 
-export const loadCategories = PRODUCTION ? categoriesCached : (farmId: string) => listCategories(farmId);
-async function recurringCached(farmId: string) {
+export const loadCategories = PRODUCTION ? categoriesCached : (businessId: string) => listCategories(businessId);
+async function recurringCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listRecurring(farmId);
+  return listRecurring(businessId);
 }
 
-export const loadRecurring = PRODUCTION ? recurringCached : (farmId: string) => listRecurring(farmId);
-async function costsCached(farmId: string, batchId: string) {
+export const loadRecurring = PRODUCTION ? recurringCached : (businessId: string) => listRecurring(businessId);
+async function costsCached(businessId: string, farmId: string, batchId: string) {
   "use cache: private";
   cacheLife("session");
-  return batchCosts(farmId, batchId);
+  return batchCosts({ businessId, farmId }, batchId);
 }
 
 export const loadBatchCosts = PRODUCTION
   ? costsCached
-  : (farmId: string, batchId: string) => batchCosts(farmId, batchId);
-async function employeesCached(farmId: string) {
+  : (businessId: string, farmId: string, batchId: string) => batchCosts({ businessId, farmId }, batchId);
+async function employeesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listEmployees(farmId);
+  return listEmployees(businessId);
 }
 
-export const loadEmployees = PRODUCTION ? employeesCached : (farmId: string) => listEmployees(farmId);
+export const loadEmployees = PRODUCTION ? employeesCached : (businessId: string) => listEmployees(businessId);
 export const loadItems = PRODUCTION ? itemsCached : (farmId: string) => listItems(farmId);
 export const loadLogs = PRODUCTION ? logsCached : (farmId: string, batchId: string) => listLogs(farmId, batchId);
 export const loadHouses: typeof listHouses = PRODUCTION ? housesCached : listHouses;

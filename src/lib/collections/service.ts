@@ -7,6 +7,7 @@ import { Types } from "mongoose";
 import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import type { BrandSetting } from "@/lib/brand/palette";
 import { withFee } from "@/lib/paystack/fees";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -19,6 +20,7 @@ import { CustomerModel } from "@/models/customer";
 import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
 import { InvoiceModel } from "@/models/invoice";
+import { ALL_BUSINESSES, inBusiness, setBusiness } from "@/lib/tenancy/context";
 
 /** How long a transfer account works: long enough to open a bank app and send, short enough to be one sale. */
 export const ACCOUNT_MINUTES = 60;
@@ -96,10 +98,10 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
  * for the same bill is shown again rather than made anew, so the customer never has two accounts
  * for one bill. `by` is who asked (someone at the farm, or the customer in the portal).
  */
-export async function collectByTransfer(farmId: string, invoiceId: string, by: string, now = new Date()) {
+export async function collectByTransfer(businessId: string, invoiceId: string, by: string, now = new Date()) {
   await connectDb();
   const invoice = Types.ObjectId.isValid(invoiceId)
-    ? await InvoiceModel.findOne({ _id: invoiceId, farmId }).lean()
+    ? await InvoiceModel.findOne({ _id: invoiceId, businessId }).lean()
     : null;
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   if (invoice.state === "void")
@@ -109,7 +111,7 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
   const amount = withFee(owed);
 
   const open = await CollectionModel.findOne({
-    farmId,
+    businessId,
     invoiceId: invoice._id,
     kind: { $ne: "checkout" },
     status: "waiting",
@@ -127,10 +129,10 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
     amountKobo: amount,
     reference,
     expiresAt: new Date(now.getTime() + ACCOUNT_MINUTES * 60_000),
-    metadata: { invoiceId: String(invoice._id), invoiceNumber: invoice.number, farmId },
+    metadata: { invoiceId: String(invoice._id), invoiceNumber: invoice.number, businessId },
   });
   const doc = await CollectionModel.create({
-    farmId,
+    businessId,
     createdBy: Types.ObjectId.isValid(by) ? by : null,
     invoiceId: invoice._id,
     reference: account.reference,
@@ -149,9 +151,9 @@ export async function collectByTransfer(farmId: string, invoiceId: string, by: s
  * Has the money come in? Asks Paystack (never trusting what a webhook body says), and when it has,
  * records the payment on the invoice once. An account past its time with nothing in is marked expired.
  */
-export async function checkCollection(farmId: string, id: string, now = new Date()) {
+export async function checkCollection(businessId: string, id: string, now = new Date()) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await CollectionModel.findOne({ _id: id, farmId }).lean() : null;
+  const doc = Types.ObjectId.isValid(id) ? await CollectionModel.findOne({ _id: id, businessId }).lean() : null;
   if (!doc) throw new HttpError(404, "not_found", "That payment account isn't here any more.");
   if (doc.status === "waiting") await settleByReference(doc.reference, now);
   const fresh = (await CollectionModel.findById(doc._id).lean())!;
@@ -162,62 +164,70 @@ export async function checkCollection(farmId: string, id: string, now = new Date
 /** Settles a transfer account from Paystack's word on it: for the webhook (charge.success) and checks. */
 export async function settleByReference(reference: string, now = new Date()) {
   await connectDb();
-  const doc = await CollectionModel.findOne({ reference }).lean();
+  // Paystack's reference names the collection, and so the business.
+  const doc = await CollectionModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean();
   if (!doc || doc.status !== "waiting") return false;
-  const found = await verifyCharge(reference);
-  if (found?.status !== "success") {
-    if (doc.expiresAt && doc.expiresAt < now)
-      await CollectionModel.updateOne({ _id: doc._id, status: "waiting" }, { $set: { status: "expired" } });
-    return false;
-  }
-  // Claimed first, so the webhook and a check arriving together record it once.
-  const claimed = await CollectionModel.findOneAndUpdate(
-    { _id: doc._id, status: "waiting" },
-    { $set: { status: "paid", paidAt: found.paidAt ?? now, feeKobo: found.feeKobo } },
-    { returnDocument: "after" },
-  );
-  if (!claimed) return false;
-  // What the customer paid on top of the bill (Paystack's charge, passed on) covers the fee.
-  const bill = doc.invoiceKobo ?? doc.amountKobo;
-  const paidIn = found.amountKobo || doc.amountKobo;
-  const covered = Math.max(0, paidIn - bill);
-  await bookFee(doc, Math.max(0, found.feeKobo - covered), lagosToday(found.paidAt ?? now));
-  const invoice = await InvoiceModel.findById(doc.invoiceId).lean();
-  // Voided meanwhile: the money is in (to refund from Paystack), but nothing is owed on it.
-  if (!invoice || invoice.state === "void") return true;
-  const left = invoice.totalKobo - invoice.paidKobo;
-  const amount = Math.min(paidIn - covered, left);
-  // Paid some other way meanwhile: the money is in, but the invoice owes nothing more.
-  if (amount <= 0) return true;
-  const actor: CurrentUser = {
-    id: String(doc.createdBy ?? invoice.createdBy ?? new Types.ObjectId()),
-    farmId: String(doc.farmId),
-    name: "Paystack",
-    email: "",
-    role: "owner",
-  };
-  const payment = await recordPayment(
-    actor,
-    String(invoice._id),
-    {
-      amountKobo: amount,
-      method: "paystack",
-      reference,
-      notes: doc.kind === "checkout" ? "Paid online with Paystack" : "Paid by transfer to its own account",
-    },
-    lagosToday(found.paidAt ?? now),
-  );
-  await CollectionModel.updateOne({ _id: doc._id }, { $set: { paymentId: payment.id } });
-  return true;
+  // Everything after is that business's.
+  return inBusiness(doc.businessId, async () => {
+    const found = await verifyCharge(reference);
+    if (found?.status !== "success") {
+      if (doc.expiresAt && doc.expiresAt < now)
+        await CollectionModel.updateOne({ _id: doc._id, status: "waiting" }, { $set: { status: "expired" } });
+      return false;
+    }
+    // Claimed first, so the webhook and a check arriving together record it once.
+    const claimed = await CollectionModel.findOneAndUpdate(
+      { _id: doc._id, status: "waiting" },
+      { $set: { status: "paid", paidAt: found.paidAt ?? now, feeKobo: found.feeKobo } },
+      { returnDocument: "after" },
+    );
+    if (!claimed) return false;
+    // What the customer paid on top of the bill (Paystack's charge, passed on) covers the fee.
+    const bill = doc.invoiceKobo ?? doc.amountKobo;
+    const paidIn = found.amountKobo || doc.amountKobo;
+    const covered = Math.max(0, paidIn - bill);
+    await bookFee(doc, Math.max(0, found.feeKobo - covered), lagosToday(found.paidAt ?? now));
+    const invoice = await InvoiceModel.findById(doc.invoiceId).lean();
+    // Voided meanwhile: the money is in (to refund from Paystack), but nothing is owed on it.
+    if (!invoice || invoice.state === "void") return true;
+    const left = invoice.totalKobo - invoice.paidKobo;
+    const amount = Math.min(paidIn - covered, left);
+    // Paid some other way meanwhile: the money is in, but the invoice owes nothing more.
+    if (amount <= 0) return true;
+    const actor: CurrentUser = {
+      id: String(doc.createdBy ?? invoice.createdBy ?? new Types.ObjectId()),
+      businessId: String(doc.businessId),
+      // A payment is the whole business's: no farm of its own.
+      farmId: "",
+      accountId: "",
+      access: { allFarms: false, farmIds: [] },
+      name: "Paystack",
+      email: "",
+      role: "owner",
+    };
+    const payment = await recordPayment(
+      actor,
+      String(invoice._id),
+      {
+        amountKobo: amount,
+        method: "paystack",
+        reference,
+        notes: doc.kind === "checkout" ? "Paid online with Paystack" : "Paid by transfer to its own account",
+      },
+      lagosToday(found.paidAt ?? now),
+    );
+    await CollectionModel.updateOne({ _id: doc._id }, { $set: { paymentId: payment.id } });
+    return true;
+  });
 }
 
 /** The transfer accounts made for an invoice, newest first. */
-export async function listCollections(farmId: string, invoiceId: string) {
+export async function listCollections(businessId: string, invoiceId: string) {
   await connectDb();
   if (!Types.ObjectId.isValid(invoiceId)) return [];
-  const invoice = await InvoiceModel.findOne({ _id: invoiceId, farmId }, { number: 1 }).lean();
+  const invoice = await InvoiceModel.findOne({ _id: invoiceId, businessId }, { number: 1 }).lean();
   if (!invoice) return [];
-  const docs = await CollectionModel.find({ farmId, invoiceId }).sort({ _id: -1 }).lean();
+  const docs = await CollectionModel.find({ businessId, invoiceId }).sort({ _id: -1 }).lean();
   return docs.map((d) => view(d as unknown as Doc, invoice.number));
 }
 
@@ -228,7 +238,7 @@ export async function listCollections(farmId: string, invoiceId: string) {
 async function bookFee(
   c: {
     _id: Types.ObjectId;
-    farmId: Types.ObjectId;
+    businessId: Types.ObjectId | null;
     createdBy?: Types.ObjectId | null;
     invoiceId: Types.ObjectId;
     amountKobo: number;
@@ -238,13 +248,15 @@ async function bookFee(
 ) {
   if (!(feeKobo > 0)) return;
   const invoice = await InvoiceModel.findById(c.invoiceId, { number: 1 }).setOptions({ withDeleted: true }).lean();
-  const farmId = String(c.farmId);
+  const businessId = String(c.businessId);
   const year = day.slice(0, 4);
   try {
+    // The business's bank charge, not one farm's.
     await ExpenseModel.create({
-      farmId,
+      businessId,
+      farmId: null,
       createdBy: c.createdBy ?? null,
-      number: `EXP-${year}-${String(await nextSequence(farmId, `expense:${year}`)).padStart(4, "0")}`,
+      number: `EXP-${year}-${String(await nextSequence(businessId, `expense:${year}`)).padStart(4, "0")}`,
       date: day,
       category: "bank-charges",
       description: `Paystack fee for taking ${invoice?.number ?? "a payment"} (${formatNaira(c.amountKobo)})`,
@@ -261,10 +273,10 @@ async function bookFee(
 }
 
 /** The invoice's pay link key: made once, the same every time it's shared. */
-export async function payLinkToken(farmId: string, invoiceId: string) {
+export async function payLinkToken(businessId: string, invoiceId: string) {
   await connectDb();
   const invoice = Types.ObjectId.isValid(invoiceId)
-    ? await InvoiceModel.findOne({ _id: invoiceId, farmId }, { payToken: 1, state: 1, number: 1 }).lean()
+    ? await InvoiceModel.findOne({ _id: invoiceId, businessId }, { payToken: 1, state: 1, number: 1 }).lean()
     : null;
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   if (invoice.state === "void")
@@ -279,6 +291,8 @@ export async function payLinkToken(farmId: string, invoiceId: string) {
 export type PayPage = {
   token: string;
   farm: { name: string; phone: string; email: string };
+  /** The business's own colours for the page, or none for Fowlex's. */
+  brand: BrandSetting;
   customerName: string;
   number: string;
   issueDate: string;
@@ -297,7 +311,11 @@ export type PayPage = {
 async function byToken(token: string) {
   await connectDb();
   if (typeof token !== "string" || !/^[\w-]{16,40}$/.test(token)) return null;
-  return InvoiceModel.findOne({ payToken: token }).lean();
+  // The link names the invoice, and so the business.
+  const invoice = await InvoiceModel.findOne({ payToken: token }).setOptions(ALL_BUSINESSES).lean();
+  // The rest of the request is that business's alone.
+  if (invoice) setBusiness(invoice.businessId);
+  return invoice;
 }
 
 /** What the public pay page shows: the bill, what's left, and how it can be paid. Null for an unknown link. */
@@ -306,7 +324,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
   if (!invoice) return null;
   const { readSettings } = await import("@/lib/settings/service");
   const [settings, customer, open, paid] = await Promise.all([
-    readSettings(String(invoice.farmId)),
+    readSettings(String(invoice.businessId)),
     CustomerModel.findById(invoice.customerId, { name: 1 }).setOptions({ withDeleted: true }).lean(),
     CollectionModel.findOne({
       invoiceId: invoice._id,
@@ -319,6 +337,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
   return {
     token,
     farm: { name: appNameOf(settings), phone: settings.phone, email: settings.email },
+    brand: settings.brand,
     customerName: customer?.name ?? "",
     number: invoice.number,
     issueDate: invoice.issueDate,
@@ -362,10 +381,10 @@ export async function checkoutByLink(token: string, origin: string) {
     amountKobo: amount,
     reference,
     callbackUrl: `${origin}/pay/${token}`,
-    metadata: { invoiceId: String(invoice._id), invoiceNumber: invoice.number, farmId: String(invoice.farmId) },
+    metadata: { invoiceId: String(invoice._id), invoiceNumber: invoice.number, businessId: String(invoice.businessId) },
   });
   await CollectionModel.create({
-    farmId: invoice.farmId,
+    businessId: invoice.businessId,
     createdBy: null,
     kind: "checkout",
     invoiceId: invoice._id,
@@ -380,13 +399,13 @@ export async function checkoutByLink(token: string, origin: string) {
 /** A transfer account for the invoice, from its pay link. */
 export async function transferByLink(token: string) {
   const invoice = await payable(token);
-  return collectByTransfer(String(invoice.farmId), String(invoice._id), "");
+  return collectByTransfer(String(invoice.businessId), String(invoice._id), "");
 }
 
 /** Has a pay link's payment come in? Only for that invoice's own payments. */
 export async function checkByLink(token: string, collectionId: string) {
   const invoice = await payable(token);
-  const c = await checkCollection(String(invoice.farmId), collectionId);
+  const c = await checkCollection(String(invoice.businessId), collectionId);
   if (c.invoiceId !== String(invoice._id)) throw new HttpError(404, "not_found", "That payment isn't here.");
   return c;
 }

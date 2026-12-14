@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { createItem } from "./items";
 import { listMovements, recordMovement, stockLevels } from "./movements";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { listExpenses } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -18,7 +18,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** 20 bags of feed on the books at ₦18,000, paid in cash. */
 async function farm() {
-  const actor: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const actor = person({ email: "a@f.com" });
+  await seatActors();
   const feed = await createItem(actor, { name: "Finisher", category: "feed", unit: "bag", unitKg: 25 });
   await recordMovement(
     actor,
@@ -39,7 +40,7 @@ describe("a count that finds more than recorded", () => {
     );
     expect(m).toMatchObject({ type: "purchase", quantity: 5, unitCostKobo: 1_900_000 });
     expect((await stockLevels(actor.farmId)).get(feed.id)).toMatchObject({ onHand: 25, valueKobo: 45_500_000 });
-    const [bought] = await listExpenses(actor.farmId);
+    const [bought] = await listExpenses(actor.businessId);
     expect(bought).toMatchObject({ amountKobo: 9_500_000, paymentStatus: "unpaid", date: TODAY });
     expect(bought.notes).toBe("Found in a count of 25 bags: bought, not recorded then");
   });

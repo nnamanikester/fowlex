@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "-
 
 export const metadata: Metadata = {
   title: { default: "Fowlex", template: "%s · Fowlex" },
-  description: "Fowlex Farms management dashboard",
+  description: "Birds, feed, money and people: a poultry business in one place.",
 };
 
 export const viewport: Viewport = {

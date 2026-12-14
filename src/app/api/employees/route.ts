@@ -6,7 +6,7 @@ import { createEmployee, listEmployees } from "@/lib/people/service";
 /** The farm's people. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("people.read");
-  return NextResponse.json(await listEmployees(actor.farmId));
+  return NextResponse.json(await listEmployees(actor.businessId));
 });
 
 /** Adds someone who works on the farm. */

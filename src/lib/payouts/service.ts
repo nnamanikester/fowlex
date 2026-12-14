@@ -21,6 +21,7 @@ import { payoutFailed, supplierPaid } from "@/lib/emails/templates";
 import { maskAccount } from "@/lib/suppliers/rules";
 import { SupplierModel } from "@/models/supplier";
 import { UserModel } from "@/models/user";
+import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 
 export type PayoutView = {
   id: string;
@@ -65,10 +66,10 @@ const view = (p: Doc): PayoutView => ({
 });
 
 /** An expense's transfers, newest first. */
-export async function listPayouts(farmId: string, expenseId: string) {
+export async function listPayouts(businessId: string, expenseId: string) {
   await connectDb();
   if (!Types.ObjectId.isValid(expenseId)) return [];
-  const docs = await PayoutModel.find({ farmId, expenseId }).sort({ createdAt: -1 }).lean();
+  const docs = await PayoutModel.find({ businessId, expenseId }).sort({ createdAt: -1 }).lean();
   return docs.map((d) => view(d as unknown as Doc));
 }
 
@@ -96,7 +97,7 @@ export const feeFor = (amountKobo: number) => (amountKobo <= 500_000 ? 1_000 : a
 async function payable(actor: CurrentUser, expenseId: string) {
   await connectDb();
   const expense = Types.ObjectId.isValid(expenseId)
-    ? await ExpenseModel.findOne({ _id: expenseId, farmId: actor.farmId })
+    ? await ExpenseModel.findOne({ _id: expenseId, businessId: actor.businessId })
     : null;
   if (!expense) throw new HttpError(404, "not_found", "That expense doesn't exist any more.");
   if (expense.paymentStatus === "paid") throw new HttpError(409, "paid", `${expense.number} is already paid.`);
@@ -116,7 +117,7 @@ async function payable(actor: CurrentUser, expenseId: string) {
  * someone who isn't a saved supplier. A Paystack recipient Paystack couldn't make earlier is made now.
  */
 async function recipientFor(actor: CurrentUser, expense: Awaited<ReturnType<typeof payable>>) {
-  if (expense.supplierId) return payableRecipient(actor.farmId, String(expense.supplierId));
+  if (expense.supplierId) return payableRecipient(actor.businessId, String(expense.supplierId));
   const bank = expense.payeeBank!;
   if (!bank.recipientCode) {
     bank.recipientCode = await createRecipient(bank);
@@ -154,7 +155,7 @@ export async function payExpense(actor: CurrentUser, expenseId: string) {
       const [p] = await PayoutModel.create(
         [
           {
-            farmId: actor.farmId,
+            businessId: actor.businessId,
             createdBy: actor.id,
             expenseId: expense._id,
             supplierId: expense.supplierId ?? null,
@@ -230,7 +231,7 @@ export function refusal(message: string) {
 export async function submitOtp(actor: CurrentUser, payoutId: string, otp: unknown) {
   await connectDb();
   const payout = Types.ObjectId.isValid(payoutId)
-    ? await PayoutModel.findOne({ _id: payoutId, farmId: actor.farmId }).lean()
+    ? await PayoutModel.findOne({ _id: payoutId, businessId: actor.businessId }).lean()
     : null;
   if (!payout) throw new HttpError(404, "not_found", "That transfer doesn't exist any more.");
   if (payout.status !== "otp") throw new HttpError(409, "not_waiting", "This transfer isn't waiting for an OTP.");
@@ -254,27 +255,30 @@ export async function submitOtp(actor: CurrentUser, payoutId: string, otp: unkno
  */
 export async function syncPayout(reference: string) {
   await connectDb();
-  const payout = await PayoutModel.findOne({ reference }).lean();
+  // Paystack's reference names the payout, and so the business.
+  const payout = await PayoutModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean();
   if (!payout) return null;
-  const found = await verifyTransfer(reference);
-  if (!found) {
-    // Paystack never got it. Only call it failed once a send in progress couldn't still land.
-    if (payout.status === "pending" && Date.now() - payout.createdAt.getTime() > 2 * 60_000)
-      await settle(reference, "failed", {
-        failure: "The transfer never reached Paystack. Nothing was sent; try again.",
-      });
+  return inBusiness(payout.businessId, async () => {
+    const found = await verifyTransfer(reference);
+    if (!found) {
+      // Paystack never got it. Only call it failed once a send in progress couldn't still land.
+      if (payout.status === "pending" && Date.now() - payout.createdAt.getTime() > 2 * 60_000)
+        await settle(reference, "failed", {
+          failure: "The transfer never reached Paystack. Nothing was sent; try again.",
+        });
+      return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
+    }
+    if (found.transferId && !payout.transferId)
+      await PayoutModel.updateOne({ reference }, { $set: { transferId: found.transferId } });
+    if (found.status === "success")
+      await settle(reference, "success", { feeKobo: found.feeKobo, transferCode: found.transferCode });
+    else if (found.status === "failed" || found.status === "abandoned" || found.status === "rejected")
+      await settle(reference, "failed", { failure: "The bank didn't accept the transfer. Nothing was sent." });
+    else if (found.status === "reversed")
+      await settle(reference, "reversed", { failure: "The bank sent the money back." });
+    else if (found.status === "otp") await settle(reference, "otp", { transferCode: found.transferCode });
     return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
-  }
-  if (found.transferId && !payout.transferId)
-    await PayoutModel.updateOne({ reference }, { $set: { transferId: found.transferId } });
-  if (found.status === "success")
-    await settle(reference, "success", { feeKobo: found.feeKobo, transferCode: found.transferCode });
-  else if (found.status === "failed" || found.status === "abandoned" || found.status === "rejected")
-    await settle(reference, "failed", { failure: "The bank didn't accept the transfer. Nothing was sent." });
-  else if (found.status === "reversed")
-    await settle(reference, "reversed", { failure: "The bank sent the money back." });
-  else if (found.status === "otp") await settle(reference, "otp", { transferCode: found.transferCode });
-  return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
+  });
 }
 
 const FROM: Record<PayoutView["status"], PayoutView["status"][]> = {
@@ -329,11 +333,12 @@ export async function settle(
     if (status !== "success" || !(feeKobo > 0)) return;
     const expense = await ExpenseModel.findById(payout.expenseId).session(session).lean();
     const year = today.slice(0, 4);
-    const seq = await nextSequence(String(payout.farmId), `expense:${year}`, session);
+    const seq = await nextSequence(String(payout.businessId), `expense:${year}`, session);
     await ExpenseModel.create(
       [
         {
-          farmId: payout.farmId,
+          farmId: expense?.farmId ?? null,
+          businessId: payout.businessId,
           createdBy: payout.createdBy,
           number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
           date: today,
@@ -363,7 +368,7 @@ export async function settle(
 async function tellAboutPayout(reference: string) {
   const payout = await PayoutModel.findOne({ reference }).lean();
   if (!payout) return;
-  const farmId = String(payout.farmId);
+  const businessId = String(payout.businessId);
   const expense = await ExpenseModel.findById(payout.expenseId, {
     number: 1,
     description: 1,
@@ -378,9 +383,9 @@ async function tellAboutPayout(reference: string) {
       ? await SupplierModel.findById(payout.supplierId, { name: 1, email: 1 }).lean()
       : null;
     if (!supplier?.email) return;
-    const brand = await farmBrand(farmId);
+    const brand = await farmBrand(businessId);
     await sendTemplate(
-      farmId,
+      businessId,
       supplier.email,
       supplierPaid({
         supplier: supplier.name,
@@ -395,10 +400,10 @@ async function tellAboutPayout(reference: string) {
     return;
   }
   if (payout.status !== "failed" && payout.status !== "reversed") return;
-  const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
+  const owners = await UserModel.find({ businessId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
   for (const o of owners)
     await sendTemplate(
-      farmId,
+      businessId,
       o.email,
       payoutFailed({
         name: o.name,

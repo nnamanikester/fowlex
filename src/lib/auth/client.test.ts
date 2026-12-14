@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiRequest, asProblem, authRequest, fallbackMessage, READ_TIMEOUT_MS } from "./client";
+import { setActingFarm } from "@/lib/farms/acting";
 
 const respond = (status: number, body?: unknown) =>
   vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setActingFarm(null);
+});
 
 describe("authRequest", () => {
   it("sends JSON and returns the answer", async () => {
@@ -17,6 +21,23 @@ describe("authRequest", () => {
       headers: { "Content-Type": "application/json" },
       body: '{"email":"a"}',
     });
+  });
+
+  it("names the farm the request is for: the one given, else the one last touched", async () => {
+    const fetch = respond(200, {});
+    vi.stubGlobal("fetch", fetch);
+    await apiRequest("/api/batches", "POST", { a: 1 }, { farm: "f2" });
+    expect(fetch).toHaveBeenLastCalledWith("/api/batches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-fowlex-farm": "f2" },
+      body: '{"a":1}',
+    });
+    setActingFarm("f3");
+    await apiRequest("/api/logs", "DELETE");
+    expect(fetch).toHaveBeenLastCalledWith("/api/logs", { method: "DELETE", headers: { "x-fowlex-farm": "f3" } });
+    // A request said to be for no farm in particular names none.
+    await apiRequest("/api/logs", "DELETE", undefined, { farm: null });
+    expect(fetch).toHaveBeenLastCalledWith("/api/logs", { method: "DELETE", headers: undefined });
   });
 
   it("returns nothing for 204", async () => {

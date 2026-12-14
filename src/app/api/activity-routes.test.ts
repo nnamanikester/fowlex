@@ -6,8 +6,8 @@ import { GET as unread } from "./activity/unread/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { runAs } from "@/lib/audit/context";
 import { createSupplier } from "@/lib/suppliers/service";
-import { FarmModel } from "@/models/farm";
-import { UserModel } from "@/models/user";
+import { makeFarm } from "@/test/farm";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -29,11 +29,18 @@ const BASE = "https://app.fowlex.com";
 
 describe("notification routes", () => {
   it("lets an owner see what others did, count what's new and mark it seen; nobody else can", async () => {
-    const f = await FarmModel.create({ name: "Fowlex Farms" });
-    const ada = await UserModel.create({ farmId: f._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-    const musa = await UserModel.create({ farmId: f._id, email: "musa@fowlex.com", name: "Musa", role: "manager" });
+    const f = await makeFarm({ name: "Fowlex Farms" });
+    const ada = await makeMember({ farmId: f._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+    const musa = await makeMember({ farmId: f._id, email: "musa@fowlex.com", name: "Musa", role: "manager" });
     const as = (u: typeof ada) =>
-      ({ id: u.id, farmId: String(f._id), name: u.name, email: u.email, role: u.role }) as CurrentUser;
+      ({
+        id: u.id,
+        businessId: String(f.businessId),
+        farmId: String(f._id),
+        name: u.name,
+        email: u.email,
+        role: u.role,
+      }) as CurrentUser;
     session.user = as(ada);
     // Looking for the first time: nothing before now is new.
     expect(await (await unread()).json()).toEqual({ count: 0 });

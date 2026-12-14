@@ -10,6 +10,7 @@ import { plannerBaseline } from "@/lib/forecast/baseline";
 import { addMonths } from "@/lib/forecast/points";
 import { listScenarios } from "@/lib/forecast/scenarios";
 import { businessForecast } from "@/lib/forecast/series";
+import { moneyScopeOf } from "@/lib/farms/service";
 import { requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "What if" };
@@ -19,7 +20,7 @@ export default function WhatIfPage() {
     <RequirePermission permission="finance.read">
       <PageHeader
         title="What if"
-        description="Try other chick and feed prices, death rates, selling prices and batches a month, and see what the farm would make."
+        description="Try other chick and feed prices, death rates, selling prices and batches a month, and see what the farm in view (or every farm) would make."
         actions={
           <LinkButton href="/forecasts" variant="secondary">
             Forecasts
@@ -36,10 +37,12 @@ export default function WhatIfPage() {
 async function Planner() {
   const user = await requireUser();
   const today = await requestToday();
+  // Starting from the farm in view, or every farm.
+  const scope = await moneyScopeOf(user);
   const [baseline, scenarios, forecast] = await Promise.all([
-    plannerBaseline(user.farmId, today),
-    listScenarios(user.farmId),
-    businessForecast(user.farmId, today, 1),
+    plannerBaseline(scope, today),
+    listScenarios(user.businessId),
+    businessForecast(scope, today, 1),
   ]);
   const current = today.slice(0, 7);
   return (

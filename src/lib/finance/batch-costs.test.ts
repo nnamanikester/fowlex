@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { costSheets, kindOf, perUnit } from "./batch-costs";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
@@ -10,7 +9,8 @@ import { createItem } from "@/lib/inventory/items";
 import { recordMovement } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -25,7 +25,8 @@ const TODAY = "2026-11-28";
  * their ₦5,000 delivery counts when bought.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const place = async (delivered: number) =>
     (
@@ -107,7 +108,7 @@ async function farm() {
 describe("a batch's costs", () => {
   it("add up by kind to the kobo, for many batches at once", async () => {
     const { owner, a, b } = await farm();
-    const sheets = await costSheets(owner.farmId, [a.id, b.id, a.id, "nope"]);
+    const sheets = await costSheets(owner, [a.id, b.id, a.id, "nope"]);
     expect(sheets.get(a.id)).toEqual({
       byKind: { chicks: 85_000_000, feed: 7_700_000, medication: 900_000, labour: 6_000_000, other: 1_500_000 },
       expensesKobo: 85_000_000 + 500_000 + 6_000_000 + 1_500_000,
@@ -121,9 +122,9 @@ describe("a batch's costs", () => {
     expect(sheets.size).toBe(2);
     // The batch page shows the same breakdown, plus its share of the rent: 28,000 of November's
     // 42,000 bird-days so far, two thirds of ₦100,000.
-    const page = await batchCosts(owner.farmId, a.id, TODAY);
+    const page = await batchCosts(owner, a.id, TODAY);
     expect(page).toMatchObject({ sharedKobo: 6_666_667, totalKobo: 107_766_667, byKind: sheets.get(a.id)!.byKind });
-    expect(await costSheets(owner.farmId, [])).toEqual(new Map());
+    expect(await costSheets(owner, [])).toEqual(new Map());
   });
 
   it("works out per bird and per kg, and sorts categories into kinds", () => {

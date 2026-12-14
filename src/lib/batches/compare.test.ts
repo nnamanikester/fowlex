@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { batchLines } from "./compare";
 import { createBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -14,13 +14,8 @@ const TODAY = "2026-11-26";
 
 describe("the batches side by side", () => {
   it("gives each batch its birds, health and growth, and its money only to those who see it", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,
@@ -57,7 +52,7 @@ describe("the batches side by side", () => {
       TODAY,
     );
 
-    const [line] = await batchLines(owner.farmId, { money: true }, TODAY);
+    const [line] = await batchLines(owner, { money: true }, TODAY);
     expect(line).toMatchObject({
       id: batch.id,
       code: batch.code,
@@ -76,8 +71,10 @@ describe("the batches side by side", () => {
     expect(line.money!.perChickKobo).toBeGreaterThanOrEqual(85_000);
     expect(line.money!.breakEvenKobo).toBeGreaterThan(0);
 
-    const [noMoney] = await batchLines(owner.farmId, { money: false }, TODAY);
+    const [noMoney] = await batchLines(owner, { money: false }, TODAY);
     expect(noMoney.money).toBeNull();
-    expect(await batchLines(String(oid()), { money: true }, TODAY)).toEqual([]);
+    expect(await batchLines({ businessId: owner.businessId, farmId: String(oid()) }, { money: true }, TODAY)).toEqual(
+      [],
+    );
   });
 });

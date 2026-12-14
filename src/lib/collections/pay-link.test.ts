@@ -9,7 +9,6 @@ import {
   settleByReference,
   transferByLink,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
@@ -21,7 +20,9 @@ import { handleWebhook } from "@/lib/paystack/webhook";
 import { quickSale } from "@/lib/sales/quick";
 import { CollectionModel } from "@/models/collection";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { BusinessModel } from "@/models/business";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -42,7 +43,9 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm, a customer with an email, and an unpaid invoice of ₦70,000 (10 birds at ₦7,000). */
 async function bill() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  await BusinessModel.updateOne({ _id: owner.businessId }, { name: "Fowlex Farms" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   await createBatch(
     owner,
@@ -70,12 +73,14 @@ async function bill() {
 describe("an invoice's pay link", () => {
   it("is made once, shows the bill, and pays it through Paystack's checkout, fee booked once", async () => {
     const { owner, invoice } = await bill();
-    const token = await payLinkToken(owner.farmId, invoice.id);
-    expect(await payLinkToken(owner.farmId, invoice.id)).toBe(token);
+    const token = await payLinkToken(owner.businessId, invoice.id);
+    expect(await payLinkToken(owner.businessId, invoice.id)).toBe(token);
     expect(await payPage(token)).toMatchObject({
       number: invoice.number,
       customerName: "The Grill",
       farm: { name: "Fowlex Farms" },
+      // No colours of its own: the page looks like Fowlex.
+      brand: { primary: null, accent: null, theme: null },
       totalKobo: 7_000_000,
       balanceKobo: 7_000_000,
       account: null,
@@ -83,7 +88,11 @@ describe("an invoice's pay link", () => {
     });
 
     const { url } = await checkoutByLink(token, ORIGIN);
-    const [checkout] = await CollectionModel.find({ invoiceId: invoice.id, kind: "checkout" }).lean();
+    const [checkout] = await CollectionModel.find({
+      businessId: owner.businessId,
+      invoiceId: invoice.id,
+      kind: "checkout",
+    }).lean();
     expect(url).toBe(`${ORIGIN}/dev/paystack/checkout?reference=${checkout.reference}`);
     expect(checkout).toMatchObject({
       amountKobo: 7_000_000,
@@ -100,9 +109,12 @@ describe("an invoice's pay link", () => {
     expect(await returnFromCheckout(token, "fwx-chk-nope")).toBe(false);
     expect(await returnFromCheckout("not-a-real-token-xyz", checkout.reference)).toBe(false);
     expect(await returnFromCheckout(token, checkout.reference)).toBe(true);
-    expect(await getInvoice(owner.farmId, invoice.id, TODAY)).toMatchObject({ status: "paid", paidKobo: 7_000_000 });
+    expect(await getInvoice(owner.businessId, invoice.id, TODAY)).toMatchObject({
+      status: "paid",
+      paidKobo: 7_000_000,
+    });
     const fee = chargeFee(7_000_000);
-    expect(await ExpenseModel.find({ "source.kind": "collection-fee" }).lean()).toEqual([
+    expect(await ExpenseModel.find({ businessId: owner.businessId, "source.kind": "collection-fee" }).lean()).toEqual([
       expect.objectContaining({
         amountKobo: fee,
         category: "bank-charges",
@@ -115,33 +127,37 @@ describe("an invoice's pay link", () => {
     expect(
       await handleWebhook({ event: "charge.success", data: { reference: checkout.reference, status: "success" } }),
     ).toBe("handled");
-    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(1);
+    expect(await ExpenseModel.countDocuments({ businessId: owner.businessId, "source.kind": "collection-fee" })).toBe(
+      1,
+    );
     expect((await payPage(token))!).toMatchObject({ balanceKobo: 0, lastPaid: { amountKobo: 7_000_000 } });
     expect(await refusal(checkoutByLink(token, ORIGIN))).toMatchObject({ code: "paid" });
   });
 
   it("gives a transfer account from the link, checked only for that invoice", async () => {
     const { owner, invoice } = await bill();
-    const token = await payLinkToken(owner.farmId, invoice.id);
+    const token = await payLinkToken(owner.businessId, invoice.id);
     const account = await transferByLink(token);
     // ₦70,000 owed: the transfer is ₦71,167.51, Paystack's charge passed on.
     expect(account).toMatchObject({ amountKobo: 7_116_751, invoiceKobo: 7_000_000, status: "waiting" });
     expect((await payPage(token))!.account?.id).toBe(account.id);
     // An account for another invoice isn't this link's to check.
     const other = await bill();
-    const theirs = await transferByLink(await payLinkToken(other.owner.farmId, other.invoice.id));
+    const theirs = await transferByLink(await payLinkToken(other.owner.businessId, other.invoice.id));
     expect(await refusal(checkByLink(token, theirs.id))).toMatchObject({ status: 404 });
     payCharge(account.reference);
     expect((await checkByLink(token, account.id)).status).toBe("paid");
     // The invoice is paid in full, and the customer's charge covered Paystack's fee: no bank charge.
     expect((await payPage(token))!.balanceKobo).toBe(0);
-    expect(await ExpenseModel.countDocuments({ "source.kind": "collection-fee" })).toBe(0);
+    expect(await ExpenseModel.countDocuments({ businessId: owner.businessId, "source.kind": "collection-fee" })).toBe(
+      0,
+    );
   });
 
   it("goes in the invoice email; a void or unknown link can't be paid", async () => {
     const { owner, invoice } = await bill();
     await sendInvoice(owner, invoice.id, ORIGIN, TODAY);
-    const token = await payLinkToken(owner.farmId, invoice.id);
+    const token = await payLinkToken(owner.businessId, invoice.id);
     expect(outbox()[0].text).toMatch(new RegExp(`Pay ₦[\\d,.]+ now: ${ORIGIN}/pay/${token}`));
     // The HTML version has it as the button.
     expect(outbox()[0].html).toContain(`href="${ORIGIN}/pay/${token}"`);
@@ -150,15 +166,15 @@ describe("an invoice's pay link", () => {
     expect((await payPage(token))!.balanceKobo).toBe(6_000_000);
     // A bill made by mistake is voided: its link says so and takes nothing.
     const wrong = await bill();
-    const wrongToken = await payLinkToken(wrong.owner.farmId, wrong.invoice.id);
+    const wrongToken = await payLinkToken(wrong.owner.businessId, wrong.invoice.id);
     await voidInvoice(wrong.owner, wrong.invoice.id, "Wrong customer");
     expect((await payPage(wrongToken))!.state).toBe("void");
     expect(await refusal(checkoutByLink(wrongToken, ORIGIN))).toMatchObject({ code: "void" });
-    expect(await refusal(payLinkToken(wrong.owner.farmId, wrong.invoice.id))).toMatchObject({ code: "void" });
+    expect(await refusal(payLinkToken(wrong.owner.businessId, wrong.invoice.id))).toMatchObject({ code: "void" });
     expect(await payPage("not-a-real-token-xyz")).toBeNull();
     expect(await payPage("bad token!")).toBeNull();
     expect(await refusal(transferByLink("not-a-real-token-xyz"))).toMatchObject({ status: 404 });
-    expect(await refusal(payLinkToken(owner.farmId, "nope"))).toMatchObject({ status: 404 });
+    expect(await refusal(payLinkToken(owner.businessId, "nope"))).toMatchObject({ status: 404 });
     expect(await settleByReference("nobody")).toBe(false);
   });
 });

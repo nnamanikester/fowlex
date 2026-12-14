@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type EitherBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { ASSET_KINDS, ASSET_STATUSES } from "@/lib/assets/rules";
 
 /**
@@ -26,12 +26,12 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (a) => String(a.name) } });
-schema.index({ farmId: 1, purchasedOn: -1 });
+schema.plugin(basePlugin, { level: "either", audit: { label: (a) => String(a.name) } });
+schema.index({ businessId: 1, purchasedOn: -1 });
 schema.index(
   { expenseId: 1 },
   { unique: true, partialFilterExpression: { expenseId: { $type: "objectId" }, deletedAt: null } },
 );
 
-export type Asset = InferSchemaType<typeof schema> & Base;
+export type Asset = InferSchemaType<typeof schema> & EitherBase;
 export const AssetModel = (models.Asset as Model<Asset, object, SoftDeleteMethods>) ?? model("Asset", schema);

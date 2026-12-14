@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHealthEvent, deleteHealthEvent, updateHealthEvent } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense, deleteExpense } from "@/lib/expenses/service";
@@ -14,6 +13,7 @@ import { payExpense } from "@/lib/payouts/service";
 import { createSupplier } from "@/lib/suppliers/service";
 import { ExpenseModel } from "@/models/expense";
 import { StockMovementModel } from "@/models/stock-movement";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -33,8 +33,9 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
-  const manager: CurrentUser = { ...owner, id: String(oid()), role: "manager" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  const manager = actor({ farmId: owner.farmId, role: "manager" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -88,7 +89,7 @@ describe("health records and stock", () => {
     expect(String(movement!.batchId)).toBe(batch.id);
     expect(expense).toBeNull();
     expect((await stockLevels(owner.farmId)).get(lasota.id)?.onHand).toBe(8);
-    expect((await batchCosts(owner.farmId, batch.id)).stock).toMatchObject([
+    expect((await batchCosts(owner, batch.id)).stock).toMatchObject([
       { name: "Lasota vaccine", quantity: 2, costKobo: 900_000 },
     ]);
     expect(await refusal(deleteMovement(owner, String(movement!._id)))).toMatchObject({ code: "has_source" });

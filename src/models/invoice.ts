@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { INVOICE_STATES } from "@/lib/invoices/rules";
 
 /**
@@ -49,10 +49,10 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (i) => String(i.number) } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (i) => String(i.number) } });
 schema.index({ payToken: 1 }, { unique: true, partialFilterExpression: { payToken: { $type: "string" } } });
-schema.index({ farmId: 1, number: 1 }, { unique: true });
-schema.index({ farmId: 1, customerId: 1, state: 1 });
+schema.index({ businessId: 1, number: 1 }, { unique: true });
+schema.index({ businessId: 1, customerId: 1, state: 1 });
 
-export type Invoice = InferSchemaType<typeof schema> & Base;
+export type Invoice = InferSchemaType<typeof schema> & BusinessBase;
 export const InvoiceModel = (models.Invoice as Model<Invoice, object, SoftDeleteMethods>) ?? model("Invoice", schema);

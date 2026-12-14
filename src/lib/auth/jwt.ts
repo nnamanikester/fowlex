@@ -3,15 +3,35 @@ import { jwtVerify, SignJWT } from "jose";
 import { ROLES, type Role } from "./permissions";
 
 /**
- * The session token: a JWT signed with JWT_SECRET (HS256) in an httpOnly cookie. It says who and
- * which session version; the server still checks the user in the database on every page, so
- * turning an account off or resetting a password ends its sessions at once. Kept free of
+ * The session token: a JWT signed with JWT_SECRET (HS256) in an httpOnly cookie. It says which
+ * membership (one person in one business), whose account, and which session versions; the server
+ * still checks both in the database on every page, so a password reset (the account's version)
+ * or a membership turned off or changed (the membership's) ends its sessions at once. Kept free of
  * database and server-only imports so the proxy can check it too.
  */
 export const SESSION_COOKIE = "fowlex_session";
 export const SESSION_DAYS = 7;
 
-export type SessionClaims = { userId: string; sessionVersion: number; role: Role };
+/**
+ * Proof of a password just checked, for a person in more than one business while they choose which
+ * one to open (/auth/choose). It is no session: it opens no page but that one, and expires soon.
+ */
+export const ACCOUNT_COOKIE = "fowlex_account";
+export const ACCOUNT_MINUTES = 15;
+
+export type SessionClaims = {
+  /** The membership: the person in this business. */
+  userId: string;
+  /** Their account. Missing from sessions made before accounts (then it's the membership's). */
+  accountId?: string;
+  /** The account's session version. */
+  sessionVersion: number;
+  /** The membership's session version (the account's, for sessions made before accounts). */
+  memberVersion: number;
+  role: Role;
+};
+
+export type AccountClaims = { accountId: string; sessionVersion: number };
 
 function key() {
   const secret = process.env.JWT_SECRET;
@@ -20,8 +40,8 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function signSession({ userId, sessionVersion, role }: SessionClaims) {
-  return new SignJWT({ sv: sessionVersion, role })
+export async function signSession({ userId, accountId, sessionVersion, memberVersion, role }: SessionClaims) {
+  return new SignJWT({ sv: sessionVersion, mv: memberVersion, role, ...(accountId && { acc: accountId }) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
@@ -29,14 +49,38 @@ export async function signSession({ userId, sessionVersion, role }: SessionClaim
     .sign(key());
 }
 
-/** The claims of a valid, unexpired token; null for anything else. */
+/** The claims of a valid, unexpired session token; null for anything else (an account token too). */
 export async function verifySession(token: string | undefined): Promise<SessionClaims | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     const role = payload.role as Role;
-    if (!payload.sub || typeof payload.sv !== "number" || !ROLES.includes(role)) return null;
-    return { userId: payload.sub, sessionVersion: payload.sv, role };
+    if (payload.typ !== undefined || !payload.sub || typeof payload.sv !== "number" || !ROLES.includes(role))
+      return null;
+    const memberVersion = typeof payload.mv === "number" ? payload.mv : payload.sv;
+    const accountId = typeof payload.acc === "string" ? payload.acc : undefined;
+    return { userId: payload.sub, ...(accountId && { accountId }), sessionVersion: payload.sv, memberVersion, role };
+  } catch {
+    return null;
+  }
+}
+
+export async function signAccount({ accountId, sessionVersion }: AccountClaims) {
+  return new SignJWT({ typ: "account", sv: sessionVersion })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(accountId)
+    .setIssuedAt()
+    .setExpirationTime(`${ACCOUNT_MINUTES}m`)
+    .sign(key());
+}
+
+/** The claims of a valid, unexpired account token; null for anything else (a session token too). */
+export async function verifyAccount(token: string | undefined): Promise<AccountClaims | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    if (payload.typ !== "account" || !payload.sub || typeof payload.sv !== "number") return null;
+    return { accountId: payload.sub, sessionVersion: payload.sv };
   } catch {
     return null;
   }
@@ -56,3 +100,10 @@ export function sessionCookie(token: string) {
 }
 
 export const clearedSessionCookie = { ...sessionCookie(""), maxAge: 0 };
+
+/** The cookie that carries an account token while its person chooses a business. */
+export function accountCookie(token: string) {
+  return { ...sessionCookie(token), name: ACCOUNT_COOKIE, maxAge: ACCOUNT_MINUTES * 60 };
+}
+
+export const clearedAccountCookie = { ...accountCookie(""), maxAge: 0 };

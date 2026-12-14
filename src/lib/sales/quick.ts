@@ -40,9 +40,11 @@ export async function quickSale(
   await connectDb();
   // Sent again (a phone back online): the sale it made the first time.
   const rid = requestIdOf(input.requestId);
-  const earlier = rid ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  const earlier = rid
+    ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
+    : null;
   if (earlier?.invoiceId)
-    return { invoice: (await getInvoice(actor.farmId, String(earlier.invoiceId), today))!, collection: null };
+    return { invoice: (await getInvoice(actor.businessId, String(earlier.invoiceId), today))!, collection: null };
   const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
   const birds = input.birds ?? 0;
   if (!count(birds)) throw new HttpError(400, "invalid_sale", "Enter how many birds.", "birds");
@@ -105,7 +107,7 @@ export async function quickSale(
 
   const customer =
     phone || email
-      ? await findOrAddCustomer(actor.farmId, {
+      ? await findOrAddCustomer(actor.businessId, {
           name: name || "Customer",
           phone: phone ?? "",
           email,
@@ -116,7 +118,7 @@ export async function quickSale(
           delivery: false,
           notes: "",
         })
-      : await walkInCustomer(actor.farmId);
+      : await walkInCustomer(actor.businessId);
 
   // The weight is shared across batches by their birds, so each line is priced right.
   const lines = take.map((t, i) => ({
@@ -152,7 +154,7 @@ export async function quickSale(
   );
   const delivered = await deliverOrder(actor, order.id, { confirm: true }, order.version, today);
   // The order made its invoice; delivering it brought it up to date.
-  const made = (await getInvoice(actor.farmId, delivered.invoiceId!, today))!;
+  const made = (await getInvoice(actor.businessId, delivered.invoiceId!, today))!;
   // Handed over in person: it's issued, whether or not there's an email to send it to.
   await InvoiceModel.updateOne(
     { _id: made.id, state: "draft" },
@@ -167,6 +169,6 @@ export async function quickSale(
       { amountKobo: made.totalKobo, method: "cash", notes: "Paid in cash at the sale" },
       today,
     );
-  else if (paidBy === "transfer") collection = await collectByTransfer(actor.farmId, made.id, actor.id);
-  return { invoice: (await getInvoice(actor.farmId, made.id, today))!, collection };
+  else if (paidBy === "transfer") collection = await collectByTransfer(actor.businessId, made.id, actor.id);
+  return { invoice: (await getInvoice(actor.businessId, made.id, today))!, collection };
 }

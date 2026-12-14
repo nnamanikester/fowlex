@@ -34,6 +34,7 @@ import {
 } from "@/lib/expenses/chicks";
 import { type LogTotals, logTotals, NO_TOTALS } from "@/lib/logs/service";
 import { getSettings } from "@/lib/settings/service";
+import { businessOfFarm } from "@/lib/tenancy/farm-business";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
 import { HealthEventModel } from "@/models/health-event";
@@ -251,7 +252,8 @@ export async function placementWarnings(
     BatchModel.findOne({ farmId, houseId: house._id, status: "closed", closedOn: { $ne: null } })
       .sort({ closedOn: -1 })
       .lean(),
-    getSettings(farmId),
+    // The settings are the business's: the farm says whose.
+    businessOfFarm(farmId).then((business) => getSettings(String(business))),
   ]);
 
   const warnings: PlacementWarning[] = [];
@@ -323,7 +325,7 @@ export async function createBatch(
 
   const warnings = await placementWarnings(actor.farmId, values, today);
   if (warnings.length && !confirm) throw needsConfirmation(warnings);
-  Object.assign(values, await resolveHatchery(actor.farmId, values));
+  Object.assign(values, await resolveHatchery(actor.businessId, values));
   // The chicks become an expense with the batch: paid already, or owed to the hatchery.
   const paidBy = CHICK_PAYMENTS.includes(input.chicksPaidBy as ChickPayment)
     ? (input.chicksPaidBy as ChickPayment)
@@ -339,7 +341,7 @@ export async function createBatch(
   const year = Number(values.placedOn.slice(0, 4));
   try {
     const batchId = await withTransaction(async (session) => {
-      const seq = await nextSequence(actor.farmId, `batch:${year}`, session);
+      const seq = await nextSequence(actor.businessId, `batch:${year}`, session);
       const [doc] = await BatchModel.create(
         [
           {
@@ -412,7 +414,7 @@ export async function updateBatch(
     const warnings = await placementWarnings(actor.farmId, values, today, id);
     if (warnings.length && !confirm) throw needsConfirmation(warnings);
   }
-  Object.assign(values, await resolveHatchery(actor.farmId, values));
+  Object.assign(values, await resolveHatchery(actor.businessId, values));
   batch.set(values);
   // Until picked up, a booking's paid-for count follows its edits.
   if (batch.pickedUp === false) batch.bookedChicks = values.delivered - values.freeExtras;

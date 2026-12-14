@@ -7,8 +7,10 @@ import { connectDb } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { monthlySummary } from "@/lib/emails/templates";
 import { monthName } from "@/lib/people/advance-rules";
-import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
+import { currentBusiness } from "@/lib/tenancy/context";
+import { everyBusiness } from "@/lib/tenancy/jobs";
+import { wholeBusiness } from "./scope";
 
 /** The month before `today`'s, as "2026-10". */
 export const previousMonth = (today: string) => {
@@ -17,25 +19,29 @@ export const previousMonth = (today: string) => {
 };
 
 /**
- * On the first of the month: every owner gets how last month went (income, costs, profit and
- * margin, as invoiced), with what customers owe, what the farm owes and the birds on the farm.
- * A farm with nothing in the month is left alone. Returns how many were sent.
+ * On the first of the month: every owner gets how last month went for the business (income,
+ * costs, profit and margin, as invoiced), with what customers owe, what the business owes and the
+ * birds on its farms. A business with nothing in the month is left alone. Returns how many were sent.
  */
 export async function sendMonthlySummaries(origin: string, today = lagosToday()) {
-  await connectDb();
-  const month = previousMonth(today);
-  let sent = 0;
-  for (const farm of await FarmModel.find({}, { _id: 1 }).lean()) {
-    const farmId = String(farm._id);
-    const pnl = await monthPnl(farmId, month, "accrual", today);
-    if (!pnl.incomeKobo && !pnl.costKobo) continue;
+  return everyBusiness(async () => {
+    await connectDb();
+    const businessId = currentBusiness()!;
+    const month = previousMonth(today);
+    const pnl = await monthPnl(wholeBusiness(businessId), month, "accrual", today);
+    if (!pnl.incomeKobo && !pnl.costKobo) return 0;
+    // The whole business's numbers: for the owners who see all of it.
     const [now, owners] = await Promise.all([
-      overview(farmId, today),
-      UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean(),
+      overview(wholeBusiness(businessId), today),
+      UserModel.find({ businessId, role: "owner", status: "active", allFarms: true }, { email: 1, name: 1 }).lean(),
     ]);
-    for (const owner of owners)
+    let sent = 0;
+    const seen = new Set<string>();
+    for (const owner of owners) {
+      if (seen.has(owner.email)) continue;
+      seen.add(owner.email);
       await sendTemplate(
-        farmId,
+        businessId,
         owner.email,
         monthlySummary({
           name: owner.name,
@@ -52,8 +58,9 @@ export async function sendMonthlySummaries(origin: string, today = lagosToday())
         { origin },
       ).then(
         () => sent++,
-        (error) => console.error("[monthly email]", farmId, error),
+        (error) => console.error("[monthly email]", businessId, error),
       );
-  }
-  return sent;
+    }
+    return sent;
+  });
 }

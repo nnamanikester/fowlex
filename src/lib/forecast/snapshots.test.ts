@@ -1,21 +1,23 @@
 import { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
+import { wholeBusiness } from "@/lib/finance/scope";
 import { forecastAccuracy, SNAPSHOT_AHEAD, takeAllSnapshots, takeSnapshot } from "./snapshots";
 import { ExpenseModel } from "@/models/expense";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { ForecastSnapshotModel } from "@/models/forecast-snapshot";
 import { InvoiceModel } from "@/models/invoice";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
-/** A farm with income (₦) invoiced and rent paid in these months. */
+/** A farm (and its business) with income (₦) invoiced and rent paid in these months; the business. */
 async function farm(months: Record<string, { income: number; costs: number }>) {
-  const { _id: farmId } = await FarmModel.create({ name: "Fowlex Farms" });
+  const { _id: farmId, businessId } = await makeFarm({ name: "Fowlex Farms" });
   for (const [month, { income, costs }] of Object.entries(months)) {
     await ExpenseModel.collection.insertOne({
       farmId,
+      businessId,
       number: `EXP-${Math.random()}`,
       category: "rent",
       date: `${month}-05`,
@@ -26,7 +28,7 @@ async function farm(months: Record<string, { income: number; costs: number }>) {
       deletedAt: null,
     });
     await InvoiceModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId: new Types.ObjectId(),
       number: `INV-${Math.random()}`,
       state: "sent",
@@ -41,7 +43,7 @@ async function farm(months: Record<string, { income: number; costs: number }>) {
       deletedAt: null,
     });
   }
-  return String(farmId);
+  return String(businessId);
 }
 
 // Income climbing ₦1m a month, rent a steady ₦200,000.
@@ -54,10 +56,10 @@ const HISTORY = {
 
 describe("takeSnapshot", () => {
   it("keeps the forecast from the 1st, once a month", async () => {
-    const farmId = await farm(HISTORY);
-    expect(await takeSnapshot(farmId, "2026-11-01")).toEqual({ month: "2026-11", created: true });
-    expect(await takeSnapshot(farmId, "2026-11-15")).toEqual({ month: "2026-11", created: false });
-    const [s] = await ForecastSnapshotModel.find({ farmId }).lean();
+    const businessId = await farm(HISTORY);
+    expect(await takeSnapshot(wholeBusiness(businessId), "2026-11-01")).toEqual({ month: "2026-11", created: true });
+    expect(await takeSnapshot(wholeBusiness(businessId), "2026-11-15")).toEqual({ month: "2026-11", created: false });
+    const [s] = await ForecastSnapshotModel.find({ businessId }).lean();
     expect(s).toMatchObject({ month: "2026-11", method: "line", lowConfidence: true });
     expect(s.points).toHaveLength(SNAPSHOT_AHEAD);
     // A straight climb: ₦5m in November, rent the same, profit the difference.
@@ -70,8 +72,8 @@ describe("takeSnapshot", () => {
   });
 
   it("keeps nothing for a farm with no history, and runs for every farm", async () => {
-    const { _id } = await FarmModel.create({ name: "New farm" });
-    expect(await takeSnapshot(String(_id), "2026-11-01")).toBeNull();
+    const { businessId: fresh } = await makeFarm({ name: "New farm" });
+    expect(await takeSnapshot(wholeBusiness(String(fresh)), "2026-11-01")).toBeNull();
     await farm(HISTORY);
     await farm(HISTORY);
     expect(await takeAllSnapshots("2026-11-01")).toBe(2);
@@ -79,31 +81,34 @@ describe("takeSnapshot", () => {
   });
 
   it("saves one when two runs start at once", async () => {
-    const farmId = await farm(HISTORY);
-    const runs = await Promise.all([takeSnapshot(farmId, "2026-11-01"), takeSnapshot(farmId, "2026-11-01")]);
+    const businessId = await farm(HISTORY);
+    const runs = await Promise.all([
+      takeSnapshot(wholeBusiness(businessId), "2026-11-01"),
+      takeSnapshot(wholeBusiness(businessId), "2026-11-01"),
+    ]);
     expect(runs.filter((r) => r?.created)).toHaveLength(1);
-    expect(await ForecastSnapshotModel.countDocuments({ farmId })).toBe(1);
+    expect(await ForecastSnapshotModel.countDocuments({ businessId })).toBe(1);
   });
 
   it("takes a duplicate key as saved by the other run, and passes other errors on", async () => {
-    const farmId = await farm(HISTORY);
+    const businessId = await farm(HISTORY);
     const spy = vi.spyOn(ForecastSnapshotModel, "updateOne");
     spy.mockRejectedValueOnce(Object.assign(new Error("E11000"), { code: 11000 }));
-    expect(await takeSnapshot(farmId, "2026-11-01")).toEqual({ month: "2026-11", created: false });
+    expect(await takeSnapshot(wholeBusiness(businessId), "2026-11-01")).toEqual({ month: "2026-11", created: false });
     spy.mockRejectedValueOnce(new Error("down"));
-    await expect(takeSnapshot(farmId, "2026-11-01")).rejects.toThrow("down");
+    await expect(takeSnapshot(wholeBusiness(businessId), "2026-11-01")).rejects.toThrow("down");
     spy.mockRestore();
   });
 });
 
 describe("forecastAccuracy", () => {
   it("after two monthly runs, shows the first month's forecast against what happened", async () => {
-    const farmId = await farm(HISTORY);
-    await takeSnapshot(farmId, "2026-11-01");
+    const businessId = await farm(HISTORY);
+    await takeSnapshot(wholeBusiness(businessId), "2026-11-01");
     // November came in under the climb: ₦4.5m, not ₦5m.
     await farm({}); // Another farm's numbers stay out.
     await InvoiceModel.collection.insertOne({
-      farmId: new Types.ObjectId(farmId),
+      businessId: new Types.ObjectId(businessId),
       customerId: new Types.ObjectId(),
       number: "INV-NOV",
       state: "sent",
@@ -118,10 +123,10 @@ describe("forecastAccuracy", () => {
       deletedAt: null,
     });
     // Still November: nothing whole to check yet.
-    expect(await forecastAccuracy(farmId, "2026-11-20")).toEqual({ income: [], profit: [] });
+    expect(await forecastAccuracy(wholeBusiness(businessId), "2026-11-20")).toEqual({ income: [], profit: [] });
 
-    await takeSnapshot(farmId, "2026-12-01");
-    const a = await forecastAccuracy(farmId, "2026-12-01");
+    await takeSnapshot(wholeBusiness(businessId), "2026-12-01");
+    const a = await forecastAccuracy(wholeBusiness(businessId), "2026-12-01");
     expect(a.income).toEqual([
       {
         month: "2026-11",
@@ -138,9 +143,9 @@ describe("forecastAccuracy", () => {
   });
 
   it("has no error when nothing happened", async () => {
-    const farmId = await farm(HISTORY);
+    const businessId = await farm(HISTORY);
     await ForecastSnapshotModel.create({
-      farmId,
+      businessId,
       month: "2026-11",
       method: "holt",
       points: [
@@ -156,7 +161,7 @@ describe("forecastAccuracy", () => {
         },
       ],
     });
-    const a = await forecastAccuracy(farmId, "2026-12-03");
+    const a = await forecastAccuracy(wholeBusiness(businessId), "2026-12-03");
     expect(a.income[0]).toMatchObject({ actualKobo: 0, errorPct: null, inRange: true });
   });
 });

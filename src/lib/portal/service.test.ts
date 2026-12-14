@@ -11,8 +11,9 @@ import { createInvoice, sendInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { acceptInvite } from "@/lib/users/service";
-import { UserModel } from "@/models/user";
-import { oid, setupTestDb } from "@/test/db";
+import { BusinessModel } from "@/models/business";
+import { actor, makeMember, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -29,7 +30,9 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A farm with two customers, each with a sent invoice, and The Grill signed in to the portal. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  await BusinessModel.updateOne({ _id: owner.businessId }, { name: "Fowlex Farms" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -63,6 +66,9 @@ async function farm() {
   if (!accepted.ok) throw new Error(accepted.reason);
   const customerUser: CurrentUser = {
     id: String(accepted.user._id),
+    accountId: String(accepted.account._id),
+    access: { allFarms: false, farmIds: [] },
+    businessId: owner.businessId,
     farmId: owner.farmId,
     name: accepted.user.name,
     email: accepted.user.email,
@@ -75,7 +81,7 @@ describe("the customer portal", () => {
   it("invites a customer by email; accepting links their login, and they see their own invoices only", async () => {
     const { owner, grill, suya, bill, customerUser } = await farm();
     expect(outbox().find((m) => m.to === "orders@grill.ng")?.subject).toBe("Your account with Fowlex Farms");
-    expect(await getCustomer(owner.farmId, grill.id)).toMatchObject({ hasLogin: true, invited: false });
+    expect(await getCustomer(owner.businessId, grill.id)).toMatchObject({ hasLogin: true, invited: false });
     expect(customerUser.email).toBe("orders@grill.ng");
 
     const mine = await bill(grill.id, 30);
@@ -119,7 +125,7 @@ describe("the customer portal", () => {
   it("is for customers, linked by their invite", async () => {
     const { owner, customerUser } = await farm();
     expect(await refusal(portalCustomer(owner))).toMatchObject({ status: 403 });
-    const stray = await UserModel.create({ farmId: owner.farmId, email: "x@y.ng", name: "X", role: "customer" });
+    const stray = await makeMember({ farmId: owner.farmId, email: "x@y.ng", name: "X", role: "customer" });
     expect(await refusal(portalHome({ ...customerUser, id: String(stray._id) }))).toMatchObject({
       code: "no_customer",
     });
@@ -130,12 +136,12 @@ describe("the customer portal", () => {
     expect(await refusal(inviteCustomer(owner, grill.id, ORIGIN))).toMatchObject({ code: "has_login" });
     const quiet = await createCustomer(owner, { name: "No Email", type: "individual" });
     expect(await refusal(inviteCustomer(owner, quiet.id, ORIGIN))).toMatchObject({ code: "no_email", field: "email" });
-    await UserModel.create({ farmId: owner.farmId, email: "suya@spot.ng", name: "S", role: "staff" });
+    await makeMember({ farmId: owner.farmId, email: "suya@spot.ng", name: "S", role: "staff" });
     expect(await refusal(inviteCustomer(owner, suya.id, ORIGIN))).toMatchObject({ code: "already_member" });
     const other = await createCustomer(owner, { name: "Hotel", type: "hotel", email: "h@hotel.ng" });
     const invited = await inviteCustomer(owner, other.id, ORIGIN);
     expect(invited.invited).toBe(true);
-    expect((await listCustomers(owner.farmId)).find((c) => c.id === other.id)?.invited).toBe(true);
+    expect((await listCustomers(owner.businessId)).find((c) => c.id === other.id)?.invited).toBe(true);
     await setCustomerStatus(owner, other.id, "archived");
     expect(await refusal(inviteCustomer(owner, other.id, ORIGIN))).toMatchObject({ code: "archived" });
   });

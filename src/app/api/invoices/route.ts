@@ -7,7 +7,7 @@ import { createInvoice, listInvoices } from "@/lib/invoices/service";
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("invoice.read");
   const customerId = new URL(request.url).searchParams.get("customerId") ?? undefined;
-  return NextResponse.json(await listInvoices(actor.farmId, { customerId }));
+  return NextResponse.json(await listInvoices(actor.businessId, { customerId }));
 });
 
 /** Bills a customer for delivered orders (`orderIds`), as a draft. */

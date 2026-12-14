@@ -125,9 +125,10 @@ import { GET as listScenarios, POST as saveScenario } from "./forecasts/scenario
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { readSettings } from "@/lib/settings/service";
 import { AuditLogModel } from "@/models/audit-log";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { InviteModel } from "@/models/invite";
 import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { sellBirds } from "@/test/sales";
 
@@ -152,11 +153,21 @@ const req = (method: string, path: string, body?: unknown) =>
   new Request(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
-async function signInAs(role: CurrentUser["role"]) {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: farm._id, email: `${role}@fowlex.com`, name: `The ${role}`, role });
-  session.user = { id: user.id, farmId: String(farm._id), name: user.name, email: user.email, role };
-  return session.user;
+async function signInAs(role: CurrentUser["role"]): Promise<CurrentUser> {
+  const farm = await makeFarm({ name: "Fowlex Farms" });
+  const user = await makeMember({ farmId: farm._id, email: `${role}@fowlex.com`, name: `The ${role}`, role });
+  const signedIn: CurrentUser = {
+    id: user.id,
+    accountId: String(user.accountId),
+    businessId: String(farm.businessId),
+    farmId: String(farm._id),
+    access: { allFarms: user.allFarms, farmIds: user.farmIds.map(String) },
+    name: user.name,
+    email: user.email,
+    role,
+  };
+  session.user = signedIn;
+  return signedIn;
 }
 
 describe("guards on every route", () => {
@@ -176,12 +187,12 @@ describe("GET /api/reports/summary", () => {
   it("is for roles that read finances", async () => {
     await signInAs("staff");
     expect((await summary()).status).toBe(403);
-    const manager = await signInAs("manager");
+    await signInAs("manager");
     const ok = await summary();
     expect(ok.status).toBe(200);
-    // This month's numbers: a new farm has none yet.
+    // This month's numbers: a new farm has none yet. A lone farm's money is the whole business's.
     expect(await ok.json()).toEqual({
-      farmId: manager.farmId,
+      farmId: null,
       month: expect.stringMatching(/^\d{4}-\d{2}$/),
       revenueKobo: 0,
       expensesKobo: 0,
@@ -257,7 +268,7 @@ describe("GET /api/reports/[kind]", () => {
     );
     expect(csv.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     expect(csv.headers.get("Content-Disposition")).toBe(
-      'attachment; filename="fowlex-cash-flow-2026-01-01-to-2026-03-31.csv"',
+      'attachment; filename="fowlex-fowlex-farms-cash-flow-2026-01-01-to-2026-03-31.csv"',
     );
     expect(await csv.text()).toContain('"Month","Money in (NGN)"');
     const pdf = await reportFile(
@@ -266,7 +277,7 @@ describe("GET /api/reports/[kind]", () => {
     );
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
     expect(pdf.headers.get("Content-Disposition")).toBe(
-      'attachment; filename="fowlex-expenses-by-category-2026-01-01-to-2026-03-31.pdf"',
+      'attachment; filename="fowlex-fowlex-farms-expenses-by-category-2026-01-01-to-2026-03-31.pdf"',
     );
     expect((await reportFile(req("GET", "/api/reports/nope"), kind("nope"))).status).toBe(404);
   });
@@ -287,7 +298,7 @@ describe("user routes", () => {
     const bad = await invite(req("POST", "/api/users/invites", { email: "nope", role: "staff" }));
     expect((await bad.json()).error.code).toBe("invalid_email");
 
-    const staff = await UserModel.create({ farmId: owner.farmId, email: "s@f.com", name: "S", role: "staff" });
+    const staff = await makeMember({ farmId: owner.farmId, email: "s@f.com", name: "S", role: "staff" });
     expect(
       (await updateMember(req("PATCH", `/api/users/${staff.id}`, { role: "manager" }), ctx(staff.id))).status,
     ).toBe(204);
@@ -303,7 +314,7 @@ describe("user routes", () => {
 describe("PATCH /api/settings", () => {
   it("saves, or names the field that's wrong", async () => {
     const owner = await signInAs("owner");
-    const current = await readSettings(owner.farmId);
+    const current = await readSettings(owner.businessId);
     const bad = await saveSettings(req("PATCH", "/api/settings", { ...current, invoicePrefix: "TOO-LONG" }));
     expect(bad.status).toBe(400);
     expect((await bad.json()).error.field).toBe("invoicePrefix");
@@ -1599,7 +1610,7 @@ describe("portal routes", () => {
     const { InvoiceModel } = await import("@/models/invoice");
     const make = (customerId: string, number: string) =>
       InvoiceModel.create({
-        farmId,
+        businessId: session.user!.businessId,
         number,
         customerId,
         lines: [{ description: "Birds", amountKobo: 100 }],
@@ -1611,10 +1622,19 @@ describe("portal routes", () => {
       });
     const a = await make(mine.id, "INV-2026-0901");
     const b = await make(other.id, "INV-2026-0902");
-    const buyer = await UserModel.create({ farmId, email: "grill@f.com", name: "Grill", role: "customer" });
+    const buyer = await makeMember({ farmId, email: "grill@f.com", name: "Grill", role: "customer" });
     const { CustomerModel } = await import("@/models/customer");
     await CustomerModel.updateOne({ _id: mine.id }, { $set: { userId: buyer._id } });
-    session.user = { id: String(buyer._id), farmId, name: "Grill", email: "grill@f.com", role: "customer" };
+    session.user = {
+      id: String(buyer._id),
+      accountId: String(buyer.accountId),
+      access: { allFarms: false, farmIds: [] },
+      businessId: session.user!.businessId,
+      farmId,
+      name: "Grill",
+      email: "grill@f.com",
+      role: "customer",
+    };
 
     expect((await (await portalHome()).json()).invoices.map((i: { number: string }) => i.number)).toEqual([
       "INV-2026-0901",
@@ -1748,10 +1768,19 @@ describe("selling now and transfer accounts", () => {
       )
     ).json();
     expect(sale.invoice.customerId).toBe(mine.id);
-    const buyer = await UserModel.create({ farmId: owner.farmId, email: "g@f.com", name: "Grill", role: "customer" });
+    const buyer = await makeMember({ farmId: owner.farmId, email: "g@f.com", name: "Grill", role: "customer" });
     const { CustomerModel } = await import("@/models/customer");
     await CustomerModel.updateOne({ _id: mine.id }, { $set: { userId: buyer._id } });
-    session.user = { id: String(buyer._id), farmId: owner.farmId, name: "Grill", email: "g@f.com", role: "customer" };
+    session.user = {
+      id: String(buyer._id),
+      accountId: String(buyer.accountId),
+      access: { allFarms: false, farmIds: [] },
+      businessId: owner.businessId,
+      farmId: owner.farmId,
+      name: "Grill",
+      email: "g@f.com",
+      role: "customer",
+    };
     const theirs = await (await portalCollect(req("POST", "/x"), ctx(sale.invoice.id))).json();
     expect(theirs.status).toBe("waiting");
     expect((await (await portalCollection(req("GET", "/x"), ctx(theirs.id))).json()).id).toBe(theirs.id);

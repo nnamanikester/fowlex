@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { houseDetail } from "./detail";
 import { createHouse } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -13,7 +13,8 @@ setupTestDb();
 const TODAY = "2026-12-04";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 2000, floorAreaSqm: 200, notes: "By the gate" });
   const place = async (placedOn: string, delivered: number) =>
     (

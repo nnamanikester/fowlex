@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 export const PAYOUT_STATUSES = ["pending", "otp", "success", "failed", "reversed"] as const;
 
@@ -34,7 +34,7 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (p) => String(p.reference) } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (p) => String(p.reference) } });
 schema.index({ reference: 1 }, { unique: true });
 // One transfer in flight per expense: a second Pay (two taps, two phones) can't start another.
 schema.index(
@@ -42,5 +42,5 @@ schema.index(
   { unique: true, partialFilterExpression: { status: { $in: ["pending", "otp"] }, deletedAt: null } },
 );
 
-export type Payout = InferSchemaType<typeof schema> & Base;
+export type Payout = InferSchemaType<typeof schema> & BusinessBase;
 export const PayoutModel = (models.Payout as Model<Payout, object, SoftDeleteMethods>) ?? model("Payout", schema);

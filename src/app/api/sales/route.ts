@@ -8,7 +8,7 @@ export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("sales.read");
   const params = new URL(request.url).searchParams;
   return NextResponse.json(
-    await listOrders(actor.farmId, {
+    await listOrders(actor.businessId, {
       customerId: params.get("customerId") ?? undefined,
       batchId: params.get("batchId") ?? undefined,
     }),

@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { PAYMENT_METHODS } from "@/lib/payments/rules";
 
 /**
@@ -17,9 +17,9 @@ const schema = new Schema({
   notes: { type: String, trim: true, default: "" },
 });
 
-schema.plugin(basePlugin, { audit: { label: (p) => `Payment of ${String(p.amountKobo)} kobo` } });
-schema.index({ farmId: 1, invoiceId: 1 });
-schema.index({ farmId: 1, customerId: 1, date: 1 });
+schema.plugin(basePlugin, { level: "business", audit: { label: (p) => `Payment of ${String(p.amountKobo)} kobo` } });
+schema.index({ businessId: 1, invoiceId: 1 });
+schema.index({ businessId: 1, customerId: 1, date: 1 });
 
-export type Payment = InferSchemaType<typeof schema> & Base;
+export type Payment = InferSchemaType<typeof schema> & BusinessBase;
 export const PaymentModel = (models.Payment as Model<Payment, object, SoftDeleteMethods>) ?? model("Payment", schema);

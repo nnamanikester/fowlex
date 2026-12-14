@@ -16,7 +16,7 @@ import { createContract } from "@/lib/contracts/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { getSettings } from "@/lib/settings/service";
-import type { CurrentUser } from "@/lib/auth/current-user";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -34,7 +34,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -83,7 +84,7 @@ describe("sales orders", () => {
     expect(o.lines[0].weightGrams).toBeGreaterThan(0);
     expect(o.totalKobo).toBe(Math.round((o.lines[0].weightGrams * 320_000) / 1000) + 500_000);
     expect(o.invoiceId).toBeTruthy();
-    expect(await priceFor(owner.farmId, grill.id, "2028-01-01")).toEqual({
+    expect(await priceFor(owner.businessId, grill.id, "2028-01-01")).toEqual({
       pricing: "perKg",
       priceKobo: null,
       contract: null,
@@ -140,7 +141,7 @@ describe("sales orders", () => {
     const { owner, grill, order } = await farm();
     const line = { ...order().lines[0], birds: 200, priceKobo: 850_000, pricing: "perBird" };
     await createOrder(owner, order({ lines: [line] }));
-    expect(await outstanding(owner.farmId, grill.id)).toBe(170_500_000);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(170_500_000);
     const over = await refusal(createOrder(owner, order({ lines: [line] })));
     expect(over).toMatchObject({
       status: 409,
@@ -149,15 +150,18 @@ describe("sales orders", () => {
     });
     const saved = await createOrder(owner, order({ lines: [line], confirm: true }));
     expect(saved.number).toBe("SO-2026-0002");
-    expect(await quote(owner.farmId, grill.id, TODAY)).toMatchObject({ owedKobo: 341_000_000, limitKobo: 200_000_000 });
-    expect(await refusal(quote(owner.farmId, "nope", TODAY))).toMatchObject({ status: 404 });
-    expect(await refusal(quote(owner.farmId, grill.id, "x"))).toMatchObject({ field: "deliveryDate" });
+    expect(await quote(owner.businessId, grill.id, TODAY)).toMatchObject({
+      owedKobo: 341_000_000,
+      limitKobo: 200_000_000,
+    });
+    expect(await refusal(quote(owner.businessId, "nope", TODAY))).toMatchObject({ status: 404 });
+    expect(await refusal(quote(owner.businessId, grill.id, "x"))).toMatchObject({ field: "deliveryDate" });
   });
 
   it("changes and cancels an order still to deliver, and lists by customer and batch", async () => {
     const { owner, batch, grill, order } = await farm();
-    await (await getSettings(owner.farmId)).set({ defaultPricePerKgKobo: 300_000 }).save();
-    expect(await priceFor(owner.farmId, grill.id, TODAY)).toEqual({
+    await (await getSettings(owner.businessId)).set({ defaultPricePerKgKobo: 300_000 }).save();
+    expect(await priceFor(owner.businessId, grill.id, TODAY)).toEqual({
       pricing: "perKg",
       priceKobo: 300_000,
       contract: null,
@@ -180,10 +184,10 @@ describe("sales orders", () => {
     expect(await refusal(updateOrder(owner, o.id, order(), changed.version + 1))).toMatchObject({
       code: "not_pending",
     });
-    expect((await listOrders(owner.farmId, { customerId: grill.id })).map((x) => x.status)).toEqual(["cancelled"]);
-    expect(await listOrders(owner.farmId, { batchId: batch.id })).toHaveLength(1);
-    expect(await listOrders(owner.farmId, { batchId: "nope" })).toEqual([]);
-    expect(await outstanding(owner.farmId, grill.id)).toBe(0);
+    expect((await listOrders(owner.businessId, { customerId: grill.id })).map((x) => x.status)).toEqual(["cancelled"]);
+    expect(await listOrders(owner.businessId, { batchId: batch.id })).toHaveLength(1);
+    expect(await listOrders(owner.businessId, { batchId: "nope" })).toEqual([]);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(0);
   });
 
   it("refuses an order for someone not on the list, or from a batch not on the farm", async () => {

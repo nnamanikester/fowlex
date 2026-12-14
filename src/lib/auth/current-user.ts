@@ -8,37 +8,84 @@ import { redirect } from "next/navigation";
 import { SESSION_COOKIE, verifySession } from "./jwt";
 import type { Role } from "./permissions";
 import { connectDb } from "@/lib/db";
+import { farmOptions } from "@/lib/farms/options";
+import { FARM_COOKIE, type FarmAccess, resolveFarm } from "@/lib/farms/view";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { AccountModel } from "@/models/account";
 import { UserModel } from "@/models/user";
 
 /** The signed-in person, as the app sees them: never the password hash or the raw session. */
-export type CurrentUser = { id: string; farmId: string; name: string; email: string; role: Role };
+export type CurrentUser = {
+  /** Their membership of this business (one person in one business). */
+  id: string;
+  /** Their sign-in, the same in every business they work in. */
+  accountId: string;
+  /** The business they work in: everything they see and change is held to it. */
+  businessId: string;
+  /**
+   * The farm they're working on: the one they chose in the switcher, if it's one of theirs, else
+   * their first. Always one of their farms (NO_FARM when they have none). New farm records (a
+   * batch, a log) go to it.
+   */
+  farmId: string;
+  /** Looking at every farm of the business at once (owners and finance on every farm). */
+  allFarms?: boolean;
+  /** They have no farm to work on (a customer; someone whose farms have all closed). */
+  noFarm?: boolean;
+  /** The farms they work on, with the same role on each. */
+  access: FarmAccess;
+  name: string;
+  email: string;
+  role: Role;
+};
 
-/** Reads the session cookie, then checks the user in the database. Never cached on its own. */
+/** Reads the session cookie, then checks the membership and its account in the database. Never cached on its own. */
 async function lookUpUser(): Promise<CurrentUser | null> {
-  const claims = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+  const jar = await cookies();
+  const claims = await verifySession(jar.get(SESSION_COOKIE)?.value);
   if (!claims) return null;
   await connectDb();
+  // The session says who; their business comes from them, so the lookup can't be held to one yet.
   const user = await UserModel.findById(claims.userId, {
-    name: 1,
-    email: 1,
     role: 1,
     status: 1,
     sessionVersion: 1,
-    farmId: 1,
+    businessId: 1,
+    accountId: 1,
+    allFarms: 1,
+    farmIds: 1,
+  })
+    .setOptions(ALL_BUSINESSES)
+    .lean();
+  if (!user || user.status !== "active" || user.sessionVersion !== claims.memberVersion) return null;
+  if (claims.accountId && claims.accountId !== String(user.accountId)) return null;
+  const account = await AccountModel.findById(user.accountId, {
+    name: 1,
+    email: 1,
+    status: 1,
+    sessionVersion: 1,
   }).lean();
-  if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion) return null;
+  if (!account || account.status !== "active" || account.sessionVersion !== claims.sessionVersion) return null;
+
+  const role = user.role as Role;
+  const access: FarmAccess = { allFarms: !!user.allFarms, farmIds: (user.farmIds ?? []).map(String) };
+  const farms = await farmOptions(String(user.businessId));
+  const view = resolveFarm({ role, access }, farms, jar.get(FARM_COOKIE)?.value);
   return {
     id: String(user._id),
-    farmId: String(user.farmId),
-    name: user.name,
-    email: user.email,
-    role: user.role as Role,
+    accountId: String(account._id),
+    businessId: String(user.businessId),
+    ...view,
+    access,
+    name: account.name,
+    email: account.email,
+    role,
   };
 }
 
 /**
- * Who is signed in, for pages. Checks the token and then the database, so an account turned off or
- * a password reset ends the session. Reads the request, so call it behind <Suspense>.
+ * Who is signed in, for pages. Checks the token and then the database, so a membership turned off
+ * or a password reset ends the session. Reads the request, so call it behind <Suspense>.
  *
  * In production it's private-cached: Next renders each page twice per request, and this makes one
  * lookup serve both, then lets the browser reuse the page for 30 s while moving around (never

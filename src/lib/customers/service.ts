@@ -55,9 +55,9 @@ const view = (c: Doc, invited = new Set<string>()): CustomerView => ({
 });
 
 /** Customers with a portal invite still waiting. */
-async function waiting(farmId: string) {
+async function waiting(businessId: string) {
   const invites = await InviteModel.find(
-    { farmId, role: "customer", acceptedAt: null, revokedAt: null, expiresAt: { $gt: new Date() } },
+    { businessId, role: "customer", acceptedAt: null, revokedAt: null, expiresAt: { $gt: new Date() } },
     { customerId: 1 },
   ).lean();
   return new Set(invites.map((i) => String(i.customerId)));
@@ -69,14 +69,14 @@ export const WALK_IN_NAME = "Walk-in customers";
  * The farm's account for buyers who give no name, phone or email: one-off buyers of a bird or
  * two. Made the first time it's needed, so a sale or an invoice never waits for a customer.
  */
-export async function walkInCustomer(farmId: string) {
+export async function walkInCustomer(businessId: string) {
   await connectDb();
-  const found = await CustomerModel.findOne({ farmId, walkIn: true }).lean();
+  const found = await CustomerModel.findOne({ businessId, walkIn: true }).lean();
   if (found) return found;
   try {
     return (
       await CustomerModel.create({
-        farmId,
+        businessId,
         createdBy: null,
         walkIn: true,
         name: WALK_IN_NAME,
@@ -88,31 +88,31 @@ export async function walkInCustomer(farmId: string) {
   } catch (error) {
     // Made by another request a moment ago.
     if ((error as { code?: number }).code === 11000)
-      return (await CustomerModel.findOne({ farmId, walkIn: true }).lean())!;
+      return (await CustomerModel.findOne({ businessId, walkIn: true }).lean())!;
     throw error;
   }
 }
 
 /** The farm's customers: walk-ins first, then active ones, A to Z. */
-export async function listCustomers(farmId: string): Promise<CustomerView[]> {
+export async function listCustomers(businessId: string): Promise<CustomerView[]> {
   await connectDb();
-  await walkInCustomer(farmId);
+  await walkInCustomer(businessId);
   const [docs, invited] = await Promise.all([
-    CustomerModel.find({ farmId }).collation({ locale: "en" }).sort({ status: 1, name: 1 }).lean(),
-    waiting(farmId),
+    CustomerModel.find({ businessId }).collation({ locale: "en" }).sort({ status: 1, name: 1 }).lean(),
+    waiting(businessId),
   ]);
   const views = docs.map((d) => view(d as unknown as Doc, invited));
   return [...views.filter((c) => c.walkIn), ...views.filter((c) => !c.walkIn)];
 }
 
-export async function getCustomer(farmId: string, id: string): Promise<CustomerView | null> {
+export async function getCustomer(businessId: string, id: string): Promise<CustomerView | null> {
   await connectDb();
   if (!Types.ObjectId.isValid(id)) return null;
-  const doc = await CustomerModel.findOne({ _id: id, farmId }).lean();
-  return doc ? view(doc as unknown as Doc, await waiting(farmId)) : null;
+  const doc = await CustomerModel.findOne({ _id: id, businessId }).lean();
+  return doc ? view(doc as unknown as Doc, await waiting(businessId)) : null;
 }
 
-async function clean(farmId: string, input: Record<string, unknown>) {
+async function clean(businessId: string, input: Record<string, unknown>) {
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : (v ?? ""));
   const values = {
     name: typeof input.name === "string" ? tidyName(input.name) : input.name,
@@ -124,7 +124,7 @@ async function clean(farmId: string, input: Record<string, unknown>) {
     // Left out, a customer gets the farm's usual terms.
     termsDays:
       input.termsDays === undefined || input.termsDays === null
-        ? (await readSettings(farmId)).paymentTermsDays
+        ? (await readSettings(businessId)).paymentTermsDays
         : input.termsDays,
     creditLimitKobo: input.creditLimitKobo === undefined ? null : input.creditLimitKobo,
     notes: text(input.notes),
@@ -137,8 +137,12 @@ async function clean(farmId: string, input: Record<string, unknown>) {
 }
 
 /** No two active customers with the same name: the second is almost always a typo or a repeat. */
-async function assertUnique(farmId: string, name: string, except?: unknown) {
-  const twin = await CustomerModel.findOne({ farmId, status: "active", ...(except ? { _id: { $ne: except } } : {}) })
+async function assertUnique(businessId: string, name: string, except?: unknown) {
+  const twin = await CustomerModel.findOne({
+    businessId,
+    status: "active",
+    ...(except ? { _id: { $ne: except } } : {}),
+  })
     .where("name")
     .equals(name)
     .collation({ locale: "en", strength: 2 })
@@ -148,15 +152,17 @@ async function assertUnique(farmId: string, name: string, except?: unknown) {
 
 export async function createCustomer(actor: CurrentUser, input: Record<string, unknown>) {
   await connectDb();
-  const values = await clean(actor.farmId, input);
-  await assertUnique(actor.farmId, values.name);
-  const doc = await CustomerModel.create({ ...values, farmId: actor.farmId, createdBy: actor.id });
+  const values = await clean(actor.businessId, input);
+  await assertUnique(actor.businessId, values.name);
+  const doc = await CustomerModel.create({ ...values, businessId: actor.businessId, createdBy: actor.id });
   return view(doc.toObject() as unknown as Doc);
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await CustomerModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await CustomerModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That customer isn't on the list any more.");
   return doc;
 }
@@ -169,8 +175,8 @@ const stale = () => new HttpError(409, "stale", "Someone changed this customer w
 export async function updateCustomer(actor: CurrentUser, id: string, input: Record<string, unknown>, version: unknown) {
   const doc = await load(actor, id);
   if (typeof version !== "number" || version !== doc.__v) throw stale();
-  const values = await clean(actor.farmId, input);
-  if (doc.status === "active") await assertUnique(actor.farmId, values.name, doc._id);
+  const values = await clean(actor.businessId, input);
+  if (doc.status === "active") await assertUnique(actor.businessId, values.name, doc._id);
   doc.set(values);
   try {
     await doc.save();
@@ -187,7 +193,7 @@ export async function setCustomerStatus(actor: CurrentUser, id: string, status: 
   if (doc.walkIn) throw walkInStays();
   if (status !== "active" && status !== "archived")
     throw new HttpError(400, "invalid_customer", "Choose active or archived.", "status");
-  if (status === "active") await assertUnique(actor.farmId, doc.name, doc._id);
+  if (status === "active") await assertUnique(actor.businessId, doc.name, doc._id);
   doc.status = status;
   await doc.save();
   return view(doc.toObject() as unknown as Doc);
@@ -217,16 +223,17 @@ export async function inviteCustomer(actor: CurrentUser, id: string, origin: str
   if (doc.userId) throw new HttpError(409, "has_login", `${doc.name} already uses the portal.`);
   if (!doc.email)
     throw new HttpError(409, "no_email", `Add ${doc.name}'s email first: the invite goes there.`, "email");
-  if (await UserModel.exists({ email: doc.email }))
-    throw new HttpError(409, "already_member", `${doc.email} already has a Fowlex account.`);
+  // One sign-in per person per business: someone already in it (on the team) can't be a customer too.
+  if (await UserModel.exists({ businessId: actor.businessId, email: doc.email }))
+    throw new HttpError(409, "already_member", `${doc.email} already signs in to this business.`);
   const now = new Date();
   await InviteModel.updateMany(
-    { farmId: actor.farmId, email: doc.email, acceptedAt: null, revokedAt: null },
+    { businessId: actor.businessId, email: doc.email, acceptedAt: null, revokedAt: null },
     { revokedAt: now },
   );
   const token = newToken();
   await InviteModel.create({
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     createdBy: actor.id,
     email: doc.email,
     role: "customer",
@@ -234,9 +241,9 @@ export async function inviteCustomer(actor: CurrentUser, id: string, origin: str
     tokenHash: hashToken(token),
     expiresAt: new Date(now.getTime() + INVITE_DAYS * 24 * 60 * 60_000),
   });
-  const brand = await farmBrand(actor.farmId, origin);
+  const brand = await farmBrand(actor.businessId, origin);
   await sendTemplate(
-    actor.farmId,
+    actor.businessId,
     doc.email,
     portalInvite({
       contact: doc.contactName || doc.name,

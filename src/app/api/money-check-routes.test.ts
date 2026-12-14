@@ -5,9 +5,9 @@ import { POST as fixGap } from "./money-check/fix/route";
 import { GET as findGaps } from "./money-check/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createItem } from "@/lib/inventory/items";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { StockMovementModel } from "@/models/stock-movement";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -31,9 +31,18 @@ const req = (method: string, path: string, body?: unknown) =>
 
 /** An owner's farm with opening stock and a count gain recorded before either became spending. */
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
-  session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
+  const f = await makeFarm({ name: "Fowlex Farms" });
+  const user = await makeMember({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
+  session.user = {
+    id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
+    businessId: String(f.businessId),
+    farmId: String(f._id),
+    name: user.name,
+    email: user.email,
+    role: "owner",
+  };
   const feed = await createItem(session.user, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
   const base = { farmId: f._id, createdBy: user._id, itemId: feed.id, date: "2026-11-01" };
   const opening = await StockMovementModel.create({ ...base, type: "opening", quantity: 4, unitCostKobo: 1_000_000 });

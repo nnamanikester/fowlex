@@ -6,7 +6,7 @@ import { deleteRun, getRun } from "@/lib/payroll/service";
 /** One month's pay, worked out afresh while it's a draft. */
 export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/payroll/[id]">) => {
   const actor = await requirePermission("payroll.read");
-  const run = await getRun(actor.farmId, (await context.params).id);
+  const run = await getRun(actor.businessId, (await context.params).id);
   if (!run) throw new HttpError(404, "not_found", "That payroll run doesn't exist any more.");
   return NextResponse.json(run);
 });

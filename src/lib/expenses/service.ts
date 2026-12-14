@@ -40,6 +40,8 @@ import { createSupplier } from "@/lib/suppliers/service";
 
 export type ExpenseView = Omit<ExpenseInput, "amountKobo"> & {
   id: string;
+  /** The farm it's charged to; null when the whole business shares it. */
+  farmId: string | null;
   version: number;
   number: string;
   amountKobo: number;
@@ -62,6 +64,7 @@ export type ExpenseView = Omit<ExpenseInput, "amountKobo"> & {
 type Doc = {
   _id: unknown;
   __v?: number;
+  farmId?: unknown;
   number: string;
   date: string;
   category: string;
@@ -103,6 +106,7 @@ const view = (e: Doc): ExpenseView => ({
       }
     : null,
   batchId: e.batchId ? String(e.batchId) : null,
+  farmId: e.farmId ? String(e.farmId) : null,
   hatchery: e.hatchery ?? false,
   lines: (e.lines ?? []).map((l) => ({ itemId: String(l.itemId), quantity: l.quantity, unitCostKobo: l.unitCostKobo })),
   deliveryKobo: e.deliveryKobo ?? 0,
@@ -121,23 +125,23 @@ const view = (e: Doc): ExpenseView => ({
   createdAt: (e.createdAt ?? new Date(0)).toISOString(),
 });
 
-/** The farm's expenses, newest first; `supplierId` narrows them to one supplier. */
-export async function listExpenses(farmId: string, { supplierId }: { supplierId?: string } = {}) {
+/** The business's expenses (every farm's and the shared ones), newest first; `supplierId` narrows them to one supplier. */
+export async function listExpenses(businessId: string, { supplierId }: { supplierId?: string } = {}) {
   await connectDb();
-  const filter = { farmId, ...(supplierId && Types.ObjectId.isValid(supplierId) && { supplierId }) };
+  const filter = { businessId, ...(supplierId && Types.ObjectId.isValid(supplierId) && { supplierId }) };
   const docs = await ExpenseModel.find(filter).sort({ date: -1, createdAt: -1 }).lean();
   return docs.map((d) => view(d as unknown as Doc));
 }
 
-export async function getExpense(farmId: string, id: string) {
+export async function getExpense(businessId: string, id: string) {
   await connectDb();
   if (!Types.ObjectId.isValid(id)) return null;
-  const doc = await ExpenseModel.findOne({ _id: id, farmId }).lean();
+  const doc = await ExpenseModel.findOne({ _id: id, businessId }).lean();
   return doc ? view(doc as unknown as Doc) : null;
 }
 
 /** What the farm owes each supplier (unpaid or failed), and what's on its way to them. */
-export async function supplierBalances(farmId: string) {
+export async function supplierBalances(businessId: string) {
   await connectDb();
   const rows = await ExpenseModel.aggregate<{
     _id: Types.ObjectId;
@@ -146,7 +150,9 @@ export async function supplierBalances(farmId: string) {
     count: number;
   }>([
     // A rejected expense isn't owed; one waiting for approval is (the goods came).
-    { $match: { farmId: new Types.ObjectId(farmId), supplierId: { $ne: null }, approval: { $ne: "rejected" } } },
+    {
+      $match: { businessId: new Types.ObjectId(businessId), supplierId: { $ne: null }, approval: { $ne: "rejected" } },
+    },
     {
       $group: {
         _id: "$supplierId",
@@ -206,10 +212,11 @@ function clean(input: Record<string, unknown>, today: string) {
   return values as unknown as ExpenseInput;
 }
 
-/** Checks a purchase's items, supplier and batch belong to the farm; fills the category and description. */
+/** Checks a purchase's items are on the farm and its supplier and batch in the business; fills the category and description. */
 type NewItem = ItemInput & { _id: Types.ObjectId; nameKey: string };
 
-async function resolve(farmId: string, values: ExpenseInput, created: NewItem[] = []) {
+async function resolve(actor: CurrentUser, values: ExpenseInput, created: NewItem[] = []) {
+  const { farmId, businessId } = actor;
   // Something new bought: the farm's item of that name if there is one, else one made with the purchase.
   for (const l of values.lines) {
     if (!l.newItem) continue;
@@ -264,19 +271,20 @@ async function resolve(farmId: string, values: ExpenseInput, created: NewItem[] 
     values.supplierId === null
       ? null
       : Types.ObjectId.isValid(values.supplierId)
-        ? await SupplierModel.findOne({ _id: values.supplierId, farmId }).lean()
+        ? await SupplierModel.findOne({ _id: values.supplierId, businessId }).lean()
         : null;
   if (values.supplierId !== null && !supplier)
     throw new HttpError(400, "invalid_expense", "Choose a supplier on the farm.", "supplierId");
+  let batch = null;
   if (values.batchId !== null) {
-    const batch = Types.ObjectId.isValid(values.batchId)
-      ? await BatchModel.findOne({ _id: values.batchId, farmId }).lean()
+    batch = Types.ObjectId.isValid(values.batchId)
+      ? await BatchModel.findOne({ _id: values.batchId, businessId }).lean()
       : null;
     if (!batch) throw new HttpError(400, "invalid_expense", "Choose a batch on the farm.", "batchId");
     if (batch.status === "closed")
       throw new HttpError(409, "closed", `${batch.code} is closed, so new costs can't be charged to it.`, "batchId");
   }
-  return supplier;
+  return { supplier, batch };
 }
 
 /**
@@ -294,7 +302,7 @@ export async function createExpense(
   await connectDb();
   const rid = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
   const sent = async () =>
-    rid ? await ExpenseModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+    rid ? await ExpenseModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean() : null;
   const earlier = await sent();
   if (earlier) return { expense: view(earlier as unknown as Doc), created: false };
 
@@ -306,9 +314,10 @@ export async function createExpense(
       "Only the owners send money. Save it as not paid yet, and an owner can pay it.",
       "method",
     );
-  if (!values.lines.length) await assertCategory(actor.farmId, values.category);
+  if (!values.lines.length) await assertCategory(actor.businessId, values.category);
   const newItems: NewItem[] = [];
-  let supplier = await resolve(actor.farmId, values, newItems);
+  const resolved = await resolve(actor, values, newItems);
+  let supplier = resolved.supplier;
   // Paying someone who isn't a saved supplier: their account is checked with the bank here, and
   // kept as a supplier only when asked.
   let payeeBank: (BankAccount & { recipientCode: string | null }) | null = null;
@@ -362,12 +371,12 @@ export async function createExpense(
       : null;
   const paid = ["cash", "transfer", "pos"].includes(values.method);
   // Above the approval limit, a manager's spending waits for an owner before it counts.
-  const limit = (await readSettings(actor.farmId)).expenseApprovalLimitKobo;
+  const limit = (await readSettings(actor.businessId)).expenseApprovalLimitKobo;
   const pending = !can(actor.role, "expense.approve") && values.amountKobo > limit;
   try {
     const doc = await withTransaction(async (session) => {
       const year = values.date.slice(0, 4);
-      const seq = await nextSequence(actor.farmId, `expense:${year}`, session);
+      const seq = await nextSequence(actor.businessId, `expense:${year}`, session);
       if (newItems.length)
         await InventoryItemModel.create(
           newItems.map((i) => ({ ...i, farmId: actor.farmId, createdBy: actor.id })),
@@ -383,7 +392,9 @@ export async function createExpense(
             approval: pending ? "pending" : "approved",
             paidOn: paid ? values.date : null,
             capital: !!asset,
-            farmId: actor.farmId,
+            // A batch's cost is on its farm; anything else on the farm it was recorded on.
+            farmId: resolved.batch?.farmId ?? actor.farmId,
+            businessId: actor.businessId,
             createdBy: actor.id,
             clientRequestId: rid,
           },
@@ -405,7 +416,7 @@ export async function createExpense(
           })),
           { session, ordered: true },
         );
-      if (asset) await createAssetFromExpense(session, actor, asset, expense._id);
+      if (asset) await createAssetFromExpense(session, actor, asset, expense._id, expense.farmId);
       // Rent, security, internet: made again each month from now on.
       if (input.repeat === true && !values.lines.length) await repeatMonthly(session, actor, expense);
       return expense;
@@ -424,7 +435,7 @@ export async function createExpense(
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await ExpenseModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id) ? await ExpenseModel.findOne({ _id: id, businessId: actor.businessId }) : null;
   if (!doc) throw new HttpError(404, "not_found", "That expense doesn't exist any more.");
   return doc;
 }
@@ -444,8 +455,12 @@ export async function updateExpense(actor: CurrentUser, id: string, input: Recor
     { ...current, ...pick(input, ["notes", "receipt", "batchId", "hatchery", "payeeName"]), date: current.date },
     "9999-12-31",
   );
-  if (values.batchId !== current.batchId) await resolve(actor.farmId, { ...values, lines: [], supplierId: null });
+  const moved =
+    values.batchId !== current.batchId
+      ? (await resolve(actor, { ...values, lines: [], supplierId: null })).batch
+      : null;
   doc.set({
+    ...(moved && { farmId: moved.farmId }),
     notes: values.notes,
     receipt: values.receipt,
     batchId: values.batchId,
@@ -525,12 +540,12 @@ export async function deleteExpense(actor: CurrentUser, id: string) {
 /** Tells the owners an expense is waiting for their approval. */
 async function askOwners(actor: CurrentUser, expense: ExpenseView) {
   const owners = await UserModel.find(
-    { farmId: actor.farmId, role: "owner", status: "active" },
+    { businessId: actor.businessId, role: "owner", status: "active" },
     { email: 1, name: 1 },
   ).lean();
   for (const owner of owners)
     await sendTemplate(
-      actor.farmId,
+      actor.businessId,
       owner.email,
       approvalNeeded({
         owner: owner.name,
@@ -592,7 +607,7 @@ async function tellRecorder(
   const who = await UserModel.findOne({ _id: recorder, status: "active" }, { email: 1, name: 1 }).lean();
   if (!who) return;
   await sendTemplate(
-    actor.farmId,
+    actor.businessId,
     who.email,
     expenseDecided({
       name: who.name,
@@ -608,7 +623,7 @@ async function tellRecorder(
 }
 
 /** How many expenses are waiting for an owner. */
-export async function pendingApprovals(farmId: string) {
+export async function pendingApprovals(businessId: string) {
   await connectDb();
-  return ExpenseModel.countDocuments({ farmId, approval: "pending" });
+  return ExpenseModel.countDocuments({ businessId, approval: "pending" });
 }

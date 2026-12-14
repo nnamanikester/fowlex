@@ -10,16 +10,18 @@ import {
   updateInvoice,
   voidInvoice,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createContract } from "@/lib/contracts/service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { createOrder, deliverOrder, listOrders, outstanding } from "@/lib/sales/service";
-import { getSettings } from "@/lib/settings/service";
+import { getSettings, updateBrand } from "@/lib/settings/service";
 import { InvoiceModel } from "@/models/invoice";
+import { actor } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { makeFarm } from "@/test/farm";
+import { coloursOf } from "@/test/pdf";
 
 setupTestDb();
 beforeEach(() => {
@@ -33,8 +35,10 @@ const refusal = (p: Promise<unknown>) =>
     (e: { status: number; code: string; field?: string }) => ({ status: e.status, code: e.code, field: e.field }),
   );
 
-async function farm({ email = "orders@grill.ng" } = {}) {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+async function farm({ email = "orders@grill.ng", name = "Fowlex Farms" } = {}) {
+  // The farm's name heads the invoice email.
+  const f = await makeFarm({ name });
+  const owner = actor({ farmId: String(f._id), businessId: String(f.businessId), email: "a@f.com" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -84,9 +88,11 @@ describe("invoices", () => {
     });
     expect(inv.lines[0].description).toMatch(/^100 birds from B-\d{4}-\d{2} at ₦8,500\.00 a bird \(SO-2026-0001 on /);
     expect(inv.lines[1]).toMatchObject({ description: "Delivery (SO-2026-0001)", amountKobo: 500_000 });
-    expect((await listOrders(owner.farmId, { customerId: grill.id })).every((o) => o.status === "invoiced")).toBe(true);
+    expect((await listOrders(owner.businessId, { customerId: grill.id })).every((o) => o.status === "invoiced")).toBe(
+      true,
+    );
     // What they owe now comes from the invoice, not the orders, and isn't counted twice.
-    expect(await outstanding(owner.farmId, grill.id)).toBe(127_500_000);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(127_500_000);
     expect(await refusal(createInvoice(owner, { orderIds: [a.id] }, TODAY))).toMatchObject({ code: "not_delivered" });
   });
 
@@ -110,7 +116,7 @@ describe("invoices", () => {
 
   it("adds VAT from Settings, follows the contract's terms, and changing the prefix changes the next number", async () => {
     const { owner, grill, delivered } = await farm();
-    await (await getSettings(owner.farmId)).set({ vatEnabled: true, vatRateBps: 750, invoicePrefix: "FWX" }).save();
+    await (await getSettings(owner.businessId)).set({ vatEnabled: true, vatRateBps: 750, invoicePrefix: "FWX" }).save();
     await createContract(
       owner,
       {
@@ -166,7 +172,61 @@ describe("invoices", () => {
     expect(Buffer.from(mail.attachments![0].content, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     expect(await refusal(updateInvoice(owner, inv.id, {}, sent.version, TODAY))).toMatchObject({ code: "not_draft" });
     // A day past due, it's overdue.
-    expect((await getInvoice(owner.farmId, inv.id, "2027-01-01"))?.status).toBe("overdue");
+    expect((await getInvoice(owner.businessId, inv.id, "2027-01-01"))?.status).toBe("overdue");
+  });
+
+  it("bills in the business's own name: its email and PDF never say Fowlex Farms, and carry the quiet foot", async () => {
+    const { owner, delivered } = await farm({ name: "Green Acres" });
+    const inv = await createInvoice(owner, { orderIds: [(await delivered(10)).id] }, TODAY);
+    await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
+    const mail = outbox().at(-1)!;
+    expect(mail.subject).toMatch(/^Invoice INV-2026-0001 from Green Acres: ₦/);
+    for (const body of [mail.html!, mail.text]) {
+      expect(body).toContain("Green Acres");
+      expect(body).not.toContain("Fowlex Farms");
+    }
+    expect(mail.html).toContain('Sent with <a href="https://fowlex.com"');
+    expect(mail.text).toContain("Sent with Fowlex: https://fowlex.com");
+    const { PDFDocument } = await import("pdf-lib");
+    const pdf = await PDFDocument.load(Buffer.from(mail.attachments![0].content, "base64"));
+    expect(pdf.getAuthor()).toBe("Green Acres");
+    expect((await PDFDocument.load((await invoicePdf(owner.businessId, inv.id, TODAY)).bytes)).getAuthor()).toBe(
+      "Green Acres",
+    );
+  });
+
+  it("bills in the business's own colours: its email and PDF carry them with text that reads; others keep theirs", async () => {
+    const sendAndDraw = async (name: string, colours: Record<string, string> | null) => {
+      const { owner, delivered } = await farm({ name });
+      if (colours) await updateBrand(owner, colours);
+      const inv = await createInvoice(owner, { orderIds: [(await delivered(10)).id] }, TODAY);
+      await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
+      const html = outbox().at(-1)!.html!;
+      return { html, pdf: await coloursOf((await invoicePdf(owner.businessId, inv.id, TODAY)).bytes) };
+    };
+    const green = await sendAndDraw("Green Acres", { primary: "#1F6F43" });
+    const navy = await sendAndDraw("Harbour Birds", { primary: "#1D3F6E", accent: "#E4572E" });
+    const plain = await sendAndDraw("Plain Farms", null);
+
+    // A deep green: the band and the button in it, white text on the button.
+    expect(green.html).toContain("background:#1F6F43;");
+    expect(green.html).toContain('bgcolor="#1F6F43"');
+    expect(green.html).toMatch(/fillcolor="#1F6F43"><w:anchorlock\/><center style="color:#FFFFFF;/);
+    expect(green.html).not.toContain("#BA2234");
+    expect(green.pdf).toContain("#1F6F43");
+    expect(green.pdf).toContain("#FFFFFF");
+    expect(green.pdf).not.toContain("#BA2234");
+    // A second business keeps its own.
+    expect(navy.html).toContain('bgcolor="#1D3F6E"');
+    expect(navy.html).not.toContain("#1F6F43");
+    expect(navy.pdf).toContain("#1D3F6E");
+    expect(navy.pdf).not.toContain("#1F6F43");
+    // None set: Fowlex's red band and charcoal button, exactly as before.
+    expect(plain.html).toContain("background:#BA2234;");
+    expect(plain.html).toContain('bgcolor="#0E212A"');
+    expect(plain.html).toContain(".fx-card .fx-btn{background:#EDE8DF!important;}");
+    expect(plain.pdf).toContain("#BA2234");
+    expect(plain.pdf).toContain("#0E212A");
   });
 
   it("voids one made in error: the number stays, the reason is kept and the orders can be billed again", async () => {
@@ -180,8 +240,8 @@ describe("invoices", () => {
     expect(await refusal(sendInvoice(owner, inv.id, "", TODAY))).toMatchObject({ code: "void" });
     const again = await createInvoice(owner, { orderIds: [order.id] }, TODAY);
     expect(again.number).toBe("INV-2026-0002");
-    expect((await listInvoices(owner.farmId)).map((i) => i.number)).toEqual(["INV-2026-0002", "INV-2026-0001"]);
-    expect((await invoicePdf(owner.farmId, inv.id, TODAY)).filename).toBe("Invoice INV-2026-0001.pdf");
+    expect((await listInvoices(owner.businessId)).map((i) => i.number)).toEqual(["INV-2026-0002", "INV-2026-0001"]);
+    expect((await invoicePdf(owner.businessId, inv.id, TODAY)).filename).toBe("Invoice INV-2026-0001.pdf");
     await InvoiceModel.updateOne({ _id: again.id }, { $set: { paidKobo: 100 } });
     expect(await refusal(voidInvoice(owner, again.id, "x", TODAY))).toMatchObject({ code: "has_payments" });
   });
@@ -209,9 +269,9 @@ describe("invoices", () => {
     });
     const inv = await createInvoice(owner, { orderIds: [a.id] }, TODAY);
     expect(await refusal(sendInvoice(owner, inv.id, "", TODAY))).toMatchObject({ code: "no_email" });
-    expect(await getInvoice(owner.farmId, "nope")).toBeNull();
-    expect(await listInvoices(owner.farmId, { customerId: "nope" })).toEqual([]);
-    expect(await refusal(invoicePdf(owner.farmId, String(oid())))).toMatchObject({ status: 404 });
+    expect(await getInvoice(owner.businessId, "nope")).toBeNull();
+    expect(await listInvoices(owner.businessId, { customerId: "nope" })).toEqual([]);
+    expect(await refusal(invoicePdf(owner.businessId, String(oid())))).toMatchObject({ status: 404 });
   });
 });
 
@@ -219,7 +279,7 @@ describe("invoice PDFs and edge cases", () => {
   it("draws VAT, payments, the bank to pay and a second page for a long invoice", async () => {
     const { owner, batch, grill } = await farm();
     await (
-      await getSettings(owner.farmId)
+      await getSettings(owner.businessId)
     )
       .set({
         vatEnabled: true,
@@ -250,7 +310,7 @@ describe("invoice PDFs and edge cases", () => {
     expect(inv.notes).toBe("Thank you");
     expect(inv.lines[0].description).toMatch(/, 11 kg at ₦3,200\.00 a kg/);
     await InvoiceModel.updateOne({ _id: inv.id }, { $set: { paidKobo: 1_000_000 } });
-    const { bytes } = await invoicePdf(owner.farmId, inv.id, TODAY);
+    const { bytes } = await invoicePdf(owner.businessId, inv.id, TODAY);
     const { PDFDocument } = await import("pdf-lib");
     // Rows wrap rather than cut a long line short: 42 lines take three pages.
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);

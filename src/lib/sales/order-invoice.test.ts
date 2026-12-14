@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { cancelOrder, createOrder, deleteOrder, deliverOrder, listOrders, outstanding, updateOrder } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
@@ -9,7 +8,8 @@ import { createInvoice, getInvoice, listInvoices, sendInvoice } from "@/lib/invo
 import { recordPayment } from "@/lib/payments/service";
 import { CollectionModel } from "@/models/collection";
 import { InvoiceModel } from "@/models/invoice";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -21,7 +21,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -52,7 +53,7 @@ describe("an order and its invoice", () => {
   it("are made together: the invoice is a draft, issued on the delivery day, due after the customer's terms", async () => {
     const { owner, grill, order } = await farm();
     const o = await order({ deliveryDate: "2026-12-02" });
-    const inv = (await getInvoice(owner.farmId, o.invoiceId!, TODAY))!;
+    const inv = (await getInvoice(owner.businessId, o.invoiceId!, TODAY))!;
     expect(inv).toMatchObject({
       number: "INV-2026-0001",
       state: "draft",
@@ -62,7 +63,7 @@ describe("an order and its invoice", () => {
       orderIds: [o.id],
     });
     // Counted once: the invoice, not the order too.
-    expect(await outstanding(owner.farmId, grill.id)).toBe(85_000_000);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(85_000_000);
   });
 
   it("change with the order until it's paid, delivered or not; delivery can't take more birds than there are", async () => {
@@ -74,7 +75,7 @@ describe("an order and its invoice", () => {
       { deliveryDate: TODAY, lines: [{ batchId: batch.id, birds: 120, priceKobo: 850_000, pricing: "perBird" }] },
       o.version,
     );
-    expect((await getInvoice(owner.farmId, o.invoiceId!, TODAY))!.totalKobo).toBe(102_000_000);
+    expect((await getInvoice(owner.businessId, o.invoiceId!, TODAY))!.totalKobo).toBe(102_000_000);
     const delivered = await deliverOrder(owner, o.id, {}, changed.version, TODAY);
     expect((await getBatch(owner.farmId, batch.id, TODAY))!.liveBirds).toBe(880);
     // Delivered, it can still be put right: 110 birds, not 120.
@@ -86,7 +87,7 @@ describe("an order and its invoice", () => {
     );
     expect(fixed).toMatchObject({ status: "delivered", totalKobo: 93_500_000 });
     expect((await getBatch(owner.farmId, batch.id, TODAY))!.liveBirds).toBe(890);
-    expect((await getInvoice(owner.farmId, o.invoiceId!, TODAY))!.totalKobo).toBe(93_500_000);
+    expect((await getInvoice(owner.businessId, o.invoiceId!, TODAY))!.totalKobo).toBe(93_500_000);
     expect(
       await refusal(
         updateOrder(
@@ -110,7 +111,7 @@ describe("an order and its invoice", () => {
       lines: [{ batchId: batch.id, birds: 10, weightGrams: 0, priceKobo: 320_000, pricing: "perKg" }],
     });
     expect(o.lines[0]).toMatchObject({ weightGrams: 22_000, weighed: false });
-    expect((await getInvoice(owner.farmId, o.invoiceId!, TODAY))!.lines[0].description).toContain(
+    expect((await getInvoice(owner.businessId, o.invoiceId!, TODAY))!.lines[0].description).toContain(
       "about 22 kg (not weighed yet)",
     );
     const weighed = await deliverOrder(
@@ -121,7 +122,7 @@ describe("an order and its invoice", () => {
       TODAY,
     );
     expect(weighed.lines[0]).toMatchObject({ weightGrams: 24_500, weighed: true });
-    const inv = (await getInvoice(owner.farmId, o.invoiceId!, TODAY))!;
+    const inv = (await getInvoice(owner.businessId, o.invoiceId!, TODAY))!;
     expect(inv).toMatchObject({ totalKobo: 7_840_000 });
     expect(inv.lines[0].description).toContain("24.5 kg at");
   });
@@ -134,15 +135,15 @@ describe("an order and its invoice", () => {
     expect((await getBatch(owner.farmId, batch.id, TODAY))!.liveBirds).toBe(900);
     await deleteOrder(owner, da.id);
     expect((await getBatch(owner.farmId, batch.id, TODAY))!.liveBirds).toBe(1000);
-    expect(await getInvoice(owner.farmId, a.invoiceId!, TODAY)).toBeNull();
-    expect(await listOrders(owner.farmId)).toEqual([]);
-    expect(await outstanding(owner.farmId, grill.id)).toBe(0);
+    expect(await getInvoice(owner.businessId, a.invoiceId!, TODAY)).toBeNull();
+    expect(await listOrders(owner.businessId)).toEqual([]);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(0);
 
     // Sent to the customer: voided, saying why, so its number still adds up; transfer accounts stop.
     const b = await order();
     await sendInvoice(owner, b.invoiceId!, "https://app.fowlex.com", TODAY);
     await CollectionModel.create({
-      farmId: owner.farmId,
+      businessId: owner.businessId,
       invoiceId: b.invoiceId!,
       reference: `ref-${b.id}`,
       amountKobo: 1,
@@ -151,11 +152,13 @@ describe("an order and its invoice", () => {
       expiresAt: new Date(Date.now() + 3_600_000),
     });
     await deleteOrder(owner, b.id);
-    expect(await getInvoice(owner.farmId, b.invoiceId!, TODAY)).toMatchObject({
+    expect(await getInvoice(owner.businessId, b.invoiceId!, TODAY)).toMatchObject({
       state: "void",
       voidReason: `${b.number} was deleted`,
     });
-    expect((await CollectionModel.findOne({ invoiceId: b.invoiceId }).lean())!.status).toBe("expired");
+    expect(
+      (await CollectionModel.findOne({ businessId: owner.businessId, invoiceId: b.invoiceId }).lean())!.status,
+    ).toBe("expired");
     expect(await refusal(deleteOrder(owner, "nope"))).toMatchObject({ status: 404 });
   });
 
@@ -163,7 +166,7 @@ describe("an order and its invoice", () => {
     const { owner, order } = await farm();
     const c = await order();
     await cancelOrder(owner, c.id);
-    expect(await getInvoice(owner.farmId, c.invoiceId!, TODAY)).toBeNull();
+    expect(await getInvoice(owner.businessId, c.invoiceId!, TODAY)).toBeNull();
 
     const [x, y] = [await order(), await order()];
     const [dx, dy] = [
@@ -172,10 +175,10 @@ describe("an order and its invoice", () => {
     ];
     const both = await createInvoice(owner, { orderIds: [dx.id, dy.id] }, TODAY);
     expect(both).toMatchObject({
-      number: (await InvoiceModel.findById(x.invoiceId).lean())!.number,
+      number: (await InvoiceModel.findOne({ _id: x.invoiceId, businessId: owner.businessId }).lean())!.number,
       totalKobo: 170_000_000,
     });
-    expect((await listInvoices(owner.farmId, { today: TODAY })).map((i) => i.id)).toEqual([both.id]);
+    expect((await listInvoices(owner.businessId, { today: TODAY })).map((i) => i.id)).toEqual([both.id]);
     // On a shared invoice, an order is changed or deleted from there.
     expect(await refusal(deleteOrder(owner, dy.id))).toMatchObject({ code: "on_invoice" });
     expect(await refusal(updateOrder(owner, dy.id, {}, dy.version))).toMatchObject({ code: "not_pending" });

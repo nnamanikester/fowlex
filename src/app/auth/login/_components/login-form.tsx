@@ -32,9 +32,15 @@ export function LoginForm() {
     onSubmit: async (values) => {
       setFailure(null);
       try {
-        await authRequest("/api/auth/login", "POST", { email: values.email.trim(), password: values.password });
+        const { choose } = await authRequest<{ choose?: boolean }>("/api/auth/login", "POST", {
+          email: values.email.trim(),
+          password: values.password,
+        });
+        const next = safeRedirect(params.get("redirect"));
+        // Someone in several businesses chooses which to open first.
+        if (choose) router.replace(`/auth/choose${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}`);
         // Server components render afresh for the new session.
-        router.replace(safeRedirect(params.get("redirect")));
+        else router.replace(next);
         router.refresh();
       } catch (e) {
         setFailure(e as AuthError);

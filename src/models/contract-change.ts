@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * A change to an agreed contract. Asked for by anyone who writes contracts, it changes nothing
@@ -18,9 +18,9 @@ const schema = new Schema({
   decidedAt: { type: Date, default: null },
   decisionNote: { type: String, trim: true, default: "" },
 });
-schema.plugin(basePlugin, { audit: { label: () => "Contract change" } });
-schema.index({ farmId: 1, contractId: 1, status: 1 });
+schema.plugin(basePlugin, { level: "business", audit: { label: () => "Contract change" } });
+schema.index({ businessId: 1, contractId: 1, status: 1 });
 
-export type ContractChange = InferSchemaType<typeof schema> & Base;
+export type ContractChange = InferSchemaType<typeof schema> & BusinessBase;
 export const ContractChangeModel =
   (models.ContractChange as Model<ContractChange, object, SoftDeleteMethods>) ?? model("ContractChange", schema);

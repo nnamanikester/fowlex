@@ -6,9 +6,12 @@ import { isAudited } from "./plugins/audit";
 /**
  * Every record people keep is in the audit log. The only ones left out, and why: the log itself
  * (append-only), the number counters (bookkeeping), Paystack's raw webhook events (Paystack's own
- * messages, logged through what they change) and password-reset links (secrets).
+ * messages, logged through what they change), password-reset links (secrets) and the record of
+ * data migrations run (the platform's own bookkeeping; what they change is counted in it), and sign-in
+ * accounts (no business owns one: what happens to it is logged as events in each of its businesses,
+ * and its name is copied onto each membership, which is audited).
  */
-const NOT_AUDITED = ["AuditLog", "Counter", "WebhookEvent", "PasswordReset"];
+const NOT_AUDITED = ["AuditLog", "Counter", "WebhookEvent", "PasswordReset", "MigrationRun", "Account"];
 
 const audited = isAudited;
 

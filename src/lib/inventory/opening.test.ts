@@ -5,7 +5,8 @@ import { recordMovement, stockLevels } from "./movements";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { listExpenses } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -17,7 +18,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm(role: CurrentUser["role"] = "owner") {
-  const actor: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role };
+  const actor = person({ email: "a@f.com", role });
+  await seatActors();
   const feed = await createItem(actor, { name: "Layer mash", category: "feed", unit: "bag", unitKg: 25 });
   return { actor, feed };
 }
@@ -33,7 +35,7 @@ describe("opening stock is a purchase", () => {
     );
     expect(m).toMatchObject({ type: "purchase", quantity: 40, unitCostKobo: 1_800_000, date: "2026-11-10" });
     expect((await stockLevels(actor.farmId)).get(feed.id)).toMatchObject({ onHand: 40, valueKobo: 72_000_000 });
-    const [expense] = await listExpenses(actor.farmId);
+    const [expense] = await listExpenses(actor.businessId);
     expect(expense).toMatchObject({
       date: "2026-11-10",
       amountKobo: 72_000_000,
@@ -67,7 +69,7 @@ describe("opening stock is a purchase", () => {
       { itemId: feed.id, type: "opening", paidBy: "later", quantity: 10, unitCostKobo: 1_900_000 },
       TODAY,
     );
-    expect((await listExpenses(actor.farmId))[0]).toMatchObject({
+    expect((await listExpenses(actor.businessId))[0]).toMatchObject({
       date: TODAY,
       amountKobo: 19_000_000,
       paymentStatus: "unpaid",

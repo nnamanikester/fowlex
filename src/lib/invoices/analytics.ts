@@ -37,16 +37,20 @@ export type InvoiceAnalytics = InvoiceTotals & {
 const BILLED = new Set(["sent", "part-paid", "paid", "overdue"]);
 const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
-export async function invoiceAnalytics(farmId: string, period: PeriodRange, today: string): Promise<InvoiceAnalytics> {
+export async function invoiceAnalytics(
+  businessId: string,
+  period: PeriodRange,
+  today: string,
+): Promise<InvoiceAnalytics> {
   await connectDb();
-  const farm = new Types.ObjectId(farmId);
+  const business = new Types.ObjectId(businessId);
   const [invoices, payments, collections] = await Promise.all([
-    listInvoices(farmId, { today }),
-    PaymentModel.find({ farmId, deletedAt: null }, { invoiceId: 1, amountKobo: 1, date: 1 }).lean(),
+    listInvoices(businessId, { today }),
+    PaymentModel.find({ businessId, deletedAt: null }, { invoiceId: 1, amountKobo: 1, date: 1 }).lean(),
     CollectionModel.aggregate<{ _id: string; count: number; kobo: number }>([
       {
         $match: {
-          farmId: farm,
+          businessId: business,
           deletedAt: null,
           // Lagos days, the period's last one included: a past period stops where it ends.
           createdAt: {

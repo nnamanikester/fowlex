@@ -10,6 +10,7 @@ import { logTotals } from "@/lib/logs/service";
 import { lineAmount } from "@/lib/sales/rules";
 import { costSheets, costSheetsIn, perUnit } from "./batch-costs";
 import { batchOverhead, monthBounds, monthOverhead, monthsBetween } from "./overhead";
+import { farmsOf, type Scope } from "./scope";
 import { BatchModel } from "@/models/batch";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
@@ -57,13 +58,16 @@ type Range = { from: string; to: string };
  * Income in a range, split by batch. Each invoice's income (its total less VAT) follows the order
  * lines it bills: a batch gets its lines' share. Delivery fees and lines typed by hand belong to
  * no batch. On a cash basis it's the payments received, split the same way.
+ *
+ * Invoices are the business's: a farm's income is its batches' share of them, and what belongs to
+ * no batch is only in the business's.
  */
-export async function income(farmId: string, range: Range, basis: Basis) {
+export async function income(scope: Scope, range: Range, basis: Basis) {
   await connectDb();
-  const farm = new Types.ObjectId(farmId);
+  const business = new Types.ObjectId(scope.businessId);
   // Invoiced: sent, or still a draft but already paid towards (the customer has the birds).
   const invoiced = {
-    farmId: farm,
+    businessId: business,
     $or: [{ state: "sent" as const }, { state: "draft" as const, paidKobo: { $gt: 0 } }],
   };
   let parts: { invoiceId: string; kobo: number }[];
@@ -75,19 +79,19 @@ export async function income(farmId: string, range: Range, basis: Basis) {
     parts = invoices.map((i) => ({ invoiceId: String(i._id), kobo: i.totalKobo }));
   } else {
     const payments = await PaymentModel.find(
-      { farmId: farm, date: { $gte: range.from, $lte: range.to } },
+      { businessId: business, date: { $gte: range.from, $lte: range.to } },
       { invoiceId: 1, amountKobo: 1 },
     ).lean();
     parts = payments.map((p) => ({ invoiceId: String(p.invoiceId), kobo: p.amountKobo }));
   }
   const invoices = await InvoiceModel.find(
-    { farmId: farm, _id: { $in: [...new Set(parts.map((p) => p.invoiceId))] } },
+    { businessId: business, _id: { $in: [...new Set(parts.map((p) => p.invoiceId))] } },
     { orderIds: 1, subtotalKobo: 1, discountKobo: 1, vatKobo: 1, totalKobo: 1, state: 1 },
   )
     .setOptions({ withDeleted: true })
     .lean();
   const orders = await SalesOrderModel.find(
-    { farmId: farm, _id: { $in: invoices.flatMap((i) => i.orderIds) } },
+    { businessId: business, _id: { $in: invoices.flatMap((i) => i.orderIds) } },
     { lines: 1 },
   )
     .setOptions({ withDeleted: true })
@@ -121,6 +125,19 @@ export async function income(farmId: string, range: Range, basis: Basis) {
       byBatch.set(batchId, (byBatch.get(batchId) ?? 0) + lines * afterDiscount * part_);
   }
   for (const [id, kobo] of byBatch) byBatch.set(id, Math.round(kobo));
+  if (scope.farmId) {
+    // One farm's: only its batches' income.
+    const own = new Set(
+      (
+        await BatchModel.distinct("_id", { farmId: scope.farmId, _id: { $in: [...byBatch.keys()] } }).setOptions({
+          withDeleted: true,
+        })
+      ).map(String),
+    );
+    for (const id of byBatch.keys()) if (!own.has(id)) byBatch.delete(id);
+    const batched = [...byBatch.values()].reduce((a, b) => a + b, 0);
+    return { totalKobo: batched, byBatch, unbatchedKobo: 0 };
+  }
   const batched = [...byBatch.values()].reduce((a, b) => a + b, 0);
   return { totalKobo, byBatch, unbatchedKobo: totalKobo - batched };
 }
@@ -134,18 +151,18 @@ export type MonthPnl = Pnl & {
 };
 
 /** One month: each batch's profit, and what belongs to no batch. They add up to the month. */
-export async function monthPnl(farmId: string, month: string, basis: Basis, today: string): Promise<MonthPnl> {
+export async function monthPnl(scope: Scope, month: string, basis: Basis, today: string): Promise<MonthPnl> {
   const bounds = monthBounds(month);
   const range = { from: bounds.from, to: bounds.to < today ? bounds.to : today };
   const [money, direct, overhead] = await Promise.all([
-    income(farmId, range, basis),
-    costSheetsIn(farmId, range),
-    monthOverhead(farmId, month, today),
+    income(scope, range, basis),
+    costSheetsIn(scope, range),
+    monthOverhead(scope, month, today),
   ]);
   const ids = new Set([...money.byBatch.keys(), ...direct.keys(), ...overhead.batches.map((b) => b.batchId)]);
   const codes = new Map(
     (
-      await BatchModel.find({ farmId, _id: { $in: [...ids] } }, { code: 1, placedOn: 1 })
+      await BatchModel.find({ farmId: { $in: await farmsOf(scope) }, _id: { $in: [...ids] } }, { code: 1, placedOn: 1 })
         .setOptions({ withDeleted: true })
         .lean()
     ).map((b) => [String(b._id), b]),
@@ -168,12 +185,12 @@ export async function monthPnl(farmId: string, month: string, basis: Basis, toda
 }
 
 /** A year, month by month up to today. The year is the sum of its months. */
-export async function yearPnl(farmId: string, year: number, basis: Basis, today: string) {
+export async function yearPnl(scope: Scope, year: number, basis: Basis, today: string) {
   const last = `${year}-12-31` < today ? `${year}-12-31` : today;
   const months =
     `${year}-01-01` > today
       ? []
-      : await Promise.all(monthsBetween(`${year}-01-01`, last).map((m) => monthPnl(farmId, m, basis, today)));
+      : await Promise.all(monthsBetween(`${year}-01-01`, last).map((m) => monthPnl(scope, m, basis, today)));
   return { year, ...addPnl(months), months };
 }
 
@@ -181,12 +198,12 @@ export async function yearPnl(farmId: string, year: number, basis: Basis, today:
  * Profit and loss for a period, month by month: its whole months (shared costs are spread over
  * each month, so a part month can't be cut), the last to the period's end.
  */
-export async function periodPnl(farmId: string, period: PeriodRange, basis: Basis, today: string) {
+export async function periodPnl(scope: Scope, period: PeriodRange, basis: Basis, today: string) {
   const p = wholeMonths(period, today);
   const months =
     p.from > today
       ? []
-      : await Promise.all(p.months.map((m, i) => monthPnl(farmId, m, basis, i === p.months.length - 1 ? p.to : today)));
+      : await Promise.all(p.months.map((m, i) => monthPnl(scope, m, basis, i === p.months.length - 1 ? p.to : today)));
   return { from: p.from, to: p.to, ...addPnl(months), months };
 }
 
@@ -202,19 +219,22 @@ export type BatchPnl = Pnl & {
   perKgKobo: number | null;
 };
 
-/** Every batch's profit over its whole life, with its cost per bird and per kg. */
-export async function batchesPnl(farmId: string, basis: Basis, today: string): Promise<BatchPnl[]> {
+/** Every batch's (of the scope's farms) profit over its whole life, with its cost per bird and per kg. */
+export async function batchesPnl(scope: Scope, basis: Basis, today: string): Promise<BatchPnl[]> {
   await connectDb();
-  const batches = await BatchModel.find({ farmId }).sort({ placedOn: -1, code: -1 }).lean();
+  const farms = await farmsOf(scope);
+  const batches = await BatchModel.find({ farmId: { $in: farms } })
+    .sort({ placedOn: -1, code: -1 })
+    .lean();
   if (!batches.length) return [];
   const ids = batches.map((b) => String(b._id));
   const [money, direct, totals, shares] = await Promise.all([
-    income(farmId, { from: "0000-01-01", to: today }, basis),
-    costSheets(farmId, ids),
-    logTotals(farmId, ids),
+    income(scope, { from: "0000-01-01", to: today }, basis),
+    costSheets(scope, ids),
+    logTotals(farms, ids),
     Promise.all(
       batches.map((b) =>
-        batchOverhead(farmId, { id: String(b._id), placedOn: b.placedOn, closedOn: b.closedOn ?? null }, today),
+        batchOverhead(scope, { id: String(b._id), placedOn: b.placedOn, closedOn: b.closedOn ?? null }, today),
       ),
     ),
   ]);

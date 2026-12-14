@@ -61,15 +61,15 @@ const view = (e: Doc, logins: Set<string>): EmployeeView => ({
   hasLogin: !!e.email && logins.has(e.email),
 });
 
-const loginsOf = async (farmId: string) =>
-  new Set((await UserModel.find({ farmId, status: "active" }, { email: 1 }).lean()).map((u) => u.email));
+const loginsOf = async (businessId: string) =>
+  new Set((await UserModel.find({ businessId, status: "active" }, { email: 1 }).lean()).map((u) => u.email));
 
 /** The farm's people: those working here first, A to Z. */
-export async function listEmployees(farmId: string): Promise<EmployeeView[]> {
+export async function listEmployees(businessId: string): Promise<EmployeeView[]> {
   await connectDb();
   const [docs, logins] = await Promise.all([
-    EmployeeModel.find({ farmId }).collation({ locale: "en" }).sort({ status: 1, name: 1 }).lean(),
-    loginsOf(farmId),
+    EmployeeModel.find({ businessId }).collation({ locale: "en" }).sort({ status: 1, name: 1 }).lean(),
+    loginsOf(businessId),
   ]);
   return docs.map((d) => view(d as unknown as Doc, logins));
 }
@@ -104,9 +104,9 @@ function clean(input: Record<string, unknown>, today: string) {
   };
 }
 
-async function assertBatches(farmId: string, ids: string[]) {
+async function assertBatches(businessId: string, ids: string[]) {
   if (!ids.length) return;
-  const found = await BatchModel.countDocuments({ farmId, _id: { $in: ids } });
+  const found = await BatchModel.countDocuments({ businessId, _id: { $in: ids } });
   if (found !== ids.length) throw new HttpError(400, "invalid_employee", "Choose batches on the farm.", "batchIds");
 }
 
@@ -114,15 +114,17 @@ async function assertBatches(farmId: string, ids: string[]) {
 export async function createEmployee(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
   const values = clean(input, today);
   await connectDb();
-  await assertBatches(actor.farmId, values.batchIds);
+  await assertBatches(actor.businessId, values.batchIds);
   const bank = await checkedBank(values.bank);
-  const doc = await EmployeeModel.create({ ...values, bank, farmId: actor.farmId, createdBy: actor.id });
-  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.farmId));
+  const doc = await EmployeeModel.create({ ...values, bank, businessId: actor.businessId, createdBy: actor.id });
+  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.businessId));
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await EmployeeModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await EmployeeModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That person isn't on the farm's list any more.");
   return doc;
 }
@@ -140,7 +142,7 @@ export async function updateEmployee(
   const values = clean(input, today);
   const doc = await load(actor, id);
   if (typeof version !== "number" || version !== doc.__v) throw stale();
-  await assertBatches(actor.farmId, values.batchIds);
+  await assertBatches(actor.businessId, values.batchIds);
   const bank = await checkedBank(values.bank, doc.bank as SavedAccount | null);
   doc.set({ ...values, bank });
   try {
@@ -149,7 +151,7 @@ export async function updateEmployee(
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }
-  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.farmId));
+  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.businessId));
 }
 
 /** Someone leaves (kept for history, out of new payroll runs), or comes back. */
@@ -168,7 +170,7 @@ export async function setEmployeeStatus(
     doc.set({ status: "left", leftOn: on });
   } else throw new HttpError(400, "invalid_employee", "Choose working here or left.", "status");
   await doc.save();
-  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.farmId));
+  return view(doc.toObject() as unknown as Doc, await loginsOf(actor.businessId));
 }
 
 /** Removes someone added by mistake (kept, hidden and audited). Someone who was paid is marked as left instead. */
@@ -178,8 +180,8 @@ export async function deleteEmployee(actor: CurrentUser, id: string) {
 }
 
 /** The Paystack recipient to pay someone, made now if Paystack couldn't when the account was saved. */
-export async function employeeRecipient(farmId: string, id: string) {
-  const doc = await EmployeeModel.findOne({ _id: id, farmId });
+export async function employeeRecipient(businessId: string, id: string) {
+  const doc = await EmployeeModel.findOne({ _id: id, businessId });
   if (!doc) throw new HttpError(404, "not_found", "That person isn't on the farm's list any more.");
   if (!doc.bank) throw new HttpError(409, "no_bank", `Add ${doc.name}'s bank account to pay them through Paystack.`);
   if (!doc.bank.recipientCode) {

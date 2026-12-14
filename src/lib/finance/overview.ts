@@ -10,6 +10,7 @@ import { monthsBetween } from "./overhead";
 import { addMonths } from "@/lib/forecast/points";
 import { businessForecast, type MeasureForecast } from "@/lib/forecast/series";
 import { addPnl, monthPnl, type Pnl, yearPnl } from "./pnl";
+import type { Scope } from "./scope";
 import { type Period, type PeriodRange, periodRange, wholeMonths } from "@/lib/analytics/period";
 import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
@@ -40,46 +41,51 @@ export type Overview = {
   alerts: Alert[];
 };
 
-/** Everything the Overview shows, from the same sums the reports use, so the numbers always agree. */
+/**
+ * Everything the Overview shows, from the same sums the reports use, so the numbers always agree.
+ * Profit and loss, live birds and batches heading to sale are the scope's: one farm, or every farm
+ * added up. Money owed, cash, approvals and contracts are the business's, shared by its farms.
+ */
 export async function overview(
-  farmId: string,
+  scope: Scope,
   today: string,
   chosen: PeriodRange = periodRange("month", today),
 ): Promise<Overview> {
   await connectDb();
+  const { businessId } = scope;
   const period = wholeMonths(chosen, today);
   // Each month's profit and loss, the last one to the period's last day.
   const pnlOf = (months: string[], end: string) =>
-    Promise.all(months.map((m, i) => monthPnl(farmId, m, "accrual", i === months.length - 1 ? end : today)));
+    Promise.all(months.map((m, i) => monthPnl(scope, m, "accrual", i === months.length - 1 ? end : today)));
   const current = today.slice(0, 7);
   const sixAgo = addMonths(current, -5);
   const yearAgo = addMonths(current, -11);
   const [year, trendMonths, owed, overdueRows, balance, approvals, ending, ahead, previous, projections, suppliers] =
     await Promise.all([
-      yearPnl(farmId, Number(today.slice(0, 4)), "accrual", today),
-      Promise.all(monthsBetween(`${yearAgo}-01`, today).map((m) => monthPnl(farmId, m, "accrual", today))),
-      aging(farmId, today),
+      yearPnl(scope, Number(today.slice(0, 4)), "accrual", today),
+      Promise.all(monthsBetween(`${yearAgo}-01`, today).map((m) => monthPnl(scope, m, "accrual", today))),
+      aging(businessId, today),
       InvoiceModel.find(
-        { farmId, state: "sent", dueDate: { $lt: today }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },
+        { businessId, state: "sent", dueDate: { $lt: today }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },
         { totalKobo: 1, paidKobo: 1 },
       ).lean(),
-      balanceSummary(farmId),
-      pendingApprovals(farmId),
+      balanceSummary(businessId),
+      pendingApprovals(businessId),
       ContractModel.find(
-        { farmId, status: "active", endDate: { $gte: today, $lte: addDays(today, 30) } },
+        { businessId, status: "active", endDate: { $gte: today, $lte: addDays(today, 30) } },
         { customerId: 1, endDate: 1, number: 1 },
       )
         .sort({ endDate: 1 })
         .lean(),
-      businessForecast(farmId, today, 3),
+      businessForecast(scope, today, 3),
       Promise.all([pnlOf(period.months, period.to), pnlOf(period.previous.months, period.previous.to)]),
-      batchProjections(farmId, today),
-      supplierBalances(farmId),
+      batchProjections(scope, today),
+      supplierBalances(businessId),
     ]);
   const overdue = { count: overdueRows.length, kobo: overdueRows.reduce((n, i) => n + i.totalKobo - i.paidKobo, 0) };
   const names = new Map(
     (
-      await CustomerModel.find({ farmId, _id: { $in: ending.map((c) => c.customerId) } }, { name: 1 })
+      await CustomerModel.find({ businessId, _id: { $in: ending.map((c) => c.customerId) } }, { name: 1 })
         .setOptions({ withDeleted: true })
         .lean()
     ).map((c) => [String(c._id), c.name]),

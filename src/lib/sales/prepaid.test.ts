@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { cancelOrder, createOrder, deliverOrder, updateOrder } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { getInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -20,7 +20,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** 200 birds at ₦3,200 a kg, about 440 kg before they're weighed, and ₦5,000 delivery: paid in full up front. */
 async function paidAhead() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -54,7 +55,7 @@ describe("orders paid in advance", () => {
     const { owner, order } = await paidAhead();
     const done = await deliverOrder(owner, order.id, {}, order.version, TODAY);
     expect(done).toMatchObject({ status: "delivered", deliveredOn: TODAY, totalKobo: 141_300_000 });
-    expect((await getInvoice(owner.farmId, order.invoiceId!, TODAY))!).toMatchObject({
+    expect((await getInvoice(owner.businessId, order.invoiceId!, TODAY))!).toMatchObject({
       status: "paid",
       totalKobo: 141_300_000,
       balanceKobo: 0,
@@ -70,7 +71,7 @@ describe("orders paid in advance", () => {
       order.version,
       TODAY,
     );
-    expect((await getInvoice(owner.farmId, order.invoiceId!, TODAY))!).toMatchObject({
+    expect((await getInvoice(owner.businessId, order.invoiceId!, TODAY))!).toMatchObject({
       status: "part-paid",
       totalKobo: 144_500_000,
       paidKobo: 141_300_000,
@@ -93,7 +94,7 @@ describe("orders paid in advance", () => {
     ).toMatchObject({
       status: 409,
       code: "paid_more",
-      message: `${order.number} comes to ₦1,285,000.00 delivered, but ₦1,413,000.00 was paid on ${(await getInvoice(owner.farmId, order.invoiceId!, TODAY))!.number}. Record a refund of ₦128,000.00 first.`,
+      message: `${order.number} comes to ₦1,285,000.00 delivered, but ₦1,413,000.00 was paid on ${(await getInvoice(owner.businessId, order.invoiceId!, TODAY))!.number}. Record a refund of ₦128,000.00 first.`,
     });
     // Changing or cancelling a paid order still waits for a refund, as before.
     expect(await refusal(updateOrder(owner, order.id, { deliveryKobo: 0 }, order.version))).toMatchObject({

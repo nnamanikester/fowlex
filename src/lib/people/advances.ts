@@ -77,9 +77,9 @@ const view = (
 };
 
 /** The farm's advances (or one person's), newest first, with what's left to pay back. */
-export async function listAdvances(farmId: string, employeeId?: string): Promise<AdvanceView[]> {
+export async function listAdvances(businessId: string, employeeId?: string): Promise<AdvanceView[]> {
   await connectDb();
-  const docs = await AdvanceModel.find({ farmId, ...(employeeId ? { employeeId } : {}) })
+  const docs = await AdvanceModel.find({ businessId, ...(employeeId ? { employeeId } : {}) })
     .sort({ date: -1, createdAt: -1 })
     .lean();
   const expenses = await ExpenseModel.find(
@@ -94,8 +94,8 @@ export async function listAdvances(farmId: string, employeeId?: string): Promise
  * What comes out of someone's pay for `period`: from each advance due by then, its instalment (or
  * what's left of it), not counting a deduction this run already made.
  */
-export async function advanceDeductions(farmId: string, employeeId: string, period: string, runId?: string) {
-  const docs = (await AdvanceModel.find({ farmId, employeeId, firstPeriod: { $lte: period } })
+export async function advanceDeductions(businessId: string, employeeId: string, period: string, runId?: string) {
+  const docs = (await AdvanceModel.find({ businessId, employeeId, firstPeriod: { $lte: period } })
     .sort({ date: 1 })
     .lean()) as unknown as Doc[];
   return docs
@@ -131,11 +131,11 @@ export async function createAdvance(actor: CurrentUser, input: Record<string, un
   await connectDb();
   const employee = await EmployeeModel.findOne({
     _id: values.employeeId,
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     status: "active",
   }).lean();
   if (!employee) throw new HttpError(400, "invalid_advance", "Choose someone working here.", "employeeId");
-  if (await PayrollRunModel.exists({ farmId: actor.farmId, period: values.firstPeriod, status: "approved" }))
+  if (await PayrollRunModel.exists({ businessId: actor.businessId, period: values.firstPeriod, status: "approved" }))
     throw new HttpError(
       409,
       "pay_approved",
@@ -146,19 +146,20 @@ export async function createAdvance(actor: CurrentUser, input: Record<string, un
     throw new HttpError(409, "no_bank", `Add ${employee.name}'s bank account to pay them through Paystack.`, "paidBy");
   const amount = values.amountKobo;
   const pending =
-    !can(actor.role, "expense.approve") && amount > (await readSettings(actor.farmId)).expenseApprovalLimitKobo;
+    !can(actor.role, "expense.approve") && amount > (await readSettings(actor.businessId)).expenseApprovalLimitKobo;
   const paid = paidBy !== "paystack";
   const id = await withTransaction(async (session) => {
-    const [advance] = await AdvanceModel.create([{ ...values, farmId: actor.farmId, createdBy: actor.id }], {
+    const [advance] = await AdvanceModel.create([{ ...values, businessId: actor.businessId, createdBy: actor.id }], {
       session,
     });
     const year = values.date.slice(0, 4);
-    const seq = await nextSequence(actor.farmId, `expense:${year}`, session);
+    const seq = await nextSequence(actor.businessId, `expense:${year}`, session);
     const bank = employee.bank;
     await ExpenseModel.create(
       [
         {
           farmId: actor.farmId,
+          businessId: actor.businessId,
           createdBy: actor.id,
           number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
           date: values.date,
@@ -186,13 +187,13 @@ export async function createAdvance(actor: CurrentUser, input: Record<string, un
     );
     return advance._id;
   });
-  return (await listAdvances(actor.farmId)).find((a) => a.id === String(id))!;
+  return (await listAdvances(actor.businessId)).find((a) => a.id === String(id))!;
 }
 
 /** Removes an advance given by mistake, with its expense. Not once pay has taken some back, or it went through Paystack. */
 export async function deleteAdvance(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await AdvanceModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id) ? await AdvanceModel.findOne({ _id: id, businessId: actor.businessId }) : null;
   if (!doc) throw new HttpError(404, "not_found", "That advance doesn't exist any more.");
   if (doc.repayments.length)
     throw new HttpError(

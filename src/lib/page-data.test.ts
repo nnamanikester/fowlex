@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { AuditLogModel } from "@/models/audit-log";
-import { FarmModel } from "@/models/farm";
-import { UserModel } from "@/models/user";
+import { makeFarm } from "@/test/farm";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 // cacheLife only works inside Next; here, check the production loaders ask for the session profile.
@@ -19,9 +19,18 @@ afterEach(() => {
 });
 
 async function owner(): Promise<CurrentUser> {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-  return { id: user.id, farmId: String(farm._id), name: "Ada", email: user.email, role: "owner" };
+  const farm = await makeFarm({ name: "Fowlex Farms" });
+  const user = await makeMember({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+  return {
+    id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
+    businessId: String(farm.businessId),
+    farmId: String(farm._id),
+    name: "Ada",
+    email: user.email,
+    role: "owner",
+  };
 }
 
 describe.each(["production", "development"])("page data in %s", (env) => {
@@ -51,7 +60,7 @@ describe.each(["production", "development"])("page data in %s", (env) => {
     const actor = await owner();
     await AuditLogModel.create({ farmId: actor.farmId, action: "create", model: "User", docId: actor.id });
 
-    expect((await loadSettings(actor.farmId)).invoicePrefix).toBe("INV");
+    expect((await loadSettings(actor.businessId)).invoicePrefix).toBe("INV");
     expect((await loadTeam(actor)).users.map((u) => u.name)).toEqual(["Ada"]);
     expect((await loadAudit(actor)).length).toBeGreaterThan(0);
     expect(await loadHouses(actor.farmId)).toEqual([]);
@@ -62,14 +71,14 @@ describe.each(["production", "development"])("page data in %s", (env) => {
     expect(await loadHealth(actor.farmId, actor.id)).toEqual([]);
     expect(await loadItems(actor.farmId)).toEqual([]);
     expect(await loadMovements(actor.farmId, actor.id)).toEqual([]);
-    expect(await loadSuppliers(actor.farmId)).toEqual([]);
-    expect(await loadExpenses(actor.farmId)).toEqual([]);
-    expect(await loadSupplierBalances(actor.farmId)).toEqual(new Map());
-    expect(await loadAssets(actor.farmId)).toEqual([]);
-    expect((await loadCategories(actor.farmId)).length).toBe(12);
-    expect(await loadRecurring(actor.farmId)).toEqual([]);
-    expect((await loadBatchCosts(actor.farmId, actor.id)).totalKobo).toBe(0);
-    expect(await loadEmployees(actor.farmId)).toEqual([]);
+    expect(await loadSuppliers(actor.businessId)).toEqual([]);
+    expect(await loadExpenses(actor.businessId)).toEqual([]);
+    expect(await loadSupplierBalances(actor.businessId)).toEqual(new Map());
+    expect(await loadAssets(actor.businessId)).toEqual([]);
+    expect((await loadCategories(actor.businessId)).length).toBe(12);
+    expect(await loadRecurring(actor.businessId)).toEqual([]);
+    expect((await loadBatchCosts(actor.businessId, actor.farmId, actor.id)).totalKobo).toBe(0);
+    expect(await loadEmployees(actor.businessId)).toEqual([]);
     expect(cacheLife.mock.calls.length).toBe(env === "production" ? 19 : 0);
     if (env === "production") expect(cacheLife).toHaveBeenCalledWith("session");
     cacheLife.mockClear();

@@ -201,7 +201,7 @@ export function SettingsForm({ initial }: { initial: Values }) {
             )}
           </Field>
           <Field id="accountName" label="Account name" error={error("accountName")} className="sm:col-span-2">
-            {(a11y) => <Input {...a11y} {...text("accountName")} placeholder="Fowlex Farms Ltd" />}
+            {(a11y) => <Input {...a11y} {...text("accountName")} placeholder={form.values.businessName} />}
           </Field>
         </div>
       </Panel>

@@ -21,16 +21,23 @@ const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${mon
 /**
  * The farm's money for a period: profit and loss and cash against the period before, each month's
  * profit and loss and cash, where the money goes, the Paystack balance month by month, who owes
- * the farm and whom it owes, and the cash the next three months are likely to bring.
+ * the farm and whom it owes, and the cash the next three months are likely to bring. With one farm
+ * in view, profit and loss and costs are that farm's; money in and out, the Paystack balance and
+ * money owed are the whole business's, and the page says so.
  */
 export function FinanceBoard({
   data,
   asked = null,
+  farmName = null,
 }: {
   data: FinanceAnalytics;
   /** The days chosen, when they had to be widened to whole months. */
   asked?: DayRange | null;
+  /** The farm in view; null for the whole business. */
+  farmName?: string | null;
 }) {
+  // Cash moves through the business's accounts, whichever farm is in view.
+  const business = (words: string) => (farmName ? `Whole business: ${words.toLowerCase()}` : words);
   const { pnl, previousPnl: was, cashTotals: cash, previousCash: cashWas } = data;
   const vs = `vs the ${data.period.period === "month" ? "same days last month" : "period before"}`;
   const net = cash.inKobo - cash.outKobo;
@@ -45,6 +52,12 @@ export function FinanceBoard({
           </p>
         )}
       </div>
+      {farmName && (
+        <p className="text-sm text-fg-muted">
+          Profit, costs and where the money goes are {farmName}&apos;s, with its share of the costs every farm shares.
+          Money in and out, the Paystack balance and money owed are the whole business&apos;s.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard
@@ -89,7 +102,7 @@ export function FinanceBoard({
           valueText={formatNaira(cash.inKobo)}
           delta={delta(cash.inKobo, cashWas.inKobo)}
           comparedTo={vs}
-          hint="What customers paid"
+          hint={business("What customers paid")}
           spark={data.cash.map((m) => m.inKobo)}
           href="/invoices"
           action="Open invoices"
@@ -102,7 +115,7 @@ export function FinanceBoard({
           delta={delta(cash.outKobo, cashWas.outKobo)}
           invert
           comparedTo={vs}
-          hint="Expenses paid"
+          hint={business("Expenses paid")}
           spark={data.cash.map((m) => m.outKobo)}
           href="/expenses"
           action="Open expenses"
@@ -138,7 +151,7 @@ export function FinanceBoard({
         </Panel>
         <Panel
           title="Money in and out"
-          description="What customers paid, and expenses paid, by the day the money moved."
+          description={business("What customers paid, and expenses paid, by the day the money moved.")}
         >
           {cashed ? (
             <TrendChart
@@ -170,11 +183,11 @@ export function FinanceBoard({
         </Panel>
         <Panel
           title="Cash ahead"
-          description={
+          description={business(
             data.cashAhead.method
               ? `Net cash each month, and the next three by the trend.${data.cashAhead.lowConfidence ? " A rough guide until there are six months behind it." : ""}`
-              : "Once money has moved, the next three months show here."
-          }
+              : "Once money has moved, the next three months show here.",
+          )}
         >
           {data.cashAhead.method ? (
             <ForecastChart
@@ -197,7 +210,7 @@ export function FinanceBoard({
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
           title="Who owes the farm"
-          description={`${formatNaira(data.receivables.totalKobo)} unpaid on invoices, by days past due.`}
+          description={business(`${formatNaira(data.receivables.totalKobo)} unpaid on invoices, by days past due.`)}
           actions={
             <Link href="/reports?report=aging" className="focus-ring rounded-md text-sm font-semibold text-brand-fg">
               Aging report
@@ -211,7 +224,7 @@ export function FinanceBoard({
         </Panel>
         <Panel
           title="What the farm owes"
-          description={`${formatNaira(data.payables.totalKobo)} unpaid on expenses, by days since the bill.`}
+          description={business(`${formatNaira(data.payables.totalKobo)} unpaid on expenses, by days since the bill.`)}
         >
           <BreakdownBar
             title="Money the farm owes, by days since the bill"
@@ -223,7 +236,7 @@ export function FinanceBoard({
       {data.book && (
         <Panel
           title="Paystack balance"
-          description="What came in and went out each month; the difference is the change in the balance."
+          description={business("What came in and went out each month; the difference is the change in the balance.")}
           actions={
             <Link href="/balance" className="focus-ring rounded-md text-sm font-semibold text-brand-fg">
               Balance book

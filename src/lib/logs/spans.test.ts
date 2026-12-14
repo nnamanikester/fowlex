@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { spanChoices, spanDays, spanLabel, validateLog } from "./rules";
 import { createLog, listLogs, logTotals, updateLog } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { batchKpis, growthRows, spreadLogs } from "@/lib/batches/kpis";
 import { createHouse } from "@/lib/houses/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -71,13 +71,8 @@ describe("log spans: the rules", () => {
 
 describe("log spans: the record", () => {
   async function farm() {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,

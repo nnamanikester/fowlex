@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * A one-off bank account Paystack made for paying one invoice ("Pay with Transfer"): the account
@@ -30,10 +30,10 @@ const schema = new Schema({
   paidAt: { type: Date, default: null },
   paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
 });
-schema.plugin(basePlugin, { audit: { label: (c) => String(c.reference) } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (c) => String(c.reference) } });
 schema.index({ reference: 1 }, { unique: true });
-schema.index({ farmId: 1, invoiceId: 1, status: 1 });
+schema.index({ businessId: 1, invoiceId: 1, status: 1 });
 
-export type Collection = InferSchemaType<typeof schema> & Base;
+export type Collection = InferSchemaType<typeof schema> & BusinessBase;
 export const CollectionModel =
   (models.Collection as Model<Collection, object, SoftDeleteMethods>) ?? model("Collection", schema);

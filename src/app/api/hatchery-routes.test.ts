@@ -13,8 +13,8 @@ import { createBatch } from "@/lib/batches/service";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
-import { FarmModel } from "@/models/farm";
-import { UserModel } from "@/models/user";
+import { makeFarm } from "@/test/farm";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -42,9 +42,18 @@ const as = (role: CurrentUser["role"]) => {
 
 /** An owner's farm with a breeder flock that laid 900 good eggs 22 days ago. */
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
-  session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
+  const f = await makeFarm({ name: "Fowlex Farms" });
+  const user = await makeMember({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
+  session.user = {
+    id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
+    businessId: String(f.businessId),
+    farmId: String(f._id),
+    name: user.name,
+    email: user.email,
+    role: "owner",
+  };
   const today = lagosToday();
   const house = await createHouse(session.user, { name: "Breeders", capacity: 5000 });
   const { batch } = await createBatch(

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { costsByKind } from "./breakdown";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { monthPnl } from "@/lib/finance/pnl";
@@ -9,7 +8,8 @@ import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
 import { recordMovement } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -17,13 +17,8 @@ const TODAY = "2026-11-28";
 
 describe("costsByKind", () => {
   it("splits each month's costs by kind, adding up to its profit and loss", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,
@@ -57,7 +52,7 @@ describe("costsByKind", () => {
     await spend("2026-11-05", "rent", 10_000_000);
     await spend("2026-10-25", "medication", 900_000, batch.id);
 
-    const [oct, nov] = await costsByKind(owner.farmId, ["2026-10", "2026-11"], TODAY);
+    const [oct, nov] = await costsByKind(owner, ["2026-10", "2026-11"], TODAY);
     // November: 4 bags of feed used (₦72,000), the catchers, and the rent shared out.
     expect(nov).toMatchObject({
       month: "2026-11",
@@ -70,7 +65,7 @@ describe("costsByKind", () => {
     expect(oct).toMatchObject({ chicks: 85_000_000, medication: 900_000, feed: 0 });
     for (const m of [oct, nov]) {
       const total = m.chicks + m.feed + m.medication + m.labour + m.other + m.sharedKobo;
-      expect(total).toBe((await monthPnl(owner.farmId, m.month, "accrual", TODAY)).costKobo);
+      expect(total).toBe((await monthPnl(owner, m.month, "accrual", TODAY)).costKobo);
     }
   });
 });

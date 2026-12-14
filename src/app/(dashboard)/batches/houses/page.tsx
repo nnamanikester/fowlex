@@ -12,6 +12,8 @@ import { can } from "@/lib/auth/permissions";
 import { STATUS_LABELS, SYSTEM_LABELS } from "@/lib/houses/rules";
 import { loadHouses } from "@/lib/page-data";
 import { cn } from "@/lib/utils";
+import { ChooseFarm } from "@/components/choose-farm";
+import { farmsInView } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Houses" };
 
@@ -31,7 +33,14 @@ const n = (v: number) => v.toLocaleString("en-NG");
 /** The farm's houses as cards: how full each is now and how many batches are in it; each opens its page. */
 async function Houses() {
   const user = await requireUser();
-  const houses = await loadHouses(user.farmId);
+  if (user.noFarm) return <ChooseFarm what="houses" />;
+  // Every farm in view's houses; with several farms, each card says whose it is.
+  const farms = await farmsInView(user);
+  const houses = (
+    await Promise.all(
+      farms.map(async (f) => (await loadHouses(f.id)).map((h) => ({ ...h, farm: user.allFarms ? f.name : "" }))),
+    )
+  ).flat();
   if (!houses.length)
     return (
       <EmptyState
@@ -60,7 +69,9 @@ async function Houses() {
               <span className="flex items-start justify-between gap-3">
                 <span>
                   <span className="block text-base font-semibold text-fg-heading">{h.name}</span>
-                  <span className="text-xs text-fg-subtle">{SYSTEM_LABELS[h.system]}</span>
+                  <span className="text-xs text-fg-subtle">
+                    {[h.farm, SYSTEM_LABELS[h.system]].filter(Boolean).join(" · ")}
+                  </span>
                 </span>
                 {h.status !== "active" && <Badge tone="neutral">{STATUS_LABELS[h.status]}</Badge>}
               </span>

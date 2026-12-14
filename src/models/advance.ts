@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * Money given to someone ahead of their pay: recorded as a labour expense when given, and taken
@@ -32,8 +32,8 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (a) => `${String(a.date)} ${String(a.amountKobo)}` } });
-schema.index({ farmId: 1, employeeId: 1, date: -1 });
+schema.plugin(basePlugin, { level: "business", audit: { label: (a) => `${String(a.date)} ${String(a.amountKobo)}` } });
+schema.index({ businessId: 1, employeeId: 1, date: -1 });
 
-export type Advance = InferSchemaType<typeof schema> & Base;
+export type Advance = InferSchemaType<typeof schema> & BusinessBase;
 export const AdvanceModel = (models.Advance as Model<Advance, object, SoftDeleteMethods>) ?? model("Advance", schema);

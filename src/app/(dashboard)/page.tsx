@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can, homeFor } from "@/lib/auth/permissions";
 import { batchAlerts } from "@/lib/batches/alerts";
 import { readRange } from "@/lib/analytics/period";
+import { farmIdsOf, moneyScopeOf } from "@/lib/farms/service";
 import { overview } from "@/lib/finance/overview";
 import { loadBatches, loadItems, requestToday } from "@/lib/page-data";
 
@@ -30,19 +31,30 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
   if (!can(user.role, "finance.read")) redirect(homeFor(user.role));
   // The money cards' period: this month, unless another is chosen.
   const asked = readRange(await searchParams, now, "month");
-  const [items, batches, data] = await Promise.all([
-    loadItems(user.farmId),
-    loadBatches(user.farmId),
-    overview(user.farmId, now, asked),
+  // One farm's stock and batches, or every farm's when all are in view.
+  const farmIds = await farmIdsOf(user);
+  const [itemLists, batchLists, data] = await Promise.all([
+    Promise.all(farmIds.map((f) => loadItems(f))),
+    Promise.all(farmIds.map((f) => loadBatches(f))),
+    moneyScopeOf(user).then((scope) => overview(scope, now, asked)),
   ]);
+  const items = itemLists.flat();
+  const batches = batchLists.flat();
   // Used and never bought has its own card; low is what's left, and running out.
   const low = items.filter((i) => i.low && i.onHand >= 0).sort((a, b) => a.onHand - b.onHand);
   const toPickUp = batches.filter((b) => b.phase === "planned").sort((a, b) => a.placedOn.localeCompare(b.placedOn));
   // Vaccines due, drug withdrawals and breeder flocks short of cocks, across every batch.
-  const alerts = await batchAlerts(user.farmId, batches, now);
+  const alerts = (await Promise.all(farmIds.map((f, i) => batchAlerts(f, batchLists[i], now)))).flat();
   return (
     <>
-      <PageHeader title="Overview" description="Money at a glance, the batches on the farm and what needs attention." />
+      <PageHeader
+        title="Overview"
+        description={
+          user.allFarms
+            ? "Money at a glance across every farm, their batches and what needs attention."
+            : "Money at a glance, the batches on the farm and what needs attention."
+        }
+      />
       <div className="space-y-4">
         <BatchAlerts alerts={alerts} />
         <UsedNotBought items={items} linked={can(user.role, "expense.write")} />

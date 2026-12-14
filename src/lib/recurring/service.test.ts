@@ -2,22 +2,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listRecurring, runRecurring, updateRecurring } from "./service";
 import { GET as cron } from "@/app/api/cron/recurring/route";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createExpense, listExpenses } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
 import { RecurringExpenseModel } from "@/models/recurring-expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as signedIn, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 afterEach(() => vi.unstubAllEnvs());
 
-const owner = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own, signed in and seated for this test. */
+async function owner() {
+  const someone = signedIn({ email: "a@f.com" });
+  await seatActors();
+  return someone;
+}
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -35,9 +34,9 @@ const rent = (date: string) => ({
 
 describe("monthly repeats", () => {
   it("makes a rent recorded on 1 Dec again on 1 Jan, waiting for approval, and only once", async () => {
-    const a = owner();
+    const a = await owner();
     const { expense } = await createExpense(a, rent("2026-12-01"), {}, "2026-12-01");
-    const [repeat] = await listRecurring(a.farmId);
+    const [repeat] = await listRecurring(a.businessId);
     expect(repeat).toMatchObject({
       description: "Pen rent",
       amountKobo: 15_000_000,
@@ -45,12 +44,14 @@ describe("monthly repeats", () => {
       nextDue: "2027-01-01",
       active: true,
     });
-    expect(await ExpenseModel.findById(expense.id).lean()).toMatchObject({ period: "2026-12" });
+    expect(await ExpenseModel.findOne({ _id: expense.id, farmId: a.farmId }).lean()).toMatchObject({
+      period: "2026-12",
+    });
 
     expect(await runRecurring("2026-12-31")).toBe(0);
     expect(await runRecurring("2027-01-01")).toBe(1);
     expect(await runRecurring("2027-01-01")).toBe(0);
-    const january = (await listExpenses(a.farmId)).find((e) => e.date === "2027-01-01");
+    const january = (await listExpenses(a.businessId)).find((e) => e.date === "2027-01-01");
     expect(january).toMatchObject({
       description: "Pen rent",
       amountKobo: 15_000_000,
@@ -61,28 +62,28 @@ describe("monthly repeats", () => {
       method: "later",
       number: "EXP-2027-0001",
     });
-    expect((await listRecurring(a.farmId))[0].nextDue).toBe("2027-02-01");
+    expect((await listRecurring(a.businessId))[0].nextDue).toBe("2027-02-01");
   });
 
   it("catches up on months it missed, and never makes a month twice", async () => {
-    const a = owner();
+    const a = await owner();
     await createExpense(a, rent("2026-12-31"), {}, "2026-12-31");
     expect(await runRecurring("2027-04-02")).toBe(3);
-    expect((await listExpenses(a.farmId)).map((e) => e.date).sort()).toEqual([
+    expect((await listExpenses(a.businessId)).map((e) => e.date).sort()).toEqual([
       "2026-12-31",
       "2027-01-31",
       "2027-02-28",
       "2027-03-31",
     ]);
     // Another server ran the same job a moment earlier: the month is already there.
-    await RecurringExpenseModel.updateMany({}, { nextDue: "2027-03-31" });
+    await RecurringExpenseModel.updateMany({ farmId: a.farmId }, { nextDue: "2027-03-31" });
     expect(await runRecurring("2027-04-02")).toBe(0);
   });
 
   it("changes amount and day, stops and restarts, and refuses nonsense", async () => {
-    const a = owner();
+    const a = await owner();
     await createExpense(a, rent("2026-12-01"), {}, "2026-12-01");
-    const [r] = await listRecurring(a.farmId);
+    const [r] = await listRecurring(a.businessId);
     expect(await updateRecurring(a, r.id, { amountKobo: 16_000_000 }, "2026-12-10")).toMatchObject({
       amountKobo: 16_000_000,
       nextDue: "2027-01-01",
@@ -103,13 +104,13 @@ describe("monthly repeats", () => {
     expect(await refusal(updateRecurring(a, r.id, { amountKobo: 0 }))).toMatchObject({ field: "amountKobo" });
     expect(await refusal(updateRecurring(a, r.id, { dayOfMonth: 32 }))).toMatchObject({ field: "dayOfMonth" });
     expect(await refusal(updateRecurring(a, "nope", {}))).toMatchObject({ status: 404 });
-    expect(await refusal(updateRecurring(owner(), r.id, {}))).toMatchObject({ status: 404 });
+    expect(await refusal(updateRecurring(await owner(), r.id, {}))).toMatchObject({ status: 404 });
   });
 
   it("only repeats spending that isn't stock, and only when asked", async () => {
-    const a = owner();
+    const a = await owner();
     await createExpense(a, { ...rent("2026-12-01"), repeat: false }, {}, "2026-12-01");
-    expect(await listRecurring(a.farmId)).toEqual([]);
+    expect(await listRecurring(a.businessId)).toEqual([]);
   });
 
   it("runs from Vercel's cron with the secret, and surfaces real errors", async () => {
@@ -118,7 +119,7 @@ describe("monthly repeats", () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     expect((await call()).status).toBe(401);
     expect(await (await call("Bearer s3cret")).json()).toEqual({ made: 0 });
-    const a = owner();
+    const a = await owner();
     await createExpense(a, rent("2026-11-01"), {}, "2026-11-01");
     vi.spyOn(ExpenseModel, "create").mockRejectedValueOnce(new Error("disk full"));
     await expect(runRecurring("2026-12-01")).rejects.toThrow("disk full");

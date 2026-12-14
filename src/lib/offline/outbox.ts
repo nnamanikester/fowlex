@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { actingFarm } from "@/lib/farms/acting";
 
 /**
  * What's waiting on this phone for a signal: anything recorded with no connection (a daily log,
@@ -20,6 +21,8 @@ export type Outgoing = {
   /** What it is, in a few words, for the list of what's waiting ("Spent ₦12,000 on diesel"). */
   label: string;
   savedAt: string;
+  /** The farm it was recorded on while every farm was in view, so it's sent there later too. */
+  farm?: string | null;
 };
 export type Stuck = Outgoing & { message: string };
 
@@ -87,7 +90,7 @@ export async function flushOutbox() {
   try {
     for (const item of read<Outgoing>(KEY)) {
       try {
-        await apiRequest(item.url, "POST", { ...item.body, requestId: item.requestId });
+        await apiRequest(item.url, "POST", { ...item.body, requestId: item.requestId }, { farm: item.farm ?? null });
         sent.push(item);
       } catch (e) {
         const error = e as AuthError;
@@ -178,7 +181,7 @@ export async function sendOrKeep<T>(
   { requestId, label }: { requestId: string; label: string },
 ): Promise<Sent<T>> {
   const keep = (): Sent<T> => {
-    enqueue({ requestId, url, body, label, savedAt: new Date().toISOString() });
+    enqueue({ requestId, url, body, label, savedAt: new Date().toISOString(), farm: actingFarm() });
     return { queued: true };
   };
   if (typeof navigator !== "undefined" && navigator.onLine === false) return keep();

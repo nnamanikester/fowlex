@@ -34,8 +34,8 @@ async function Customers({ searchParams }: Pick<PageProps<"/customers">, "search
   const today = await requestToday();
   const period = readRange(query, today);
   const [data, settings] = await Promise.all([
-    customerAnalytics(user.farmId, period, today),
-    readSettings(user.farmId),
+    customerAnalytics(user.businessId, period, today),
+    readSettings(user.businessId),
   ]);
   return (
     <CustomersBoard

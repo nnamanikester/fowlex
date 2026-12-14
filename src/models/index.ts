@@ -1,9 +1,11 @@
+import { AccountModel } from "./account";
 import { AdvanceModel } from "./advance";
 import { AssetModel } from "./asset";
 import { AttendanceModel } from "./attendance";
 import { AuditLogModel } from "./audit-log";
 import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
+import { BusinessModel } from "./business";
 import { CheckedRecordModel } from "./checked-record";
 import { CounterModel } from "./counter";
 import { CollectionModel } from "./collection";
@@ -23,6 +25,7 @@ import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
+import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PaystackAccountModel } from "./paystack-account";
@@ -40,12 +43,14 @@ import { WebhookEventModel } from "./webhook-event";
 
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
 export const ALL_MODELS = [
+  AccountModel,
   AdvanceModel,
   AssetModel,
   AttendanceModel,
   AuditLogModel,
   BalanceEntryModel,
   BatchModel,
+  BusinessModel,
   CheckedRecordModel,
   CounterModel,
   CollectionModel,
@@ -66,6 +71,7 @@ export const ALL_MODELS = [
   InventoryItemModel,
   InviteModel,
   InvoiceModel,
+  MigrationRunModel,
   PasswordResetModel,
   PaymentModel,
   PaystackAccountModel,

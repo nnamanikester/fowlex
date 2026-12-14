@@ -6,7 +6,7 @@ import { listScenarios, saveScenario } from "@/lib/forecast/scenarios";
 /** What-if plans kept to compare. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("finance.read");
-  return NextResponse.json(await listScenarios(actor.farmId));
+  return NextResponse.json(await listScenarios(actor.businessId));
 });
 
 export const POST = apiRoute(async (request: Request) => {

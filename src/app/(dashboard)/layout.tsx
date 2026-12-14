@@ -1,18 +1,25 @@
 import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
+import { BrandStyle } from "@/components/brand-style";
 import { TestModeBanner } from "@/components/kit";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
+import { paletteFor } from "@/lib/brand/palette";
 import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { farmOptions } from "@/lib/farms/options";
+import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
+import { membershipsOf } from "@/lib/auth/memberships";
+import { farmIdsOf } from "@/lib/farms/service";
+import { OnFarm } from "@/components/on-farm";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -27,15 +34,35 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 }
 
 async function SignedIn({ children }: { children: React.ReactNode }) {
-  const { id, name, email, role, farmId } = await requireUser();
+  const user = await requireUser();
+  const { id, accountId, name, email, role, businessId, access, allFarms = false } = user;
+  // Every farm in view: the batches and the stock of each of them.
+  const inView = await farmIdsOf(user);
+  const each = <T,>(load: (farmId: string) => Promise<T[]>) =>
+    Promise.all(inView.map(load)).then((lists) => lists.flat());
+  // Each farm's batches; with every farm in view, each says which farm it's on.
+  const batchesInView = async () => {
+    const [lists, named] = await Promise.all([
+      Promise.all(inView.map((f) => loadBatchSummaries(f))),
+      inView.length > 1 ? farmOptions(businessId) : [],
+    ]);
+    return lists.flatMap((list, i) => {
+      const farm = named.find((f) => f.id === inView[i]);
+      return farm ? list.map((b) => ({ ...b, farm: { id: farm.id, name: farm.name } })) : list;
+    });
+  };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts] = await Promise.all([
-    can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
-    can(role, "inventory.read") ? loadItems(farmId) : [],
-    can(role, "expense.approve") ? pendingApprovals(farmId) : 0,
-    loadSettings(farmId),
+  const [batches, items, waiting, settings, counts, farms, businesses] = await Promise.all([
+    can(role, "batch.read") ? batchesInView() : [],
+    can(role, "inventory.read") ? each(loadItems) : [],
+    can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
+    loadSettings(businessId),
     // Store counts waiting for someone who can put the stock right.
-    can(role, "inventory.write") ? waitingCountTotal(farmId) : 0,
+    can(role, "inventory.write")
+      ? Promise.all(inView.map(waitingCountTotal)).then((n) => n.reduce((a, b) => a + b, 0))
+      : 0,
+    farmOptions(businessId),
+    membershipsOf(accountId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
@@ -49,9 +76,23 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <TestModeBanner simulated={mode === "simulated"} />
     ) : undefined;
   return (
-    <WorkspaceProvider me={{ id, name, email, role }} farmName={appNameOf(settings)} batches={batches} badges={badges}>
+    <WorkspaceProvider
+      me={{ id, name, email, role }}
+      farmName={appNameOf(settings)}
+      farms={farmsWithin(access, farms)}
+      farmId={user.farmId}
+      allFarms={allFarms}
+      canSeeAll={canSeeAllFarms(role, access)}
+      businesses={businesses}
+      batches={batches}
+      badges={badges}
+    >
+      <BrandStyle palette={paletteFor(settings)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
-      <DashboardShell banner={banner}>{children}</DashboardShell>
+      {/* No farm in particular, until something on the page says whose it is. */}
+      <OnFarm farmId={null}>
+        <DashboardShell banner={banner}>{children}</DashboardShell>
+      </OnFarm>
     </WorkspaceProvider>
   );
 }

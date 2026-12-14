@@ -4,6 +4,7 @@ import type { ClientSession } from "mongoose";
 import { Types } from "mongoose";
 
 import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit } from "./rules";
+import { undoTransfer } from "./transfers";
 import { ledger, type LedgerRow, type Movement, type MovementType, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -12,6 +13,7 @@ import { TRAY } from "@/lib/logs/rules";
 import { connectDb } from "@/lib/db";
 import { createExpense } from "@/lib/expenses/service";
 import { BatchModel } from "@/models/batch";
+import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
 
@@ -19,6 +21,8 @@ export type MovementView = Movement & {
   batchId: string | null;
   source: { kind: "daily-log" | "purchase" | "health" | "sales-order"; id: string } | null;
   notes: string;
+  /** Moved to (out) or from (in) another farm of the business, and that farm's name. */
+  transfer: { farmId: string; farm: string } | null;
 };
 
 type Doc = {
@@ -31,6 +35,7 @@ type Doc = {
   batchId?: unknown;
   source?: { kind?: string | null; id?: unknown };
   notes?: string;
+  transfer?: { id?: unknown; farmId?: unknown } | null;
   createdAt?: Date;
 };
 const view = (m: Doc): MovementView => ({
@@ -46,6 +51,7 @@ const view = (m: Doc): MovementView => ({
       ? { kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order", id: String(m.source.id) }
       : null,
   notes: m.notes ?? "",
+  transfer: m.transfer?.farmId ? { farmId: String(m.transfer.farmId), farm: "" } : null,
 });
 
 /** An item's movements, newest first, each with its cost and the balance after it. */
@@ -53,7 +59,15 @@ export async function listMovements(farmId: string, itemId: string): Promise<Led
   await connectDb();
   if (!Types.ObjectId.isValid(itemId)) return [];
   const docs = await StockMovementModel.find({ farmId, itemId }).lean();
-  return ledger(docs.map((d) => view(d as unknown as Doc))).rows.reverse();
+  const rows = docs.map((d) => view(d as unknown as Doc));
+  // Stock moved between farms says which farm it went to or came from.
+  const farmIds = [...new Set(rows.flatMap((r) => (r.transfer ? [r.transfer.farmId] : [])))];
+  if (farmIds.length) {
+    const farms = await FarmModel.find({ _id: { $in: farmIds } }, { name: 1 }).lean();
+    const names = new Map(farms.map((f) => [String(f._id), f.name]));
+    for (const r of rows) if (r.transfer) r.transfer.farm = names.get(r.transfer.farmId) ?? "another farm";
+  }
+  return ledger(rows).rows.reverse();
 }
 
 /** Stock on hand and value for each item with movements. */
@@ -199,6 +213,8 @@ export async function deleteMovement(actor: CurrentUser, id: string) {
   await connectDb();
   const doc = Types.ObjectId.isValid(id) ? await StockMovementModel.findOne({ _id: id, farmId: actor.farmId }) : null;
   if (!doc) throw new HttpError(404, "not_found", "That stock record doesn't exist any more.");
+  // Stock moved between farms: both farms go back to how they were.
+  if (doc.transfer?.id) return undoTransfer(doc.transfer.id);
   if (doc.source?.id)
     throw new HttpError(
       409,

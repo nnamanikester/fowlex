@@ -1,5 +1,5 @@
 import { formatNaira } from "@/lib/money";
-import { type ReportTable, showCell } from "@/lib/reports/table";
+import { type ReportTable, showCell, titleOf } from "@/lib/reports/table";
 import { cn } from "@/lib/utils";
 
 /** A report as a table: its rows, a totals row, and how it was worked out. Scrolls sideways on a phone. */
@@ -12,10 +12,14 @@ export function ReportView({ table }: { table: ReportTable }) {
   };
   return (
     <div className="space-y-2">
+      <div>
+        <h2 className="text-base font-semibold text-fg">{titleOf(table)}</h2>
+        <p className="text-sm text-fg-muted">{table.period}</p>
+      </div>
       <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-card">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">
-            {table.title}, {table.period}
+            {titleOf(table)}, {table.period}
           </caption>
           <thead className="bg-surface-subtle">
             <tr>

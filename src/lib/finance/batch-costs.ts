@@ -7,6 +7,8 @@ import { ledger } from "@/lib/inventory/stock";
 import { type CostKind, kindOf } from "./kinds";
 
 export { COST_KIND_LABELS, COST_KINDS, type CostKind, kindOf } from "./kinds";
+import { farmsOf, type Scope } from "./scope";
+import { BatchModel } from "@/models/batch";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
@@ -42,7 +44,7 @@ const empty = (): CostSheet => ({
  * power, salaried staff) come on top in 8.2.
  */
 export async function costSheets(
-  farmId: string,
+  scope: Scope,
   batchIds: string[],
   /** Only what was spent or used in these days; omitted, everything. */
   range?: { from: string; to: string },
@@ -52,13 +54,13 @@ export async function costSheets(
   const sheets = new Map(ids.map((id) => [id, empty()]));
   if (!ids.length) return sheets;
   const oids = ids.map((id) => new Types.ObjectId(id));
-  const farm = new Types.ObjectId(farmId);
+  const farms = { $in: await farmsOf(scope) };
 
   const [expenses, used] = await Promise.all([
     ExpenseModel.aggregate<{ _id: { batchId: Types.ObjectId; category: string }; kobo: number }>([
       {
         $match: {
-          farmId: farm,
+          businessId: new Types.ObjectId(scope.businessId),
           batchId: { $in: oids },
           // Approved, or from before approvals (they count as approved).
           approval: { $in: ["approved", null] },
@@ -69,7 +71,7 @@ export async function costSheets(
       },
       { $group: { _id: { batchId: "$batchId", category: "$category" }, kobo: { $sum: COST_OF_EXPENSE } } },
     ]),
-    StockMovementModel.find({ farmId, batchId: { $in: oids }, quantity: { $lt: 0 } }, { itemId: 1 }).lean(),
+    StockMovementModel.find({ farmId: farms, batchId: { $in: oids }, quantity: { $lt: 0 } }, { itemId: 1 }).lean(),
   ]);
   for (const row of expenses) {
     const sheet = sheets.get(String(row._id.batchId))!;
@@ -81,10 +83,10 @@ export async function costSheets(
   const itemIds = [...new Set(used.map((m) => String(m.itemId)))];
   if (itemIds.length) {
     const [items, movements] = await Promise.all([
-      InventoryItemModel.find({ farmId, _id: { $in: itemIds } }, { category: 1 })
+      InventoryItemModel.find({ farmId: farms, _id: { $in: itemIds } }, { category: 1 })
         .setOptions({ withDeleted: true })
         .lean(),
-      StockMovementModel.find({ farmId, itemId: { $in: itemIds } }).lean(),
+      StockMovementModel.find({ farmId: farms, itemId: { $in: itemIds } }).lean(),
     ]);
     for (const item of items) {
       const { rows } = ledger(
@@ -126,13 +128,23 @@ export function perUnit(
   };
 }
 
-/** The direct costs of every batch that spent or used anything in a range. */
-export async function costSheetsIn(farmId: string, range: { from: string; to: string }) {
+/** The direct costs of every batch (of the scope's farms) that spent or used anything in a range. */
+export async function costSheetsIn(scope: Scope, range: { from: string; to: string }) {
   await connectDb();
   const dates = { $gte: range.from, $lte: range.to };
+  const farms = { $in: await farmsOf(scope) };
   const [spent, used] = await Promise.all([
-    ExpenseModel.distinct("batchId", { farmId, batchId: { $ne: null }, date: dates }),
-    StockMovementModel.distinct("batchId", { farmId, batchId: { $ne: null }, quantity: { $lt: 0 }, date: dates }),
+    ExpenseModel.distinct("batchId", { businessId: scope.businessId, batchId: { $ne: null }, date: dates }),
+    StockMovementModel.distinct("batchId", {
+      farmId: farms,
+      batchId: { $ne: null },
+      quantity: { $lt: 0 },
+      date: dates,
+    }),
   ]);
-  return costSheets(farmId, [...spent, ...used].map(String), range);
+  // An expense names its batch; the batch says which farm's it is.
+  const batches = await BatchModel.distinct("_id", { farmId: farms, _id: { $in: [...spent, ...used] } }).setOptions({
+    withDeleted: true,
+  });
+  return costSheets(scope, batches.map(String), range);
 }

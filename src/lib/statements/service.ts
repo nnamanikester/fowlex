@@ -5,6 +5,7 @@ import { Types } from "mongoose";
 import { AGING_BANDS, type AgingBand, agingBand } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { paletteFor } from "@/lib/brand/palette";
 import { type DateRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
@@ -55,23 +56,23 @@ function checkRange(range: Partial<DateRange>, today: string): DateRange {
  * payments taken back don't count. Closing on today, it equals what's left on those invoices.
  */
 export async function statementFor(
-  farmId: string,
+  businessId: string,
   customerId: string,
   range: Partial<DateRange>,
   today = lagosToday(),
 ): Promise<Statement> {
   await connectDb();
   const customer = Types.ObjectId.isValid(customerId)
-    ? await CustomerModel.findOne({ _id: customerId, farmId }).lean()
+    ? await CustomerModel.findOne({ _id: customerId, businessId }).lean()
     : null;
   if (!customer) throw new HttpError(404, "not_found", "That customer isn't on the list any more.");
   const { from, to } = checkRange(range, today);
   const [invoices, payments] = await Promise.all([
     InvoiceModel.find(
-      { farmId, customerId, ...BILLED, issueDate: { $lte: to } },
+      { businessId, customerId, ...BILLED, issueDate: { $lte: to } },
       { number: 1, issueDate: 1, totalKobo: 1, dueDate: 1 },
     ).lean(),
-    PaymentModel.find({ farmId, customerId, date: { $lte: to } }).lean(),
+    PaymentModel.find({ businessId, customerId, date: { $lte: to } }).lean(),
   ]);
   const numbers = new Map(invoices.map((i) => [String(i._id), i.number]));
   const before = (date: string) => date < from;
@@ -118,19 +119,25 @@ export async function statementFor(
 
 /** The statement as a PDF: the farm, the customer, the range, every line and the balances. */
 export async function statementPdf(
-  farmId: string,
+  businessId: string,
   customerId: string,
   range: Partial<DateRange>,
   today = lagosToday(),
 ) {
-  const s = await statementFor(farmId, customerId, range, today);
-  const settings = await readSettings(farmId);
+  const s = await statementFor(businessId, customerId, range, today);
+  const settings = await readSettings(businessId);
   const name = settings.businessName || "Farm";
   const doc = await newDoc({
     title: `Statement ${s.customer.name}`,
     kind: "Statement",
     reference: `${pdfDay(s.range.from)} to ${pdfDay(s.range.to)}`,
-    brand: { name, address: settings.address, phone: settings.phone, email: settings.email },
+    brand: {
+      name,
+      address: settings.address,
+      phone: settings.phone,
+      email: settings.email,
+      colours: paletteFor(settings),
+    },
   });
   doc.parties([
     { label: "Statement for", lines: [s.customer.name, s.customer.address ?? "", s.customer.email ?? ""] },
@@ -186,13 +193,13 @@ export async function emailStatement(
   range: Partial<DateRange>,
   today = lagosToday(),
 ) {
-  const { statement, bytes, filename } = await statementPdf(actor.farmId, customerId, range, today);
+  const { statement, bytes, filename } = await statementPdf(actor.businessId, customerId, range, today);
   const to = statement.customer.email;
   if (!to)
     throw new HttpError(409, "no_email", `Add ${statement.customer.name}'s email on their page to send statements.`);
-  const brand = await farmBrand(actor.farmId);
+  const brand = await farmBrand(actor.businessId);
   await sendTemplate(
-    actor.farmId,
+    actor.businessId,
     to,
     statementTemplate({
       customer: statement.customer.name,
@@ -224,13 +231,16 @@ const zero = () => Object.fromEntries(AGING_BANDS.map((b) => [b, 0])) as Record<
  * Who owes what, and how late: what's left on every invoice that isn't void or paid, grouped by
  * days past its due date, per customer and in all. Biggest debts first.
  */
-export async function aging(farmId: string, today = lagosToday()): Promise<Aging> {
+export async function aging(businessId: string, today = lagosToday()): Promise<Aging> {
   await connectDb();
   const invoices = await InvoiceModel.find(
-    { farmId, state: { $ne: "void" }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },
+    { businessId, state: { $ne: "void" }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },
     { customerId: 1, totalKobo: 1, paidKobo: 1, dueDate: 1 },
   ).lean();
-  const customers = await CustomerModel.find({ farmId, _id: { $in: invoices.map((i) => i.customerId) } }, { name: 1 })
+  const customers = await CustomerModel.find(
+    { businessId, _id: { $in: invoices.map((i) => i.customerId) } },
+    { name: 1 },
+  )
     .setOptions({ withDeleted: true })
     .lean();
   const names = new Map(customers.map((c) => [String(c._id), c.name]));

@@ -4,30 +4,37 @@ import { addMonths } from "./points";
 import { businessForecast } from "./series";
 import { connectDb } from "@/lib/db";
 import { monthPnl } from "@/lib/finance/pnl";
-import { FarmModel } from "@/models/farm";
+import { farmOptions } from "@/lib/farms/options";
+import { type Scope, wholeBusiness } from "@/lib/finance/scope";
+import { currentBusiness } from "@/lib/tenancy/context";
 import { ForecastSnapshotModel } from "@/models/forecast-snapshot";
+import { everyBusiness } from "@/lib/tenancy/jobs";
 
 /** Months ahead each snapshot keeps. */
 export const SNAPSHOT_AHEAD = 6;
 
+/** Whose snapshot: the business's (farmId null) or one farm's. */
+const owner = (scope: Scope) => ({ businessId: scope.businessId, farmId: scope.farmId });
+
 /**
- * Saves the farm's forecast as it stands at the start of this month, once: run again in the same
- * month, it keeps the first. Null when there's no history to forecast from yet.
+ * Saves the forecast of the whole business, or of one farm, as it stands at the start of this
+ * month, once: run again in the same month, it keeps the first. Null when there's no history to
+ * forecast from yet.
  */
-export async function takeSnapshot(farmId: string, today: string) {
+export async function takeSnapshot(scope: Scope, today: string) {
   await connectDb();
   const month = today.slice(0, 7);
-  const kept = await ForecastSnapshotModel.findOne({ farmId, month }).lean();
+  const kept = await ForecastSnapshotModel.findOne({ ...owner(scope), month }).lean();
   if (kept) return { month, created: false };
-  const f = await businessForecast(farmId, today, SNAPSHOT_AHEAD);
+  const f = await businessForecast(scope, today, SNAPSHOT_AHEAD);
   if (!f.revenue.method) return null;
   const ahead = (m: typeof f.revenue) => m.points.filter((p) => p.actualKobo === null);
   const [income, costs, profit] = [ahead(f.revenue), ahead(f.costs), ahead(f.profit)];
   const saved = await ForecastSnapshotModel.updateOne(
-    { farmId, month },
+    { ...owner(scope), month },
     {
       $setOnInsert: {
-        farmId,
+        ...owner(scope),
         month,
         method: f.revenue.method,
         lowConfidence: f.revenue.lowConfidence,
@@ -54,13 +61,23 @@ export async function takeSnapshot(farmId: string, today: string) {
   return { month, created: !!saved?.upsertedCount };
 }
 
-/** The 1st of each month (vercel.json): every farm's snapshot. How many were saved. */
+/**
+ * The 1st of each month (vercel.json): every business's snapshot, and each of its working farms'
+ * when it has more than one. How many were saved.
+ */
 export async function takeAllSnapshots(today: string) {
-  await connectDb();
-  const farms = await FarmModel.find({}, { _id: 1 }).lean();
-  let saved = 0;
-  for (const farm of farms) if ((await takeSnapshot(String(farm._id), today))?.created) saved++;
-  return saved;
+  return everyBusiness(async () => {
+    await connectDb();
+    const businessId = currentBusiness()!;
+    const farms = await farmOptions(businessId);
+    const scopes = [
+      wholeBusiness(businessId),
+      ...(farms.length > 1 ? farms.map((f) => ({ businessId, farmId: f.id })) : []),
+    ];
+    let saved = 0;
+    for (const scope of scopes) if ((await takeSnapshot(scope, today))?.created) saved++;
+    return saved;
+  });
 }
 
 export type AccuracyRow = {
@@ -78,20 +95,25 @@ export type AccuracyRow = {
 export type Accuracy = { income: AccuracyRow[]; profit: AccuracyRow[] };
 
 /**
- * How the forecast did: each whole month that had a snapshot taken at its start, against what
- * happened (as invoiced), for income and profit. The last twelve, oldest first.
+ * How the forecast did, for the whole business or one farm: each whole month that had a snapshot
+ * taken at its start, against what happened (as invoiced), for income and profit. The last twelve,
+ * oldest first.
  */
-export async function forecastAccuracy(farmId: string, today: string): Promise<Accuracy> {
+export async function forecastAccuracy(scope: Scope, today: string): Promise<Accuracy> {
   await connectDb();
   const current = today.slice(0, 7);
   const snapshots = await ForecastSnapshotModel.find({
-    farmId,
+    ...owner(scope),
     month: { $lt: current, $gte: addMonths(current, -12) },
   })
     .sort({ month: 1 })
     .lean();
   const rows = await Promise.all(
-    snapshots.map(async (s) => ({ s, first: s.points[0], actual: await monthPnl(farmId, s.month, "accrual", today) })),
+    snapshots.map(async (s) => ({
+      s,
+      first: s.points[0],
+      actual: await monthPnl(scope, s.month, "accrual", today),
+    })),
   );
   const row = (month: string, forecastKobo: number, lowKobo: number, highKobo: number, actualKobo: number) => ({
     month,

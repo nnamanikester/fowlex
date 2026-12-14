@@ -7,5 +7,5 @@ import { quote } from "@/lib/sales/service";
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("sales.read");
   const params = new URL(request.url).searchParams;
-  return NextResponse.json(await quote(actor.farmId, params.get("customerId") ?? "", params.get("date") ?? ""));
+  return NextResponse.json(await quote(actor.businessId, params.get("customerId") ?? "", params.get("date") ?? ""));
 });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
@@ -10,14 +9,16 @@ import { quickSale } from "@/lib/sales/quick";
 import { createOrder, listOrders, requestIdOf } from "@/lib/sales/service";
 import { SalesOrderModel } from "@/models/sales-order";
 import { StockMovementModel } from "@/models/stock-movement";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-27";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -70,7 +71,7 @@ describe("sent twice, recorded once", () => {
       createOrder(owner, order("order-req-0002")),
     ]);
     expect(a.id).toBe(b.id);
-    expect(await listOrders(owner.farmId, {})).toHaveLength(2);
+    expect(await listOrders(owner.businessId, {})).toHaveLength(2);
   });
 
   it("sells once for the same Sell now, cash or later", async () => {

@@ -4,20 +4,21 @@ import { describe, expect, it } from "vitest";
 import { customerAnalytics } from "./analytics";
 import { createCustomer } from "./service";
 import { periodRange } from "@/lib/analytics/period";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { income } from "@/lib/finance/pnl";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { SalesOrderModel } from "@/models/sales-order";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
-  const farmId = new Types.ObjectId(owner.farmId);
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  const businessId = new Types.ObjectId(owner.businessId);
   const grill = await createCustomer(owner, { name: "The Grill Lounge", type: "lounge" });
   const bukka = await createCustomer(owner, { name: "Bukka Hut", type: "restaurant" });
   const quiet = await createCustomer(owner, { name: "Quiet Hotel", type: "hotel" });
@@ -29,7 +30,7 @@ async function farm() {
   ) =>
     (
       await InvoiceModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId: new Types.ObjectId(customerId),
         number: `INV-${Math.random()}`,
         state: "sent",
@@ -47,7 +48,7 @@ async function farm() {
     ).insertedId;
   const order = (customerId: string, deliveryDate: string, birds: number, totalKobo: number, status = "invoiced") =>
     SalesOrderModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId: new Types.ObjectId(customerId),
       number: `SO-${Math.random()}`,
       status,
@@ -58,7 +59,7 @@ async function farm() {
     });
   const pay = (invoiceId: Types.ObjectId, customerId: string, date: string, amountKobo: number) =>
     PaymentModel.collection.insertOne({
-      farmId,
+      businessId,
       invoiceId,
       customerId: new Types.ObjectId(customerId),
       amountKobo,
@@ -91,10 +92,14 @@ describe("customerAnalytics", () => {
   it("adds up to invoiced sales, and says who's new, who owes and how fast they pay", async () => {
     const { owner, grill, bukka, quiet } = await farm();
     const period = periodRange("month", TODAY);
-    const a = await customerAnalytics(owner.farmId, period, TODAY);
+    const a = await customerAnalytics(owner.businessId, period, TODAY);
 
     // The plan's check: the customers' totals are the period's invoiced sales.
-    const sales = await income(owner.farmId, { from: period.from, to: period.to }, "accrual");
+    const sales = await income(
+      { businessId: owner.businessId, farmId: null },
+      { from: period.from, to: period.to },
+      "accrual",
+    );
     expect(a.rows.reduce((n, r) => n + r.boughtKobo, 0)).toBe(sales.totalKobo);
     expect(a.totals.boughtKobo).toBe(sales.totalKobo);
 
@@ -138,7 +143,9 @@ describe("customerAnalytics", () => {
   });
 
   it("is empty for a farm with no customers", async () => {
-    const a = await customerAnalytics(String(oid()), periodRange("3m", TODAY), TODAY);
+    const empty = actor();
+    await seatActors();
+    const a = await customerAnalytics(empty.businessId, periodRange("3m", TODAY), TODAY);
     // Only the walk-in account every farm has, with nothing bought.
     expect(a.rows.map((r) => [r.walkIn, r.boughtKobo])).toEqual([[true, 0]]);
     expect(a.totals).toMatchObject({ boughtKobo: 0, buying: 0, averageOrderKobo: null, daysToPay: null });

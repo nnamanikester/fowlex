@@ -7,7 +7,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
-import { UserModel } from "@/models/user";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -25,7 +25,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const day = { payType: "daily", rateKobo: 400_000, startDate: "2026-11-01" };
   const musa = await createEmployee(owner, { ...day, name: "Musa", email: "musa@f.com" }, TODAY);
   const ngozi = await createEmployee(owner, { ...day, name: "Ngozi", job: "Cleaner" }, TODAY);
@@ -37,15 +38,15 @@ async function farm() {
 describe("attendance", () => {
   it("lists the people paid by the day who worked here that day", async () => {
     const { owner, musa, ngozi, late } = await farm();
-    expect((await attendanceDay(owner.farmId, "2026-11-25")).map((r) => r.name)).toEqual(["Musa", "Ngozi"]);
-    expect(await attendanceDay(owner.farmId, TODAY)).toMatchObject([
+    expect((await attendanceDay(owner.businessId, "2026-11-25")).map((r) => r.name)).toEqual(["Musa", "Ngozi"]);
+    expect(await attendanceDay(owner.businessId, TODAY)).toMatchObject([
       { employeeId: musa.id, rateKobo: 400_000, status: null, logged: false },
       { employeeId: ngozi.id, job: "Cleaner" },
       { employeeId: late.id },
     ]);
     await setEmployeeStatus(owner, ngozi.id, { status: "left", leftOn: "2026-11-20" }, TODAY);
-    expect((await attendanceDay(owner.farmId, TODAY)).map((r) => r.name)).toEqual(["Musa", "Tunde"]);
-    expect(await attendanceDay(owner.farmId, "nope")).toEqual([]);
+    expect((await attendanceDay(owner.businessId, TODAY)).map((r) => r.name)).toEqual(["Musa", "Tunde"]);
+    expect(await attendanceDay(owner.businessId, "nope")).toEqual([]);
   });
 
   it("saves a day, changes it, and counts the days (a half day is half)", async () => {
@@ -85,16 +86,25 @@ describe("attendance", () => {
       },
       TODAY,
     );
-    const days = await daysWorked(owner.farmId, "2026-11-01", "2026-11-30");
+    const days = await daysWorked(owner.businessId, "2026-11-01", "2026-11-30");
     expect(days.get(musa.id)).toBe(1);
     expect(days.get(ngozi.id)).toBe(1.5);
-    expect((await daysWorked(owner.farmId, "2026-11-25", "2026-11-25")).get(musa.id)).toBe(0);
+    expect((await daysWorked(owner.businessId, "2026-11-25", "2026-11-25")).get(musa.id)).toBe(0);
   });
 
   it("counts a day someone sent in the daily log as a day they came, unless marked otherwise", async () => {
     const { owner, musa } = await farm();
-    const user = await UserModel.create({ farmId: owner.farmId, email: "musa@f.com", name: "Musa", role: "staff" });
-    const staff: CurrentUser = { id: user.id, farmId: owner.farmId, name: "Musa", email: "musa@f.com", role: "staff" };
+    const user = await makeMember({ farmId: owner.farmId, email: "musa@f.com", name: "Musa", role: "staff" });
+    const staff: CurrentUser = {
+      id: user.id,
+      accountId: String(user.accountId),
+      access: { allFarms: false, farmIds: [owner.farmId] },
+      farmId: owner.farmId,
+      businessId: owner.businessId,
+      name: "Musa",
+      email: "musa@f.com",
+      role: "staff",
+    };
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,
@@ -112,14 +122,14 @@ describe("attendance", () => {
     );
     for (const date of ["2026-11-24", "2026-11-25", "2026-11-26"])
       await createLog(staff, { batchId: batch.id, date, deaths: 0, feedKg: 50 }, {}, TODAY);
-    expect((await attendanceDay(owner.farmId, "2026-11-26"))[0]).toMatchObject({
+    expect((await attendanceDay(owner.businessId, "2026-11-26"))[0]).toMatchObject({
       employeeId: musa.id,
       status: null,
       logged: true,
     });
     await saveAttendance(owner, { date: "2026-11-26", entries: [{ employeeId: musa.id, status: "half" }] }, TODAY);
     await saveAttendance(owner, { date: "2026-11-23", entries: [{ employeeId: musa.id, status: "present" }] }, TODAY);
-    expect((await daysWorked(owner.farmId, "2026-11-01", TODAY)).get(musa.id)).toBe(3.5);
+    expect((await daysWorked(owner.businessId, "2026-11-01", TODAY)).get(musa.id)).toBe(3.5);
   });
 
   it("refuses a day to come, a bad sheet, someone not working then, and a day whose pay is done", async () => {
@@ -153,6 +163,21 @@ describe("attendance", () => {
         saveAttendance(owner, { date: TODAY, entries }, TODAY, async () => "November's pay is already worked out."),
       ),
     ).toMatchObject({ status: 409, message: "November's pay is already worked out." });
+  });
+
+  it("keeps one sheet for the business: a day marked on either farm counts once", async () => {
+    const { owner, musa } = await farm();
+    const other = actor({ farmId: String(oid()), businessId: owner.businessId, email: "b@f.com" });
+    await seatActors();
+    await saveAttendance(owner, { date: "2026-11-24", entries: [{ employeeId: musa.id, status: "present" }] }, TODAY);
+    // The other farm changes the same day: still one mark, not two.
+    await saveAttendance(other, { date: "2026-11-24", entries: [{ employeeId: musa.id, status: "half" }] }, TODAY);
+    await saveAttendance(other, { date: "2026-11-25", entries: [{ employeeId: musa.id, status: "present" }] }, TODAY);
+    expect((await daysWorked(other.businessId, "2026-11-01", TODAY)).get(musa.id)).toBe(1.5);
+    expect((await attendanceDay(owner.businessId, "2026-11-25"))[0]).toMatchObject({
+      employeeId: musa.id,
+      status: "present",
+    });
   });
 
   it("writes days the way people say them", () => {

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { contractDashboard } from "./dashboard";
 import { activateContract, createContract, decideChange, listChanges, listContracts, updateContract } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
@@ -10,8 +9,8 @@ import { createHouse } from "@/lib/houses/service";
 import { createInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
-import { UserModel } from "@/models/user";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, makeMember, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 beforeEach(() => {
@@ -26,11 +25,12 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const farmId = String(oid());
-  const ownerDoc = await UserModel.create({ farmId, email: `o-${farmId}@f.com`, name: "Ada", role: "owner" });
-  const salesDoc = await UserModel.create({ farmId, email: `s-${farmId}@f.com`, name: "Bayo", role: "sales" });
-  const owner: CurrentUser = { id: String(ownerDoc._id), farmId, name: "Ada", email: ownerDoc.email, role: "owner" };
-  const sales: CurrentUser = { id: String(salesDoc._id), farmId, name: "Bayo", email: salesDoc.email, role: "sales" };
+  const { farmId } = actor();
+  await seatActors();
+  const ownerDoc = await makeMember({ farmId, email: `o-${farmId}@f.com`, name: "Ada", role: "owner" });
+  const salesDoc = await makeMember({ farmId, email: `s-${farmId}@f.com`, name: "Bayo", role: "sales" });
+  const owner = actor({ id: String(ownerDoc._id), farmId, name: "Ada", email: ownerDoc.email, role: "owner" });
+  const sales = actor({ id: String(salesDoc._id), farmId, name: "Bayo", email: salesDoc.email, role: "sales" });
   const grill = await createCustomer(owner, { name: "The Grill", type: "lounge", termsDays: 7, phone: "08031234567" });
   const contract = await createContract(
     owner,
@@ -93,7 +93,9 @@ describe("changes to an agreed contract", () => {
     ).toMatchObject({
       code: "change_waiting",
     });
-    expect((await listContracts(owner.farmId, { today: TODAY }))[0].pendingChange?.id).toBe(asked.pendingChange!.id);
+    expect((await listContracts(owner.businessId, { today: TODAY }))[0].pendingChange?.id).toBe(
+      asked.pendingChange!.id,
+    );
 
     outbox().length = 0;
     const approved = await decideChange(owner, asked.pendingChange!.id, { approve: true }, TODAY);
@@ -120,13 +122,13 @@ describe("changes to an agreed contract", () => {
     expect(mine).toMatchObject({ endDate: "2027-01-31", pendingChange: null });
     // Saving the same terms again changes nothing and records nothing.
     await updateContract(owner, contract.id, { ...terms, endDate: "2027-01-31" }, mine.version, TODAY);
-    const history = await listChanges(owner.farmId, contract.id);
+    const history = await listChanges(owner.businessId, contract.id);
     expect(history.map((c) => [c.status, c.requestedBy, c.decidedBy, Object.keys(c.after)])).toEqual([
       ["approved", "Ada", "Ada", ["endDate"]],
       ["rejected", "Bayo", "Ada", ["minBirds"]],
     ]);
     expect(history[1].decisionNote).toBe("We agreed 100");
-    expect(await listChanges(owner.farmId, "nope")).toEqual([]);
+    expect(await listChanges(owner.businessId, "nope")).toEqual([]);
     expect(await refusal(decideChange(owner, "nope", { approve: true }))).toMatchObject({ status: 404 });
   });
 
@@ -190,7 +192,7 @@ describe("the contract's dashboard", () => {
     const invoice = await createInvoice(owner, { orderIds: [first.id] }, "2026-11-04");
     await recordPayment(owner, invoice.id, { amountKobo: invoice.totalKobo, method: "cash" }, "2026-11-09");
 
-    const d = (await contractDashboard(owner.farmId, contract.id, TODAY))!;
+    const d = (await contractDashboard(owner.businessId, contract.id, TODAY))!;
     expect(d.customer).toMatchObject({ name: "The Grill", phone: "+2348031234567" });
     expect(d.farm.name).toBe("Fowlex Farms");
     expect(d.orders.map((o) => [o.deliveryDate, o.birds, o.status])).toEqual([
@@ -209,6 +211,6 @@ describe("the contract's dashboard", () => {
       farm: { state: "keeping" },
       customer: { state: "behind", headline: "They are ordering less than agreed" },
     });
-    expect(await contractDashboard(owner.farmId, "nope", TODAY)).toBeNull();
+    expect(await contractDashboard(owner.businessId, "nope", TODAY)).toBeNull();
   });
 });

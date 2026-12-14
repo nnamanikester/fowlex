@@ -11,7 +11,7 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { createAdvance } from "@/lib/people/advances";
 import { createEmployee } from "@/lib/people/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -34,10 +34,13 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function approved() {
-  const farm = await FarmModel.create({ name: "Green Acres Farm" });
+  const farm = await makeFarm({ name: "Green Acres Farm" });
   const owner: CurrentUser = {
     id: String(oid()),
+    accountId: String(oid()),
+    access: { allFarms: true, farmIds: [] },
     farmId: String(farm._id),
+    businessId: String(farm.businessId),
     name: "Ada",
     email: "a@f.com",
     role: "owner",
@@ -81,21 +84,21 @@ async function approved() {
 describe("payslips", () => {
   it("makes a PDF of a month's payslips, one page each, or of one person's", async () => {
     const { owner, run, bola, lineOf } = await approved();
-    const all = await payslipPdf(owner.farmId, run.id);
+    const all = await payslipPdf(owner.businessId, run.id);
     expect(all.filename).toBe("Payslips 2026-11.pdf");
     expect(Buffer.from(all.bytes).subarray(0, 5).toString()).toBe("%PDF-");
     expect((await PDFDocument.load(all.bytes)).getPageCount()).toBe(3);
-    const one = await payslipPdf(owner.farmId, run.id, lineOf(bola.id).id);
+    const one = await payslipPdf(owner.businessId, run.id, lineOf(bola.id).id);
     expect(one.filename).toBe("Payslip 2026-11 Bola Ade.pdf");
     expect((await PDFDocument.load(one.bytes)).getPageCount()).toBe(1);
-    expect(await refusal(payslipPdf(owner.farmId, "nope"))).toMatchObject({ status: 404 });
-    expect(await refusal(payslipPdf(owner.farmId, run.id, "nope"))).toMatchObject({ status: 404 });
-    expect(await refusal(payslipPdf(owner.farmId, String(oid())))).toMatchObject({ status: 404 });
+    expect(await refusal(payslipPdf(owner.businessId, "nope"))).toMatchObject({ status: 404 });
+    expect(await refusal(payslipPdf(owner.businessId, run.id, "nope"))).toMatchObject({ status: 404 });
+    expect(await refusal(payslipPdf(owner.businessId, String(oid())))).toMatchObject({ status: 404 });
   });
 
   it("lists someone's payslips with what's on them", async () => {
     const { owner, bola } = await approved();
-    expect(await listPayslips(owner.farmId, bola.id)).toMatchObject([
+    expect(await listPayslips(owner.businessId, bola.id)).toMatchObject([
       {
         number: "PAY-2026-11-01",
         farm: "Green Acres Farm",
@@ -110,7 +113,7 @@ describe("payslips", () => {
         paidOn: null,
       },
     ]);
-    expect(await listPayslips(owner.farmId, "nope")).toEqual([]);
+    expect(await listPayslips(owner.businessId, "nope")).toEqual([]);
   });
 
   it("emails a payslip once its pay lands through Paystack, and once paid in cash", async () => {
@@ -128,7 +131,7 @@ describe("payslips", () => {
     await markPaid(owner, lineOf(kemi.id).expense!.id, { method: "cash" }, TODAY);
     await markPaid(owner, lineOf(musa.id).expense!.id, { method: "cash" }, TODAY);
     expect(outbox().map((m) => m.to)).toEqual(["bola@f.com", "kemi@f.com"]);
-    expect((await listPayslips(owner.farmId, kemi.id))[0]).toMatchObject({
+    expect((await listPayslips(owner.businessId, kemi.id))[0]).toMatchObject({
       paidOn: TODAY,
       method: "cash",
       emailedAt: expect.any(String),
@@ -140,17 +143,22 @@ describe("payslips", () => {
 
   it("sends one again on request, and says why it can't", async () => {
     const { owner, run, bola, musa, lineOf } = await approved();
-    expect(await resendPayslip(owner.farmId, run.id, lineOf(bola.id).id)).toEqual({ to: "bola@f.com" });
+    expect(await resendPayslip(owner.businessId, run.id, lineOf(bola.id).id)).toEqual({ to: "bola@f.com" });
     expect(outbox()[0].text).toContain("Your pay for November 2026 is ₦54,000.00.");
-    expect(await refusal(resendPayslip(owner.farmId, run.id, lineOf(musa.id).id))).toMatchObject({ code: "no_email" });
-    expect(await refusal(resendPayslip(owner.farmId, run.id, "nope"))).toMatchObject({ status: 404 });
+    expect(await refusal(resendPayslip(owner.businessId, run.id, lineOf(musa.id).id))).toMatchObject({
+      code: "no_email",
+    });
+    expect(await refusal(resendPayslip(owner.businessId, run.id, "nope"))).toMatchObject({ status: 404 });
   });
 
   it("gives a payslip to someone whose advance took all their pay, with nothing to send", async () => {
-    const farm = await FarmModel.create({ name: "Small Farm" });
+    const farm = await makeFarm({ name: "Small Farm" });
     const owner: CurrentUser = {
       id: String(oid()),
+      accountId: String(oid()),
+      access: { allFarms: true, farmIds: [] },
       farmId: String(farm._id),
+      businessId: String(farm.businessId),
       name: "Ada",
       email: "a@f.com",
       role: "owner",
@@ -164,10 +172,10 @@ describe("payslips", () => {
     let run = await startRun(owner, {}, TODAY);
     run = await adjustLine(owner, run.id, ngozi.id, { deductionKobo: 0, deductionNote: "" }, run.version);
     run = await approveRun(owner, run.id, run.version, TODAY);
-    const [slip] = await listPayslips(owner.farmId, ngozi.id);
+    const [slip] = await listPayslips(owner.businessId, ngozi.id);
     expect(slip).toMatchObject({ netKobo: 0, advanceKobo: 1_000_000, paymentStatus: "paid", paidOn: null, method: "" });
-    expect((await PDFDocument.load((await payslipPdf(owner.farmId, run.id)).bytes)).getPageCount()).toBe(1);
-    expect(await refusal(resendPayslip(owner.farmId, run.id, slip.lineId))).toMatchObject({ code: "no_pay" });
+    expect((await PDFDocument.load((await payslipPdf(owner.businessId, run.id)).bytes)).getPageCount()).toBe(1);
+    expect(await refusal(resendPayslip(owner.businessId, run.id, slip.lineId))).toMatchObject({ code: "no_pay" });
   });
 
   it("waits for the pay before emailing", async () => {

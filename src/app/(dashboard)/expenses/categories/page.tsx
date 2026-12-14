@@ -26,7 +26,7 @@ export default function CategoriesPage() {
 async function Categories() {
   const user = await requireUser();
   const now = await requestToday();
-  const [categories, expenses] = await Promise.all([loadCategories(user.farmId), loadExpenses(user.farmId)]);
+  const [categories, expenses] = await Promise.all([loadCategories(user.businessId), loadExpenses(user.businessId)]);
   return (
     <CategoriesBoard
       categories={categories}

@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { addPnl, batchesPnl, income, monthPnl, pnl, yearPnl } from "./pnl";
-import type { CurrentUser } from "@/lib/auth/current-user";
+import { wholeBusiness } from "./scope";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -10,6 +10,7 @@ import { BatchModel } from "@/models/batch";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { SalesOrderModel } from "@/models/sales-order";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -28,8 +29,9 @@ const TODAY = "2026-12-10";
  * labour ₦20,000 and rent ₦50,000, shared 30,000 : 15,000 bird-days, ₦33,333.33 and ₦16,666.67.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
-  const farmId = new Types.ObjectId(owner.farmId);
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
+  const businessId = new Types.ObjectId(owner.businessId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const place = async (placedOn: string, delivered: number) =>
     (
@@ -66,7 +68,7 @@ async function farm() {
   const order = async (lines: Record<string, unknown>[], deliveryKobo = 0) =>
     (
       await SalesOrderModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId,
         number: `SO-${Math.random()}`,
         status: "pending",
@@ -85,7 +87,7 @@ async function farm() {
   const invoice = async (fields: Record<string, unknown>) =>
     (
       await InvoiceModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId,
         number: `INV-${Math.random()}`,
         discountKobo: 0,
@@ -129,7 +131,7 @@ async function farm() {
   });
   const pay = (invoiceId: Types.ObjectId, date: string, amountKobo: number) =>
     PaymentModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId,
       invoiceId,
       date,
@@ -146,19 +148,19 @@ async function farm() {
 describe("profit and loss", () => {
   it("counts invoiced income by batch, less discounts, delivery fees to no batch", async () => {
     const { owner, a, b } = await farm();
-    const nov = await income(owner.farmId, { from: "2026-11-01", to: "2026-11-30" }, "accrual");
+    const nov = await income(wholeBusiness(owner.businessId), { from: "2026-11-01", to: "2026-11-30" }, "accrual");
     expect(nov.totalKobo).toBe(43_920_000);
     expect(Object.fromEntries(nov.byBatch)).toEqual({ [a.id]: 31_500_000, [b.id]: 11_520_000 });
     expect(nov.unbatchedKobo).toBe(900_000);
     // On cash: what came in, split the same way.
-    const dec = await income(owner.farmId, { from: "2026-12-01", to: "2026-12-31" }, "cash");
+    const dec = await income(wholeBusiness(owner.businessId), { from: "2026-12-01", to: "2026-12-31" }, "cash");
     expect(dec).toMatchObject({ totalKobo: 21_960_000, unbatchedKobo: 450_000 });
     expect(Object.fromEntries(dec.byBatch)).toEqual({ [a.id]: 15_750_000, [b.id]: 5_760_000 });
   });
 
   it("adds each month up from its batches and what belongs to none", async () => {
     const { owner, a, b } = await farm();
-    const nov = await monthPnl(owner.farmId, "2026-11", "accrual", TODAY);
+    const nov = await monthPnl(wholeBusiness(owner.businessId), "2026-11", "accrual", TODAY);
     expect(nov.batches).toEqual([
       { batchId: a.id, code: a.code, ...pnl(31_500_000, 2_000_000, 3_333_333) },
       { batchId: b.id, code: b.code, ...pnl(11_520_000, 0, 1_666_667) },
@@ -168,27 +170,27 @@ describe("profit and loss", () => {
     // The plan's check: the month is the sum of its batches and what wasn't shared out.
     expect(addPnl([...nov.batches, nov.unbatched])).toEqual(addPnl([nov]));
 
-    const oct = await monthPnl(owner.farmId, "2026-10", "accrual", TODAY);
+    const oct = await monthPnl(wholeBusiness(owner.businessId), "2026-10", "accrual", TODAY);
     expect(oct.batches).toEqual([{ batchId: a.id, code: a.code, ...pnl(70_000_000, 1_000_000, 3_000_000) }]);
   });
 
   it("adds the year up from its months, invoiced or as cash came in", async () => {
     const { owner } = await farm();
     for (const basis of ["accrual", "cash"] as const) {
-      const year = await yearPnl(owner.farmId, 2026, basis, TODAY);
+      const year = await yearPnl(wholeBusiness(owner.businessId), 2026, basis, TODAY);
       expect(year.months.map((m) => m.month)).toHaveLength(12);
       expect(addPnl(year.months)).toEqual(addPnl([year]));
       expect(year.costKobo).toBe(11_000_000);
     }
-    expect(await yearPnl(owner.farmId, 2026, "accrual", TODAY)).toMatchObject({
+    expect(await yearPnl(wholeBusiness(owner.businessId), 2026, "accrual", TODAY)).toMatchObject({
       incomeKobo: 113_920_000,
       profitKobo: 102_920_000,
     });
-    expect(await yearPnl(owner.farmId, 2026, "cash", TODAY)).toMatchObject({
+    expect(await yearPnl(wholeBusiness(owner.businessId), 2026, "cash", TODAY)).toMatchObject({
       incomeKobo: 56_960_000,
       profitKobo: 45_960_000,
     });
-    expect(await yearPnl(owner.farmId, 2027, "cash", TODAY)).toMatchObject({
+    expect(await yearPnl(wholeBusiness(owner.businessId), 2027, "cash", TODAY)).toMatchObject({
       months: [],
       incomeKobo: 0,
       marginPct: null,
@@ -197,7 +199,7 @@ describe("profit and loss", () => {
 
   it("gives each batch's whole-life profit, cost per bird and per kg", async () => {
     const { owner, a, b } = await farm();
-    const rows = await batchesPnl(owner.farmId, "accrual", TODAY);
+    const rows = await batchesPnl(wholeBusiness(owner.businessId), "accrual", TODAY);
     expect(rows.map((r) => r.code)).toEqual([b.code, a.code]);
     const [rowB, rowA] = rows;
     // December's shares are nothing: nothing shared was spent.
@@ -209,18 +211,13 @@ describe("profit and loss", () => {
       perKgKobo: null,
     });
     expect(rowB).toMatchObject({ ...pnl(11_520_000, 0, 1_666_667), perBirdKobo: 3_333 });
-    expect(await batchesPnl(String(oid()), "cash", TODAY)).toEqual([]);
+    expect(await batchesPnl(wholeBusiness(String(oid())), "cash", TODAY)).toEqual([]);
   });
 
   it("keeps sales of a closed batch, and batches with no sales, in their months", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
-    const farmId = new Types.ObjectId(owner.farmId);
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    const businessId = new Types.ObjectId(owner.businessId);
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const make = (placedOn: string) =>
       createBatch(
@@ -246,7 +243,7 @@ describe("profit and loss", () => {
     );
     const orderId = (
       await SalesOrderModel.collection.insertOne({
-        farmId,
+        businessId,
         status: "invoiced",
         deliveryDate: "2025-09-30",
         // One line from the closed batch, one typed with no batch.
@@ -258,7 +255,7 @@ describe("profit and loss", () => {
     ).insertedId;
     // Invoiced after it closed, with 7.5% VAT, and an order that's since gone.
     await InvoiceModel.collection.insertOne({
-      farmId,
+      businessId,
       state: "sent",
       issueDate: "2025-10-05",
       orderIds: [orderId, new Types.ObjectId()],
@@ -269,13 +266,13 @@ describe("profit and loss", () => {
       paidKobo: 0,
       deletedAt: null,
     });
-    const oct = await monthPnl(owner.farmId, "2025-10", "accrual", TODAY);
+    const oct = await monthPnl(wholeBusiness(owner.businessId), "2025-10", "accrual", TODAY);
     expect(oct.batches).toEqual([{ batchId: old.id, code: old.code, ...pnl(1_000_000, 0, 0) }]);
     expect(oct.unbatched).toEqual(pnl(50_000, 0, 0));
-    const year = await yearPnl(owner.farmId, 2025, "accrual", TODAY);
+    const year = await yearPnl(wholeBusiness(owner.businessId), 2025, "accrual", TODAY);
     expect(year).toMatchObject({ incomeKobo: 1_050_000, costKobo: 0 });
     expect(year.months).toHaveLength(12);
-    const rows = await batchesPnl(owner.farmId, "accrual", TODAY);
+    const rows = await batchesPnl(wholeBusiness(owner.businessId), "accrual", TODAY);
     expect(rows.find((r) => r.batchId === quiet.id)).toMatchObject({ incomeKobo: 0, costKobo: 0, marginPct: null });
     expect(rows.find((r) => r.batchId === old.id)).toMatchObject({ incomeKobo: 1_000_000, closedOn: "2025-09-30" });
   });

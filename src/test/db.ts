@@ -1,6 +1,8 @@
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
+
+import { seatActors } from "./actors";
 
 import { connectDb, disconnectDb } from "@/lib/db";
 
@@ -18,6 +20,9 @@ export function setupTestDb() {
     // Build indexes (unique ones included) before the first test relies on them.
     await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   }, 120_000);
+
+  // The businesses and farms behind the test's actors (src/test/actors.ts), fresh for each test.
+  beforeEach(seatActors);
 
   afterEach(async () => {
     const collections = await mongoose.connection.db!.collections();

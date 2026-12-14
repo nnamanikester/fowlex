@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type Brand, esc, renderEmail } from "./layout";
+import { brandPalette } from "@/lib/brand/palette";
 
 const BRAND: Brand = {
   name: "Green Acres",
@@ -112,8 +113,13 @@ describe("the email layout", () => {
         "Km 4, Ibadan Road",
         "0803 123 4567",
         "hello@greenacres.ng",
+        "",
+        "Sent with Fowlex: https://fowlex.com",
       ].join("\n"),
     );
+    // The business's name at the top and foot; Fowlex only in the quiet line under it.
+    expect(html).toContain('Sent with <a href="https://fowlex.com"');
+    expect(html.match(/Fowlex/g)).toHaveLength(1);
   });
 
   it("escapes what people typed, and links only to the web, mail and phones", () => {
@@ -138,5 +144,48 @@ describe("the email layout", () => {
     expect(html).toContain("&lt;a href=&#39;x&#39;&gt;hi&lt;/a&gt;");
     expect(html).toContain("A &amp; B &lt;Farms&gt;");
     expect(html).toContain("Hello &lt;Ada&gt;,");
+  });
+});
+
+describe("the email in a business's own colours", () => {
+  const content = {
+    preheader: "p",
+    title: "Invoice INV-1",
+    blocks: [
+      { kind: "button" as const, label: "Pay now", href: "https://app.fowlex.com/pay/x" },
+      { kind: "link" as const, label: "See it", href: "https://app.fowlex.com/y" },
+      { kind: "list" as const, items: ["One"] },
+    ],
+  };
+
+  it("puts the colour on the band, button, links and bullets, with text on the button that reads, in dark mode too", () => {
+    const { html } = renderEmail(content, {
+      ...BRAND,
+      colours: brandPalette({ primary: "#E0A526", accent: "#1F6F43" }),
+    });
+    // Gold is pale: near-black on its button, and a darker gold for links.
+    expect(html).toContain('background:#E0A526;">&nbsp;');
+    expect(html).toContain('bgcolor="#E0A526"');
+    expect(html).toContain("color:#0E212A;text-decoration:none;");
+    expect(html).toContain(".fx-card .fx-btn{background:#E0A526!important;}");
+    expect(html).toContain(".fx-card .fx-btn a{color:#0E212A!important;}");
+    expect(html).not.toContain(".fx-btn{background:#EDE8DF");
+    expect(html).not.toMatch(/class="fx-link" style="color:#E0A526/);
+    expect(html).toMatch(/class="fx-link" style="color:#[0-9A-F]{6};/);
+    expect(html).toMatch(/\.fx-card a\.fx-link\{color:#[0-9A-F]{6}!important;\}/);
+    // The accent marks the bullets; the band stays the main colour.
+    expect(html).toContain('color:#1F6F43;">&#8226;');
+    expect(html).not.toContain("#BA2234");
+  });
+
+  it("without colours, is exactly Fowlex's", () => {
+    const { html } = renderEmail(content, BRAND);
+    expect(renderEmail(content, { ...BRAND, colours: null }).html).toBe(html);
+    expect(html).toContain('background:#BA2234;">&nbsp;');
+    expect(html).toContain('bgcolor="#0E212A"');
+    expect(html).toContain('class="fx-link" style="color:#245A6E;');
+    expect(html).toContain("a{color:#245A6E;}");
+    expect(html).toContain('color:#BA2234;">&#8226;');
+    expect(html).not.toContain("a.fx-link{");
   });
 });

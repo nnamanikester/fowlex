@@ -7,11 +7,18 @@
 import mongoose from "mongoose";
 
 import { ensureIndexes } from "../src/models/index";
+import { leavesDatabaseAlone } from "../src/lib/deploy";
 
 try {
   process.loadEnvFile(".env.local");
 } catch {
   // Fine on Vercel: the variables come from the environment.
+}
+
+const untouched = leavesDatabaseAlone(process.env);
+if (untouched) {
+  console.log(`Skipping: ${untouched}`);
+  process.exit(0);
 }
 
 if (!process.env.MONGODB_URI) {

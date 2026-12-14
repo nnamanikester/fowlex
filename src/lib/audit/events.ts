@@ -20,7 +20,8 @@ export const EVENTS = [
 ] as const;
 export type AuditEvent = (typeof EVENTS)[number];
 
-type Person = { _id?: unknown; id?: unknown; farmId: unknown; name: string; email: string };
+/** A membership: the person in the business the event is logged in. */
+type Person = { _id?: unknown; id?: unknown; businessId: unknown; name: string; email: string };
 
 /**
  * Logs `event` for a person's account, as theirs: they signed in, or someone tried their password.
@@ -34,7 +35,8 @@ export async function logEvent(event: AuditEvent, person: Person, { by }: { by?:
     // Plain rows, like the audit plugin's own.
     await AuditLogModel.insertMany([
       {
-        farmId: person.farmId,
+        businessId: person.businessId,
+        farmId: null,
         actorId: theirs ? id : null,
         actorName: theirs ? person.name : "Someone",
         origin: theirs ? "person" : "system",
