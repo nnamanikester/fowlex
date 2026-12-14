@@ -264,7 +264,7 @@ function ColourInput({
         spellCheck={false}
         autoComplete="off"
         maxLength={7}
-        className="font-mono uppercase"
+        className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       />

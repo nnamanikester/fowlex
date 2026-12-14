@@ -65,6 +65,8 @@ describe("nav", () => {
       child: "Houses",
     });
     expect(pageFor("/batches/houses/h1").child).toBe("House");
+    expect(pageFor("/settings/brand").child).toBe("Brand");
+    expect(pageFor("/settings/farms").child).toBe("Farms");
     expect(pageFor("/invoices/abc")).toEqual({
       item: expect.objectContaining({ label: "Invoices" }),
       child: "Details",

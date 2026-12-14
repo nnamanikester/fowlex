@@ -233,6 +233,8 @@ export function pageFor(pathname: string): { item?: NavItem; child?: string } {
 /** Deeper pages with names of their own. */
 const CHILD_NAMES: Record<string, string> = {
   "/settings/houses": "Houses",
+  "/settings/brand": "Brand",
+  "/settings/farms": "Farms",
   "/batches/houses": "Houses",
   "/settings/users": "Users",
   "/settings/audit": "Audit log",
