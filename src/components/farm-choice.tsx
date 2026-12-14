@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Field } from "@/components/auth/field";
+import { SwitchingFarm } from "@/components/shell/farm-switcher";
 import { FilterMenu } from "@/components/kit/filter-menu";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
@@ -99,14 +100,19 @@ export function FarmTabs({ farms, current, what }: { farms: FarmOption[] | null;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  // Like the switcher: "Opening …" over the screen until the farm's page is in.
+  const [opening, setOpening] = React.useState<string | null>(null);
+  const [moving, startMove] = React.useTransition();
   if (!farms || farms.length < 2) return null;
   const choose = (farmId: string) => {
     const next = new URLSearchParams(params.toString());
     next.set("farm", farmId);
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    setOpening(farms.find((f) => f.id === farmId)?.name ?? null);
+    startMove(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   };
   return (
     <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      {moving && <SwitchingFarm name={opening} />}
       <p className="text-sm text-fg-muted">You&apos;re looking at every farm. Whose {what}?</p>
       {farms.length <= 4 ? (
         <Segmented
