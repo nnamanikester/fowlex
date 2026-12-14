@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "../../_components/coming-soon";
+import { DealsList } from "./_components/deals-list";
+import { Allowed } from "../../_components/coming-soon";
 
 export const metadata: Metadata = { title: "Deals" };
 
+/** Every deal in force, across businesses (deal.create). */
 export default function DealsPage() {
-  return <ComingSoon href="/deals" />;
+  return (
+    <Allowed href="/deals">
+      <DealsList />
+    </Allowed>
+  );
 }

@@ -64,6 +64,12 @@ export const dealApplies = (deal: PriceDeal | null | undefined, interval: Interv
 const naira = (k: number) =>
   `₦${(k / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
+/** A deal in a few words: "20% off", "an agreed price of ₦500,000, yearly payments". */
+export const dealText = (deal: PriceDeal) =>
+  `${deal.kind === "percent" ? `${deal.value}% off` : `an agreed price of ${naira(deal.value)}`}${
+    deal.applies === "both" ? "" : `, ${deal.applies} payments`
+  }`;
+
 /**
  * What a business pays for `plan` for one `interval`, for `farms` farms:
  *

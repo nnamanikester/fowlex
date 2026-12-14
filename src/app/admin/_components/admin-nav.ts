@@ -57,7 +57,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Deals",
     icon: Handshake,
     anyOf: ["deal.create"],
-    phase: 4,
     about: "Prices and trials agreed with one business.",
   },
   {

@@ -102,8 +102,11 @@ dialog that makes them. **Plans** shows each plan as a panel (prices, farms, lim
 many businesses are on it, its features) with up, down, hide or show and Edit; saving a change to a
 plan businesses are on first lists who it affects and, when it makes a new version, asks when they
 move (Now, At renewal, Never). A **business's page** is a column of panels, one per part of it
-staff look after; Features and limits lists each feature and limit with who switched it, why and
-until when.
+staff look after; Billing shows where its subscription stands, the price it pays now line by line
+(the same `priceOf` lines as the owner's billing page) and its deal, with New deal and End deal;
+Features and limits lists each feature and limit with who switched it, why and until when.
+**Deals** lists every deal in force, soonest to end first, each linking to its business.
+**Settings** holds Fowlex's own billing settings (VAT, the company's details, grace days).
 
 ## Type
 
