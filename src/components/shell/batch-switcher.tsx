@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
@@ -30,9 +31,21 @@ export function BatchTile({ code, size = 36 }: { code: string; size?: number }) 
 }
 
 const describe = (b: BatchSummary) =>
-  b.day < 0
+  (b.farm ? `${b.farm.name} · ` : "") +
+  (b.day < 0
     ? `Arrives in ${-b.day} day${b.day === -1 ? "" : "s"} · ${b.liveBirds.toLocaleString("en-NG")} chicks`
-    : `Day ${b.day} · ${b.liveBirds.toLocaleString("en-NG")} birds`;
+    : `Day ${b.day} · ${b.liveBirds.toLocaleString("en-NG")} birds`);
+
+/** The batches by farm, in the order the farms first appear: one group with no name for one farm. */
+function byFarm(batches: BatchSummary[]) {
+  const groups = new Map<string, { name: string | null; batches: BatchSummary[] }>();
+  for (const b of batches) {
+    const key = b.farm?.id ?? "";
+    if (!groups.has(key)) groups.set(key, { name: b.farm?.name ?? null, batches: [] });
+    groups.get(key)!.batches.push(b);
+  }
+  return [...groups.values()];
+}
 
 /**
  * Choosing a batch: it's remembered (the daily log starts on it), and it opens. On the daily log,
@@ -80,7 +93,7 @@ export function BatchSwitcher({ rail = false }: { rail?: boolean }) {
           ref={ref}
           type="button"
           {...props}
-          aria-label={`Batch: ${batch.code}. Switch batch`}
+          aria-label={`Batch: ${batch.code}${batch.farm ? ` on ${batch.farm.name}` : ""}. Switch batch`}
           className={cn(
             card,
             "focus-ring group relative transition-colors hover:bg-white/[0.09]",
@@ -104,23 +117,28 @@ export function BatchSwitcher({ rail = false }: { rail?: boolean }) {
         </button>
       )}
     >
-      <MenuLabel>Batches on the farm</MenuLabel>
-      {batches.map((b) => (
-        <MenuItem
-          key={b.id}
-          selected={b.id === batch.id}
-          onSelect={() => open(b.id)}
-          icon={<BatchTile code={b.code} size={22} />}
-          hint={
-            b.id === batch.id ? (
-              <Check className="size-4 text-brand-fg" aria-label="Current batch" />
-            ) : (
-              STATUS[b.status].label
-            )
-          }
-        >
-          <span className="font-mono">{b.code}</span>
-        </MenuItem>
+      {byFarm(batches).map((group) => (
+        <React.Fragment key={group.name ?? "farm"}>
+          <MenuLabel>{group.name ? `On ${group.name}` : "Batches on the farm"}</MenuLabel>
+          {group.batches.map((b) => (
+            <MenuItem
+              key={b.id}
+              selected={b.id === batch.id}
+              onSelect={() => open(b.id)}
+              icon={<BatchTile code={b.code} size={22} />}
+              hint={
+                b.id === batch.id ? (
+                  <Check className="size-4 text-brand-fg" aria-label="Current batch" />
+                ) : (
+                  STATUS[b.status].label
+                )
+              }
+            >
+              <span className="font-mono">{b.code}</span>
+              {b.farm && <span className="sr-only"> on {b.farm.name}</span>}
+            </MenuItem>
+          ))}
+        </React.Fragment>
       ))}
       {can("batch.write") && (
         <>

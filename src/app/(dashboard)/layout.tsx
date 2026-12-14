@@ -40,9 +40,20 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   const inView = await farmIdsOf(user);
   const each = <T,>(load: (farmId: string) => Promise<T[]>) =>
     Promise.all(inView.map(load)).then((lists) => lists.flat());
+  // Each farm's batches; with every farm in view, each says which farm it's on.
+  const batchesInView = async () => {
+    const [lists, named] = await Promise.all([
+      Promise.all(inView.map((f) => loadBatchSummaries(f))),
+      inView.length > 1 ? farmOptions(businessId) : [],
+    ]);
+    return lists.flatMap((list, i) => {
+      const farm = named.find((f) => f.id === inView[i]);
+      return farm ? list.map((b) => ({ ...b, farm: { id: farm.id, name: farm.name } })) : list;
+    });
+  };
   // The batches the switcher offers; roles that can't see batches get none.
   const [batches, items, waiting, settings, counts, farms, businesses] = await Promise.all([
-    can(role, "batch.read") ? each(loadBatchSummaries) : [],
+    can(role, "batch.read") ? batchesInView() : [],
     can(role, "inventory.read") ? each(loadItems) : [],
     can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
     loadSettings(businessId),
