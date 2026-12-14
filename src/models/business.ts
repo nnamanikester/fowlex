@@ -30,6 +30,11 @@ const schema = new Schema({
    * given one; until then it's treated as on the default plan.
    */
   planId: { type: Schema.Types.ObjectId, ref: "Plan", default: null, index: true },
+  /**
+   * The plan version it moves to at its next renewal, when Fowlex changed its plan and chose "at
+   * renewal" (src/lib/plans/admin.ts). Billing (phase 4) applies it when the business renews.
+   */
+  pendingPlanId: { type: Schema.Types.ObjectId, ref: "Plan", default: null },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (b) => String(b.name) } });
 // A business sees only itself; finding one by its slug or for the admin is a deliberate act.
