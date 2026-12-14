@@ -10,12 +10,14 @@ import bcrypt from "bcryptjs";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 
-import { E2E_BATCHES, E2E_HOUSES, E2E_PASSWORD, E2E_USERS } from "./users";
+import { E2E_BATCHES, E2E_HOUSES, E2E_PASSWORD, E2E_STAFF, E2E_USERS } from "./users";
 import { createBusiness, createFarm } from "../src/lib/businesses/service";
+import { AccountModel } from "../src/models/account";
 import { BatchModel } from "../src/models/batch";
 import { CounterModel } from "../src/models/counter";
 import { CustomerModel } from "../src/models/customer";
 import { HouseModel } from "../src/models/house";
+import { PlatformUserModel } from "../src/models/platform-user";
 import { ensureIndexes } from "../src/models/index";
 import { UserModel } from "../src/models/user";
 
@@ -30,7 +32,21 @@ await ensureIndexes();
 const business = await createBusiness({ name: "Fowlex Farms" });
 const farm = await createFarm(business._id, { name: "Fowlex Farms" });
 const passwordHash = await bcrypt.hash(E2E_PASSWORD, 4); // Low cost: test data only.
-const users = await UserModel.create(Object.values(E2E_USERS).map((u) => ({ ...u, farmId: farm._id, passwordHash })));
+// Each person: one login (Account) and a membership of the business, on every farm but the buyer.
+const users = [];
+for (const u of Object.values(E2E_USERS)) {
+  const account = await AccountModel.create({ email: u.email, name: u.name, passwordHash });
+  users.push(
+    await UserModel.create({
+      businessId: business._id,
+      accountId: account._id,
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      allFarms: u.role !== "customer",
+    }),
+  );
+}
 // The portal login is The Grill Lounge's, as accepting its invite would make it.
 const buyer = users.find((u) => u.role === "customer")!;
 await CustomerModel.create({
@@ -64,6 +80,8 @@ for (const b of E2E_BATCHES)
     { $max: { seq: Number(b.code.slice(-2)) } },
     { upsert: true },
   );
+// A member of Fowlex's staff for the admin console, still to set up an authenticator.
+await PlatformUserModel.create({ ...E2E_STAFF, passwordHash });
 await mongoose.disconnect();
 
 const app = spawn(command[0], command.slice(1), {
@@ -72,6 +90,8 @@ const app = spawn(command[0], command.slice(1), {
     ...process.env,
     MONGODB_URI: uri,
     JWT_SECRET: "e2e-only-secret-that-is-long-enough-for-hs256",
+    // Encrypts the staff's authenticator secrets: a fixed test key (32 bytes).
+    ADMIN_TOTP_KEY: Buffer.alloc(32, 7).toString("base64"),
     PLAYWRIGHT: "1",
     // Next loads .env.local even for `next start`, so blank every outside service: tests never
     // send real email, charge through Paystack or write to Blob. (A set variable, even empty,

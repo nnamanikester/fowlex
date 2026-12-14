@@ -15,6 +15,7 @@
     "prepare": "husky",
     "db": "node scripts/dev-db.mjs",
     "user:create": "tsx scripts/create-user.mts",
+    "admin:create": "tsx --conditions=react-server scripts/create-admin.mts",
     "db:indexes": "tsx scripts/db-indexes.mts",
     "db:migrate": "tsx scripts/migrate.mts",
     "db:snapshot": "tsx scripts/db-snapshot.mts",

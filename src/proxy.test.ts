@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
+import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { SESSION_COOKIE, signSession } from "@/lib/auth/jwt";
 import type { Role } from "@/lib/auth/permissions";
 import { config, proxy } from "@/proxy";
@@ -93,5 +94,126 @@ describe("proxy", () => {
     expect(runs("/icon.png")).toBe(false);
     expect(runs("/batches")).toBe(true);
     expect(runs("/api/auth/login")).toBe(true);
+  });
+});
+
+const adminToken = (issuedMinutesAgo = 0) => {
+  const now = Date.now() - issuedMinutesAgo * 60_000;
+  return signAdminSession({ adminId: "p1", sessionVersion: 0, authTime: Math.floor(now / 1000) }, now);
+};
+
+describe("the admin console's host", () => {
+  const ADMIN = "https://admin.fowlex.com";
+
+  async function onAdmin(
+    path: string,
+    { cookie, method = "GET", origin }: { cookie?: string; method?: string; origin?: string } = {},
+  ) {
+    const headers = new Headers({ host: "admin.fowlex.com" });
+    if (cookie) headers.set("cookie", cookie);
+    if (origin) headers.set("origin", origin);
+    const response = await proxy(new NextRequest(`${ADMIN}${path}`, { headers, method }));
+    return {
+      status: response.status,
+      rewrite: response.headers.get("x-middleware-rewrite")?.replace(ADMIN, ""),
+      location: response.headers.get("location")?.replace(ADMIN, ""),
+      setCookie: response.headers.get("set-cookie"),
+      robots: response.headers.get("x-robots-tag"),
+    };
+  }
+
+  it("serves the console's pages from /admin and its APIs from /api/admin", async () => {
+    const cookie = `${ADMIN_COOKIE}=${await adminToken()}`;
+    expect((await onAdmin("/", { cookie })).rewrite).toBe("/admin");
+    expect((await onAdmin("/audit?staff=p1", { cookie })).rewrite).toBe("/admin/audit?staff=p1");
+    expect((await onAdmin("/api/staff", { cookie })).rewrite).toBe("/api/admin/staff");
+    expect((await onAdmin("/", { cookie })).robots).toBe("noindex, nofollow");
+    // Nothing of the business app answers here: its paths are the console's (and don't exist).
+    expect((await onAdmin("/batches", { cookie })).rewrite).toBe("/admin/batches");
+    expect((await onAdmin("/api/auth/login", { cookie })).rewrite).toBe("/api/admin/auth/login");
+  });
+
+  it("lets anyone reach sign-in, and sends everyone else there", async () => {
+    expect((await onAdmin("/sign-in")).rewrite).toBe("/admin/sign-in");
+    expect((await onAdmin("/api/sign-in", { method: "POST" })).rewrite).toBe("/api/admin/sign-in");
+    expect((await onAdmin("/api/sign-in/code", { method: "POST" })).rewrite).toBe("/api/admin/sign-in/code");
+    expect((await onAdmin("/api/session/expired")).rewrite).toBe("/api/admin/session/expired");
+    expect(await onAdmin("/audit?q=1")).toMatchObject({ status: 307, location: "/sign-in?redirect=%2Faudit%3Fq%3D1" });
+    expect((await onAdmin("/")).location).toBe("/sign-in");
+    expect((await onAdmin("/api/staff")).status).toBe(401);
+  });
+
+  it("never takes a business session for an admin one", async () => {
+    const token = await signSession({
+      userId: "u1",
+      accountId: "a1",
+      sessionVersion: 0,
+      memberVersion: 0,
+      role: "owner",
+    });
+    expect((await onAdmin("/", { cookie: `${SESSION_COOKIE}=${token}` })).location).toBe("/sign-in");
+    expect((await onAdmin("/api/staff", { cookie: `${SESSION_COOKIE}=${token}` })).status).toBe(401);
+    // Not even a business token in the admin cookie's place.
+    expect((await onAdmin("/api/staff", { cookie: `${ADMIN_COOKIE}=${token}` })).status).toBe(401);
+  });
+
+  it("sends someone signed in away from sign-in", async () => {
+    expect((await onAdmin("/sign-in", { cookie: `${ADMIN_COOKIE}=${await adminToken()}` })).location).toBe("/");
+  });
+
+  it("moves the idle clock on with each request, at most once a minute", async () => {
+    expect((await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken()}` })).setCookie).toBeNull();
+    const refreshed = await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken(5)}` });
+    expect(refreshed.setCookie).toMatch(new RegExp(`^${ADMIN_COOKIE}=.+HttpOnly.+SameSite=strict`, "i"));
+    expect(refreshed.setCookie).not.toMatch(/Domain=/i);
+    // Idle for 31 minutes: over.
+    expect((await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken(31)}` })).location).toBe("/sign-in");
+  });
+
+  it("refuses a change sent from another site", async () => {
+    const cookie = `${ADMIN_COOKIE}=${await adminToken()}`;
+    expect((await onAdmin("/api/staff", { cookie, method: "POST", origin: "https://evil.example" })).status).toBe(403);
+    expect((await onAdmin("/api/sign-in", { method: "POST", origin: "https://app.fowlex.com" })).status).toBe(403);
+    expect((await onAdmin("/api/sign-in", { method: "POST", origin: "not a url" })).status).toBe(403);
+    expect((await onAdmin("/api/staff", { cookie, method: "POST", origin: ADMIN })).rewrite).toBe("/api/admin/staff");
+    expect((await onAdmin("/api/staff", { cookie, origin: "https://evil.example" })).rewrite).toBe("/api/admin/staff");
+  });
+
+  it("works on admin.localhost while developing", async () => {
+    const response = await proxy(
+      new NextRequest("http://admin.localhost:3000/", { headers: { host: "admin.localhost:3000" } }),
+    );
+    expect(response.headers.get("location")).toBe("http://admin.localhost:3000/sign-in");
+  });
+});
+
+describe("the app's host", () => {
+  it("has no admin console: /admin and /api/admin are 404 for everyone", async () => {
+    for (const role of [undefined, "owner"] as const) {
+      for (const path of ["/admin", "/admin/audit", "/admin/sign-in"]) {
+        const page = await visit(path, role);
+        expect(page.status, path).toBe(200);
+        expect(page.passes).toBe(false);
+      }
+      for (const path of ["/api/admin", "/api/admin/sign-in", "/api/admin/staff"])
+        expect(await visit(path, role)).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
+    }
+    const response = await proxy(
+      new NextRequest(`${BASE}/admin`, { headers: { cookie: `${ADMIN_COOKIE}=${await adminToken()}` } }),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`${BASE}/_not-found`);
+    // Only the console's own paths: anything that merely starts with the same letters is the app's.
+    expect((await visit("/administration")).status).toBe(307);
+  });
+
+  it("never takes an admin session for a business one", async () => {
+    const token = await adminToken();
+    const page = await proxy(new NextRequest(`${BASE}/batches`, { headers: { cookie: `${ADMIN_COOKIE}=${token}` } }));
+    expect(page.headers.get("location")).toContain("/auth/login");
+    // And an admin token in the business cookie's place is no session either.
+    const api = await proxy(
+      new NextRequest(`${BASE}/api/reports/summary`, { headers: { cookie: `${SESSION_COOKIE}=${token}` } }),
+    );
+    expect(api.status).toBe(401);
   });
 });

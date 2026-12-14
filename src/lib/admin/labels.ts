@@ -1,0 +1,48 @@
+import { ADMIN_ACTIONS, type AdminAction } from "./permissions";
+
+/** Sign-ins and sign-outs, logged with the changes. */
+export const ADMIN_EVENTS = [
+  "sign_in",
+  "sign_in_failed",
+  "sign_in_locked",
+  "sign_out",
+  "authenticator_enrolled",
+] as const;
+export type AdminEvent = (typeof ADMIN_EVENTS)[number];
+
+/** Every action the admin audit log can hold: the permissions, then the sign-in events. */
+export const LOGGED_ACTIONS = [...ADMIN_ACTIONS, ...ADMIN_EVENTS] as const;
+export type LoggedAction = (typeof LOGGED_ACTIONS)[number];
+
+/** Each, in plain words, for the log. */
+export const ACTION_LABELS: Record<LoggedAction, string> = {
+  "plans.edit": "Changed a plan",
+  "features.override": "Switched a feature for a business",
+  "subscription.change": "Changed a subscription",
+  "deal.create": "Made a deal",
+  "wallet.correct": "Corrected a wallet",
+  "withdrawal.review": "Reviewed a withdrawal",
+  "withdrawals.freeze": "Froze withdrawals",
+  "treasury.withdraw": "Withdrew Fowlex's money",
+  "refund.issue": "Refunded a payment",
+  "business.suspend": "Suspended a business",
+  impersonate: "Looked as a business",
+  "data.delete": "Deleted data",
+  "staff.manage": "Changed the staff",
+  "help.edit": "Edited the help centre",
+  "businesses.read": "Read businesses",
+  "payments.read": "Read payments",
+  "audit.read": "Read the audit log",
+  "operations.read": "Read operations",
+  sign_in: "Signed in",
+  sign_in_failed: "Failed to sign in",
+  sign_in_locked: "Locked out of signing in",
+  sign_out: "Signed out",
+  authenticator_enrolled: "Set up an authenticator",
+};
+
+export const actionLabel = (action: string) => ACTION_LABELS[action as LoggedAction] ?? action;
+
+/** The permissions only, for code that needs to tell a change from a sign-in event. */
+export const isPermission = (action: string): action is AdminAction =>
+  (ADMIN_ACTIONS as readonly string[]).includes(action);
