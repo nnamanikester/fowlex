@@ -11,7 +11,7 @@ import { createItem } from "@/lib/inventory/items";
 import { recordMovement } from "@/lib/inventory/movements";
 import { acceptInvite } from "@/lib/users/service";
 import { AuditLogModel } from "@/models/audit-log";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { InviteModel } from "@/models/invite";
 import { PasswordResetModel } from "@/models/password-reset";
 import { UserModel } from "@/models/user";
@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function owner() {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({
     farmId: farm._id,
     email: "ada@fowlex.com",

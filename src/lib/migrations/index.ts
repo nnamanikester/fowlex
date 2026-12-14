@@ -1,0 +1,8 @@
+import { businessesMigration } from "./2026-12-14-businesses";
+import type { Migration } from "./runner";
+
+/**
+ * Every data migration, oldest first. Each runs once per database, at deploy time (yarn db:migrate,
+ * before indexes are built), so the code that needs it never meets data it doesn't expect.
+ */
+export const MIGRATIONS: Migration[] = [businessesMigration];

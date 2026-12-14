@@ -23,7 +23,7 @@ import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { updateSettings, readSettings } from "@/lib/settings/service";
 import { createSupplier } from "@/lib/suppliers/service";
 import { CustomerModel } from "@/models/customer";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { InvoiceModel } from "@/models/invoice";
 import { UserModel } from "@/models/user";
 import { oid, setupTestDb } from "@/test/db";
@@ -252,9 +252,9 @@ describe("the month's summary", () => {
   it("goes to the owners on the first, for a farm that did something last month", async () => {
     expect([previousMonth("2026-12-01"), previousMonth("2027-01-01")]).toEqual(["2026-11", "2026-12"]);
     const { owner, invoice } = await invoiced();
-    await FarmModel.create({ _id: owner.farmId, name: "Green Acres" });
+    await makeFarm({ _id: owner.farmId, name: "Green Acres" });
     // A farm that did nothing has no summary.
-    await FarmModel.create({ name: "Quiet farm" });
+    await makeFarm({ name: "Quiet farm" });
     await sendInvoice(owner, invoice.id, ORIGIN, TODAY);
     outbox().splice(0);
     expect(await sendMonthlySummaries(ORIGIN, "2026-10-01")).toBe(0);

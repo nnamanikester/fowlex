@@ -15,6 +15,8 @@ export type Actor = { id: string | null; name: string; origin?: Origin };
 export const PAYSTACK: Actor = { id: null, name: "Paystack", origin: "paystack" };
 /** Fowlex's own daily and monthly jobs (repeating expenses, reminders, the balance). */
 export const SCHEDULE: Actor = { id: null, name: "Fowlex (scheduled)", origin: "schedule" };
+/** A data migration run at deploy time (yarn db:migrate). */
+export const MIGRATION: Actor = { id: null, name: "Fowlex (migration)", origin: "system" };
 
 /**
  * One operation: everything a request or job changes shares its `opId`, so the log can show "Ada

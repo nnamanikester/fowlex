@@ -1,0 +1,37 @@
+import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
+
+import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { COUNTRY_CODES, CURRENCY_CODES, DEFAULT_COUNTRY, TIMEZONES } from "@/lib/regions";
+
+export const BUSINESS_STATUSES = ["active", "suspended", "closed"] as const;
+export type BusinessStatus = (typeof BUSINESS_STATUSES)[number];
+
+/**
+ * A business: the customer that signs up and pays for Fowlex. It owns its farms (each farm its
+ * houses), and everything those farms do; every other record carries its `businessId`.
+ *
+ * Its country fixes its currency, timezone and locale (see lib/regions), so money and dates are
+ * never assumed to be naira in Lagos. How it shows itself to its customers (name on invoices, logo,
+ * bank details) is in its Settings.
+ */
+const schema = new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 120 },
+  /** Its short, unique name in links (`green-acres`); see uniqueSlug(). */
+  slug: { type: String, required: true, lowercase: true, trim: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+  status: { type: String, enum: BUSINESS_STATUSES, default: "active" },
+  countryCode: { type: String, enum: COUNTRY_CODES, default: DEFAULT_COUNTRY, required: true, immutable: true },
+  /** Every amount it records is in this currency, in minor units (kobo for NGN). */
+  currency: { type: String, enum: CURRENCY_CODES, required: true, immutable: true },
+  timezone: { type: String, enum: TIMEZONES, required: true },
+  locale: { type: String, required: true },
+});
+schema.plugin(basePlugin, { farm: false, audit: { label: (b) => String(b.name) } });
+schema.index({ slug: 1 }, { unique: true });
+schema.index({ status: 1, createdAt: -1 });
+
+export type Business = InferSchemaType<typeof schema> & Omit<Base, "farmId" | "businessId">;
+export type BusinessDocument = HydratedDocument<Business, SoftDeleteMethods>;
+
+// Reuse the compiled model across hot reloads.
+export const BusinessModel =
+  (models.Business as Model<Business, object, SoftDeleteMethods>) ?? model("Business", schema);

@@ -13,7 +13,7 @@ import { createBatch } from "@/lib/batches/service";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -42,7 +42,7 @@ const as = (role: CurrentUser["role"]) => {
 
 /** An owner's farm with a breeder flock that laid 900 good eggs 22 days ago. */
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
+  const f = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
   session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
   const today = lagosToday();

@@ -5,13 +5,13 @@ import { readSettings, updateSettings } from "./service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { farmBrand } from "@/lib/emails/send";
 import { shopOffer, shopSettings, updateShop } from "@/lib/shop/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 async function owner(): Promise<CurrentUser> {
-  const farm = await FarmModel.create({ name: "Green Acres" });
+  const farm = await makeFarm({ name: "Green Acres" });
   return { id: String(oid()), farmId: String(farm._id), name: "Ada", email: "a@f.com", role: "owner" };
 }
 

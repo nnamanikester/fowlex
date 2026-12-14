@@ -125,7 +125,7 @@ import { GET as listScenarios, POST as saveScenario } from "./forecasts/scenario
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { readSettings } from "@/lib/settings/service";
 import { AuditLogModel } from "@/models/audit-log";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { InviteModel } from "@/models/invite";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
@@ -153,7 +153,7 @@ const req = (method: string, path: string, body?: unknown) =>
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 async function signInAs(role: CurrentUser["role"]) {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: farm._id, email: `${role}@fowlex.com`, name: `The ${role}`, role });
   session.user = { id: user.id, farmId: String(farm._id), name: user.name, email: user.email, role };
   return session.user;

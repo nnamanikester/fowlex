@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { AuditLogModel } from "@/models/audit-log";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 async function owner(): Promise<CurrentUser> {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
   return { id: user.id, farmId: String(farm._id), name: "Ada", email: user.email, role: "owner" };
 }

@@ -13,7 +13,7 @@ import { createBatch } from "@/lib/batches/service";
 import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { SalesOrderModel } from "@/models/sales-order";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
@@ -30,7 +30,7 @@ const TODAY = "2026-12-09";
  * 3 December, still in.
  */
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
+  const f = await makeFarm({ name: "Fowlex Farms" });
   const farmId = String(f._id);
   const owner = await UserModel.create({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
   await UserModel.create({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "staff" });
