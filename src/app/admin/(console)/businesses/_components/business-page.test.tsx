@@ -81,6 +81,8 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
             ],
           }),
         );
+      if (call.method === "GET" && path.endsWith("/billing"))
+        return new Response(JSON.stringify({ subscription: null, plan: null, price: null, deal: null, deals: [] }));
       if (call.method === "GET") return new Response(JSON.stringify(business()));
       return reply(call);
     }),
@@ -128,7 +130,7 @@ describe("a business's features and limits", () => {
     fireEvent.change(within(dialog).getByLabelText("Ends on"), { target: { value: "2027-01-31" } });
     fireEvent.change(within(dialog).getByLabelText("Why"), { target: { value: "Trying it before buying Pro" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "GET").length).toBe(2));
+    await waitFor(() => expect(calls.filter((c) => c.method === "GET" && c.path.endsWith("/features")).length).toBe(2));
     expect(calls.find((c) => c.method === "POST")).toEqual({
       method: "POST",
       path: "/api/businesses/b1/features",

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
+import { type BillingData, BillingSection } from "./billing-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { FormAlert } from "@/components/auth";
 import { PageHeader } from "@/components/kit/page-header";
@@ -12,13 +13,33 @@ import { type AuthError, authRequest } from "@/lib/auth/client";
 type BusinessData = FeaturesData & { business: { id: string; name: string; slug: string; status: string } };
 
 /**
- * One business: its name, then a section for each part of it staff look after. Only Features and
- * limits so far; the rest of the business view arrives in phase 7, as more sections here.
+ * One business: its name, then a section for each part of it staff look after: its billing, and
+ * its features and limits. The rest of the business view arrives in phase 7, as more sections here.
  */
-export function BusinessPage({ businessId, canOverride }: { businessId: string; canOverride: boolean }) {
+export function BusinessPage({
+  businessId,
+  canOverride,
+  canDeal = false,
+}: {
+  businessId: string;
+  canOverride: boolean;
+  canDeal?: boolean;
+}) {
   const [data, setData] = React.useState<BusinessData | null>(null);
+  const [billing, setBilling] = React.useState<BillingData | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const path = `/api/businesses/${businessId}/features`;
+  const base = `/api/businesses/${businessId}`;
+  const path = `${base}/features`;
+
+  React.useEffect(() => {
+    let live = true;
+    authRequest<BillingData>(`${base}/billing`, "GET")
+      .then((result) => live && setBilling(result))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [base]);
 
   React.useEffect(() => {
     let live = true;
@@ -42,6 +63,14 @@ export function BusinessPage({ businessId, canOverride }: { businessId: string; 
       {failure && <FormAlert title={failure.message} />}
       {data ? (
         <div className="space-y-6">
+          {billing && (
+            <BillingSection
+              path={base}
+              canDeal={canDeal}
+              data={billing}
+              onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
+            />
+          )}
           <FeaturesSection
             path={path}
             canChange={canOverride}

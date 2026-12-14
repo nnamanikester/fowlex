@@ -10,8 +10,8 @@ import { canAdmin } from "@/lib/admin/permissions";
 export const metadata: Metadata = { title: "Business" };
 
 /**
- * One business in the console. Built from sections, each its own panel: Features and limits
- * now; its farms, wallet, people and more join it in phase 7.
+ * One business in the console. Built from sections, each its own panel: Billing, and Features and
+ * limits; its farms, wallet, people and more join it in phase 7.
  */
 export default function BusinessDetailPage({ params }: PageProps<"/admin/businesses/[id]">) {
   return (
@@ -27,5 +27,11 @@ async function Business({ params }: Pick<PageProps<"/admin/businesses/[id]">, "p
   await connection();
   const admin = await requireAdminPage();
   const { id } = await params;
-  return <BusinessPage businessId={id} canOverride={canAdmin(admin.role, "features.override")} />;
+  return (
+    <BusinessPage
+      businessId={id}
+      canOverride={canAdmin(admin.role, "features.override")}
+      canDeal={canAdmin(admin.role, "deal.create")}
+    />
+  );
 }

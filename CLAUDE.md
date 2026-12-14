@@ -78,3 +78,8 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   subscription's price is worked out (plan, interval, farms, deal, VAT from `PlatformSettings`);
   checkout, renewals, the billing page, invoices and the console all call it. Kobo throughout,
   each rated amount rounded to the nearest kobo, halves up.
+- Deals (`src/models/deal.ts`, `src/lib/billing/deals.ts`): one open per business, agreed or ended
+  in the console with a reason (`deal.create`). `dealAt(businessId, at)` is the deal in force at a
+  moment; `quoteFor()` (`src/lib/billing/quote.ts`) prices a business at a moment (its plan
+  version, that deal, VAT now) through `priceOf`. Businesses on Fowlex before billing got a 100%
+  deal until changed (migration `2026-12-22-subscriptions`).
