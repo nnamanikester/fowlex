@@ -16,6 +16,15 @@ const schema = new Schema({
   phone: { type: String, trim: true, default: "" },
   email: { type: String, trim: true, lowercase: true, default: "" },
   logoUrl: { type: String, default: null },
+  /**
+   * The business's own colours (Settings → Brand): a main colour, an optional accent ("#1F6F43"),
+   * and the ready theme they came from. None set: Fowlex's own look. See src/lib/brand.
+   */
+  brand: {
+    primary: { type: String, default: null, match: /^#[0-9A-F]{6}$/ },
+    accent: { type: String, default: null, match: /^#[0-9A-F]{6}$/ },
+    theme: { type: String, default: null },
+  },
 
   invoicePrefix: { type: String, trim: true, uppercase: true, default: "INV" },
   /** The number the next invoice gets; taken atomically by nextInvoiceNumber(). */

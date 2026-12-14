@@ -4,6 +4,7 @@ import { type Doc, naira, newDoc, pdfDay as day, type Tone } from "@/lib/pdf";
 import { Types } from "mongoose";
 
 import { HttpError } from "@/lib/auth/guard";
+import { paletteFor } from "@/lib/brand/palette";
 import { connectDb } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { payslip as payslipEmail } from "@/lib/emails/templates";
@@ -206,7 +207,10 @@ export async function resendPayslip(businessId: string, runId: string, lineId: s
 
 async function render(businessId: string, slips: Payslip[]) {
   const first = slips[0];
-  const found = await SettingsModel.findOne({ businessId }, { businessName: 1, address: 1, phone: 1, email: 1 }).lean();
+  const found = await SettingsModel.findOne(
+    { businessId },
+    { businessName: 1, address: 1, phone: 1, email: 1, brand: 1 },
+  ).lean();
   const settings = await withOwnName(businessId, { address: "", phone: "", email: "", ...found });
   const name = settings.businessName || first.farm || "Farm";
   const doc = await newDoc({
@@ -214,7 +218,13 @@ async function render(businessId: string, slips: Payslip[]) {
     kind: "Payslip",
     reference: `${monthName(first.period)} · ${first.number}`,
     status: statusOf(first),
-    brand: { name, address: settings?.address, phone: settings?.phone, email: settings?.email },
+    brand: {
+      name,
+      address: settings?.address,
+      phone: settings?.phone,
+      email: settings?.email,
+      colours: paletteFor(settings),
+    },
   });
   slips.forEach((slip, i) => {
     if (i) doc.section({ reference: `${monthName(slip.period)} · ${slip.number}`, status: statusOf(slip) });

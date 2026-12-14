@@ -5,6 +5,7 @@ import { Types } from "mongoose";
 import { type InvoiceLine, type InvoiceState, type InvoiceStatus, invoiceStatus, invoiceTotals } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { paletteFor } from "@/lib/brand/palette";
 import { PER_UNIT } from "@/lib/contracts/rules";
 import { addDays, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
@@ -454,7 +455,13 @@ export async function invoicePdf(businessId: string, id: string, today = lagosTo
     title: `Invoice ${invoice.number}`,
     kind: "Invoice",
     reference: invoice.number,
-    brand: { name, address: settings.address, phone: settings.phone, email: settings.email },
+    brand: {
+      name,
+      address: settings.address,
+      phone: settings.phone,
+      email: settings.email,
+      colours: paletteFor(settings),
+    },
     ...(status && { status }),
   });
 

@@ -8,7 +8,7 @@ export default function SettingsLayout({ children }: LayoutProps<"/settings">) {
     <RequirePermission permission="settings.manage">
       <PageHeader
         title="Settings"
-        description="Business details, farms, invoice numbering, approval limits and who can sign in."
+        description="Business details, your colours, farms, invoice numbering, approval limits and who can sign in."
       />
       <SettingsNav />
       {children}

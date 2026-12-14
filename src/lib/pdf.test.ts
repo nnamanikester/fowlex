@@ -1,7 +1,9 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { naira, newDoc, pdfDay, SENT_WITH } from "./pdf";
+import { docColours, naira, newDoc, pdfDay, SENT_WITH } from "./pdf";
+import { brandPalette } from "@/lib/brand/palette";
+import { coloursOf } from "@/test/pdf";
 
 const brand = {
   name: "Green Acres Farms",
@@ -115,5 +117,40 @@ describe("the document kit", () => {
     doc.section({ reference: "C" });
     expect(doc.pageCount()).toBe(3);
     expect(await pages(await doc.save("x"))).toHaveLength(3);
+  });
+});
+
+describe("a document in a business's own colours", () => {
+  const draw = async (colours: Parameters<typeof brandPalette>[0]) => {
+    const doc = await newDoc({
+      title: "Invoice INV-1",
+      kind: "Invoice",
+      brand: { ...brand, colours: brandPalette(colours) },
+    });
+    doc.totals([{ label: "Total", value: naira(100), strong: true }]);
+    doc.due("Balance due", naira(100), { note: "by 1 Dec 2026" });
+    doc.due("Net pay", naira(100), { full: true, note: "Paid" });
+    doc.note("How to pay", ["Transfer."]);
+    return coloursOf(await doc.save("x"));
+  };
+
+  it("draws the band, monogram, total's rule, amount due and notes' edge in it, with text that reads", async () => {
+    const green = await draw({ primary: "#1F6F43", accent: "#E0A526" });
+    expect(green).toContain("#1F6F43");
+    expect(green).toContain("#E0A526"); // the note's edge
+    expect(green).toContain("#FFFFFF"); // white on the green
+    expect(green).not.toContain("#BA2234");
+    // A pale gold: near-black text on it.
+    const gold = await draw({ primary: "#E0A526" });
+    expect(gold).toContain("#E0A526");
+    expect(gold).toContain("#0E212A");
+    expect(docColours(brandPalette({ primary: "#E0A526" }))).toMatchObject({ totalRuleWidth: 1.5 });
+  });
+
+  it("is Fowlex's without colours: the red band and charcoal panels", async () => {
+    const plain = await draw(null);
+    expect(plain).toContain("#BA2234");
+    expect(plain).toContain("#0E212A");
+    expect(plain).toContain("#AEB8BC");
   });
 });

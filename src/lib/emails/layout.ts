@@ -11,8 +11,12 @@
  * - Images only for the logo (a PNG: no app shows SVG), with alt text, so it reads with images off.
  *
  * Brand: Charcoal #0E212A for text and buttons, Comb Red #BA2234 for the top rule, Cream #FBF6EE
- * behind (brand/README.md).
+ * behind (brand/README.md). A business with its own colours (Settings → Brand) gets them on the
+ * top band, buttons, links and bullets instead, with text on them that reads (src/lib/brand); the
+ * neutrals and the notes' status colours stay Fowlex's.
  */
+
+import { emailColours, type Palette } from "@/lib/brand/palette";
 
 /** Where "Sent with Fowlex", at the foot of every email and PDF a business sends, leads. */
 export const FOWLEX_URL = "https://fowlex.com";
@@ -27,7 +31,11 @@ export type Brand = {
   address?: string;
   phone?: string;
   email?: string;
+  /** The business's own colours, or none for Fowlex's. */
+  colours?: Palette | null;
 };
+
+type Colours = ReturnType<typeof emailColours>;
 
 export type Tone = "info" | "success" | "warning" | "danger";
 
@@ -85,7 +93,7 @@ const rich = (s: string) =>
     .replace(/\n/g, "<br>");
 const plain = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1");
 
-function blockHtml(b: Block): string {
+function blockHtml(b: Block, E: Colours): string {
   switch (b.kind) {
     case "text":
       return `<p style="margin:0 0 16px;font-size:16px;line-height:26px;color:${C.ink};">${rich(b.text)}</p>`;
@@ -119,15 +127,15 @@ ${b.title ? `<strong style="display:block;margin-bottom:2px;font-size:15px;">${e
     }
     case "button":
       return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="fx-button" style="margin:8px 0 20px;">
-<tr><td align="center" bgcolor="${C.ink}" class="fx-btn" style="border-radius:10px;background:${C.ink};">
-<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeHref(b.href)}" style="height:48px;v-text-anchor:middle;width:260px;" arcsize="20%" stroke="f" fillcolor="${C.ink}"><w:anchorlock/><center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">${esc(b.label)}</center></v:roundrect><![endif]-->
-<!--[if !mso]><!--><a href="${safeHref(b.href)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">${esc(b.label)}</a><!--<![endif]-->
+<tr><td align="center" bgcolor="${E.button}" class="fx-btn" style="border-radius:10px;background:${E.button};">
+<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeHref(b.href)}" style="height:48px;v-text-anchor:middle;width:260px;" arcsize="20%" stroke="f" fillcolor="${E.button}"><w:anchorlock/><center style="color:${E.buttonInk};font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">${esc(b.label)}</center></v:roundrect><![endif]-->
+<!--[if !mso]><!--><a href="${safeHref(b.href)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:700;color:${E.buttonInk};text-decoration:none;border-radius:10px;">${esc(b.label)}</a><!--<![endif]-->
 </td></tr></table>`;
     case "link":
-      return `<p style="margin:-8px 0 20px;font-size:13px;line-height:20px;color:${C.muted};"><a href="${safeHref(b.href)}" target="_blank" style="color:#245A6E;text-decoration:underline;">${esc(b.label)}</a></p>`;
+      return `<p style="margin:-8px 0 20px;font-size:13px;line-height:20px;color:${C.muted};"><a href="${safeHref(b.href)}" target="_blank" class="fx-link" style="color:${E.link};text-decoration:underline;">${esc(b.label)}</a></p>`;
     case "list":
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
-${b.items.map((i) => `<tr><td width="18" valign="top" style="font-size:16px;line-height:24px;color:${C.red};">&#8226;</td><td style="font-size:15px;line-height:24px;color:${C.ink};padding-bottom:6px;">${rich(i)}</td></tr>`).join("\n")}
+${b.items.map((i) => `<tr><td width="18" valign="top" style="font-size:16px;line-height:24px;color:${E.bullet};">&#8226;</td><td style="font-size:15px;line-height:24px;color:${C.ink};padding-bottom:6px;">${rich(i)}</td></tr>`).join("\n")}
 </table>`;
     case "code":
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;">
@@ -162,6 +170,14 @@ function blockText(b: Block): string {
 
 /** The email as HTML for every mail app, and as plain text. */
 export function renderEmail(content: EmailContent, brand: Brand): { html: string; text: string } {
+  const E = emailColours(brand.colours ?? null);
+  // In dark mode Fowlex's charcoal button turns cream; a business's own colour stays itself.
+  const darkButton = brand.colours
+    ? `.fx-card .fx-btn{background:${E.button}!important;}
+.fx-card .fx-btn a{color:${E.buttonInk}!important;}
+.fx-card a.fx-link{color:${E.darkLink}!important;}`
+    : `.fx-card .fx-btn{background:#EDE8DF!important;}
+.fx-card .fx-btn a{color:#0E212A!important;}`;
   const logo = brand.logoUrl
     ? `<img src="${safeHref(brand.logoUrl)}" alt="${esc(brand.name)}" height="44" style="display:block;height:44px;width:auto;max-width:200px;border:0;outline:none;">`
     : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -185,7 +201,7 @@ export function renderEmail(content: EmailContent, brand: Brand): { html: string
 body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
 table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}
 img{-ms-interpolation-mode:bicubic;}
-a{color:#245A6E;}
+a{color:${E.link};}
 @media only screen and (max-width:620px){
 .fx-card{width:100%!important;border-radius:0!important;}
 .fx-pad{padding-left:20px!important;padding-right:20px!important;}
@@ -197,8 +213,7 @@ a{color:#245A6E;}
 .fx-card{background:#111D22!important;}
 .fx-card p,.fx-card td,.fx-ink,.fx-title{color:#EDE8DF!important;}
 .fx-card .fx-note{background:#1B2A30!important;color:#D9E2E5!important;}
-.fx-card .fx-btn{background:#EDE8DF!important;}
-.fx-card .fx-btn a{color:#0E212A!important;}
+${darkButton}
 .fx-panel{background:#16252B!important;border-color:#24363D!important;}
 .fx-foot,.fx-foot td,.fx-foot p{color:#93A1A6!important;}
 }
@@ -210,12 +225,12 @@ a{color:#245A6E;}
 <tr><td align="center" style="padding:28px 12px;">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="fx-card" style="width:600px;max-width:600px;background:${C.card};border-radius:14px;overflow:hidden;border:1px solid ${C.line};">
-<tr><td style="height:4px;line-height:4px;font-size:4px;background:${C.red};">&nbsp;</td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:4px;background:${E.band};">&nbsp;</td></tr>
 <tr><td class="fx-pad" style="padding:28px 40px 8px;">${logo}</td></tr>
 <tr><td class="fx-pad" style="padding:20px 40px 8px;font-family:${FONT};">
 <h1 class="fx-title" style="margin:0 0 16px;font-size:26px;line-height:34px;font-weight:800;color:${C.ink};letter-spacing:-0.3px;">${esc(content.title)}</h1>
 ${content.greeting ? `<p style="margin:0 0 16px;font-size:16px;line-height:26px;color:${C.ink};">${esc(content.greeting)}</p>` : ""}
-${content.blocks.map(blockHtml).join("\n")}
+${content.blocks.map((b) => blockHtml(b, E)).join("\n")}
 </td></tr>
 <tr><td class="fx-pad fx-foot" style="padding:20px 40px 28px;border-top:1px solid ${C.line};font-family:${FONT};">
 <p style="margin:0 0 4px;font-size:13px;line-height:20px;font-weight:700;color:${C.muted};">${esc(brand.name)}</p>

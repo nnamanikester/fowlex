@@ -67,6 +67,22 @@ Status tones (`success`, `warning`, `danger`, `info`) each have the solid, `-fg`
 Charts (step 1.5) get their own categorical palette, chosen so no series reads as profit or loss by
 accident.
 
+### A business's own colours
+
+A business can set a main colour and an accent (Settings → Brand). `src/lib/brand` works out the
+rest: shades, tints and text that reads on each (white or black, by WCAG contrast). A colour under
+4.5:1 on white is used only for fills and accents. Any text in it uses a darker shade.
+
+- **Dashboard:** `brand`, `brand-fg`, `brand-subtle`, `brand-line` and `nav-accent` take the
+  colour (`<BrandStyle>` in the dashboard layout). Buttons, neutrals and status colours stay
+  Fowlex's.
+- **Order, pay and portal pages:** `charcoal` and `comb` also take the colour's deep shade, so
+  their white text still reads.
+- **Emails and PDFs:** the colour goes on the top band, buttons, links, monogram, total rule and
+  amount due.
+
+With no colours set, nothing is overridden.
+
 ## Type
 
 The Pickriders pair: Urbanist for the interface, Geist Mono for codes (invoice numbers, batch

@@ -6,6 +6,8 @@ import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { type PDFFont, type PDFPage, PDFDocument, rgb } from "pdf-lib";
 
+import { readableShade } from "@/lib/brand/colour";
+import type { Palette } from "@/lib/brand/palette";
 import { formatRange } from "@/lib/dates";
 
 /**
@@ -15,7 +17,10 @@ import { formatRange } from "@/lib/dates";
  * - Type: Jost for titles (geometric, in the spirit of the brand's Futura) and Inter for everything
  *   else, embedded whole: the files in pdf-fonts are already cut to Latin and ₦ (about 25 KB each),
  *   since pdf-lib's own subsetting drops glyphs from these fonts. ₦ prints as ₦, accents stay.
- * - Brand: a Comb Red band at the top, Charcoal ink, warm Cream panels (brand/README.md).
+ * - Brand: a Comb Red band at the top, Charcoal ink, warm Cream panels (brand/README.md). A business
+ *   with its own colours (Settings, Brand) gets them on the band, its monogram, the total's rule,
+ *   the amount due and the notes' edge, with text on them that reads (src/lib/brand); the neutrals
+ *   and the status pills stay Fowlex's.
  * - Space: a 48pt margin, a 4pt rhythm, rows with room to breathe, long text wrapped, not cut.
  * - Every page: the farm's name and what the document is on later pages, a table's header again,
  *   and "Page 2 of 3" at the foot.
@@ -70,7 +75,45 @@ function fontBytes() {
   ) as unknown as Record<FontName, Uint8Array>);
 }
 
-export type DocBrand = { name: string; address?: string; phone?: string; email?: string };
+export type DocBrand = {
+  name: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  /** The business's own colours, or none for Fowlex's. */
+  colours?: Palette | null;
+};
+
+/** The colours a document's brand marks are drawn in: the business's own, else Fowlex's. */
+export function docColours(p: Palette | null | undefined) {
+  if (!p)
+    return {
+      band: COLORS.red,
+      tile: COLORS.ink,
+      tileInk: COLORS.cream,
+      totalRule: COLORS.ink,
+      totalRuleWidth: 0.75,
+      due: COLORS.ink,
+      dueLabel: COLORS.cream,
+      dueValue: COLORS.white,
+      dueNote: hex("#AEB8BC"),
+      noteEdge: COLORS.red,
+    };
+  const { base, ink } = p.primary;
+  return {
+    band: hex(base),
+    tile: hex(base),
+    tileInk: hex(ink),
+    totalRule: hex(base),
+    totalRuleWidth: 1.5,
+    due: hex(base),
+    dueLabel: hex(ink),
+    dueValue: hex(ink),
+    // Quieter than the amount, still reading on the colour.
+    dueNote: hex(readableShade(ink === "#FFFFFF" ? "#D5DADC" : "#3B4A51", base)),
+    noteEdge: hex(p.accent.base),
+  };
+}
 export type Cell = string | { text: string; font?: FontName; color?: ReturnType<typeof rgb> };
 export type Column = { header: string; width?: number; align?: "left" | "right" };
 
@@ -108,6 +151,7 @@ export async function newDoc(o: Options) {
   const left = MARGIN;
   const right = W - MARGIN;
   const width = right - left;
+  const B = docColours(o.brand.colours);
   const pages: PDFPage[] = [];
   /** Every piece of text drawn, in order: what a reader sees (the file's text is glyph ids). */
   const drawn: string[] = [];
@@ -183,7 +227,7 @@ export async function newDoc(o: Options) {
   const box = (x: number, top: number, w: number, h: number, color: ReturnType<typeof rgb>, radius = 6) =>
     page.drawSvgPath(roundRect(w, h, radius), { x, y: top, color, borderWidth: 0 });
 
-  const band = () => page.drawRectangle({ x: 0, y: H - 5, width: W, height: 5, color: COLORS.red });
+  const band = () => page.drawRectangle({ x: 0, y: H - 5, width: W, height: 5, color: B.band });
 
   const pill = (label: string, tone: Tone, xRight: number, at: number) => {
     const t = COLORS.tones[tone];
@@ -199,8 +243,8 @@ export async function newDoc(o: Options) {
     let top = H - 52;
     // A monogram: the farm's initial on a charcoal tile.
     const initial = clean(o.brand.name.trim()[0]?.toUpperCase() ?? "F", fonts.display) || "F";
-    box(left, top + 22, 34, 34, COLORS.ink, 8);
-    text(initial, left + 17, top - 1.5, { font: "display", size: 19, color: COLORS.cream, align: "center" });
+    box(left, top + 22, 34, 34, B.tile, 8);
+    text(initial, left + 17, top - 1.5, { font: "display", size: 19, color: B.tileInk, align: "center" });
     const nameLines = wrap(o.brand.name || "Farm", width / 2 - 50, "display", 17);
     text(nameLines[0], left + 46, top + 2, { font: "display", size: 17 });
     let ly = top - 14;
@@ -420,7 +464,7 @@ export async function newDoc(o: Options) {
       const x = right - w;
       for (const r of rows) {
         if (r.strong) {
-          rule(y + 12, x, right, COLORS.ink, 0.75);
+          rule(y + 12, x, right, B.totalRule, B.totalRuleWidth);
           y -= 4;
         }
         text(r.label, x + 8, y, {
@@ -446,20 +490,20 @@ export async function newDoc(o: Options) {
         // Wide: the label and note on the left, the amount on the right.
         const h = note ? 62 : 52;
         need(h + 16);
-        box(x, y, w, h, COLORS.ink, 10);
-        text(label, x + 20, y - 24, { font: "medium", size: 10, color: COLORS.cream });
-        if (note) text(note, x + 20, y - 40, { size: 8.5, color: hex("#AEB8BC") });
-        text(value, right - 20, y - (note ? 37 : 33), { font: "bold", size: 20, color: COLORS.white, align: "right" });
+        box(x, y, w, h, B.due, 10);
+        text(label, x + 20, y - 24, { font: "medium", size: 10, color: B.dueLabel });
+        if (note) text(note, x + 20, y - 40, { size: 8.5, color: B.dueNote });
+        text(value, right - 20, y - (note ? 37 : 33), { font: "bold", size: 20, color: B.dueValue, align: "right" });
         y -= h + 22;
         return;
       }
       // Narrow: stacked, so a long amount never meets its label.
       const h = note ? 82 : 66;
       need(h + 16);
-      box(x, y, w, h, COLORS.ink, 10);
-      text(label, x + 20, y - 22, { font: "medium", size: 9.5, color: COLORS.cream });
-      text(value, x + 20, y - 47, { font: "bold", size: 21, color: COLORS.white });
-      if (note) text(note, x + 20, y - 66, { size: 8.5, color: hex("#AEB8BC") });
+      box(x, y, w, h, B.due, 10);
+      text(label, x + 20, y - 22, { font: "medium", size: 9.5, color: B.dueLabel });
+      text(value, x + 20, y - 47, { font: "bold", size: 21, color: B.dueValue });
+      if (note) text(note, x + 20, y - 66, { size: 8.5, color: B.dueNote });
       y -= h + 22;
     },
 
@@ -471,7 +515,7 @@ export async function newDoc(o: Options) {
       const bg = tone === "plain" ? COLORS.soft : COLORS.tones[tone].bg;
       const ink = tone === "plain" ? COLORS.ink : COLORS.tones[tone].ink;
       box(left, y, width, h, bg, 8);
-      page.drawRectangle({ x: left, y: y - h, width: 3, height: h, color: tone === "plain" ? COLORS.red : ink });
+      page.drawRectangle({ x: left, y: y - h, width: 3, height: h, color: tone === "plain" ? B.noteEdge : ink });
       text(title, left + 18, y - 20, { font: "semibold", size: 10, color: ink });
       lines.forEach((l, i) =>
         text(l, left + 18, y - 36 - i * 14, { size: 9.5, color: tone === "plain" ? COLORS.muted : ink }),

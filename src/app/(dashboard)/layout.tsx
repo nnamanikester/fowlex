@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
+import { BrandStyle } from "@/components/brand-style";
 import { TestModeBanner } from "@/components/kit";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
+import { paletteFor } from "@/lib/brand/palette";
 import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
@@ -65,6 +67,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       batches={batches}
       badges={badges}
     >
+      <BrandStyle palette={paletteFor(settings)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <DashboardShell banner={banner}>{children}</DashboardShell>
     </WorkspaceProvider>

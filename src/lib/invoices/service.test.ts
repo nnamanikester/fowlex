@@ -16,11 +16,12 @@ import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { createOrder, deliverOrder, listOrders, outstanding } from "@/lib/sales/service";
-import { getSettings } from "@/lib/settings/service";
+import { getSettings, updateBrand } from "@/lib/settings/service";
 import { InvoiceModel } from "@/models/invoice";
 import { actor } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 import { makeFarm } from "@/test/farm";
+import { coloursOf } from "@/test/pdf";
 
 setupTestDb();
 beforeEach(() => {
@@ -192,6 +193,40 @@ describe("invoices", () => {
     expect((await PDFDocument.load((await invoicePdf(owner.businessId, inv.id, TODAY)).bytes)).getAuthor()).toBe(
       "Green Acres",
     );
+  });
+
+  it("bills in the business's own colours: its email and PDF carry them with text that reads; others keep theirs", async () => {
+    const sendAndDraw = async (name: string, colours: Record<string, string> | null) => {
+      const { owner, delivered } = await farm({ name });
+      if (colours) await updateBrand(owner, colours);
+      const inv = await createInvoice(owner, { orderIds: [(await delivered(10)).id] }, TODAY);
+      await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
+      const html = outbox().at(-1)!.html!;
+      return { html, pdf: await coloursOf((await invoicePdf(owner.businessId, inv.id, TODAY)).bytes) };
+    };
+    const green = await sendAndDraw("Green Acres", { primary: "#1F6F43" });
+    const navy = await sendAndDraw("Harbour Birds", { primary: "#1D3F6E", accent: "#E4572E" });
+    const plain = await sendAndDraw("Plain Farms", null);
+
+    // A deep green: the band and the button in it, white text on the button.
+    expect(green.html).toContain("background:#1F6F43;");
+    expect(green.html).toContain('bgcolor="#1F6F43"');
+    expect(green.html).toMatch(/fillcolor="#1F6F43"><w:anchorlock\/><center style="color:#FFFFFF;/);
+    expect(green.html).not.toContain("#BA2234");
+    expect(green.pdf).toContain("#1F6F43");
+    expect(green.pdf).toContain("#FFFFFF");
+    expect(green.pdf).not.toContain("#BA2234");
+    // A second business keeps its own.
+    expect(navy.html).toContain('bgcolor="#1D3F6E"');
+    expect(navy.html).not.toContain("#1F6F43");
+    expect(navy.pdf).toContain("#1D3F6E");
+    expect(navy.pdf).not.toContain("#1F6F43");
+    // None set: Fowlex's red band and charcoal button, exactly as before.
+    expect(plain.html).toContain("background:#BA2234;");
+    expect(plain.html).toContain('bgcolor="#0E212A"');
+    expect(plain.html).toContain(".fx-card .fx-btn{background:#EDE8DF!important;}");
+    expect(plain.pdf).toContain("#BA2234");
+    expect(plain.pdf).toContain("#0E212A");
   });
 
   it("voids one made in error: the number stays, the reason is kept and the orders can be billed again", async () => {

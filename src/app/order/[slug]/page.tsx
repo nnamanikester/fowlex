@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 
 import { OrderPage } from "./_components/order-page";
+import { BrandStyle } from "@/components/brand-style";
+import { paletteFor } from "@/lib/brand/palette";
 import { today } from "@/lib/dates";
 import { shopOffer } from "@/lib/shop/service";
 
@@ -41,5 +43,10 @@ async function Offer({ params }: Pick<PageProps<"/order/[slug]">, "params">) {
         </div>
       </main>
     );
-  return <OrderPage offer={offer} today={today()} />;
+  return (
+    <>
+      <BrandStyle palette={paletteFor(offer)} publicPage />
+      <OrderPage offer={offer} today={today()} />
+    </>
+  );
 }

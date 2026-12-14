@@ -79,6 +79,8 @@ describe("an invoice's pay link", () => {
       number: invoice.number,
       customerName: "The Grill",
       farm: { name: "Fowlex Farms" },
+      // No colours of its own: the page looks like Fowlex.
+      brand: { primary: null, accent: null, theme: null },
       totalKobo: 7_000_000,
       balanceKobo: 7_000_000,
       account: null,
