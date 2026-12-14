@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { businessesMigration, farmCollections } from "./2026-12-14-businesses";
+import { businessesMigration, FARM_COLLECTIONS } from "./2026-12-14-businesses";
 import { MIGRATIONS } from "./index";
 import { runMigrations } from "./runner";
 import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
@@ -34,7 +34,9 @@ async function oldFarm(name: string, settings: Record<string, unknown> | null = 
     .collection("users")
     .insertOne({ farmId: _id, email: `${name}@x.ng`, deletedAt: null });
   await db().collection("auditlogs").insertOne({ farmId: _id, action: "create", model: "Batch" });
-  await db().collection("counters").insertOne({ farmId: _id, key: "batch:2026", seq: 2 });
+  await db()
+    .collection("counters")
+    .insertOne({ farmId: _id, key: `batch:${name}`, seq: 2 });
   return _id;
 }
 
@@ -45,8 +47,8 @@ describe("the businesses migration", () => {
     expect(MIGRATIONS[0]).toBe(businessesMigration);
   });
 
-  it("covers every collection whose records belong to a farm", () => {
-    const names = farmCollections();
+  it("covers every collection whose records belonged to a farm", () => {
+    const names: readonly string[] = FARM_COLLECTIONS;
     expect(names).toEqual(
       expect.arrayContaining(["batches", "users", "auditlogs", "counters", "settings", "invoices"]),
     );

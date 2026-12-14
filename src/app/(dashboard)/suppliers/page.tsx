@@ -36,9 +36,9 @@ async function Suppliers({ searchParams }: Pick<PageProps<"/suppliers">, "search
   const money = can(user.role, "expense.read");
   // Without the money, the list of suppliers alone: no spending leaves the server.
   const data: SupplierAnalytics = money
-    ? await supplierAnalytics(user.farmId, period, today)
+    ? await supplierAnalytics(user.businessId, period, today)
     : {
-        rows: (await listSuppliers(user.farmId)).map((s) => ({
+        rows: (await listSuppliers(user.businessId)).map((s) => ({
           ...s,
           spentKobo: 0,
           purchases: 0,

@@ -179,7 +179,7 @@ describe("running the hatchery", () => {
       totalKobo: 8_100_000,
     });
     // The farm's shared costs keep the rent and the generator, not the hatchery's.
-    expect(await monthOverhead(actor.farmId, "2026-11", TODAY)).toMatchObject({
+    expect(await monthOverhead(actor, "2026-11", TODAY)).toMatchObject({
       expensesKobo: 10_000_000,
       depreciationKobo: 100_000,
     });
@@ -188,6 +188,6 @@ describe("running the hatchery", () => {
     const moved = await updateExpense(actor, diesel.id, { hatchery: false }, diesel.version);
     expect(moved.hatchery).toBe(false);
     expect((await hatcheryCosts(actor.farmId, "2026-11")).expensesKobo).toBe(0);
-    expect((await getExpense(actor.farmId, diesel.id))?.hatchery).toBe(false);
+    expect((await getExpense(actor.businessId, diesel.id))?.hatchery).toBe(false);
   });
 });

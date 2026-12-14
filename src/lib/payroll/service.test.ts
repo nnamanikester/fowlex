@@ -114,7 +114,7 @@ describe("working out a month's pay", () => {
       { date: "2026-11-05", entries: [{ employeeId: line(run, "Musa").employeeId, status: "present" }] },
       TODAY,
     );
-    const now = (await getRun(owner.farmId, run.id))!;
+    const now = (await getRun(owner.businessId, run.id))!;
     expect(line(now, "Tunde")).toMatchObject({
       basis: `${batch.code} closed`,
       grossKobo: 15_000_000,
@@ -122,8 +122,8 @@ describe("working out a month's pay", () => {
     });
     expect(line(now, "Musa").grossKobo).toBe(1_400_000);
     expect(now.totals).toMatchObject({ grossKobo: 23_900_000, advanceKobo: 1_500_000, netKobo: 22_400_000, people: 4 });
-    expect(await listRuns(owner.farmId)).toHaveLength(1);
-    expect(await getRun(owner.farmId, "nope")).toBeNull();
+    expect(await listRuns(owner.businessId)).toHaveLength(1);
+    expect(await getRun(owner.businessId, "nope")).toBeNull();
   });
 
   it("adds bonuses and deductions, and leaves someone out", async () => {
@@ -191,11 +191,11 @@ describe("approving and paying", () => {
     expect(
       (await ExpenseModel.findOne({ _id: line(approved, "Kemi").expense!.id, farmId: owner.farmId }).lean())?.method,
     ).toBe("later");
-    expect((await listAdvances(owner.farmId, bola.id))[0]).toMatchObject({ id: advance.id, balanceKobo: 0 });
+    expect((await listAdvances(owner.businessId, bola.id))[0]).toMatchObject({ id: advance.id, balanceKobo: 0 });
 
     // The month is done: attendance and advances for it can't change, and it can't be approved again.
-    expect(await attendanceLock(owner.farmId, "2026-11-03")).toMatch(/November 2026's pay is approved/);
-    expect(await attendanceLock(owner.farmId, "2026-12-03")).toBeNull();
+    expect(await attendanceLock(owner.businessId, "2026-11-03")).toMatch(/November 2026's pay is approved/);
+    expect(await attendanceLock(owner.businessId, "2026-12-03")).toBeNull();
     expect(await refusal(createAdvance(owner, { employeeId: bola.id, amountKobo: 100_000 }, TODAY))).toMatchObject({
       code: "pay_approved",
     });
@@ -231,7 +231,7 @@ describe("approving and paying", () => {
     expect(after.payState).toBe("part-paid");
     expect(await refusal(reopenRun(owner, run.id))).toMatchObject({ code: "run_paid" });
     await markPaid(owner, line(approved, "Kemi").expense!.id, { method: "cash" }, TODAY);
-    expect((await getRun(owner.farmId, run.id))!.payState).toBe("paid");
+    expect((await getRun(owner.businessId, run.id))!.payState).toBe("paid");
     expect((await payRun(owner, run.id)).results).toEqual([]);
   });
 
@@ -259,11 +259,11 @@ describe("approving and paying", () => {
     expect(
       await ExpenseModel.findOne({ _id: line(approved, "Bola").expense!.id, farmId: owner.farmId }).lean(),
     ).toBeNull();
-    expect((await listAdvances(owner.farmId, bola.id))[0].balanceKobo).toBe(1_000_000);
-    expect(await attendanceLock(owner.farmId, "2026-11-03")).toBeNull();
+    expect((await listAdvances(owner.businessId, bola.id))[0].balanceKobo).toBe(1_000_000);
+    expect(await attendanceLock(owner.businessId, "2026-11-03")).toBeNull();
     expect(await refusal(reopenRun(owner, run.id))).toMatchObject({ code: "draft" });
     await deleteRun(owner, run.id);
-    expect(await listRuns(owner.farmId)).toEqual([]);
+    expect(await listRuns(owner.businessId)).toEqual([]);
   });
 
   it("pays a share for a month someone left part-way; skips who's left out; reports a transfer that throws", async () => {
@@ -275,7 +275,7 @@ describe("approving and paying", () => {
     const out = await adjustLine(owner, run.id, kemi.id, { excluded: true }, run.version);
     const approved = await approveRun(owner, run.id, out.version, TODAY);
     expect(line(approved, "Kemi").expense).toBeNull();
-    expect((await listAdvances(owner.farmId, kemi.id))[0].balanceKobo).toBe(100_000);
+    expect((await listAdvances(owner.businessId, kemi.id))[0].balanceKobo).toBe(100_000);
     vi.spyOn(payouts, "payExpense").mockRejectedValueOnce(new Error("Paystack is busy."));
     expect((await payRun(owner, run.id)).results[0]).toEqual({
       name: "Bola",

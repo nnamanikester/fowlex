@@ -46,16 +46,16 @@ const view = (s: Doc): SupplierView => ({
 });
 
 /** The farm's suppliers, A to Z. */
-export async function listSuppliers(farmId: string): Promise<SupplierView[]> {
+export async function listSuppliers(businessId: string): Promise<SupplierView[]> {
   await connectDb();
-  const docs = await SupplierModel.find({ farmId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
+  const docs = await SupplierModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
   return docs.map((d) => view(d as unknown as Doc));
 }
 
-export async function getSupplier(farmId: string, id: string): Promise<SupplierView | null> {
+export async function getSupplier(businessId: string, id: string): Promise<SupplierView | null> {
   await connectDb();
   if (!Types.ObjectId.isValid(id)) return null;
-  const doc = await SupplierModel.findOne({ _id: id, farmId }).lean();
+  const doc = await SupplierModel.findOne({ _id: id, businessId }).lean();
   return doc ? view(doc as unknown as Doc) : null;
 }
 
@@ -85,14 +85,15 @@ const stale = () => new HttpError(409, "stale", "Someone changed this supplier w
 export async function createSupplier(actor: CurrentUser, input: Record<string, unknown>): Promise<SupplierView> {
   const values = clean(input);
   await connectDb();
-  if (await SupplierModel.exists({ farmId: actor.farmId, nameKey: nameKey(values.name) })) throw duplicate(values.name);
+  if (await SupplierModel.exists({ businessId: actor.businessId, nameKey: nameKey(values.name) }))
+    throw duplicate(values.name);
   const bank = await checkedBank(values.bank);
   try {
     const doc = await SupplierModel.create({
       ...values,
       bank,
       nameKey: nameKey(values.name),
-      farmId: actor.farmId,
+      businessId: actor.businessId,
       createdBy: actor.id,
     });
     return view(doc.toObject() as unknown as Doc);
@@ -104,7 +105,9 @@ export async function createSupplier(actor: CurrentUser, input: Record<string, u
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await SupplierModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await SupplierModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That supplier doesn't exist any more.");
   return doc;
 }
@@ -142,8 +145,8 @@ export async function deleteSupplier(actor: CurrentUser, id: string) {
  * The Paystack recipient to pay a supplier, made now if Paystack couldn't make it when the account
  * was saved. Refused when the supplier has no bank account.
  */
-export async function payableRecipient(farmId: string, id: string) {
-  const doc = await SupplierModel.findOne({ _id: id, farmId });
+export async function payableRecipient(businessId: string, id: string) {
+  const doc = await SupplierModel.findOne({ _id: id, businessId });
   if (!doc) throw new HttpError(404, "not_found", "That supplier doesn't exist any more.");
   const bank = doc.bank;
   if (!bank)

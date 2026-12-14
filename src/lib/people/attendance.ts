@@ -34,9 +34,9 @@ type Worker = {
 };
 
 /** People paid by the day who worked here at some point from `from` to `to`. */
-async function dailyWorkers(farmId: string, from: string, to: string) {
+async function dailyWorkers(businessId: string, from: string, to: string) {
   return (await EmployeeModel.find({
-    farmId,
+    businessId,
     payType: "daily",
     startDate: { $lte: to },
     $or: [{ leftOn: null }, { leftOn: { $gte: from } }],
@@ -49,14 +49,14 @@ async function dailyWorkers(farmId: string, from: string, to: string) {
 const employed = (w: Worker, date: string) => w.startDate <= date && (!w.leftOn || w.leftOn >= date);
 
 /** The days each worker sent in a daily log (as a Fowlex user with their email), from `from` to `to`. */
-async function loggedDays(farmId: string, workers: Worker[], from: string, to: string) {
+async function loggedDays(businessId: string, workers: Worker[], from: string, to: string) {
   const emails = workers.map((w) => w.email).filter((e): e is string => !!e);
   const days = new Map<string, Set<string>>();
   if (!emails.length) return days;
-  const users = await UserModel.find({ farmId, email: { $in: emails } }, { email: 1 }).lean();
+  const users = await UserModel.find({ businessId, email: { $in: emails } }, { email: 1 }).lean();
   const byUser = new Map(users.map((u) => [String(u._id), workers.find((w) => w.email === u.email)!]));
   const logs = await DailyLogModel.find(
-    { farmId, createdBy: { $in: [...byUser.keys()] }, date: { $gte: from, $lte: to } },
+    { businessId, createdBy: { $in: [...byUser.keys()] }, date: { $gte: from, $lte: to } },
     { createdBy: 1, date: 1 },
   ).lean();
   for (const log of logs) {
@@ -68,13 +68,13 @@ async function loggedDays(farmId: string, workers: Worker[], from: string, to: s
 }
 
 /** A day's attendance sheet: everyone paid by the day who worked here then. */
-export async function attendanceDay(farmId: string, date: string): Promise<AttendanceRow[]> {
+export async function attendanceDay(businessId: string, date: string): Promise<AttendanceRow[]> {
   await connectDb();
   if (!isISODate(date)) return [];
-  const workers = (await dailyWorkers(farmId, date, date)).filter((w) => employed(w, date));
+  const workers = (await dailyWorkers(businessId, date, date)).filter((w) => employed(w, date));
   const [marks, logged] = await Promise.all([
-    AttendanceModel.find({ farmId, date, employeeId: { $in: workers.map((w) => w._id) } }).lean(),
-    loggedDays(farmId, workers, date, date),
+    AttendanceModel.find({ businessId, date, employeeId: { $in: workers.map((w) => w._id) } }).lean(),
+    loggedDays(businessId, workers, date, date),
   ]);
   const status = new Map(marks.map((m) => [String(m.employeeId), (m.status ?? null) as Attendance | null]));
   return workers.map((w) => ({
@@ -91,16 +91,16 @@ export async function attendanceDay(farmId: string, date: string): Promise<Atten
  * How many days each person paid by the day worked from `from` to `to`: marked days (a half day is
  * half), and days they sent in a daily log that weren't marked.
  */
-export async function daysWorked(farmId: string, from: string, to: string): Promise<Map<string, number>> {
+export async function daysWorked(businessId: string, from: string, to: string): Promise<Map<string, number>> {
   await connectDb();
-  const workers = await dailyWorkers(farmId, from, to);
+  const workers = await dailyWorkers(businessId, from, to);
   const [marks, logged] = await Promise.all([
     AttendanceModel.find({
-      farmId,
+      businessId,
       date: { $gte: from, $lte: to },
       employeeId: { $in: workers.map((w) => w._id) },
     }).lean(),
-    loggedDays(farmId, workers, from, to),
+    loggedDays(businessId, workers, from, to),
   ]);
   const days = new Map<string, number>(workers.map((w) => [String(w._id), 0]));
   const marked = new Map<string, Set<string>>();
@@ -124,7 +124,7 @@ export async function saveAttendance(
   actor: CurrentUser,
   input: { date?: unknown; entries?: unknown },
   today = lagosToday(),
-  locked: (farmId: string, date: string) => Promise<string | null> = async () => null,
+  locked: (businessId: string, date: string) => Promise<string | null> = async () => null,
 ) {
   const date = input.date;
   if (typeof date !== "string" || !isISODate(date))
@@ -142,11 +142,11 @@ export async function saveAttendance(
   )
     throw new HttpError(400, "invalid_attendance", "Mark who came, then save.", "entries");
   await connectDb();
-  const why = await locked(actor.farmId, date);
+  const why = await locked(actor.businessId, date);
   if (why) throw new HttpError(409, "attendance_locked", why);
   const ids = [...new Set(entries.map((e) => e.employeeId as string))];
   const workers = (await EmployeeModel.find({
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     _id: { $in: ids },
     payType: "daily",
   }).lean()) as unknown as Worker[];
@@ -163,9 +163,16 @@ export async function saveAttendance(
     );
   for (const e of entries)
     await AttendanceModel.updateOne(
-      { farmId: new Types.ObjectId(actor.farmId), employeeId: new Types.ObjectId(e.employeeId as string), date },
-      { $set: { status: (e.status ?? null) as Attendance }, $setOnInsert: { createdBy: new Types.ObjectId(actor.id) } },
+      {
+        businessId: new Types.ObjectId(actor.businessId),
+        employeeId: new Types.ObjectId(e.employeeId as string),
+        date,
+      },
+      {
+        $set: { status: (e.status ?? null) as Attendance },
+        $setOnInsert: { farmId: new Types.ObjectId(actor.farmId), createdBy: new Types.ObjectId(actor.id) },
+      },
       { upsert: true },
     );
-  return attendanceDay(actor.farmId, date);
+  return attendanceDay(actor.businessId, date);
 }

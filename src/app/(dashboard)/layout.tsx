@@ -27,13 +27,13 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 }
 
 async function SignedIn({ children }: { children: React.ReactNode }) {
-  const { id, name, email, role, farmId } = await requireUser();
+  const { id, name, email, role, farmId, businessId } = await requireUser();
   // The batches the switcher offers; roles that can't see batches get none.
   const [batches, items, waiting, settings, counts] = await Promise.all([
     can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
     can(role, "inventory.read") ? loadItems(farmId) : [],
-    can(role, "expense.approve") ? pendingApprovals(farmId) : 0,
-    loadSettings(farmId),
+    can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
+    loadSettings(businessId),
     // Store counts waiting for someone who can put the stock right.
     can(role, "inventory.write") ? waitingCountTotal(farmId) : 0,
   ]);

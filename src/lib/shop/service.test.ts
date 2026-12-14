@@ -11,7 +11,7 @@ import { createLog } from "@/lib/logs/service";
 import { createHouse } from "@/lib/houses/service";
 import { listOrders, priceFor } from "@/lib/sales/service";
 import { getSettings } from "@/lib/settings/service";
-import { FarmModel } from "@/models/farm";
+import { BusinessModel } from "@/models/business";
 import { UserModel } from "@/models/user";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
@@ -32,7 +32,7 @@ const refusal = (p: Promise<unknown>) =>
 async function farm({ on = true } = {}) {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
-  await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
+  await BusinessModel.updateOne({ _id: owner.businessId }, { name: "Fowlex Farms" });
   await UserModel.create({ farmId: owner.farmId, email: `ada-${owner.id}@f.com`, name: "Ada", role: "owner" });
   const house = await createHouse(owner, { name: "House 1", capacity: 50_000 });
   const place = async (placedOn: string, delivered: number) =>
@@ -55,7 +55,7 @@ async function farm({ on = true } = {}) {
   const old = await place("2026-10-10", 300); // 48 days: ready
   const young = await place("2026-10-27", 500); // ready from 2 Dec (35 days old)
   if (on) await updateShop(owner, { enabled: true, prices: [{ name: "", pricing: "perKg", priceKobo: 320_000 }] });
-  const slug = (await shopSettings(owner.farmId)).slug!;
+  const slug = (await shopSettings(owner.businessId)).slug!;
   const form = (over: Record<string, unknown> = {}) => ({
     birds: 50,
     date: TODAY,
@@ -74,7 +74,12 @@ async function farm({ on = true } = {}) {
 describe("the order page", () => {
   it("is off until a price is set and it's turned on, then gets an address from the farm's name", async () => {
     const { owner } = await farm({ on: false });
-    expect(await shopSettings(owner.farmId)).toMatchObject({ enabled: false, slug: null, delivers: true, prices: [] });
+    expect(await shopSettings(owner.businessId)).toMatchObject({
+      enabled: false,
+      slug: null,
+      delivers: true,
+      prices: [],
+    });
     expect(await refusal(updateShop(owner, { enabled: true }))).toMatchObject({ field: "prices" });
     expect(await refusal(updateShop(owner, { prices: [] }))).toMatchObject({ field: "prices" });
     expect(
@@ -139,7 +144,7 @@ describe("the order page", () => {
       estimateKobo: priceEstimate({ pricing: "perKg", priceKobo: 320_000 }, 400, 2000),
       exact: false,
     });
-    const [order] = await listOrders(owner.farmId);
+    const [order] = await listOrders(owner.businessId);
     expect(order).toMatchObject({
       source: "online",
       status: "pending",
@@ -157,7 +162,7 @@ describe("the order page", () => {
       weighed: false,
     });
     expect(order.invoiceId).toBeTruthy();
-    const [customer] = (await listCustomers(owner.farmId)).filter((c) => !c.walkIn);
+    const [customer] = (await listCustomers(owner.businessId)).filter((c) => !c.walkIn);
     expect(customer).toMatchObject({
       name: "The Grill",
       contactName: "Chidi Okafor",
@@ -203,10 +208,10 @@ describe("the order page", () => {
       today: TODAY,
     });
     expect(placed.estimateKobo).toBe(9_000_000);
-    const [order] = await listOrders(owner.farmId);
+    const [order] = await listOrders(owner.businessId);
     expect(order).toMatchObject({ customerId: grill.id, contract: { number: "CON-2026-0001" }, totalKobo: 9_000_000 });
     expect(order.notes).toBe("Deliver to: 12 Allen Avenue");
-    expect((await listCustomers(owner.farmId)).filter((c) => !c.walkIn)).toHaveLength(1);
+    expect((await listCustomers(owner.businessId)).filter((c) => !c.walkIn)).toHaveLength(1);
   });
 
   it("refuses what can't be booked, in words a customer understands", async () => {
@@ -283,8 +288,8 @@ describe("the farm's prices", () => {
   it("sells at several prices: customers choose, the order is priced by their choice, and new orders start from the first", async () => {
     const { owner, form } = await farm({ on: false });
     // A farm that only set a price per kg in Settings has that one until it saves a list.
-    await (await getSettings(owner.farmId)).set({ defaultPricePerKgKobo: 300_000 }).save();
-    expect(await farmPrices(owner.farmId)).toEqual([
+    await (await getSettings(owner.businessId)).set({ defaultPricePerKgKobo: 300_000 }).save();
+    expect(await farmPrices(owner.businessId)).toEqual([
       { id: "kg", name: "By weight", pricing: "perKg", priceKobo: 300_000 },
     ]);
     const { prices } = await updateShop(owner, {
@@ -296,10 +301,10 @@ describe("the farm's prices", () => {
       ],
     });
     expect(prices.map((p) => p.name)).toEqual(["Live bird", "Big bird", "By weight"]);
-    const slug = (await shopSettings(owner.farmId)).slug!;
+    const slug = (await shopSettings(owner.businessId)).slug!;
     // Settings' price per kg follows the list.
-    expect((await getSettings(owner.farmId)).defaultPricePerKgKobo).toBe(320_000);
-    expect(await priceFor(owner.farmId, String(oid()), TODAY)).toMatchObject({
+    expect((await getSettings(owner.businessId)).defaultPricePerKgKobo).toBe(320_000);
+    expect(await priceFor(owner.businessId, String(oid()), TODAY)).toMatchObject({
       pricing: "perBird",
       priceKobo: 700_000,
     });
@@ -308,7 +313,7 @@ describe("the farm's prices", () => {
     expect(await refusal(placeOnlineOrder(slug, form(), { today: TODAY }))).toMatchObject({ field: "priceId" });
     const placed = await placeOnlineOrder(slug, form({ birds: 10, priceId: prices[1].id }), { today: TODAY });
     expect(placed).toMatchObject({ estimateKobo: 9_000_000, exact: true });
-    const [order] = await listOrders(owner.farmId);
+    const [order] = await listOrders(owner.businessId);
     expect(order).toMatchObject({ totalKobo: 9_000_000, notes: "Big bird. Collecting from the farm" });
     expect(order.lines[0]).toMatchObject({ pricing: "perBird", priceKobo: 900_000 });
     expect(outbox().find((m) => m.subject.startsWith("Your order"))!.text).toContain("It comes to: ₦90,000.00");

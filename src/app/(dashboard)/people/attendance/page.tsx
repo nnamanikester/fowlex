@@ -30,8 +30,8 @@ async function Sheet({ searchParams }: Pick<PageProps<"/people/attendance">, "se
   const { date: asked } = await searchParams;
   const date = typeof asked === "string" && isISODate(asked) && asked <= today ? asked : today;
   const [rows, month] = await Promise.all([
-    attendanceDay(user.farmId, date),
-    daysWorked(user.farmId, `${date.slice(0, 7)}-01`, date),
+    attendanceDay(user.businessId, date),
+    daysWorked(user.businessId, `${date.slice(0, 7)}-01`, date),
   ]);
   return (
     <AttendanceSheet

@@ -73,15 +73,15 @@ export type SupplierAnalytics = {
 const sum = (xs: { amountKobo: number }[]) => xs.reduce((n, x) => n + x.amountKobo, 0);
 
 export async function supplierAnalytics(
-  farmId: string,
+  businessId: string,
   period: PeriodRange,
   today: string,
 ): Promise<SupplierAnalytics> {
   await connectDb();
-  const farm = new Types.ObjectId(farmId);
-  const bought = { farmId, supplierId: { $ne: null }, approval: { $ne: "rejected" as const } };
+  const business = new Types.ObjectId(businessId);
+  const bought = { businessId, supplierId: { $ne: null }, approval: { $ne: "rejected" as const } };
   const [suppliers, inPeriod, before, unpaid, paid, paidBefore, lastBuys, lines, payouts] = await Promise.all([
-    listSuppliers(farmId),
+    listSuppliers(businessId),
     ExpenseModel.find(
       { ...bought, date: { $gte: period.from, $lte: period.to } },
       { supplierId: 1, amountKobo: 1, date: 1 },
@@ -103,7 +103,7 @@ export async function supplierAnalytics(
       { amountKobo: 1 },
     ).lean(),
     ExpenseModel.aggregate<{ _id: Types.ObjectId; last: string }>([
-      { $match: { farmId: farm, deletedAt: null, supplierId: { $ne: null }, approval: { $ne: "rejected" } } },
+      { $match: { businessId: business, deletedAt: null, supplierId: { $ne: null }, approval: { $ne: "rejected" } } },
       { $group: { _id: "$supplierId", last: { $max: "$date" } } },
     ]),
     // Every stock line bought, newest first, for prices.
@@ -113,7 +113,9 @@ export async function supplierAnalytics(
       date: string;
       supplierId: Types.ObjectId | null;
     }>([
-      { $match: { farmId: farm, deletedAt: null, approval: { $ne: "rejected" }, "lines.0": { $exists: true } } },
+      {
+        $match: { businessId: business, deletedAt: null, approval: { $ne: "rejected" }, "lines.0": { $exists: true } },
+      },
       { $unwind: "$lines" },
       {
         $project: {
@@ -126,7 +128,10 @@ export async function supplierAnalytics(
       },
       { $sort: { date: -1, createdAt: -1 } },
     ]),
-    PayoutModel.find({ farmId, supplierId: { $ne: null } }, { supplierId: 1, amountKobo: 1, status: 1, createdAt: 1 })
+    PayoutModel.find(
+      { businessId, supplierId: { $ne: null } },
+      { supplierId: 1, amountKobo: 1, status: 1, createdAt: 1 },
+    )
       .sort({ createdAt: -1 })
       .limit(10)
       .lean(),
@@ -167,7 +172,7 @@ export async function supplierAnalytics(
 
   // Each item's latest price and the one before it.
   const itemIds = [...new Set(lines.map((l) => String(l.itemId)))];
-  const items = await InventoryItemModel.find({ farmId, _id: { $in: itemIds } }, { name: 1, unit: 1 })
+  const items = await InventoryItemModel.find({ businessId, _id: { $in: itemIds } }, { name: 1, unit: 1 })
     .setOptions({ withDeleted: true })
     .lean();
   const prices = items

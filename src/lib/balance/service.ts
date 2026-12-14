@@ -109,11 +109,11 @@ const view = (e: EntryDoc, running: number): EntryView => ({
 const ordered = { occurredAt: 1, _id: 1 } as const;
 
 /** Every movement in this mode, newest first, each with the balance it left. */
-export async function listEntries(farmId: string): Promise<EntryView[]> {
+export async function listEntries(businessId: string): Promise<EntryView[]> {
   await connectDb();
   const mode = paystackMode();
   if (mode === "off") return [];
-  const docs = (await BalanceEntryModel.find({ farmId, mode }).sort(ordered).lean()) as unknown as EntryDoc[];
+  const docs = (await BalanceEntryModel.find({ businessId, mode }).sort(ordered).lean()) as unknown as EntryDoc[];
   let running = 0;
   const views = docs.map((d) => {
     running += signed(d);
@@ -137,7 +137,7 @@ export type BalanceSummary = {
 };
 
 /** The balance as Paystack and Fowlex each see it, and whether they match. */
-export async function balanceSummary(farmId: string): Promise<BalanceSummary> {
+export async function balanceSummary(businessId: string): Promise<BalanceSummary> {
   await connectDb();
   const mode = paystackMode();
   if (mode === "off")
@@ -152,9 +152,9 @@ export async function balanceSummary(farmId: string): Promise<BalanceSummary> {
       topUp: null,
     };
   const [account, totals] = await Promise.all([
-    PaystackAccountModel.findOne({ farmId, mode }).lean(),
+    PaystackAccountModel.findOne({ businessId, mode }).lean(),
     BalanceEntryModel.aggregate<{ _id: null; kobo: number; pending: number }>([
-      { $match: { farmId: new Types.ObjectId(farmId), mode } },
+      { $match: { businessId: new Types.ObjectId(businessId), mode } },
       {
         $group: {
           _id: null,
@@ -186,10 +186,10 @@ export async function balanceSummary(farmId: string): Promise<BalanceSummary> {
   };
 }
 
-async function accountFor(farmId: string, mode: Mode) {
+async function accountFor(businessId: string, mode: Mode) {
   return PaystackAccountModel.findOneAndUpdate(
-    { farmId, mode },
-    { $setOnInsert: { farmId, mode } },
+    { businessId, mode },
+    { $setOnInsert: { businessId, mode } },
     { upsert: true, returnDocument: "after" },
   );
 }
@@ -207,7 +207,7 @@ async function book(entry: Record<string, unknown>) {
 
 type PayoutDoc = {
   _id: Types.ObjectId;
-  farmId: Types.ObjectId;
+  businessId: Types.ObjectId;
   createdBy?: Types.ObjectId | null;
   expenseId: Types.ObjectId;
   reference: string;
@@ -227,7 +227,7 @@ async function about(p: PayoutDoc) {
   return {
     number: expense?.number ?? "",
     common: {
-      farmId: p.farmId,
+      businessId: p.businessId,
       createdBy: p.createdBy ?? null,
       channel: "fowlex" as const,
       initiatedByName: user?.name ?? "",
@@ -250,8 +250,8 @@ const describe = (category: EntryCategory, name: string, number: string) =>
       : `Returned: transfer to ${name}${number ? ` (${number})` : ""}`;
 
 /** Only once the book is open: before that, the opening balance takes in whatever happened. */
-async function bookOpen(farmId: Types.ObjectId, mode: Mode) {
-  return !!(await PaystackAccountModel.exists({ farmId, mode, openedAt: { $ne: null } }));
+async function bookOpen(businessId: Types.ObjectId, mode: Mode) {
+  return !!(await PaystackAccountModel.exists({ businessId, mode, openedAt: { $ne: null } }));
 }
 
 /**
@@ -265,7 +265,7 @@ export async function recordTransferSent(reference: string) {
     const mode = paystackMode();
     if (mode === "off") return;
     const p = (await PayoutModel.findOne({ reference }).lean()) as unknown as PayoutDoc | null;
-    if (!p || !(await bookOpen(p.farmId, mode))) return;
+    if (!p || !(await bookOpen(p.businessId, mode))) return;
     const { number, common } = await about(p);
     const paystack = { reference: p.reference, transferCode: p.transferCode ?? null, transferId: p.transferId ?? null };
     const fee = p.feeKobo || estimatedFee(p.amountKobo);
@@ -310,7 +310,7 @@ export async function recordTransferUndone(reference: string, how: "failed" | "r
       for (const e of unconfirmed) await e.softDelete();
       return;
     }
-    if (!(await bookOpen(p.farmId, mode))) return;
+    if (!(await bookOpen(p.businessId, mode))) return;
     const { number, common } = await about(p);
     await book({
       ...common,
@@ -353,17 +353,19 @@ function classify(row: LedgerRow, payout: PayoutDoc | null, mode: Mode): { categ
 }
 
 /** The Fowlex transfer behind a ledger row: by Paystack's transfer id, else the expense number in its reason. */
-async function payoutFor(farmId: Types.ObjectId, row: LedgerRow): Promise<PayoutDoc | null> {
+async function payoutFor(businessId: Types.ObjectId, row: LedgerRow): Promise<PayoutDoc | null> {
   if (!/transfer/i.test(row.model)) return null;
   if (row.modelRow) {
-    const byId = await PayoutModel.findOne({ farmId, transferId: row.modelRow }).lean();
+    const byId = await PayoutModel.findOne({ businessId, transferId: row.modelRow }).lean();
     if (byId) return byId as unknown as PayoutDoc;
   }
   const number = /EXP-\d{4}-\d+/.exec(row.reason)?.[0];
   if (!number) return null;
-  const expense = await ExpenseModel.findOne({ farmId, number }, { _id: 1 }).setOptions({ withDeleted: true }).lean();
+  const expense = await ExpenseModel.findOne({ businessId, number }, { _id: 1 })
+    .setOptions({ withDeleted: true })
+    .lean();
   if (!expense) return null;
-  return (await PayoutModel.findOne({ farmId, expenseId: expense._id })
+  return (await PayoutModel.findOne({ businessId, expenseId: expense._id })
     .sort({ createdAt: -1 })
     .lean()) as unknown as PayoutDoc | null;
 }
@@ -373,13 +375,13 @@ async function payoutFor(farmId: Types.ObjectId, row: LedgerRow): Promise<Payout
  * it added an entry, and the amount when that was funding.
  */
 async function importRow(
-  farmId: Types.ObjectId,
+  businessId: Types.ObjectId,
   mode: Mode,
   row: LedgerRow,
 ): Promise<{ added: boolean; fundedKobo: number | null }> {
   const none = { added: false, fundedKobo: null };
-  if (await BalanceEntryModel.exists({ farmId, mode, "paystack.ledgerId": row.id })) return none;
-  const payout = await payoutFor(farmId, row);
+  if (await BalanceEntryModel.exists({ businessId, mode, "paystack.ledgerId": row.id })) return none;
+  const payout = await payoutFor(businessId, row);
   const { category, channel } = classify(row, payout, mode);
   const confirmed = {
     status: "confirmed",
@@ -396,7 +398,7 @@ async function importRow(
     if (row.modelRow && !payout.transferId)
       await PayoutModel.updateOne({ _id: payout._id }, { $set: { transferId: row.modelRow } });
     const mine = await BalanceEntryModel.findOneAndUpdate(
-      { farmId, mode, payoutId: payout._id, category, status: "pending" },
+      { businessId, mode, payoutId: payout._id, category, status: "pending" },
       { $set: confirmed },
       { returnDocument: "after" },
     );
@@ -410,7 +412,7 @@ async function importRow(
         ? "Balance top-up"
         : row.reason || category;
   const entry = {
-    ...(extra?.common ?? { farmId, createdBy: null, channel, initiatedByName: "", counterparty: null }),
+    ...(extra?.common ?? { businessId, createdBy: null, channel, initiatedByName: "", counterparty: null }),
     channel: payout ? "fowlex" : channel,
     mode,
     key: `ledger:${row.id}`,
@@ -436,21 +438,23 @@ async function importRow(
   // A charge Paystack took that Fowlex didn't start (a service charge, or the fee on a transfer made
   // in the Dashboard) is money spent: it goes into spending as a bank charge.
   if (added && row.differenceKobo < 0 && (category === "service_charge" || (category === "transfer_fee" && !payout)))
-    await bookCharge(farmId, entry.key, entry.amountKobo, row.at, row.reason || "Paystack charge");
+    await bookCharge(businessId, entry.key, entry.amountKobo, row.at, row.reason || "Paystack charge");
   return { added, fundedKobo: added && category === "funding" ? entry.amountKobo : null };
 }
 
 /** A Paystack charge, as a paid bank-charges expense on the day it was taken. Once per entry. */
-async function bookCharge(farmId: Types.ObjectId, key: string, amountKobo: number, at: Date, reason: string) {
-  const entry = await BalanceEntryModel.findOne({ farmId, key }, { _id: 1 }).lean();
+async function bookCharge(businessId: Types.ObjectId, key: string, amountKobo: number, at: Date, reason: string) {
+  const entry = await BalanceEntryModel.findOne({ businessId, key }, { _id: 1 }).lean();
   if (!entry) return;
   const day = lagosToday(at);
   const year = day.slice(0, 4);
   try {
+    // A charge on the business's balance is the whole business's, not one farm's.
     await ExpenseModel.create({
-      farmId,
+      farmId: null,
+      businessId,
       createdBy: null,
-      number: `EXP-${year}-${String(await nextSequence(String(farmId), `expense:${year}`)).padStart(4, "0")}`,
+      number: `EXP-${year}-${String(await nextSequence(String(businessId), `expense:${year}`)).padStart(4, "0")}`,
       date: day,
       category: "bank-charges",
       description: `Paystack: ${reason}`,
@@ -475,11 +479,11 @@ export type SyncResult = { opened: boolean; added: number; fundedKobo: number[] 
  * didn't (top-ups, transfers made in the Paystack Dashboard, charges), then notes Paystack's
  * balance to compare. Funding that came in is emailed to the owners.
  */
-export async function syncBalance(farmId: string): Promise<SyncResult> {
+export async function syncBalance(businessId: string): Promise<SyncResult> {
   await connectDb();
   const mode = modeNow();
-  const account = await accountFor(farmId, mode);
-  const fid = new Types.ObjectId(farmId);
+  const account = await accountFor(businessId, mode);
+  const bid = new Types.ObjectId(businessId);
   if (!account.openedAt) {
     const balance = await getBalance();
     const now = new Date();
@@ -491,7 +495,7 @@ export async function syncBalance(farmId: string): Promise<SyncResult> {
     );
     if (claimed)
       await book({
-        farmId: fid,
+        businessId: bid,
         mode,
         key: "opening",
         direction: "credit",
@@ -510,7 +514,7 @@ export async function syncBalance(farmId: string): Promise<SyncResult> {
   const fundedKobo: number[] = [];
   let added = 0;
   for (const row of rows) {
-    const result = await importRow(fid, mode, row);
+    const result = await importRow(bid, mode, row);
     if (result.added) added++;
     if (result.fundedKobo) fundedKobo.push(result.fundedKobo);
   }
@@ -526,33 +530,33 @@ export async function syncBalance(farmId: string): Promise<SyncResult> {
       },
     },
   );
-  if (fundedKobo.length) await tellOwners(fid, fundedKobo, balance);
+  if (fundedKobo.length) await tellOwners(bid, fundedKobo, balance);
   return { opened: false, added, fundedKobo };
 }
 
-async function tellOwners(farmId: Types.ObjectId, fundedKobo: number[], balanceKobo: number) {
-  const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
+async function tellOwners(businessId: Types.ObjectId, fundedKobo: number[], balanceKobo: number) {
+  const owners = await UserModel.find({ businessId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
   const total = fundedKobo.reduce((a, b) => a + b, 0);
   for (const owner of owners)
     await sendTemplate(
-      String(farmId),
+      String(businessId),
       owner.email,
       balanceFunded({ name: owner.name, totalKobo: total, balanceKobo, link: `${appOrigin()}/balance` }),
     ).catch((error) => console.error("[balance] funding email", error));
 }
 
-/** Every farm whose book is open in this mode: for the webhook and the daily check. */
+/** Every business whose book is open in this mode: for the webhook and the daily check. */
 export async function syncAllBalances() {
   return everyBusiness(async () => {
     await connectDb();
     const mode = paystackMode();
     if (mode === "off") return 0;
-    const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { farmId: 1 }).lean();
+    const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { businessId: 1 }).lean();
     let synced = 0;
     for (const a of accounts) {
-      await syncBalance(String(a.farmId)).then(
+      await syncBalance(String(a.businessId)).then(
         () => synced++,
-        (error) => console.error("[balance] sync", String(a.farmId), error),
+        (error) => console.error("[balance] sync", String(a.businessId), error),
       );
     }
     return synced;
@@ -571,7 +575,7 @@ export async function saveTopUp(actor: CurrentUser, input: Partial<TopUpAccount>
     accountNumber: input.accountNumber!.replace(/\s/g, ""),
     accountName: input.accountName!.trim(),
   };
-  const account = await accountFor(actor.farmId, mode);
+  const account = await accountFor(actor.businessId, mode);
   account.topUp = topUp;
   await account.save();
   return topUp;
@@ -598,7 +602,7 @@ export async function addTestMoney(actor: CurrentUser, amountKobo: unknown) {
     amountKobo > 100_000_000_00
   )
     throw new HttpError(400, "invalid_amount", "Enter an amount from ₦1 to ₦100,000,000.", "amountKobo");
-  await syncBalance(actor.farmId); // Opens the book first, so the top-up counts as funding.
+  await syncBalance(actor.businessId); // Opens the book first, so the top-up counts as funding.
   topUpSimulator(amountKobo);
-  return syncBalance(actor.farmId);
+  return syncBalance(actor.businessId);
 }

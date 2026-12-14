@@ -29,7 +29,7 @@ async function owner() {
 
 describe("plannerBaseline", () => {
   it("starts from a typical farm when nothing is recorded", async () => {
-    const b = await plannerBaseline((await owner()).farmId, TODAY);
+    const b = await plannerBaseline((await owner()).businessId, TODAY);
     expect(b.input).toEqual(TYPICAL);
     expect(Object.values(b.sources).every((s) => s === "typical")).toBe(true);
   });
@@ -79,7 +79,7 @@ describe("plannerBaseline", () => {
     );
     await spend("2026-10-05", "rent", 31_000_000); // ₦10,000 a day in October.
 
-    const b = await plannerBaseline(a.farmId, TODAY);
+    const b = await plannerBaseline(a.businessId, TODAY);
     // The last three batches: 1,500 on average, at ₦900 a chick.
     expect(b.input).toMatchObject({ chicksPerBatch: 1500, chickKobo: 90_000, weightGrams: 2000 });
     expect(b.input.feedBagKobo).toBe(2_000_000);
@@ -95,7 +95,7 @@ describe("plannerBaseline", () => {
 describe("plannerBaseline prices", () => {
   it("takes a per-kg price as it is, turns a per-bird one into a kg at the target weight, and counts a closed batch with no logs as no deaths", async () => {
     const a = await owner();
-    const farmId = new Types.ObjectId(a.farmId);
+    const businessId = new Types.ObjectId(a.businessId);
     const house = await createHouse(a, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       a,
@@ -114,15 +114,15 @@ describe("plannerBaseline prices", () => {
     await BatchModel.collection.updateOne({ _id: new Types.ObjectId(batch.id) }, { $set: { status: "closed" } });
     // A price list a bird: ₦7,500 at 2.5 kg is ₦3,000 a kg.
     await SettingsModel.collection.updateOne(
-      { farmId },
+      { businessId },
       { $set: { prices: [{ _id: new Types.ObjectId(), name: "Live bird", pricing: "perBird", priceKobo: 750_000 }] } },
       { upsert: true },
     );
-    let b = await plannerBaseline(a.farmId, TODAY);
+    let b = await plannerBaseline(a.businessId, TODAY);
     expect(b.input).toMatchObject({ priceKoboPerKg: 300_000, deathPct: 0 });
     // A running contract a kg wins.
     await ContractModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId: new Types.ObjectId(),
       number: "CON-1",
       pricing: "perKg",
@@ -132,7 +132,7 @@ describe("plannerBaseline prices", () => {
       endDate: "2027-01-01",
       deletedAt: null,
     });
-    b = await plannerBaseline(a.farmId, TODAY);
+    b = await plannerBaseline(a.businessId, TODAY);
     expect(b.input.priceKoboPerKg).toBe(320_000);
     expect(b.sources.priceKoboPerKg).toBe("farm");
   });
@@ -147,13 +147,13 @@ describe("scenarios", () => {
     expect(kept).toMatchObject({ name: "Feed up 10%", input });
     // The same name (any case) updates it.
     await saveScenario(a, { name: "feed UP 10%", input: { ...input, deathPct: 8 } });
-    const list = await listScenarios(a.farmId);
+    const list = await listScenarios(a.businessId);
     expect(list).toHaveLength(1);
     expect(list[0].input.deathPct).toBe(8);
-    // Another farm's plans are its own.
-    expect(await listScenarios((await owner()).farmId)).toEqual([]);
+    // Another business's plans are its own.
+    expect(await listScenarios((await owner()).businessId)).toEqual([]);
     await deleteScenario(a, kept.id);
-    expect(await listScenarios(a.farmId)).toEqual([]);
+    expect(await listScenarios(a.businessId)).toEqual([]);
     await expect(deleteScenario(a, kept.id)).rejects.toMatchObject({ status: 404 });
     await expect(deleteScenario(a, "nope")).rejects.toMatchObject({ status: 404 });
   });

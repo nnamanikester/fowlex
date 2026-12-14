@@ -32,10 +32,11 @@ const day = (d: string) =>
 const PAYSTACK_SPENDING = ["transfer", "transfer_fee", "service_charge", "other"];
 
 /**
- * Everything in the farm's records that cost money with no expense behind it, newest first within
- * each kind; less what the owner marked as checked. Each comes with what's known to fix it.
+ * Everything in the farm's records (its stock, batches and feed) and the business's
+ * (its equipment and Paystack balance) that cost money with no expense behind it, newest first within each kind;
+ * less what the owner marked as checked. Each comes with what's known to fix it.
  */
-export async function findGaps(farmId: string): Promise<Gap[]> {
+export async function findGaps({ businessId, farmId }: Pick<CurrentUser, "businessId" | "farmId">): Promise<Gap[]> {
   await connectDb();
   const fid = new Types.ObjectId(farmId);
   const [items, movements, levels, assets, batches, entries, charged, logs, waiting, checked] = await Promise.all([
@@ -47,10 +48,10 @@ export async function findGaps(farmId: string): Promise<Gap[]> {
       .sort({ date: -1 })
       .lean(),
     stockLevels(farmId),
-    AssetModel.find({ farmId, expenseId: null }).sort({ purchasedOn: -1 }).lean(),
+    AssetModel.find({ businessId, expenseId: null }).sort({ purchasedOn: -1 }).lean(),
     BatchModel.find({ farmId, hatchedFrom: null }).sort({ placedOn: -1 }).lean(),
     BalanceEntryModel.find({
-      farmId,
+      businessId,
       mode: paystackMode() as "live" | "test" | "simulated",
       direction: "debit",
       channel: "paystack",
@@ -58,13 +59,13 @@ export async function findGaps(farmId: string): Promise<Gap[]> {
     })
       .sort({ occurredAt: -1 })
       .lean(),
-    ExpenseModel.find({ farmId, "source.kind": { $in: ["batch", "paystack-charge"] } }, { source: 1 }).lean(),
+    ExpenseModel.find({ businessId, "source.kind": { $in: ["batch", "paystack-charge"] } }, { source: 1 }).lean(),
     DailyLogModel.aggregate<{ _id: Types.ObjectId; kg: number; logs: number }>([
       { $match: { farmId: fid, deletedAt: null, feedItemId: null, feedKg: { $gt: 0 } } },
       { $group: { _id: "$batchId", kg: { $sum: "$feedKg" }, logs: { $sum: 1 } } },
     ]),
-    ExpenseModel.find({ farmId, approval: "pending" }, { amountKobo: 1 }).lean(),
-    CheckedRecordModel.find({ farmId }, { key: 1 }).lean(),
+    ExpenseModel.find({ businessId, approval: "pending" }, { amountKobo: 1 }).lean(),
+    CheckedRecordModel.find({ businessId }, { key: 1 }).lean(),
   ]);
   const done = new Set(checked.map((c) => c.key));
   const item = new Map(items.map((i) => [String(i._id), i]));
@@ -270,7 +271,7 @@ export async function fixGap(actor: CurrentUser, key: string, input: Record<stri
   }
 
   if (kind === "equipment") {
-    const a = await AssetModel.findOne({ _id: id, farmId: actor.farmId });
+    const a = await AssetModel.findOne({ _id: id, businessId: actor.businessId });
     if (!a || a.expenseId) throw gone();
     const { expense } = await createExpense(
       actor,
@@ -296,9 +297,9 @@ export async function fixGap(actor: CurrentUser, key: string, input: Record<stri
   if (kind === "cocks") return priceCocks(actor, id, input.pricePerCockKobo, paidWay(input.paidBy), today);
 
   if (kind === "paystack") {
-    const e = await BalanceEntryModel.findOne({ _id: id, farmId: actor.farmId, direction: "debit" }).lean();
+    const e = await BalanceEntryModel.findOne({ _id: id, businessId: actor.businessId, direction: "debit" }).lean();
     if (!e) throw gone();
-    await assertCategory(actor.farmId, input.category, { forNew: false });
+    await assertCategory(actor.businessId, input.category, { forNew: false });
     const description = typeof input.description === "string" ? input.description.trim().slice(0, 200) : "";
     if (!description) throw new HttpError(400, "invalid", "Say what it was for.", "description");
     const on = lagosToday(e.occurredAt);
@@ -306,8 +307,9 @@ export async function fixGap(actor: CurrentUser, key: string, input: Record<stri
     try {
       const doc = await ExpenseModel.create({
         farmId: actor.farmId,
+        businessId: actor.businessId,
         createdBy: actor.id,
-        number: `EXP-${year}-${String(await nextSequence(actor.farmId, `expense:${year}`)).padStart(4, "0")}`,
+        number: `EXP-${year}-${String(await nextSequence(actor.businessId, `expense:${year}`)).padStart(4, "0")}`,
         date: on,
         category: input.category as string,
         description,
@@ -334,7 +336,7 @@ export async function markChecked(actor: CurrentUser, key: string, note: unknown
   if (!CHECKABLE.includes(kind)) throw new HttpError(400, "invalid", "That one needs putting right, not marking.");
   try {
     await CheckedRecordModel.create({
-      farmId: actor.farmId,
+      businessId: actor.businessId,
       createdBy: actor.id,
       key,
       note: typeof note === "string" ? note.slice(0, 500) : "",

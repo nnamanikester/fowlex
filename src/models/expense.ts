@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type EitherBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { APPROVALS, PAY_METHODS, PAYMENT_STATUSES } from "@/lib/expenses/rules";
 
 /**
@@ -85,17 +85,18 @@ const schema = new Schema(
 );
 
 schema.plugin(basePlugin, {
+  level: "either",
   audit: { label: (e) => `${String(e.number)} ${String(e.description)}`, exclude: ["clientRequestId"] },
 });
-schema.index({ farmId: 1, number: 1 }, { unique: true });
-schema.index({ farmId: 1, date: -1 });
+schema.index({ businessId: 1, number: 1 }, { unique: true });
+schema.index({ businessId: 1, date: -1 });
 schema.index(
   { recurringId: 1, period: 1 },
   { unique: true, partialFilterExpression: { recurringId: { $type: "objectId" }, deletedAt: null } },
 );
-schema.index({ farmId: 1, supplierId: 1 });
+schema.index({ businessId: 1, supplierId: 1 });
 schema.index(
-  { farmId: 1, clientRequestId: 1 },
+  { businessId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
 );
 schema.index(
@@ -103,5 +104,5 @@ schema.index(
   { unique: true, partialFilterExpression: { "source.id": { $type: "objectId" }, deletedAt: null } },
 );
 
-export type Expense = InferSchemaType<typeof schema> & Base;
+export type Expense = InferSchemaType<typeof schema> & EitherBase;
 export const ExpenseModel = (models.Expense as Model<Expense, object, SoftDeleteMethods>) ?? model("Expense", schema);

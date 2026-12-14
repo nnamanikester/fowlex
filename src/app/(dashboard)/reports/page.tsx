@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { formatRange } from "@/lib/dates";
 import { addPnl, batchesPnl, periodPnl } from "@/lib/finance/pnl";
+import { wholeBusiness } from "@/lib/finance/scope";
 import { requestToday } from "@/lib/page-data";
 import { buildReport, readOptions, REPORTS, type ReportKind } from "@/lib/reports/build";
 
@@ -43,11 +44,11 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
 
   let body: React.ReactNode;
   if (report === "profit" && options.by === "batch") {
-    const batches = await batchesPnl(user.farmId, options.basis, today);
+    const batches = await batchesPnl(wholeBusiness(user.businessId), options.basis, today);
     body = <ReportsBoard by="batch" basis={options.basis} total={addPnl(batches)} months={[]} batches={batches} />;
   } else if (report === "profit" && options.by === "month") {
     // Profit is worked out in whole months: the period's, which the board names.
-    const pnl = await periodPnl(user.farmId, options.period, options.basis, today);
+    const pnl = await periodPnl(wholeBusiness(user.businessId), options.period, options.basis, today);
     body = (
       <ReportsBoard
         by="month"
@@ -59,7 +60,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
       />
     );
   } else {
-    body = <ReportView table={await buildReport(user.farmId, report, options)} />;
+    body = <ReportView table={await buildReport(user.businessId, report, options)} />;
   }
   return (
     <div className="space-y-4">

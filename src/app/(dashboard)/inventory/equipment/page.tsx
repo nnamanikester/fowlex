@@ -28,11 +28,11 @@ async function Equipment() {
   const now = await requestToday();
   const canWrite = can(user.role, "expense.write");
   const [assets, suppliers, items, batches, categories] = await Promise.all([
-    loadAssets(user.farmId),
-    canWrite ? loadSuppliers(user.farmId) : Promise.resolve([]),
+    loadAssets(user.businessId),
+    canWrite ? loadSuppliers(user.businessId) : Promise.resolve([]),
     canWrite ? loadItems(user.farmId) : Promise.resolve([]),
     canWrite ? loadBatches(user.farmId) : Promise.resolve([]),
-    loadCategories(user.farmId),
+    loadCategories(user.businessId),
   ]);
   return (
     <EquipmentBoard

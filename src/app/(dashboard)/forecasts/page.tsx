@@ -6,6 +6,7 @@ import { PageSkeleton, RequirePermission } from "../_components/require-permissi
 import { PageHeader } from "@/components/kit";
 import { LinkButton } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/current-user";
+import { wholeBusiness } from "@/lib/finance/scope";
 import { costsByKind } from "@/lib/forecast/breakdown";
 import { addMonths } from "@/lib/forecast/points";
 import { batchProjections } from "@/lib/forecast/projections";
@@ -43,14 +44,14 @@ async function Forecasts({ searchParams }: Pick<PageProps<"/forecasts">, "search
   const ahead = readAhead(params.ahead);
   const current = today.slice(0, 7);
   const [forecast, projections, costs, accuracy] = await Promise.all([
-    businessForecast(user.farmId, today, ahead),
-    batchProjections(user.farmId, today),
+    businessForecast(user.businessId, today, ahead),
+    batchProjections(wholeBusiness(user.businessId), today),
     costsByKind(
-      user.farmId,
+      wholeBusiness(user.businessId),
       Array.from({ length: 12 }, (_, i) => addMonths(current, i - 11)),
       today,
     ),
-    forecastAccuracy(user.farmId, today),
+    forecastAccuracy(user.businessId, today),
   ]);
   return (
     <ForecastsBoard

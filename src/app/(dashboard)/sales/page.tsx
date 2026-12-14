@@ -45,23 +45,23 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
   const query = await searchParams;
   const period = readRange(query, now);
   const [orders, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] = await Promise.all([
-    listOrders(user.farmId),
-    listCustomers(user.farmId),
+    listOrders(user.businessId),
+    listCustomers(user.businessId),
     listBatches(user.farmId, now),
-    shopSettings(user.farmId),
+    shopSettings(user.businessId),
     freeBirds(user.farmId, now),
-    paymentMix(user.farmId, period.from, period.to),
-    comingSales(user.farmId, now),
+    paymentMix(user.businessId, period.from, period.to),
+    comingSales(user, now),
     eggTraysInStock(user.farmId),
     chicksInStock(user.farmId),
-    eggTrayPrice(user.farmId, now),
+    eggTrayPrice(user.businessId, now),
   ]);
   const canSell = can(user.role, "sales.write");
   // What each batch must sell at to make back its costs: for those allowed to see what it cost.
   const floors =
     canSell && can(user.role, "expense.read")
       ? await breakEvens(
-          user.farmId,
+          user,
           batches.filter((b) => free.some((f) => f.id === b.id)),
           now,
         )

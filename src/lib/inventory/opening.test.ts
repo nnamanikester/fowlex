@@ -35,7 +35,7 @@ describe("opening stock is a purchase", () => {
     );
     expect(m).toMatchObject({ type: "purchase", quantity: 40, unitCostKobo: 1_800_000, date: "2026-11-10" });
     expect((await stockLevels(actor.farmId)).get(feed.id)).toMatchObject({ onHand: 40, valueKobo: 72_000_000 });
-    const [expense] = await listExpenses(actor.farmId);
+    const [expense] = await listExpenses(actor.businessId);
     expect(expense).toMatchObject({
       date: "2026-11-10",
       amountKobo: 72_000_000,
@@ -69,7 +69,7 @@ describe("opening stock is a purchase", () => {
       { itemId: feed.id, type: "opening", paidBy: "later", quantity: 10, unitCostKobo: 1_900_000 },
       TODAY,
     );
-    expect((await listExpenses(actor.farmId))[0]).toMatchObject({
+    expect((await listExpenses(actor.businessId))[0]).toMatchObject({
       date: TODAY,
       amountKobo: 19_000_000,
       paymentStatus: "unpaid",

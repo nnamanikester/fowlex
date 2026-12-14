@@ -39,10 +39,13 @@ const describe = (b: Batch) =>
 // Chicks are often paid for before they arrive: never a day in the future.
 const dayOf = (b: Batch, today: string) => (b.placedOn > today ? today : b.placedOn);
 
-/** The hatchery a batch names: a saved supplier on the farm (its name used), or a name typed in. */
-export async function resolveHatchery(farmId: string, values: { supplierId?: string | null; supplierName: string }) {
+/** The hatchery a batch names: a saved supplier of the business (its name used), or a name typed in. */
+export async function resolveHatchery(
+  businessId: string,
+  values: { supplierId?: string | null; supplierName: string },
+) {
   if (!values.supplierId) return { supplierId: null, supplierName: values.supplierName };
-  const supplier = await SupplierModel.findOne({ _id: values.supplierId, farmId }, { name: 1 }).lean();
+  const supplier = await SupplierModel.findOne({ _id: values.supplierId, businessId }, { name: 1 }).lean();
   if (!supplier) throw new HttpError(400, "invalid_batch", "Choose a hatchery on the farm.", "supplierId");
   return { supplierId: String(supplier._id), supplierName: supplier.name };
 }
@@ -53,7 +56,7 @@ export async function chicksNeedApproval(
   b: Pick<Batch, "delivered" | "freeExtras" | "pricePerChickKobo">,
 ) {
   if (can(actor.role, "expense.approve")) return false;
-  return paidCount(b) * b.pricePerChickKobo > (await readSettings(actor.farmId)).expenseApprovalLimitKobo;
+  return paidCount(b) * b.pricePerChickKobo > (await readSettings(actor.businessId)).expenseApprovalLimitKobo;
 }
 
 /**
@@ -69,12 +72,13 @@ export async function recordChicks(
   if (cost(batch) <= 0) return;
   const date = dayOf(batch, today);
   const year = date.slice(0, 4);
-  const seq = await nextSequence(actor.farmId, `expense:${year}`, session);
+  const seq = await nextSequence(actor.businessId, `expense:${year}`, session);
   const paid = paidBy !== "later";
   await ExpenseModel.create(
     [
       {
         farmId: actor.farmId,
+        businessId: actor.businessId,
         createdBy: actor.id,
         number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
         date,

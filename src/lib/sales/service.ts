@@ -116,20 +116,20 @@ const view = (o: Doc, names: Names): OrderView => ({
   contact: o.contact,
 });
 
-async function namesFor(farmId: string, docs: Doc[]): Promise<Names> {
+async function namesFor(businessId: string, docs: Doc[]): Promise<Names> {
   const ids = (key: (d: Doc) => unknown[]) => [...new Set(docs.flatMap(key).filter(Boolean).map(String))];
   const [customers, batches, contracts, invoices] = await Promise.all([
-    CustomerModel.find({ farmId, _id: { $in: ids((d) => [d.customerId]) } }, { name: 1 })
+    CustomerModel.find({ businessId, _id: { $in: ids((d) => [d.customerId]) } }, { name: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
-    BatchModel.find({ farmId, _id: { $in: ids((d) => d.lines.map((l) => l.batchId)) } }, { code: 1 })
+    BatchModel.find({ businessId, _id: { $in: ids((d) => d.lines.map((l) => l.batchId)) } }, { code: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
-    ContractModel.find({ farmId, _id: { $in: ids((d) => [d.contractId]) } }, { number: 1 })
+    ContractModel.find({ businessId, _id: { $in: ids((d) => [d.contractId]) } }, { number: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
     InvoiceModel.find(
-      { farmId, _id: { $in: ids((d) => [d.invoiceId]) }, state: { $ne: "void" } },
+      { businessId, _id: { $in: ids((d) => [d.invoiceId]) }, state: { $ne: "void" } },
       { paidKobo: 1, orderIds: 1 },
     ).lean(),
   ]);
@@ -141,20 +141,20 @@ async function namesFor(farmId: string, docs: Doc[]): Promise<Names> {
   };
 }
 
-const views = async (farmId: string, docs: Doc[]) => {
-  const names = await namesFor(farmId, docs);
+const views = async (businessId: string, docs: Doc[]) => {
+  const names = await namesFor(businessId, docs);
   return docs.map((d) => view(d, names));
 };
 
 /** Orders, soonest delivery first for those still to deliver, then newest; filtered by customer or batch. */
 export async function listOrders(
-  farmId: string,
+  businessId: string,
   { customerId, batchId }: { customerId?: string; batchId?: string } = {},
 ): Promise<OrderView[]> {
   await connectDb();
   if ((customerId && !Types.ObjectId.isValid(customerId)) || (batchId && !Types.ObjectId.isValid(batchId))) return [];
   const docs = (await SalesOrderModel.find({
-    farmId,
+    businessId,
     ...(customerId && { customerId }),
     ...(batchId && { "lines.batchId": batchId }),
   })
@@ -163,7 +163,7 @@ export async function listOrders(
   const pending = docs
     .filter((d) => d.status === "pending")
     .sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate));
-  return views(farmId, [...pending, ...docs.filter((d) => d.status !== "pending")]);
+  return views(businessId, [...pending, ...docs.filter((d) => d.status !== "pending")]);
 }
 
 export type Price = {
@@ -174,8 +174,8 @@ export type Price = {
 };
 
 /** What a customer pays on a day: their running contract's price, or the farm's usual price. */
-export async function priceFor(farmId: string, customerId: string, day: string): Promise<Price> {
-  const contract = await contractFor(farmId, customerId, day);
+export async function priceFor(businessId: string, customerId: string, day: string): Promise<Price> {
+  const contract = await contractFor(businessId, customerId, day);
   if (contract)
     return {
       pricing: contract.pricing,
@@ -183,18 +183,22 @@ export async function priceFor(farmId: string, customerId: string, day: string):
       contract: { id: contract.id, number: contract.number },
     };
   // The farm's usual price, the first on its list (or its price per kg, from Settings).
-  const [usual] = await farmPrices(farmId);
+  const [usual] = await farmPrices(businessId);
   if (usual) return { pricing: usual.pricing, priceKobo: usual.priceKobo, contract: null };
-  return { pricing: "perKg", priceKobo: (await readSettings(farmId)).defaultPricePerKgKobo ?? null, contract: null };
+  return {
+    pricing: "perKg",
+    priceKobo: (await readSettings(businessId)).defaultPricePerKgKobo ?? null,
+    contract: null,
+  };
 }
 
 /**
  * What a customer owes or has coming: orders not yet on an invoice (to deliver or delivered),
  * and what's left to pay on their invoices (drafts too: the birds have gone).
  */
-export async function outstanding(farmId: string, customerId: string, exceptOrderId?: unknown) {
+export async function outstanding(businessId: string, customerId: string, exceptOrderId?: unknown) {
   await connectDb();
-  const match = { farmId: new Types.ObjectId(farmId), customerId: new Types.ObjectId(customerId) };
+  const match = { businessId: new Types.ObjectId(businessId), customerId: new Types.ObjectId(customerId) };
   const [[orders], [invoices]] = await Promise.all([
     SalesOrderModel.aggregate<{ kobo: number }>([
       {
@@ -226,14 +230,17 @@ export async function outstanding(farmId: string, customerId: string, exceptOrde
 export type Quote = Price & { owedKobo: number; limitKobo: number | null; termsDays: number };
 
 /** For the order form: the customer's price on the day, and how much they already owe against their limit. */
-export async function quote(farmId: string, customerId: string, day: string): Promise<Quote> {
+export async function quote(businessId: string, customerId: string, day: string): Promise<Quote> {
   await connectDb();
   const customer = Types.ObjectId.isValid(customerId)
-    ? await CustomerModel.findOne({ _id: customerId, farmId }, { creditLimitKobo: 1, termsDays: 1 }).lean()
+    ? await CustomerModel.findOne({ _id: customerId, businessId }, { creditLimitKobo: 1, termsDays: 1 }).lean()
     : null;
   if (!customer) throw new HttpError(404, "not_found", "That customer isn't on the list any more.");
   if (!isISODate(day)) throw new HttpError(400, "invalid_order", "Choose the delivery day.", "deliveryDate");
-  const [price, owedKobo] = await Promise.all([priceFor(farmId, customerId, day), outstanding(farmId, customerId)]);
+  const [price, owedKobo] = await Promise.all([
+    priceFor(businessId, customerId, day),
+    outstanding(businessId, customerId),
+  ]);
   return { ...price, owedKobo, limitKobo: customer.creditLimitKobo ?? null, termsDays: customer.termsDays };
 }
 
@@ -250,7 +257,8 @@ const credit = (name: string, owed: number, adding: number, limit: number) =>
  * Cleans an order and prices it: on a contract's days every line takes the contract's price (it
  * can't be typed over); otherwise each line keeps the price given.
  */
-async function prepare(farmId: string, input: Record<string, unknown>) {
+async function prepare(actor: Pick<CurrentUser, "businessId" | "farmId">, input: Record<string, unknown>) {
+  const { businessId } = actor;
   const lines = Array.isArray(input.lines) ? (input.lines as Record<string, unknown>[]) : input.lines;
   const values = {
     customerId: input.customerId,
@@ -279,22 +287,22 @@ async function prepare(farmId: string, input: Record<string, unknown>) {
   const customerOk = typeof values.customerId === "string" && Types.ObjectId.isValid(values.customerId);
   const dayOk = typeof values.deliveryDate === "string" && isISODate(values.deliveryDate);
   const price =
-    customerOk && dayOk ? await priceFor(farmId, values.customerId as string, values.deliveryDate as string) : null;
+    customerOk && dayOk ? await priceFor(businessId, values.customerId as string, values.deliveryDate as string) : null;
   if (price?.contract && Array.isArray(values.lines))
     values.lines = values.lines.map((l) => ({ ...l, pricing: price.pricing, priceKobo: price.priceKobo }));
   const errors = validateOrder(values);
   const [field] = Object.keys(errors);
   if (field) throw new HttpError(400, "invalid_order", errors[field as keyof typeof errors]!, field);
   const v = values as OrderInput;
-  await estimateWeights(farmId, v.lines);
+  await estimateWeights(actor.farmId, v.lines);
   const customer = await CustomerModel.findOne(
-    { _id: v.customerId, farmId },
+    { _id: v.customerId, businessId },
     { name: 1, status: 1, creditLimitKobo: 1 },
   ).lean();
   if (!customer || customer.status !== "active")
     throw new HttpError(400, "invalid_order", "Choose a customer on the list.", "customerId");
   const batchIds = [...new Set(v.lines.map((l) => l.batchId))];
-  const batches = await BatchModel.find({ farmId, _id: { $in: batchIds } }, { code: 1, status: 1 }).lean();
+  const batches = await BatchModel.find({ businessId, _id: { $in: batchIds } }, { code: 1, status: 1 }).lean();
   v.lines.forEach((l, i) => {
     const b = batches.find((x) => String(x._id) === l.batchId);
     if (!b) throw new HttpError(400, "invalid_order", "Choose a batch on the farm.", `lines.${i}.batchId`);
@@ -341,13 +349,15 @@ export async function createOrder(actor: CurrentUser, input: Record<string, unkn
   await connectDb();
   // Sent again (a phone back online): the order it booked the first time.
   const rid = requestIdOf(input.requestId);
-  const earlier = rid ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
-  if (earlier) return fresh(actor.farmId, earlier._id);
-  const { values, contractId, customer } = await prepare(actor.farmId, input);
+  const earlier = rid
+    ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
+    : null;
+  if (earlier) return fresh(actor.businessId, earlier._id);
+  const { values, contractId, customer } = await prepare(actor, input);
   const total = orderTotal(values);
-  checkCredit(customer, await outstanding(actor.farmId, values.customerId), total, input.confirm);
+  checkCredit(customer, await outstanding(actor.businessId, values.customerId), total, input.confirm);
   const year = values.deliveryDate.slice(0, 4);
-  const seq = await nextSequence(actor.farmId, `order:${year}`);
+  const seq = await nextSequence(actor.businessId, `order:${year}`);
   let doc;
   try {
     doc = await SalesOrderModel.create({
@@ -355,33 +365,37 @@ export async function createOrder(actor: CurrentUser, input: Record<string, unkn
       contractId,
       totalKobo: total,
       number: `SO-${year}-${String(seq).padStart(4, "0")}`,
-      farmId: actor.farmId,
+      businessId: actor.businessId,
       createdBy: actor.id,
       clientRequestId: rid,
     });
   } catch (error) {
     // The same request, twice at once: the other one booked it.
     const won = rid && (error as { code?: number }).code === 11000;
-    const other = won ? await SalesOrderModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
-    if (other) return fresh(actor.farmId, other._id);
+    const other = won
+      ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
+      : null;
+    if (other) return fresh(actor.businessId, other._id);
     throw error;
   }
-  await syncOrderInvoice(actor.farmId, actor.id, doc._id);
-  return fresh(actor.farmId, doc._id);
+  await syncOrderInvoice(actor.businessId, actor.id, doc._id);
+  return fresh(actor.businessId, doc._id);
 }
 
 /** A client's id for one request ("8 to 64 letters, digits, - or _"), or null. */
 export const requestIdOf = (v: unknown) => (typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : null);
 
 /** The order as it is now (its invoice may have just been made). */
-async function fresh(farmId: string, id: unknown) {
+async function fresh(businessId: string, id: unknown) {
   const doc = (await SalesOrderModel.findById(id).lean())!;
-  return (await views(farmId, [doc as unknown as Doc]))[0];
+  return (await views(businessId, [doc as unknown as Doc]))[0];
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await SalesOrderModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await SalesOrderModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That order isn't here any more.");
   return doc;
 }
@@ -414,9 +428,9 @@ export async function updateOrder(actor: CurrentUser, id: string, input: Record<
         ? `${doc.number} was cancelled, so it stays as it was.`
         : `${doc.number} is on an invoice with other orders: change it there.`,
     );
-  await assertOrderUnpaid(actor.farmId, doc);
+  await assertOrderUnpaid(actor.businessId, doc);
   const delivered = doc.status === "delivered";
-  const { values, contractId, customer } = await prepare(actor.farmId, {
+  const { values, contractId, customer } = await prepare(actor, {
     ...input,
     customerId: String(doc.customerId),
     ...(delivered && { deliveryDate: doc.deliveredOn ?? doc.deliveryDate }),
@@ -427,15 +441,15 @@ export async function updateOrder(actor: CurrentUser, id: string, input: Record<
     await assertChicks(actor.farmId, values, doc._id);
   }
   const total = orderTotal(values);
-  checkCredit(customer, await outstanding(actor.farmId, values.customerId, doc._id), total, input.confirm);
+  checkCredit(customer, await outstanding(actor.businessId, values.customerId, doc._id), total, input.confirm);
   doc.set({ ...values, contractId, totalKobo: total });
   await saveDoc(doc);
   if (delivered) {
     await syncOrderEggs(actor, { ...doc.toObject(), trays: orderTrays(values) });
     await syncOrderChicks(actor, { ...doc.toObject(), chicks: orderChicks(values) });
   }
-  await syncOrderInvoice(actor.farmId, actor.id, doc._id);
-  return fresh(actor.farmId, doc._id);
+  await syncOrderInvoice(actor.businessId, actor.id, doc._id);
+  return fresh(actor.businessId, doc._id);
 }
 
 /** The eggs to deliver are in stock (those this order already took count as there). */
@@ -508,7 +522,7 @@ export async function deliverOrder(
   const on = input.deliveredOn === undefined || input.deliveredOn === "" ? today : input.deliveredOn;
   if (typeof on !== "string" || !isISODate(on) || on > today)
     throw new HttpError(400, "invalid_order", "Choose the day it was delivered: today or before.", "deliveredOn");
-  const { values, contractId, customer } = await prepare(actor.farmId, {
+  const { values, contractId, customer } = await prepare(actor, {
     customerId: String(doc.customerId),
     deliveryDate: on,
     deliveryKobo: input.deliveryKobo ?? doc.deliveryKobo,
@@ -530,20 +544,20 @@ export async function deliverOrder(
   await assertEggs(actor.farmId, values, doc._id);
   await assertChicks(actor.farmId, values, doc._id);
   // Paid in advance: fine, as long as what's delivered comes to at least what was paid.
-  await assertDeliveryCoversPaid(actor.farmId, doc, { ...values, deliveredOn: on });
+  await assertDeliveryCoversPaid(actor.businessId, doc, { ...values, deliveredOn: on });
   const total = orderTotal(values);
-  checkCredit(customer, await outstanding(actor.farmId, values.customerId, doc._id), total, input.confirm);
+  checkCredit(customer, await outstanding(actor.businessId, values.customerId, doc._id), total, input.confirm);
   doc.set({ ...values, contractId, totalKobo: total, status: "delivered", deliveredOn: on });
   await saveDoc(doc);
   await syncOrderEggs(actor, { ...doc.toObject(), trays: orderTrays(values) });
   await syncOrderChicks(actor, { ...doc.toObject(), chicks: orderChicks(values) });
   // Delivering birds means the batch is selling.
   await BatchModel.updateMany(
-    { farmId: actor.farmId, _id: { $in: [...wanted.keys()] }, status: "active" },
+    { businessId: actor.businessId, _id: { $in: [...wanted.keys()] }, status: "active" },
     { $set: { status: "selling" } },
   );
-  await syncOrderInvoice(actor.farmId, actor.id, doc._id, { delivered: true });
-  return fresh(actor.farmId, doc._id);
+  await syncOrderInvoice(actor.businessId, actor.id, doc._id, { delivered: true });
+  return fresh(actor.businessId, doc._id);
 }
 
 /** Calls off an order still to deliver; it stays on record as cancelled. */
@@ -555,13 +569,13 @@ export async function cancelOrder(actor: CurrentUser, id: string) {
       "not_pending",
       `${doc.number} was ${doc.status === "cancelled" ? "cancelled already" : "delivered"}.`,
     );
-  await assertOrderUnpaid(actor.farmId, doc);
+  await assertOrderUnpaid(actor.businessId, doc);
   doc.status = "cancelled";
   await doc.save();
   await syncOrderEggs(actor, { ...doc.toObject(), trays: 0 });
   await syncOrderChicks(actor, { ...doc.toObject(), chicks: 0 });
-  await dropOrderInvoice(actor.farmId, doc, `${doc.number} was cancelled`);
-  return (await views(actor.farmId, [doc.toObject() as unknown as Doc]))[0];
+  await dropOrderInvoice(actor.businessId, doc, `${doc.number} was cancelled`);
+  return (await views(actor.businessId, [doc.toObject() as unknown as Doc]))[0];
 }
 
 /**
@@ -578,8 +592,8 @@ export async function deleteOrder(actor: CurrentUser, id: string) {
       "on_invoice",
       `${doc.number} is on an invoice with other orders: take it off there first.`,
     );
-  await assertOrderUnpaid(actor.farmId, doc);
-  await dropOrderInvoice(actor.farmId, doc, `${doc.number} was deleted`);
+  await assertOrderUnpaid(actor.businessId, doc);
+  await dropOrderInvoice(actor.businessId, doc, `${doc.number} was deleted`);
   await doc.softDelete();
   // Delivered eggs and chicks come back into stock.
   await syncOrderEggs(actor, { ...doc.toObject(), status: "cancelled", trays: 0 });

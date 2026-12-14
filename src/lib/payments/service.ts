@@ -38,8 +38,8 @@ type Doc = {
   notes: string;
 };
 
-async function views(farmId: string, docs: Doc[]): Promise<PaymentView[]> {
-  const invoices = await InvoiceModel.find({ farmId, _id: { $in: docs.map((d) => d.invoiceId) } }, { number: 1 })
+async function views(businessId: string, docs: Doc[]): Promise<PaymentView[]> {
+  const invoices = await InvoiceModel.find({ businessId, _id: { $in: docs.map((d) => d.invoiceId) } }, { number: 1 })
     .setOptions({ withDeleted: true })
     .lean();
   const numbers = new Map(invoices.map((i) => [String(i._id), i.number]));
@@ -58,16 +58,20 @@ async function views(farmId: string, docs: Doc[]): Promise<PaymentView[]> {
 
 /** Payments, newest first: on one invoice, or from one customer. */
 export async function listPayments(
-  farmId: string,
+  businessId: string,
   { invoiceId, customerId }: { invoiceId?: string; customerId?: string },
 ) {
   await connectDb();
   if ((invoiceId && !Types.ObjectId.isValid(invoiceId)) || (customerId && !Types.ObjectId.isValid(customerId)))
     return [];
-  const docs = (await PaymentModel.find({ farmId, ...(invoiceId && { invoiceId }), ...(customerId && { customerId }) })
+  const docs = (await PaymentModel.find({
+    businessId,
+    ...(invoiceId && { invoiceId }),
+    ...(customerId && { customerId }),
+  })
     .sort({ date: -1, _id: -1 })
     .lean()) as unknown as Doc[];
-  return views(farmId, docs);
+  return views(businessId, docs);
 }
 
 /**
@@ -83,7 +87,7 @@ export async function recordPayment(
 ) {
   await connectDb();
   const invoice = Types.ObjectId.isValid(invoiceId)
-    ? await InvoiceModel.findOne({ _id: invoiceId, farmId: actor.farmId }).lean()
+    ? await InvoiceModel.findOne({ _id: invoiceId, businessId: actor.businessId }).lean()
     : null;
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   if (invoice.state === "void")
@@ -122,7 +126,7 @@ export async function recordPayment(
     const [p] = await PaymentModel.create(
       [
         {
-          farmId: actor.farmId,
+          businessId: actor.businessId,
           createdBy: actor.id,
           invoiceId: invoice._id,
           customerId: invoice.customerId,
@@ -145,7 +149,7 @@ export async function recordPayment(
     payment.date,
     payment.reference,
   ).catch((error) => console.error("[payments] email", error));
-  return (await views(actor.farmId, [payment.toObject() as unknown as Doc]))[0];
+  return (await views(actor.businessId, [payment.toObject() as unknown as Doc]))[0];
 }
 
 /**
@@ -176,9 +180,9 @@ async function tellAboutPayment(
   const balanceKobo = Math.max(0, invoice.totalKobo - invoice.paidKobo);
   const origin = appOrigin();
   if (customer?.email) {
-    const brand = await farmBrand(actor.farmId);
+    const brand = await farmBrand(actor.businessId);
     await sendTemplate(
-      actor.farmId,
+      actor.businessId,
       customer.email,
       paymentReceipt({
         customer: customer.contactName || customer.name,
@@ -196,12 +200,12 @@ async function tellAboutPayment(
   }
   if (method !== "paystack") return;
   const team = await UserModel.find(
-    { farmId: actor.farmId, role: { $in: ["owner", "finance"] }, status: "active" },
+    { businessId: actor.businessId, role: { $in: ["owner", "finance"] }, status: "active" },
     { email: 1, name: 1 },
   ).lean();
   for (const person of team)
     await sendTemplate(
-      actor.farmId,
+      actor.businessId,
       person.email,
       paymentReceivedTeam({
         name: person.name,
@@ -218,7 +222,9 @@ async function tellAboutPayment(
 /** Takes back a payment recorded by mistake: the invoice owes it again. Kept, hidden and audited. */
 export async function removePayment(actor: CurrentUser, id: string) {
   await connectDb();
-  const payment = Types.ObjectId.isValid(id) ? await PaymentModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const payment = Types.ObjectId.isValid(id)
+    ? await PaymentModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!payment) throw new HttpError(404, "not_found", "That payment isn't here any more.");
   await withTransaction(async (session) => {
     payment.$session(session);

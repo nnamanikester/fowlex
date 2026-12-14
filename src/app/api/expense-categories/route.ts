@@ -6,7 +6,7 @@ import { createCategory, listCategories } from "@/lib/expenses/categories-servic
 /** The farm's expense categories, with budgets. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("expense.read");
-  return NextResponse.json(await listCategories(actor.farmId));
+  return NextResponse.json(await listCategories(actor.businessId));
 });
 
 /** Adds a category of the farm's own. Owners: budgets are their call. */

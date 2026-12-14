@@ -13,10 +13,10 @@ export const GET = apiRoute(async (request: Request, context: RouteContext<"/api
   const kind = (await context.params).kind as ReportKind;
   if (!REPORTS.includes(kind)) throw new HttpError(404, "not_found", "There's no such report.");
   const params = new URL(request.url).searchParams;
-  const report = await buildReport(actor.farmId, kind, readOptions(params, today()));
+  const report = await buildReport(actor.businessId, kind, readOptions(params, today()));
   const headers = { "Cache-Control": "private, no-store" };
   if (params.get("format") === "pdf") {
-    const settings = await readSettings(actor.farmId);
+    const settings = await readSettings(actor.businessId);
     return new Response(
       Buffer.from(
         await reportPdf(report, {

@@ -2,15 +2,53 @@ import mongoose, { type Types } from "mongoose";
 
 import type { Migration } from "./runner";
 import { createBusiness } from "@/lib/businesses/service";
-import { ALL_MODELS } from "@/models";
 
 type RawFarm = { _id: Types.ObjectId; name: string; businessId?: Types.ObjectId | null };
 
-/** The collections whose records belong to a farm, and so to that farm's business. */
-export const farmCollections = () =>
-  ALL_MODELS.filter((m) => m.schema.pathType("farmId") === "real" && m.schema.pathType("businessId") === "real").map(
-    (m) => m.collection.name,
-  );
+/**
+ * The collections whose records belonged to a farm when this migration was written. Fixed, not read
+ * from today's models: a migration must do the same thing on any database, whenever it runs.
+ */
+export const FARM_COLLECTIONS = [
+  "advances",
+  "assets",
+  "attendances",
+  "auditlogs",
+  "balanceentries",
+  "batches",
+  "checkedrecords",
+  "collections",
+  "contractchanges",
+  "contracts",
+  "contracttemplates",
+  "counters",
+  "customers",
+  "dailylogs",
+  "eggsettings",
+  "employees",
+  "expensecategories",
+  "expenses",
+  "forecastsnapshots",
+  "healthevents",
+  "houses",
+  "incubators",
+  "inventoryitems",
+  "invites",
+  "invoices",
+  "passwordresets",
+  "payments",
+  "paystackaccounts",
+  "payouts",
+  "payrollruns",
+  "recurringexpenses",
+  "salesorders",
+  "scenarios",
+  "settings",
+  "stockcounts",
+  "stockmovements",
+  "suppliers",
+  "users",
+] as const;
 
 /**
  * Before businesses, each farm was its own customer. Gives every farm without one a business of its
@@ -26,7 +64,7 @@ export const businessesMigration: Migration = {
   async up({ dryRun, log }) {
     const db = mongoose.connection;
     const farms = await db.collection<RawFarm>("farms").find({}).toArray();
-    const collections = farmCollections();
+    const collections = FARM_COLLECTIONS;
     let businessesCreated = 0;
     const stamped: Record<string, number> = {};
 

@@ -7,5 +7,5 @@ import { resendPayslip } from "@/lib/payroll/payslips";
 export const POST = apiRoute(async (request: Request, context: RouteContext<"/api/payroll/[id]/payslips/email">) => {
   const actor = await requirePermission("people.write");
   const { lineId } = (await request.json().catch(() => ({}))) as { lineId?: unknown };
-  return NextResponse.json(await resendPayslip(actor.farmId, (await context.params).id, String(lineId ?? "")));
+  return NextResponse.json(await resendPayslip(actor.businessId, (await context.params).id, String(lineId ?? "")));
 });

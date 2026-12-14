@@ -87,11 +87,11 @@ const short = (d: string) =>
  * - per batch: each of their batches closed that month.
  * Then bonuses and deductions, and what's due on their advances.
  */
-async function workOut(farmId: string, period: string, adjustments: Map<string, Adjustment>, runId?: string) {
+async function workOut(businessId: string, period: string, adjustments: Map<string, Adjustment>, runId?: string) {
   const from = periodStart(period);
   const to = periodEnd(period);
   const people = (await EmployeeModel.find({
-    farmId,
+    businessId,
     startDate: { $lte: to },
     $or: [{ leftOn: null }, { leftOn: { $gte: from } }],
   })
@@ -99,10 +99,10 @@ async function workOut(farmId: string, period: string, adjustments: Map<string, 
     .sort({ name: 1 })
     .lean()) as unknown as Employee[];
   const [days, closed] = await Promise.all([
-    daysWorked(farmId, from, to),
+    daysWorked(businessId, from, to),
     BatchModel.find(
       {
-        farmId,
+        businessId,
         status: "closed",
         closedOn: { $gte: from, $lte: to },
         _id: { $in: people.flatMap((p) => p.batchIds ?? []) },
@@ -142,7 +142,7 @@ async function workOut(farmId: string, period: string, adjustments: Map<string, 
       deductionNote: saved.deductionNote,
       excluded: saved.excluded,
     };
-    const due = await advanceDeductions(farmId, id, period, runId);
+    const due = await advanceDeductions(businessId, id, period, runId);
     lines.push({
       employeeId: id,
       name: p.name,
@@ -161,11 +161,11 @@ async function workOut(farmId: string, period: string, adjustments: Map<string, 
   return lines;
 }
 
-async function view(farmId: string, run: RunDoc): Promise<RunView> {
+async function view(businessId: string, run: RunDoc): Promise<RunView> {
   let lines: RunLine[];
   if (run.status === "draft") {
     const adjustments = new Map((run.adjustments ?? []).map((a) => [String(a.employeeId), a]));
-    lines = (await workOut(farmId, run.period, adjustments, String(run._id))).map((l) => ({
+    lines = (await workOut(businessId, run.period, adjustments, String(run._id))).map((l) => ({
       ...l,
       id: l.employeeId,
       expense: null,
@@ -219,23 +219,23 @@ async function view(farmId: string, run: RunDoc): Promise<RunView> {
 }
 
 /** The farm's payroll runs, newest month first. */
-export async function listRuns(farmId: string): Promise<RunView[]> {
+export async function listRuns(businessId: string): Promise<RunView[]> {
   await connectDb();
-  const runs = (await PayrollRunModel.find({ farmId }).sort({ period: -1 }).lean()) as unknown as RunDoc[];
-  return Promise.all(runs.map((r) => view(farmId, r)));
+  const runs = (await PayrollRunModel.find({ businessId }).sort({ period: -1 }).lean()) as unknown as RunDoc[];
+  return Promise.all(runs.map((r) => view(businessId, r)));
 }
 
-export async function getRun(farmId: string, id: string) {
+export async function getRun(businessId: string, id: string) {
   await connectDb();
   const run = isId(id)
-    ? ((await PayrollRunModel.findOne({ _id: id, farmId }).lean()) as unknown as RunDoc | null)
+    ? ((await PayrollRunModel.findOne({ _id: id, businessId }).lean()) as unknown as RunDoc | null)
     : null;
-  return run ? view(farmId, run) : null;
+  return run ? view(businessId, run) : null;
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const run = isId(id) ? await PayrollRunModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const run = isId(id) ? await PayrollRunModel.findOne({ _id: id, businessId: actor.businessId }) : null;
   if (!run) throw new HttpError(404, "not_found", "That payroll run doesn't exist any more.");
   return run;
 }
@@ -248,19 +248,19 @@ export async function startRun(actor: CurrentUser, input: { period?: unknown }, 
   if (typeof period !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period > today.slice(0, 7))
     throw new HttpError(400, "invalid_payroll", "Choose this month or an earlier one.", "period");
   await connectDb();
-  const existing = await PayrollRunModel.findOne({ farmId: actor.farmId, period }).lean();
+  const existing = await PayrollRunModel.findOne({ businessId: actor.businessId, period }).lean();
   if (existing)
     throw new HttpError(409, "run_exists", `${monthName(period)}'s pay is already started.`, undefined, {
       id: String(existing._id),
     });
   try {
     const run = await PayrollRunModel.create({
-      farmId: actor.farmId,
+      businessId: actor.businessId,
       createdBy: actor.id,
       period,
       number: `PAY-${period}`,
     });
-    return view(actor.farmId, asDoc(run));
+    return view(actor.businessId, asDoc(run));
   } catch (error) {
     if ((error as { code?: number }).code === 11000)
       throw new HttpError(409, "run_exists", `${monthName(period)}'s pay is already started.`);
@@ -288,7 +288,7 @@ export async function adjustLine(
   const errors = validateAdjustment(values);
   const [field] = Object.keys(errors) as (keyof Adjustment)[];
   if (field) throw new HttpError(400, "invalid_payroll", errors[field]!, field);
-  const lines = await workOut(actor.farmId, run.period, new Map(), String(run._id));
+  const lines = await workOut(actor.businessId, run.period, new Map(), String(run._id));
   if (!isId(employeeId) || !lines.some((l) => l.employeeId === employeeId))
     throw new HttpError(404, "not_found", "That person isn't in this month's pay.");
   run.adjustments = run.adjustments.filter((a) => String(a.employeeId) !== employeeId) as typeof run.adjustments;
@@ -299,7 +299,7 @@ export async function adjustLine(
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }
-  return view(actor.farmId, asDoc(run));
+  return view(actor.businessId, asDoc(run));
 }
 
 /**
@@ -312,7 +312,7 @@ export async function approveRun(actor: CurrentUser, id: string, version: unknow
   if (run.status !== "draft") throw new HttpError(409, "approved", "This pay is already approved.");
   if (typeof version !== "number" || version !== run.__v) throw stale();
   const adjustments = new Map(run.adjustments.map((a) => [String(a.employeeId), a as unknown as Adjustment]));
-  const lines = await workOut(actor.farmId, run.period, adjustments, String(run._id));
+  const lines = await workOut(actor.businessId, run.period, adjustments, String(run._id));
   const owed = lines.filter((l) => !l.excluded && l.netKobo > 0);
   if (!owed.length && !lines.some((l) => !l.excluded && l.advanceKobo > 0))
     throw new HttpError(409, "nothing_to_pay", "There's no pay to approve this month.");
@@ -328,6 +328,15 @@ export async function approveRun(actor: CurrentUser, id: string, version: unknow
         } | null;
       })[]
     ).map((e) => [String(e._id), e]),
+  );
+  // A per-batch payslip for one batch is that batch's cost, on its farm.
+  const single = owed.filter((l) => l.batchIds.length === 1).map((l) => l.batchIds[0]);
+  const farmOf = new Map(
+    single.length
+      ? (await BatchModel.find({ businessId: actor.businessId, _id: { $in: single } }, { farmId: 1 }).lean()).map(
+          (b) => [String(b._id), b.farmId],
+        )
+      : [],
   );
   // The month's own cost: dated in it, on its last day if approved after.
   const payDate = today < periodEnd(run.period) ? today : periodEnd(run.period);
@@ -360,11 +369,12 @@ export async function approveRun(actor: CurrentUser, id: string, version: unknow
         );
       if (line.netKobo <= 0) continue;
       const bank = employees.get(String(line.employeeId))?.bank;
-      const seq = await nextSequence(actor.farmId, `expense:${year}`, session);
+      const seq = await nextSequence(actor.businessId, `expense:${year}`, session);
       await ExpenseModel.create(
         [
           {
-            farmId: actor.farmId,
+            farmId: (line.batchIds.length === 1 && farmOf.get(String(line.batchIds[0]))) || actor.farmId,
+            businessId: actor.businessId,
             createdBy: actor.id,
             number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
             date: payDate,
@@ -393,7 +403,7 @@ export async function approveRun(actor: CurrentUser, id: string, version: unknow
       );
     }
   });
-  return view(actor.farmId, asDoc(run));
+  return view(actor.businessId, asDoc(run));
 }
 
 /** Takes an approved month back to a draft, to fix it. Not once anyone's been paid. */
@@ -417,12 +427,16 @@ export async function reopenRun(actor: CurrentUser, id: string) {
       e.$session(session);
       await e.softDelete();
     }
-    await AdvanceModel.updateMany({ farmId: actor.farmId }, { $pull: { repayments: { runId: run._id } } }, { session });
+    await AdvanceModel.updateMany(
+      { businessId: actor.businessId },
+      { $pull: { repayments: { runId: run._id } } },
+      { session },
+    );
     run.$session(session);
     run.set({ status: "draft", lines: [], approvedBy: null, approvedAt: null });
     await run.save();
   });
-  return view(actor.farmId, asDoc(run));
+  return view(actor.businessId, asDoc(run));
 }
 
 /** Removes a month's pay that isn't approved yet. */
@@ -440,7 +454,7 @@ export async function deleteRun(actor: CurrentUser, id: string) {
 export async function payRun(actor: CurrentUser, id: string) {
   const run = await load(actor, id);
   if (run.status !== "approved") throw new HttpError(409, "draft", "Approve this pay first.");
-  const current = await view(actor.farmId, asDoc(run));
+  const current = await view(actor.businessId, asDoc(run));
   const results: { name: string; status: "sent" | "otp" | "failed"; message?: string }[] = [];
   for (const line of current.lines) {
     if (!line.expense || !line.hasBank || !["unpaid", "failed"].includes(line.expense.paymentStatus)) continue;
@@ -455,12 +469,12 @@ export async function payRun(actor: CurrentUser, id: string) {
       results.push({ name: line.name, status: "failed", message: (error as Error).message });
     }
   }
-  return { run: await view(actor.farmId, asDoc(await load(actor, id))), results };
+  return { run: await view(actor.businessId, asDoc(await load(actor, id))), results };
 }
 
 /** Why a day's attendance can't change: its month's pay is approved. */
-export async function attendanceLock(farmId: string, date: string) {
+export async function attendanceLock(businessId: string, date: string) {
   const period = date.slice(0, 7);
-  const run = await PayrollRunModel.exists({ farmId, period, status: "approved" });
+  const run = await PayrollRunModel.exists({ businessId, period, status: "approved" });
   return run ? `${monthName(period)}'s pay is approved, so its attendance stays. Reopen the pay to change it.` : null;
 }

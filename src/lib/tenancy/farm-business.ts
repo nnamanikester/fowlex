@@ -29,8 +29,31 @@ export function remember(farmId: string, businessId: Types.ObjectId, limit = MAX
   cache.set(farmId, businessId);
 }
 
+const businesses = new Set<string>();
+
+/**
+ * Whether a business exists: a record naming a business that doesn't (a farm's id passed where the
+ * business's belongs) is refused rather than filed under nothing. Known ones are remembered.
+ */
+export async function businessExists(businessId: unknown, session?: ClientSession | null) {
+  const id = toObjectId(businessId);
+  if (!id) return false;
+  if (businesses.has(String(id))) return true;
+  const found = await mongoose.connection
+    .collection("businesses")
+    .findOne({ _id: id }, { projection: { _id: 1 }, session: session ?? undefined });
+  if (found) {
+    if (businesses.size >= MAX_CACHED) businesses.clear();
+    businesses.add(String(id));
+  }
+  return !!found;
+}
+
 /** For tests: start from an empty cache. */
-export const forgetFarmBusinesses = () => cache.clear();
+export const forgetFarmBusinesses = () => {
+  cache.clear();
+  businesses.clear();
+};
 
 /** One farm id from a filter value (an id or its string), or null for anything else ($in, $ne…). */
 export function toObjectId(value: unknown) {

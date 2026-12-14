@@ -6,7 +6,7 @@ import { listPayments, recordPayment } from "@/lib/payments/service";
 /** The payments on an invoice. */
 export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/invoices/[id]/payments">) => {
   const actor = await requirePermission("invoice.read");
-  return NextResponse.json(await listPayments(actor.farmId, { invoiceId: (await context.params).id }));
+  return NextResponse.json(await listPayments(actor.businessId, { invoiceId: (await context.params).id }));
 });
 
 /** Records money the customer paid on it. */

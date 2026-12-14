@@ -62,10 +62,10 @@ describe("feedKoboPerKg", () => {
     const buy = (date: string, quantity: number, unitCostKobo: number) =>
       recordMovement(a, { itemId: feed.id, type: "opening", paidBy: "cash", quantity, unitCostKobo, date }, TODAY);
     await buy("2026-05-01", 10, 2_500_000);
-    expect(await feedKoboPerKg(a.farmId, TODAY)).toBe(100_000); // ₦25,000 a 25 kg bag: ₦1,000 a kg.
+    expect(await feedKoboPerKg(a, TODAY)).toBe(100_000); // ₦25,000 a 25 kg bag: ₦1,000 a kg.
     // 50 bags at ₦18,000 lately: the old price no longer counts.
     await buy("2026-10-31", 50, 1_800_000);
-    expect(await feedKoboPerKg(a.farmId, TODAY)).toBe(72_000);
+    expect(await feedKoboPerKg(a, TODAY)).toBe(72_000);
     // Drugs aren't feed.
     const b = await owner();
     const drug = await createItem(b, { name: "Amprolium", category: "medication", unit: "bottle" });
@@ -74,24 +74,28 @@ describe("feedKoboPerKg", () => {
       { itemId: drug.id, type: "opening", paidBy: "cash", quantity: 5, unitCostKobo: 500_000, date: "2026-11-01" },
       TODAY,
     );
-    expect(await feedKoboPerKg(b.farmId, TODAY)).toBeNull();
+    expect(await feedKoboPerKg(b, TODAY)).toBeNull();
   });
 });
 
 describe("projectionPrice", () => {
   it("takes a running contract, then the last 30 days' sales, then the price list", async () => {
     const a = await owner();
-    const farmId = new Types.ObjectId(a.farmId);
-    expect(await projectionPrice(a.farmId, TODAY)).toBeNull();
+    const businessId = new Types.ObjectId(a.businessId);
+    expect(await projectionPrice(a.businessId, TODAY)).toBeNull();
     await SettingsModel.collection.insertOne({
-      farmId,
+      businessId,
       prices: [{ _id: new Types.ObjectId(), name: "Live bird", pricing: "perBird", priceKobo: 700_000 }],
     });
-    expect(await projectionPrice(a.farmId, TODAY)).toEqual({ pricing: "perBird", priceKobo: 700_000, source: "list" });
+    expect(await projectionPrice(a.businessId, TODAY)).toEqual({
+      pricing: "perBird",
+      priceKobo: 700_000,
+      source: "list",
+    });
 
     const order = (deliveryDate: string, status: string, priceKobo: number) =>
       SalesOrderModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId: new Types.ObjectId(),
         number: `SO-${Math.random()}`,
         status,
@@ -102,14 +106,18 @@ describe("projectionPrice", () => {
     // Too long ago, or not delivered yet: not what birds are selling for now.
     await order("2026-10-01", "delivered", 250_000);
     await order("2026-11-20", "pending", 250_000);
-    expect((await projectionPrice(a.farmId, TODAY))!.source).toBe("list");
+    expect((await projectionPrice(a.businessId, TODAY))!.source).toBe("list");
     await order("2026-11-20", "delivered", 310_000);
     await order("2026-11-25", "invoiced", 330_000);
-    expect(await projectionPrice(a.farmId, TODAY)).toEqual({ pricing: "perKg", priceKobo: 320_000, source: "recent" });
+    expect(await projectionPrice(a.businessId, TODAY)).toEqual({
+      pricing: "perKg",
+      priceKobo: 320_000,
+      source: "recent",
+    });
 
     const contract = (status: string, endDate: string) =>
       ContractModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId: new Types.ObjectId(),
         number: `CON-${Math.random()}`,
         pricing: "perKg",
@@ -121,9 +129,9 @@ describe("projectionPrice", () => {
       });
     await contract("active", "2026-11-01"); // Ended.
     await contract("draft", "2027-06-01");
-    expect((await projectionPrice(a.farmId, TODAY))!.source).toBe("recent");
+    expect((await projectionPrice(a.businessId, TODAY))!.source).toBe("recent");
     await contract("active", "2027-06-01");
-    expect(await projectionPrice(a.farmId, TODAY)).toEqual({
+    expect(await projectionPrice(a.businessId, TODAY)).toEqual({
       pricing: "perKg",
       priceKobo: 300_000,
       source: "contract",
@@ -134,20 +142,20 @@ describe("projectionPrice", () => {
 describe("sharedKoboPerDay", () => {
   it("is last month's shared costs a day, or this month's so far", async () => {
     const a = await owner();
-    expect(await sharedKoboPerDay(a.farmId, TODAY)).toBe(0);
+    expect(await sharedKoboPerDay(a, TODAY)).toBe(0);
     // ₦280,000 rent in 28 days of November so far.
     await spend(a, "2026-11-05", 28_000_000);
-    expect(await sharedKoboPerDay(a.farmId, TODAY)).toBe(1_000_000);
+    expect(await sharedKoboPerDay(a, TODAY)).toBe(1_000_000);
     // ₦620,000 in October's 31 days.
     await spend(a, "2026-10-05", 62_000_000);
-    expect(await sharedKoboPerDay(a.farmId, TODAY)).toBe(2_000_000);
+    expect(await sharedKoboPerDay(a, TODAY)).toBe(2_000_000);
   });
 });
 
 describe("batchProjections", () => {
   it("projects each growing batch to its sale, sharing the farm's costs by its birds", async () => {
     const a = await owner();
-    expect(await batchProjections(a.farmId, TODAY)).toMatchObject({ batches: [], price: null, feedKoboPerKg: null });
+    expect(await batchProjections(a, TODAY)).toMatchObject({ batches: [], price: null, feedKoboPerKg: null });
 
     const big = await place(a, 3000, "2026-11-01");
     const small = await place(a, 1000, "2026-10-25");
@@ -161,7 +169,7 @@ describe("batchProjections", () => {
     );
     await createLog(a, { batchId: small.id, date: "2026-11-20", deaths: 10, avgWeightGrams: 1200 }, {}, TODAY);
 
-    const p = await batchProjections(a.farmId, TODAY);
+    const p = await batchProjections(a, TODAY);
     expect(p).toMatchObject({ feedKoboPerKg: 72_000, sharedKoboPerDay: 2_000_000, price: null });
     // The sooner sale first: placed 25 Oct, it sells on 6 Dec.
     expect(p.batches.map((b) => b.code)).toEqual([small.code, big.code]);
@@ -175,11 +183,11 @@ describe("batchProjections", () => {
     expect(s.growthRatio).toBeGreaterThan(1);
     expect(s.weightAtSaleGrams).toBeGreaterThan(2200);
     // Costs so far are its profit and loss's, so the forecast and the reports agree.
-    const pnl = (await batchesPnl(a.farmId, "accrual", TODAY)).find((r) => r.batchId === big.id)!;
+    const pnl = (await batchesPnl(a, "accrual", TODAY)).find((r) => r.batchId === big.id)!;
     expect(b.costKobo).toBe(pnl.costKobo + b.feedKobo + b.sharedKobo);
 
-    expect(await batchProjection(a.farmId, small.id, TODAY)).toMatchObject({ code: small.code });
-    expect(await batchProjection(a.farmId, "nope", TODAY)).toBeNull();
-    expect(await batchProjection(a.farmId, String(oid()), TODAY)).toBeNull();
+    expect(await batchProjection(a, small.id, TODAY)).toMatchObject({ code: small.code });
+    expect(await batchProjection(a, "nope", TODAY)).toBeNull();
+    expect(await batchProjection(a, String(oid()), TODAY)).toBeNull();
   });
 });

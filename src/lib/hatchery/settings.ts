@@ -299,11 +299,11 @@ export async function createSetting(
   const inStock = Math.floor((await eggTraysInStock(actor.farmId)) * TRAY);
   if (values.eggs > inStock)
     throw new HttpError(409, "not_enough_eggs", `Only ${n(Math.max(0, inStock))} eggs are in stock.`, "eggs");
-  const trayValueKobo = (await eggTrayPrice(actor.farmId, values.setOn)) ?? 0;
+  const trayValueKobo = (await eggTrayPrice(actor.businessId, values.setOn)) ?? 0;
 
   const year = Number(values.setOn.slice(0, 4));
   const id = await withTransaction(async (session) => {
-    const seq = await nextSequence(actor.farmId, `setting:${year}`, session);
+    const seq = await nextSequence(actor.businessId, `setting:${year}`, session);
     const [doc] = await EggSettingModel.create(
       [
         {

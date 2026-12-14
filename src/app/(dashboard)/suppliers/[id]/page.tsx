@@ -25,11 +25,11 @@ async function Supplier({ params }: Pick<PageProps<"/suppliers/[id]">, "params">
   const now = await requestToday();
   const { id } = await params;
   const [suppliers, expenses, items, batches, categories] = await Promise.all([
-    loadSuppliers(user.farmId),
-    can(user.role, "expense.read") ? loadExpenses(user.farmId) : Promise.resolve([]),
+    loadSuppliers(user.businessId),
+    can(user.role, "expense.read") ? loadExpenses(user.businessId) : Promise.resolve([]),
     loadItems(user.farmId),
     loadBatches(user.farmId),
-    loadCategories(user.farmId),
+    loadCategories(user.businessId),
   ]);
   const supplier = suppliers.find((s) => s.id === id);
   if (!supplier) notFound();

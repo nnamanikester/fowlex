@@ -169,7 +169,7 @@ describe("a store count", () => {
       notes: "Store count by Tunde",
     });
     // The 2 bags of shavings bought and never recorded are owed in spending.
-    const bought = (await listExpenses(owner.farmId)).find((e) =>
+    const bought = (await listExpenses(owner.businessId)).find((e) =>
       e.lines.some((l) => l.itemId === shavings.id && l.quantity === 2),
     );
     expect(bought).toMatchObject({ amountKobo: 600_000, paymentStatus: "unpaid" });

@@ -62,7 +62,7 @@ describe("people on the farm", () => {
       bank: { bankName: "Guaranty Trust Bank", accountName: "CHIOMA EZE", payable: true },
     });
     await UserModel.create({ farmId: a.farmId, email: "musa@farm.com", name: "Musa", role: "staff" });
-    expect(await listEmployees(a.farmId)).toMatchObject([{ id: e.id, hasLogin: true }]);
+    expect(await listEmployees(a.businessId)).toMatchObject([{ id: e.id, hasLogin: true }]);
     expect(await listEmployees(String(oid()))).toEqual([]);
   });
 
@@ -151,7 +151,7 @@ describe("people on the farm", () => {
     });
     expect(await refusal(setEmployeeStatus(a, e.id, { status: "gone" }, TODAY))).toMatchObject({ field: "status" });
     await deleteEmployee(a, e.id);
-    expect(await listEmployees(a.farmId)).toEqual([]);
+    expect(await listEmployees(a.businessId)).toEqual([]);
   });
 
   it("gives Paystack's recipient to pay them, making it if it couldn't be made before", async () => {
@@ -159,10 +159,10 @@ describe("people on the farm", () => {
     vi.spyOn(banks, "createRecipient").mockRejectedValueOnce(new HttpError(503, "paystack_unavailable", "busy"));
     const e = await createEmployee(a, { ...musa, bank: gtb }, TODAY);
     expect(e.bank?.payable).toBe(false);
-    expect((await employeeRecipient(a.farmId, e.id)).recipientCode).toMatch(/^RCP_/);
-    expect((await listEmployees(a.farmId))[0].bank?.payable).toBe(true);
+    expect((await employeeRecipient(a.businessId, e.id)).recipientCode).toMatch(/^RCP_/);
+    expect((await listEmployees(a.businessId))[0].bank?.payable).toBe(true);
     const cash = await createEmployee(a, musa, TODAY);
-    expect(await refusal(employeeRecipient(a.farmId, cash.id))).toMatchObject({ code: "no_bank" });
-    expect(await refusal(employeeRecipient(a.farmId, String(oid())))).toMatchObject({ status: 404 });
+    expect(await refusal(employeeRecipient(a.businessId, cash.id))).toMatchObject({ code: "no_bank" });
+    expect(await refusal(employeeRecipient(a.businessId, String(oid())))).toMatchObject({ status: 404 });
   });
 });

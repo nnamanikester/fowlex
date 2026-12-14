@@ -41,13 +41,13 @@ async function Customer({ params }: Pick<PageProps<"/customers/[id]">, "params">
   const seesSales = can(user.role, "sales.read");
   const seesInvoices = can(user.role, "invoice.read");
   const [customer, settings, contracts, templates, orders, batches, invoices, trays, chicks] = await Promise.all([
-    getCustomer(user.farmId, id),
-    readSettings(user.farmId),
-    seesContracts ? listContracts(user.farmId, { customerId: id, today: now }) : [],
-    seesContracts ? listTemplates(user.farmId) : [],
-    seesSales ? listOrders(user.farmId, { customerId: id }) : [],
+    getCustomer(user.businessId, id),
+    readSettings(user.businessId),
+    seesContracts ? listContracts(user.businessId, { customerId: id, today: now }) : [],
+    seesContracts ? listTemplates(user.businessId) : [],
+    seesSales ? listOrders(user.businessId, { customerId: id }) : [],
     seesSales ? listBatches(user.farmId, now) : [],
-    seesInvoices ? listInvoices(user.farmId, { customerId: id, today: now }) : [],
+    seesInvoices ? listInvoices(user.businessId, { customerId: id, today: now }) : [],
     seesSales ? eggTraysInStock(user.farmId) : 0,
     seesSales ? chicksInStock(user.farmId) : 0,
   ]);
