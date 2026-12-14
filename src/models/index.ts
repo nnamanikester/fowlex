@@ -49,6 +49,7 @@ import { StockMovementModel } from "./stock-movement";
 import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
 import { UserModel } from "./user";
+import { WalletModel } from "./wallet";
 import { WebhookEventModel } from "./webhook-event";
 
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
@@ -106,6 +107,7 @@ export const ALL_MODELS = [
   SubscriptionModel,
   SupplierModel,
   UserModel,
+  WalletModel,
   WebhookEventModel,
 ];
 

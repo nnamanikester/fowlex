@@ -7,6 +7,7 @@ import { farmForecastsMigration } from "./2026-12-20-farm-forecasts";
 import { plansMigration } from "./2026-12-21-plans";
 import { subscriptionsMigration } from "./2026-12-22-subscriptions";
 import { duplicateDealPaymentsMigration } from "./2026-12-23-duplicate-deal-payments";
+import { walletsMigration } from "./2026-12-24-wallets";
 import type { Migration } from "./runner";
 
 /**
@@ -23,4 +24,5 @@ export const MIGRATIONS: Migration[] = [
   plansMigration,
   subscriptionsMigration,
   duplicateDealPaymentsMigration,
+  walletsMigration,
 ];

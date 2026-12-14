@@ -166,3 +166,25 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is
   null) to the ledger as Fowlex's income and set `postedAt`; "pay from wallet" becomes another way
   to settle a pending `BillingPayment` through `recordVerified`/`applyPaid`.
+
+## Wallets and ledger
+
+Money Fowlex holds sits in wallets (`src/models/wallet.ts`, `src/lib/wallets/`), in minor units
+(kobo), each for one country, currency and Paystack mode. Money rules (fees, limits, banks) come
+from `src/lib/money/countries.ts` by country and currency, never assumed; every money function
+takes the currency (or the region, `{ countryCode, currency }`; a business's is
+`regionOfBusiness()`).
+
+- A business wallet (`ownerType: "business"`) is what Fowlex owes that business: one per business,
+  country, currency and mode (unique index), opened at ₦0 by `createBusiness` (same transaction)
+  and by migration `2026-12-24-wallets` for older businesses. The platform wallet
+  (`ownerType: "platform"`, no `businessId`) mirrors Fowlex's Paystack balance in that country and
+  currency. Get them with `businessWallet()` / `platformWallet()` (`src/lib/wallets/service.ts`;
+  both open the wallet when it's missing, safe under races).
+- Test vs live: `walletMode()` is `live` only with an `sk_live_` key; test keys, the simulator and
+  no key are `test`. Each mode has its own wallets, and a test wallet never counts in a live total.
+- Tenancy: wallets carry `tenantGuard`. Inside a business only its own wallet is found. The
+  platform wallet is reached on purpose, either with `ALL_BUSINESSES` and its exact keys or with
+  `asPlatform` for totals across businesses, never by a business's query.
+- Wallets aren't in the audit log and are kept when a business's data is deleted
+  (`KEPT_ON_DELETION`).
