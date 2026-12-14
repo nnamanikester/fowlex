@@ -25,6 +25,11 @@ const schema = new Schema({
   currency: { type: String, enum: CURRENCY_CODES, required: true, immutable: true },
   timezone: { type: String, enum: TIMEZONES, required: true },
   locale: { type: String, required: true },
+  /**
+   * The version of a plan it's on (src/models/plan.ts): what it pays and may use. Null until it's
+   * given one; until then it's treated as on the default plan.
+   */
+  planId: { type: Schema.Types.ObjectId, ref: "Plan", default: null, index: true },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (b) => String(b.name) } });
 // A business sees only itself; finding one by its slug or for the admin is a deliberate act.

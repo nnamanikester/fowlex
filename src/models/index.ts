@@ -29,6 +29,7 @@ import { InvoiceModel } from "./invoice";
 import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
+import { PlanModel } from "./plan";
 import { PlatformUserModel } from "./platform-user";
 import { PaystackAccountModel } from "./paystack-account";
 import { PayoutModel } from "./payout";
@@ -77,6 +78,7 @@ export const ALL_MODELS = [
   MigrationRunModel,
   PasswordResetModel,
   PaymentModel,
+  PlanModel,
   PlatformUserModel,
   PaystackAccountModel,
   PayoutModel,
