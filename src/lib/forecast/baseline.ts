@@ -7,7 +7,7 @@ import { placedCount } from "@/lib/batches/rules";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { costSheets } from "@/lib/finance/batch-costs";
-import { farmsOf, wholeBusiness } from "@/lib/finance/scope";
+import { farmsOf, type Scope } from "@/lib/finance/scope";
 import { logTotals } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 
@@ -36,11 +36,12 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
  * The planner's starting point: the farm as it is. Its last three batches' size, chick price and
  * target weight; its closed batches' death rate and drug, labour and other costs a chick; batches
  * placed a month over the last six; the feed price and the price birds sell at now; and its shared
- * costs a month. A typical farm's number for anything not recorded yet.
+ * costs a month. A typical farm's number for anything not recorded yet. One farm's (its batches,
+ * its feed, its share of shared costs) or the whole business's; selling prices are the business's.
  */
-export async function plannerBaseline(businessId: string, today: string): Promise<Baseline> {
+export async function plannerBaseline(scope: Scope, today: string): Promise<Baseline> {
   await connectDb();
-  const scope = wholeBusiness(businessId);
+  const { businessId } = scope;
   const farms = await farmsOf(scope);
   const batches = await BatchModel.find({ farmId: { $in: farms }, pickedUp: { $ne: false }, placedOn: { $lte: today } })
     .sort({ placedOn: -1 })

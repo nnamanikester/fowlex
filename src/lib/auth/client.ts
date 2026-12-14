@@ -1,4 +1,7 @@
 /** Calls the app's API from the browser. Errors come back as { status, code, message, field? }. */
+import { actingFarm } from "@/lib/farms/acting";
+import { FARM_HEADER } from "@/lib/farms/view";
+
 export type AuthError = { status: number; code: string; message: string; field?: string; details?: unknown };
 
 /** How long a read may take before we say so; changes are left to finish, so nothing is sent twice. */
@@ -16,16 +19,25 @@ export function fallbackMessage(status: number): string {
   return "Something went wrong. Try again in a moment.";
 }
 
+/**
+ * `farm` names the farm a request is for while every farm is in view; left out, it's the farm of
+ * whatever the person last touched (see OnFarm), if anything.
+ */
 export async function authRequest<T>(
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  { farm = actingFarm() }: { farm?: string | null } = {},
 ): Promise<T> {
   let response: Response;
+  const headers: Record<string, string> = {
+    ...(body ? { "Content-Type": "application/json" } : {}),
+    ...(farm ? { [FARM_HEADER]: farm } : {}),
+  };
   try {
     response = await fetch(path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body ? JSON.stringify(body) : undefined,
       ...(method === "GET" && { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
     });

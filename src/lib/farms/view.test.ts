@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ALL_FARMS, canSeeAllFarms, describeAccess, farmsWithin, NO_FARM, resolveFarm } from "./view";
+import { ALL_FARMS, canSeeAllFarms, describeAccess, farmsWithin, NO_FARM, ownFarm, resolveFarm } from "./view";
 
 const farms = [
   { id: "f1", name: "North site", state: "Ogun" },
@@ -32,13 +32,21 @@ describe("a member's farms", () => {
 });
 
 describe("which farm someone is looking at", () => {
-  it("follows the choice when it's one of theirs, else their first farm", () => {
+  it("follows the choice when it's one of theirs, else the whole business for those who may see it", () => {
     const owner = { role: "owner" as const, access: EVERY };
     expect(resolveFarm(owner, farms, "f3")).toEqual({ farmId: "f3", allFarms: false, noFarm: false });
     expect(resolveFarm(owner, farms, ALL_FARMS)).toEqual({ farmId: "f1", allFarms: true, noFarm: false });
-    expect(resolveFarm(owner, farms, undefined)).toEqual({ farmId: "f1", allFarms: false, noFarm: false });
+    // Nothing chosen yet: the whole business first, for those who may see it.
+    expect(resolveFarm(owner, farms, undefined)).toEqual({ farmId: "f1", allFarms: true, noFarm: false });
     // A farm that isn't the business's (or was closed) is ignored.
-    expect(resolveFarm(owner, farms, "elsewhere").farmId).toBe("f1");
+    expect(resolveFarm(owner, farms, "elsewhere")).toEqual({ farmId: "f1", allFarms: true, noFarm: false });
+    // Finance on every farm too; a manager on every farm lands on the first.
+    expect(resolveFarm({ role: "finance", access: EVERY }, farms, null).allFarms).toBe(true);
+    expect(resolveFarm({ role: "manager", access: EVERY }, farms, null)).toEqual({
+      farmId: "f1",
+      allFarms: false,
+      noFarm: false,
+    });
   });
 
   it("never lands a member on a farm that isn't theirs, whatever the cookie says", () => {
@@ -62,5 +70,15 @@ describe("which farm someone is looking at", () => {
       noFarm: true,
     });
     expect(resolveFarm({ role: "customer", access: { allFarms: false, farmIds: [] } }, farms, "f1").noFarm).toBe(true);
+  });
+});
+
+describe("the farm a record goes to while every farm is in view", () => {
+  it("is the one chosen, when it's one of theirs", () => {
+    const mine = farmsWithin(FIRST_TWO, farms);
+    expect(ownFarm(mine, "f2")?.id).toBe("f2");
+    expect(ownFarm(mine, "f3")).toBeUndefined();
+    expect(ownFarm(mine, undefined)).toBeUndefined();
+    expect(ownFarm(mine, { $ne: null })).toBeUndefined();
   });
 });

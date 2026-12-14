@@ -21,9 +21,14 @@ beforeAll(() => {
 afterEach(cleanup);
 
 const empty = { method: null, lowConfidence: false, points: [] };
-const board = (accuracy: Parameters<typeof ForecastsBoard>[0]["accuracy"], measure: "revenue" | "profit" = "revenue") =>
+const board = (
+  accuracy: Parameters<typeof ForecastsBoard>[0]["accuracy"],
+  measure: "revenue" | "profit" = "revenue",
+  farm?: string,
+) =>
   render(
     <ForecastsBoard
+      farm={farm}
       measure={measure}
       ahead={6}
       current="2026-12"
@@ -91,6 +96,22 @@ describe("How the forecast did", () => {
     board({ income: [row("2026-11", 0, 0, true, null)], profit: [] });
     expect(
       screen.getByText((_, el) => el?.tagName === "P" && /forecast of ₦0\.00, inside/.test(el.textContent ?? "")),
+    ).toBeTruthy();
+  });
+
+  it("says whose forecast it is: one farm's, or every farm's together", () => {
+    board({ income: [], profit: [] }, "revenue", "South site");
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === "P" && /^Forecasts for South site, with its share/.test(el.textContent ?? ""),
+      ),
+    ).toBeTruthy();
+    cleanup();
+    board({ income: [], profit: [] }, "revenue", "All farms");
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === "P" && el.textContent === "Forecasts for All farms, every farm together.",
+      ),
     ).toBeTruthy();
   });
 });

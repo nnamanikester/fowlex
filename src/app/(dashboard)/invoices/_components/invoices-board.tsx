@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { InvoiceSheet } from "./invoice-sheet";
 import { NewInvoiceSheet } from "./new-invoice-sheet";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
@@ -21,6 +22,7 @@ import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
 import { INVOICE_STATUS_LABELS, INVOICE_TONE, type InvoiceStatus, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
 import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
+import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -275,7 +277,7 @@ const SHOW = [
   { value: "void", label: "Void" },
 ] as const;
 
-function InvoiceTable({
+export function InvoiceTable({
   invoices,
   today,
   onOpen,
@@ -287,8 +289,18 @@ function InvoiceTable({
   empty: React.ReactNode;
 }) {
   const [show, setShow] = React.useState<(typeof SHOW)[number]["value"] | "">("");
-  const shown = invoices.filter((i) =>
-    !show ? true : show === "unpaid" ? live(i) : i.status === (show as InvoiceStatus),
+  // With more than one farm, each invoice says whose birds it bills (its orders' batch lines' farms).
+  const { farms } = useWorkspace();
+  const [farm, setFarm] = React.useState("");
+  const farmsOf = (i: InvoiceView) =>
+    (i.farmIds ?? [])
+      .map((id) => farmNameOf(farms, id))
+      .filter(Boolean)
+      .join(", ");
+  const shown = invoices.filter(
+    (i) =>
+      (!show ? true : show === "unpaid" ? live(i) : i.status === (show as InvoiceStatus)) &&
+      (!farm || (i.farmIds ?? []).includes(farm)),
   );
   const columns: Column<InvoiceView>[] = [
     {
@@ -335,6 +347,20 @@ function InvoiceTable({
       sortValue: (i) => i.dueDate,
       csv: (i) => i.dueDate,
     },
+    ...(farms.length > 1
+      ? [
+          {
+            id: "farm",
+            header: "Farm",
+            cell: (i: InvoiceView) =>
+              farmsOf(i) ? <span className="text-xs">{farmsOf(i)}</span> : <span className="text-fg-subtle">–</span>,
+            sortValue: farmsOf,
+            csv: farmsOf,
+            hideBelow: "lg" as const,
+            onPhone: false,
+          },
+        ]
+      : []),
     {
       id: "total",
       header: "Total",
@@ -391,7 +417,12 @@ function InvoiceTable({
       onRowClick={onOpen}
       rowLabel={(i) => `Open ${i.number}, ${i.customerName}`}
       filtered={shown.length < invoices.length}
-      toolbar={<FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="All" />}
+      toolbar={
+        <>
+          <FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="All" />
+          <FarmFilter value={farm} onChange={setFarm} />
+        </>
+      }
       empty={empty}
     />
   );

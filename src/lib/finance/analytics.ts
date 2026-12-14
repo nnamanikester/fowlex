@@ -11,7 +11,7 @@ import { addMonths } from "@/lib/forecast/points";
 import { AGING_BANDS, type AgingBand, agingBand } from "@/lib/statements/rules";
 import { aging } from "@/lib/statements/service";
 import { addPnl, monthPnl, type Pnl } from "./pnl";
-import { wholeBusiness } from "./scope";
+import { type Scope } from "./scope";
 import { BalanceEntryModel } from "@/models/balance-entry";
 import { ExpenseModel } from "@/models/expense";
 import { PaymentModel } from "@/models/payment";
@@ -21,6 +21,8 @@ export type BookMonth = { month: string; inKobo: number; outKobo: number; balanc
 
 export type FinanceAnalytics = {
   period: PeriodRange;
+  /** The farm profit and loss and costs are of; null for the whole business. Cash, the book and money owed are always the business's. */
+  farmId: string | null;
   /** The period's profit and loss, and the one before it to compare with. */
   pnl: Pnl;
   previousPnl: Pnl;
@@ -115,14 +117,14 @@ export async function payables(businessId: string, today: string) {
   return { bands, totalKobo: unpaid.reduce((n, e) => n + e.amountKobo, 0) };
 }
 
-/** Everything the Money page shows for a period (the whole business's), from the reports' own sums. */
-export async function financeAnalytics(
-  businessId: string,
-  period: PeriodRange,
-  today: string,
-): Promise<FinanceAnalytics> {
+/**
+ * Everything the Finance page shows for a period, from the reports' own sums. Profit and loss and
+ * costs are the scope's (one farm, or the whole business); cash, the Paystack book and who owes
+ * whom are the business's whichever farm is in view: money moves through the business's accounts.
+ */
+export async function financeAnalytics(scope: Scope, period: PeriodRange, today: string): Promise<FinanceAnalytics> {
   await connectDb();
-  const scope = wholeBusiness(businessId);
+  const { businessId } = scope;
   const current = today.slice(0, 7);
   const lastYear = Array.from({ length: 12 }, (_, i) => addMonths(current, i - 12));
   const [months, previousMonths, cash, previousCash, costs, book, owed, owing, history] = await Promise.all([
@@ -142,6 +144,7 @@ export async function financeAnalytics(
   const moved = first < 0 ? [] : history.slice(first);
   return {
     period,
+    farmId: scope.farmId,
     pnl: addPnl(months),
     previousPnl: addPnl(previousMonths),
     months: months.map((m) => ({

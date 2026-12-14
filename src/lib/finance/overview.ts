@@ -77,7 +77,7 @@ export async function overview(
       )
         .sort({ endDate: 1 })
         .lean(),
-      businessForecast(businessId, today, 3),
+      businessForecast(scope, today, 3),
       Promise.all([pnlOf(period.months, period.to), pnlOf(period.previous.months, period.previous.to)]),
       batchProjections(scope, today),
       supplierBalances(businessId),

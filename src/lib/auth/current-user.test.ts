@@ -58,11 +58,14 @@ async function signedIn(overrides: Partial<Parameters<typeof makeMember>[0]> = {
 }
 
 describe("the farm someone is on", () => {
-  it("is the one chosen in the switcher, if it's one of theirs, else their first", async () => {
+  it("is the one chosen in the switcher, if it's one of theirs, else the whole business for an owner", async () => {
     const user = await signedIn({ role: "owner" });
     const north = String((await UserModel.db.collection("farms").findOne({ businessId: user.businessId }))!._id);
-    const south = await createFarm(String(user.businessId), { name: "South site" });
+    // One farm: nothing to add up, so the farm itself.
     expect(await getCurrentUser()).toMatchObject({ farmId: north, allFarms: false });
+    const south = await createFarm(String(user.businessId), { name: "South site" });
+    // Two, and nothing chosen yet: the whole business first.
+    expect(await getCurrentUser()).toMatchObject({ farmId: north, allFarms: true });
 
     jar.set(FARM_COOKIE, String(south._id));
     expect(await getCurrentUser()).toMatchObject({ farmId: String(south._id), allFarms: false });

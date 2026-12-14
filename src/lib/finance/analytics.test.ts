@@ -120,7 +120,7 @@ describe("financeAnalytics", () => {
     vi.stubEnv("PAYSTACK_SECRET_KEY", "");
     const businessId = await farm();
     const period = periodRange("month", TODAY);
-    const a = await financeAnalytics(businessId, period, TODAY);
+    const a = await financeAnalytics(wholeBusiness(businessId), period, TODAY);
 
     const november = await monthPnl(wholeBusiness(businessId), "2026-11", "accrual", TODAY);
     expect(a.pnl).toMatchObject({ incomeKobo: november.incomeKobo, costKobo: november.costKobo });
@@ -130,7 +130,7 @@ describe("financeAnalytics", () => {
 
     // Cash is the cash flow report's.
     expect(a.cash).toEqual([{ month: "2026-11", inKobo: 60_000_000, outKobo: 15_000_000, netKobo: 45_000_000 }]);
-    const report = await buildReport(businessId, "cashflow", {
+    const report = await buildReport(wholeBusiness(businessId), "cashflow", {
       period: periodRange("year", TODAY),
       by: "month",
       basis: "accrual",
@@ -159,7 +159,7 @@ describe("financeAnalytics", () => {
 
   it("is empty for a new business", async () => {
     vi.stubEnv("PAYSTACK_SECRET_KEY", "");
-    const a = await financeAnalytics(String(oid()), periodRange("6m", TODAY), TODAY);
+    const a = await financeAnalytics(wholeBusiness(String(oid())), periodRange("6m", TODAY), TODAY);
     expect(a.cash).toHaveLength(6);
     expect(a.cashTotals).toEqual({ inKobo: 0, outKobo: 0 });
     expect(a.cashAhead).toEqual({ points: [], method: null, lowConfidence: false });

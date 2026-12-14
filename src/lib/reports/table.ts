@@ -24,6 +24,8 @@ export type ReportTable = {
   title: string;
   /** What it covers: "2026", "All batches", "As of 28 Nov 2026". */
   period: string;
+  /** Whose it is: a farm's name, or "All farms" for the whole business. */
+  farm: string;
   columns: ReportColumn[];
   rows: Cell[][];
   /** The totals row, when adding up makes sense. */
@@ -67,5 +69,8 @@ export function csvCell(value: Cell, kind: ColumnKind): string | number | null {
 }
 
 /** The CSV header: money columns say they're in naira. */
+/** A report's title with whose it is: "Profit and loss by month · South site". */
+export const titleOf = (r: Pick<ReportTable, "title" | "farm">) => `${r.title} · ${r.farm}`;
+
 export const csvHeader = (c: ReportColumn) =>
   c.kind === "money" ? `${c.header} (NGN)` : c.kind === "percent" ? `${c.header} (%)` : c.header;

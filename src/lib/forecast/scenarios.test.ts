@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
+import { wholeBusiness } from "@/lib/finance/scope";
 import { plannerBaseline, TYPICAL } from "./baseline";
 import { deleteScenario, listScenarios, MAX_SCENARIOS, saveScenario } from "./scenarios";
 import { closeBatch, createBatch } from "@/lib/batches/service";
@@ -29,7 +30,7 @@ async function owner() {
 
 describe("plannerBaseline", () => {
   it("starts from a typical farm when nothing is recorded", async () => {
-    const b = await plannerBaseline((await owner()).businessId, TODAY);
+    const b = await plannerBaseline(wholeBusiness((await owner()).businessId), TODAY);
     expect(b.input).toEqual(TYPICAL);
     expect(Object.values(b.sources).every((s) => s === "typical")).toBe(true);
   });
@@ -79,7 +80,7 @@ describe("plannerBaseline", () => {
     );
     await spend("2026-10-05", "rent", 31_000_000); // ₦10,000 a day in October.
 
-    const b = await plannerBaseline(a.businessId, TODAY);
+    const b = await plannerBaseline(wholeBusiness(a.businessId), TODAY);
     // The last three batches: 1,500 on average, at ₦900 a chick.
     expect(b.input).toMatchObject({ chicksPerBatch: 1500, chickKobo: 90_000, weightGrams: 2000 });
     expect(b.input.feedBagKobo).toBe(2_000_000);
@@ -118,7 +119,7 @@ describe("plannerBaseline prices", () => {
       { $set: { prices: [{ _id: new Types.ObjectId(), name: "Live bird", pricing: "perBird", priceKobo: 750_000 }] } },
       { upsert: true },
     );
-    let b = await plannerBaseline(a.businessId, TODAY);
+    let b = await plannerBaseline(wholeBusiness(a.businessId), TODAY);
     expect(b.input).toMatchObject({ priceKoboPerKg: 300_000, deathPct: 0 });
     // A running contract a kg wins.
     await ContractModel.collection.insertOne({
@@ -132,7 +133,7 @@ describe("plannerBaseline prices", () => {
       endDate: "2027-01-01",
       deletedAt: null,
     });
-    b = await plannerBaseline(a.businessId, TODAY);
+    b = await plannerBaseline(wholeBusiness(a.businessId), TODAY);
     expect(b.input.priceKoboPerKg).toBe(320_000);
     expect(b.sources.priceKoboPerKg).toBe("farm");
   });

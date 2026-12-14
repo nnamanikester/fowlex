@@ -102,8 +102,11 @@ export function ReportsBoard({
   total,
   months,
   batches,
+  farm,
 }: {
   by: "month" | "batch";
+  /** Whose figures: the farm in view, or "All farms". */
+  farm?: string;
   basis: Basis;
   /** The days it covers, as words ("1 Jan – 3 Dec 2026"); by batch, it's every batch. */
   scope?: string;
@@ -165,6 +168,11 @@ export function ReportsBoard({
   const scope = by === "month" ? days : "All batches";
   return (
     <div className="space-y-4">
+      {farm && (
+        <h2 className="text-base font-semibold text-fg">
+          Profit and loss by {by} · {farm}
+        </h2>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Income"

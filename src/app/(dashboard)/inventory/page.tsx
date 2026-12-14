@@ -17,6 +17,9 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
 import { FarmFirst } from "@/components/choose-farm";
+import { FarmTabs } from "@/components/farm-choice";
+import { OnFarm } from "@/components/on-farm";
+import { farmsInView, pageFarm } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Inventory" };
 
@@ -36,13 +39,28 @@ export default function InventoryPage({ searchParams }: PageProps<"/inventory">)
 
 async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "searchParams">) {
   const query = await searchParams;
-  const user = await requireUser();
-  if (user.allFarms || user.noFarm) return <FarmFirst title="Inventory" what="stock" />;
+  const signedIn = await requireUser();
+  if (signedIn.noFarm) return <FarmFirst title="Inventory" what="stock" />;
   const now = await requestToday();
   // Equipment and what stock is worth are money: only for those who see it.
-  const money = can(user.role, "expense.read");
+  const money = can(signedIn.role, "expense.read");
+  // Every farm in view: the stock list shows each farm's items; the rest opens one farm, chosen here.
+  const { user, farms: choice } = await pageFarm(signedIn, query.farm);
+  const farms = query.view === "stock" ? await farmsInView(signedIn) : [];
   // Counts waiting to be checked, for those who put stock right; counting, for anyone who logs.
-  const counts = can(user.role, "inventory.write") ? await waitingCounts(user.farmId) : [];
+  const countsOf = async (farmId: string) => (can(user.role, "inventory.write") ? await waitingCounts(farmId) : []);
+  const counts =
+    query.view === "stock" && signedIn.allFarms ? (
+      await Promise.all(
+        farms.map(async (f) => (
+          <OnFarm key={f.id} farmId={f.id}>
+            <CountsToCheck counts={await countsOf(f.id)} />
+          </OnFarm>
+        )),
+      )
+    ) : (
+      <CountsToCheck counts={await countsOf(user.farmId)} />
+    );
   const tabs = (current: "analytics" | "stock") => (
     <div className="mb-4 space-y-4">
       <InventoryTabs current={current} equipment={money} />
@@ -51,15 +69,16 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
           <ClipboardList /> Count the store
         </LinkButton>
       )}
-      <CountsToCheck counts={counts} />
+      {counts}
     </div>
   );
   if (query.view !== "stock") {
     const period = readRange(query, now);
     const [data, items] = await Promise.all([inventoryAnalytics(user.farmId, period, now), loadItems(user.farmId)]);
     return (
-      <>
+      <OnFarm farmId={user.farmId}>
         {tabs("analytics")}
+        <FarmTabs farms={choice} current={user.farmId} what="stock" />
         {/* Used and never bought needs doing, whichever tab Inventory opens on. */}
         <div className="mb-4">
           <UsedNotBought items={items} linked={can(user.role, "expense.write")} />
@@ -69,14 +88,17 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
           period={period}
           money={money}
         />
-      </>
+      </OnFarm>
     );
   }
   const canBuy = can(user.role, "expense.write");
+  // Each farm in view's items and batches, saying whose they are.
+  const ofEach = async <T,>(load: (farmId: string) => Promise<T[]>) =>
+    (await Promise.all(farms.map(async (f) => (await load(f.id)).map((x) => ({ ...x, farmId: f.id }))))).flat();
   const [items, suppliers, batches, categories] = await Promise.all([
-    loadItems(user.farmId),
+    ofEach(loadItems),
     canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
-    canBuy ? loadBatches(user.farmId) : Promise.resolve([]),
+    canBuy ? ofEach(loadBatches) : Promise.resolve([]),
     loadCategories(user.businessId),
   ]);
   return (
@@ -92,7 +114,9 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
                 categories,
                 suppliers,
                 items,
-                batches: batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code })),
+                batches: batches
+                  .filter((b) => b.phase !== "closed")
+                  .map((b) => ({ id: b.id, code: b.code, farmId: b.farmId })),
                 today: now,
                 canWrite: true,
                 canPay: can(user.role, "payout.send"),

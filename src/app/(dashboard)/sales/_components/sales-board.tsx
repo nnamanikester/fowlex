@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { type BatchOption, type CustomerOption, OrderSheet } from "./order-sheet";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
+import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, StackChart, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
@@ -31,6 +32,7 @@ import {
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -312,7 +314,7 @@ function Analytics({
   );
 }
 
-function OrderTable({
+export function OrderTable({
   orders,
   walkIn,
   onOpen,
@@ -325,8 +327,19 @@ function OrderTable({
 }) {
   const [status, setStatus] = React.useState<OrderStatus | "">("");
   const [channel, setChannel] = React.useState<Channel | "">("");
+  // With more than one farm, each order says whose birds it sells (its batch lines' farms).
+  const { farms } = useWorkspace();
+  const [farm, setFarm] = React.useState("");
+  const farmsOf = (o: OrderView) =>
+    (o.farmIds ?? [])
+      .map((id) => farmNameOf(farms, id))
+      .filter(Boolean)
+      .join(", ");
   const shown = orders.filter(
-    (o) => (!status || o.status === status) && (!channel || channelOf(o, walkIn) === channel),
+    (o) =>
+      (!status || o.status === status) &&
+      (!channel || channelOf(o, walkIn) === channel) &&
+      (!farm || (o.farmIds ?? []).includes(farm)),
   );
   const columns: Column<OrderView>[] = [
     {
@@ -399,6 +412,20 @@ function OrderTable({
       csv: (o) => CHANNEL_LABELS[channelOf(o, walkIn)],
       hideBelow: "lg",
     },
+    ...(farms.length > 1
+      ? [
+          {
+            id: "farm",
+            header: "Farm",
+            cell: (o: OrderView) =>
+              farmsOf(o) ? <span className="text-xs">{farmsOf(o)}</span> : <span className="text-fg-subtle">–</span>,
+            sortValue: farmsOf,
+            csv: farmsOf,
+            hideBelow: "lg" as const,
+            onPhone: false,
+          },
+        ]
+      : []),
     {
       id: "total",
       header: "Total",
@@ -451,6 +478,7 @@ function OrderTable({
             onChange={setChannel}
             options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
           />
+          <FarmFilter value={farm} onChange={setFarm} />
         </>
       }
       empty={empty}

@@ -14,6 +14,7 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { FarmField, useFarmChoice } from "@/components/farm-choice";
 import {
   BATCH_TYPE_LABELS,
   type BatchType,
@@ -58,7 +59,8 @@ export function BookChicksSheet({
   canPay,
   onClose,
 }: {
-  houses: HouseView[];
+  /** The houses to book into; each says its farm while every farm is in view. */
+  houses: (HouseView & { farmId?: string })[];
   hatcheries: Hatchery[];
   /** The latest batch, to start from its kind, hatchery, price and breed. */
   last: BatchView | null;
@@ -67,7 +69,10 @@ export function BookChicksSheet({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const usable = houses.filter((h) => h.status !== "retired");
+  // While every farm is in view, it asks which farm first; the houses offered are that farm's.
+  const choice = useFarmChoice();
+  const [farmError, setFarmError] = React.useState<string>();
+  const usable = houses.filter((h) => h.status !== "retired" && (!choice.asks || h.farmId === choice.farmId));
   const [hatchery, setHatchery] = React.useState(
     last?.supplierId && hatcheries.some((h) => h.id === last.supplierId)
       ? last.supplierId
@@ -77,9 +82,15 @@ export function BookChicksSheet({
   const [count, setCount] = React.useState("");
   const [price, setPrice] = React.useState<number | null>(last?.pricePerChickKobo ?? null);
   const [pickupOn, setPickupOn] = React.useState(addDays(today, 2));
-  const [houseId, setHouseId] = React.useState(
-    usable.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? usable[0]?.id ?? "",
-  );
+  const firstOf = (list: HouseView[]) =>
+    list.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? list[0]?.id ?? "";
+  const [houseId, setHouseId] = React.useState(choice.asks ? "" : firstOf(usable));
+  const pickFarm = (farmId: string) => {
+    choice.setFarmId(farmId);
+    setFarmError(undefined);
+    setWarnings(null);
+    setHouseId(firstOf(houses.filter((h) => h.status !== "retired" && h.farmId === farmId)));
+  };
   const [type, setType] = React.useState<BatchType>(last?.type ?? "broiler");
   const [breed, setBreed] = React.useState(last?.breed ?? "");
   const layer = type === "layer";
@@ -103,30 +114,36 @@ export function BookChicksSheet({
 
   const book = async (confirm = false) => {
     setFailure(null);
+    if (choice.missing) return setFarmError(choice.missing);
     setBusy(true);
     try {
-      const saved = await apiRequest<BatchView>("/api/batches", "POST", {
-        booking: true,
-        type,
-        houseId,
-        placedOn: pickupOn,
-        breed,
-        delivered: count === "" ? Number.NaN : chicks,
-        deadOnArrival: 0,
-        freeExtras: 0,
-        pricePerChickKobo: price ?? Number.NaN,
-        supplierId: hatchery || null,
-        supplierName: hatchery ? (chosen?.name ?? "") : hatcheryName,
-        ageAtPlacementDays: 0,
-        targetSellAgeDays: DEFAULTS.targetSellAgeDays,
-        targetWeightGrams: DEFAULTS.targetWeightGrams,
-        pointOfLayAgeDays: LAYER_DEFAULTS.pointOfLayAgeDays,
-        layWeeks: LAYER_DEFAULTS.layWeeks,
-        notes: "",
-        chicksPaidBy: how === "paystack" ? "later" : how,
-        confirm,
-        requestId,
-      });
+      const saved = await apiRequest<BatchView>(
+        "/api/batches",
+        "POST",
+        {
+          booking: true,
+          type,
+          houseId,
+          placedOn: pickupOn,
+          breed,
+          delivered: count === "" ? Number.NaN : chicks,
+          deadOnArrival: 0,
+          freeExtras: 0,
+          pricePerChickKobo: price ?? Number.NaN,
+          supplierId: hatchery || null,
+          supplierName: hatchery ? (chosen?.name ?? "") : hatcheryName,
+          ageAtPlacementDays: 0,
+          targetSellAgeDays: DEFAULTS.targetSellAgeDays,
+          targetWeightGrams: DEFAULTS.targetWeightGrams,
+          pointOfLayAgeDays: LAYER_DEFAULTS.pointOfLayAgeDays,
+          layWeeks: LAYER_DEFAULTS.layWeeks,
+          notes: "",
+          chicksPaidBy: how === "paystack" ? "later" : how,
+          confirm,
+          requestId,
+        },
+        { farm: choice.farm },
+      );
       toast.success(`${saved.code} booked: ${n(chicks)} chicks to pick up ${day(pickupOn)}.`);
       router.refresh();
       onClose();
@@ -135,6 +152,7 @@ export function BookChicksSheet({
     } catch (e) {
       const err = e as AuthError;
       if (err.code === "needs_confirmation") setWarnings((err.details as { warnings: PlacementWarning[] }).warnings);
+      else if (err.field === "farmId") setFarmError(err.message);
       else setFailure(err);
     } finally {
       setBusy(false);
@@ -177,6 +195,7 @@ export function BookChicksSheet({
       }
     >
       <div className="space-y-6">
+        {choice.asks && <FarmField value={choice.farmId} onChange={pickFarm} error={farmError} />}
         <div className="space-y-1.5">
           <span className="text-sm font-semibold text-fg">What they&apos;re for</span>
           <Segmented<BatchType>
@@ -289,7 +308,12 @@ export function BookChicksSheet({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field id="houseId" label="Into house" error={error("houseId")}>
+          <Field
+            id="houseId"
+            label="Into house"
+            error={error("houseId")}
+            hint={choice.asks && choice.farmId && !usable.length ? "This farm has no houses yet." : undefined}
+          >
             {(a11y) => (
               <Select {...a11y} value={houseId} onChange={(e) => setHouseId(e.target.value)}>
                 {usable.map((h) => (

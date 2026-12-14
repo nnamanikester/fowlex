@@ -21,13 +21,43 @@ const as = (role: CurrentUser["role"]): CurrentUser => ({
   role,
   access: { allFarms: true, farmIds: [] },
 });
-beforeEach(() => (session.user = null));
+// The farm a request names, or a throw for no request at all (a script, a test).
+const request = vi.hoisted(() => ({ farm: undefined as string | null | undefined }));
+vi.mock("next/headers", () => ({
+  headers: async () => {
+    if (request.farm === undefined) throw new Error("outside a request");
+    return new Headers(request.farm ? { "x-fowlex-farm": request.farm } : {});
+  },
+}));
+vi.mock("@/lib/farms/options", () => ({
+  farmOptions: async () => [
+    { id: "f1", name: "North site", state: "" },
+    { id: "f2", name: "South site", state: "" },
+  ],
+}));
+beforeEach(() => {
+  session.user = null;
+  request.farm = undefined;
+});
 
 describe("guards", () => {
   it("requireSession: 401 when signed out", async () => {
     await expect(requireSession()).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     session.user = as("staff");
     expect(await requireSession()).toEqual(as("staff"));
+  });
+
+  it("requireSession: works on the farm a request names, only when it's one of theirs", async () => {
+    session.user = { ...as("owner"), allFarms: true };
+    request.farm = null;
+    expect(await requireSession()).toEqual({ ...as("owner"), allFarms: true });
+    request.farm = "f2";
+    expect(await requireSession()).toMatchObject({ farmId: "f2", allFarms: false });
+    request.farm = "elsewhere";
+    await expect(requireSession()).rejects.toMatchObject({ status: 404, field: "farmId" });
+    session.user = { ...as("staff"), access: { allFarms: false, farmIds: ["f1"] } };
+    request.farm = "f2";
+    await expect(requireSession()).rejects.toMatchObject({ status: 404 });
   });
 
   it("requireRole: only the roles named", async () => {

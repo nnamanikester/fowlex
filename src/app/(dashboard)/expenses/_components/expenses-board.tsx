@@ -342,7 +342,7 @@ const SHOW = [
   { value: "approved", label: "Approved" },
 ] as const;
 
-function ExpenseTable({
+export function ExpenseTable({
   expenses,
   props,
   onOpen,
@@ -357,6 +357,8 @@ function ExpenseTable({
   const [status, setStatus] = React.useState<(typeof SHOW)[number]["value"] | "">("");
   const [category, setCategory] = React.useState("");
   const [batch, setBatch] = React.useState("");
+  // One farm's costs, or those the whole business shares ("shared").
+  const [farm, setFarm] = React.useState("");
   const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
   const batches = new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code]));
   // With more than one farm, each cost says whose it is.
@@ -367,7 +369,7 @@ function ExpenseTable({
     expenses,
     { query: "", month: "", category, status: status || "all", batch },
     { categories, suppliers },
-  );
+  ).filter((e) => !farm || (farm === "shared" ? !e.farmId : e.farmId === farm));
   const payee = (e: ExpenseView) => (e.supplierId ? (suppliers.get(e.supplierId) ?? "") : e.payeeName);
   const columns: Column<ExpenseView>[] = [
     {
@@ -533,6 +535,18 @@ function ExpenseTable({
               ...usedBatches.map((b) => ({ value: b, label: batches.get(b) ?? b })),
             ]}
           />
+          {farms.length > 1 && (
+            <FilterMenu
+              label="Farm"
+              value={farm}
+              onChange={setFarm}
+              anyLabel="All farms"
+              options={[
+                ...farms.map((f) => ({ value: f.id, label: f.name })),
+                { value: "shared", label: "Whole business" },
+              ]}
+            />
+          )}
         </>
       }
       empty={

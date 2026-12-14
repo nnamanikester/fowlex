@@ -51,9 +51,10 @@ export type FarmView = {
 
 /**
  * What someone is looking at: the farm they chose, if it's one of theirs; every farm, if they chose
- * that and may; otherwise the first of their farms. `farmId` is always one of their farms (the one
- * new records go to when every farm is in view), or NO_FARM when they have none: never a farm they
- * don't work on.
+ * that and may. Otherwise (nothing chosen yet, or a farm that has since closed) the whole business
+ * for those who may see it, and the first of their farms for everyone else. `farmId` is always one
+ * of their farms (the one new records go to when every farm is in view and nothing says which), or
+ * NO_FARM when they have none: never a farm they don't work on.
  */
 export function resolveFarm(
   user: { role: Role; access: FarmAccess },
@@ -63,8 +64,20 @@ export function resolveFarm(
   const mine = farmsWithin(user.access, farms);
   if (!mine.length) return { farmId: NO_FARM, allFarms: false, noFarm: true };
   const first = mine[0].id;
-  if (chosen === ALL_FARMS && canSeeAllFarms(user.role, user.access) && mine.length > 1)
-    return { farmId: first, allFarms: true, noFarm: false };
   const picked = mine.find((f) => f.id === chosen);
-  return { farmId: picked?.id ?? first, allFarms: false, noFarm: false };
+  if (picked) return { farmId: picked.id, allFarms: false, noFarm: false };
+  // The whole business first, for those who answer for it.
+  if (canSeeAllFarms(user.role, user.access) && mine.length > 1)
+    return { farmId: first, allFarms: true, noFarm: false };
+  return { farmId: first, allFarms: false, noFarm: false };
 }
+
+/**
+ * The farm a farm record is written to while every farm is in view: the one chosen (in a form, or
+ * by the record it belongs to), which must be one of theirs. Undefined when it isn't.
+ */
+export const ownFarm = (mine: FarmOption[], chosen: unknown) =>
+  typeof chosen === "string" ? mine.find((f) => f.id === chosen) : undefined;
+
+/** The header a request names the farm it's for with, while every farm is in view. */
+export const FARM_HEADER = "x-fowlex-farm";
