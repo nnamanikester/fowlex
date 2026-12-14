@@ -19,8 +19,8 @@ const kobo = {
  * business and period (src/lib/billing/renewals.ts), so a retry can never charge twice.
  *
  * It keeps the price as it was charged (priceOf's parts, VAT apart) so invoices and the books read
- * it as it was. Phase 5 posts each successful one to Fowlex's wallet ledger and sets `postedAt`;
- * until then it is the record of the money.
+ * it as it was. Each successful one with money in it is posted to the platform wallet's ledger
+ * (src/lib/wallets/billing.ts), which sets `postedAt`.
  */
 const schema = new Schema({
   reference: { type: String, required: true },
@@ -69,7 +69,10 @@ const schema = new Schema({
     default: [],
   },
   refundedKobo: { type: Number, default: 0, min: 0 },
-  /** Phase 5: when it was posted to Fowlex's wallet ledger. */
+  /**
+   * When it was posted to the platform wallet's ledger (its line's reference is this payment's). Set
+   * with no line for payments from before the ledger: their money is in the opening balance.
+   */
   postedAt: { type: Date, default: null },
 });
 schema.plugin(basePlugin, { level: "business", audit: { label: (p) => `Fowlex payment ${String(p.reference)}` } });

@@ -13,8 +13,8 @@ import { isAudited } from "./plugins/audit";
  * business owns them: what they do is in the admin audit log, itself append-only), and the plans
  * businesses choose from and Fowlex's billing settings (Fowlex's own; every change to either is in
  * the admin audit log too), and Fowlex's own invoice numbers (bookkeeping, like the counters), and the record of a business's
- * data deletion (Fowlex's own; every change to it is in the admin audit log), and wallets (their
- * every change is a line in the wallet ledger, itself append-only).
+ * data deletion (Fowlex's own; every change to it is in the admin audit log), and wallets and their
+ * ledger (every change to a wallet is a line in the ledger, which is itself append-only).
  */
 const NOT_AUDITED = [
   "AuditLog",
@@ -30,6 +30,7 @@ const NOT_AUDITED = [
   "Plan",
   "PlatformSettings",
   "Wallet",
+  "WalletTransaction",
 ];
 
 const audited = isAudited;
