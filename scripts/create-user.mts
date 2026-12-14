@@ -17,6 +17,7 @@ import { createBusiness, createFarm } from "../src/lib/businesses/service";
 import { AccountModel } from "../src/models/account";
 import { FarmModel } from "../src/models/farm";
 import { UserModel } from "../src/models/user";
+import { ALL_BUSINESSES } from "../src/lib/tenancy/context";
 
 try {
   process.loadEnvFile(".env.local");
@@ -52,8 +53,9 @@ if (password.length < 8) {
 }
 
 await mongoose.connect(process.env.MONGODB_URI);
+// The first business's first farm (a script works across businesses on purpose), or a new one.
 const farm =
-  (await FarmModel.findOne()) ??
+  (await FarmModel.findOne().sort({ _id: 1 }).setOptions(ALL_BUSINESSES)) ??
   (await createFarm((await createBusiness({ name: "Fowlex Farms" }))._id, { name: "Fowlex Farms" }));
 const email = values.email.trim().toLowerCase();
 if (await AccountModel.exists({ email })) {
