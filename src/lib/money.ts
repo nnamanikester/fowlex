@@ -1,6 +1,10 @@
+import { CURRENCIES } from "@/lib/regions";
+
 /**
- * Money is stored as whole kobo (integers): ₦1,234.56 is 123456. Naira appear only on screen and in
- * PDFs, through these helpers. No floating-point maths on money anywhere else.
+ * Money is stored as whole minor units (integers; kobo for naira): ₦1,234.56 is 123456. Major units
+ * appear only on screen and in PDFs, through these helpers. No floating-point maths on money
+ * anywhere else. `formatMoney` takes the currency; the naira helpers are its NGN shorthand for
+ * the screens that are Nigerian today.
  */
 
 const NAIRA = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
@@ -16,6 +20,22 @@ const GROUPED = new Intl.NumberFormat("en-NG", { minimumFractionDigits: 2, maxim
 export function formatNaira(kobo: number, { compact = false }: { compact?: boolean } = {}) {
   assertKobo(kobo);
   return (compact ? NAIRA_COMPACT : NAIRA).format(kobo / 100);
+}
+
+const formats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Minor units in `currency` for people: formatMoney(123456, "NGN") → "₦1,234.56". `locale` is the
+ * business's (Business.locale). Throws for a currency Fowlex doesn't know.
+ */
+export function formatMoney(minor: number, currency: string, locale = "en-NG") {
+  assertKobo(minor);
+  const known = CURRENCIES[currency as keyof typeof CURRENCIES];
+  if (!known) throw new RangeError(`Fowlex doesn't know the currency ${currency}`);
+  const k = `${locale}:${currency}`;
+  let format = formats.get(k);
+  if (!format) formats.set(k, (format = new Intl.NumberFormat(locale, { style: "currency", currency })));
+  return format.format(minor / known.minorUnits);
 }
 
 /** 123456 → "1,234.56": naira without the sign, as a MoneyInput shows it. */

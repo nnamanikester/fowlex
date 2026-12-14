@@ -11,10 +11,11 @@ import type { BrandSetting } from "@/lib/brand/palette";
 import { entitlementsOf } from "@/lib/plans/entitlements";
 import { planAllows } from "@/lib/plans/features";
 import { requireFeature } from "@/lib/plans/guard";
-import { withFee } from "@/lib/paystack/fees";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
+import { regionOfBusiness } from "@/lib/money/region";
+import { withFee } from "@/lib/paystack/fees";
 import { startCheckout, startTransferCharge, verifyCharge } from "@/lib/paystack/collect";
 import { recordPayment } from "@/lib/payments/service";
 import { appNameOf } from "@/lib/settings/rules";
@@ -112,7 +113,7 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     throw new HttpError(409, "void", `${invoice.number} is void, so nothing is owed on it.`);
   const owed = invoice.totalKobo - invoice.paidKobo;
   if (owed <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
-  const amount = withFee(owed);
+  const amount = withFee(owed, await regionOfBusiness(businessId));
 
   const open = await CollectionModel.findOne({
     businessId,

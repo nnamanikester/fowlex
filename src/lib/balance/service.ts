@@ -9,6 +9,8 @@ import { nextSequence } from "@/models/counter";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
+import { regionOfBusiness } from "@/lib/money/region";
+import { transferFee } from "@/lib/paystack/fees";
 import { balanceFunded } from "@/lib/emails/templates";
 import { paystackMode } from "@/lib/paystack/client";
 import { topUpSimulator } from "@/lib/paystack/simulator";
@@ -268,7 +270,7 @@ export async function recordTransferSent(reference: string) {
     if (!p || !(await bookOpen(p.businessId, mode))) return;
     const { number, common } = await about(p);
     const paystack = { reference: p.reference, transferCode: p.transferCode ?? null, transferId: p.transferId ?? null };
-    const fee = p.feeKobo || estimatedFee(p.amountKobo);
+    const fee = p.feeKobo || transferFee(p.amountKobo, await regionOfBusiness(p.businessId));
     for (const [category, amountKobo] of [
       ["transfer", p.amountKobo],
       ["transfer_fee", fee],
@@ -289,9 +291,6 @@ export async function recordTransferSent(reference: string) {
     console.error("[balance] recording a transfer", error);
   }
 }
-
-/** ₦10 up to ₦5,000, ₦25 up to ₦50,000, ₦50 above (Paystack's Nigerian transfer fees). */
-const estimatedFee = (amountKobo: number) => (amountKobo <= 500_000 ? 1_000 : amountKobo <= 5_000_000 ? 2_500 : 5_000);
 
 /**
  * A transfer that didn't go: what Fowlex booked and Paystack never confirmed comes off. If the

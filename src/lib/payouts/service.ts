@@ -7,9 +7,11 @@ import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
+import { regionOfBusiness } from "@/lib/money/region";
 import { isProviderTrouble, paystackMode } from "@/lib/paystack/client";
 import { finalizeTransfer, getBalance, initiateTransfer, verifyTransfer } from "@/lib/paystack/transfers";
 import { createRecipient } from "@/lib/paystack/banks";
+import { transferFee } from "@/lib/paystack/fees";
 import { payableRecipient } from "@/lib/suppliers/service";
 import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
@@ -78,6 +80,7 @@ export async function payPreview(actor: CurrentUser, expenseId: string) {
   const expense = await payable(actor, expenseId);
   const { bank } = await recipientFor(actor, expense);
   const balanceKobo = await getBalance();
+  const feeKobo = transferFee(expense.amountKobo, await regionOfBusiness(actor.businessId));
   return {
     amountKobo: expense.amountKobo,
     recipient: {
@@ -86,13 +89,10 @@ export async function payPreview(actor: CurrentUser, expenseId: string) {
       accountNumber: `••••${bank.accountNumber.slice(-4)}`,
     },
     balanceKobo,
-    enough: balanceKobo >= expense.amountKobo + feeFor(expense.amountKobo),
-    feeKobo: feeFor(expense.amountKobo),
+    enough: balanceKobo >= expense.amountKobo + feeKobo,
+    feeKobo,
   };
 }
-
-/** Paystack's transfer fee: ₦10 up to ₦5,000, ₦25 up to ₦50,000, ₦50 above. */
-export const feeFor = (amountKobo: number) => (amountKobo <= 500_000 ? 1_000 : amountKobo <= 5_000_000 ? 2_500 : 5_000);
 
 async function payable(actor: CurrentUser, expenseId: string) {
   await connectDb();

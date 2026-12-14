@@ -1,7 +1,7 @@
-import { chargeFee } from "./fees";
 import "server-only";
 
 import type { PaystackResponse } from "./client";
+import { paymentFee } from "./fees";
 
 /**
  * A stand-in for Paystack's API, for development and the e2e suite (PAYSTACK_SIMULATE=1, never in
@@ -122,7 +122,8 @@ export function simulateLedger(difference: number, reason: string, model: string
   move(difference, reason, model, state().ledger.length + 1);
 }
 
-export { chargeFee };
+/** The simulator stands for a Nigerian Paystack account: its fee on a payment, in kobo. */
+export const chargeFee = (amount: number) => paymentFee(amount, { countryCode: "NG", currency: "NGN" });
 
 /** A charge the simulator holds: for its checkout page. */
 export function simulatedCharge(reference: string) {

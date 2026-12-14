@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  feeFor,
   listPayouts,
   payExpense,
   payPreview,
@@ -383,10 +382,7 @@ describe("paying a supplier through Paystack", () => {
     ).toMatchObject({ field: "payeeBank" });
   });
 
-  it("knows Paystack's fees and when the simulator settles", () => {
-    expect([feeFor(500_000), feeFor(500_001), feeFor(5_000_000), feeFor(5_000_001)]).toEqual([
-      1_000, 2_500, 2_500, 5_000,
-    ]);
+  it("knows when the simulator settles", () => {
     expect(settlesBySync()).toBe(true);
   });
 });
