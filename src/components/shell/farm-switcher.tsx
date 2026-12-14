@@ -3,8 +3,9 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Check, ChevronsUpDown, Layers, Loader2, Warehouse } from "lucide-react";
+import { Check, ChevronsUpDown, Layers, Warehouse } from "lucide-react";
 
+import { FarmOnTheWay, OnTheWayCaption } from "./farm-on-the-way";
 import { RailTip } from "./rail-tip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { ALL_FARMS } from "@/lib/farms/view";
@@ -47,17 +48,29 @@ export function useChooseFarm() {
   return [busy, choose, busy ? <SwitchingFarm name={opening} /> : null] as const;
 }
 
-/** The cover while a farm opens: the whole screen, calm, saying which farm is on its way. */
+/**
+ * The cover while a farm opens: the whole screen, calm, with a hen walking the road to the farm
+ * being opened (its name on the signpost she passes) and the words saying so.
+ */
 export function SwitchingFarm({ name }: { name: string | null }) {
+  const going = name ?? "the farm";
   const cover = (
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-[100] grid place-items-center bg-surface/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] grid place-items-center bg-canvas/75 p-4 backdrop-blur-md"
     >
-      <div className="flex items-center gap-3 rounded-xl bg-surface-raised px-5 py-4 shadow-lg ring-1 ring-black/5">
-        <Loader2 className="size-5 shrink-0 text-brand-fg motion-safe:animate-spin" aria-hidden />
-        <span className="text-sm font-semibold text-fg-heading">{name ? `Opening ${name}…` : "Opening the farm…"}</span>
+      <div className="w-[min(22rem,100%)] overflow-hidden rounded-2xl bg-surface-raised shadow-xl ring-1 ring-line">
+        <FarmOnTheWay name={going === "every farm" ? "All farms" : going} />
+        <div className="space-y-1 px-5 pb-5 pt-4">
+          <span className="sr-only">Opening {going}…</span>
+          <div aria-hidden>
+            <OnTheWayCaption name={going} />
+          </div>
+          <p className="text-center text-xs text-fg-muted" aria-hidden>
+            {going === "every farm" ? "Bringing every farm together." : "Bringing up its batches, stock and books."}
+          </p>
+        </div>
       </div>
     </div>
   );

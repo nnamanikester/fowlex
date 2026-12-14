@@ -5,12 +5,14 @@ import Link from "next/link";
 import { DataShowcase } from "./_components/data-showcase";
 import { Section, Showcase } from "./_components/showcase";
 import { PageHeader, ThemeToggle } from "@/components/kit";
+import { FarmOnTheWay, OnTheWayCaption } from "@/components/shell/farm-on-the-way";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Design system" };
 
 const SECTIONS = [
   ["brand", "Brand"],
+  ["farm", "Opening a farm"],
   ["colour", "Colour"],
   ["type", "Type"],
   ["shape", "Shadows and radius"],
@@ -137,6 +139,15 @@ function Tokens() {
         </nav>
       </Section>
 
+      <Section id="farm" title="Opening a farm">
+        <div className="w-[min(22rem,100%)] overflow-hidden rounded-2xl bg-surface-raised shadow-xl ring-1 ring-line">
+          <FarmOnTheWay name="South site" />
+          <div className="space-y-1 px-5 pb-5 pt-4">
+            <OnTheWayCaption name="South site" />
+            <p className="text-center text-xs text-fg-muted">Bringing up its batches, stock and books.</p>
+          </div>
+        </div>
+      </Section>
       <Section id="colour" title="Colour">
         <Swatches
           items={[

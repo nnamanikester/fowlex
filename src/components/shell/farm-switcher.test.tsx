@@ -96,7 +96,10 @@ describe("FarmSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: /Switch farm/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /South site/ }));
     // From the tap: the whole screen says what's happening.
-    expect((await screen.findByRole("status")).textContent).toBe("Opening South site…");
+    const cover = await screen.findByRole("status");
+    expect(cover.textContent).toContain("Opening South site…");
+    // The hen passes a signpost with the farm's name on it.
+    expect(cover.querySelector("svg text")?.textContent).toBe("South site");
     answer(new Response("{}", { status: 200 }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
