@@ -7,6 +7,7 @@ import { type CountryCode, DEFAULT_COUNTRY, regionOf } from "@/lib/regions";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
+import { PlanModel } from "@/models/plan";
 
 export type NewBusiness = {
   name: string;
@@ -34,7 +35,18 @@ export async function uniqueSlug(name: string, session?: ClientSession) {
   }
 }
 
-/** A new business in its country, with that country's currency, timezone and locale. */
+/** The plan a new business gets: the current default plan's version (none while no plans exist). */
+async function defaultPlanId(session?: ClientSession) {
+  const plan = await PlanModel.findOne({ current: true, isDefault: true }, { _id: 1 })
+    .session(session ?? null)
+    .lean();
+  return plan?._id ?? null;
+}
+
+/**
+ * A new business in its country, with that country's currency, timezone and locale, on the
+ * default plan.
+ */
 export async function createBusiness(input: NewBusiness, session?: ClientSession) {
   const name = input.name.trim();
   const [business] = await BusinessModel.create(
@@ -43,6 +55,7 @@ export async function createBusiness(input: NewBusiness, session?: ClientSession
         name,
         slug: await uniqueSlug(input.slugFrom || name, session),
         ...regionOf(input.countryCode ?? DEFAULT_COUNTRY),
+        planId: await defaultPlanId(session),
       },
     ],
     { session },

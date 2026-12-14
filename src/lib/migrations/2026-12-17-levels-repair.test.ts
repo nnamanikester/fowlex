@@ -48,6 +48,7 @@ describe("the levels repair", () => {
       "2026-12-18-business-names",
       "2026-12-19-accounts",
       "2026-12-20-farm-forecasts",
+      "2026-12-21-plans",
     ]);
   });
 
