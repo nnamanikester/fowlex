@@ -220,7 +220,11 @@ export function BillingPage({ data, feature = null }: { data: BillingPageData; f
         {data.price && <PriceTable price={data.price} caption="What you pay now" />}
         {data.pending && <Pending pending={data.pending} />}
         <Includes data={data} />
-        <UsageMeters usage={data.usage ?? []} nudge={limitNudge(data, feature)} />
+        <UsageMeters
+          usage={data.usage ?? []}
+          nudge={limitNudge(data, feature)}
+          plan={data.plans.find((p) => p.key === data.plan?.key) ?? null}
+        />
       </Panel>
       <Plans data={data} feature={feature} />
       {data.payments.length > 0 && <Payments payments={data.payments} invoices={data.invoices ?? []} />}
