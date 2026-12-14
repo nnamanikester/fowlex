@@ -77,6 +77,26 @@ describe("the recommended plan", () => {
     );
   });
 
+  it("never a feature they have already, nor a plan that adds nothing they lack", () => {
+    // Payroll added for them by Fowlex: nothing unlocks it; the next plan up still adds analytics.
+    expect(
+      recommend({
+        plans: PLANS,
+        current: "starter",
+        usage: calm,
+        feature: "payroll",
+        has: [...CORE_FEATURES, "payroll"],
+      }),
+    ).toEqual({ key: "growth", reason: "The next step up from Starter.", unlocks: null });
+    // On Growth with Pro's extras already theirs, and no limit pressing: Pro adds only limits, so it's still offered.
+    expect(recommend({ plans: PLANS, current: "growth", usage: calm, feature: "payroll" })?.reason).toBe(
+      "The next step up from Growth.",
+    );
+    const same = { ...GROWTH, key: "growth-plus", name: "Growth plus", monthlyKobo: 7_000_000 };
+    expect(recommend({ plans: [STARTER, GROWTH, same], current: "growth", usage: calm })).toBeNull();
+    expect(planUnlocking(PLANS, "starter", "payroll", ["payroll"])).toBeNull();
+  });
+
   it("nothing on the top plan, a plan it can't find, or no plan", () => {
     expect(recommend({ plans: PLANS, current: "pro", usage: [] })).toBeNull();
     expect(recommend({ plans: PLANS, current: "enterprise", usage: [] })).toBeNull();

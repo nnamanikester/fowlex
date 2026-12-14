@@ -22,7 +22,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { workOutEntitlements } from "@/lib/plans/entitlements";
-import { LIMIT_KEYS } from "@/lib/plans/features";
+import { LIMIT_KEYS, type Limits } from "@/lib/plans/features";
 import { countOf } from "@/lib/plans/guard";
 import type { Usage } from "./recommend";
 import { BusinessModel } from "@/models/business";
@@ -171,15 +171,17 @@ export async function confirmCheckout(actor: CurrentUser, reference: unknown) {
 /** Everything the billing page shows: where the subscription stands, its price now, the plans, payments. */
 export async function billingOverview(businessId: string, now = new Date()) {
   await connectDb();
-  const [sub, deal, settings, plans, payments, activeFarms, usage] = await Promise.all([
+  const [sub, deal, settings, plans, payments, activeFarms, entitlements, business] = await Promise.all([
     subscriptionOf(businessId),
     dealAt(businessId, now),
     platformSettings(),
     planChoices(businessId),
     paymentsOf(businessId),
     FarmModel.countDocuments({ businessId, status: "active" }),
-    usageOf(businessId),
+    workOutEntitlements(businessId),
+    BusinessModel.findOne({ _id: businessId }, { planId: 1 }).lean(),
   ]);
+  const usage = await usageOf(businessId, entitlements.limits);
   const quote = sub
     ? await quoteFor(businessId, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
     : null;
@@ -189,6 +191,11 @@ export async function billingOverview(businessId: string, now = new Date()) {
     subscription: sub ? toSubscriptionView(sub) : null,
     readOnly: isReadOnly(sub, now),
     plan: plan && { key: plan.key, name: plan.name, version: plan.version },
+    /** Whether the business is on that plan (a subscription, or Business.planId), not just shown the default. */
+    onPlan: !!sub || !!business?.planId,
+    /** What it may use now, and what Fowlex added for it on top of its plan (feature overrides). */
+    features: entitlements.features,
+    extras: entitlements.extras,
     price: quote?.price ?? null,
     deal,
     settings: { vatOn: settings.vatOn, vatRate: settings.vatRate },
@@ -201,8 +208,7 @@ export async function billingOverview(businessId: string, now = new Date()) {
 }
 
 /** How much of each limit its plan sets the business uses now (the billing page's meters). */
-async function usageOf(businessId: string): Promise<Usage[]> {
-  const { limits } = await workOutEntitlements(businessId);
+async function usageOf(businessId: string, limits: Limits): Promise<Usage[]> {
   return Promise.all(
     LIMIT_KEYS.map(async (key) => ({ key, used: await countOf(key, businessId), limit: limits[key] ?? null })),
   );

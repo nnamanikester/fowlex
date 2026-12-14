@@ -15,7 +15,7 @@ import { dealText, type Price, type PriceDeal } from "@/lib/billing/price";
 import type { Usage } from "@/lib/billing/recommend";
 import { type Interval, STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
-import type { FeatureKey, Limits } from "@/lib/plans/features";
+import { FEATURES, type FeatureKey, type Limits } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
 export type PlanChoiceData = {
@@ -68,6 +68,11 @@ export type BillingPageData = {
   pending?: { plan: string; interval: Interval; farms: number; at: string | null } | null;
   /** How much of each limit the business uses now. */
   usage?: Usage[];
+  /** On that plan (a subscription, or chosen for it), not just shown the default. */
+  onPlan?: boolean;
+  /** What it may use now, and what Fowlex added for it on top of its plan. */
+  features?: FeatureKey[];
+  extras?: FeatureKey[];
 };
 
 /** What a change would do (src/lib/billing/changes.ts previewChange), as the page shows it before it's confirmed. */
@@ -164,8 +169,9 @@ export function BillingPage({ data, feature = null }: { data: BillingPageData; f
       {sub && (sub.status === "past_due" || sub.status === "grace") && <PaymentDue sub={sub} />}
       <Panel
         label="Your subscription"
-        title={data.plan ? `Your subscription: ${data.plan.name}` : "Your subscription"}
+        title={data.plan && (sub || data.onPlan) ? `Your plan: ${data.plan.name}` : "Your plan"}
         description={sub ? undefined : "No subscription yet: everything is open to you."}
+        flush
       >
         {sub && (
           <dl className="grid gap-4 px-5 py-4 sm:grid-cols-4">
@@ -211,7 +217,8 @@ export function BillingPage({ data, feature = null }: { data: BillingPageData; f
         )}
         {data.price && <PriceTable price={data.price} caption="What you pay now" />}
         {data.pending && <Pending pending={data.pending} />}
-        {sub && <UsageMeters usage={data.usage ?? []} nudge={limitNudge(data, feature)} />}
+        <Includes data={data} />
+        <UsageMeters usage={data.usage ?? []} nudge={limitNudge(data, feature)} />
       </Panel>
       <Plans data={data} feature={feature} />
       {data.payments.length > 0 && <Payments payments={data.payments} />}
@@ -308,6 +315,31 @@ function Pending({ pending }: { pending: NonNullable<BillingPageData["pending"]>
       >
         Keep my plan
       </Button>
+    </div>
+  );
+}
+
+/** What the plan includes beyond the core, and what Fowlex added for the business on top. */
+function Includes({ data }: { data: BillingPageData }) {
+  const own = data.plans.find((p) => p.key === data.plan?.key);
+  const extras = (data.extras ?? []).filter((f) => FEATURES[f]);
+  const included = (own?.features ?? []).filter((f) => FEATURES[f] && !FEATURES[f].core && !extras.includes(f));
+  if (!(data.subscription || data.onPlan) || (!included.length && !extras.length)) return null;
+  return (
+    <div className="border-t border-line px-5 py-3 text-sm">
+      <p className="text-xs text-fg-subtle">Included</p>
+      <ul aria-label="What your plan includes" className="mt-1.5 flex flex-wrap gap-1.5">
+        {included.map((f) => (
+          <li key={f} className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-fg">
+            {FEATURES[f].label}
+          </li>
+        ))}
+        {extras.map((f) => (
+          <li key={f} className="flex items-center gap-1.5 rounded-full bg-info-subtle px-2.5 py-0.5 text-info-fg">
+            {FEATURES[f].label} <span className="text-xs">· included by Fowlex</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

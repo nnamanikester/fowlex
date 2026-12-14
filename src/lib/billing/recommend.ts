@@ -41,9 +41,17 @@ export function plansAbove<P extends LadderPlan>(plans: P[], current: string | n
   return ladder.filter((p) => p.key !== own.key && p.monthlyKobo > own.monthlyKobo);
 }
 
-/** The first plan up from `current` that includes `feature`; null when its own plan does, or none. */
-export function planUnlocking<P extends LadderPlan>(plans: P[], current: string | null, feature: FeatureKey | null) {
-  if (!feature || !FEATURES[feature]) return null;
+/**
+ * The first plan up from `current` that includes `feature`; null when the business has it already
+ * (its plan, or `has`: what it may use, with anything Fowlex added), or no plan up does.
+ */
+export function planUnlocking<P extends LadderPlan>(
+  plans: P[],
+  current: string | null,
+  feature: FeatureKey | null,
+  has: FeatureKey[] = [],
+) {
+  if (!feature || !FEATURES[feature] || has.includes(feature)) return null;
   if (plans.find((p) => p.key === current)?.features.includes(feature)) return null;
   return plansAbove(plans, current).find((p) => p.features.includes(feature)) ?? null;
 }
@@ -53,14 +61,22 @@ export function recommend({
   current,
   usage,
   feature = null,
+  has = [],
 }: {
   plans: LadderPlan[];
   current: string | null;
   usage: Usage[];
   feature?: FeatureKey | null;
+  /** What the business may use now (its plan, with anything Fowlex added). */
+  has?: FeatureKey[];
 }): Recommendation | null {
   if (!current) return null;
-  const above = plansAbove(plans, current);
+  const own = plans.find((p) => p.key === current);
+  // Only a plan up that gives it something it lacks: never a downgrade, never more of the same.
+  const above = plansAbove(plans, current).filter((p) => {
+    const adds = addsOver(p, own ?? null);
+    return adds.features.some((f) => !has.includes(f)) || adds.limits.length > 0;
+  });
   if (!above.length) return null;
 
   const pressing = usage
@@ -76,11 +92,10 @@ export function recommend({
     return { key: room.key, reason, unlocks: null };
   }
 
-  const unlocking = planUnlocking(plans, current, feature);
+  const unlocking = planUnlocking(plans, current, feature, has);
   if (unlocking) return { key: unlocking.key, reason: `Unlocks ${FEATURES[feature!].label}.`, unlocks: feature };
 
-  const own = plans.find((p) => p.key === current)!;
-  return { key: above[0].key, reason: `The next step up from ${own.name}.`, unlocks: null };
+  return { key: above[0].key, reason: `The next step up from ${own!.name}.`, unlocks: null };
 }
 
 /** What `plan` adds over `base`: its features `base` lacks, and the limits it raises. */

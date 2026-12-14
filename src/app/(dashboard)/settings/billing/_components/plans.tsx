@@ -89,7 +89,7 @@ type Choice = { plan: PlanChoiceData; interval: Interval };
  */
 export function Plans({ data, feature }: { data: BillingPageData; feature: FeatureKey | null }) {
   const sub = data.subscription;
-  const currentKey = sub && data.plan ? data.plan.key : null;
+  const currentKey = currentPlanKey(data);
   const current = data.plans.find((p) => p.key === currentKey) ?? null;
   const [interval, setPeriod] = React.useState<Interval>(sub?.interval ?? "monthly");
   const [chosen, setChosen] = React.useState<Choice | null>(null);
@@ -98,8 +98,9 @@ export function Plans({ data, feature }: { data: BillingPageData; feature: Featu
 
   const ladder = [...data.plans].sort((a, b) => a.monthlyKobo - b.monthlyKobo);
   const usage = data.usage ?? [];
-  const rec = recommend({ plans: ladder, current: currentKey, usage, feature });
-  const unlocking = planUnlocking(ladder, currentKey, feature);
+  const has = data.features ?? [];
+  const rec = recommend({ plans: ladder, current: currentKey, usage, feature, has });
+  const unlocking = planUnlocking(ladder, currentKey, feature, has);
   const farmsFor = (p: PlanChoiceData) =>
     p.key === currentKey
       ? (sub?.farmsPaidFor ?? 1)
@@ -124,7 +125,9 @@ export function Plans({ data, feature }: { data: BillingPageData; feature: Featu
       label="Plans"
       title="Plans"
       description="Pay monthly, or yearly for less. Pay by card or bank transfer, on Paystack."
-      actions={
+      flush
+    >
+      <div className="px-4 pt-4 sm:px-5">
         <Segmented
           label="How often you pay"
           size="sm"
@@ -138,17 +141,16 @@ export function Plans({ data, feature }: { data: BillingPageData; feature: Featu
             { value: "yearly", label: saving > 0 ? `Yearly, save ${saving}%` : "Yearly" },
           ]}
         />
-      }
-    >
+      </div>
       {done && (
         <p
           role="status"
-          className="mx-5 mt-4 rounded-lg border border-success-line bg-success-subtle px-4 py-3 text-sm text-success-fg"
+          className="mx-4 mt-4 rounded-lg border sm:mx-5 border-success-line bg-success-subtle px-4 py-3 text-sm text-success-fg"
         >
           {done}
         </p>
       )}
-      <ul aria-label="Plans to choose from" className="grid gap-4 p-4 sm:p-5 md:grid-cols-2 xl:grid-cols-3">
+      <ul aria-label="Plans to choose from" className="grid gap-3 p-3 sm:gap-4 sm:p-5 md:grid-cols-2 xl:grid-cols-3">
         {ladder.map((plan) => (
           <PlanCard
             key={plan.key}
@@ -214,11 +216,11 @@ function PlanCard({
   const running = sub?.status === "active" || sub?.status === "trialing";
   const higher = !current || plan.monthlyKobo > current.monthlyKobo;
   const adds = addsOver(plan, current);
-  const covered = price.total === 0 && price.base > 0;
+  const covered = price.afterDeal === 0 && price.base > 0;
 
-  let action: { label: string; variant: "primary" | "secondary" | "ghost"; disabled?: boolean };
+  let action: { label: string; variant: "primary" | "secondary" | "link"; disabled?: boolean };
   if (isCurrent && sub && interval !== sub.interval) {
-    const yearSaves = monthly.total * 12 - price.total;
+    const yearSaves = monthly.afterDeal * 12 - price.afterDeal;
     action =
       interval === "yearly"
         ? {
@@ -226,11 +228,12 @@ function PlanCard({
             variant: "primary",
           }
         : { label: "Switch to monthly", variant: "secondary" };
-  } else if (isCurrent && running) action = { label: "Your current plan", variant: "secondary", disabled: true };
+  } else if (isCurrent && (running || !sub))
+    action = { label: "Your current plan", variant: "secondary", disabled: true };
   else if (isCurrent) action = { label: `Pay for ${plan.name}`, variant: "primary" };
   else if (!current) action = { label: `Choose ${plan.name}`, variant: recommended ? "primary" : "secondary" };
   else if (higher) action = { label: `Upgrade to ${plan.name}`, variant: recommended ? "primary" : "secondary" };
-  else action = { label: "Downgrade", variant: "ghost" };
+  else action = { label: "Downgrade", variant: "link" };
 
   return (
     <li
@@ -253,20 +256,21 @@ function PlanCard({
       </div>
       {recommended && <p className="mt-1 text-sm text-brand-fg">{recommended}</p>}
       <p className="mt-3">
-        {covered ? (
-          <span className="text-lg font-bold text-fg-heading">Covered by your deal — ₦0</span>
-        ) : (
-          <>
-            <span className="num text-2xl font-bold text-fg-heading">{money(price.total)}</span>
-            <span className="text-sm text-fg-muted"> / {interval === "yearly" ? "year" : "month"}</span>
-          </>
-        )}
+        <span className="num text-2xl font-bold text-fg-heading">{money(price.base)}</span>
+        <span className="text-sm text-fg-muted"> / {interval === "yearly" ? "year" : "month"}</span>
+        {price.vatRate > 0 && <span className="block text-xs text-fg-subtle">+ VAT</span>}
       </p>
-      <p className="text-xs text-fg-subtle">
-        {price.vatRate ? `With VAT, ` : ""}
+      {covered ? (
+        <p className="mt-1 text-sm font-semibold text-success-fg">Covered by your deal — ₦0</p>
+      ) : (
+        price.discount !== 0 && (
+          <p className="mt-1 text-sm font-semibold text-success-fg">{money(price.afterDeal)} with your deal</p>
+        )
+      )}
+      <p className="mt-1 text-xs text-fg-subtle">
         {plan.farmsIncluded == null
-          ? "any number of farms"
-          : `${unitsOf("farms", price.farms)}${sellsFarms(plan) ? `, ${money(plan.extraFarmKobo!)} a month for each one more` : ""}`}
+          ? "Any number of farms"
+          : `${unitsOf("farms", Math.max(plan.farmsIncluded, price.farms))} included${sellsFarms(plan) ? `, ${money(plan.extraFarmKobo!)} a month for each one more` : ""}`}
       </p>
       <div className="mt-3 flex-1 text-sm">
         {current && higher && !isCurrent ? (
@@ -293,7 +297,13 @@ function PlanCard({
         )}
       </div>
       <div className="mt-4 flex flex-col gap-2">
-        <Button variant={action.variant} disabled={action.disabled} onClick={onChoose} fullWidth>
+        <Button
+          variant={action.variant}
+          size={action.variant === "link" ? "sm" : "md"}
+          disabled={action.disabled}
+          onClick={onChoose}
+          fullWidth={action.variant !== "link"}
+        >
           {action.label}
         </Button>
         {isCurrent && running && action.disabled && sellsFarms(plan) && (
@@ -565,12 +575,10 @@ function PriceLines({ price, caption }: { price: Price; caption: string }) {
 export function limitNudge(data: BillingPageData, feature: FeatureKey | null) {
   const usage = data.usage ?? [];
   if (!usage.some((u) => usageLevel(u) !== "ok")) return null;
-  const sub = data.subscription;
-  const rec = recommend({
-    plans: data.plans,
-    current: sub && data.plan ? data.plan.key : null,
-    usage,
-    feature,
-  });
+  const rec = recommend({ plans: data.plans, current: currentPlanKey(data), usage, feature, has: data.features ?? [] });
   return rec && !rec.unlocks && !rec.reason.startsWith("The next step") ? rec.reason : null;
 }
+
+/** The plan the business is on: its subscription's, or Business.planId's; null when it has none yet. */
+export const currentPlanKey = (data: BillingPageData) =>
+  data.plan && (data.subscription || data.onPlan) ? data.plan.key : null;
