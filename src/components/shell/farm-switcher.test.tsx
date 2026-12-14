@@ -89,6 +89,28 @@ describe("FarmSwitcher", () => {
     expect(screen.queryByRole("menuitem", { name: /All farms/ })).toBeNull();
   });
 
+  it("covers the screen while the farm opens, saying which, until it's there", async () => {
+    let answer!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    renderWith(<FarmSwitcher />);
+    fireEvent.click(screen.getByRole("button", { name: /Switch farm/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /South site/ }));
+    // From the tap: the whole screen says what's happening.
+    expect((await screen.findByRole("status")).textContent).toBe("Opening South site…");
+    answer(new Response("{}", { status: 200 }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("takes the cover away when the farm couldn't be opened", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 500 }));
+    renderWith(<FarmSwitcher />, { allFarms: false });
+    fireEvent.click(screen.getByRole("button", { name: /Switch farm/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /South site/ }));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("says so when the farm couldn't be opened", async () => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 500 }));
     renderWith(<FarmSwitcher />);

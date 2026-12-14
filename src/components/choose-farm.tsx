@@ -15,7 +15,7 @@ import { useWorkspace } from "@/lib/workspace";
  */
 export function ChooseFarm({ what, farmId }: { what: string; farmId?: string }) {
   const { farms } = useWorkspace();
-  const [busy, choose] = useChooseFarm();
+  const [busy, choose, cover] = useChooseFarm();
   const own = farms.find((f) => f.id === farmId);
   // Someone given no farm (or whose farms have closed) has nothing to open yet.
   if (!farms.length)
@@ -27,22 +27,30 @@ export function ChooseFarm({ what, farmId }: { what: string; farmId?: string }) 
       />
     );
   return (
-    <EmptyState
-      icon={<Warehouse />}
-      title={own ? `This is on ${own.name}` : "Choose a farm"}
-      description={
-        own ? `Open ${own.name} to see and change it.` : `You're looking at every farm. Open one to see its ${what}.`
-      }
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {(own ? [own] : farms).map((f) => (
-            <Button key={f.id} variant={own ? "primary" : "secondary"} loading={busy} onClick={() => void choose(f.id)}>
-              Open {f.name}
-            </Button>
-          ))}
-        </div>
-      }
-    />
+    <>
+      {cover}
+      <EmptyState
+        icon={<Warehouse />}
+        title={own ? `This is on ${own.name}` : "Choose a farm"}
+        description={
+          own ? `Open ${own.name} to see and change it.` : `You're looking at every farm. Open one to see its ${what}.`
+        }
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {(own ? [own] : farms).map((f) => (
+              <Button
+                key={f.id}
+                variant={own ? "primary" : "secondary"}
+                loading={busy}
+                onClick={() => void choose(f.id)}
+              >
+                Open {f.name}
+              </Button>
+            ))}
+          </div>
+        }
+      />
+    </>
   );
 }
 
