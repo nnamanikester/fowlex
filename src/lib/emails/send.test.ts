@@ -21,7 +21,8 @@ describe("sending in the farm's brand", () => {
       logoUrl: null,
       origin: "https://app.fowlex.com",
     });
-    await SettingsModel.create({ businessId, businessName: "Fowlex Farms", logoUrl: "https://blob.example/logo.svg" });
+    // New settings name no business: the business's own name is used.
+    await SettingsModel.create({ businessId, logoUrl: "https://blob.example/logo.svg" });
     expect(await farmBrand(businessId)).toMatchObject({ name: "Green Acres", logoUrl: null });
     await SettingsModel.updateOne(
       { businessId },
@@ -42,8 +43,8 @@ describe("sending in the farm's brand", () => {
     });
     // A farm's id is taken for its business.
     expect((await farmBrand(farmId)).name).toBe("Green Acres Ltd");
-    // A business with no records at all still gets a name.
-    expect((await farmBrand(String(oid()))).name).toBe("Fowlex Farms");
+    // A business with no records at all still gets a name: never another business's.
+    expect((await farmBrand(String(oid()))).name).toBe("Fowlex");
   });
 
   it("sends HTML and plain text, with replies going to the farm", async () => {

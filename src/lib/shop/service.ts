@@ -3,7 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { defaultName, type PriceDraft, type PriceOption, validatePrices } from "./prices";
-import { ORDER_DAYS, type OnlineOrderInput, readyOn, slugFrom, validateOnlineOrder } from "./rules";
+import { ORDER_DAYS, type OnlineOrderInput, readyOn, validateOnlineOrder } from "./rules";
 import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -16,9 +16,10 @@ import { sendTemplate } from "@/lib/emails/send";
 import { newOnlineOrder, orderConfirmed } from "@/lib/emails/templates";
 import { syncOrderInvoice } from "@/lib/invoices/service";
 import { orderTotal } from "@/lib/sales/rules";
-import { readSettings } from "@/lib/settings/service";
+import { readSettings, withOwnName } from "@/lib/settings/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { appNameOf } from "@/lib/settings/rules";
+import { BusinessModel } from "@/models/business";
 import { nextSequence } from "@/models/counter";
 import { CustomerModel } from "@/models/customer";
 import { SalesOrderModel } from "@/models/sales-order";
@@ -73,9 +74,13 @@ export async function shopSettings(businessId: string): Promise<ShopSettings> {
   };
 }
 
-/** A free address for the page: the farm's name, with a number when another farm has it. */
-async function freeSlug(businessId: string, name: string) {
-  const base = slugFrom(name);
+/**
+ * A free address for the page: the business's own slug (unique across Fowlex already), with a
+ * number in the rare case another business's page has it.
+ */
+async function freeSlug(businessId: string) {
+  const business = await BusinessModel.findOne({ _id: businessId }, { slug: 1 }).lean();
+  const base = business?.slug || "farm";
   for (let n = 1; n < 100; n++) {
     const slug = n === 1 ? base : `${base}-${n}`;
     // A link is one business's, across them all.
@@ -88,7 +93,7 @@ async function freeSlug(businessId: string, name: string) {
 /**
  * Turns the order page on or off, says whether the farm delivers, and saves the farm's prices
  * (per bird, per kg, or several: the usual one first). Turning it on needs a price, so customers
- * always see one; the page's address is made from the farm's name once.
+ * always see one; the page's address is the business's own slug, given once.
  */
 export async function updateShop(actor: CurrentUser, input: Record<string, unknown>) {
   await connectDb();
@@ -115,7 +120,7 @@ export async function updateShop(actor: CurrentUser, input: Record<string, unkno
   doc.set({
     shopEnabled: enabled,
     shopDelivers: input.delivers === undefined ? doc.shopDelivers : input.delivers === true,
-    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.businessId, appNameOf(doc)) }),
+    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.businessId) }),
   });
   await doc.save();
   return shopSettings(actor.businessId);
@@ -189,9 +194,10 @@ async function shopFarm(slug: string) {
   if (typeof slug !== "string" || !/^[a-z0-9-]{1,60}$/.test(slug)) return null;
   // The link names the farm, and so the business.
   const doc = await SettingsModel.findOne({ shopSlug: slug, shopEnabled: true }).setOptions(ALL_BUSINESSES).lean();
+  if (!doc || !pricesOf(doc).length) return null;
   // The rest of the request is that business's alone.
-  if (doc) setBusiness(doc.businessId);
-  return doc && pricesOf(doc).length ? { ...doc, priceList: pricesOf(doc) } : null;
+  setBusiness(doc.businessId);
+  return { ...(await withOwnName(String(doc.businessId), doc)), priceList: pricesOf(doc) };
 }
 
 /** What the public order page shows, or null when there's no such page or it's off. */

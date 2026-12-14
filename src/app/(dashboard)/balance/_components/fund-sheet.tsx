@@ -15,6 +15,7 @@ import { type TopUpAccount, validateTopUp } from "@/lib/balance/rules";
 import type { BalanceSummary, SyncResult } from "@/lib/balance/service";
 import { formatNaira } from "@/lib/money";
 import { useAction } from "@/lib/use-action";
+import { useBusinessName } from "@/lib/workspace";
 
 /** How often, and for how long, Fowlex looks for a top-up after "I've sent it". */
 const WATCH_EVERY_MS = 10_000;
@@ -182,6 +183,7 @@ function TopUpForm({
   onCancel?: () => void;
   onSaved: (topUp: TopUpAccount) => void;
 }) {
+  const businessName = useBusinessName();
   const [v, setV] = React.useState<TopUpAccount>(initial ?? { bankName: "", accountNumber: "", accountName: "" });
   const [submitted, setSubmitted] = React.useState(false);
   const action = useAction();
@@ -238,7 +240,7 @@ function TopUpForm({
           <Input
             {...a11y}
             value={v.accountName}
-            placeholder="Paystack / Fowlex Farms"
+            placeholder={`Paystack / ${businessName || "your business"}`}
             onChange={(e) => set("accountName", e.target.value)}
           />
         )}

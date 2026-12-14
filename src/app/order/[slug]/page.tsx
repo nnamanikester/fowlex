@@ -11,7 +11,8 @@ export async function generateMetadata({ params }: PageProps<"/order/[slug]">): 
   const offer = await shopOffer((await params).slug);
   return offer
     ? {
-        title: `Order broilers from ${offer.farm.name}`,
+        // The business's page, in its own name: no "· Fowlex" after it.
+        title: { absolute: `Order broilers from ${offer.farm.name}` },
         description: `Fresh broilers from ${offer.farm.name}: see what's ready and order in a minute.`,
       }
     : { title: "Order page" };

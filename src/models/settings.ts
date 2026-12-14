@@ -3,12 +3,13 @@ import { type InferSchemaType, model, models, Schema, type Model } from "mongoos
 import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
- * One per farm: the business details on invoices, how invoices are numbered and paid, the expense
+ * One per business: the business details on invoices, how invoices are numbered and paid, the expense
  * approval limit, default pricing, VAT and how shared costs are split. Created with these defaults
  * the first time it's read. Money is in kobo.
  */
 const schema = new Schema({
-  businessName: { type: String, trim: true, default: "Fowlex Farms" },
+  /** The registered name; empty until set, and the business's own name (Business.name) until then. */
+  businessName: { type: String, trim: true, default: "" },
   /** The name used in the app, on the order link, the portal and emails; empty: the business name. */
   appName: { type: String, trim: true, default: "" },
   address: { type: String, trim: true, default: "" },

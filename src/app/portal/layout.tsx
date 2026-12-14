@@ -1,3 +1,18 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { loadSettings } from "@/lib/page-data";
+import { appNameOf } from "@/lib/settings/rules";
+
+/** The portal's tabs carry the business's name ("Customer portal · Green Acres"), not Fowlex's. */
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const user = await getCurrentUser();
+  const name = user?.role === "customer" ? appNameOf(await loadSettings(user.businessId)) : "";
+  return name ? { title: { template: `%s · ${name}`, default: name } } : {};
+}
+
 /** The customer portal: its own plain frame, away from the farm's dashboard. */
 export default function PortalLayout({ children }: LayoutProps<"/portal">) {
   return (

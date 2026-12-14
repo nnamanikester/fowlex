@@ -112,8 +112,13 @@ describe("the email layout", () => {
         "Km 4, Ibadan Road",
         "0803 123 4567",
         "hello@greenacres.ng",
+        "",
+        "Sent with Fowlex: https://fowlex.com",
       ].join("\n"),
     );
+    // The business's name at the top and foot; Fowlex only in the quiet line under it.
+    expect(html).toContain('Sent with <a href="https://fowlex.com"');
+    expect(html.match(/Fowlex/g)).toHaveLength(1);
   });
 
   it("escapes what people typed, and links only to the web, mail and phones", () => {

@@ -34,9 +34,9 @@ const refusal = (p: Promise<unknown>) =>
     (e: { status: number; code: string; field?: string }) => ({ status: e.status, code: e.code, field: e.field }),
   );
 
-async function farm({ email = "orders@grill.ng" } = {}) {
+async function farm({ email = "orders@grill.ng", name = "Fowlex Farms" } = {}) {
   // The farm's name heads the invoice email.
-  const f = await makeFarm({ name: "Fowlex Farms" });
+  const f = await makeFarm({ name });
   const owner = actor({ farmId: String(f._id), businessId: String(f.businessId), email: "a@f.com" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
@@ -172,6 +172,26 @@ describe("invoices", () => {
     expect(await refusal(updateInvoice(owner, inv.id, {}, sent.version, TODAY))).toMatchObject({ code: "not_draft" });
     // A day past due, it's overdue.
     expect((await getInvoice(owner.businessId, inv.id, "2027-01-01"))?.status).toBe("overdue");
+  });
+
+  it("bills in the business's own name: its email and PDF never say Fowlex Farms, and carry the quiet foot", async () => {
+    const { owner, delivered } = await farm({ name: "Green Acres" });
+    const inv = await createInvoice(owner, { orderIds: [(await delivered(10)).id] }, TODAY);
+    await sendInvoice(owner, inv.id, "https://app.fowlex.com", TODAY);
+    const mail = outbox().at(-1)!;
+    expect(mail.subject).toMatch(/^Invoice INV-2026-0001 from Green Acres: ₦/);
+    for (const body of [mail.html!, mail.text]) {
+      expect(body).toContain("Green Acres");
+      expect(body).not.toContain("Fowlex Farms");
+    }
+    expect(mail.html).toContain('Sent with <a href="https://fowlex.com"');
+    expect(mail.text).toContain("Sent with Fowlex: https://fowlex.com");
+    const { PDFDocument } = await import("pdf-lib");
+    const pdf = await PDFDocument.load(Buffer.from(mail.attachments![0].content, "base64"));
+    expect(pdf.getAuthor()).toBe("Green Acres");
+    expect((await PDFDocument.load((await invoicePdf(owner.businessId, inv.id, TODAY)).bytes)).getAuthor()).toBe(
+      "Green Acres",
+    );
   });
 
   it("voids one made in error: the number stays, the reason is kept and the orders can be billed again", async () => {
