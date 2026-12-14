@@ -179,12 +179,21 @@ number with its change and a `Sparkline`; `invert` when down is good, like feed 
 **Plans** (phase 3): a feature the business's plan doesn't include is never an error. Its page
 shows `UpgradeSheet` (kit) in place of its content (through `RequireFeature`): a lock on a brand
 tile, "Payroll isn't in your plan", the feature's one line from the catalog, that anything recorded
-before is kept, and **See plans** (Settings → Plan) for owners, or "ask an owner" for everyone else.
+before is kept, and **See plans** (Settings → Billing) for owners, or "ask an owner" for everyone else.
 In the sidebar the page stays, with a small lock after its name ("Payroll, not in your plan" to a
 screen reader). Inside a page, actions a feature owns (a transfer account, a pay link, paying
 through Paystack, a monthly repeat) simply aren't offered, and a page's Analytics tab gives way to
 its list. Customers see the same calm: a pay link says to pay the farm directly, and the portal says
 it's closed for now.
+
+**Billing** (phase 4): Settings → Billing is the owner's. First where the subscription stands (plan,
+status badge, renewal or trial end, next charge with its amount, card on file, the deal and its end,
+what they pay now line by line); then Choose and pay: plans as radio cards ("Yours" on theirs),
+Monthly or Yearly, farms when the plan can add them, what the plan includes, and the price worked
+out as they choose (the same `priceOf` lines checkout charges), with one button, "Pay ₦688,000".
+Back from Paystack, one calm line says paid, waiting for a transfer, or didn't go through. A
+read-only business sees `ReadOnlyBanner` across every page (info blue, never red: nothing is
+lost), with "Pay now" for owners.
 
 **Shell** (`components/shell`, step 1.4): the frame every signed-in page sits in, under
 `src/app/(dashboard)`.

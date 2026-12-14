@@ -1,0 +1,398 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Check, CreditCard } from "lucide-react";
+
+import { Field, FormAlert } from "@/components/auth";
+import { Panel } from "@/components/kit";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
+import { asProblem, authRequest } from "@/lib/auth/client";
+import { dealText, type Price, type PriceDeal, priceOf } from "@/lib/billing/price";
+import { type Interval, STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/status";
+import { formatNaira } from "@/lib/money";
+import { FEATURES, type FeatureKey } from "@/lib/plans/features";
+import { cn } from "@/lib/utils";
+
+export type PlanChoiceData = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  monthlyKobo: number;
+  yearlyKobo: number;
+  farmsIncluded: number | null;
+  extraFarmKobo: number | null;
+  features: FeatureKey[];
+  current: boolean;
+};
+
+export type BillingPageData = {
+  subscription: {
+    status: SubscriptionStatus;
+    interval: Interval;
+    farmsPaidFor: number;
+    currentPeriodEnd: string | null;
+    trialEndsAt: string | null;
+    nextChargeAt: string | null;
+    cancelAtPeriodEnd: boolean;
+    card: { last4: string; brand: string; expMonth: string; expYear: string } | null;
+  } | null;
+  readOnly: boolean;
+  plan: { key: string; name: string } | null;
+  price: Price | null;
+  deal: (PriceDeal & { endsAt: string | null }) | null;
+  settings: { vatOn: boolean; vatRate: number };
+  plans: PlanChoiceData[];
+  payments: {
+    id: string;
+    status: string;
+    interval: Interval;
+    farms: number;
+    amountKobo: number;
+    paidAt: string | null;
+    createdAt: string | null;
+    channel: string | null;
+  }[];
+  activeFarms: number;
+};
+
+const day = (iso: string) =>
+  new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: "Africa/Lagos" }).format(new Date(iso));
+const money = (kobo: number) => formatNaira(kobo).replace(/\.00$/, "");
+const TONES: Record<SubscriptionStatus, "success" | "info" | "warning" | "danger" | "neutral"> = {
+  trialing: "info",
+  active: "success",
+  past_due: "warning",
+  grace: "warning",
+  read_only: "danger",
+  cancelled: "neutral",
+};
+const PAID_NOTES = {
+  success: { tone: "success", text: "Paid, thank you. Your subscription is active." },
+  pending: {
+    tone: "info",
+    text: "Waiting for Paystack to confirm the payment. A transfer can take a few minutes; this page shows it once it lands.",
+  },
+  failed: {
+    tone: "warning",
+    text: "The payment didn't go through, and nothing was taken. Try again when you're ready.",
+  },
+} as const;
+
+/**
+ * The owner's billing page: where the business's subscription stands (plan, status, next charge,
+ * card on file, deal and when it ends), then choosing a plan, monthly or yearly, and the farms, with
+ * the price worked out as they choose (priceOf, the same function checkout charges with), what the
+ * plan includes, and paying by card or transfer on Paystack. Their payments are listed last.
+ */
+export function BillingPage({ data }: { data: BillingPageData }) {
+  const router = useRouter();
+  const [returned, setReturned] = React.useState<keyof typeof PAID_NOTES | null>(null);
+
+  // Back from Paystack with a reference: checked with Paystack, once.
+  React.useEffect(() => {
+    const reference = new URLSearchParams(window.location.search).get("reference");
+    if (!reference) return;
+    let live = true;
+    authRequest<{ status: string }>("/api/billing/verify", "POST", { reference })
+      .then(({ status }) => {
+        if (!live) return;
+        setReturned(status === "success" || status === "failed" ? status : "pending");
+        window.history.replaceState(null, "", window.location.pathname);
+        if (status === "success") router.refresh();
+      })
+      .catch(() => live && setReturned("pending"));
+    return () => {
+      live = false;
+    };
+  }, [router]);
+
+  const sub = data.subscription;
+  return (
+    <div className="space-y-6">
+      {returned && (
+        <p
+          role="status"
+          className={cn(
+            "rounded-lg border px-4 py-3 text-sm",
+            PAID_NOTES[returned].tone === "success" && "border-success-line bg-success-subtle text-success-fg",
+            PAID_NOTES[returned].tone === "info" && "border-info-line bg-info-subtle text-info-fg",
+            PAID_NOTES[returned].tone === "warning" && "border-warning-line bg-warning-subtle text-warning-fg",
+          )}
+        >
+          {PAID_NOTES[returned].text}
+        </p>
+      )}
+      {data.readOnly && (
+        <FormAlert title="Fowlex is read-only for your business until the subscription is paid. Everything you recorded is here, and comes back as soon as it's paid." />
+      )}
+      <Panel
+        label="Your subscription"
+        title={data.plan ? `Your subscription: ${data.plan.name}` : "Your subscription"}
+        description={sub ? undefined : "No subscription yet: everything is open to you."}
+      >
+        {sub && (
+          <dl className="grid gap-4 px-5 py-4 sm:grid-cols-4">
+            <Item label="Status">
+              <Badge tone={TONES[sub.status]}>{STATUS_LABELS[sub.status]}</Badge>
+            </Item>
+            <Item label={sub.status === "trialing" ? "Trial ends" : sub.cancelAtPeriodEnd ? "Ends" : "Renews"}>
+              {sub.status === "trialing"
+                ? sub.trialEndsAt
+                  ? day(sub.trialEndsAt)
+                  : "When your card is added"
+                : sub.currentPeriodEnd
+                  ? day(sub.currentPeriodEnd)
+                  : "—"}
+            </Item>
+            <Item label="Next charge">
+              {sub.nextChargeAt && data.price
+                ? `${money(data.price.total)} on ${day(sub.nextChargeAt)}`
+                : sub.nextChargeAt
+                  ? day(sub.nextChargeAt)
+                  : "None"}
+            </Item>
+            <Item label="Card on file">
+              {sub.card ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <CreditCard className="size-4 text-fg-subtle" aria-hidden />
+                  {sub.card.brand} ending {sub.card.last4}
+                </span>
+              ) : (
+                "None"
+              )}
+            </Item>
+          </dl>
+        )}
+        {data.deal && (
+          <p className="border-t border-line px-5 py-3 text-sm text-fg">
+            <span className="font-semibold">Your deal: {dealText(data.deal)}</span>
+            <span className="text-fg-muted">
+              {data.deal.endsAt ? `, until ${day(data.deal.endsAt)}.` : ", until changed."}
+            </span>
+          </p>
+        )}
+        {data.price && <PriceTable price={data.price} caption="What you pay now" />}
+      </Panel>
+      <Choose data={data} />
+      {data.payments.length > 0 && <Payments payments={data.payments} />}
+    </div>
+  );
+}
+
+function Item({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-fg-subtle">{label}</dt>
+      <dd className="mt-1 text-sm font-semibold text-fg">{children}</dd>
+    </div>
+  );
+}
+
+function PriceTable({ price, caption }: { price: Price; caption: string }) {
+  return (
+    <table className="w-full border-t border-line text-sm">
+      <caption className="sr-only">{caption}</caption>
+      <tbody className="divide-y divide-line">
+        {price.lines.map((line) => (
+          <tr key={line.kind}>
+            <th scope="row" className="px-5 py-2 text-left font-normal text-fg-muted">
+              {line.label}
+            </th>
+            <td className="num px-5 py-2 text-right text-fg">{money(line.amount)}</td>
+          </tr>
+        ))}
+        <tr>
+          <th scope="row" className="px-5 py-2 text-left font-semibold text-fg">
+            Total, {price.interval}
+          </th>
+          <td className="num px-5 py-2 text-right font-bold text-fg-heading">{money(price.total)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function Choose({ data }: { data: BillingPageData }) {
+  const sub = data.subscription;
+  const [key, setKey] = React.useState(data.plan?.key ?? data.plans[0]?.key ?? "");
+  const [interval, setPeriod] = React.useState<Interval>(sub?.interval ?? "monthly");
+  const [farmsText, setFarmsText] = React.useState(String(Math.max(1, sub?.farmsPaidFor ?? data.activeFarms)));
+  const [busy, setBusy] = React.useState(false);
+  const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
+  const router = useRouter();
+  const plan = data.plans.find((p) => p.key === key) ?? null;
+  const canAdd = !!plan && plan.extraFarmKobo != null && plan.farmsIncluded != null;
+  const farms = canAdd ? Math.max(1, Math.floor(Number(farmsText)) || 1) : (plan?.farmsIncluded ?? 1);
+  const price = plan && priceOf({ plan, interval, farms, deal: data.deal, settings: data.settings });
+  const extras = plan ? plan.features.filter((f) => !FEATURES[f].core) : [];
+
+  return (
+    <Panel
+      label="Choose and pay"
+      title="Choose and pay"
+      description="Pay by card or bank transfer, on Paystack. A card is kept for renewals, so nothing lapses."
+    >
+      <form
+        noValidate
+        className="space-y-5 px-5 py-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!plan) return;
+          setBusy(true);
+          setProblem(null);
+          try {
+            const result = await authRequest<{ paid: boolean; url?: string }>("/api/billing/checkout", "POST", {
+              plan: plan.key,
+              interval,
+              farms,
+            });
+            if (result.url) window.location.assign(result.url);
+            else router.refresh();
+          } catch (error) {
+            setProblem(asProblem(error));
+            setBusy(false);
+          }
+        }}
+      >
+        {problem && <FormAlert title={problem.message} />}
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-semibold text-fg">Plan</legend>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {data.plans.map((p) => (
+              <label
+                key={p.key}
+                className={cn(
+                  "flex cursor-pointer flex-col gap-1 rounded-lg border px-4 py-3",
+                  p.key === key ? "border-brand bg-brand-subtle" : "border-line hover:border-line-strong",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="plan"
+                    value={p.key}
+                    checked={p.key === key}
+                    onChange={() => setKey(p.key)}
+                    className="accent-[rgb(var(--brand))]"
+                  />
+                  <span className="text-sm font-semibold text-fg">{p.name}</span>
+                  {p.current && <Badge tone="info">Yours</Badge>}
+                </span>
+                <span className="text-xs text-fg-muted">
+                  {money(p.monthlyKobo)} a month, or {money(p.yearlyKobo)} a year
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap items-end gap-4">
+          <Segmented
+            label="Pay"
+            value={interval}
+            onChange={setPeriod}
+            options={[
+              { value: "monthly", label: "Monthly" },
+              { value: "yearly", label: "Yearly" },
+            ]}
+          />
+          {canAdd ? (
+            <Field
+              id="billing-farms"
+              label="Farms"
+              hint={`${plan!.farmsIncluded} included; ${money(plan!.extraFarmKobo!)} a month for each one more.`}
+            >
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  inputMode="numeric"
+                  className="w-24"
+                  value={farmsText}
+                  onChange={(e) => setFarmsText(e.target.value)}
+                />
+              )}
+            </Field>
+          ) : (
+            plan && (
+              <p className="text-sm text-fg-muted">
+                {plan.farmsIncluded == null
+                  ? "Any number of farms."
+                  : `${plan.farmsIncluded} farm${plan.farmsIncluded === 1 ? "" : "s"}.`}
+              </p>
+            )
+          )}
+        </div>
+        {plan && extras.length > 0 && (
+          <ul aria-label={`What ${plan.name} includes`} className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+            <li className="flex items-center gap-2 text-fg">
+              <Check className="size-4 text-success-fg" aria-hidden /> Batches, stock, expenses, sales, invoices and
+              reports
+            </li>
+            {extras.map((f) => (
+              <li key={f} className="flex items-center gap-2 text-fg">
+                <Check className="size-4 text-success-fg" aria-hidden /> {FEATURES[f].label}
+              </li>
+            ))}
+          </ul>
+        )}
+        {price && (
+          <div className="-mx-5">
+            <PriceTable price={price} caption="Price" />
+          </div>
+        )}
+        <div className="flex justify-end">
+          <Button type="submit" loading={busy} disabled={!price}>
+            {price && price.total > 0 ? `Pay ${money(price.total)}` : "Confirm"}
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+const PAYMENT_STATUS: Record<string, { label: string; tone: "success" | "info" | "warning" | "neutral" }> = {
+  success: { label: "Paid", tone: "success" },
+  pending: { label: "Waiting", tone: "info" },
+  failed: { label: "Didn't go through", tone: "warning" },
+  refunded: { label: "Refunded", tone: "neutral" },
+};
+
+function Payments({ payments }: { payments: BillingPageData["payments"] }) {
+  return (
+    <Panel label="Payments" title="Payments" flush>
+      <table className="w-full text-sm">
+        <caption className="sr-only">Payments to Fowlex</caption>
+        <thead>
+          <tr className="text-left text-xs text-fg-subtle">
+            <th className="px-5 py-2 font-medium">Date</th>
+            <th className="px-5 py-2 font-medium">For</th>
+            <th className="px-5 py-2 font-medium">Status</th>
+            <th className="px-5 py-2 text-right font-medium">Amount</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {payments.map((p) => {
+            const status = PAYMENT_STATUS[p.status] ?? PAYMENT_STATUS.pending;
+            const when = p.paidAt ?? p.createdAt;
+            return (
+              <tr key={p.id}>
+                <td className="px-5 py-2 text-fg">{when ? day(when) : "—"}</td>
+                <td className="px-5 py-2 text-fg-muted">
+                  {p.interval === "yearly" ? "A year" : "A month"}, {p.farms} farm{p.farms === 1 ? "" : "s"}
+                </td>
+                <td className="px-5 py-2">
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                </td>
+                <td className="num px-5 py-2 text-right text-fg">{money(p.amountKobo)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}

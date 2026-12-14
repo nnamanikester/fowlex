@@ -1,11 +1,40 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { resetSimulator, simulate } from "./simulator";
+import { payCharge, resetSimulator, simulate } from "./simulator";
 
 const call = (method: string, path: string, body: unknown = {}, query: Record<string, string> = {}) =>
   simulate<Record<string, unknown>>(method, path, query, body);
 
 beforeEach(() => resetSimulator({ balance: 10_000_000 }));
+
+describe("paystack simulator, for Fowlex's own billing", () => {
+  it("pays a checkout with the test card it can charge again, then charges that card once per reference", () => {
+    call("POST", "/transaction/initialize", {
+      reference: "bill_1",
+      amount: 2_687_500,
+      email: "ada@f.com",
+      callback_url: "http://localhost:3000/settings/billing",
+    });
+    expect(call("GET", "/transaction/verify/bill_1").data).toMatchObject({ status: "ongoing" });
+    payCharge("bill_1");
+    expect(call("GET", "/transaction/verify/bill_1").data).toMatchObject({
+      status: "success",
+      channel: "card",
+      customer: { email: "ada@f.com" },
+      authorization: { authorization_code: "AUTH_simulated", reusable: true, last4: "4081" },
+    });
+    const charge = { authorization_code: "AUTH_simulated", email: "ada@f.com", amount: 2_687_500, reference: "sub_1" };
+    expect(call("POST", "/transaction/charge_authorization", charge).data).toMatchObject({
+      status: "success",
+      amount: 2_687_500,
+    });
+    expect(call("POST", "/transaction/charge_authorization", charge)).toMatchObject({
+      httpStatus: 400,
+      message: "Duplicate Transaction Reference",
+    });
+    expect(call("POST", "/refund", { transaction: "bill_1" })).toMatchObject({ status: true });
+  });
+});
 
 describe("paystack simulator", () => {
   it("pays a recipient, takes the amount and fee off the balance, and settles at once", () => {

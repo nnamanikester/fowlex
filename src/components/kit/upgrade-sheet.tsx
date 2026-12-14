@@ -4,8 +4,8 @@ import { LinkButton } from "@/components/ui/button";
 import { FEATURES, type FeatureKey } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
-/** Where "See plans" goes: the business's plan in Settings (billing arrives in phase 4). */
-export const PLANS_PAGE = "/settings/plan";
+/** Where "See plans" goes: choosing and paying for a plan, on the billing page in Settings. */
+export const PLANS_PAGE = "/settings/billing";
 
 /**
  * A feature the business's plan doesn't include, said calmly in place of the page: what it does,

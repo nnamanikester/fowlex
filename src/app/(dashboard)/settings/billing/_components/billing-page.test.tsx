@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type BillingPageData, BillingPage } from "./billing-page";
+import { CORE_FEATURES } from "@/lib/plans/features";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/settings/billing");
+});
+
+const STARTER = {
+  id: "p1",
+  key: "starter",
+  name: "Starter",
+  description: "One farm.",
+  monthlyKobo: 2_500_000,
+  yearlyKobo: 25_000_000,
+  farmsIncluded: 1,
+  extraFarmKobo: null,
+  features: CORE_FEATURES,
+  current: true,
+};
+const GROWTH = {
+  id: "p2",
+  key: "growth",
+  name: "Growth",
+  description: "Two farms.",
+  monthlyKobo: 6_000_000,
+  yearlyKobo: 60_000_000,
+  farmsIncluded: 2,
+  extraFarmKobo: 2_000_000,
+  features: [...CORE_FEATURES, "payroll" as const, "online_payments" as const],
+  current: false,
+};
+const DATA: BillingPageData = {
+  subscription: {
+    status: "trialing",
+    interval: "monthly",
+    farmsPaidFor: 1,
+    currentPeriodEnd: null,
+    trialEndsAt: "2027-01-29T09:00:00.000Z",
+    nextChargeAt: null,
+    cancelAtPeriodEnd: false,
+    card: null,
+  },
+  readOnly: false,
+  plan: { key: "starter", name: "Starter" },
+  price: null,
+  deal: { kind: "percent", value: 20, applies: "both", endsAt: "2027-03-31T22:59:59.000Z" },
+  settings: { vatOn: true, vatRate: 7.5 },
+  plans: [STARTER, GROWTH],
+  payments: [],
+  activeFarms: 1,
+};
+
+function server(reply: (path: string, body: Record<string, unknown>) => unknown) {
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      sent.push({ path, body });
+      return new Response(JSON.stringify(reply(path, body)));
+    }),
+  );
+  return sent;
+}
+
+beforeEach(() => {
+  refresh.mockClear();
+});
+
+describe("the billing page", () => {
+  it("shows the trial, the deal and its end, then prices Growth for 3 farms yearly as chosen, and pays", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign, search: "", pathname: "/settings/billing" });
+    const sent = server(() => ({ paid: false, url: "https://checkout.paystack.com/abc" }));
+    render(<BillingPage data={DATA} />);
+    const yours = screen.getByRole("region", { name: "Your subscription" });
+    expect(within(yours).getByText("On trial")).toBeTruthy();
+    expect(within(yours).getByText("29 Jan 2027")).toBeTruthy();
+    expect(within(yours).getByText("Your deal: 20% off")).toBeTruthy();
+    expect(within(yours).getByText(", until 31 Mar 2027.")).toBeTruthy();
+
+    const choose = screen.getByRole("region", { name: "Choose and pay" });
+    // Starter: one farm, the core.
+    expect(within(choose).getByText("1 farm.")).toBeTruthy();
+    fireEvent.click(within(choose).getByRole("radio", { name: /Growth/ }));
+    fireEvent.click(within(choose).getByRole("radio", { name: "Yearly" }));
+    fireEvent.change(within(choose).getByLabelText("Farms"), { target: { value: "3" } });
+    const includes = within(choose).getByRole("list", { name: "What Growth includes" });
+    expect(within(includes).getByText("Payroll")).toBeTruthy();
+    const price = within(choose).getByRole("table", { name: "Price" });
+    expect(within(price).getByRole("row", { name: /Growth, yearly ₦600,000/ })).toBeTruthy();
+    expect(within(price).getByRole("row", { name: /1 extra farm ₦200,000/ })).toBeTruthy();
+    expect(within(price).getByRole("row", { name: /Deal: 20% off -₦160,000/ })).toBeTruthy();
+    expect(within(price).getByRole("row", { name: /VAT \(7.5%\) ₦48,000/ })).toBeTruthy();
+    expect(within(price).getByRole("row", { name: /Total, yearly ₦688,000/ })).toBeTruthy();
+
+    fireEvent.click(within(choose).getByRole("button", { name: "Pay ₦688,000" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/abc"));
+    expect(sent).toEqual([{ path: "/api/billing/checkout", body: { plan: "growth", interval: "yearly", farms: 3 } }]);
+  });
+
+  it("checks the payment on the way back from Paystack, and says it's paid", async () => {
+    window.history.replaceState(null, "", "/settings/billing?reference=bill_1&trxref=bill_1");
+    const sent = server(() => ({ status: "success" }));
+    render(<BillingPage data={{ ...DATA, deal: null }} />);
+    expect(await screen.findByText("Paid, thank you. Your subscription is active.")).toBeTruthy();
+    expect(sent).toEqual([{ path: "/api/billing/verify", body: { reference: "bill_1" } }]);
+    expect(refresh).toHaveBeenCalled();
+    expect(window.location.search).toBe("");
+  });
+
+  it("says calmly when a transfer is still on its way", async () => {
+    window.history.replaceState(null, "", "/settings/billing?reference=bill_2");
+    server(() => ({ status: "ongoing" }));
+    render(<BillingPage data={DATA} />);
+    expect(await screen.findByText(/Waiting for Paystack to confirm the payment/)).toBeTruthy();
+  });
+
+  it("shows an active subscription: renewal, next charge, card, price now and payments; read-only says so", () => {
+    render(
+      <BillingPage
+        data={{
+          ...DATA,
+          readOnly: true,
+          deal: null,
+          subscription: {
+            ...DATA.subscription!,
+            status: "active",
+            trialEndsAt: null,
+            currentPeriodEnd: "2027-02-15T09:00:00.000Z",
+            nextChargeAt: "2027-02-15T09:00:00.000Z",
+            card: { last4: "4081", brand: "visa", expMonth: "12", expYear: "2030" },
+          },
+          price: {
+            interval: "monthly",
+            farms: 1,
+            extraFarmCount: 0,
+            planPrice: 2_500_000,
+            extraFarms: 0,
+            base: 2_500_000,
+            discount: 0,
+            afterDeal: 2_500_000,
+            vat: 187_500,
+            vatRate: 7.5,
+            total: 2_687_500,
+            lines: [
+              { kind: "plan", label: "Starter, monthly", amount: 2_500_000 },
+              { kind: "vat", label: "VAT (7.5%)", amount: 187_500 },
+            ],
+          },
+          payments: [
+            {
+              id: "x",
+              status: "success",
+              interval: "monthly",
+              farms: 1,
+              amountKobo: 2_687_500,
+              paidAt: "2027-01-15T09:00:00.000Z",
+              createdAt: "2027-01-15T08:59:00.000Z",
+              channel: "card",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText(/read-only for your business until the subscription is paid/)).toBeTruthy();
+    const yours = screen.getByRole("region", { name: "Your subscription" });
+    expect(within(yours).getByText("₦26,875 on 15 Feb 2027")).toBeTruthy();
+    expect(within(yours).getByText("visa ending 4081")).toBeTruthy();
+    expect(within(yours).getByRole("row", { name: /Total, monthly ₦26,875/ })).toBeTruthy();
+    const payments = screen.getByRole("table", { name: "Payments to Fowlex" });
+    expect(within(payments).getByRole("row", { name: /15 Jan 2027 A month, 1 farm Paid ₦26,875/ })).toBeTruthy();
+  });
+
+  it("shows a refusal from checkout", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "paystack_off", message: "Payments aren't set up yet." } }), {
+            status: 503,
+          }),
+      ),
+    );
+    render(<BillingPage data={{ ...DATA, subscription: null, plan: null, deal: null }} />);
+    expect(screen.getByText("No subscription yet: everything is open to you.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₦26,875" }));
+    expect(await screen.findByText("Payments aren't set up yet.")).toBeTruthy();
+  });
+});

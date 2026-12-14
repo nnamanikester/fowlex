@@ -78,6 +78,17 @@ type State = {
   otp: boolean;
   ledger: LedgerRow[];
 };
+/** Paystack's test card, as an authorization it can charge again. */
+const SIMULATED_CARD = {
+  authorization_code: "AUTH_simulated",
+  reusable: true,
+  last4: "4081",
+  card_type: "visa",
+  exp_month: "12",
+  exp_year: "2030",
+  bank: "TEST BANK",
+  channel: "card",
+};
 const g = globalThis as typeof globalThis & { __fowlexPaystack?: State };
 const fresh = (balance: number, otp: boolean): State => ({
   charges: new Map(),
@@ -274,8 +285,30 @@ export function simulate<T>(
         fees: c.paid ? chargeFee(c.amount) : null,
         paid_at: c.paid ? new Date().toISOString() : null,
         reference: c.reference,
+        // A checkout (Fowlex's billing) is paid with the test card, which can be charged again.
+        ...(c.paid && c.callback && { channel: "card", customer: { email: c.email }, authorization: SIMULATED_CARD }),
       });
     }
+    // A saved card charged again (Fowlex's renewals): always paid, once per reference.
+    if (method === "POST" && path === "/transaction/charge_authorization") {
+      const reference = String(b.reference ?? "");
+      const amount = Number(b.amount);
+      if (s.charges.has(reference)) return no(400, "Duplicate Transaction Reference");
+      s.charges.set(reference, { reference, amount, email: String(b.email), paid: true, expiresAt: "" });
+      return ok(
+        {
+          status: "success",
+          amount,
+          fees: chargeFee(amount),
+          paid_at: new Date().toISOString(),
+          reference,
+          channel: "card",
+          authorization: SIMULATED_CARD,
+        },
+        "Charge attempted",
+      );
+    }
+    if (method === "POST" && path === "/refund") return ok({ status: "pending" }, "Refund has been queued");
     if (method === "GET" && path === "/balance/ledger") {
       // Newest first, like Paystack; `from` keeps rows at or after it.
       const from = query.from ? Date.parse(query.from) : 0;
