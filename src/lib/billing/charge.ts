@@ -64,9 +64,10 @@ export async function chargeDue(
   const business = await BusinessModel.findOne({ _id: String(businessId) }, { pendingPlanId: 1 })
     .setOptions(ALL_BUSINESSES)
     .lean();
+  // A change waiting for this renewal (src/lib/billing/changes.ts) takes effect with it.
   const planId = business?.pendingPlanId ?? sub.planId;
-  const interval = sub.interval as Interval;
-  const farms = sub.farmsPaidFor ?? 1;
+  const interval = (sub.pendingInterval ?? sub.interval) as Interval;
+  const farms = sub.pendingFarms ?? sub.farmsPaidFor ?? 1;
   const [{ plan, price }, deal] = await Promise.all([
     quoteFor(businessId, { planId, interval, farms, at: now }),
     dealAt(businessId, now),

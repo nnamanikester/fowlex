@@ -27,7 +27,7 @@ const schema = new Schema({
   kind: { type: String, enum: BILLING_PAYMENT_KINDS, default: "subscription" },
   status: { type: String, enum: BILLING_PAYMENT_STATUSES, default: "pending" },
   /** How it was started: the owner at checkout, or the daily job charging the saved card. */
-  method: { type: String, enum: ["checkout", "renewal", "trial_end"], default: "checkout" },
+  method: { type: String, enum: ["checkout", "renewal", "trial_end", "change"], default: "checkout" },
   /** How it was paid, as Paystack says (card, bank_transfer, …), once known. */
   channel: { type: String, default: null },
   planId: { type: Schema.Types.ObjectId, ref: "Plan", default: null },

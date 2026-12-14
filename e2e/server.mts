@@ -13,6 +13,7 @@ import mongoose from "mongoose";
 import { E2E_BATCHES, E2E_HOUSES, E2E_PASSWORD, E2E_STAFF, E2E_USERS } from "./users";
 import { createBusiness, createFarm } from "../src/lib/businesses/service";
 import { plansMigration } from "../src/lib/migrations/2026-12-21-plans";
+import { subscriptionsMigration } from "../src/lib/migrations/2026-12-22-subscriptions";
 import { AccountModel } from "../src/models/account";
 import { BatchModel } from "../src/models/batch";
 import { CounterModel } from "../src/models/counter";
@@ -34,6 +35,8 @@ const business = await createBusiness({ name: "Fowlex Farms" });
 const farm = await createFarm(business._id, { name: "Fowlex Farms" });
 // The plans, as a deploy seeds them: the business was there first, so it's on Pro (everything).
 await plansMigration.up({ dryRun: false, log: () => {} });
+// And billing, as a deploy starts it: active on Pro, monthly, with a 100% deal until changed.
+await subscriptionsMigration.up({ dryRun: false, log: () => {} });
 const passwordHash = await bcrypt.hash(E2E_PASSWORD, 4); // Low cost: test data only.
 // Each person: one login (Account) and a membership of the business, on every farm but the buyer.
 const users = [];

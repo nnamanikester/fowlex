@@ -2,19 +2,20 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Check, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 
-import { Field, FormAlert } from "@/components/auth";
+import { limitNudge, Plans, UsageMeters } from "./plans";
+
+import { FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Segmented } from "@/components/ui/segmented";
 import { asProblem, authRequest } from "@/lib/auth/client";
-import { dealText, type Price, type PriceDeal, priceOf } from "@/lib/billing/price";
+import { dealText, type Price, type PriceDeal } from "@/lib/billing/price";
+import type { Usage } from "@/lib/billing/recommend";
 import { type Interval, STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
-import { FEATURES, type FeatureKey } from "@/lib/plans/features";
+import { FEATURES, type FeatureKey, type Limits } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
 export type PlanChoiceData = {
@@ -27,6 +28,7 @@ export type PlanChoiceData = {
   farmsIncluded: number | null;
   extraFarmKobo: number | null;
   features: FeatureKey[];
+  limits: Limits;
   current: boolean;
 };
 
@@ -62,6 +64,35 @@ export type BillingPageData = {
     channel: string | null;
   }[];
   activeFarms: number;
+  /** A change waiting for the renewal: the plan it moves to, monthly or yearly, the farms, and when. */
+  pending?: { plan: string; interval: Interval; farms: number; at: string | null } | null;
+  /** How much of each limit the business uses now. */
+  usage?: Usage[];
+  /** On that plan (a subscription, or chosen for it), not just shown the default. */
+  onPlan?: boolean;
+  /** What it may use now, and what Fowlex added for it on top of its plan. */
+  features?: FeatureKey[];
+  extras?: FeatureKey[];
+};
+
+/** What a change would do (src/lib/billing/changes.ts previewChange), as the page shows it before it's confirmed. */
+export type ChangePreviewData = {
+  kind: "trial" | "now" | "yearly_now" | "at_renewal";
+  plan: { key: string; name: string };
+  interval: Interval;
+  farms: number;
+  charge: Price | null;
+  price: Price;
+  effectiveAt: string;
+  daysLeft: number;
+  daysInPeriod: number;
+  lose: {
+    features: { key: string; label: string }[];
+    limits: { key: string; from: number | null; to: number | null }[];
+  };
+  allowedFarms: number | null;
+  openFarms: { id: string; name: string }[];
+  mustClose: number;
 };
 
 const day = (iso: string) =>
@@ -89,11 +120,12 @@ const PAID_NOTES = {
 
 /**
  * The owner's billing page: where the business's subscription stands (plan, status, next charge,
- * card on file, deal and when it ends), then choosing a plan, monthly or yearly, and the farms, with
- * the price worked out as they choose (priceOf, the same function checkout charges with), what the
- * plan includes, and paying by card or transfer on Paystack. Their payments are listed last.
+ * card on file, deal and when it ends) and how much of its plan it uses; then the plans side by
+ * side, the one that fits it best recommended, each with what it adds and one clear action, and a
+ * confirm step with the price (priceOf, the same function checkout charges with) and what's due
+ * today. Their payments are listed last.
  */
-export function BillingPage({ data }: { data: BillingPageData }) {
+export function BillingPage({ data, feature = null }: { data: BillingPageData; feature?: FeatureKey | null }) {
   const router = useRouter();
   const [returned, setReturned] = React.useState<keyof typeof PAID_NOTES | null>(null);
 
@@ -137,8 +169,9 @@ export function BillingPage({ data }: { data: BillingPageData }) {
       {sub && (sub.status === "past_due" || sub.status === "grace") && <PaymentDue sub={sub} />}
       <Panel
         label="Your subscription"
-        title={data.plan ? `Your subscription: ${data.plan.name}` : "Your subscription"}
+        title={data.plan && (sub || data.onPlan) ? `Your plan: ${data.plan.name}` : "Your plan"}
         description={sub ? undefined : "No subscription yet: everything is open to you."}
+        flush
       >
         {sub && (
           <dl className="grid gap-4 px-5 py-4 sm:grid-cols-4">
@@ -183,8 +216,11 @@ export function BillingPage({ data }: { data: BillingPageData }) {
           </p>
         )}
         {data.price && <PriceTable price={data.price} caption="What you pay now" />}
+        {data.pending && <Pending pending={data.pending} />}
+        <Includes data={data} />
+        <UsageMeters usage={data.usage ?? []} nudge={limitNudge(data, feature)} />
       </Panel>
-      <Choose data={data} />
+      <Plans data={data} feature={feature} />
       {data.payments.length > 0 && <Payments payments={data.payments} />}
     </div>
   );
@@ -251,6 +287,63 @@ function AddCard({ waiting }: { waiting: boolean }) {
   );
 }
 
+/** A change waiting for the renewal, with the way to keep things as they are. */
+function Pending({ pending }: { pending: NonNullable<BillingPageData["pending"]> }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-5 py-3">
+      <p className="min-w-0 flex-1 text-sm text-fg">
+        <span className="font-semibold">
+          Changing to {pending.plan}, {pending.interval}, {pending.farms} farm{pending.farms === 1 ? "" : "s"}
+        </span>
+        <span className="text-fg-muted">{pending.at ? ` on ${day(pending.at)}.` : " at the renewal."}</span>
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await authRequest("/api/billing/change", "DELETE", {});
+            router.refresh();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Keep my plan
+      </Button>
+    </div>
+  );
+}
+
+/** What the plan includes beyond the core, and what Fowlex added for the business on top. */
+function Includes({ data }: { data: BillingPageData }) {
+  const own = data.plans.find((p) => p.key === data.plan?.key);
+  const extras = (data.extras ?? []).filter((f) => FEATURES[f]);
+  const included = (own?.features ?? []).filter((f) => FEATURES[f] && !FEATURES[f].core && !extras.includes(f));
+  if (!(data.subscription || data.onPlan) || (!included.length && !extras.length)) return null;
+  return (
+    <div className="border-t border-line px-5 py-3 text-sm">
+      <p className="text-xs text-fg-subtle">Included</p>
+      <ul aria-label="What your plan includes" className="mt-1.5 flex flex-wrap gap-1.5">
+        {included.map((f) => (
+          <li key={f} className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-fg">
+            {FEATURES[f].label}
+          </li>
+        ))}
+        {extras.map((f) => (
+          <li key={f} className="flex items-center gap-1.5 rounded-full bg-info-subtle px-2.5 py-0.5 text-info-fg">
+            {FEATURES[f].label} <span className="text-xs">· included by Fowlex</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -281,143 +374,6 @@ function PriceTable({ price, caption }: { price: Price; caption: string }) {
         </tr>
       </tbody>
     </table>
-  );
-}
-
-function Choose({ data }: { data: BillingPageData }) {
-  const sub = data.subscription;
-  const [key, setKey] = React.useState(data.plan?.key ?? data.plans[0]?.key ?? "");
-  const [interval, setPeriod] = React.useState<Interval>(sub?.interval ?? "monthly");
-  const [farmsText, setFarmsText] = React.useState(String(Math.max(1, sub?.farmsPaidFor ?? data.activeFarms)));
-  const [busy, setBusy] = React.useState(false);
-  const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
-  const router = useRouter();
-  const plan = data.plans.find((p) => p.key === key) ?? null;
-  const canAdd = !!plan && plan.extraFarmKobo != null && plan.farmsIncluded != null;
-  const farms = canAdd ? Math.max(1, Math.floor(Number(farmsText)) || 1) : (plan?.farmsIncluded ?? 1);
-  const price = plan && priceOf({ plan, interval, farms, deal: data.deal, settings: data.settings });
-  const extras = plan ? plan.features.filter((f) => !FEATURES[f].core) : [];
-
-  return (
-    <Panel
-      label="Choose and pay"
-      title="Choose and pay"
-      description="Pay by card or bank transfer, on Paystack. A card is kept for renewals, so nothing lapses."
-    >
-      <form
-        noValidate
-        className="space-y-5 px-5 py-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!plan) return;
-          setBusy(true);
-          setProblem(null);
-          try {
-            const result = await authRequest<{ paid: boolean; url?: string }>("/api/billing/checkout", "POST", {
-              plan: plan.key,
-              interval,
-              farms,
-            });
-            if (result.url) window.location.assign(result.url);
-            else router.refresh();
-          } catch (error) {
-            setProblem(asProblem(error));
-            setBusy(false);
-          }
-        }}
-      >
-        {problem && <FormAlert title={problem.message} />}
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-semibold text-fg">Plan</legend>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {data.plans.map((p) => (
-              <label
-                key={p.key}
-                className={cn(
-                  "flex cursor-pointer flex-col gap-1 rounded-lg border px-4 py-3",
-                  p.key === key ? "border-brand bg-brand-subtle" : "border-line hover:border-line-strong",
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="plan"
-                    value={p.key}
-                    checked={p.key === key}
-                    onChange={() => setKey(p.key)}
-                    className="accent-[rgb(var(--brand))]"
-                  />
-                  <span className="text-sm font-semibold text-fg">{p.name}</span>
-                  {p.current && <Badge tone="info">Yours</Badge>}
-                </span>
-                <span className="text-xs text-fg-muted">
-                  {money(p.monthlyKobo)} a month, or {money(p.yearlyKobo)} a year
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="flex flex-wrap items-end gap-4">
-          <Segmented
-            label="Pay"
-            value={interval}
-            onChange={setPeriod}
-            options={[
-              { value: "monthly", label: "Monthly" },
-              { value: "yearly", label: "Yearly" },
-            ]}
-          />
-          {canAdd ? (
-            <Field
-              id="billing-farms"
-              label="Farms"
-              hint={`${plan!.farmsIncluded} included; ${money(plan!.extraFarmKobo!)} a month for each one more.`}
-            >
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  inputMode="numeric"
-                  className="w-24"
-                  value={farmsText}
-                  onChange={(e) => setFarmsText(e.target.value)}
-                />
-              )}
-            </Field>
-          ) : (
-            plan && (
-              <p className="text-sm text-fg-muted">
-                {plan.farmsIncluded == null
-                  ? "Any number of farms."
-                  : `${plan.farmsIncluded} farm${plan.farmsIncluded === 1 ? "" : "s"}.`}
-              </p>
-            )
-          )}
-        </div>
-        {plan && extras.length > 0 && (
-          <ul aria-label={`What ${plan.name} includes`} className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-            <li className="flex items-center gap-2 text-fg">
-              <Check className="size-4 text-success-fg" aria-hidden /> Batches, stock, expenses, sales, invoices and
-              reports
-            </li>
-            {extras.map((f) => (
-              <li key={f} className="flex items-center gap-2 text-fg">
-                <Check className="size-4 text-success-fg" aria-hidden /> {FEATURES[f].label}
-              </li>
-            ))}
-          </ul>
-        )}
-        {price && (
-          <div className="-mx-5">
-            <PriceTable price={price} caption="Price" />
-          </div>
-        )}
-        <div className="flex justify-end">
-          <Button type="submit" loading={busy} disabled={!price}>
-            {price && price.total > 0 ? `Pay ${money(price.total)}` : "Confirm"}
-          </Button>
-        </div>
-      </form>
-    </Panel>
   );
 }
 

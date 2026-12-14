@@ -21,6 +21,11 @@ import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
+import { workOutEntitlements } from "@/lib/plans/entitlements";
+import { LIMIT_KEYS, type Limits } from "@/lib/plans/features";
+import { countOf } from "@/lib/plans/guard";
+import type { Usage } from "./recommend";
+import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 
 /** How a business may pay Fowlex at checkout. */
@@ -29,7 +34,15 @@ export const CHECKOUT_CHANNELS = ["card", "bank_transfer"];
 /** A plan as the billing page offers it: the numbers priceOf needs, and what it includes. */
 export type PlanChoice = Pick<
   PlanView,
-  "key" | "name" | "description" | "monthlyKobo" | "yearlyKobo" | "farmsIncluded" | "extraFarmKobo" | "features"
+  | "key"
+  | "name"
+  | "description"
+  | "monthlyKobo"
+  | "yearlyKobo"
+  | "farmsIncluded"
+  | "extraFarmKobo"
+  | "features"
+  | "limits"
 > & { id: string; current: boolean };
 
 const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
@@ -42,6 +55,7 @@ const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
   farmsIncluded: p.farmsIncluded,
   extraFarmKobo: p.extraFarmKobo,
   features: p.features,
+  limits: p.limits,
   current,
 });
 
@@ -63,7 +77,7 @@ const farmsFor = (plan: PlanView, farms: number) =>
   plan.extraFarmKobo == null && plan.farmsIncluded != null ? plan.farmsIncluded : farms;
 
 /** Checks what the billing page sent: the plan (one it may choose), the interval and farms. */
-async function chosen(businessId: string, input: Record<string, unknown>) {
+export async function chosenPlan(businessId: string, input: Record<string, unknown>) {
   const key = typeof input.plan === "string" ? input.plan : "";
   const choice = (await planChoices(businessId)).find((c) => c.key === key);
   const plan = choice && (await planById(choice.id));
@@ -84,7 +98,22 @@ async function chosen(businessId: string, input: Record<string, unknown>) {
  */
 export async function startCheckout(actor: CurrentUser, input: Record<string, unknown>, origin: string) {
   const businessId = actor.businessId;
-  const { plan, interval, farms } = await chosen(businessId, input);
+  const { plan, interval, farms } = await chosenPlan(businessId, input);
+  await connectDb();
+  const sub = await subscriptionOf(businessId);
+  if (sub && (sub.status === "active" || sub.status === "trialing")) {
+    // What it has already: nothing to pay for, and nothing recorded (each click used to add a payment).
+    if (String(sub.planId) === plan.id && sub.interval === interval && (sub.farmsPaidFor ?? 1) === farms)
+      throw new HttpError(409, "nothing_to_change", "That's your plan now: there's nothing to change.", "plan");
+    // A paid-up subscription changes (prorated, or at the renewal); it never starts a period again.
+    if (sub.status === "active") {
+      const { changePlan } = await import("./changes");
+      const result = await changePlan(actor, input, origin);
+      return "url" in result && result.url
+        ? { paid: false as const, url: result.url, change: result.preview }
+        : { paid: true as const, change: result.preview };
+    }
+  }
   const { price } = await quoteFor(businessId, { planId: plan.id, interval, farms });
   const deal = await dealAt(businessId);
   const reference = checkoutReference(businessId);
@@ -142,28 +171,69 @@ export async function confirmCheckout(actor: CurrentUser, reference: unknown) {
 /** Everything the billing page shows: where the subscription stands, its price now, the plans, payments. */
 export async function billingOverview(businessId: string, now = new Date()) {
   await connectDb();
-  const [sub, deal, settings, plans, payments, activeFarms] = await Promise.all([
+  const [sub, deal, settings, plans, payments, activeFarms, entitlements, business] = await Promise.all([
     subscriptionOf(businessId),
     dealAt(businessId, now),
     platformSettings(),
     planChoices(businessId),
     paymentsOf(businessId),
     FarmModel.countDocuments({ businessId, status: "active" }),
+    workOutEntitlements(businessId),
+    BusinessModel.findOne({ _id: businessId }, { planId: 1 }).lean(),
   ]);
+  const usage = await usageOf(businessId, entitlements.limits);
   const quote = sub
     ? await quoteFor(businessId, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
     : null;
   const plan = quote?.plan ?? (await planOf(businessId)) ?? (await currentPlan("starter"));
+  const pending = sub ? await pendingChange(businessId, sub) : null;
   return {
     subscription: sub ? toSubscriptionView(sub) : null,
     readOnly: isReadOnly(sub, now),
     plan: plan && { key: plan.key, name: plan.name, version: plan.version },
+    /** Whether the business is on that plan (a subscription, or Business.planId), not just shown the default. */
+    onPlan: !!sub || !!business?.planId,
+    /** What it may use now, and what Fowlex added for it on top of its plan (feature overrides). */
+    features: entitlements.features,
+    extras: entitlements.extras,
     price: quote?.price ?? null,
     deal,
     settings: { vatOn: settings.vatOn, vatRate: settings.vatRate },
     plans,
     payments,
     activeFarms,
+    pending,
+    usage,
+  };
+}
+
+/** How much of each limit its plan sets the business uses now (the billing page's meters). */
+async function usageOf(businessId: string, limits: Limits): Promise<Usage[]> {
+  return Promise.all(
+    LIMIT_KEYS.map(async (key) => ({ key, used: await countOf(key, businessId), limit: limits[key] ?? null })),
+  );
+}
+
+/** A change waiting for the renewal: the plan it moves to (its name), monthly or yearly, and the farms. */
+async function pendingChange(
+  businessId: string,
+  sub: {
+    planId: unknown;
+    interval: string;
+    farmsPaidFor?: number | null;
+    pendingInterval?: string | null;
+    pendingFarms?: number | null;
+    currentPeriodEnd?: Date | null;
+  },
+) {
+  const business = await BusinessModel.findOne({ _id: businessId }, { pendingPlanId: 1 }).lean();
+  if (!business?.pendingPlanId && !sub.pendingInterval && !sub.pendingFarms) return null;
+  const plan = business?.pendingPlanId ? await planById(business.pendingPlanId) : await planById(sub.planId);
+  return {
+    plan: plan?.name ?? "",
+    interval: (sub.pendingInterval ?? sub.interval) as Interval,
+    farms: sub.pendingFarms ?? sub.farmsPaidFor ?? 1,
+    at: sub.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
   };
 }
 

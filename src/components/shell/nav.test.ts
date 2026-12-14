@@ -56,6 +56,8 @@ describe("nav", () => {
       item: expect.objectContaining({ label: "Settings" }),
       child: "Users",
     });
+    expect(pageFor("/settings/billing").child).toBe("Billing");
+    expect(pageFor("/settings/plan").child).toBe("Billing");
     expect(pageFor("/people/attendance").child).toBe("Attendance");
     expect(pageFor("/inventory/equipment").child).toBe("Equipment");
     expect(pageFor("/forecasts/what-if").child).toBe("What if");

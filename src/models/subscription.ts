@@ -28,6 +28,12 @@ const schema = new Schema({
   status: { type: String, enum: SUBSCRIPTION_STATUSES, default: "trialing" },
   /** When the status last moved. */
   statusChangedAt: { type: Date, default: () => new Date() },
+  /**
+   * A change that waits for the renewal (src/lib/billing/changes.ts): monthly or yearly, and the
+   * farms, from then. The plan it moves to is Business.pendingPlanId. Null when none waits.
+   */
+  pendingInterval: { type: String, enum: [...INTERVALS, null], default: null },
+  pendingFarms: { type: Number, default: null, min: 1 },
   /** Stops at the end of the period: no renewal, then cancelled. */
   cancelAtPeriodEnd: { type: Boolean, default: false },
   cancelledAt: { type: Date, default: null },

@@ -112,6 +112,22 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - Scheduled jobs that make records pass `everyBusiness(job, { writes: true })` (recurring expenses,
   forecast snapshots) and skip read-only businesses; reminders, emails and the Paystack balance
   sync (money that really moved) still run for them.
+- Changing plan, farms or interval (`src/lib/billing/changes.ts`, `/api/billing/change`, previewed
+  first): costing more before any deal starts now and charges the days left (`prorate()` in
+  `price.ts`: new price for those days less the old, VAT on the difference; a `chg_<id>_<hex>`
+  reference, saved card else checkout, `method: "change"`); monthly → yearly starts a new year now,
+  less the month's unused days; costing the same or less, or yearly → monthly, waits for the renewal
+  (`Business.pendingPlanId`, `Subscription.pendingInterval`/`pendingFarms`, applied by `chargeDue`,
+  cleared by `applyPaid`). A change that allows fewer open farms (`farmsAllowed`) closes the ones the
+  owner picks (`closeFarm`) first. Nothing is ever refunded for a downgrade. Checkout or a change
+  that changes nothing (same plan version, interval and farms, active or trialing) is refused 409
+  `nothing_to_change`; checkout for an active subscription goes through `changePlan`, so it never
+  starts a period again.
+- The billing page sells, calmly: usage meters against the plan's limits, plan cards with the one
+  `recommend()` picks (`src/lib/billing/recommend.ts`: a limit hit or near, then a locked feature
+  opened via `?feature=` from the `UpgradeSheet`, then the next plan up), what each adds over the
+  current plan, one action each, and a confirm step with what's due today. It is the one place for the
+  plan (Settings → Plan redirects to it): what it includes, extras "included by Fowlex", usage, paying.
 - Seams for what's next: invoices and receipts read a `BillingPayment`'s stored price
   (never price again); plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads

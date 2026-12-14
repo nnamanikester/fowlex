@@ -107,6 +107,9 @@ export async function applyPaid(payment: PaymentDoc, verified: Verified | null, 
     retriesDone: 0,
     nextRetryAt: null,
     graceEndsAt: null,
+    // What was paid for is what it's on now: nothing waits for the renewal.
+    pendingInterval: null,
+    pendingFarms: null,
     ...(saveCard && {
       authorizationCode: card!.code,
       card: {
