@@ -74,3 +74,7 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   what it has seen, the customer portal). The shell shows the calm `ReadOnlyBanner`.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
+- One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a
+  subscription's price is worked out (plan, interval, farms, deal, VAT from `PlatformSettings`);
+  checkout, renewals, the billing page, invoices and the console all call it. Kobo throughout,
+  each rated amount rounded to the nearest kobo, halves up.

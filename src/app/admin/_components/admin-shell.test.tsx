@@ -38,6 +38,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Payments",
       "Help",
       "Operations",
+      "Settings",
       "Staff",
       "Audit",
     ],
@@ -85,7 +86,9 @@ describe("the admin shell's navigation, by permission", () => {
     for (const item of ADMIN_NAV) expect(mayOpen("super_admin", item)).toBe(true);
     // Every page not built yet says which phase builds it.
     expect(
-      ADMIN_NAV.filter((i) => !["/staff", "/audit", "/businesses", "/plans"].includes(i.href)).every((i) => i.phase),
+      ADMIN_NAV.filter((i) => !["/staff", "/audit", "/businesses", "/plans", "/settings"].includes(i.href)).every(
+        (i) => i.phase,
+      ),
     ).toBe(true);
   });
 });
