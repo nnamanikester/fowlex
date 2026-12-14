@@ -6,6 +6,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { type Plan, PlanModel } from "@/models/plan";
+import { SubscriptionModel } from "@/models/subscription";
 
 /** One version of a plan, as the app and the console read it. Money in kobo. */
 export type PlanView = {
@@ -291,12 +292,17 @@ export async function updatePlan(
   return session ? run(session) : withTransaction(run);
 }
 
-/** Puts a business on one version of a plan. */
+/**
+ * Puts a business on one version of a plan: its subscription's plan (billing's source, when it
+ * has one) and Business.planId (the copy entitlements read), together.
+ */
 export async function assignPlan(businessId: unknown, planId: unknown, session?: ClientSession) {
   await connectDb();
   const plan = await planById(planId, session);
   if (!plan) throw new HttpError(404, "not_found", "That plan doesn't exist.");
-  await BusinessModel.updateOne({ _id: String(businessId) }, { planId: new Types.ObjectId(plan.id) }, { session });
+  const id = new Types.ObjectId(plan.id);
+  await SubscriptionModel.updateOne({ businessId: String(businessId) }, { planId: id }, { session });
+  await BusinessModel.updateOne({ _id: String(businessId) }, { planId: id }, { session });
   return plan;
 }
 

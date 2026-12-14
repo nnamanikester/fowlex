@@ -58,3 +58,19 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
+
+## Billing
+
+A business pays Fowlex through its `Subscription` (`src/models/subscription.ts`, one per business).
+Its `planId` is the source of truth for the plan; `Business.planId` is a copy written with it in the
+same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one field.
+
+- Status moves only by the table in `src/lib/billing/status.ts` (trialing → active → past_due →
+  grace → read_only, or cancelled; paying moves any of them to active; nothing goes back to
+  trialing). Change it with `moveSubscription()`, never a bare update.
+- A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
+  its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
+  403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
+  what it has seen, the customer portal). The shell shows the calm `ReadOnlyBanner`.
+- A business with no subscription (none made yet; every test that doesn't make one) is never
+  read-only.

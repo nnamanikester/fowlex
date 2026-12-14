@@ -11,6 +11,7 @@ export * from "./metric-card";
 export * from "./page-header";
 export * from "./panel";
 export * from "./progress-ring";
+export * from "./read-only-banner";
 export * from "./sparkline";
 export * from "./stat-card";
 export * from "./test-mode-banner";
