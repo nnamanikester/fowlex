@@ -62,6 +62,8 @@ export type BillingPageData = {
     paidAt: string | null;
     createdAt: string | null;
     channel: string | null;
+    /** Given back by Fowlex. */
+    refundedKobo?: number;
   }[];
   activeFarms: number;
   /** A change waiting for the renewal: the plan it moves to, monthly or yearly, the farms, and when. */
@@ -490,7 +492,12 @@ function Payments({
                 <td className="px-5 py-2">
                   <Badge tone={status.tone}>{status.label}</Badge>
                 </td>
-                <td className="num px-5 py-2 text-right text-fg">{money(p.amountKobo)}</td>
+                <td className="num px-5 py-2 text-right text-fg">
+                  {money(p.amountKobo)}
+                  {(p.refundedKobo ?? 0) > 0 && (
+                    <span className="block text-xs text-fg-muted">{money(p.refundedKobo!)} refunded</span>
+                  )}
+                </td>
                 <td className="px-5 py-2 text-right">
                   {invoiceOf.get(p.id) ? (
                     <a

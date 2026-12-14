@@ -24,7 +24,8 @@ export async function renewDue(now = new Date(), origin = appOrigin()) {
   const due = await asPlatform(async () => {
     await connectDb();
     return SubscriptionModel.find(
-      { status: "active", currentPeriodEnd: { $lte: now } },
+      // A paused one isn't renewed: it keeps working, uncharged, until it's resumed.
+      { status: "active", currentPeriodEnd: { $lte: now }, pausedAt: null },
       { businessId: 1, cancelAtPeriodEnd: 1 },
     ).lean();
   });

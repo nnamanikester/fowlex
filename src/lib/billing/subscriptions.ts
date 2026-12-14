@@ -27,6 +27,8 @@ export type SubscriptionView = {
   /** A trial that needs a card, waiting for it. */
   trialAwaitingCard: boolean;
   nextChargeAt: string | null;
+  /** Paused by Fowlex's staff: no renewal charged, full use kept. */
+  pausedAt: string | null;
   /** A charge that failed: since when, the retries made, the next, and the grace days' end. */
   pastDueSince: string | null;
   retriesDone: number;
@@ -54,6 +56,7 @@ export function toSubscriptionView(doc: SubscriptionDoc): SubscriptionView {
     trialEndsAt: iso(doc.trialEndsAt),
     trialAwaitingCard: !!doc.trialAwaitingCard,
     nextChargeAt: iso(doc.nextChargeAt),
+    pausedAt: iso(doc.pausedAt),
     pastDueSince: iso(doc.pastDueSince),
     retriesDone: doc.retriesDone ?? 0,
     nextRetryAt: iso(doc.nextRetryAt),

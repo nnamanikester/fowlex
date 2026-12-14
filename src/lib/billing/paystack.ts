@@ -143,9 +143,12 @@ export async function chargeCard(input: {
   throw paystackTrouble(res, "charging a saved card");
 }
 
-/** Gives back a payment in full (a trial's card check). */
-export async function refundPayment(reference: string) {
-  const res = await paystack<{ status?: string }>("/refund", { method: "POST", body: { transaction: reference } });
+/** Gives back a payment: in full (a trial's card check), or `amountKobo` of it. */
+export async function refundPayment(reference: string, amountKobo?: number) {
+  const res = await paystack<{ status?: string }>("/refund", {
+    method: "POST",
+    body: { transaction: reference, ...(amountKobo && { amount: amountKobo }) },
+  });
   if (!res.status) throw paystackTrouble(res, "refunding a payment");
   return true;
 }

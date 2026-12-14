@@ -3,10 +3,12 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { dealAt, dealsOf } from "./deals";
+import { paymentsOf } from "./payments";
 import { quoteFor } from "./quote";
 import { deletionOf } from "./retention";
 import { subscriptionOf, toSubscriptionView } from "./subscriptions";
 import { HttpError } from "@/lib/auth/guard";
+import { listPlans } from "@/lib/plans/service";
 import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
@@ -28,6 +30,9 @@ export async function businessBilling(id: string, now = new Date()) {
     : null;
   return {
     deletion: await deletionOf(id),
+    payments: await paymentsOf(id),
+    /** The plans staff may put it on (their current versions). */
+    plans: (await listPlans()).map((p) => ({ key: p.key, name: p.name })),
     subscription: sub ? toSubscriptionView(sub) : null,
     plan: quote && { id: quote.plan.id, name: quote.plan.name, version: quote.plan.version },
     price: quote?.price ?? null,
