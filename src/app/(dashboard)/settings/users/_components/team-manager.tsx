@@ -19,6 +19,7 @@ import { ROLE_LABELS } from "@/lib/auth/permissions";
 import type { FarmAccess, FarmOption } from "@/lib/farms/view";
 import type { Team } from "@/lib/users/service";
 import { cn } from "@/lib/utils";
+import { useBusinessName } from "@/lib/workspace";
 
 type TeamRole = Team["users"][number]["role"];
 type Member = Team["users"][number];
@@ -38,6 +39,7 @@ const when = (iso: string | null) => (iso ? DATE.format(new Date(iso)) : "Never"
 /** Who can sign in, what each can do, and who's still to join. Owners only. */
 export function TeamManager({ team }: { team: Team }) {
   const router = useRouter();
+  const businessName = useBusinessName();
   const [inviting, setInviting] = React.useState(false);
   const [turningOff, setTurningOff] = React.useState<Member | null>(null);
   const [placing, setPlacing] = React.useState<Member | null>(null);
@@ -58,7 +60,11 @@ export function TeamManager({ team }: { team: Team }) {
     <div className="space-y-6">
       <Panel
         title="People"
-        description="Everyone who can sign in to this business, and the farms each works on."
+        description={
+          businessName
+            ? `Everyone who can sign in to ${businessName}, and the farms each works on.`
+            : "Everyone who can sign in, and the farms each works on."
+        }
         actions={
           <Button size="sm" onClick={() => setInviting(true)}>
             <UserPlus /> Invite someone

@@ -3,9 +3,19 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ClipboardCheck, MinusCircle, PackagePlus, Pencil, ShoppingCart, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  ClipboardCheck,
+  MinusCircle,
+  PackagePlus,
+  Pencil,
+  ShoppingCart,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
+import { TransferSheet } from "./transfer-sheet";
 import { ItemSheet } from "../../_components/inventory-board";
 import { recordPurchase, shortfall } from "../../_components/used-not-bought";
 import { type SpendProps, useSpending } from "../../../expenses/_components/expenses-board";
@@ -33,6 +43,10 @@ import { decimalText } from "@/lib/numbers";
 const day = (d: string) => formatRange({ from: d, to: d });
 type Action = "opening" | "count" | "usage";
 
+/** What a history line says: "Used", or for stock moved between farms, where to or from. */
+const label = (m: MovementView) =>
+  m.transfer ? `Moved ${m.quantity < 0 ? "to" : "from"} ${m.transfer.farm}` : MOVEMENT_LABELS[m.type];
+
 /** One stock item: what's on hand and its value, every movement, and counting or using stock. */
 export function ItemDetail({
   item,
@@ -44,7 +58,10 @@ export function ItemDetail({
   showMoney = true,
   spending = null,
   buyNow = false,
+  farms = [],
 }: {
+  /** The business's other farms, to move stock to: none when it has one farm. */
+  farms?: { id: string; name: string }[];
   /** Opens Buy more straight away (from a low-stock alert). */
   buyNow?: boolean;
   /** Costs and values are money: hidden from farm hands. */
@@ -67,6 +84,7 @@ export function ItemDetail({
     },
   );
   const [editing, setEditing] = React.useState(false);
+  const [moving, setMoving] = React.useState(false);
   const [removing, setRemoving] = React.useState<MovementView | null>(null);
   const q = (n: number) => quantity(n, item.unit);
 
@@ -161,6 +179,11 @@ export function ItemDetail({
               <Button variant="secondary" onClick={() => setAction("usage")}>
                 <MinusCircle /> Record usage
               </Button>
+              {farms.length > 0 && (
+                <Button variant="secondary" onClick={() => setMoving(true)}>
+                  <ArrowRightLeft /> Move to another farm
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -173,7 +196,7 @@ export function ItemDetail({
               <li key={m.id} className="flex items-start gap-3 px-5 py-3.5">
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="block font-semibold text-fg">
-                    {MOVEMENT_LABELS[m.type]}
+                    {label(m)}
                     {m.batchId && allBatches[m.batchId] && (
                       <span className="font-normal text-fg-muted"> · {allBatches[m.batchId]}</span>
                     )}
@@ -199,7 +222,7 @@ export function ItemDetail({
                 {canWrite && !m.source && (
                   <button
                     type="button"
-                    aria-label={`Delete this ${MOVEMENT_LABELS[m.type].toLowerCase()} record`}
+                    aria-label={`Delete this ${m.transfer ? "move" : MOVEMENT_LABELS[m.type].toLowerCase()} record`}
                     onClick={() => setRemoving(m)}
                     className="focus-ring grid size-9 shrink-0 place-items-center rounded-lg text-fg-subtle hover:bg-surface-subtle hover:text-danger-fg"
                   >
@@ -233,6 +256,20 @@ export function ItemDetail({
           }}
         />
       )}
+      {moving && (
+        <TransferSheet
+          item={item}
+          farms={farms}
+          today={today}
+          showMoney={showMoney}
+          onClose={() => setMoving(false)}
+          onSaved={(message) => {
+            setMoving(false);
+            toast.success(message);
+            router.refresh();
+          }}
+        />
+      )}
       {editing && (
         <ItemSheet
           item={item}
@@ -249,12 +286,16 @@ export function ItemDetail({
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title="Delete this stock record?"
-        description="Stock on hand and its value are worked out again without it. It stays in the audit log."
-        confirmLabel="Delete record"
+        title={removing?.transfer ? "Undo this move?" : "Delete this stock record?"}
+        description={
+          removing?.transfer
+            ? `The stock goes back, here and on ${removing.transfer.farm}. It stays in the audit log.`
+            : "Stock on hand and its value are worked out again without it. It stays in the audit log."
+        }
+        confirmLabel={removing?.transfer ? "Undo move" : "Delete record"}
         onConfirm={async () => {
           await apiRequest(`/api/inventory/movements/${removing!.id}`, "DELETE");
-          toast.success("Stock record deleted.");
+          toast.success(removing!.transfer ? "Move undone on both farms." : "Stock record deleted.");
           router.refresh();
         }}
       />

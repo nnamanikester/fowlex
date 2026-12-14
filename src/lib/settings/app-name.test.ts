@@ -49,8 +49,9 @@ describe("the app name and the business name", () => {
     });
     expect((await farmBrand(actor.businessId)).name).toBe("Kester Birds");
     await updateShop(actor, { enabled: true, prices: [{ name: "", pricing: "perKg", priceKobo: 320_000 }] });
+    // The order link is the business's slug, whatever it's called.
     const slug = (await shopSettings(actor.businessId)).slug!;
-    expect(slug).toBe("kester-birds");
+    expect(slug).toBe("green-acres");
     expect((await shopOffer(slug))!.farm.name).toBe("Kester Birds");
 
     await expect(updateSettings(actor, { ...form, appName: "x".repeat(61) })).rejects.toMatchObject({

@@ -214,6 +214,7 @@ export async function previewInvite(token: string) {
       email: invite.email,
       role: invite.role as Role,
       invitedBy: inviter?.name ?? null,
+      // The business, as its invite email named it.
       businessName: brand.name,
       hasAccount: !!account,
     } as const;

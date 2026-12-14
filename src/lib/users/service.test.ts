@@ -67,6 +67,15 @@ const memberOf = (actor: CurrentUser, email: string) =>
   UserModel.findOne({ businessId: actor.businessId, email }).lean();
 
 describe("invites", () => {
+  it("invites in the business's own name, the email and the page alike", async () => {
+    const { actor } = await setup("Green Acres", "ada@ga.ng");
+    await inviteUser(actor, { email: "musa@ga.ng", role: "staff" }, ORIGIN);
+    const mail = outbox().findLast((m) => m.to === "musa@ga.ng")!;
+    expect(mail.subject).toBe("Ada invited you to Green Acres");
+    expect(mail.text).not.toContain("Fowlex Farms");
+    expect(await previewInvite(tokenFor("musa@ga.ng"))).toMatchObject({ ok: true, businessName: "Green Acres" });
+  });
+
   it("invites someone new who accepts once and joins with that role", async () => {
     const { actor } = await setup();
     await inviteUser(actor, { email: " Musa@Fowlex.com ", role: "manager" }, ORIGIN);

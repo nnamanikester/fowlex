@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { accountsMigration } from "./2026-12-18-accounts";
+import { accountsMigration } from "./2026-12-19-accounts";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();

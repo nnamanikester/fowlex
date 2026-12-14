@@ -41,7 +41,7 @@ describe("the levels migration", () => {
     )
       .map((m) => m.collection.name)
       // A farm is the business's too, but was never on one; people and invites moved later, with
-      // their accounts (2026-12-18-accounts).
+      // their accounts (2026-12-19-accounts).
       .filter((name) => !["farms", "users", "invites"].includes(name));
     expect([...BUSINESS_COLLECTIONS].sort()).toEqual(now.sort());
   });

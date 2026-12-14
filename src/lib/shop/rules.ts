@@ -2,16 +2,6 @@
 import { addDays } from "@/lib/dates";
 import { normalisePhone } from "@/lib/suppliers/rules";
 
-/** A slug for the page's address from the farm's name: "Fowlex Farms" → "fowlex-farms". */
-export const slugFrom = (name: string) =>
-  name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40) || "farm";
-
 /** How many days ahead customers can choose. */
 export const ORDER_DAYS = 14;
 /** A batch is offered from this many days before its target selling age: birds are at weight by then. */

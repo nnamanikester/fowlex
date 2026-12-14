@@ -2,11 +2,12 @@ import "server-only";
 
 import type { ClientSession } from "mongoose";
 
-import { formatInvoiceNumber, type SettingsInput, validateSettings } from "./rules";
+import { businessNameOf, formatInvoiceNumber, type SettingsInput, validateSettings } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { today } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
+import { BusinessModel } from "@/models/business";
 import { SKIP_AUDIT } from "@/models/plugins/audit";
 import { SettingsModel } from "@/models/settings";
 
@@ -45,9 +46,26 @@ export async function getSettings(businessId: string) {
   }
 }
 
-/** The settings as the form edits them. */
+/** The business's own name, as it signed up: what it goes by until its settings name it. */
+export async function ownName(businessId: string) {
+  await connectDb();
+  return (await BusinessModel.findOne({ _id: businessId }, { name: 1 }).lean())?.name ?? "";
+}
+
+/**
+ * Settings read straight from the database, with the business name filled in from the business's
+ * own when none is set, so everything shown carries the business's name.
+ */
+export async function withOwnName<T extends { businessName?: string | null }>(
+  businessId: string,
+  s: T,
+): Promise<T & { businessName: string }> {
+  return { ...s, businessName: businessNameOf(s, s.businessName?.trim() ? "" : await ownName(businessId)) };
+}
+
+/** The settings as the form edits them (and as pages show them): the business name always filled. */
 export async function readSettings(businessId: string): Promise<SettingsInput & { overheadMethod: string }> {
-  return toForm(await getSettings(businessId));
+  return withOwnName(businessId, toForm(await getSettings(businessId)));
 }
 
 function toForm(s: Awaited<ReturnType<typeof getSettings>>): SettingsInput & { overheadMethod: string } {
@@ -70,9 +88,11 @@ export async function updateSettings(actor: CurrentUser, input: Record<string, u
   if (field) throw new HttpError(400, "invalid_settings", errors[field]!, field);
 
   const settings = await getSettings(actor.businessId);
+  // The form shows the business's own name until one is set: saved unchanged, none is set still.
+  if (!settings.businessName && values.businessName === (await ownName(actor.businessId))) values.businessName = "";
   settings.set(values);
   await settings.save();
-  return toForm(settings); // The saved document, without reading it back.
+  return withOwnName(actor.businessId, toForm(settings)); // The saved document, without reading it back.
 }
 
 /**

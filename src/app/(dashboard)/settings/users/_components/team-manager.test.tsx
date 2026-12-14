@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TeamManager } from "./team-manager";
 import type { Team } from "@/lib/users/service";
+import { WorkspaceProvider } from "@/lib/workspace";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
@@ -151,5 +152,26 @@ describe("the team page", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Save farms" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toEqual({ allFarms: true, farmIds: [] });
+  });
+});
+
+describe("the team's name", () => {
+  it("says who can sign in to the business, in its own name", () => {
+    render(
+      <WorkspaceProvider
+        me={{ id: "u1", name: "Ada", email: "ada@greenacres.ng", role: "owner" }}
+        farmName="Green Acres"
+        batches={[]}
+      >
+        <TeamManager team={team()} />
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByText("Everyone who can sign in to Green Acres, and the farms each works on.")).toBeTruthy();
+    expect(screen.queryByText(/Fowlex Farms/)).toBeNull();
+  });
+
+  it("says it plainly when there's no name to give", () => {
+    render(<TeamManager team={team()} />);
+    expect(screen.getByText("Everyone who can sign in, and the farms each works on.")).toBeTruthy();
   });
 });

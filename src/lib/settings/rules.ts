@@ -34,9 +34,16 @@ export type SettingsInput = {
 
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
 
-/** The name the farm goes by day to day: its app name, or its business name until one is set. */
-export const appNameOf = (s: { appName?: string | null; businessName?: string | null }) =>
-  s.appName?.trim() || s.businessName?.trim() || "";
+type Names = { appName?: string | null; businessName?: string | null };
+
+/**
+ * The registered name, on its papers: the one in settings, else `fallback`, the business's own name
+ * (what it signed up as). New businesses start with none set.
+ */
+export const businessNameOf = (s: Names, fallback = "") => s.businessName?.trim() || fallback.trim();
+
+/** The name the business goes by day to day: its app name, else its business name (see businessNameOf). */
+export const appNameOf = (s: Names, fallback = "") => s.appName?.trim() || businessNameOf(s, fallback);
 
 /** Checks a full settings form. Returns field → message for anything wrong; empty when fine. */
 export function validateSettings(input: Partial<Record<keyof SettingsInput, unknown>>) {

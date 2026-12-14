@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadItems, loadMovements, loadSuppliers, requestToday } from "@/lib/page-data";
 import { FarmFirst } from "@/components/choose-farm";
+import { farmOptions } from "@/lib/farms/options";
 import { farmOfRecord } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Stock item" };
@@ -31,12 +32,14 @@ async function Item({ params, searchParams }: PageProps<"/inventory/[id]">) {
       <FarmFirst title="Inventory" what="item" farmId={await farmOfRecord("InventoryItem", id, user.businessId)} />
     );
   const canBuy = can(user.role, "expense.write");
-  const [items, movements, batches, suppliers, categories] = await Promise.all([
+  const canWrite = can(user.role, "inventory.write");
+  const [items, movements, batches, suppliers, categories, farms] = await Promise.all([
     loadItems(user.farmId),
     loadMovements(user.farmId, id),
     loadBatches(user.farmId),
     canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
     loadCategories(user.businessId),
+    canWrite ? farmOptions(user.businessId) : Promise.resolve([]),
   ]);
   const item = items.find((i) => i.id === id);
   if (!item) notFound();
@@ -49,7 +52,8 @@ async function Item({ params, searchParams }: PageProps<"/inventory/[id]">) {
         .map((b) => ({ id: b.id, code: b.code }))}
       allBatches={Object.fromEntries(batches.map((b) => [b.id, b.code]))}
       today={now}
-      canWrite={can(user.role, "inventory.write")}
+      canWrite={canWrite}
+      farms={farms.filter((f) => f.id !== user.farmId).map((f) => ({ id: f.id, name: f.name }))}
       showMoney={can(user.role, "expense.read")}
       buyNow={buy === "1" && canBuy}
       spending={

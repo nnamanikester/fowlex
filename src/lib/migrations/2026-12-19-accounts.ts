@@ -41,7 +41,7 @@ const SIGN_IN = ["passwordHash", "failedLogins", "lockedUntil", "lastLoginAt"] a
  *   step builds the new ones next.
  */
 export const accountsMigration: Migration = {
-  id: "2026-12-18-accounts",
+  id: "2026-12-19-accounts",
   description: "Give each person one account, and each membership its farms",
   async up({ dryRun, log }) {
     const db = mongoose.connection;
