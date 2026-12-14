@@ -47,7 +47,7 @@ export function UpgradeSheet({
           : "Ask an owner of the business to move to a plan that includes it."}
       </p>
       {canChangePlan && (
-        <LinkButton href={PLANS_PAGE} className="mt-6">
+        <LinkButton href={`${PLANS_PAGE}?feature=${feature}`} className="mt-6">
           See plans
         </LinkButton>
       )}

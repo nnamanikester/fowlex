@@ -22,6 +22,10 @@ import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
+import { workOutEntitlements } from "@/lib/plans/entitlements";
+import { LIMIT_KEYS } from "@/lib/plans/features";
+import { countOf } from "@/lib/plans/guard";
+import type { Usage } from "./recommend";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 
@@ -31,7 +35,15 @@ export const CHECKOUT_CHANNELS = ["card", "bank_transfer"];
 /** A plan as the billing page offers it: the numbers priceOf needs, and what it includes. */
 export type PlanChoice = Pick<
   PlanView,
-  "key" | "name" | "description" | "monthlyKobo" | "yearlyKobo" | "farmsIncluded" | "extraFarmKobo" | "features"
+  | "key"
+  | "name"
+  | "description"
+  | "monthlyKobo"
+  | "yearlyKobo"
+  | "farmsIncluded"
+  | "extraFarmKobo"
+  | "features"
+  | "limits"
 > & { id: string; current: boolean };
 
 const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
@@ -44,6 +56,7 @@ const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
   farmsIncluded: p.farmsIncluded,
   extraFarmKobo: p.extraFarmKobo,
   features: p.features,
+  limits: p.limits,
   current,
 });
 
@@ -87,6 +100,21 @@ export async function chosenPlan(businessId: string, input: Record<string, unkno
 export async function startCheckout(actor: CurrentUser, input: Record<string, unknown>, origin: string) {
   const businessId = actor.businessId;
   const { plan, interval, farms } = await chosenPlan(businessId, input);
+  await connectDb();
+  const sub = await subscriptionOf(businessId);
+  if (sub && (sub.status === "active" || sub.status === "trialing")) {
+    // What it has already: nothing to pay for, and nothing recorded (each click used to add a payment).
+    if (String(sub.planId) === plan.id && sub.interval === interval && (sub.farmsPaidFor ?? 1) === farms)
+      throw new HttpError(409, "nothing_to_change", "That's your plan now: there's nothing to change.", "plan");
+    // A paid-up subscription changes (prorated, or at the renewal); it never starts a period again.
+    if (sub.status === "active") {
+      const { changePlan } = await import("./changes");
+      const result = await changePlan(actor, input, origin);
+      return "url" in result && result.url
+        ? { paid: false as const, url: result.url, change: result.preview }
+        : { paid: true as const, change: result.preview };
+    }
+  }
   const { price } = await quoteFor(businessId, { planId: plan.id, interval, farms });
   const deal = await dealAt(businessId);
   const reference = checkoutReference(businessId);
@@ -146,7 +174,7 @@ export async function confirmCheckout(actor: CurrentUser, reference: unknown) {
 /** Everything the billing page shows: where the subscription stands, its price now, the plans, payments. */
 export async function billingOverview(businessId: string, now = new Date()) {
   await connectDb();
-  const [sub, deal, settings, plans, payments, activeFarms, invoices] = await Promise.all([
+  const [sub, deal, settings, plans, payments, activeFarms, invoices, usage] = await Promise.all([
     subscriptionOf(businessId),
     dealAt(businessId, now),
     platformSettings(),
@@ -154,6 +182,7 @@ export async function billingOverview(businessId: string, now = new Date()) {
     paymentsOf(businessId),
     FarmModel.countDocuments({ businessId, status: "active" }),
     invoicesOf(businessId),
+    usageOf(businessId),
   ]);
   const quote = sub
     ? await quoteFor(businessId, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
@@ -172,7 +201,16 @@ export async function billingOverview(businessId: string, now = new Date()) {
     activeFarms,
     pending,
     invoices,
+    usage,
   };
+}
+
+/** How much of each limit its plan sets the business uses now (the billing page's meters). */
+async function usageOf(businessId: string): Promise<Usage[]> {
+  const { limits } = await workOutEntitlements(businessId);
+  return Promise.all(
+    LIMIT_KEYS.map(async (key) => ({ key, used: await countOf(key, businessId), limit: limits[key] ?? null })),
+  );
 }
 
 /** A change waiting for the renewal: the plan it moves to (its name), monthly or yearly, and the farms. */

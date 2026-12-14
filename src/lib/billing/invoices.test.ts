@@ -88,10 +88,13 @@ describe("Fowlex's invoices and receipts", () => {
     const now = new Date("2027-03-15T05:30:00Z");
     await runBilling(now, APP);
     await runBilling(now, APP);
-    // One paid at checkout, settled twice (the webhook and the owner's return).
-    const { reference } = await startCheckout(one, { plan: "growth", interval: "monthly", farms: 3 }, APP);
-    await settleBillingPayment(reference, now);
-    await settleBillingPayment(reference, now);
+    // A new business pays at checkout, settled twice (the webhook and the owner's return).
+    const fresh = actor({ email: "new@f.com" });
+    await seatMember(fresh);
+    await BusinessModel.updateOne({ _id: fresh.businessId }, { name: "Harbour Birds" });
+    const { reference } = await startCheckout(fresh, { plan: "growth", interval: "monthly", farms: 3 }, APP);
+    await settleBillingPayment(reference!, now);
+    await settleBillingPayment(reference!, now);
 
     const paid = await asPlatform(() => BillingPaymentModel.find({ status: "success" }).lean<PaymentDoc[]>());
     expect(paid).toHaveLength(4);
@@ -135,7 +138,8 @@ describe("Fowlex's invoices and receipts", () => {
       "so there was nothing to pay",
     );
     expect(await catchUpInvoices(now, APP)).toBe(0);
-    expect(await invoicesOf(one.businessId)).toHaveLength(2);
+    expect(await invoicesOf(one.businessId)).toHaveLength(1);
+    expect(await invoicesOf(fresh.businessId)).toHaveLength(1);
   });
 
   it("a number taken in a transaction that fails is given back: no gaps", async () => {

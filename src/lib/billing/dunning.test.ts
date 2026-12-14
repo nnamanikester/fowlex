@@ -129,7 +129,7 @@ describe("failed payments", () => {
 
     // Ada pays on the billing page: active at once, everything cleared.
     const { reference } = await startCheckout(ada, { plan: "growth", interval: "monthly", farms: 2 }, APP);
-    expect(await settleBillingPayment(reference, on(28))).toBe("success");
+    expect(await settleBillingPayment(reference!, on(28))).toBe("success");
     const paid = (await subscriptionView(ada.businessId))!;
     expect(paid).toMatchObject({
       status: "active",

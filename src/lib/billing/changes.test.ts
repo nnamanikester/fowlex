@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cancelPendingChange, changePlan, farmsAllowed, previewChange, whatIsLost } from "./changes";
-import { billingOverview } from "./checkout";
+import { billingOverview, startCheckout } from "./checkout";
 import { settleBillingPayment } from "./payments";
 import { runBilling } from "./renewals";
 import { subscriptionOf } from "./subscriptions";
@@ -261,6 +261,41 @@ describe("changing plan", () => {
     });
   });
 
+  it("checkout that changes nothing is refused and records nothing, however often it's clicked", async () => {
+    const calls = mockPaystack();
+    const { ada } = await paying({ card: false });
+    await DealModel.create({
+      businessId: ada.businessId,
+      kind: "percent",
+      value: 100,
+      startsAt: new Date("2026-01-01T00:00:00Z"),
+      reason: "On Fowlex before billing started",
+    });
+    const same = { plan: "starter", interval: "monthly", farms: 1 };
+    for (let i = 0; i < 3; i++)
+      expect(await refusal(startCheckout(ada, same, APP))).toMatchObject({ status: 409, code: "nothing_to_change" });
+    expect(await BillingPaymentModel.countDocuments({ businessId: ada.businessId })).toBe(0);
+
+    // A real change through checkout is a change: applied once, the period kept, not started again.
+    const up = { plan: "growth", interval: "monthly", farms: 2 };
+    expect(await startCheckout(ada, up, APP)).toMatchObject({ paid: true, change: { kind: "now" } });
+    expect(await refusal(startCheckout(ada, up, APP))).toMatchObject({ code: "nothing_to_change" });
+    expect(await BillingPaymentModel.countDocuments({ businessId: ada.businessId })).toBe(1);
+    const sub = (await subscriptionOf(ada.businessId))!;
+    expect(sub.currentPeriodStart).toEqual(START);
+    expect(sub.currentPeriodEnd).toEqual(END);
+    expect(sub.farmsPaidFor).toBe(2);
+    expect(calls).toHaveLength(0);
+
+    // With a card to charge, an upgrade at checkout goes to Paystack's checkout when the card is refused.
+    mockPaystack({ charge: () => ({ status: "failed" }) });
+    const carded = await paying();
+    expect(await startCheckout(carded.ada, up, APP)).toMatchObject({ paid: false, url: expect.any(String) });
+    // A trial on the same plan is refused too.
+    const trial = await paying({ status: "trialing" });
+    expect(await refusal(startCheckout(trial.ada, same, APP))).toMatchObject({ code: "nothing_to_change" });
+  });
+
   it("on a trial, the trial carries on with the new choice, charging nothing", async () => {
     const calls = mockPaystack();
     const { ada } = await paying({ status: "trialing" });
@@ -279,8 +314,8 @@ describe("changing plan", () => {
     expect(
       await refusal(previewChange(ada, { plan: "starter", interval: "monthly", farms: 1 }, HALFWAY)),
     ).toMatchObject({
-      status: 400,
-      code: "unchanged",
+      status: 409,
+      code: "nothing_to_change",
     });
     const owing = await paying({ status: "past_due" });
     expect(await refusal(previewChange(owing.ada, { plan: "growth", interval: "monthly", farms: 2 }))).toMatchObject({
