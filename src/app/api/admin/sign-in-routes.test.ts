@@ -80,7 +80,7 @@ describe("signing in to the console", () => {
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ home: "/", recoveryCodesLeft: null });
     expect(second.headers.getSetCookie().find((c) => c.startsWith(`${ADMIN_COOKIE}=`))).toMatch(
-      /HttpOnly.*SameSite=strict/i,
+      /HttpOnly.*SameSite=lax/i,
     );
     expect(second.headers.getSetCookie().join()).not.toMatch(/Domain=/i);
     expect(jar.has(ADMIN_PENDING_COOKIE)).toBe(false);

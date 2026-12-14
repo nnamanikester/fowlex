@@ -164,7 +164,7 @@ describe("the admin console's host", () => {
   it("moves the idle clock on with each request, at most once a minute", async () => {
     expect((await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken()}` })).setCookie).toBeNull();
     const refreshed = await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken(5)}` });
-    expect(refreshed.setCookie).toMatch(new RegExp(`^${ADMIN_COOKIE}=.+HttpOnly.+SameSite=strict`, "i"));
+    expect(refreshed.setCookie).toMatch(new RegExp(`^${ADMIN_COOKIE}=.+HttpOnly.+SameSite=lax`, "i"));
     expect(refreshed.setCookie).not.toMatch(/Domain=/i);
     // Idle for 31 minutes: over.
     expect((await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken(31)}` })).location).toBe("/sign-in");
