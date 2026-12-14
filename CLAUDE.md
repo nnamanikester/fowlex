@@ -30,7 +30,9 @@ request; a PR can't merge until the job passes.
 A change to existing data ships as a migration in `src/lib/migrations` (listed in `index.ts`, oldest
 first), next to the code that needs it. Each runs once per database at deploy time (`yarn db:migrate`
 in `vercel-build`, before indexes), must be safe to run again, and is tested against the in-memory
-MongoDB. Try one on real data with `yarn db:migrate --dry-run`, which changes nothing.
+MongoDB. Try one on real data with `yarn db:migrate --dry-run`, which changes nothing. Pull-request
+previews never run them (they share dev's database). For production, follow `docs/migration.md`
+(dry run, Atlas snapshot, `yarn db:snapshot` before and `--compare` after).
 
 ## Businesses and farms
 
