@@ -126,9 +126,12 @@ export async function verifyPending(
 }
 
 /**
- * The session cookie: unreadable by scripts, HTTPS-only in production, sent only to this host
- * (no Domain) and only from its own pages (SameSite strict). It lives as long as the longest
- * session; the token inside decides when it really ends.
+ * The session cookie: unreadable by scripts, HTTPS-only in production and sent only to this host
+ * (no Domain). SameSite lax, not strict: strict drops it whenever the console is opened from
+ * another site (a link in an email or chat, or Vercel's sign-in in front of a preview host), so
+ * staff looked signed out. Lax still keeps it off every request another site sends but a plain
+ * link, and the proxy refuses any change whose Origin isn't the console. It lives as long as the
+ * longest session; the token inside decides when it really ends.
  */
 export function adminCookie(token: string) {
   return {
@@ -136,7 +139,7 @@ export function adminCookie(token: string) {
     value: token,
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "strict" as const,
+    sameSite: "lax" as const,
     path: "/",
     maxAge: ADMIN_MAX_HOURS * 3600,
   };
