@@ -17,6 +17,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { FarmField, useFarmChoice } from "@/components/farm-choice";
 import {
   ageOn,
   type BatchInput,
@@ -95,11 +96,16 @@ export function BatchSheet({
   open: boolean;
   onClose: () => void;
   onSaved: (batch: BatchView, created: boolean) => void;
-  houses: HouseView[];
+  /** The houses to place in; each says its farm while every farm is in view. */
+  houses: (HouseView & { farmId?: string })[];
   today: string;
   batch?: BatchView;
   canManageHouses: boolean;
 }) {
+  // While every farm is in view, a new batch asks which farm first; its houses are that farm's.
+  const choice = useFarmChoice();
+  const asks = choice.asks && !batch;
+  const [farmError, setFarmError] = React.useState<string>();
   const [requestId, setRequestId] = React.useState(newRequestId);
   // How the chicks were paid for, recorded as an expense with a new batch.
   const [paidBy, setPaidBy] = React.useState<"transfer" | "cash" | "pos" | "later">("transfer");
@@ -115,10 +121,13 @@ export function BatchSheet({
       setRequestId(newRequestId());
       setWarnings(null);
       setFailure(null);
+      setFarmError(undefined);
     }
   }
 
-  const usable = houses.filter((h) => h.status !== "retired" || h.id === batch?.houseId);
+  const usable = houses.filter(
+    (h) => (h.status !== "retired" || h.id === batch?.houseId) && (!asks || h.farmId === choice.farmId),
+  );
   const initial: BatchInput = batch
     ? {
         type: batch.type,
@@ -143,7 +152,8 @@ export function BatchSheet({
       }
     : {
         type: "broiler",
-        houseId: usable.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? usable[0]?.id ?? "",
+        // Asked for a farm first: the house follows once it's chosen.
+        houseId: asks ? "" : firstHouse(usable),
         placedOn: today,
         breed: "",
         delivered: Number.NaN,
@@ -165,6 +175,7 @@ export function BatchSheet({
 
   const submit = async (values: BatchInput, confirm: boolean) => {
     setFailure(null);
+    if (asks && choice.missing) return setFarmError(choice.missing);
     try {
       const saved = batch
         ? await apiRequest<BatchView>(`/api/batches/${batch.id}`, "PATCH", {
@@ -172,13 +183,19 @@ export function BatchSheet({
             version: batch.version,
             confirm,
           })
-        : await apiRequest<BatchView>("/api/batches", "POST", { ...values, confirm, requestId, chicksPaidBy: paidBy });
+        : await apiRequest<BatchView>(
+            "/api/batches",
+            "POST",
+            { ...values, confirm, requestId, chicksPaidBy: paidBy },
+            { farm: asks ? choice.farm : undefined },
+          );
       setWarnings(null);
       onSaved(saved, !batch);
     } catch (e) {
       const error = e as AuthError;
       if (error.code === "needs_confirmation")
         setWarnings((error.details as { warnings: PlacementWarning[] }).warnings);
+      else if (error.field === "farmId") setFarmError(error.message);
       else if (error.field) form.setFieldError(error.field, error.message);
       else setFailure(error);
     }
@@ -190,6 +207,12 @@ export function BatchSheet({
     validate: (values) => validateBatch(values, today),
     onSubmit: (values) => submit(values, false),
   });
+  const pickFarm = (farmId: string) => {
+    choice.setFarmId(farmId);
+    setFarmError(undefined);
+    setWarnings(null);
+    void form.setFieldValue("houseId", firstHouse(houses.filter((h) => h.status !== "retired" && h.farmId === farmId)));
+  };
   useFocusFirstError(form, ORDER);
 
   const error = (name: keyof BatchInput) =>
@@ -314,7 +337,19 @@ export function BatchSheet({
 
         <fieldset className="space-y-4">
           <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Where and when</legend>
-          <Field id="houseId" label="House" error={error("houseId")}>
+          {asks && (
+            <FarmField
+              value={choice.farmId}
+              onChange={pickFarm}
+              error={farmError ?? (form.submitCount > 0 ? choice.missing : undefined)}
+            />
+          )}
+          <Field
+            id="houseId"
+            label="House"
+            error={error("houseId")}
+            hint={asks && choice.farmId && !usable.length ? "This farm has no houses yet." : undefined}
+          >
             {(a11y) => (
               <Select {...a11y} {...form.getFieldProps("houseId")}>
                 {usable.map((h) => (
@@ -600,4 +635,9 @@ export function BatchSheet({
       </form>
     </Sheet>
   );
+}
+
+/** The house a new batch goes into first: an empty working one, else the first. */
+function firstHouse(houses: HouseView[]) {
+  return houses.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? houses[0]?.id ?? "";
 }

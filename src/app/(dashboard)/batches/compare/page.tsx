@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { batchLines } from "@/lib/batches/compare";
 import { requestToday } from "@/lib/page-data";
+import { ChooseFarm } from "@/components/choose-farm";
+import { farmsInView, onFarm } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "How the batches are doing" };
 
@@ -28,5 +30,9 @@ async function Compare() {
   const today = await requestToday();
   // Costs, sales and profit are money: only for those who see it.
   const money = can(user.role, "finance.read");
-  return <BatchesTogether lines={await batchLines(user, { money }, today)} />;
+  if (user.noFarm) return <ChooseFarm what="batches" />;
+  // Every farm in view's batches, side by side.
+  const farms = await farmsInView(user);
+  const lines = (await Promise.all(farms.map((f) => batchLines(onFarm(user, f.id), { money }, today)))).flat();
+  return <BatchesTogether lines={lines} />;
 }

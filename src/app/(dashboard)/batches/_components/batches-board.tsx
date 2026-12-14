@@ -8,7 +8,9 @@ import { toast } from "sonner";
 
 import { BatchSheet } from "./batch-sheet";
 import { BookChicksSheet, type Hatchery, PickUpSheet } from "./book-chicks";
+import { FarmFilter, farmNameOf, useShowsFarms } from "@/components/farm-choice";
 import { EmptyState, Fab, Panel } from "@/components/kit";
+import { OnFarm } from "@/components/on-farm";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -17,6 +19,10 @@ import type { BatchView } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
 import { cn } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace";
+
+/** A farm record, with the farm it's on when several farms are listed together. */
+export type Farmed<T> = T & { farmId?: string };
 
 export const PHASE_TONE: Record<Phase, BadgeTone> = {
   planned: "info",
@@ -42,13 +48,19 @@ export function BatchesBoard({
   canPay?: boolean;
   /** What the batch pages warn about, across every batch: under the buttons, above the batches. */
   alerts?: React.ReactNode;
-  batches: BatchView[];
-  houses: HouseView[];
+  /** Every farm in view's batches; each says its farm while every farm is in view. */
+  batches: Farmed<BatchView>[];
+  houses: Farmed<HouseView>[];
   today: string;
   canWrite: boolean;
   canManageHouses: boolean;
   hatcheries?: Hatchery[];
 }) {
+  const { farms, allFarms } = useWorkspace();
+  // Every farm in view: each card says whose it is.
+  const showsFarms = useShowsFarms() && allFarms;
+  const [farm, setFarm] = React.useState("");
+  const farmOf = (b: Farmed<BatchView>) => (showsFarms && b.farmId ? farmNameOf(farms, b.farmId) : undefined);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -62,11 +74,14 @@ export function BatchesBoard({
   const setCreating = (open: boolean) => go(open ? "new=1" : "");
 
   // Booked chicks waiting to be picked up, soonest first, above the rest.
-  const toPickUp = batches.filter((b) => b.phase === "planned").sort((a, b) => a.placedOn.localeCompare(b.placedOn));
-  const onFarm = batches.filter((b) => b.phase !== "closed" && b.phase !== "planned");
-  const closed = batches.filter((b) => b.phase === "closed");
+  const toPickUp = inFarm(batches, farm)
+    .filter((b) => b.phase === "planned")
+    .sort((a, b) => a.placedOn.localeCompare(b.placedOn));
+  const listed = inFarm(batches, farm);
+  const onFarm = listed.filter((b) => b.phase !== "closed" && b.phase !== "planned");
+  const closed = listed.filter((b) => b.phase === "closed");
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = (filter === "farm" ? onFarm : filter === "closed" ? closed : batches)
+  const shown = (filter === "farm" ? onFarm : filter === "closed" ? closed : listed)
     .filter((b) => words.every((w) => `${b.code} ${b.houseName} ${b.breed}`.toLowerCase().includes(w)))
     // Planned first (soonest arrival), then the youngest birds.
     .sort((a, b) => Number(b.phase === "planned") - Number(a.phase === "planned") || a.ageDays - b.ageDays);
@@ -105,7 +120,15 @@ export function BatchesBoard({
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {toPickUp.map((b) => (
               <li key={b.id}>
-                <BookedCard batch={b} today={today} canWrite={canWrite} onPickUp={() => go(`pickup=${b.id}`)} />
+                <OnFarm farmId={b.farmId ?? null}>
+                  <BookedCard
+                    batch={b}
+                    farm={farmOf(b)}
+                    today={today}
+                    canWrite={canWrite}
+                    onPickUp={() => go(`pickup=${b.id}`)}
+                  />
+                </OnFarm>
               </li>
             ))}
           </ul>
@@ -124,6 +147,7 @@ export function BatchesBoard({
               { value: "all", label: "All" },
             ]}
           />
+          {allFarms && <FarmFilter value={farm} onChange={setFarm} />}
           <label className="relative flex-1 sm:max-w-xs">
             <span className="sr-only">Search batches</span>
             <Search
@@ -169,7 +193,9 @@ export function BatchesBoard({
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((b) => (
             <li key={b.id}>
-              <BatchCard batch={b} today={today} />
+              <OnFarm farmId={b.farmId ?? null}>
+                <BatchCard batch={b} today={today} farm={farmOf(b)} />
+              </OnFarm>
             </li>
           ))}
         </ul>
@@ -187,7 +213,16 @@ export function BatchesBoard({
         />
       )}
       {pickingUp && (
-        <PickUpSheet key={pickingUp.id} batch={pickingUp} houses={houses} today={today} onClose={() => go("")} />
+        // Picked up into a house on the batch's own farm, and sent to that farm.
+        <OnFarm farmId={pickingUp.farmId ?? null}>
+          <PickUpSheet
+            key={pickingUp.id}
+            batch={pickingUp}
+            houses={pickingUp.farmId ? houses.filter((h) => h.farmId === pickingUp.farmId) : houses}
+            today={today}
+            onClose={() => go("")}
+          />
+        </OnFarm>
       )}
 
       <BatchSheet
@@ -207,8 +242,12 @@ export function BatchesBoard({
   );
 }
 
+/** Only one farm's, when a farm is chosen in the filter. */
+const inFarm = <T extends { farmId?: string }>(rows: T[], farm: string) =>
+  farm ? rows.filter((r) => r.farmId === farm) : rows;
+
 /** A batch as a card: its code, house and breed, stage, age and birds; it opens the batch. */
-export function BatchCard({ batch: b, today }: { batch: BatchView; today: string }) {
+export function BatchCard({ batch: b, today, farm }: { batch: BatchView; today: string; farm?: string }) {
   const layer = b.type === "layer" ? layerTimeline(b, today) : null;
   const progress = layer ? layer.progress : Math.max(0, Math.min(1, b.ageDays / b.targetSellAgeDays));
   const daysLeft = b.targetSellAgeDays - b.ageDays;
@@ -220,9 +259,7 @@ export function BatchCard({ batch: b, today }: { batch: BatchView; today: string
       <span className="flex items-start justify-between gap-3">
         <span>
           <span className="block font-mono text-base font-semibold text-fg-heading">{b.code}</span>
-          <span className="text-xs text-fg-subtle">
-            {b.houseName} · {b.breed}
-          </span>
+          <span className="text-xs text-fg-subtle">{[farm, b.houseName, b.breed].filter(Boolean).join(" · ")}</span>
         </span>
         <Badge tone={PHASE_TONE[b.phase]}>{stageLabel(b, today)}</Badge>
       </span>
@@ -275,11 +312,13 @@ export function BatchCard({ batch: b, today }: { batch: BatchView; today: string
 /** Booked chicks: when to collect them, how many, and one tap when they're picked up. */
 function BookedCard({
   batch: b,
+  farm,
   today,
   canWrite,
   onPickUp,
 }: {
   batch: BatchView;
+  farm?: string;
   today: string;
   canWrite: boolean;
   onPickUp: () => void;
@@ -303,7 +342,10 @@ function BookedCard({
       <Link href={`/batches/${b.id}`} className="focus-ring flex items-start justify-between gap-2 rounded-md">
         <span>
           <span className="block font-mono text-base font-semibold text-fg-heading">{b.code}</span>
-          <span className="text-xs text-fg-subtle">{[b.supplierName, b.houseName].filter(Boolean).join(" → ")}</span>
+          <span className="text-xs text-fg-subtle">
+            {[b.supplierName, b.houseName].filter(Boolean).join(" → ")}
+            {farm && ` · ${farm}`}
+          </span>
         </span>
         <Badge tone="info">Booked</Badge>
       </Link>

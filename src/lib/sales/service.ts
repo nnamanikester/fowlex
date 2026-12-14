@@ -52,6 +52,8 @@ export type OrderView = OrderInput & {
   locked: boolean;
   /** Each line's batch code, for showing. */
   batchCodes: Record<string, string>;
+  /** The farms its birds come from (its batch lines' farms), oldest farm first; none when it sells no batch. */
+  farmIds: string[];
   /** Booked by the farm, or by the customer on the order page (with how to reach them). */
   source: "farm" | "online";
   contact: { name: string; phone: string; email: string; business: string; delivery: boolean; address: string } | null;
@@ -81,6 +83,8 @@ type Doc = {
 type Names = {
   customers: Map<string, string>;
   batches: Map<string, string>;
+  /** Each batch's farm. */
+  batchFarms: Map<string, string>;
   contracts: Map<string, string>;
   /** Invoices with money paid on them, or billing more than one order. */
   locked: Set<string>;
@@ -112,6 +116,9 @@ const view = (o: Doc, names: Names): OrderView => ({
   invoiceId: o.invoiceId ? String(o.invoiceId) : null,
   locked: o.status === "invoiced" || (!!o.invoiceId && names.locked.has(String(o.invoiceId))),
   batchCodes: Object.fromEntries(o.lines.map((l) => [String(l.batchId), names.batches.get(String(l.batchId)) ?? "?"])),
+  farmIds: [
+    ...new Set(o.lines.map((l) => names.batchFarms.get(String(l.batchId))).filter((f): f is string => !!f)),
+  ].sort(),
   source: o.source,
   contact: o.contact,
 });
@@ -122,7 +129,7 @@ async function namesFor(businessId: string, docs: Doc[]): Promise<Names> {
     CustomerModel.find({ businessId, _id: { $in: ids((d) => [d.customerId]) } }, { name: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
-    BatchModel.find({ businessId, _id: { $in: ids((d) => d.lines.map((l) => l.batchId)) } }, { code: 1 })
+    BatchModel.find({ businessId, _id: { $in: ids((d) => d.lines.map((l) => l.batchId)) } }, { code: 1, farmId: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
     ContractModel.find({ businessId, _id: { $in: ids((d) => [d.contractId]) } }, { number: 1 })
@@ -136,6 +143,7 @@ async function namesFor(businessId: string, docs: Doc[]): Promise<Names> {
   return {
     customers: new Map(customers.map((c) => [String(c._id), c.name])),
     batches: new Map(batches.map((b) => [String(b._id), b.code])),
+    batchFarms: new Map(batches.filter((b) => b.farmId).map((b) => [String(b._id), String(b.farmId)])),
     contracts: new Map(contracts.map((c) => [String(c._id), c.number])),
     locked: new Set(invoices.filter((i) => i.paidKobo > 0 || i.orderIds.length > 1).map((i) => String(i._id))),
   };

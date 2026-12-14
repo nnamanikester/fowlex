@@ -9,7 +9,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { batchAlerts } from "@/lib/batches/alerts";
 import { loadBatches, loadHouses, loadSuppliers, requestToday } from "@/lib/page-data";
-import { FarmFirst } from "@/components/choose-farm";
+import { ChooseFarm } from "@/components/choose-farm";
+import { farmsInView } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Batches" };
 
@@ -26,15 +27,28 @@ export default function BatchesPage() {
 
 async function Batches() {
   const user = await requireUser();
-  if (user.allFarms || user.noFarm) return <FarmFirst title="Batches" what="batches" />;
+  if (user.noFarm) return <ChooseFarm what="batches" />;
   const now = await requestToday();
-  const [batches, houses, suppliers] = await Promise.all([
-    loadBatches(user.farmId),
-    loadHouses(user.farmId),
+  // Every farm in view (one, or all of theirs), each batch and house saying whose it is.
+  const farms = await farmsInView(user);
+  const [perFarm, suppliers] = await Promise.all([
+    Promise.all(
+      farms.map(async ({ id: farmId }) => {
+        const [batches, houses] = await Promise.all([loadBatches(farmId), loadHouses(farmId)]);
+        // What the batch pages warn about, for every batch at once.
+        const alerts = await batchAlerts(farmId, batches, now);
+        return {
+          batches: batches.map((b) => ({ ...b, farmId })),
+          houses: houses.map((h) => ({ ...h, farmId })),
+          alerts,
+        };
+      }),
+    ),
     can(user.role, "supplier.read") ? loadSuppliers(user.businessId) : Promise.resolve([]),
   ]);
-  // What the batch pages warn about, for every batch at once.
-  const alerts = await batchAlerts(user.farmId, batches, now);
+  const batches = perFarm.flatMap((f) => f.batches);
+  const houses = perFarm.flatMap((f) => f.houses);
+  const alerts = perFarm.flatMap((f) => f.alerts);
   return (
     <BatchesBoard
       alerts={<BatchAlerts alerts={alerts} />}

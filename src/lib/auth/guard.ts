@@ -1,11 +1,14 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { type CurrentUser, getSessionUser } from "./current-user";
 import { setActor, withAuditContext } from "@/lib/audit/context";
 import { setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
 import { can, type Permission, type Role } from "./permissions";
+import { farmOptions } from "@/lib/farms/options";
+import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
 
 /** A refusal an API route turns into a JSON error. */
 export class HttpError extends Error {
@@ -29,7 +32,32 @@ export async function requireSession(): Promise<CurrentUser> {
   // Every change for the rest of this request is logged as theirs, and held to their business.
   setActor({ id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" });
   setBusiness(user.businessId);
-  return user;
+  return actOn(user, await namedFarm());
+}
+
+/** The farm a request says it's for (a record's farm, or the one chosen in a form), if any. */
+async function namedFarm() {
+  try {
+    return (await headers()).get(FARM_HEADER);
+  } catch {
+    // Called outside a request (a script, a test): no farm named.
+    return null;
+  }
+}
+
+/**
+ * Someone at work on one farm of theirs: the farm named for a request while every farm is in view
+ * (a batch on the second farm, or the farm picked in a form). A farm that isn't one of theirs is
+ * refused, so a farm record is never written to a farm they can't reach. Nothing named, and they
+ * stay as they are.
+ */
+export async function actOn(user: CurrentUser, chosen: string | null | undefined): Promise<CurrentUser> {
+  if (!chosen) return user;
+  const farm = ownFarm(farmsWithin(user.access, await farmOptions(user.businessId)), chosen);
+  if (!farm) throw new HttpError(404, "not_found", "That farm isn't one of yours.", "farmId");
+  return farm.id === user.farmId && !user.allFarms
+    ? user
+    : { ...user, farmId: farm.id, allFarms: false, noFarm: false };
 }
 
 /** The signed-in person if their role is one of `roles`, or a 403. */

@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
+import { wholeBusiness } from "@/lib/finance/scope";
 import { addMonths, forecastPoints } from "./points";
 import { businessForecast, HISTORY_MONTHS } from "./series";
 import { ExpenseModel } from "@/models/expense";
@@ -79,12 +80,12 @@ describe("addMonths and forecastPoints", () => {
 
 describe("businessForecast", () => {
   it("forecasts nothing for a farm with no whole month behind it", async () => {
-    const empty = await businessForecast(String(oid()), TODAY);
+    const empty = await businessForecast(wholeBusiness(String(oid())), TODAY);
     expect(empty.months).toEqual(["2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04"]);
     expect(empty.history).toEqual([]);
     expect(empty.revenue).toEqual({ method: null, lowConfidence: false, points: [] });
     // Only this month so far: still nothing whole to go on.
-    const fresh = await businessForecast(await farm({ "2026-11": { income: 1000 } }), TODAY);
+    const fresh = await businessForecast(wholeBusiness(await farm({ "2026-11": { income: 1000 } })), TODAY);
     expect(fresh.history).toEqual([]);
   });
 
@@ -97,7 +98,7 @@ describe("businessForecast", () => {
       "2026-09": { income: 4_000_000, costs: 100_000 },
       "2026-10": { income: 5_000_000, costs: 100_000 },
     };
-    const short = await businessForecast(await farm(months), TODAY, 2);
+    const short = await businessForecast(wholeBusiness(await farm(months)), TODAY, 2);
     expect(short.history.map((m) => m.month)).toEqual(["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]);
     expect(short.revenue).toMatchObject({ method: "line", lowConfidence: true });
     expect(means(short.revenue.points)).toEqual([600_000_000, 700_000_000]);
@@ -109,7 +110,11 @@ describe("businessForecast", () => {
       highKobo: 690_000_000,
     });
 
-    const six = await businessForecast(await farm({ "2026-05": { income: 0, costs: 100_000 }, ...months }), TODAY, 2);
+    const six = await businessForecast(
+      wholeBusiness(await farm({ "2026-05": { income: 0, costs: 100_000 }, ...months })),
+      TODAY,
+      2,
+    );
     expect(six.revenue).toMatchObject({ method: "holt", lowConfidence: false });
     // May's nothing then a climb: the trend carries it on.
     expect(means(six.revenue.points)[0]).toBeGreaterThan(500_000_000);
@@ -121,7 +126,7 @@ describe("businessForecast", () => {
     const months = Object.fromEntries(
       income.map((m, i) => [addMonths("2025-11", i), { income: m * 1_000_000, costs: m * 600_000 }]),
     );
-    const f = await businessForecast(await farm(months), TODAY, 6);
+    const f = await businessForecast(wholeBusiness(await farm(months)), TODAY, 6);
     expect(f.history).toHaveLength(12);
     expect(f.revenue).toMatchObject({ method: "holt", lowConfidence: false });
     const ahead = f.revenue.points.filter((p) => p.actualKobo === null);
@@ -134,12 +139,14 @@ describe("businessForecast", () => {
 
   it("never forecasts income or costs below nothing", async () => {
     const falling = await businessForecast(
-      await farm({
-        "2026-07": { income: 4_000_000 },
-        "2026-08": { income: 3_000_000 },
-        "2026-09": { income: 2_000_000 },
-        "2026-10": { income: 1_000_000 },
-      }),
+      wholeBusiness(
+        await farm({
+          "2026-07": { income: 4_000_000 },
+          "2026-08": { income: 3_000_000 },
+          "2026-09": { income: 2_000_000 },
+          "2026-10": { income: 1_000_000 },
+        }),
+      ),
       TODAY,
       3,
     );
@@ -149,7 +156,7 @@ describe("businessForecast", () => {
 
   it("looks back at most three years", async () => {
     const old = await farm({ "2021-03": { costs: 1000 }, "2026-10": { income: 1000 } });
-    const f = await businessForecast(old, TODAY, 1);
+    const f = await businessForecast(wholeBusiness(old), TODAY, 1);
     expect(f.history).toHaveLength(HISTORY_MONTHS);
     expect(f.history[0].month).toBe("2023-11");
     expect(f.revenue.method).toBe("holt-winters");

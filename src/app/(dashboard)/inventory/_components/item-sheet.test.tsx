@@ -4,6 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ItemSheet } from "./inventory-board";
+import { WorkspaceProvider } from "@/lib/workspace";
+
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <WorkspaceProvider me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }} batches={[]}>
+    {children}
+  </WorkspaceProvider>
+);
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -38,7 +45,7 @@ describe("a stock item's withdrawal period", () => {
       }),
     );
     const onSaved = vi.fn();
-    render(<ItemSheet item={drug} onClose={vi.fn()} onSaved={onSaved} />);
+    render(<ItemSheet item={drug} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
     const days = screen.getByLabelText("Days before birds can be sold for meat");
     fireEvent.change(days, { target: { value: "7 days" } });
     expect((days as HTMLInputElement).value).toBe("7");
@@ -53,6 +60,7 @@ describe("a stock item's withdrawal period", () => {
         onClose={vi.fn()}
         onSaved={vi.fn()}
       />,
+      { wrapper },
     );
     expect(screen.queryByLabelText("Days before birds can be sold for meat")).toBeNull();
   });

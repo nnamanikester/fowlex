@@ -11,6 +11,8 @@ import { type SpendProps, useSpending } from "../../expenses/_components/expense
 import { recordPurchase, UsedNotBought } from "./used-not-bought";
 import { Field, useFocusFirstError } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
+import { FarmField, FarmFilter, farmNameOf, useFarmChoice } from "@/components/farm-choice";
+import { OnFarm } from "@/components/on-farm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -35,15 +37,23 @@ import {
 } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace";
 
-/** The farm's stock items, searchable and filtered by kind; each opens a sheet to edit it. */
+/** A stock item, saying whose it is while every farm is in view. */
+export type FarmItem = ItemView & { farmId?: string };
+
+/**
+ * The farm's stock items, searchable and filtered by kind; each opens a sheet to edit it. While
+ * every farm is in view, each farm's items, saying whose, with a farm filter; buying stock is for
+ * one farm at a time.
+ */
 export function InventoryBoard({
   items,
   canWrite,
   showMoney = true,
   spending = null,
 }: {
-  items: ItemView[];
+  items: FarmItem[];
   canWrite: boolean;
   /** Stock values are money: hidden from farm hands. */
   showMoney?: boolean;
@@ -51,20 +61,34 @@ export function InventoryBoard({
   spending?: SpendProps | null;
 }) {
   const router = useRouter();
+  const { farms, allFarms } = useWorkspace();
+  const everyFarm = allFarms && farms.length > 1;
   const [editing, setEditing] = React.useState<ItemView | ItemInput | null>(null);
-  const buying = useSpending(spending ?? EMPTY_SPEND);
+  const [farm, setFarm] = React.useState("");
+  // The farm a purchase is for: the row's, or the one filtered to.
+  const [buyFarm, setBuyFarm] = React.useState("");
+  // Lists from the page carry each row's farm while every farm is in view.
+  const onBuyFarm = <T extends object>(list: T[]) =>
+    everyFarm ? list.filter((x) => (x as { farmId?: string }).farmId === buyFarm) : list;
+  const spend = spending && { ...spending, items: onBuyFarm(spending.items), batches: onBuyFarm(spending.batches) };
+  const buying = useSpending(spend ?? EMPTY_SPEND);
+  const buy = (forFarm: string | undefined, start: Parameters<typeof buying.spend>[0]) => {
+    setBuyFarm(forFarm ?? "");
+    buying.spend(start);
+  };
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<Category | "all">("all");
   const [showArchived, setShowArchived] = React.useState(false);
 
-  const active = items.filter((i) => showArchived || !i.archived);
+  const active = items.filter((i) => (showArchived || !i.archived) && (!farm || i.farmId === farm));
   const present = CATEGORIES.filter((c) => active.some((i) => i.category === c));
   const shown = active.filter(
     (i) =>
       (category === "all" || i.category === category) && (!query.trim() || nameKey(i.name).includes(nameKey(query))),
   );
   const have = new Set(items.map((i) => nameKey(i.name)));
-  const suggestions = COMMON_ITEMS.filter((c) => !have.has(nameKey(c.name)));
+  // Every farm in view: a common item opens the sheet, which asks whose it is.
+  const suggestions = everyFarm ? [] : COMMON_ITEMS.filter((c) => !have.has(nameKey(c.name)));
 
   const adding = useAction();
   const quickAdd = (item: ItemInput) =>
@@ -87,7 +111,7 @@ export function InventoryBoard({
               spending || canWrite ? (
                 <div className="flex flex-wrap justify-center gap-2">
                   {spending && (
-                    <Button size="sm" onClick={() => buying.spend({ kind: "stock" })}>
+                    <Button size="sm" onClick={() => buy(farm, { kind: "stock" })}>
                       <ShoppingCart /> Buy stock
                     </Button>
                   )}
@@ -117,7 +141,10 @@ export function InventoryBoard({
               )}
             </p>
           )}
-          <UsedNotBought items={items} onRecord={spending ? (i) => buying.spend(recordPurchase(i)) : undefined} />
+          <UsedNotBought
+            items={items}
+            onRecord={spending ? (i) => buy((i as FarmItem).farmId, recordPurchase(i)) : undefined}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-0 flex-1 basis-56">
               <span className="sr-only">Search items</span>
@@ -133,8 +160,9 @@ export function InventoryBoard({
                 className="pl-9"
               />
             </label>
-            {spending && (
-              <Button size="sm" onClick={() => buying.spend({ kind: "stock" })}>
+            <FarmFilter value={farm} onChange={setFarm} />
+            {spending && (!everyFarm || farm) && (
+              <Button size="sm" onClick={() => buy(farm, { kind: "stock" })}>
                 <ShoppingCart /> Buy stock
               </Button>
             )}
@@ -173,34 +201,37 @@ export function InventoryBoard({
               <ul className="divide-y divide-line">
                 {shown.map((item) => (
                   <li key={item.id}>
-                    <Link
-                      href={`/inventory/${item.id}`}
-                      className="focus-ring flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-surface-subtle"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-fg">{item.name}</span>
-                          {item.low && <Badge tone="warning">Low</Badge>}
-                          {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
-                          {item.archived && <Badge>Archived</Badge>}
+                    <OnFarm farmId={item.farmId ?? null}>
+                      <Link
+                        href={`/inventory/${item.id}`}
+                        className="focus-ring flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-surface-subtle"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-fg">{item.name}</span>
+                            {item.low && <Badge tone="warning">Low</Badge>}
+                            {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
+                            {item.archived && <Badge>Archived</Badge>}
+                          </span>
+                          <span className="block text-xs text-fg-muted">
+                            {[
+                              CATEGORY_LABELS[item.category],
+                              item.unitKg ? `${item.unitKg} kg ${item.unit}` : `per ${item.unit}`,
+                              item.reorderLevel !== null && `reorder below ${quantity(item.reorderLevel, item.unit)}`,
+                              everyFarm && item.farmId && farmNameOf(farms, item.farmId),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </span>
-                        <span className="block text-xs text-fg-muted">
-                          {[
-                            CATEGORY_LABELS[item.category],
-                            item.unitKg ? `${item.unitKg} kg ${item.unit}` : `per ${item.unit}`,
-                            item.reorderLevel !== null && `reorder below ${quantity(item.reorderLevel, item.unit)}`,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
+                          <span className="block font-semibold text-fg">{quantity(item.onHand, item.unit)}</span>
+                          {showMoney && (
+                            <span className="block text-xs text-fg-subtle">{formatNaira(item.valueKobo)}</span>
+                          )}
                         </span>
-                      </span>
-                      <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
-                        <span className="block font-semibold text-fg">{quantity(item.onHand, item.unit)}</span>
-                        {showMoney && (
-                          <span className="block text-xs text-fg-subtle">{formatNaira(item.valueKobo)}</span>
-                        )}
-                      </span>
-                    </Link>
+                      </Link>
+                    </OnFarm>
                   </li>
                 ))}
               </ul>
@@ -250,7 +281,7 @@ export function InventoryBoard({
       )}
 
       {canWrite && <Fab label="Add item" icon={<Plus />} onClick={() => setEditing(BLANK)} />}
-      {spending && buying.sheets}
+      {spending && (everyFarm ? <OnFarm farmId={buyFarm || null}>{buying.sheets}</OnFarm> : buying.sheets)}
 
       {editing && (
         <ItemSheet
@@ -312,11 +343,14 @@ export function ItemSheet({
   const current = "id" in item ? item : null;
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  // A new item, while every farm is in view: whose store it's kept in.
+  const whose = useFarmChoice();
+  const asks = !current && whose.asks;
 
   const save = async (values: ItemInput & { archived?: boolean }) => {
     if (current)
       await apiRequest(`/api/inventory/items/${current.id}`, "PATCH", { ...values, version: current.version });
-    else await apiRequest("/api/inventory/items", "POST", values);
+    else await apiRequest("/api/inventory/items", "POST", values, asks ? { farm: whose.farm } : undefined);
   };
 
   const form = useFormik<ItemInput>({
@@ -329,7 +363,10 @@ export function ItemSheet({
       withdrawalDays: item.withdrawalDays ?? null,
       notes: item.notes,
     },
-    validate: (values) => validateItem(values),
+    validate: (values) => ({
+      ...validateItem(values),
+      ...(asks && whose.missing && { farmId: whose.missing }),
+    }),
     onSubmit: async (values, helpers) => {
       setFailure(null);
       try {
@@ -342,11 +379,12 @@ export function ItemSheet({
       }
     },
   });
-  useFocusFirstError(form, ["name", "category", "unit", "unitKg", "reorderLevel", "withdrawalDays", "notes"]);
+  useFocusFirstError(form, ["farmId", "name", "category", "unit", "unitKg", "reorderLevel", "withdrawalDays", "notes"]);
 
-  const error = (name: keyof ItemInput) =>
-    (form.submitCount > 0 || form.touched[name]) && typeof form.errors[name] === "string"
-      ? form.errors[name]
+  const errors = form.errors as Record<string, unknown>;
+  const error = (name: keyof ItemInput | "farmId") =>
+    (form.submitCount > 0 || form.touched[name as keyof ItemInput]) && typeof errors[name] === "string"
+      ? (errors[name] as string)
       : undefined;
   const numberValue = (v: number | null) => (v === null || !Number.isFinite(v) ? "" : String(v));
   const v = form.values;
@@ -389,6 +427,16 @@ export function ItemSheet({
         }
       >
         <form id="item-form" noValidate onSubmit={form.handleSubmit} className="space-y-5">
+          {asks && (
+            <FarmField
+              value={whose.farmId}
+              onChange={(id) => {
+                whose.setFarmId(id);
+                form.setFieldError("farmId", undefined);
+              }}
+              error={error("farmId")}
+            />
+          )}
           <Field id="name" label="Name" error={error("name")}>
             {(a11y) => (
               <Input

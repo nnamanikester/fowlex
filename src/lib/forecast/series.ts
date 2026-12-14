@@ -5,7 +5,7 @@ import { addMonths, forecastPoints, type ForecastPoint } from "./points";
 import { connectDb } from "@/lib/db";
 import { monthsBetween } from "@/lib/finance/overhead";
 import { monthPnl } from "@/lib/finance/pnl";
-import { farmsOf, wholeBusiness } from "@/lib/finance/scope";
+import { eitherFilter, farmsOf, type Scope } from "@/lib/finance/scope";
 import { BatchModel } from "@/models/batch";
 import { ExpenseModel } from "@/models/expense";
 import { InvoiceModel } from "@/models/invoice";
@@ -25,14 +25,19 @@ export type BusinessForecast = {
   profit: MeasureForecast;
 };
 
-/** The first month the business did anything: placed a batch, spent or invoiced. */
-async function firstMonth(businessId: string) {
+/**
+ * The first month the business (or one farm) did anything: placed a batch, spent or invoiced. A
+ * farm's income is its batches', so a farm starts with its first batch or its own first cost.
+ */
+async function firstMonth(scope: Scope) {
   const [batch, expense, invoice] = await Promise.all([
-    BatchModel.findOne({ farmId: { $in: await farmsOf(wholeBusiness(businessId)) } }, { placedOn: 1 })
+    BatchModel.findOne({ farmId: { $in: await farmsOf(scope) } }, { placedOn: 1 })
       .sort({ placedOn: 1 })
       .lean(),
-    ExpenseModel.findOne({ businessId }, { date: 1 }).sort({ date: 1 }).lean(),
-    InvoiceModel.findOne({ businessId }, { issueDate: 1 }).sort({ issueDate: 1 }).lean(),
+    ExpenseModel.findOne(eitherFilter(scope), { date: 1 }).sort({ date: 1 }).lean(),
+    scope.farmId
+      ? null
+      : InvoiceModel.findOne({ businessId: scope.businessId }, { issueDate: 1 }).sort({ issueDate: 1 }).lean(),
   ]);
   const days = [batch?.placedOn, expense?.date, invoice?.issueDate].filter((d): d is string => !!d).sort();
   return days[0]?.slice(0, 7) ?? null;
@@ -44,20 +49,18 @@ async function firstMonth(businessId: string) {
  * The month in progress isn't history yet: it's the first month forecast. Profit is revenue less
  * costs, so the three always agree; its range comes from how profit itself has moved.
  */
-export async function businessForecast(businessId: string, today: string, ahead = 6): Promise<BusinessForecast> {
+export async function businessForecast(scope: Scope, today: string, ahead = 6): Promise<BusinessForecast> {
   await connectDb();
   const current = today.slice(0, 7);
   const months = Array.from({ length: ahead }, (_, i) => addMonths(current, i));
-  const first = await firstMonth(businessId);
+  const first = await firstMonth(scope);
   const from = first && first > addMonths(current, -HISTORY_MONTHS) ? first : addMonths(current, -HISTORY_MONTHS);
   const lastWhole = addMonths(current, -1);
   const history =
     first && first <= lastWhole
       ? (
           await Promise.all(
-            monthsBetween(`${from}-01`, `${lastWhole}-01`).map((m) =>
-              monthPnl(wholeBusiness(businessId), m, "accrual", today),
-            ),
+            monthsBetween(`${from}-01`, `${lastWhole}-01`).map((m) => monthPnl(scope, m, "accrual", today)),
           )
         ).map((m) => ({ month: m.month, incomeKobo: m.incomeKobo, costKobo: m.costKobo, profitKobo: m.profitKobo }))
       : [];

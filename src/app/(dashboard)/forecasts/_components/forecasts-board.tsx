@@ -46,7 +46,10 @@ export function ForecastsBoard({
   projections,
   costs,
   accuracy,
+  farm,
 }: {
+  /** Whose forecast it is: the farm in view, or "All farms". */
+  farm?: string;
   /** This month, "YYYY-MM": the forecast's first. */
   current: string;
   /** Each past month's forecast from its 1st, against what happened (9.5). */
@@ -94,6 +97,12 @@ export function ForecastsBoard({
 
   return (
     <div className="space-y-4">
+      {farm && (
+        <p className="text-sm text-fg-muted">
+          Forecasts for <span className="font-semibold text-fg">{farm}</span>
+          {farm === "All farms" ? ", every farm together." : ", with its share of the costs every farm shares."}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Income, next 3 months"

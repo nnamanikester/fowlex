@@ -9,7 +9,8 @@ import { can } from "@/lib/auth/permissions";
 import { houseDetail } from "@/lib/houses/detail";
 import { requestToday } from "@/lib/page-data";
 import { FarmFirst } from "@/components/choose-farm";
-import { farmOfRecord } from "@/lib/farms/service";
+import { OnFarm } from "@/components/on-farm";
+import { recordFarm } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "House" };
 
@@ -24,10 +25,15 @@ export default function HousePage({ params }: PageProps<"/batches/houses/[id]">)
 }
 
 async function House({ params }: Pick<PageProps<"/batches/houses/[id]">, "params">) {
-  const [{ id }, user, today] = await Promise.all([params, requireUser(), requestToday()]);
-  if (user.allFarms || user.noFarm)
-    return <FarmFirst title="House" what="house" farmId={await farmOfRecord("House", id, user.businessId)} />;
-  const detail = /^[a-f\d]{24}$/i.test(id) ? await houseDetail(user.farmId, id, today) : null;
-  if (!detail) notFound();
-  return <HouseBoard detail={detail} today={today} canEdit={can(user.role, "settings.manage")} />;
+  const [{ id }, signedIn, today] = await Promise.all([params, requireUser(), requestToday()]);
+  if (signedIn.noFarm) return <FarmFirst title="House" what="house" />;
+  // While every farm is in view, the house opens on its own farm (if it's one of theirs).
+  const user = await recordFarm(signedIn, "House", id);
+  const detail = user && /^[a-f\d]{24}$/i.test(id) ? await houseDetail(user.farmId, id, today) : null;
+  if (!user || !detail) notFound();
+  return (
+    <OnFarm farmId={signedIn.allFarms ? user.farmId : null}>
+      <HouseBoard detail={detail} today={today} canEdit={can(user.role, "settings.manage")} />
+    </OnFarm>
+  );
 }

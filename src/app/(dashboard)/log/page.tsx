@@ -11,23 +11,29 @@ import { hatcheryEvents } from "@/lib/hatchery/rules";
 import { listSettings } from "@/lib/hatchery/settings";
 import { loadBatches, loadHealth, loadItems, loadLogs, requestToday } from "@/lib/page-data";
 import { FarmFirst } from "@/components/choose-farm";
+import { FarmTabs } from "@/components/farm-choice";
+import { OnFarm } from "@/components/on-farm";
+import { pageFarm } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Daily log" };
 
-export default function LogPage() {
+export default function LogPage({ searchParams }: PageProps<"/log">) {
   return (
     <RequirePermission permission="log.write">
       <PageHeader title="Daily log" description="How the birds are, the feed they ate and anything used." />
       <Suspense fallback={<PageSkeleton />}>
-        <Log />
+        <Log searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
 }
 
-async function Log() {
-  const user = await requireUser();
-  if (user.allFarms || user.noFarm) return <FarmFirst title="Daily log" what="daily log" />;
+async function Log({ searchParams }: Pick<PageProps<"/log">, "searchParams">) {
+  const signedIn = await requireUser();
+  if (signedIn.noFarm) return <FarmFirst title="Daily log" what="daily log" />;
+  // Every farm in view: the log asks which farm first (their first, to start), and what's logged
+  // goes there, without leaving every farm.
+  const { user, farms } = await pageFarm(signedIn, (await searchParams).farm);
   const now = await requestToday();
   const on = now;
   const batches = (await loadBatches(user.farmId)).filter((b) => b.phase === "active" || b.phase === "selling");
@@ -57,7 +63,8 @@ async function Log() {
   // Hatchery work today and tomorrow: candling, the move to the hatcher, hatch day.
   const due = hatcheryEvents(await listSettings(user.farmId, on), on, addDays(on, 1));
   return (
-    <>
+    <OnFarm farmId={user.farmId}>
+      <FarmTabs farms={farms} current={user.farmId} what="daily log" />
       <HatcheryDue events={due} today={on} />
       <LogScreens
         simpleFirst={user.role === "staff"}
@@ -70,6 +77,6 @@ async function Log() {
         stock={stock}
         today={on}
       />
-    </>
+    </OnFarm>
   );
 }

@@ -1,7 +1,19 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { farmOfRecord, farmIdsOf, chooseFarm, moneyScopeOf, scopeOf } from "./service";
+import {
+  farmOfRecord,
+  farmIdsOf,
+  farmsInView,
+  chooseFarm,
+  moneyScopeOf,
+  myFarms,
+  onFarm,
+  pageFarm,
+  recordFarm,
+  scopeOf,
+} from "./service";
+import { actOn } from "@/lib/auth/guard";
 import { farmOptions } from "./options";
 import { createFarm } from "@/lib/businesses/service";
 import { BatchModel } from "@/models/batch";
@@ -80,5 +92,58 @@ describe("the business's farms", () => {
     expect(await farmOfRecord("Batch", id, owner.businessId)).toBe(owner.farmId);
     expect(await farmOfRecord("Batch", id, other.businessId)).toBeUndefined();
     expect(await farmOfRecord("Batch", "nope", owner.businessId)).toBeUndefined();
+  });
+});
+
+describe("working on one farm while every farm is in view", () => {
+  it("lists someone's farms, and those in view", async () => {
+    const { owner, south } = await twoFarms();
+    const all = { ...owner, allFarms: true };
+    expect((await myFarms(owner)).map((f) => f.id)).toEqual([owner.farmId, south]);
+    expect((await farmsInView(all)).map((f) => f.id)).toEqual([owner.farmId, south]);
+    expect((await farmsInView(owner)).map((f) => f.id)).toEqual([owner.farmId]);
+    expect(await farmsInView({ ...owner, noFarm: true })).toEqual([]);
+    const onSouth = { ...owner, role: "staff" as const, access: { allFarms: false, farmIds: [south] } };
+    expect((await myFarms(onSouth)).map((f) => f.id)).toEqual([south]);
+  });
+
+  it("opens a farm page on the farm asked for, if it's theirs, else their first", async () => {
+    const { owner, other, south } = await twoFarms();
+    const all = { ...owner, allFarms: true };
+    const asked = await pageFarm(all, south);
+    expect(asked.user).toMatchObject({ farmId: south, allFarms: false });
+    expect(asked.farms?.map((f) => f.id)).toEqual([owner.farmId, south]);
+    expect((await pageFarm(all, other.farmId)).user.farmId).toBe(owner.farmId);
+    expect((await pageFarm(all, undefined)).user.farmId).toBe(owner.farmId);
+    // One farm in view: as they are, with nothing to choose.
+    expect(await pageFarm(owner, south)).toEqual({ user: owner, farms: null });
+  });
+
+  it("opens a record on its own farm, when that's one of theirs", async () => {
+    const { owner, other, south } = await twoFarms();
+    const batch = await BatchModel.collection.insertOne({
+      businessId: new Types.ObjectId(owner.businessId),
+      farmId: new Types.ObjectId(south),
+      code: "B-1",
+      deletedAt: null,
+    });
+    const id = String(batch.insertedId);
+    const all = { ...owner, allFarms: true };
+    expect(await recordFarm(all, "Batch", id)).toEqual(onFarm(all, south));
+    expect(await recordFarm(owner, "Batch", id)).toBe(owner);
+    const onFirst = { ...all, access: { allFarms: false, farmIds: [owner.farmId] } };
+    expect(await recordFarm(onFirst, "Batch", id)).toBeNull();
+    expect(await recordFarm({ ...other, allFarms: true }, "Batch", id)).toBeNull();
+  });
+
+  it("acts on a farm named for a request only when it's one of theirs", async () => {
+    const { owner, other, south } = await twoFarms();
+    const all = { ...owner, allFarms: true };
+    expect(await actOn(all, null)).toBe(all);
+    expect(await actOn(all, south)).toMatchObject({ farmId: south, allFarms: false });
+    expect(await actOn(owner, owner.farmId)).toBe(owner);
+    await expect(actOn(all, other.farmId)).rejects.toMatchObject({ status: 404, field: "farmId" });
+    const onFirst = { ...owner, role: "staff" as const, access: { allFarms: false, farmIds: [owner.farmId] } };
+    await expect(actOn(onFirst, south)).rejects.toMatchObject({ status: 404 });
   });
 });

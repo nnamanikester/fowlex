@@ -187,12 +187,12 @@ describe("GET /api/reports/summary", () => {
   it("is for roles that read finances", async () => {
     await signInAs("staff");
     expect((await summary()).status).toBe(403);
-    const manager = await signInAs("manager");
+    await signInAs("manager");
     const ok = await summary();
     expect(ok.status).toBe(200);
-    // This month's numbers: a new farm has none yet.
+    // This month's numbers: a new farm has none yet. A lone farm's money is the whole business's.
     expect(await ok.json()).toEqual({
-      farmId: manager.farmId,
+      farmId: null,
       month: expect.stringMatching(/^\d{4}-\d{2}$/),
       revenueKobo: 0,
       expensesKobo: 0,
@@ -268,7 +268,7 @@ describe("GET /api/reports/[kind]", () => {
     );
     expect(csv.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     expect(csv.headers.get("Content-Disposition")).toBe(
-      'attachment; filename="fowlex-cash-flow-2026-01-01-to-2026-03-31.csv"',
+      'attachment; filename="fowlex-fowlex-farms-cash-flow-2026-01-01-to-2026-03-31.csv"',
     );
     expect(await csv.text()).toContain('"Month","Money in (NGN)"');
     const pdf = await reportFile(
@@ -277,7 +277,7 @@ describe("GET /api/reports/[kind]", () => {
     );
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
     expect(pdf.headers.get("Content-Disposition")).toBe(
-      'attachment; filename="fowlex-expenses-by-category-2026-01-01-to-2026-03-31.pdf"',
+      'attachment; filename="fowlex-fowlex-farms-expenses-by-category-2026-01-01-to-2026-03-31.pdf"',
     );
     expect((await reportFile(req("GET", "/api/reports/nope"), kind("nope"))).status).toBe(404);
   });

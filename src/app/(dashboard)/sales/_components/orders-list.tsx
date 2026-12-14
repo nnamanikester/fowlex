@@ -6,6 +6,7 @@ import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 
 import { type BatchOption, type CustomerOption, OrderSheet } from "./order-sheet";
+import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, ORDER_TONE, orderGoods } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { useWorkspace } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
@@ -58,8 +60,19 @@ export function OrdersList({
   const router = useRouter();
   const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
   const [show, setShow] = React.useState<"pending" | "done" | "all">("pending");
+  // With more than one farm, each order says whose birds it sells, and the list can show one farm's.
+  const { farms } = useWorkspace();
+  const showsFarms = farms.length > 1;
+  const [farm, setFarm] = React.useState("");
+  const farmsOf = (o: OrderView) =>
+    (o.farmIds ?? [])
+      .map((id) => farmNameOf(farms, id))
+      .filter(Boolean)
+      .join(", ") || "–";
   const shown = filters
-    ? orders.filter((o) => show === "all" || (show === "pending" ? o.status === "pending" : o.status !== "pending"))
+    ? orders
+        .filter((o) => show === "all" || (show === "pending" ? o.status === "pending" : o.status !== "pending"))
+        .filter((o) => !farm || (o.farmIds ?? []).includes(farm))
     : orders;
   const reason = !customers.length
     ? "Add a customer first."
@@ -76,7 +89,7 @@ export function OrdersList({
     <>
       <Panel title={title} description={description} actions={orders.length ? add : undefined} flush>
         {filters && orders.length > 0 && (
-          <div className="px-5 pb-3">
+          <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
             <Segmented
               label="Show"
               value={show}
@@ -87,6 +100,7 @@ export function OrdersList({
                 { value: "all", label: "All" },
               ]}
             />
+            <FarmFilter value={farm} onChange={setFarm} />
           </div>
         )}
         {orders.length === 0 ? (
@@ -115,6 +129,7 @@ export function OrdersList({
                       {showCustomer && `${o.number} · `}
                       {orderGoods(o)} · {day(o.deliveredOn ?? o.deliveryDate)}
                     </span>
+                    {showsFarms && <span className="block truncate text-xs text-fg-subtle">Farm: {farmsOf(o)}</span>}
                   </span>
                   <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
                     <span className="block font-semibold text-fg">{formatNaira(o.totalKobo)}</span>

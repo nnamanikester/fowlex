@@ -29,6 +29,8 @@ export type InvoiceView = {
   customerName: string;
   customerEmail: string;
   orderIds: string[];
+  /** The farms its birds came from (its orders' batch lines' farms); none when it bills no batch. */
+  farmIds: string[];
   lines: InvoiceLine[];
   issueDate: string;
   dueDate: string;
@@ -72,7 +74,7 @@ type Doc = {
 
 type Customers = Map<string, { name: string; email: string }>;
 
-const view = (i: Doc, customers: Customers, today: string): InvoiceView => {
+const view = (i: Doc, customers: Customers, today: string, farms: Map<string, string[]>): InvoiceView => {
   const c = customers.get(String(i.customerId));
   const paid = i.paidKobo;
   return {
@@ -83,6 +85,7 @@ const view = (i: Doc, customers: Customers, today: string): InvoiceView => {
     customerName: c?.name ?? "A removed customer",
     customerEmail: c?.email ?? "",
     orderIds: i.orderIds.map(String),
+    farmIds: [...new Set(i.orderIds.flatMap((id) => farms.get(String(id)) ?? []))].sort(),
     lines: i.lines.map((l) => ({
       orderId: l.orderId ? String(l.orderId) : null,
       description: l.description,
@@ -116,12 +119,41 @@ async function customersOf(businessId: string, ids: unknown[]): Promise<Customer
   return new Map(docs.map((c) => [String(c._id), { name: c.name, email: c.email }]));
 }
 
-const views = async (businessId: string, docs: Doc[], today = lagosToday()) => {
-  const customers = await customersOf(
-    businessId,
-    docs.map((d) => d.customerId),
+/** Each order's farms: those of the batches its lines sell from. */
+async function farmsByOrder(businessId: string, orderIds: unknown[]): Promise<Map<string, string[]>> {
+  const orders = await SalesOrderModel.find(
+    { businessId, _id: { $in: [...new Set(orderIds.map(String))] } },
+    { "lines.batchId": 1 },
+  )
+    .setOptions({ withDeleted: true })
+    .lean();
+  const batches = await BatchModel.find(
+    { businessId, _id: { $in: [...new Set(orders.flatMap((o) => o.lines.map((l) => String(l.batchId))))] } },
+    { farmId: 1 },
+  )
+    .setOptions({ withDeleted: true })
+    .lean();
+  const farmOf = new Map(batches.map((b) => [String(b._id), String(b.farmId)]));
+  return new Map(
+    orders.map((o) => [
+      String(o._id),
+      o.lines.map((l) => farmOf.get(String(l.batchId))).filter((f): f is string => !!f),
+    ]),
   );
-  return docs.map((d) => view(d, customers, today));
+}
+
+const views = async (businessId: string, docs: Doc[], today = lagosToday()) => {
+  const [customers, farms] = await Promise.all([
+    customersOf(
+      businessId,
+      docs.map((d) => d.customerId),
+    ),
+    farmsByOrder(
+      businessId,
+      docs.flatMap((d) => d.orderIds),
+    ),
+  ]);
+  return docs.map((d) => view(d, customers, today, farms));
 };
 
 /** Invoices, newest first; one customer's when `customerId` is given. */
