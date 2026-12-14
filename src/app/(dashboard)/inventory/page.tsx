@@ -37,7 +37,7 @@ export default function InventoryPage({ searchParams }: PageProps<"/inventory">)
 async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "searchParams">) {
   const query = await searchParams;
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Inventory" what="stock" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Inventory" what="stock" />;
   const now = await requestToday();
   // Equipment and what stock is worth are money: only for those who see it.
   const money = can(user.role, "expense.read");

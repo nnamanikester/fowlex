@@ -13,9 +13,10 @@ import { createBatch } from "@/lib/batches/service";
 import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
+import { createFarm } from "@/lib/businesses/service";
 import { makeFarm } from "@/test/farm";
 import { SalesOrderModel } from "@/models/sales-order";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -32,12 +33,17 @@ const TODAY = "2026-12-09";
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
   const farmId = String(f._id);
-  const owner = await UserModel.create({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-  await UserModel.create({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "staff" });
-  await UserModel.create({ farmId, email: "sola@fowlex.com", name: "Sola", role: "sales" });
-  await UserModel.create({ farmId, email: "gone@fowlex.com", name: "Gone", role: "staff", status: "disabled" });
+  const owner = await makeMember({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+  await makeMember({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "staff" });
+  await makeMember({ farmId, email: "sola@fowlex.com", name: "Sola", role: "sales" });
+  await makeMember({ farmId, email: "gone@fowlex.com", name: "Gone", role: "staff", status: "disabled" });
+  // Staff on the business's other farm only aren't told about this farm's eggs.
+  const south = await createFarm(f.businessId, { name: "South site" });
+  await makeMember({ farmId: south._id, email: "bisi@fowlex.com", name: "Bisi", role: "staff" });
   const actor: CurrentUser = {
     id: String(owner._id),
+    accountId: String(owner.accountId),
+    access: { allFarms: true, farmIds: [] },
     farmId,
     businessId: String(f.businessId),
     name: "Ada",

@@ -1,15 +1,19 @@
 import "server-only";
 
+import type { Types } from "mongoose";
+
 import { hashPassword, verifyPassword } from "./hash";
+import { membershipsOf } from "./memberships";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, newToken } from "./tokens";
-import { logEvent } from "@/lib/audit/events";
+import { type AuditEvent, logEvent } from "@/lib/audit/events";
 import { connectDb, withTransaction } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { passwordReset } from "@/lib/emails/templates";
 import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
+import { type AccountDocument, AccountModel } from "@/models/account";
 import { PasswordResetModel } from "@/models/password-reset";
-import { type UserDocument, UserModel } from "@/models/user";
+import { UserModel } from "@/models/user";
 
 /** Five wrong passwords in a row lock the account for fifteen minutes. */
 export const LOCK_AFTER = 5;
@@ -17,52 +21,81 @@ export const LOCK_MINUTES = 15;
 export const RESET_MINUTES = 60;
 
 export type LoginResult =
-  | { ok: true; user: UserDocument }
+  | { ok: true; account: AccountDocument }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "locked"; minutes: number }
   | { ok: false; reason: "disabled" };
 
-const normalise = (email: string) => email.trim().toLowerCase();
+export const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
 /**
- * Checks an email and password. A wrong email and a wrong password give the same answer (and take
- * the same time), so the form never says which was wrong. "disabled" is only said to someone who
- * knew the password.
+ * Logs an event about an account in every business it works in (each business's log shows what
+ * happened to its people), as their membership there.
  */
-export async function login(email: string, password: string, now = new Date()): Promise<LoginResult> {
-  await connectDb();
-  // Who it is decides which business: the one lookup made before any business is known.
-  const user = await UserModel.findOne({ email: normalise(email) })
-    .select("+passwordHash")
-    .setOptions(ALL_BUSINESSES);
+export async function logAccountEvent(
+  event: AuditEvent,
+  accountId: Types.ObjectId,
+  { by }: { by?: "them" | "nobody" } = {},
+) {
+  const members = await UserModel.find({ accountId }, { businessId: 1, name: 1, email: 1 })
+    .setOptions(ALL_BUSINESSES)
+    .lean();
+  for (const member of members) await inBusiness(member.businessId, () => logEvent(event, member, { by }));
+}
 
-  if (user?.lockedUntil && user.lockedUntil > now) {
+/**
+ * Checks an account's password, counting a wrong one towards the lock. A wrong email and a wrong
+ * password give the same answer (and take the same time), so the form never says which was wrong.
+ * "disabled" is only said to someone who knew the password.
+ */
+export async function checkPassword(email: string, password: string, now = new Date()): Promise<LoginResult> {
+  await connectDb();
+  const account = await AccountModel.findOne({ email: normaliseEmail(email) }).select("+passwordHash");
+
+  if (account?.lockedUntil && account.lockedUntil > now) {
     await verifyPassword(password, null); // Same work as a real check.
-    return { ok: false, reason: "locked", minutes: Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000) };
+    return {
+      ok: false,
+      reason: "locked",
+      minutes: Math.ceil((account.lockedUntil.getTime() - now.getTime()) / 60_000),
+    };
   }
 
-  const matches = await verifyPassword(password, user?.passwordHash);
-  if (!user || !matches) {
-    if (user) {
-      user.failedLogins += 1;
-      const locked = user.failedLogins >= LOCK_AFTER;
+  const matches = await verifyPassword(password, account?.passwordHash);
+  if (!account || !matches) {
+    if (account) {
+      account.failedLogins += 1;
+      // A lock pauses signing in; it doesn't end sessions (else anyone could sign a person out).
+      const locked = account.failedLogins >= LOCK_AFTER;
       if (locked) {
-        user.failedLogins = 0;
-        user.lockedUntil = new Date(now.getTime() + LOCK_MINUTES * 60_000);
+        account.failedLogins = 0;
+        account.lockedUntil = new Date(now.getTime() + LOCK_MINUTES * 60_000);
       }
-      await user.save();
-      await logEvent(locked ? "sign_in_locked" : "sign_in_failed", user);
+      await account.save();
+      await logAccountEvent(locked ? "sign_in_locked" : "sign_in_failed", account._id);
     }
     return { ok: false, reason: "invalid" };
   }
-  if (user.status !== "active") return { ok: false, reason: "disabled" };
+  if (account.status !== "active") return { ok: false, reason: "disabled" };
+  account.failedLogins = 0;
+  account.lockedUntil = null;
+  await account.save();
+  return { ok: true, account };
+}
 
-  user.failedLogins = 0;
-  user.lockedUntil = null;
-  user.lastLoginAt = now;
-  await user.save();
-  await logEvent("signed_in", user);
-  return { ok: true, user };
+/**
+ * Signs in with an email and password: the account, if the password is right and it works in at
+ * least one business ("disabled" when every membership is turned off). Which business to open is
+ * the caller's next step (see signInto).
+ */
+export async function login(email: string, password: string, now = new Date()): Promise<LoginResult> {
+  const checked = await checkPassword(email, password, now);
+  if (!checked.ok) return checked;
+  const { account } = checked;
+  if (!(await membershipsOf(account._id)).length) return { ok: false, reason: "disabled" };
+  account.lastLoginAt = now;
+  await account.save();
+  return checked;
 }
 
 /**
@@ -71,38 +104,34 @@ export async function login(email: string, password: string, now = new Date()): 
  */
 export async function requestPasswordReset(email: string, origin: string, now = new Date()) {
   await connectDb();
-  const user = await UserModel.findOne({ email: normalise(email), status: "active" }).setOptions(ALL_BUSINESSES);
-  if (!user) return;
-  await inBusiness(user.businessId, () => sendResetLink(user, origin, now));
-}
-
-async function sendResetLink(user: UserDocument, origin: string, now: Date) {
-  await logEvent("password_reset_requested", user, { by: "nobody" });
+  const account = await AccountModel.findOne({ email: normaliseEmail(email), status: "active" });
+  // Someone in no business (every membership turned off) has nothing to sign in to.
+  const [first] = account ? await membershipsOf(account._id) : [];
+  if (!account || !first) return;
+  await logAccountEvent("password_reset_requested", account._id, { by: "nobody" });
   const token = newToken();
-  await PasswordResetModel.updateMany({ userId: user._id, usedAt: null }, { usedAt: now });
+  await PasswordResetModel.updateMany({ accountId: account._id, usedAt: null }, { usedAt: now });
   await PasswordResetModel.create({
-    farmId: user.farmId,
-    userId: user._id,
+    accountId: account._id,
     tokenHash: hashToken(token),
     expiresAt: new Date(now.getTime() + RESET_MINUTES * 60_000),
   });
 
+  // In the brand of the business they joined first: the one they're likeliest to know us by.
   const link = `${origin}/auth/reset-password?token=${token}`;
-  await sendTemplate(
-    String(user.farmId),
-    user.email,
-    passwordReset({ name: user.name, link, minutes: RESET_MINUTES }),
-    {
+  await inBusiness(first.businessId, () =>
+    sendTemplate(first.businessId, account.email, passwordReset({ name: account.name, link, minutes: RESET_MINUTES }), {
       origin,
-    },
+    }),
   );
 }
 
-export type ResetResult = { ok: true; user: UserDocument } | { ok: false; reason: "invalid-link" | "weak-password" };
+export type ResetResult =
+  { ok: true; account: AccountDocument } | { ok: false; reason: "invalid-link" | "weak-password" };
 
 /**
- * Sets a new password from a reset link: once, before it expires. Every other session ends (the
- * session version moves on) and any lock is lifted.
+ * Sets a new password from a reset link: once, before it expires. Every session, in every business,
+ * ends (the account's session version moves on) and any lock is lifted.
  */
 export async function resetPassword(token: string, password: string, now = new Date()): Promise<ResetResult> {
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) return { ok: false, reason: "weak-password" };
@@ -110,22 +139,21 @@ export async function resetPassword(token: string, password: string, now = new D
   const passwordHash = await hashPassword(password);
 
   const result = await withTransaction(async (session) => {
-    // The link names the person, and so the business.
     const reset = await PasswordResetModel.findOneAndUpdate(
       { tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: now } },
       { usedAt: now },
-      { session, ...ALL_BUSINESSES },
+      { session },
     );
     if (!reset) return { ok: false, reason: "invalid-link" } as const;
 
-    const user = await UserModel.findOneAndUpdate(
-      { _id: reset.userId, businessId: reset.businessId, status: "active" },
+    const account = await AccountModel.findOneAndUpdate(
+      { _id: reset.accountId, status: "active" },
       { passwordHash, $inc: { sessionVersion: 1 }, failedLogins: 0, lockedUntil: null },
       { session, returnDocument: "after" },
     );
-    if (!user) return { ok: false, reason: "invalid-link" } as const;
-    return { ok: true, user } as const;
+    if (!account) return { ok: false, reason: "invalid-link" } as const;
+    return { ok: true, account } as const;
   });
-  if (result.ok) await logEvent("password_reset", result.user);
+  if (result.ok) await logAccountEvent("password_reset", result.account._id);
   return result;
 }

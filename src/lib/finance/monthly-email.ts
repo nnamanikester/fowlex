@@ -7,7 +7,6 @@ import { connectDb } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { monthlySummary } from "@/lib/emails/templates";
 import { monthName } from "@/lib/people/advance-rules";
-import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
 import { currentBusiness } from "@/lib/tenancy/context";
 import { everyBusiness } from "@/lib/tenancy/jobs";
@@ -31,16 +30,12 @@ export async function sendMonthlySummaries(origin: string, today = lagosToday())
     const month = previousMonth(today);
     const pnl = await monthPnl(wholeBusiness(businessId), month, "accrual", today);
     if (!pnl.incomeKobo && !pnl.costKobo) return 0;
-    const farms = await FarmModel.find({}, { _id: 1 }).lean();
+    // The whole business's numbers: for the owners who see all of it.
     const [now, owners] = await Promise.all([
       overview(wholeBusiness(businessId), today),
-      UserModel.find(
-        { farmId: { $in: farms.map((f) => f._id) }, role: "owner", status: "active" },
-        { email: 1, name: 1 },
-      ).lean(),
+      UserModel.find({ businessId, role: "owner", status: "active", allFarms: true }, { email: 1, name: 1 }).lean(),
     ]);
     let sent = 0;
-    // An owner of two of its farms hears once.
     const seen = new Set<string>();
     for (const owner of owners) {
       if (seen.has(owner.email)) continue;

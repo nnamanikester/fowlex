@@ -27,7 +27,9 @@ describe("ensureIndexes", () => {
           key: i.key,
           unique: !!i.unique,
         }));
-      expect(await indexes("users")).toContainEqual({ key: { email: 1 }, unique: true });
+      expect(await indexes("accounts")).toContainEqual({ key: { email: 1 }, unique: true });
+      expect(await indexes("users")).toContainEqual({ key: { businessId: 1, accountId: 1 }, unique: true });
+      expect(await indexes("users")).not.toContainEqual({ key: { email: 1 }, unique: true });
       expect(await indexes("settings")).toContainEqual({ key: { businessId: 1 }, unique: true });
       expect(await indexes("auditlogs")).toContainEqual({ key: { farmId: 1, createdAt: -1 }, unique: false });
       const resets = await mongoose.connection.db!.collection("passwordresets").indexes();

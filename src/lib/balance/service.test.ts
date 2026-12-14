@@ -21,7 +21,7 @@ import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BalanceEntryModel } from "@/models/balance-entry";
 import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -44,7 +44,7 @@ const refusal = (p: Promise<unknown>) =>
 /** A farm with a real owner (so entries name who sent them) and its book open at ₦10,000,000. */
 async function farm({ open = true } = {}) {
   const f = await moneyFarm();
-  await UserModel.create({
+  await makeMember({
     _id: f.owner.id,
     farmId: f.owner.farmId,
     email: `ada-${f.owner.id}@fowlex.com`,

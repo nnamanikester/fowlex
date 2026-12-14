@@ -25,8 +25,7 @@ import { CustomerModel } from "@/models/customer";
 import { BusinessModel } from "@/models/business";
 import { makeFarm } from "@/test/farm";
 import { InvoiceModel } from "@/models/invoice";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -47,9 +46,9 @@ const to = (address: string) => outbox().filter((m) => m.to === address);
 async function invoiced(email = "grill@x.ng") {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
-  await UserModel.create({ farmId: owner.farmId, email: "ada@f.com", name: "Ada Obi", role: "owner" });
-  await UserModel.create({ farmId: owner.farmId, email: "fin@f.com", name: "Femi", role: "finance" });
-  await UserModel.create({ farmId: owner.farmId, email: "sales@f.com", name: "Sade", role: "sales" });
+  await makeMember({ farmId: owner.farmId, email: "ada@f.com", name: "Ada Obi", role: "owner" });
+  await makeMember({ farmId: owner.farmId, email: "fin@f.com", name: "Femi", role: "finance" });
+  await makeMember({ farmId: owner.farmId, email: "sales@f.com", name: "Sade", role: "sales" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -183,7 +182,7 @@ describe("payouts", () => {
 
   it("tell the owners when a payment fails", async () => {
     const { owner, failing, purchase } = await moneyFarm();
-    await UserModel.create({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
+    await makeMember({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
     const { expense } = await createExpense(owner, purchase({ method: "paystack", supplierId: failing.id }), {}, TODAY);
     await payExpense(owner, expense.id);
     const [mail] = to("ada@f.com");
@@ -196,7 +195,7 @@ describe("payouts", () => {
 describe("expense decisions", () => {
   it("tell whoever recorded it what the owner decided", async () => {
     const { owner, manager } = await moneyFarm();
-    await UserModel.create({
+    await makeMember({
       _id: manager.id,
       farmId: owner.farmId,
       email: "mgr@f.com",

@@ -37,6 +37,8 @@ async function approved() {
   const farm = await makeFarm({ name: "Green Acres Farm" });
   const owner: CurrentUser = {
     id: String(oid()),
+    accountId: String(oid()),
+    access: { allFarms: true, farmIds: [] },
     farmId: String(farm._id),
     businessId: String(farm.businessId),
     name: "Ada",
@@ -153,6 +155,8 @@ describe("payslips", () => {
     const farm = await makeFarm({ name: "Small Farm" });
     const owner: CurrentUser = {
       id: String(oid()),
+      accountId: String(oid()),
+      access: { allFarms: true, farmIds: [] },
       farmId: String(farm._id),
       businessId: String(farm.businessId),
       name: "Ada",

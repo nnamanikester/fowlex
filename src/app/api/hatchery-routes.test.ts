@@ -14,7 +14,7 @@ import { addDays, today as lagosToday } from "@/lib/dates";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
 import { makeFarm } from "@/test/farm";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -43,9 +43,11 @@ const as = (role: CurrentUser["role"]) => {
 /** An owner's farm with a breeder flock that laid 900 good eggs 22 days ago. */
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
+  const user = await makeMember({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
   session.user = {
     id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
     businessId: String(f.businessId),
     farmId: String(f._id),
     name: user.name,

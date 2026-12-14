@@ -40,7 +40,9 @@ describe("the levels migration", () => {
       (m) => m.schema.pathType("businessId") === "real" && m.schema.pathType("farmId") !== "real",
     )
       .map((m) => m.collection.name)
-      .filter((name) => name !== "farms"); // A farm is the business's too, but was never on one.
+      // A farm is the business's too, but was never on one; people and invites moved later, with
+      // their accounts (2026-12-19-accounts).
+      .filter((name) => !["farms", "users", "invites"].includes(name));
     expect([...BUSINESS_COLLECTIONS].sort()).toEqual(now.sort());
   });
 

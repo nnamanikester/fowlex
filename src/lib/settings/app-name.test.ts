@@ -14,6 +14,8 @@ async function owner(): Promise<CurrentUser> {
   const farm = await makeFarm({ name: "Green Acres" });
   return {
     id: String(oid()),
+    accountId: String(oid()),
+    access: { allFarms: true, farmIds: [] },
     farmId: String(farm._id),
     businessId: String(farm.businessId),
     name: "Ada",

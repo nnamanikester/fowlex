@@ -8,6 +8,7 @@ import {
   type UpdateQuery,
 } from "mongoose";
 
+import { NO_FARM } from "@/lib/farms/view";
 import { currentBusiness, isPlatform, TenantError } from "@/lib/tenancy/context";
 import { businessExists, businessOfFarm, toObjectId } from "@/lib/tenancy/farm-business";
 
@@ -55,6 +56,9 @@ export function businessPlugin(schema: Schema, { unique = false }: { unique?: bo
 
   // create(), save() and insertMany() all validate each document first.
   schema.pre("validate", async function (this: HydratedDocument<Tenant>) {
+    // Someone with no farm works on NO_FARM: nothing is ever written there.
+    if (this.farmId != null && String(this.farmId) === NO_FARM)
+      throw new TenantError(`A ${modelOf(this)} can't be written without a farm.`);
     const working = currentBusiness();
     const ofFarm = this.farmId == null ? null : await businessOfFarm(this.farmId, this.$session());
     const given = this.businessId ?? null;

@@ -9,6 +9,7 @@ import { sendTemplate } from "@/lib/emails/send";
 import { hatcheryTomorrow } from "@/lib/emails/templates";
 import { EggSettingModel } from "@/models/egg-setting";
 import { FarmModel } from "@/models/farm";
+import { worksOn } from "@/lib/users/on-farm";
 import { UserModel } from "@/models/user";
 import { everyBusiness } from "@/lib/tenancy/jobs";
 
@@ -35,9 +36,13 @@ export async function sendHatcheryReminders(origin: string, today = lagosToday()
         if (claimed.modifiedCount) fresh.push(e);
       }
       if (!fresh.length) continue;
-      const people = (await UserModel.find({ farmId, status: "active" }, { email: 1, name: 1, role: 1 }).lean()).filter(
-        (u) => can(u.role, "log.write"),
-      );
+      // Whoever logs the day on this farm.
+      const people = (
+        await UserModel.find(
+          { businessId: farm.businessId, status: "active", ...worksOn(farmId) },
+          { email: 1, name: 1, role: 1 },
+        ).lean()
+      ).filter((u) => can(u.role, "log.write"));
       for (const person of people) {
         await sendTemplate(
           String(farm.businessId),

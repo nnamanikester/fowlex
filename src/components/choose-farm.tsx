@@ -11,11 +11,21 @@ import { useWorkspace } from "@/lib/workspace";
 /**
  * Shown on a farm's page (batches, the daily log, stock) while every farm is in view: which farm to
  * open, so it's always clear where new records go. On a record's own page, its farm comes first.
+ * Someone with no farm is told so, calmly.
  */
 export function ChooseFarm({ what, farmId }: { what: string; farmId?: string }) {
   const { farms } = useWorkspace();
   const [busy, choose] = useChooseFarm();
   const own = farms.find((f) => f.id === farmId);
+  // Someone given no farm (or whose farms have closed) has nothing to open yet.
+  if (!farms.length)
+    return (
+      <EmptyState
+        icon={<Warehouse />}
+        title="No farm yet"
+        description={`You aren't working on a farm yet, so there's no ${what} to show. An owner can give you a farm from the team page.`}
+      />
+    );
   return (
     <EmptyState
       icon={<Warehouse />}

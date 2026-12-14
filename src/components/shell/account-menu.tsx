@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ChevronsUpDown, Keyboard, LogOut, Settings } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, Keyboard, LogOut, Settings } from "lucide-react";
+import { toast } from "sonner";
 
 import { RailTip } from "./rail-tip";
 import { useShell } from "./shell-context";
@@ -9,16 +10,30 @@ import { useSignOut } from "./use-sign-out";
 import { ThemeToggle } from "@/components/kit/theme-toggle";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { authRequest } from "@/lib/auth/client";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
-/** The signed-in person at the foot of the sidebar: theme, settings, shortcuts and sign out. */
+/**
+ * The signed-in person at the foot of the sidebar: theme, settings, shortcuts and sign out, and,
+ * for someone in more than one business, the others to open (without signing in again).
+ */
 export function AccountMenu({ rail = false }: { rail?: boolean }) {
-  const { me, can } = useWorkspace();
+  const { me, can, businesses } = useWorkspace();
   const { openPalette } = useShell();
   const router = useRouter();
   const signOut = useSignOut();
+
+  const openBusiness = async (id: string) => {
+    try {
+      const { home } = await authRequest<{ home: string }>("/api/auth/choose", "POST", { membershipId: id });
+      router.replace(home);
+      router.refresh();
+    } catch {
+      toast.error("That business couldn't be opened. Try again.");
+    }
+  };
 
   return (
     <Menu
@@ -53,6 +68,25 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
       )}
     >
       <MenuLabel>{me.email}</MenuLabel>
+      {businesses.length > 1 && (
+        <>
+          {businesses.map((b) => {
+            const current = b.id === me.id;
+            return (
+              <MenuItem
+                key={b.id}
+                icon={<Building2 />}
+                selected={current}
+                onSelect={() => void (current || openBusiness(b.id))}
+                hint={current ? <Check className="size-4 text-brand-fg" aria-label="Open now" /> : ROLE_LABELS[b.role]}
+              >
+                {b.businessName}
+              </MenuItem>
+            );
+          })}
+          <MenuSeparator />
+        </>
+      )}
       <div className="flex items-center justify-between gap-3 px-2.5 py-1.5">
         <span className="text-sm font-medium text-fg">Theme</span>
         <ThemeToggle />

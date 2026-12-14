@@ -1,5 +1,6 @@
 /**
- * Creates someone who can sign in, and the business and its farm the first time.
+ * Creates someone who can sign in (their account, and their membership of the first business, on
+ * every farm), and the business and its farm the first time.
  *
  *   yarn user:create --email ada@fowlex.com --name "Ada Obi" [--role owner] [--password ...]
  *
@@ -13,8 +14,10 @@ import mongoose from "mongoose";
 
 import { ROLES, type Role } from "../src/lib/auth/permissions";
 import { createBusiness, createFarm } from "../src/lib/businesses/service";
+import { AccountModel } from "../src/models/account";
 import { FarmModel } from "../src/models/farm";
 import { UserModel } from "../src/models/user";
+import { ALL_BUSINESSES } from "../src/lib/tenancy/context";
 
 try {
   process.loadEnvFile(".env.local");
@@ -50,22 +53,28 @@ if (password.length < 8) {
 }
 
 await mongoose.connect(process.env.MONGODB_URI);
+// The first business's first farm (a script works across businesses on purpose), or a new one.
 const farm =
-  (await FarmModel.findOne()) ??
+  (await FarmModel.findOne().sort({ _id: 1 }).setOptions(ALL_BUSINESSES)) ??
   (await createFarm((await createBusiness({ name: "Fowlex Farms" }))._id, { name: "Fowlex Farms" }));
+const email = values.email.trim().toLowerCase();
+if (await AccountModel.exists({ email })) {
+  await mongoose.disconnect();
+  console.error(`Someone with the email ${values.email} already exists.`);
+  process.exit(1);
+}
+const account = await AccountModel.create({
+  email,
+  name: values.name,
+  passwordHash: await bcrypt.hash(password, 12),
+});
 const user = await UserModel.create({
-  farmId: farm._id,
-  email: values.email,
+  businessId: farm.businessId,
+  accountId: account._id,
+  email,
   name: values.name,
   role,
-  passwordHash: await bcrypt.hash(password, 12),
-}).catch(async (error: { code?: number }) => {
-  await mongoose.disconnect();
-  if (error.code === 11000) {
-    console.error(`Someone with the email ${values.email} already exists.`);
-    process.exit(1);
-  }
-  throw error;
+  allFarms: role !== "customer",
 });
 await mongoose.disconnect();
 

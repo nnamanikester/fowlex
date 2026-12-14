@@ -10,7 +10,11 @@ const BASE = "https://app.fowlex.com";
 
 async function visit(path: string, role?: Role) {
   const headers = new Headers();
-  if (role) headers.set("cookie", `${SESSION_COOKIE}=${await signSession({ userId: "u1", sessionVersion: 0, role })}`);
+  if (role)
+    headers.set(
+      "cookie",
+      `${SESSION_COOKIE}=${await signSession({ userId: "u1", accountId: "a1", sessionVersion: 0, memberVersion: 0, role })}`,
+    );
   const response = await proxy(new NextRequest(`${BASE}${path}`, { headers }));
   return {
     status: response.status,

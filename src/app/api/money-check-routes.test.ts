@@ -7,7 +7,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { createItem } from "@/lib/inventory/items";
 import { makeFarm } from "@/test/farm";
 import { StockMovementModel } from "@/models/stock-movement";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -32,9 +32,11 @@ const req = (method: string, path: string, body?: unknown) =>
 /** An owner's farm with opening stock and a count gain recorded before either became spending. */
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
+  const user = await makeMember({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
   session.user = {
     id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
     businessId: String(f.businessId),
     farmId: String(f._id),
     name: user.name,

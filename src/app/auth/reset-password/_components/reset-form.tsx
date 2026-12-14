@@ -38,8 +38,9 @@ export function ResetForm() {
     onSubmit: async ({ password }) => {
       setFailure(null);
       try {
-        await authRequest("/api/auth/reset", "POST", { token, password });
-        router.replace("/");
+        // Into their business, or on to choose one when they work in several.
+        const { home } = await authRequest<{ home?: string }>("/api/auth/reset", "POST", { token, password });
+        router.replace(home ?? "/");
         router.refresh();
       } catch (e) {
         setFailure(e as AuthError);

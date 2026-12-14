@@ -9,8 +9,7 @@ import { createHouse } from "@/lib/houses/service";
 import { createInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -28,8 +27,8 @@ const refusal = (p: Promise<unknown>) =>
 async function farm() {
   const { farmId } = actor();
   await seatActors();
-  const ownerDoc = await UserModel.create({ farmId, email: `o-${farmId}@f.com`, name: "Ada", role: "owner" });
-  const salesDoc = await UserModel.create({ farmId, email: `s-${farmId}@f.com`, name: "Bayo", role: "sales" });
+  const ownerDoc = await makeMember({ farmId, email: `o-${farmId}@f.com`, name: "Ada", role: "owner" });
+  const salesDoc = await makeMember({ farmId, email: `s-${farmId}@f.com`, name: "Bayo", role: "sales" });
   const owner = actor({ id: String(ownerDoc._id), farmId, name: "Ada", email: ownerDoc.email, role: "owner" });
   const sales = actor({ id: String(salesDoc._id), farmId, name: "Bayo", email: salesDoc.email, role: "sales" });
   const grill = await createCustomer(owner, { name: "The Grill", type: "lounge", termsDays: 7, phone: "08031234567" });

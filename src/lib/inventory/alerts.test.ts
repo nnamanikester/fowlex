@@ -5,8 +5,9 @@ import { createItem } from "./items";
 import { recordMovement } from "./movements";
 import { GET as cron } from "@/app/api/cron/low-stock/route";
 import { outbox } from "@/lib/email";
+import { createFarm } from "@/lib/businesses/service";
 import { makeFarm } from "@/test/farm";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -16,11 +17,16 @@ afterEach(() => vi.unstubAllEnvs());
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
   const farmId = String(f._id);
-  const owner = await UserModel.create({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-  await UserModel.create({ farmId, email: "bayo@fowlex.com", name: "Bayo", role: "owner", status: "disabled" });
-  await UserModel.create({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "manager" });
+  const owner = await makeMember({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+  await makeMember({ farmId, email: "bayo@fowlex.com", name: "Bayo", role: "owner", status: "disabled" });
+  await makeMember({ farmId, email: "kemi@fowlex.com", name: "Kemi", role: "manager" });
+  // An owner who works only on the business's other farm hears nothing about this one's stock.
+  const south = await createFarm(f.businessId, { name: "South site" });
+  await makeMember({ farmId: south._id, email: "tolu@fowlex.com", name: "Tolu", role: "owner", allFarms: false });
   const actor = {
     id: String(owner._id),
+    accountId: String(owner.accountId),
+    access: { allFarms: true, farmIds: [] },
     farmId,
     businessId: String(f.businessId),
     name: "Ada",

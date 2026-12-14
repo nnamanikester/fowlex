@@ -50,7 +50,22 @@ describe("the business's farms", () => {
     await expect(chooseFarm(owner, other.farmId)).rejects.toMatchObject({ status: 404 });
     await expect(chooseFarm({ ...owner, role: "manager" }, "all")).rejects.toMatchObject({ status: 403 });
     expect(await chooseFarm({ ...owner, role: "manager" }, south)).toBe(south);
-    await expect(chooseFarm({ ...owner, role: "staff" }, south)).rejects.toMatchObject({ status: 403 });
+    // Only their own farms: a member on the first farm can't move to the second.
+    const onFirst = { ...owner, role: "staff" as const, access: { allFarms: false, farmIds: [owner.farmId] } };
+    await expect(chooseFarm(onFirst, south)).rejects.toMatchObject({ status: 404 });
+    expect(await chooseFarm(onFirst, owner.farmId)).toBe(owner.farmId);
+    // Nor see every farm, even as an owner, when not on every farm.
+    await expect(chooseFarm({ ...onFirst, role: "owner" }, "all")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("shows someone with no farm no farm's money", async () => {
+    const owner = actor();
+    await seatActors();
+    await createFarm(owner.businessId, { name: "South site" });
+    expect(await moneyScopeOf({ ...owner, farmId: "000000000000000000000000", noFarm: true })).toEqual({
+      businessId: owner.businessId,
+      farmId: "000000000000000000000000",
+    });
   });
 
   it("finds which farm a record is on, for this business only", async () => {

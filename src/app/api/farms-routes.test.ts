@@ -81,8 +81,9 @@ describe("choosing a farm", () => {
     await seatActors();
     expect((await chooseFarm(req({ farm: stranger.farmId }))).status).toBe(404);
 
-    session.user = { ...north, role: "staff" };
-    expect((await chooseFarm(req({ farm: south.farmId }))).status).toBe(403);
+    session.user = { ...north, role: "staff", access: { allFarms: false, farmIds: [north.farmId] } };
+    // Staff on the north farm only: the south farm isn't one of theirs.
+    expect((await chooseFarm(req({ farm: south.farmId }))).status).toBe(404);
     session.user = { ...north, role: "manager" };
     expect((await chooseFarm(req({ farm: "all" }))).status).toBe(403);
   });

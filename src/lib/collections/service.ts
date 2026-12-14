@@ -198,6 +198,8 @@ export async function settleByReference(reference: string, now = new Date()) {
       businessId: String(doc.businessId),
       // A payment is the whole business's: no farm of its own.
       farmId: "",
+      accountId: "",
+      access: { allFarms: false, farmIds: [] },
       name: "Paystack",
       email: "",
       role: "owner",

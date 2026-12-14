@@ -25,7 +25,7 @@ export default function CountPage() {
 
 async function Count() {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Count the store" what="store" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Count the store" what="store" />;
   const today = await requestToday();
   // Everything kept in the store; chicks are counted in their batches, not on a shelf.
   const items = (await loadItems(user.farmId))

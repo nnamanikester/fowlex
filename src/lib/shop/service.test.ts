@@ -13,8 +13,7 @@ import { listOrders, priceFor } from "@/lib/sales/service";
 import { getSettings } from "@/lib/settings/service";
 import { BusinessModel } from "@/models/business";
 import { SettingsModel } from "@/models/settings";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -34,7 +33,7 @@ async function farm({ on = true, name = "Fowlex Farms", businessSlug = "fowlex-f
   const owner = actor({ email: "a@f.com" });
   await seatActors();
   await BusinessModel.updateOne({ _id: owner.businessId }, { name, slug: businessSlug });
-  await UserModel.create({ farmId: owner.farmId, email: `ada-${owner.id}@f.com`, name: "Ada", role: "owner" });
+  await makeMember({ farmId: owner.farmId, email: `ada-${owner.id}@f.com`, name: "Ada", role: "owner" });
   const house = await createHouse(owner, { name: "House 1", capacity: 50_000 });
   const place = async (placedOn: string, delivered: number) =>
     (

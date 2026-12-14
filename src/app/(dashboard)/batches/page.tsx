@@ -26,7 +26,7 @@ export default function BatchesPage() {
 
 async function Batches() {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Batches" what="batches" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Batches" what="batches" />;
   const now = await requestToday();
   const [batches, houses, suppliers] = await Promise.all([
     loadBatches(user.farmId),

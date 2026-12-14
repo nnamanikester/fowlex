@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import type { MembershipChoice } from "@/lib/auth/memberships";
 import { can as roleCan, type Permission, type Role } from "@/lib/auth/permissions";
 import type { FarmOption } from "@/lib/farms/view";
 import { useStored } from "@/lib/use-stored";
@@ -23,10 +24,14 @@ type Workspace = {
   me: Me;
   /** What the farm goes by in the app (its app name, or its business name). */
   farmName: string;
-  /** The business's farms (one, for most), the one being worked on, and whether all are in view. */
+  /** Their farms of the business (one, for most), the one being worked on, and whether all are in view. */
   farms: FarmOption[];
   farm: FarmOption | null;
   allFarms: boolean;
+  /** Whether they may see every farm at once (owners and finance on every farm). */
+  canSeeAll: boolean;
+  /** Every business they work in (the one open is `membershipId`), for the business switcher. */
+  businesses: MembershipChoice[];
   can: (permission: Permission) => boolean;
   /** Batches on the farm now (active or selling), newest first. */
   batches: BatchSummary[];
@@ -40,6 +45,7 @@ type Workspace = {
 const WorkspaceContext = React.createContext<Workspace | null>(null);
 const NO_BADGES: Record<string, number> = {};
 const NO_FARMS: FarmOption[] = [];
+const NO_BUSINESSES: MembershipChoice[] = [];
 
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
@@ -48,6 +54,8 @@ export function WorkspaceProvider({
   farms = NO_FARMS,
   farmId = "",
   allFarms = false,
+  canSeeAll = false,
+  businesses = NO_BUSINESSES,
   batches,
   badges = NO_BADGES,
   children,
@@ -57,6 +65,8 @@ export function WorkspaceProvider({
   farms?: FarmOption[];
   farmId?: string;
   allFarms?: boolean;
+  canSeeAll?: boolean;
+  businesses?: MembershipChoice[];
   batches: BatchSummary[];
   badges?: Record<string, number>;
   children: React.ReactNode;
@@ -70,13 +80,15 @@ export function WorkspaceProvider({
       farms,
       farm: farms.find((f) => f.id === farmId) ?? null,
       allFarms,
+      canSeeAll,
+      businesses,
       can: (permission) => roleCan(me.role, permission),
       batches,
       batch,
       setBatch: setChosen,
       badges,
     }),
-    [me, farmName, farms, farmId, allFarms, batches, batch, setChosen, badges],
+    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

@@ -25,7 +25,7 @@ export default function HousePage({ params }: PageProps<"/batches/houses/[id]">)
 
 async function House({ params }: Pick<PageProps<"/batches/houses/[id]">, "params">) {
   const [{ id }, user, today] = await Promise.all([params, requireUser(), requestToday()]);
-  if (user.allFarms)
+  if (user.allFarms || user.noFarm)
     return <FarmFirst title="House" what="house" farmId={await farmOfRecord("House", id, user.businessId)} />;
   const detail = /^[a-f\d]{24}$/i.test(id) ? await houseDetail(user.farmId, id, today) : null;
   if (!detail) notFound();
