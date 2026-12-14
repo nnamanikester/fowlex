@@ -6,7 +6,7 @@ import { shopSettings, updateShop } from "@/lib/shop/service";
 /** The public order page's settings. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("sales.read");
-  return NextResponse.json(await shopSettings(actor.farmId));
+  return NextResponse.json(await shopSettings(actor.businessId));
 });
 
 /** Turns the order page on or off, sets whether the farm delivers and the price per kg it shows. */

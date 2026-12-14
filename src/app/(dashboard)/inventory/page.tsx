@@ -73,9 +73,9 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
   const canBuy = can(user.role, "expense.write");
   const [items, suppliers, batches, categories] = await Promise.all([
     loadItems(user.farmId),
-    canBuy ? loadSuppliers(user.farmId) : Promise.resolve([]),
+    canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
     canBuy ? loadBatches(user.farmId) : Promise.resolve([]),
-    loadCategories(user.farmId),
+    loadCategories(user.businessId),
   ]);
   return (
     <>

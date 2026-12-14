@@ -11,7 +11,7 @@ import { createInvoice, sendInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { acceptInvite } from "@/lib/users/service";
-import { FarmModel } from "@/models/farm";
+import { BusinessModel } from "@/models/business";
 import { UserModel } from "@/models/user";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -33,7 +33,7 @@ const refusal = (p: Promise<unknown>) =>
 async function farm() {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
-  await FarmModel.updateOne({ _id: owner.farmId }, { name: "Fowlex Farms" });
+  await BusinessModel.updateOne({ _id: owner.businessId }, { name: "Fowlex Farms" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -80,7 +80,7 @@ describe("the customer portal", () => {
   it("invites a customer by email; accepting links their login, and they see their own invoices only", async () => {
     const { owner, grill, suya, bill, customerUser } = await farm();
     expect(outbox().find((m) => m.to === "orders@grill.ng")?.subject).toBe("Your account with Fowlex Farms");
-    expect(await getCustomer(owner.farmId, grill.id)).toMatchObject({ hasLogin: true, invited: false });
+    expect(await getCustomer(owner.businessId, grill.id)).toMatchObject({ hasLogin: true, invited: false });
     expect(customerUser.email).toBe("orders@grill.ng");
 
     const mine = await bill(grill.id, 30);
@@ -140,7 +140,7 @@ describe("the customer portal", () => {
     const other = await createCustomer(owner, { name: "Hotel", type: "hotel", email: "h@hotel.ng" });
     const invited = await inviteCustomer(owner, other.id, ORIGIN);
     expect(invited.invited).toBe(true);
-    expect((await listCustomers(owner.farmId)).find((c) => c.id === other.id)?.invited).toBe(true);
+    expect((await listCustomers(owner.businessId)).find((c) => c.id === other.id)?.invited).toBe(true);
     await setCustomerStatus(owner, other.id, "archived");
     expect(await refusal(inviteCustomer(owner, other.id, ORIGIN))).toMatchObject({ code: "archived" });
   });

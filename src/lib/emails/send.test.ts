@@ -15,15 +15,16 @@ describe("sending in the farm's brand", () => {
   it("uses the farm's name until the business name is set, and only a PNG or JPEG logo", async () => {
     const farm = await makeFarm({ name: "Green Acres" });
     const farmId = String(farm._id);
-    expect(await farmBrand(farmId)).toMatchObject({
+    const businessId = String(farm.businessId);
+    expect(await farmBrand(businessId)).toMatchObject({
       name: "Green Acres",
       logoUrl: null,
       origin: "https://app.fowlex.com",
     });
-    await SettingsModel.create({ farmId, businessName: "Fowlex Farms", logoUrl: "https://blob.example/logo.svg" });
-    expect(await farmBrand(farmId)).toMatchObject({ name: "Green Acres", logoUrl: null });
+    await SettingsModel.create({ businessId, businessName: "Fowlex Farms", logoUrl: "https://blob.example/logo.svg" });
+    expect(await farmBrand(businessId)).toMatchObject({ name: "Green Acres", logoUrl: null });
     await SettingsModel.updateOne(
-      { farmId },
+      { businessId },
       {
         businessName: "Green Acres Ltd",
         logoUrl: "https://blob.example/logo.PNG?v=2",
@@ -31,7 +32,7 @@ describe("sending in the farm's brand", () => {
         email: "hi@ga.ng",
       },
     );
-    expect(await farmBrand(farmId, "http://localhost:3000")).toEqual({
+    expect(await farmBrand(businessId, "http://localhost:3000")).toEqual({
       name: "Green Acres Ltd",
       logoUrl: "https://blob.example/logo.PNG?v=2",
       origin: "http://localhost:3000",
@@ -39,15 +40,22 @@ describe("sending in the farm's brand", () => {
       phone: "0803",
       email: "hi@ga.ng",
     });
-    // A farm with no records at all still gets a name.
+    // A farm's id is taken for its business.
+    expect((await farmBrand(farmId)).name).toBe("Green Acres Ltd");
+    // A business with no records at all still gets a name.
     expect((await farmBrand(String(oid()))).name).toBe("Fowlex Farms");
   });
 
   it("sends HTML and plain text, with replies going to the farm", async () => {
     const farm = await makeFarm({ name: "Green Acres" });
-    await sendTemplate(String(farm._id), "ada@x.ng", passwordReset({ name: "Ada", link: "https://a/b", minutes: 30 }), {
-      attachments: [{ filename: "a.pdf", content: "AA==" }],
-    });
+    await sendTemplate(
+      String(farm.businessId),
+      "ada@x.ng",
+      passwordReset({ name: "Ada", link: "https://a/b", minutes: 30 }),
+      {
+        attachments: [{ filename: "a.pdf", content: "AA==" }],
+      },
+    );
     expect(outbox()[0]).toMatchObject({
       to: "ada@x.ng",
       subject: "Reset your Fowlex password",
@@ -56,8 +64,12 @@ describe("sending in the farm's brand", () => {
     expect(outbox()[0].html).toContain("<!DOCTYPE html>");
     expect(outbox()[0].text).toContain("Choose a new password: https://a/b");
     expect(outbox()[0].replyTo).toBeUndefined();
-    await SettingsModel.create({ farmId: farm._id, email: "hi@ga.ng" });
-    await sendTemplate(String(farm._id), "ada@x.ng", passwordReset({ name: "Ada", link: "https://a/b", minutes: 30 }));
+    await SettingsModel.create({ businessId: farm.businessId, email: "hi@ga.ng" });
+    await sendTemplate(
+      String(farm.businessId),
+      "ada@x.ng",
+      passwordReset({ name: "Ada", link: "https://a/b", minutes: 30 }),
+    );
     expect(outbox()[1]).toMatchObject({ replyTo: "hi@ga.ng" });
     expect(outbox()[1].attachments).toBeUndefined();
   });

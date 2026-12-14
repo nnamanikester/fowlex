@@ -37,7 +37,7 @@ describe("adding equipment the farm has", () => {
     const actor = await owner();
     const added = await addEquipment(actor, generator({ notes: "By the pen" }), TODAY);
     expect(added).toMatchObject({ name: "Generator", costKobo: 60_000_000, purchasedOn: "2026-01-10" });
-    const [expense] = await listExpenses(actor.farmId);
+    const [expense] = await listExpenses(actor.businessId);
     expect(expense).toMatchObject({
       date: "2026-01-10",
       category: "equipment",
@@ -49,7 +49,7 @@ describe("adding equipment the farm has", () => {
     expect(added.expenseId).toBe(expense.id);
     // Spread over its life, not counted all at once in a batch: it's capital.
     expect((await ExpenseModel.findOne({ _id: expense.id, farmId: actor.farmId }).lean())!.capital).toBe(true);
-    expect((await listAssets(actor.farmId, TODAY))[0].monthlyKobo).toBe(2_500_000);
+    expect((await listAssets(actor.businessId, TODAY))[0].monthlyKobo).toBe(2_500_000);
   });
 
   it("keeps one still owed as owed, and adds it once when sent twice", async () => {
@@ -57,7 +57,7 @@ describe("adding equipment the farm has", () => {
     const first = await addEquipment(actor, generator({ paidBy: "later", requestId: "equip-req-0001" }), TODAY);
     const again = await addEquipment(actor, generator({ paidBy: "later", requestId: "equip-req-0001" }), TODAY);
     expect(again.id).toBe(first.id);
-    expect(await listExpenses(actor.farmId)).toMatchObject([{ paymentStatus: "unpaid" }]);
+    expect(await listExpenses(actor.businessId)).toMatchObject([{ paymentStatus: "unpaid" }]);
   });
 
   it("names the field to fix as the equipment form knows it", async () => {

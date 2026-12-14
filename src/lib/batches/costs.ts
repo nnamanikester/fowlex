@@ -6,6 +6,7 @@ import { type BreakEven, breakEven } from "./break-even";
 import { connectDb } from "@/lib/db";
 import { costSheets, type CostSheet } from "@/lib/finance/batch-costs";
 import { batchOverhead } from "@/lib/finance/overhead";
+import type { FarmScope } from "@/lib/finance/scope";
 import { today as lagosToday } from "@/lib/dates";
 import { BatchModel } from "@/models/batch";
 import { ledger } from "@/lib/inventory/stock";
@@ -45,7 +46,8 @@ export type BatchCosts = {
  * What a batch has cost so far: expenses charged to it (approved, not equipment) and the stock it
  * used. Phase 8 adds its share of the farm's shared costs.
  */
-export async function batchCosts(farmId: string, batchId: string, today = lagosToday()): Promise<BatchCosts> {
+export async function batchCosts(farm: FarmScope, batchId: string, today = lagosToday()): Promise<BatchCosts> {
+  const { farmId } = farm;
   await connectDb();
   const empty = {
     expenses: [],
@@ -60,12 +62,12 @@ export async function batchCosts(farmId: string, batchId: string, today = lagosT
   if (!Types.ObjectId.isValid(batchId)) return empty;
   const id = new Types.ObjectId(batchId);
   const [expenses, used, orders] = await Promise.all([
-    ExpenseModel.find({ farmId, batchId: id, approval: { $ne: "rejected" } })
+    ExpenseModel.find({ businessId: farm.businessId, batchId: id, approval: { $ne: "rejected" } })
       .sort({ date: -1, createdAt: -1 })
       .lean(),
     StockMovementModel.find({ farmId, batchId: id, quantity: { $lt: 0 } }, { itemId: 1 }).lean(),
     SalesOrderModel.find(
-      { farmId, status: { $in: ["delivered", "invoiced"] }, "lines.batchId": id },
+      { businessId: farm.businessId, status: { $in: ["delivered", "invoiced"] }, "lines.batchId": id },
       { lines: 1 },
     ).lean(),
   ]);
@@ -119,11 +121,11 @@ export async function batchCosts(farmId: string, batchId: string, today = lagosT
     capital: e.capital ?? false,
   }));
   // The totals are the cost sheet's, so the page and every report agree.
-  const sheet = (await costSheets(farmId, [batchId])).get(batchId)!;
+  const sheet = (await costSheets(farm, [batchId])).get(batchId)!;
   const batch = await BatchModel.findOne({ farmId, _id: id }, { placedOn: 1, closedOn: 1 }).lean();
   const sharedKobo = batch
     ? (
-        await batchOverhead(farmId, { id: batchId, placedOn: batch.placedOn, closedOn: batch.closedOn ?? null }, today)
+        await batchOverhead(farm, { id: batchId, placedOn: batch.placedOn, closedOn: batch.closedOn ?? null }, today)
       ).reduce((n, m) => n + m.shareKobo, 0)
     : 0;
   return {
@@ -140,13 +142,13 @@ export async function batchCosts(farmId: string, batchId: string, today = lagosT
 
 /** The break-even price of each batch given (ids to prices), from its costs and sales so far. */
 export async function breakEvens(
-  farmId: string,
+  farm: FarmScope,
   batches: { id: string; liveBirds: number; totals: { lastWeight: { grams: number } | null } }[],
   today = lagosToday(),
 ): Promise<Record<string, BreakEven>> {
   const priced = await Promise.all(
     batches.map(async (b) => {
-      const costs = await batchCosts(farmId, b.id, today);
+      const costs = await batchCosts(farm, b.id, today);
       return [
         b.id,
         breakEven({

@@ -52,7 +52,7 @@ describe("costsByKind", () => {
     await spend("2026-11-05", "rent", 10_000_000);
     await spend("2026-10-25", "medication", 900_000, batch.id);
 
-    const [oct, nov] = await costsByKind(owner.farmId, ["2026-10", "2026-11"], TODAY);
+    const [oct, nov] = await costsByKind(owner, ["2026-10", "2026-11"], TODAY);
     // November: 4 bags of feed used (₦72,000), the catchers, and the rent shared out.
     expect(nov).toMatchObject({
       month: "2026-11",
@@ -65,7 +65,7 @@ describe("costsByKind", () => {
     expect(oct).toMatchObject({ chicks: 85_000_000, medication: 900_000, feed: 0 });
     for (const m of [oct, nov]) {
       const total = m.chicks + m.feed + m.medication + m.labour + m.other + m.sharedKobo;
-      expect(total).toBe((await monthPnl(owner.farmId, m.month, "accrual", TODAY)).costKobo);
+      expect(total).toBe((await monthPnl(owner, m.month, "accrual", TODAY)).costKobo);
     }
   });
 });

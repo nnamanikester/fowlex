@@ -23,7 +23,7 @@ export async function sendLowStockAlerts(origin: string, now = new Date()) {
   return everyBusiness(async () => {
     await connectDb();
     let sent = 0;
-    for (const farm of await FarmModel.find({}, { name: 1 }).lean()) {
+    for (const farm of await FarmModel.find({}, { name: 1, businessId: 1 }).lean()) {
       const farmId = String(farm._id);
       const items = await listItems(farmId);
       // Restocked: ready to warn again next time.
@@ -49,7 +49,7 @@ export async function sendLowStockAlerts(origin: string, now = new Date()) {
       }));
       for (const owner of owners) {
         await sendTemplate(
-          farmId,
+          String(farm.businessId),
           owner.email,
           lowStockEmail({ name: owner.name, farm: farm.name, items: list, link: `${origin}/inventory` }),
           { origin },

@@ -5,7 +5,7 @@ import { getInvoice, updateInvoice } from "@/lib/invoices/service";
 
 export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/invoices/[id]">) => {
   const actor = await requirePermission("invoice.read");
-  const invoice = await getInvoice(actor.farmId, (await context.params).id);
+  const invoice = await getInvoice(actor.businessId, (await context.params).id);
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   return NextResponse.json(invoice);
 });

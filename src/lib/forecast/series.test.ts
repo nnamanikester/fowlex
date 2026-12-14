@@ -13,11 +13,11 @@ const TODAY = "2026-11-28";
 
 /** A farm that spent and invoiced these amounts (₦) in these months, in round kobo. */
 async function farm(months: Record<string, { income?: number; costs?: number }>) {
-  const farmId = new Types.ObjectId();
+  const businessId = new Types.ObjectId();
   for (const [month, { income = 0, costs = 0 }] of Object.entries(months)) {
     if (costs)
       await ExpenseModel.collection.insertOne({
-        farmId,
+        businessId,
         number: `EXP-${Math.random()}`,
         category: "rent",
         date: `${month}-05`,
@@ -29,7 +29,7 @@ async function farm(months: Record<string, { income?: number; costs?: number }>)
       });
     if (income)
       await InvoiceModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId: new Types.ObjectId(),
         number: `INV-${Math.random()}`,
         state: "sent",
@@ -44,7 +44,7 @@ async function farm(months: Record<string, { income?: number; costs?: number }>)
         deletedAt: null,
       });
   }
-  return String(farmId);
+  return String(businessId);
 }
 
 const means = (points: { actualKobo: number | null; forecastKobo: number | null }[]) =>

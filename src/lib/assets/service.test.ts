@@ -41,7 +41,7 @@ describe("equipment", () => {
       bookValueKobo: 60_000_000 - 11 * 2_500_000,
       expenseId: null,
     });
-    expect((await listAssets(a.farmId, TODAY)).map((x) => x.name)).toEqual(["Perkins generator"]);
+    expect((await listAssets(a.businessId, TODAY)).map((x) => x.name)).toEqual(["Perkins generator"]);
     expect(await refusal(createAsset(a, { ...generator, usefulLifeMonths: 0 }, TODAY))).toMatchObject({
       field: "usefulLifeMonths",
     });
@@ -88,7 +88,7 @@ describe("equipment", () => {
     await expect(updateAsset(a, asset.id, generator, 0, TODAY)).rejects.toThrow("disk full");
     save.mockRestore();
     await deleteAsset(a, asset.id);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
     expect(await refusal(deleteAsset(a, asset.id))).toMatchObject({ status: 404 });
   });
 });
@@ -112,7 +112,7 @@ describe("equipment bought through Spend money", () => {
       TODAY,
     );
     expect(expense.capital).toBe(true);
-    const [asset] = await listAssets(a.farmId, TODAY);
+    const [asset] = await listAssets(a.businessId, TODAY);
     expect(asset).toMatchObject({
       costKobo: 60_000_000,
       purchasedOn: "2026-11-02",
@@ -129,7 +129,7 @@ describe("equipment bought through Spend money", () => {
     expect(edited).toMatchObject({ costKobo: 60_000_000, purchasedOn: "2026-11-02", usefulLifeMonths: 12 });
     expect(await refusal(deleteAsset(a, asset.id))).toMatchObject({ code: "has_expense" });
     await deleteExpense(a, expense.id);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
   });
 
   it("is checked before anything is saved, and only for equipment bought outright", async () => {
@@ -148,6 +148,6 @@ describe("equipment bought through Spend money", () => {
     );
     expect(expense.capital).toBe(false);
     expect((await createExpense(a, spend(undefined), {}, TODAY)).expense.capital).toBe(false);
-    expect(await listAssets(a.farmId, TODAY)).toEqual([]);
+    expect(await listAssets(a.businessId, TODAY)).toEqual([]);
   });
 });

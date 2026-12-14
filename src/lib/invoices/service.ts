@@ -105,16 +105,19 @@ const view = (i: Doc, customers: Customers, today: string): InvoiceView => {
   };
 };
 
-async function customersOf(farmId: string, ids: unknown[]): Promise<Customers> {
-  const docs = await CustomerModel.find({ farmId, _id: { $in: [...new Set(ids.map(String))] } }, { name: 1, email: 1 })
+async function customersOf(businessId: string, ids: unknown[]): Promise<Customers> {
+  const docs = await CustomerModel.find(
+    { businessId, _id: { $in: [...new Set(ids.map(String))] } },
+    { name: 1, email: 1 },
+  )
     .setOptions({ withDeleted: true })
     .lean();
   return new Map(docs.map((c) => [String(c._id), { name: c.name, email: c.email }]));
 }
 
-const views = async (farmId: string, docs: Doc[], today = lagosToday()) => {
+const views = async (businessId: string, docs: Doc[], today = lagosToday()) => {
   const customers = await customersOf(
-    farmId,
+    businessId,
     docs.map((d) => d.customerId),
   );
   return docs.map((d) => view(d, customers, today));
@@ -122,27 +125,27 @@ const views = async (farmId: string, docs: Doc[], today = lagosToday()) => {
 
 /** Invoices, newest first; one customer's when `customerId` is given. */
 export async function listInvoices(
-  farmId: string,
+  businessId: string,
   { customerId, today = lagosToday() }: { customerId?: string; today?: string } = {},
 ): Promise<InvoiceView[]> {
   await connectDb();
   if (customerId !== undefined && !Types.ObjectId.isValid(customerId)) return [];
-  const docs = (await InvoiceModel.find({ farmId, ...(customerId && { customerId }) })
+  const docs = (await InvoiceModel.find({ businessId, ...(customerId && { customerId }) })
     .sort({ issueDate: -1, number: -1 })
     .lean()) as unknown as Doc[];
-  return views(farmId, docs, today);
+  return views(businessId, docs, today);
 }
 
-export async function getInvoice(farmId: string, id: string, today = lagosToday()) {
+export async function getInvoice(businessId: string, id: string, today = lagosToday()) {
   await connectDb();
   if (!Types.ObjectId.isValid(id)) return null;
-  const doc = (await InvoiceModel.findOne({ _id: id, farmId }).lean()) as unknown as Doc | null;
-  return doc ? (await views(farmId, [doc], today))[0] : null;
+  const doc = (await InvoiceModel.findOne({ _id: id, businessId }).lean()) as unknown as Doc | null;
+  return doc ? (await views(businessId, [doc], today))[0] : null;
 }
 
 /** "200 birds from B-2026-01 · 440 kg at ₦3,200.00 a kg" for each line of an order, and its delivery charge. */
 async function linesFor(
-  farmId: string,
+  businessId: string,
   orders: {
     _id: unknown;
     number: string;
@@ -161,7 +164,7 @@ async function linesFor(
   }[],
 ) {
   const batchIds = orders.flatMap((o) => o.lines.map((l) => l.batchId));
-  const batches = await BatchModel.find({ farmId, _id: { $in: batchIds } }, { code: 1 })
+  const batches = await BatchModel.find({ businessId, _id: { $in: batchIds } }, { code: 1 })
     .setOptions({ withDeleted: true })
     .lean();
   const code = new Map(batches.map((b) => [String(b._id), b.code]));
@@ -217,7 +220,7 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     throw new HttpError(400, "invalid_invoice", "Enter the discount, or 0.", "discountKobo");
   const notes = typeof input.notes === "string" ? input.notes.trim().slice(0, 500) : "";
 
-  const orders = await SalesOrderModel.find({ farmId: actor.farmId, _id: { $in: ids } }).lean();
+  const orders = await SalesOrderModel.find({ businessId: actor.businessId, _id: { $in: ids } }).lean();
   if (orders.length !== ids.length) throw new HttpError(404, "not_found", "One of those orders isn't here any more.");
   const customerId = String(orders[0].customerId);
   if (orders.some((o) => String(o.customerId) !== customerId))
@@ -239,18 +242,21 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     );
   // An order's own invoice (made with it, nothing paid, only it on it) gives way to this one.
   const own = await InvoiceModel.find({
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     _id: { $in: orders.map((o) => o.invoiceId).filter(Boolean) },
   }).lean();
   const replaced = own.filter((i) => i.state === "draft" && i.paidKobo === 0 && i.orderIds.length === 1);
   const taken = orders.find((o) => o.invoiceId && !replaced.some((i) => String(i._id) === String(o.invoiceId)));
   if (taken) throw new HttpError(409, "not_delivered", `${taken.number} is on an invoice already.`, "orderIds");
-  const customer = await CustomerModel.findOne({ _id: customerId, farmId: actor.farmId }, { termsDays: 1 }).lean();
+  const customer = await CustomerModel.findOne(
+    { _id: customerId, businessId: actor.businessId },
+    { termsDays: 1 },
+  ).lean();
   const contractId = orders.find((o) => o.contractId)?.contractId;
   const contract = contractId ? await ContractModel.findById(contractId, { termsDays: 1 }).lean() : null;
-  const terms = contract?.termsDays ?? customer?.termsDays ?? (await readSettings(actor.farmId)).paymentTermsDays;
-  const settings = await readSettings(actor.farmId);
-  const lines = await linesFor(actor.farmId, orders as never);
+  const terms = contract?.termsDays ?? customer?.termsDays ?? (await readSettings(actor.businessId)).paymentTermsDays;
+  const settings = await readSettings(actor.businessId);
+  const lines = await linesFor(actor.businessId, orders as never);
   const totals = invoiceTotals(lines, discountKobo, settings.vatEnabled ? settings.vatRateBps : null);
   if (discountKobo > totals.subtotalKobo)
     throw new HttpError(400, "invalid_invoice", "The discount is more than the invoice.", "discountKobo");
@@ -273,10 +279,13 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     if (keep) {
       invoice = (await InvoiceModel.findOneAndUpdate({ _id: keep._id }, { $set: fields }, { session, new: true }))!;
     } else {
-      const number = await nextInvoiceNumber(actor.farmId, { now: new Date(`${issueDate}T12:00:00Z`), session });
-      [invoice] = await InvoiceModel.create([{ farmId: actor.farmId, createdBy: actor.id, number, ...fields }], {
-        session,
-      });
+      const number = await nextInvoiceNumber(actor.businessId, { now: new Date(`${issueDate}T12:00:00Z`), session });
+      [invoice] = await InvoiceModel.create(
+        [{ businessId: actor.businessId, createdBy: actor.id, number, ...fields }],
+        {
+          session,
+        },
+      );
     }
     if (gone.length)
       await InvoiceModel.updateMany(
@@ -287,7 +296,7 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     // Guarded, so two invoices can't take the same order at once.
     const moved = await SalesOrderModel.updateMany(
       {
-        farmId: actor.farmId,
+        businessId: actor.businessId,
         _id: { $in: ids },
         status: "delivered",
         invoiceId: { $in: [null, ...replaced.map((i) => i._id)] },
@@ -299,12 +308,12 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
       throw new HttpError(409, "not_delivered", "Someone invoiced one of those orders just now.", "orderIds");
     return invoice;
   });
-  return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
+  return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await InvoiceModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id) ? await InvoiceModel.findOne({ _id: id, businessId: actor.businessId }) : null;
   if (!doc) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   return doc;
 }
@@ -343,7 +352,7 @@ export async function updateInvoice(
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }
-  return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
+  return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }
 
 /** Emails the invoice as a PDF to the customer (again, if it was sent before). A draft becomes sent. */
@@ -351,7 +360,7 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
   const doc = await load(actor, id);
   if (doc.state === "void") throw new HttpError(409, "void", `${doc.number} is void, so it isn't sent.`);
   const customer = await CustomerModel.findOne(
-    { _id: doc.customerId, farmId: actor.farmId },
+    { _id: doc.customerId, businessId: actor.businessId },
     { name: 1, email: 1 },
   ).lean();
   if (!customer?.email)
@@ -360,14 +369,14 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
       "no_email",
       `Add ${customer?.name ?? "the customer"}'s email on their page to send them invoices.`,
     );
-  const { bytes, filename } = await invoicePdf(actor.farmId, id, today);
-  const settings = await readSettings(actor.farmId);
-  const v = (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
+  const { bytes, filename } = await invoicePdf(actor.businessId, id, today);
+  const settings = await readSettings(actor.businessId);
+  const v = (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
   const { payLinkToken } = await import("@/lib/collections/service");
-  const payLink = v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.farmId, id)}` : "";
-  const brand = await farmBrand(actor.farmId, origin);
+  const payLink = v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.businessId, id)}` : "";
+  const brand = await farmBrand(actor.businessId, origin);
   await sendTemplate(
-    actor.farmId,
+    actor.businessId,
     customer.email,
     invoiceSent({
       customer: customer.name,
@@ -396,7 +405,7 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
   );
   doc.set({ state: doc.state === "draft" ? "sent" : doc.state, sentAt: new Date(), sentTo: customer.email });
   await doc.save();
-  return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
+  return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }
 
 /**
@@ -416,7 +425,7 @@ export async function voidInvoice(actor: CurrentUser, id: string, reason: unknow
     await doc.save();
     // Off the invoice: an order billed after delivery is delivered again; one still to deliver stays so.
     await SalesOrderModel.updateMany(
-      { farmId: actor.farmId, invoiceId: doc._id },
+      { businessId: actor.businessId, invoiceId: doc._id },
       [
         {
           $set: {
@@ -428,16 +437,16 @@ export async function voidInvoice(actor: CurrentUser, id: string, reason: unknow
       { session, updatePipeline: true },
     );
   });
-  return (await views(actor.farmId, [doc.toObject() as unknown as Doc], today))[0];
+  return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }
 
 /** The invoice as a PDF: the farm, who it's for, each line, the totals, and how to pay. */
-export async function invoicePdf(farmId: string, id: string, today = lagosToday()) {
-  const invoice = await getInvoice(farmId, id, today);
+export async function invoicePdf(businessId: string, id: string, today = lagosToday()) {
+  const invoice = await getInvoice(businessId, id, today);
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   const [settings, customer] = await Promise.all([
-    readSettings(farmId),
-    CustomerModel.findOne({ _id: invoice.customerId, farmId }).setOptions({ withDeleted: true }).lean(),
+    readSettings(businessId),
+    CustomerModel.findOne({ _id: invoice.customerId, businessId }).setOptions({ withDeleted: true }).lean(),
   ]);
   const name = settings.businessName || "Farm";
   const status = STATUS_PILL[invoice.status];
@@ -515,10 +524,10 @@ const STATUS_PILL: Partial<Record<InvoiceStatus, { label: string; tone: Tone }>>
 };
 
 /** An order's invoice that has money on it: the order stays as it is. */
-export async function assertOrderUnpaid(farmId: string, order: { number: string; invoiceId?: unknown }) {
+export async function assertOrderUnpaid(businessId: string, order: { number: string; invoiceId?: unknown }) {
   if (!order.invoiceId) return;
   const invoice = await InvoiceModel.findOne(
-    { _id: order.invoiceId, farmId },
+    { _id: order.invoiceId, businessId },
     { number: 1, paidKobo: 1, state: 1 },
   ).lean();
   if (invoice && invoice.state !== "void" && invoice.paidKobo > 0)
@@ -535,16 +544,16 @@ export async function assertOrderUnpaid(farmId: string, order: { number: string;
  * what's already been paid on it: the difference is refunded first.
  */
 export async function assertDeliveryCoversPaid(
-  farmId: string,
+  businessId: string,
   order: { _id: unknown; number: string; invoiceId?: unknown },
   delivered: Record<string, unknown>,
 ) {
   if (!order.invoiceId) return;
-  const invoice = await InvoiceModel.findOne({ _id: order.invoiceId, farmId }).lean();
+  const invoice = await InvoiceModel.findOne({ _id: order.invoiceId, businessId }).lean();
   if (!invoice || invoice.state === "void" || !(invoice.paidKobo > 0)) return;
-  const orders = await SalesOrderModel.find({ farmId, _id: { $in: invoice.orderIds } }).lean();
+  const orders = await SalesOrderModel.find({ businessId, _id: { $in: invoice.orderIds } }).lean();
   const after = orders.map((o) => (String(o._id) === String(order._id) ? { ...o, ...delivered } : o));
-  const lines = await linesFor(farmId, after as never);
+  const lines = await linesFor(businessId, after as never);
   const subtotal = lines.reduce((n, l) => n + l.amountKobo, 0);
   const { totalKobo } = invoiceTotals(lines, Math.min(invoice.discountKobo, subtotal), invoice.vatRateBps ?? null);
   if (totalKobo < invoice.paidKobo)
@@ -564,27 +573,27 @@ export async function assertDeliveryCoversPaid(
  * less than what's been paid, which `assertDeliveryCoversPaid` checked).
  */
 export async function syncOrderInvoice(
-  farmId: string,
+  businessId: string,
   by: string | null,
   orderId: unknown,
   { delivered = false }: { delivered?: boolean } = {},
 ) {
   await connectDb();
-  const order = await SalesOrderModel.findOne({ _id: orderId, farmId }).lean();
+  const order = await SalesOrderModel.findOne({ _id: orderId, businessId }).lean();
   if (!order || order.status === "cancelled") return null;
   const issueDate = order.deliveredOn ?? order.deliveryDate;
-  const customer = await CustomerModel.findOne({ _id: order.customerId, farmId }, { termsDays: 1 })
+  const customer = await CustomerModel.findOne({ _id: order.customerId, businessId }, { termsDays: 1 })
     .setOptions({ withDeleted: true })
     .lean();
   const contract = order.contractId ? await ContractModel.findById(order.contractId, { termsDays: 1 }).lean() : null;
-  const settings = await readSettings(farmId);
+  const settings = await readSettings(businessId);
   const terms = contract?.termsDays ?? customer?.termsDays ?? settings.paymentTermsDays;
-  const existing = order.invoiceId ? await InvoiceModel.findOne({ _id: order.invoiceId, farmId }) : null;
+  const existing = order.invoiceId ? await InvoiceModel.findOne({ _id: order.invoiceId, businessId }) : null;
   if (existing && existing.state !== "void") {
     const paid = existing.paidKobo > 0;
     if (paid && !delivered) return existing;
-    const orders = await SalesOrderModel.find({ farmId, _id: { $in: existing.orderIds } }).lean();
-    const lines = await linesFor(farmId, orders as never);
+    const orders = await SalesOrderModel.find({ businessId, _id: { $in: existing.orderIds } }).lean();
+    const lines = await linesFor(businessId, orders as never);
     const totals = invoiceTotals(
       lines,
       Math.min(
@@ -599,14 +608,14 @@ export async function syncOrderInvoice(
     await existing.save();
     return existing;
   }
-  const lines = await linesFor(farmId, [order] as never);
+  const lines = await linesFor(businessId, [order] as never);
   const vat = settings.vatEnabled ? settings.vatRateBps : null;
   return withTransaction(async (session) => {
-    const number = await nextInvoiceNumber(farmId, { now: new Date(`${issueDate}T12:00:00Z`), session });
+    const number = await nextInvoiceNumber(businessId, { now: new Date(`${issueDate}T12:00:00Z`), session });
     const [invoice] = await InvoiceModel.create(
       [
         {
-          farmId,
+          businessId,
           createdBy: by,
           number,
           customerId: order.customerId,
@@ -631,19 +640,19 @@ export async function syncOrderInvoice(
  * waiting on it stop.
  */
 export async function dropOrderInvoice(
-  farmId: string,
+  businessId: string,
   order: { _id: unknown; number: string; invoiceId?: unknown },
   why: string,
 ) {
   if (!order.invoiceId) return;
-  const invoice = await InvoiceModel.findOne({ _id: order.invoiceId, farmId });
+  const invoice = await InvoiceModel.findOne({ _id: order.invoiceId, businessId });
   if (!invoice || invoice.state === "void") return;
   const others = invoice.orderIds.filter((id) => String(id) !== String(order._id));
   if (others.length) {
     // Billed with other orders: they stay on it, this one comes off.
     invoice.set({ orderIds: others });
     await invoice.save();
-    await syncOrderInvoice(farmId, null, others[0]);
+    await syncOrderInvoice(businessId, null, others[0]);
     return;
   }
   if (invoice.state === "draft") await invoice.softDelete();
@@ -653,7 +662,7 @@ export async function dropOrderInvoice(
   }
   const { CollectionModel } = await import("@/models/collection");
   await CollectionModel.updateMany(
-    { farmId, invoiceId: invoice._id, status: "waiting" },
+    { businessId, invoiceId: invoice._id, status: "waiting" },
     { $set: { status: "expired" } },
   );
 }

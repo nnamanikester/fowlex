@@ -9,6 +9,7 @@ import { categoryName } from "@/lib/expenses/categories";
 import { monthsBetween } from "@/lib/finance/overhead";
 import { customRange, type PeriodRange, readRange } from "@/lib/analytics/period";
 import { addPnl, type Basis, batchesPnl, periodPnl, type Pnl } from "@/lib/finance/pnl";
+import { wholeBusiness } from "@/lib/finance/scope";
 import { aging } from "@/lib/statements/service";
 import { AGING_BANDS, AGING_LABELS } from "@/lib/statements/rules";
 import { CustomerModel } from "@/models/customer";
@@ -35,32 +36,32 @@ const sum = (rows: Cell[][], i: number) => rows.reduce((n, r) => n + ((r[i] as n
 const named = (p: { from: string; to: string }) => formatRange(p);
 const fileDays = (p: { from: string; to: string }) => `${p.from}-to-${p.to}`;
 
-/** One report, ready for the page, a CSV or a PDF. */
-export async function buildReport(farmId: string, kind: ReportKind, o: ReportOptions): Promise<ReportTable> {
+/** One report of the whole business (its farms together), ready for the page, a CSV or a PDF. */
+export async function buildReport(businessId: string, kind: ReportKind, o: ReportOptions): Promise<ReportTable> {
   await connectDb();
   switch (kind) {
     case "profit":
-      return profit(farmId, o);
+      return profit(businessId, o);
     case "cashflow":
-      return cashflow(farmId, o);
+      return cashflow(businessId, o);
     case "expenses":
-      return expenses(farmId, o);
+      return expenses(businessId, o);
     case "sales":
-      return sales(farmId, o);
+      return sales(businessId, o);
     case "aging":
-      return whoOwes(farmId, o);
+      return whoOwes(businessId, o);
     case "payroll":
-      return payroll(farmId, o);
+      return payroll(businessId, o);
   }
 }
 
 /** Profit and loss by month, quarter or batch. */
-async function profit(farmId: string, { period, basis, by, today }: ReportOptions): Promise<ReportTable> {
+async function profit(businessId: string, { period, basis, by, today }: ReportOptions): Promise<ReportTable> {
   const basisWord = basis === "accrual" ? "invoiced" : "cash received";
   const note =
     "Direct costs are what each batch used; shared costs (rent, power, staff, equipment wear) are shared by bird-days. Income is net of VAT.";
   if (by === "batch") {
-    const batches = await batchesPnl(farmId, basis, today);
+    const batches = await batchesPnl(wholeBusiness(businessId), basis, today);
     const total = addPnl(batches);
     return {
       kind: "profit",
@@ -79,7 +80,7 @@ async function profit(farmId: string, { period, basis, by, today }: ReportOption
       note,
     };
   }
-  const report = await periodPnl(farmId, period, basis, today);
+  const report = await periodPnl(wholeBusiness(businessId), period, basis, today);
   // Quarters in the order they come, across years: "Q4 2025", "Q1 2026".
   const quarterOf = (month: string) => `Q${Math.ceil(Number(month.slice(5, 7)) / 3)} ${month.slice(0, 4)}`;
   const quarters = [...new Set(report.months.map((m) => quarterOf(m.month)))];
@@ -103,15 +104,17 @@ async function profit(farmId: string, { period, basis, by, today }: ReportOption
 }
 
 /** Money in (customers' payments) and out (expenses paid), by month, and the running net. */
-async function cashflow(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
-  const farm = new Types.ObjectId(farmId);
+async function cashflow(businessId: string, { period: r }: ReportOptions): Promise<ReportTable> {
+  const business = new Types.ObjectId(businessId);
   const [ins, outs] = await Promise.all([
     PaymentModel.aggregate<{ _id: string; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, date: { $gte: r.from, $lte: r.to } } },
+      { $match: { businessId: business, deletedAt: null, date: { $gte: r.from, $lte: r.to } } },
       { $group: { _id: { $substrCP: ["$date", 0, 7] }, kobo: { $sum: "$amountKobo" } } },
     ]),
     ExpenseModel.aggregate<{ _id: string; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, paymentStatus: "paid", paidOn: { $gte: r.from, $lte: r.to } } },
+      {
+        $match: { businessId: business, deletedAt: null, paymentStatus: "paid", paidOn: { $gte: r.from, $lte: r.to } },
+      },
       { $group: { _id: { $substrCP: ["$paidOn", 0, 7] }, kobo: { $sum: "$amountKobo" } } },
     ]),
   ]);
@@ -142,12 +145,12 @@ async function cashflow(farmId: string, { period: r }: ReportOptions): Promise<R
 }
 
 /** Approved spending in the period, by category, biggest first. */
-async function expenses(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
+async function expenses(businessId: string, { period: r }: ReportOptions): Promise<ReportTable> {
   const [rows, categories] = await Promise.all([
     ExpenseModel.aggregate<{ _id: string; count: number; kobo: number }>([
       {
         $match: {
-          farmId: new Types.ObjectId(farmId),
+          businessId: new Types.ObjectId(businessId),
           deletedAt: null,
           approval: { $in: ["approved", null] },
           date: { $gte: r.from, $lte: r.to },
@@ -156,7 +159,7 @@ async function expenses(farmId: string, { period: r }: ReportOptions): Promise<R
       { $group: { _id: "$category", count: { $sum: 1 }, kobo: { $sum: "$amountKobo" } } },
       { $sort: { kobo: -1, _id: 1 } },
     ]),
-    listCategories(farmId),
+    listCategories(businessId),
   ]);
   const total = rows.reduce((n, x) => n + x.kobo, 0);
   const share = (kobo: number) => (total ? Math.round((kobo / total) * 1000) / 10 : null);
@@ -178,13 +181,13 @@ async function expenses(farmId: string, { period: r }: ReportOptions): Promise<R
 }
 
 /** Each customer's period: invoiced, paid, and what they owe now. */
-async function sales(farmId: string, { period: r, today }: ReportOptions): Promise<ReportTable> {
-  const farm = new Types.ObjectId(farmId);
+async function sales(businessId: string, { period: r, today }: ReportOptions): Promise<ReportTable> {
+  const business = new Types.ObjectId(businessId);
   const [invoiced, paid, owing] = await Promise.all([
     InvoiceModel.aggregate<{ _id: Types.ObjectId; count: number; kobo: number }>([
       {
         $match: {
-          farmId: farm,
+          businessId: business,
           deletedAt: null,
           issueDate: { $gte: r.from, $lte: r.to },
           $or: [{ state: "sent" }, { state: "draft", paidKobo: { $gt: 0 } }],
@@ -193,15 +196,15 @@ async function sales(farmId: string, { period: r, today }: ReportOptions): Promi
       { $group: { _id: "$customerId", count: { $sum: 1 }, kobo: { $sum: "$totalKobo" } } },
     ]),
     PaymentModel.aggregate<{ _id: Types.ObjectId; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, date: { $gte: r.from, $lte: r.to } } },
+      { $match: { businessId: business, deletedAt: null, date: { $gte: r.from, $lte: r.to } } },
       { $group: { _id: "$customerId", kobo: { $sum: "$amountKobo" } } },
     ]),
-    aging(farmId, today),
+    aging(businessId, today),
   ]);
   const ids = [...new Set([...invoiced, ...paid].map((x) => String(x._id)))];
   const names = new Map(
     (
-      await CustomerModel.find({ farmId, _id: { $in: ids } }, { name: 1 })
+      await CustomerModel.find({ businessId, _id: { $in: ids } }, { name: 1 })
         .setOptions({ withDeleted: true })
         .lean()
     ).map((c) => [String(c._id), c.name]),
@@ -235,8 +238,8 @@ async function sales(farmId: string, { period: r, today }: ReportOptions): Promi
 }
 
 /** What every customer owes today, by how late it is. */
-async function whoOwes(farmId: string, { today }: ReportOptions): Promise<ReportTable> {
-  const a = await aging(farmId, today);
+async function whoOwes(businessId: string, { today }: ReportOptions): Promise<ReportTable> {
+  const a = await aging(businessId, today);
   return {
     kind: "aging",
     title: "Who owes what",
@@ -254,9 +257,9 @@ async function whoOwes(farmId: string, { today }: ReportOptions): Promise<Report
 }
 
 /** Each approved pay run in the period's months: people paid, gross, bonuses, deductions, advances, net. */
-async function payroll(farmId: string, { period: r }: ReportOptions): Promise<ReportTable> {
+async function payroll(businessId: string, { period: r }: ReportOptions): Promise<ReportTable> {
   const runs = await PayrollRunModel.find({
-    farmId,
+    businessId,
     status: "approved",
     period: { $gte: r.from.slice(0, 7), $lte: r.to.slice(0, 7) },
   })

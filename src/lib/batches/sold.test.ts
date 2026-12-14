@@ -41,7 +41,7 @@ async function farm() {
 describe("what a batch's birds have sold for", () => {
   it("counts its own birds on delivered orders and sales, not another batch's or one still to deliver", async () => {
     const { owner, a, b } = await farm();
-    expect((await batchCosts(owner.farmId, a.id, TODAY)).soldKobo).toBe(0);
+    expect((await batchCosts(owner, a.id, TODAY)).soldKobo).toBe(0);
 
     // Two birds sold at the gate for ₦7,000 each.
     await quickSale(owner, { birds: 2, batchId: a.id, pricing: "perBird", priceKobo: 700_000, paidBy: "cash" }, TODAY);
@@ -71,9 +71,9 @@ describe("what a batch's birds have sold for", () => {
       notes: "",
     });
 
-    expect((await batchCosts(owner.farmId, a.id, TODAY)).soldKobo).toBe(1_400_000 + 6_500_000);
-    expect((await batchCosts(owner.farmId, b.id, TODAY)).soldKobo).toBe(3_250_000);
-    expect((await batchCosts(owner.farmId, "not-an-id", TODAY)).soldKobo).toBe(0);
+    expect((await batchCosts(owner, a.id, TODAY)).soldKobo).toBe(1_400_000 + 6_500_000);
+    expect((await batchCosts(owner, b.id, TODAY)).soldKobo).toBe(3_250_000);
+    expect((await batchCosts(owner, "not-an-id", TODAY)).soldKobo).toBe(0);
   });
 
   it("prices each batch to make back what it cost, less what it has sold for", async () => {
@@ -81,10 +81,10 @@ describe("what a batch's birds have sold for", () => {
     // 100 chicks at ₦850: ₦85,000 spent. Two sell for ₦7,000 each, so ₦71,000 over the 98 left.
     await quickSale(owner, { birds: 2, batchId: a.id, pricing: "perBird", priceKobo: 700_000, paidBy: "cash" }, TODAY);
     const view = (await getBatch(owner.farmId, a.id, TODAY))!;
-    expect((await batchCosts(owner.farmId, a.id, TODAY)).totalKobo).toBe(8_500_000);
-    const { [a.id]: price } = await breakEvens(owner.farmId, [view], TODAY);
+    expect((await batchCosts(owner, a.id, TODAY)).totalKobo).toBe(8_500_000);
+    const { [a.id]: price } = await breakEvens(owner, [view], TODAY);
     // ₦71,000 / 98 = ₦724.49, up to ₦725 a bird; no kg price before they're weighed.
     expect(price).toEqual({ toCoverKobo: 7_100_000, covered: false, perBirdKobo: 72_500, perKgKobo: null });
-    expect(await breakEvens(owner.farmId, [], TODAY)).toEqual({});
+    expect(await breakEvens(owner, [], TODAY)).toEqual({});
   });
 });

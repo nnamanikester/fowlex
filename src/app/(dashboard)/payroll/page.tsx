@@ -25,7 +25,7 @@ export default function PayrollPage() {
 async function Payroll() {
   const user = await requireUser();
   const now = await requestToday();
-  const [runs, employees] = await Promise.all([listRuns(user.farmId), loadEmployees(user.farmId)]);
+  const [runs, employees] = await Promise.all([listRuns(user.businessId), loadEmployees(user.businessId)]);
   return (
     <PayrollBoard
       runs={runs}

@@ -24,16 +24,16 @@ export default function RunPage({ params }: PageProps<"/payroll/[id]">) {
 async function Run({ params }: Pick<PageProps<"/payroll/[id]">, "params">) {
   const user = await requireUser();
   const { id } = await params;
-  const run = await getRun(user.farmId, id);
+  const run = await getRun(user.businessId, id);
   if (!run) notFound();
   const showMoney = can(user.role, "expense.read");
   const [expenses, suppliers, items, batches, categories] = showMoney
     ? await Promise.all([
-        loadExpenses(user.farmId),
-        loadSuppliers(user.farmId),
+        loadExpenses(user.businessId),
+        loadSuppliers(user.businessId),
         loadItems(user.farmId),
         loadBatches(user.farmId),
-        loadCategories(user.farmId),
+        loadCategories(user.businessId),
       ])
     : [[], [], [], [], []];
   const mine = new Set(run.lines.map((l) => l.expense?.id).filter(Boolean));

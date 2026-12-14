@@ -5,7 +5,7 @@ import { statementPdf } from "@/lib/statements/service";
 export const GET = apiRoute(async (request: Request, context: RouteContext<"/api/customers/[id]/statement/pdf">) => {
   const actor = await requirePermission("invoice.read");
   const params = new URL(request.url).searchParams;
-  const { bytes, filename } = await statementPdf(actor.farmId, (await context.params).id, {
+  const { bytes, filename } = await statementPdf(actor.businessId, (await context.params).id, {
     from: params.get("from") ?? undefined,
     to: params.get("to") ?? undefined,
   });

@@ -31,23 +31,23 @@ const FIELDS = [
   "houseRestDays",
 ] as const satisfies readonly (keyof SettingsInput)[];
 
-/** The farm's settings, created with the defaults the first time. */
-export async function getSettings(farmId: string) {
+/** The business's settings (shared by its farms), created with the defaults the first time. */
+export async function getSettings(businessId: string) {
   await connectDb();
-  const settings = await SettingsModel.findOne({ farmId });
+  const settings = await SettingsModel.findOne({ businessId });
   if (settings) return settings;
   try {
-    return await SettingsModel.create({ farmId });
+    return await SettingsModel.create({ businessId });
   } catch (error) {
     // Two first reads at once: the other one created it.
-    if ((error as { code?: number }).code === 11000) return (await SettingsModel.findOne({ farmId }))!;
+    if ((error as { code?: number }).code === 11000) return (await SettingsModel.findOne({ businessId }))!;
     throw error;
   }
 }
 
 /** The settings as the form edits them. */
-export async function readSettings(farmId: string): Promise<SettingsInput & { overheadMethod: string }> {
-  return toForm(await getSettings(farmId));
+export async function readSettings(businessId: string): Promise<SettingsInput & { overheadMethod: string }> {
+  return toForm(await getSettings(businessId));
 }
 
 function toForm(s: Awaited<ReturnType<typeof getSettings>>): SettingsInput & { overheadMethod: string } {
@@ -69,7 +69,7 @@ export async function updateSettings(actor: CurrentUser, input: Record<string, u
   const [field] = Object.keys(errors) as (keyof SettingsInput)[];
   if (field) throw new HttpError(400, "invalid_settings", errors[field]!, field);
 
-  const settings = await getSettings(actor.farmId);
+  const settings = await getSettings(actor.businessId);
   settings.set(values);
   await settings.save();
   return toForm(settings); // The saved document, without reading it back.
@@ -81,12 +81,12 @@ export async function updateSettings(actor: CurrentUser, input: Record<string, u
  * the one used: changing it changes the number on the next invoice.
  */
 export async function nextInvoiceNumber(
-  farmId: string,
+  businessId: string,
   { now = new Date(), session }: { now?: Date; session?: ClientSession } = {},
 ) {
-  await getSettings(farmId);
+  await getSettings(businessId);
   const before = await SettingsModel.findOneAndUpdate(
-    { farmId },
+    { businessId },
     { $inc: { nextInvoiceNumber: 1 } },
     // Each invoice moving the counter isn't a settings change; an owner setting it by hand is.
     { session, returnDocument: "before", ...SKIP_AUDIT },

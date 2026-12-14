@@ -33,7 +33,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
   const [items, batches, data] = await Promise.all([
     loadItems(user.farmId),
     loadBatches(user.farmId),
-    overview(user.farmId, now, asked),
+    overview(user.businessId, now, asked),
   ]);
   // Used and never bought has its own card; low is what's left, and running out.
   const low = items.filter((i) => i.low && i.onHand >= 0).sort((a, b) => a.onHand - b.onHand);

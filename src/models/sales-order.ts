@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { PRICINGS } from "@/lib/contracts/rules";
 import { ORDER_STATUSES } from "@/lib/sales/rules";
 
@@ -90,19 +90,19 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (o) => String(o.number) } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (o) => String(o.number) } });
 schema.index(
-  { farmId: 1, clientRequestId: 1 },
+  { businessId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
 );
-schema.index({ farmId: 1, number: 1 }, { unique: true });
-schema.index({ farmId: 1, customerId: 1, status: 1 });
-schema.index({ farmId: 1, "lines.batchId": 1, status: 1 });
+schema.index({ businessId: 1, number: 1 }, { unique: true });
+schema.index({ businessId: 1, customerId: 1, status: 1 });
+schema.index({ businessId: 1, "lines.batchId": 1, status: 1 });
 schema.index(
-  { farmId: 1, requestId: 1 },
+  { businessId: 1, requestId: 1 },
   { unique: true, partialFilterExpression: { requestId: { $type: "string" } } },
 );
 
-export type SalesOrder = InferSchemaType<typeof schema> & Base;
+export type SalesOrder = InferSchemaType<typeof schema> & BusinessBase;
 export const SalesOrderModel =
   (models.SalesOrder as Model<SalesOrder, object, SoftDeleteMethods>) ?? model("SalesOrder", schema);

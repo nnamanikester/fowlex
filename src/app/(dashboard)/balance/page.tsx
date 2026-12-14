@@ -29,7 +29,7 @@ async function Balance() {
   const user = await requireUser();
   // The balance moves by the minute: always read it at request time.
   await connection();
-  const [summary, entries] = await Promise.all([balanceSummary(user.farmId), listEntries(user.farmId)]);
+  const [summary, entries] = await Promise.all([balanceSummary(user.businessId), listEntries(user.businessId)]);
   return (
     <BalanceBoard
       summary={summary}

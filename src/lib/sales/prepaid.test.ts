@@ -55,7 +55,7 @@ describe("orders paid in advance", () => {
     const { owner, order } = await paidAhead();
     const done = await deliverOrder(owner, order.id, {}, order.version, TODAY);
     expect(done).toMatchObject({ status: "delivered", deliveredOn: TODAY, totalKobo: 141_300_000 });
-    expect((await getInvoice(owner.farmId, order.invoiceId!, TODAY))!).toMatchObject({
+    expect((await getInvoice(owner.businessId, order.invoiceId!, TODAY))!).toMatchObject({
       status: "paid",
       totalKobo: 141_300_000,
       balanceKobo: 0,
@@ -71,7 +71,7 @@ describe("orders paid in advance", () => {
       order.version,
       TODAY,
     );
-    expect((await getInvoice(owner.farmId, order.invoiceId!, TODAY))!).toMatchObject({
+    expect((await getInvoice(owner.businessId, order.invoiceId!, TODAY))!).toMatchObject({
       status: "part-paid",
       totalKobo: 144_500_000,
       paidKobo: 141_300_000,
@@ -94,7 +94,7 @@ describe("orders paid in advance", () => {
     ).toMatchObject({
       status: 409,
       code: "paid_more",
-      message: `${order.number} comes to ₦1,285,000.00 delivered, but ₦1,413,000.00 was paid on ${(await getInvoice(owner.farmId, order.invoiceId!, TODAY))!.number}. Record a refund of ₦128,000.00 first.`,
+      message: `${order.number} comes to ₦1,285,000.00 delivered, but ₦1,413,000.00 was paid on ${(await getInvoice(owner.businessId, order.invoiceId!, TODAY))!.number}. Record a refund of ₦128,000.00 first.`,
     });
     // Changing or cancelling a paid order still waits for a refund, as before.
     expect(await refusal(updateOrder(owner, order.id, { deliveryKobo: 0 }, order.version))).toMatchObject({

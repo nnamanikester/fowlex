@@ -29,7 +29,7 @@ async function Batches() {
   const [batches, houses, suppliers] = await Promise.all([
     loadBatches(user.farmId),
     loadHouses(user.farmId),
-    can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
+    can(user.role, "supplier.read") ? loadSuppliers(user.businessId) : Promise.resolve([]),
   ]);
   // What the batch pages warn about, for every batch at once.
   const alerts = await batchAlerts(user.farmId, batches, now);

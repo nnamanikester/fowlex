@@ -8,14 +8,14 @@ import { SalesOrderModel } from "@/models/sales-order";
 
 /**
  * What a tray of eggs sells for: the average price a tray on eggs delivered in the last 90 days,
- * weighted by trays; null when the farm hasn't sold eggs lately.
+ * weighted by trays; null when the business hasn't sold eggs lately.
  */
-export async function eggTrayPrice(farmId: string, today: string) {
+export async function eggTrayPrice(businessId: string, today: string) {
   await connectDb();
   const [row] = await SalesOrderModel.aggregate<{ trays: number; kobo: number }>([
     {
       $match: {
-        farmId: new Types.ObjectId(farmId),
+        businessId: new Types.ObjectId(businessId),
         status: { $in: ["delivered", "invoiced"] },
         deliveredOn: { $gte: addDays(today, -90), $lte: today },
         deletedAt: null,

@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { SUPPLIES } from "@/lib/suppliers/rules";
 
 /**
@@ -37,9 +37,9 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (s) => String(s.name), exclude: ["nameKey"] } });
-schema.index({ farmId: 1, nameKey: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (s) => String(s.name), exclude: ["nameKey"] } });
+schema.index({ businessId: 1, nameKey: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 
-export type Supplier = InferSchemaType<typeof schema> & Base;
+export type Supplier = InferSchemaType<typeof schema> & BusinessBase;
 export const SupplierModel =
   (models.Supplier as Model<Supplier, object, SoftDeleteMethods>) ?? model("Supplier", schema);

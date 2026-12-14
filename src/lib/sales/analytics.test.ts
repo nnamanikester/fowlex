@@ -15,10 +15,10 @@ const TODAY = "2026-11-28";
 
 describe("paymentMix", () => {
   it("adds up what customers paid between two days, by how", async () => {
-    const farmId = new Types.ObjectId();
+    const businessId = new Types.ObjectId();
     const pay = (date: string, method: string, amountKobo: number) =>
       PaymentModel.collection.insertOne({
-        farmId,
+        businessId,
         invoiceId: new Types.ObjectId(),
         customerId: new Types.ObjectId(),
         amountKobo,
@@ -30,7 +30,7 @@ describe("paymentMix", () => {
     await pay("2026-11-05", "cash", 50_000);
     await pay("2026-11-07", "paystack", 70_000);
     await pay("2026-10-30", "bank-transfer", 999);
-    expect(await paymentMix(String(farmId), "2026-11-01", "2026-11-28")).toEqual({
+    expect(await paymentMix(String(businessId), "2026-11-01", "2026-11-28")).toEqual({
       "bank-transfer": 0,
       cash: 150_000,
       paystack: 70_000,
@@ -62,16 +62,16 @@ describe("comingSales", () => {
       ).batch;
     const soon = await place("2026-11-01"); // Sells 13 December.
     await place("2026-11-27"); // Sells 8 January: past 30 days.
-    expect((await comingSales(owner.farmId, TODAY)).map((s) => [s.code, s.saleOn, s.salesKobo])).toEqual([
+    expect((await comingSales(owner, TODAY)).map((s) => [s.code, s.saleOn, s.salesKobo])).toEqual([
       [soon.code, "2026-12-13", null],
     ]);
     // With a price a bird, what they'd bring.
     await SettingsModel.collection.updateOne(
-      { farmId: new Types.ObjectId(owner.farmId) },
+      { businessId: new Types.ObjectId(owner.businessId) },
       { $set: { prices: [{ _id: new Types.ObjectId(), name: "Live bird", pricing: "perBird", priceKobo: 700_000 }] } },
       { upsert: true },
     );
-    const [sale] = await comingSales(owner.farmId, TODAY);
+    const [sale] = await comingSales(owner, TODAY);
     expect(sale).toMatchObject({ daysLeft: 15, birds: 1000, salesKobo: 1000 * 700_000 });
   });
 });

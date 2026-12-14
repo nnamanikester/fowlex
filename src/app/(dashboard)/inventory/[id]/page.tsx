@@ -29,8 +29,8 @@ async function Item({ params, searchParams }: PageProps<"/inventory/[id]">) {
     loadItems(user.farmId),
     loadMovements(user.farmId, id),
     loadBatches(user.farmId),
-    canBuy ? loadSuppliers(user.farmId) : Promise.resolve([]),
-    loadCategories(user.farmId),
+    canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
+    loadCategories(user.businessId),
   ]);
   const item = items.find((i) => i.id === id);
   if (!item) notFound();

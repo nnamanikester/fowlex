@@ -107,25 +107,25 @@ const view = (c: Doc, names: Map<string, string>, today: string, pending: Change
   pendingChange: pending,
 });
 
-async function customerNames(farmId: string) {
-  const customers = await CustomerModel.find({ farmId }, { name: 1 }).setOptions({ withDeleted: true }).lean();
+async function customerNames(businessId: string) {
+  const customers = await CustomerModel.find({ businessId }, { name: 1 }).setOptions({ withDeleted: true }).lean();
   return new Map(customers.map((c) => [String(c._id), c.name]));
 }
 
 /** Contracts, newest start first; one customer's when `customerId` is given. */
 export async function listContracts(
-  farmId: string,
+  businessId: string,
   { customerId, today = lagosToday() }: { customerId?: string; today?: string } = {},
 ): Promise<ContractView[]> {
   await connectDb();
   if (customerId !== undefined && !Types.ObjectId.isValid(customerId)) return [];
   const [docs, names] = await Promise.all([
-    ContractModel.find({ farmId, ...(customerId && { customerId }) })
+    ContractModel.find({ businessId, ...(customerId && { customerId }) })
       .sort({ startDate: -1, number: -1 })
       .lean(),
-    customerNames(farmId),
+    customerNames(businessId),
   ]);
-  const waiting = (await ContractChangeModel.find({ farmId, status: "pending" }).lean()) as unknown as ChangeDoc[];
+  const waiting = (await ContractChangeModel.find({ businessId, status: "pending" }).lean()) as unknown as ChangeDoc[];
   const who = await namesOf(waiting.map((w) => w.createdBy));
   const pending = new Map(
     await Promise.all(waiting.map(async (w) => [String(w.contractId), await changeView(w, who)] as const)),
@@ -137,17 +137,17 @@ export async function listContracts(
  * The contract that sets a customer's price on a day: active and running then. There is at most
  * one, since two active contracts for a customer can't overlap.
  */
-export async function contractFor(farmId: string, customerId: string, day: string) {
+export async function contractFor(businessId: string, customerId: string, day: string) {
   await connectDb();
   if (!Types.ObjectId.isValid(customerId)) return null;
   const doc = await ContractModel.findOne({
-    farmId,
+    businessId,
     customerId,
     status: "active",
     startDate: { $lte: day },
     endDate: { $gte: day },
   }).lean();
-  return doc ? view(doc as unknown as Doc, await customerNames(farmId), day) : null;
+  return doc ? view(doc as unknown as Doc, await customerNames(businessId), day) : null;
 }
 
 function clean(input: Record<string, unknown>) {
@@ -172,20 +172,20 @@ function clean(input: Record<string, unknown>) {
   return { ...v, document: v.document ? { url: v.document.url, name: String(v.document.name ?? "") } : null };
 }
 
-async function assertCustomer(farmId: string, id: string) {
-  const customer = await CustomerModel.findOne({ _id: id, farmId }, { name: 1, status: 1 }).lean();
+async function assertCustomer(businessId: string, id: string) {
+  const customer = await CustomerModel.findOne({ _id: id, businessId }, { name: 1, status: 1 }).lean();
   if (!customer) throw new HttpError(400, "invalid_contract", "Choose a customer on the list.", "customerId");
   return customer;
 }
 
 /** A customer can't have two active contracts on the same days: then an order knows its price. */
 async function assertNoOverlap(
-  farmId: string,
+  businessId: string,
   c: { customerId: string | Types.ObjectId; startDate: string; endDate: string },
   except?: Types.ObjectId,
 ) {
   const clash = await ContractModel.findOne({
-    farmId,
+    businessId,
     customerId: c.customerId,
     status: "active",
     startDate: { $lte: c.endDate },
@@ -208,16 +208,16 @@ async function assertNoOverlap(
 export async function createContract(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
   await connectDb();
   const values = clean(input);
-  await assertCustomer(actor.farmId, values.customerId);
+  await assertCustomer(actor.businessId, values.customerId);
   const activate = input.activate === true;
-  if (activate) await assertNoOverlap(actor.farmId, values);
+  if (activate) await assertNoOverlap(actor.businessId, values);
   const year = values.startDate.slice(0, 4);
-  const seq = await nextSequence(actor.farmId, `contract:${year}`);
+  const seq = await nextSequence(actor.businessId, `contract:${year}`);
   const doc = await ContractModel.create({
     ...values,
     number: `CON-${year}-${String(seq).padStart(4, "0")}`,
     status: activate ? "active" : "draft",
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     createdBy: actor.id,
   });
   if (typeof input.saveAsTemplate === "string" && input.saveAsTemplate.trim())
@@ -226,7 +226,7 @@ export async function createContract(actor: CurrentUser, input: Record<string, u
       name: input.saveAsTemplate,
       months: monthsBetween(values.startDate, values.endDate),
     });
-  return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+  return view(doc.toObject() as unknown as Doc, await customerNames(actor.businessId), today);
 }
 
 /** The whole months a contract runs (at least one): a template's length from a contract's dates. */
@@ -238,7 +238,9 @@ export function monthsBetween(start: string, end: string) {
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await ContractModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await ContractModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That contract isn't here any more.");
   return doc;
 }
@@ -266,21 +268,21 @@ export async function updateContract(
     if (!Object.keys(after).length)
       return view(
         doc.toObject() as unknown as Doc,
-        await customerNames(actor.farmId),
+        await customerNames(actor.businessId),
         today,
-        await pendingFor(actor.farmId, doc._id),
+        await pendingFor(actor.businessId, doc._id),
       );
-    await assertNoOverlap(actor.farmId, values, doc._id);
+    await assertNoOverlap(actor.businessId, values, doc._id);
     const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
     if (!can(actor.role, "contract.approve")) {
-      if (await ContractChangeModel.exists({ farmId: actor.farmId, contractId: doc._id, status: "pending" }))
+      if (await ContractChangeModel.exists({ businessId: actor.businessId, contractId: doc._id, status: "pending" }))
         throw new HttpError(
           409,
           "change_waiting",
           `A change to ${doc.number} is already waiting for an owner. Wait for their answer, or ask them.`,
         );
       const change = await ContractChangeModel.create({
-        farmId: actor.farmId,
+        businessId: actor.businessId,
         createdBy: actor.id,
         contractId: doc._id,
         before,
@@ -292,14 +294,14 @@ export async function updateContract(
       );
       return view(
         doc.toObject() as unknown as Doc,
-        await customerNames(actor.farmId),
+        await customerNames(actor.businessId),
         today,
         await changeView(change.toObject()),
       );
     }
     // An owner's change is approved as it's made, and kept on the record like any other.
     await ContractChangeModel.create({
-      farmId: actor.farmId,
+      businessId: actor.businessId,
       createdBy: actor.id,
       contractId: doc._id,
       before,
@@ -319,7 +321,7 @@ export async function updateContract(
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }
-  return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+  return view(doc.toObject() as unknown as Doc, await customerNames(actor.businessId), today);
 }
 
 type ChangeDoc = {
@@ -379,9 +381,9 @@ async function changeView(c: ChangeDoc, who?: Map<string, string>): Promise<Chan
   };
 }
 
-async function pendingFor(farmId: string, contractId: unknown) {
+async function pendingFor(businessId: string, contractId: unknown) {
   const c = await ContractChangeModel.findOne({
-    farmId,
+    businessId,
     contractId: contractId as Types.ObjectId,
     status: "pending",
   }).lean();
@@ -389,10 +391,10 @@ async function pendingFor(farmId: string, contractId: unknown) {
 }
 
 /** Every change to a contract, newest first: waiting, approved and turned down. */
-export async function listChanges(farmId: string, contractId: string) {
+export async function listChanges(businessId: string, contractId: string) {
   await connectDb();
   if (!Types.ObjectId.isValid(contractId)) return [];
-  const docs = (await ContractChangeModel.find({ farmId, contractId })
+  const docs = (await ContractChangeModel.find({ businessId, contractId })
     .sort({ _id: -1 })
     .lean()) as unknown as ChangeDoc[];
   const who = await namesOf(docs.flatMap((d) => [d.createdBy, d.decidedBy]));
@@ -401,13 +403,18 @@ export async function listChanges(farmId: string, contractId: string) {
 
 async function tellOwners(actor: CurrentUser, number: string, link: string) {
   const owners = await UserModel.find(
-    { farmId: actor.farmId, role: "owner", status: "active" },
+    { businessId: actor.businessId, role: "owner", status: "active" },
     { email: 1, name: 1 },
   ).lean();
   for (const o of owners)
-    await sendTemplate(actor.farmId, o.email, contractChangeAsked({ owner: o.name, actor: actor.name, number, link }), {
-      origin: new URL(link).origin,
-    });
+    await sendTemplate(
+      actor.businessId,
+      o.email,
+      contractChangeAsked({ owner: o.name, actor: actor.name, number, link }),
+      {
+        origin: new URL(link).origin,
+      },
+    );
 }
 
 /**
@@ -422,7 +429,7 @@ export async function decideChange(
 ) {
   await connectDb();
   const change = Types.ObjectId.isValid(changeId)
-    ? await ContractChangeModel.findOne({ _id: changeId, farmId: actor.farmId })
+    ? await ContractChangeModel.findOne({ _id: changeId, businessId: actor.businessId })
     : null;
   if (!change) throw new HttpError(404, "not_found", "That change isn't here any more.");
   if (change.status !== "pending") throw new HttpError(409, "decided", `That change was ${change.status} already.`);
@@ -437,7 +444,7 @@ export async function decideChange(
       ...(change.after as object),
       customerId: String(doc.customerId),
     });
-    if (doc.status === "active") await assertNoOverlap(actor.farmId, values, doc._id);
+    if (doc.status === "active") await assertNoOverlap(actor.businessId, values, doc._id);
     if (values.endDate !== doc.endDate) doc.endingWarnedAt = null;
     doc.set(values);
     await doc.save();
@@ -452,7 +459,7 @@ export async function decideChange(
   const asker = await UserModel.findById(change.createdBy, { email: 1, name: 1 }).lean();
   if (asker)
     await sendTemplate(
-      actor.farmId,
+      actor.businessId,
       asker.email,
       contractChangeDecided({
         name: asker.name,
@@ -463,15 +470,15 @@ export async function decideChange(
         link: `${appOrigin()}/contracts/${String(doc._id)}`,
       }),
     ).catch((error) => console.error("[contracts] decision email", error));
-  return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+  return view(doc.toObject() as unknown as Doc, await customerNames(actor.businessId), today);
 }
 
 /** One contract, with any change waiting. */
-export async function getContract(farmId: string, id: string, today = lagosToday()) {
+export async function getContract(businessId: string, id: string, today = lagosToday()) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await ContractModel.findOne({ _id: id, farmId }).lean() : null;
+  const doc = Types.ObjectId.isValid(id) ? await ContractModel.findOne({ _id: id, businessId }).lean() : null;
   if (!doc) return null;
-  return view(doc as unknown as Doc, await customerNames(farmId), today, await pendingFor(farmId, doc._id));
+  return view(doc as unknown as Doc, await customerNames(businessId), today, await pendingFor(businessId, doc._id));
 }
 
 /** A draft is agreed: from now its price sets the customer's orders on its days. */
@@ -480,17 +487,17 @@ export async function activateContract(actor: CurrentUser, id: string, today = l
   if (doc.status !== "draft") throw new HttpError(409, "not_draft", `${doc.number} isn't a draft.`);
   if (doc.endDate < today)
     throw new HttpError(409, "past", `${doc.number} ended on ${doc.endDate}: change its dates first.`);
-  await assertCustomer(actor.farmId, String(doc.customerId));
-  await assertNoOverlap(actor.farmId, doc, doc._id);
+  await assertCustomer(actor.businessId, String(doc.customerId));
+  await assertNoOverlap(actor.businessId, doc, doc._id);
   doc.status = "active";
   await doc.save();
-  await tellCustomerAgreed(actor.farmId, doc).catch((error) => console.error("[contracts] agreed email", error));
-  return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+  await tellCustomerAgreed(actor.businessId, doc).catch((error) => console.error("[contracts] agreed email", error));
+  return view(doc.toObject() as unknown as Doc, await customerNames(actor.businessId), today);
 }
 
 /** The customer gets the agreed terms in writing, when they have an email. */
 async function tellCustomerAgreed(
-  farmId: string,
+  businessId: string,
   doc: {
     customerId: unknown;
     number: string;
@@ -506,9 +513,9 @@ async function tellCustomerAgreed(
 ) {
   const customer = await CustomerModel.findById(doc.customerId, { name: 1, email: 1, contactName: 1 }).lean();
   if (!customer?.email) return;
-  const brand = await farmBrand(farmId);
+  const brand = await farmBrand(businessId);
   await sendTemplate(
-    farmId,
+    businessId,
     customer.email,
     contractAgreed({
       customer: customer.contactName || customer.name,
@@ -534,7 +541,7 @@ export async function endContract(actor: CurrentUser, id: string, on: unknown, t
     throw new HttpError(400, "invalid_contract", "Choose the day it ended, from its start to today.", "terminatedOn");
   doc.set({ status: "terminated", terminatedOn: day });
   await doc.save();
-  return view(doc.toObject() as unknown as Doc, await customerNames(actor.farmId), today);
+  return view(doc.toObject() as unknown as Doc, await customerNames(actor.businessId), today);
 }
 
 /** Removes a draft written by mistake. Agreed contracts are history: end them instead. */
@@ -560,9 +567,9 @@ const templateView = (t: TemplateDoc): TemplateView => ({
   months: t.months,
 });
 
-export async function listTemplates(farmId: string): Promise<TemplateView[]> {
+export async function listTemplates(businessId: string): Promise<TemplateView[]> {
   await connectDb();
-  const docs = await ContractTemplateModel.find({ farmId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
+  const docs = await ContractTemplateModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
   return docs.map((d) => templateView(d as unknown as TemplateDoc));
 }
 
@@ -590,7 +597,7 @@ export async function createTemplate(actor: CurrentUser, input: Record<string, u
     ...(values as Terms),
     name,
     months,
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     createdBy: actor.id,
   });
   return templateView(doc.toObject() as unknown as TemplateDoc);
@@ -599,7 +606,7 @@ export async function createTemplate(actor: CurrentUser, input: Record<string, u
 export async function deleteTemplate(actor: CurrentUser, id: string) {
   await connectDb();
   const doc = Types.ObjectId.isValid(id)
-    ? await ContractTemplateModel.findOne({ _id: id, farmId: actor.farmId })
+    ? await ContractTemplateModel.findOne({ _id: id, businessId: actor.businessId })
     : null;
   if (!doc) throw new HttpError(404, "not_found", "That template isn't here any more.");
   await doc.softDelete();
@@ -622,7 +629,7 @@ export async function sendEndingWarnings(origin: string, today = lagosToday()) {
       const [customer, team] = await Promise.all([
         CustomerModel.findById(c.customerId, { name: 1 }).lean(),
         UserModel.find(
-          { farmId: c.farmId, role: { $in: ["owner", "sales"] }, status: "active" },
+          { businessId: c.businessId, role: { $in: ["owner", "sales"] }, status: "active" },
           { email: 1, name: 1 },
         ).lean(),
       ]);
@@ -630,7 +637,7 @@ export async function sendEndingWarnings(origin: string, today = lagosToday()) {
       const days = Math.round((Date.parse(c.endDate) - Date.parse(today)) / 86_400_000);
       for (const person of team)
         await sendTemplate(
-          String(c.farmId),
+          String(c.businessId),
           person.email,
           contractEnding({
             name: person.name,

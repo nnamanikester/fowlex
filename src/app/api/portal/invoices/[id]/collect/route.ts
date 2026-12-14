@@ -9,5 +9,5 @@ export const POST = apiRoute(async (_request: Request, context: RouteContext<"/a
   const user = await requireSession();
   const { id } = await context.params;
   await portalInvoice(user, id);
-  return NextResponse.json(await collectByTransfer(user.farmId, id, user.id), { status: 201 });
+  return NextResponse.json(await collectByTransfer(user.businessId, id, user.id), { status: 201 });
 });

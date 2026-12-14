@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { CONTRACT_STATUSES, DELIVERY_EVERY, MIN_PER, PRICINGS } from "@/lib/contracts/rules";
 
 /** The terms a contract agrees, which a template can hold too. */
@@ -39,11 +39,11 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (c) => String(c.number) } });
-schema.index({ farmId: 1, number: 1 }, { unique: true });
-schema.index({ farmId: 1, customerId: 1, status: 1 });
+schema.plugin(basePlugin, { level: "business", audit: { label: (c) => String(c.number) } });
+schema.index({ businessId: 1, number: 1 }, { unique: true });
+schema.index({ businessId: 1, customerId: 1, status: 1 });
 
-export type Contract = InferSchemaType<typeof schema> & Base;
+export type Contract = InferSchemaType<typeof schema> & BusinessBase;
 export const ContractModel =
   (models.Contract as Model<Contract, object, SoftDeleteMethods>) ?? model("Contract", schema);
 
@@ -54,9 +54,9 @@ const templateSchema = new Schema({
   /** How long a contract from it runs. */
   months: { type: Number, required: true, min: 1, max: 60 },
 });
-templateSchema.plugin(basePlugin, { audit: { label: (t) => String(t.name) } });
+templateSchema.plugin(basePlugin, { level: "business", audit: { label: (t) => String(t.name) } });
 
-export type ContractTemplate = InferSchemaType<typeof templateSchema> & Base;
+export type ContractTemplate = InferSchemaType<typeof templateSchema> & BusinessBase;
 export const ContractTemplateModel =
   (models.ContractTemplate as Model<ContractTemplate, object, SoftDeleteMethods>) ??
   model("ContractTemplate", templateSchema);

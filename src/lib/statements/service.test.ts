@@ -80,8 +80,8 @@ describe("customer statements", () => {
     const v = await bill(9_900_000, "2026-11-22");
     await voidInvoice(owner, v.id, "Wrong price", "2026-11-27");
 
-    const all = await statementFor(owner.farmId, grill.id, { from: "2026-01-01", to: "2026-11-27" }, "2026-11-27");
-    const unpaid = (await listInvoices(owner.farmId, { customerId: grill.id, today: "2026-11-27" })).reduce(
+    const all = await statementFor(owner.businessId, grill.id, { from: "2026-01-01", to: "2026-11-27" }, "2026-11-27");
+    const unpaid = (await listInvoices(owner.businessId, { customerId: grill.id, today: "2026-11-27" })).reduce(
       (n, i) => n + i.balanceKobo,
       0,
     );
@@ -99,29 +99,36 @@ describe("customer statements", () => {
 
     // A draft being checked isn't on it.
     await bill(4_000_000, "2026-11-25", grill.id, false);
-    expect((await statementFor(owner.farmId, grill.id, { from: "2026-01-01" }, "2026-11-27")).closingKobo).toBe(
+    expect((await statementFor(owner.businessId, grill.id, { from: "2026-01-01" }, "2026-11-27")).closingKobo).toBe(
       40_000_000,
     );
-    const autumn = await statementFor(owner.farmId, grill.id, { from: "2026-09-01", to: "2026-10-31" }, "2026-11-27");
+    const autumn = await statementFor(
+      owner.businessId,
+      grill.id,
+      { from: "2026-09-01", to: "2026-10-31" },
+      "2026-11-27",
+    );
     expect(autumn).toMatchObject({ openingKobo: 0, closingKobo: 20_000_000 });
-    const late = await statementFor(owner.farmId, grill.id, { from: "2026-10-02" }, "2026-11-27");
+    const late = await statementFor(owner.businessId, grill.id, { from: "2026-10-02" }, "2026-11-27");
     expect(late).toMatchObject({ openingKobo: 20_000_000, closingKobo: 40_000_000, range: { to: "2026-11-27" } });
   });
 
   it("refuses a back-to-front range or an unknown customer", async () => {
     const { owner, grill } = await farm();
-    expect(await refusal(statementFor(owner.farmId, grill.id, { from: "2026-12-01", to: "2026-11-01" }))).toMatchObject(
-      { field: "from" },
-    );
-    expect(await refusal(statementFor(owner.farmId, grill.id, {}))).toMatchObject({ field: "from" });
-    expect(await refusal(statementFor(owner.farmId, "nope", { from: "2026-01-01" }))).toMatchObject({ status: 404 });
+    expect(
+      await refusal(statementFor(owner.businessId, grill.id, { from: "2026-12-01", to: "2026-11-01" })),
+    ).toMatchObject({ field: "from" });
+    expect(await refusal(statementFor(owner.businessId, grill.id, {}))).toMatchObject({ field: "from" });
+    expect(await refusal(statementFor(owner.businessId, "nope", { from: "2026-01-01" }))).toMatchObject({
+      status: 404,
+    });
   });
 
   it("prints across pages and emails the PDF; no email, no statement sent", async () => {
     const { owner, grill, bill } = await farm();
     for (let d = 1; d <= 30; d++) await bill(100_000 * d, `2026-10-${String(d).padStart(2, "0")}`);
     for (let d = 1; d <= 20; d++) {
-      const [first] = await listInvoices(owner.farmId, { customerId: grill.id });
+      const [first] = await listInvoices(owner.businessId, { customerId: grill.id });
       await recordPayment(
         owner,
         first.id,
@@ -130,7 +137,7 @@ describe("customer statements", () => {
       );
     }
     const { bytes, filename } = await statementPdf(
-      owner.farmId,
+      owner.businessId,
       grill.id,
       { from: "2026-10-01", to: "2026-11-27" },
       "2026-11-27",
@@ -158,17 +165,17 @@ describe("statement details", () => {
   it("puts an invoice before a payment on the same day, and prints the address and bank", async () => {
     const { owner, grill, bill } = await farm();
     const { getSettings } = await import("@/lib/settings/service");
-    await (await getSettings(owner.farmId)).set({ bankName: "GTBank", accountNumber: "0123456789" }).save();
+    await (await getSettings(owner.businessId)).set({ bankName: "GTBank", accountNumber: "0123456789" }).save();
     const { updateCustomer, getCustomer } = await import("@/lib/customers/service");
-    const c = (await getCustomer(owner.farmId, grill.id))!;
+    const c = (await getCustomer(owner.businessId, grill.id))!;
     await updateCustomer(owner, grill.id, { ...c, address: "12 Allen Avenue, Ikeja" }, c.version);
     const inv = await bill(5_000_000, "2026-11-10");
     await recordPayment(owner, inv.id, { amountKobo: 5_000_000, method: "cash", date: "2026-11-10" }, "2026-11-27");
     await bill(1_000_000, "2026-11-10");
-    const s = await statementFor(owner.farmId, grill.id, { from: "2026-11-01" }, "2026-11-27");
+    const s = await statementFor(owner.businessId, grill.id, { from: "2026-11-01" }, "2026-11-27");
     expect(s.entries.map((e) => e.kind)).toEqual(["invoice", "invoice", "payment"]);
     expect(s.customer.address).toBe("12 Allen Avenue, Ikeja");
-    const { bytes } = await statementPdf(owner.farmId, grill.id, { from: "2026-11-01" }, "2026-11-27");
+    const { bytes } = await statementPdf(owner.businessId, grill.id, { from: "2026-11-01" }, "2026-11-27");
     expect(Buffer.from(bytes).subarray(0, 5).toString()).toBe("%PDF-");
   });
 });
@@ -185,7 +192,7 @@ describe("aging", () => {
     const paid = await bill(1_000_000, "2026-11-01");
     await recordPayment(owner, paid.id, { amountKobo: 1_000_000, method: "cash" }, "2026-11-27");
 
-    const owed = await aging(owner.farmId, "2026-11-27");
+    const owed = await aging(owner.businessId, "2026-11-27");
     expect(owed.totalKobo).toBe(62_000_000);
     expect(owed.bands).toEqual({ "0-30": 10_000_000, "31-60": 20_000_000, "61-90": 0, "90+": 32_000_000 });
     expect(owed.rows.map((r) => [r.name, r.totalKobo, r.invoices])).toEqual([

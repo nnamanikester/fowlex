@@ -70,7 +70,7 @@ async function farm() {
       "2026-12-02",
     );
   await SalesOrderModel.collection.insertOne({
-    farmId: new Types.ObjectId(farmId),
+    businessId: new Types.ObjectId(actor.businessId),
     customerId: new Types.ObjectId(),
     number: "SO-1",
     deliveryDate: "2026-11-01",

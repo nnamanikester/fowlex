@@ -6,7 +6,7 @@ import { listRuns, startRun } from "@/lib/payroll/service";
 /** The farm's payroll runs. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("payroll.read");
-  return NextResponse.json(await listRuns(actor.farmId));
+  return NextResponse.json(await listRuns(actor.businessId));
 });
 
 /** Starts working out a month's pay (`period`, this month if left out). */

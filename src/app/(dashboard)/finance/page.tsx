@@ -32,5 +32,5 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
   // Profit and loss shares the farm's costs out month by month: a part month can't be cut.
   const period = wholeMonths(asked, today);
   const widened = period.from !== asked.from || period.to !== asked.to;
-  return <FinanceBoard data={await financeAnalytics(user.farmId, period, today)} asked={widened ? asked : null} />;
+  return <FinanceBoard data={await financeAnalytics(user.businessId, period, today)} asked={widened ? asked : null} />;
 }

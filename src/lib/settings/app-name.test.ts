@@ -31,23 +31,23 @@ describe("the app name and the business name", () => {
 
   it("keeps both: the business name for papers, the app name for emails and the order link", async () => {
     const actor = await owner();
-    const form = await readSettings(actor.farmId);
+    const form = await readSettings(actor.businessId);
     expect(form.appName).toBe("");
     // An older form without the field saves no app name.
     const older: Record<string, unknown> = { ...form };
     delete older.appName;
     await updateSettings(actor, { ...older, businessName: "Kester Agro Ltd" });
-    expect(await readSettings(actor.farmId)).toMatchObject({ businessName: "Kester Agro Ltd", appName: "" });
-    expect((await farmBrand(actor.farmId)).name).toBe("Kester Agro Ltd");
+    expect(await readSettings(actor.businessId)).toMatchObject({ businessName: "Kester Agro Ltd", appName: "" });
+    expect((await farmBrand(actor.businessId)).name).toBe("Kester Agro Ltd");
 
     await updateSettings(actor, { ...form, businessName: "Kester Agro Ltd", appName: "  Kester Birds " });
-    expect(await readSettings(actor.farmId)).toMatchObject({
+    expect(await readSettings(actor.businessId)).toMatchObject({
       businessName: "Kester Agro Ltd",
       appName: "Kester Birds",
     });
-    expect((await farmBrand(actor.farmId)).name).toBe("Kester Birds");
+    expect((await farmBrand(actor.businessId)).name).toBe("Kester Birds");
     await updateShop(actor, { enabled: true, prices: [{ name: "", pricing: "perKg", priceKobo: 320_000 }] });
-    const slug = (await shopSettings(actor.farmId)).slug!;
+    const slug = (await shopSettings(actor.businessId)).slug!;
     expect(slug).toBe("kester-birds");
     expect((await shopOffer(slug))!.farm.name).toBe("Kester Birds");
 

@@ -103,7 +103,7 @@ async function farm() {
   await DailyLogModel.create({ ...base, batchId: broilers.id, date: "2026-11-21", feedKg: 42.5 });
   const entry = (over: Record<string, unknown>) =>
     BalanceEntryModel.create({
-      farmId: owner.farmId,
+      businessId: owner.businessId,
       mode: "simulated",
       key: `ledger:${new Types.ObjectId()}`,
       direction: "debit",
@@ -137,7 +137,7 @@ async function farm() {
 describe("the money check", () => {
   it("finds everything that cost money with no expense, and nothing else", async () => {
     const { owner, feed, drug, opening, gain, generator, broilers, breeders, sent } = await farm();
-    const gaps = await findGaps(owner.farmId);
+    const gaps = await findGaps(owner);
     expect(gaps.map((g) => g.key).sort()).toEqual(
       [
         `opening:${opening._id}`,
@@ -225,11 +225,11 @@ describe("the money check", () => {
     });
 
     // Feed given from elsewhere: fine as it is. Approvals are put right where they wait.
-    const feedKey = (await findGaps(owner.farmId)).find((g) => g.kind === "feed")!.key;
+    const feedKey = (await findGaps(owner)).find((g) => g.kind === "feed")!.key;
     await markChecked(owner, feedKey, "Given by the integrator");
     await markChecked(owner, feedKey, "Twice is fine");
     expect(await refusal(markChecked(owner, "waiting", ""))).toMatchObject({ status: 400 });
-    expect((await findGaps(owner.farmId)).map((g) => g.kind)).toEqual(["waiting"]);
+    expect((await findGaps(owner)).map((g) => g.kind)).toEqual(["waiting"]);
 
     // Put right once: asked again, it says so.
     expect(await refusal(fix(`opening:${opening._id}`, { paidBy: "cash" }))).toMatchObject({ status: 404 });
@@ -249,7 +249,7 @@ describe("the money check", () => {
     expect(await refusal(fixGap(owner, `opening:${opening._id}`, {}, TODAY))).toEqual({ status: 400, field: "paidBy" });
     await markChecked(owner, `feed:${broilers.id}:82.5`, "");
     await DailyLogModel.create({ farmId: owner.farmId, batchId: broilers.id, date: "2026-11-22", feedKg: 10 });
-    expect((await findGaps(owner.farmId)).find((g) => g.kind === "feed")!.key).toBe(`feed:${broilers.id}:92.5`);
+    expect((await findGaps(owner)).find((g) => g.kind === "feed")!.key).toBe(`feed:${broilers.id}:92.5`);
   });
 
   it("asks what one cost when the record doesn't say, and fixes only what it names", async () => {
@@ -257,7 +257,7 @@ describe("the money check", () => {
     const base = { farmId: owner.farmId, createdBy: owner.id, itemId: feed.id, date: "2026-09-01" };
     // Opening stock recorded with no cost: the check can't price it, so it asks.
     const free = await StockMovementModel.create({ ...base, type: "opening", quantity: 2, unitCostKobo: 0 });
-    const gap = (await findGaps(owner.farmId)).find((g) => g.key === `opening:${free._id}`)!;
+    const gap = (await findGaps(owner)).find((g) => g.key === `opening:${free._id}`)!;
     expect(gap).toMatchObject({ amountKobo: 0, unitCostKobo: null, detail: "Opening stock, on 1 Sept 2026" });
     expect(await refusal(fixGap(owner, gap.key, { paidBy: "cash" }, TODAY))).toEqual({
       status: 400,

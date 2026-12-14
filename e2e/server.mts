@@ -11,11 +11,11 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 
 import { E2E_BATCHES, E2E_HOUSES, E2E_PASSWORD, E2E_USERS } from "./users";
+import { createBusiness, createFarm } from "../src/lib/businesses/service";
 import { BatchModel } from "../src/models/batch";
 import { CounterModel } from "../src/models/counter";
 import { CustomerModel } from "../src/models/customer";
 import { HouseModel } from "../src/models/house";
-import { FarmModel } from "../src/models/farm";
 import { ensureIndexes } from "../src/models/index";
 import { UserModel } from "../src/models/user";
 
@@ -27,13 +27,14 @@ const uri = replSet.getUri("fowlex-e2e");
 await mongoose.connect(uri);
 // Every model's indexes, as a deploy builds them (production doesn't build indexes at runtime).
 await ensureIndexes();
-const farm = await FarmModel.create({ name: "Fowlex Farms" });
+const business = await createBusiness({ name: "Fowlex Farms" });
+const farm = await createFarm(business._id, { name: "Fowlex Farms" });
 const passwordHash = await bcrypt.hash(E2E_PASSWORD, 4); // Low cost: test data only.
 const users = await UserModel.create(Object.values(E2E_USERS).map((u) => ({ ...u, farmId: farm._id, passwordHash })));
 // The portal login is The Grill Lounge's, as accepting its invite would make it.
 const buyer = users.find((u) => u.role === "customer")!;
 await CustomerModel.create({
-  farmId: farm._id,
+  businessId: business._id,
   name: E2E_USERS.customer.name,
   type: "lounge",
   email: E2E_USERS.customer.email,
@@ -59,7 +60,7 @@ await BatchModel.create(
 // The codes above took the first numbers of their years.
 for (const b of E2E_BATCHES)
   await CounterModel.updateOne(
-    { farmId: farm._id, key: `batch:${b.placedOn.slice(0, 4)}` },
+    { businessId: business._id, key: `batch:${b.placedOn.slice(0, 4)}` },
     { $max: { seq: Number(b.code.slice(-2)) } },
     { upsert: true },
   );

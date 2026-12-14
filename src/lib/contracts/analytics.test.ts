@@ -45,7 +45,7 @@ async function farm() {
   );
   const order = (contractId: string, customerId: string, deliveryDate: string, birds: number, status = "delivered") =>
     SalesOrderModel.collection.insertOne({
-      farmId: new Types.ObjectId(owner.farmId),
+      businessId: new Types.ObjectId(owner.businessId),
       customerId: new Types.ObjectId(customerId),
       contractId: new Types.ObjectId(contractId),
       number: `SO-${Math.random()}`,
@@ -67,9 +67,9 @@ async function farm() {
 describe("contractAnalytics", () => {
   it("puts a contract that's behind in the at-risk list, as its own page says (the plan's check)", async () => {
     const { owner, grillDeal, bukkaDeal, draft } = await farm();
-    const a = await contractAnalytics(owner.farmId, periodRange("month", TODAY), TODAY);
+    const a = await contractAnalytics(owner.businessId, periodRange("month", TODAY), TODAY);
 
-    const own = (await contractDashboard(owner.farmId, grillDeal.id, TODAY))!.fulfilment;
+    const own = (await contractDashboard(owner.businessId, grillDeal.id, TODAY))!.fulfilment;
     expect(own.customer.state).toBe("behind");
     expect(a.atRisk.map((r) => r.id)).toEqual([grillDeal.id]);
     const grill = a.rows.find((r) => r.id === grillDeal.id)!;
@@ -82,7 +82,7 @@ describe("contractAnalytics", () => {
 
     // Across the running contracts, to date.
     expect(a.active).toBe(2);
-    const bukka = (await contractDashboard(owner.farmId, bukkaDeal.id, TODAY))!.fulfilment;
+    const bukka = (await contractDashboard(owner.businessId, bukkaDeal.id, TODAY))!.fulfilment;
     expect(a.promisedToDate).toBe((own.promisedToDate ?? 0) + (bukka.promisedToDate ?? 0));
     expect(a.deliveredToDate).toBe(own.deliveredToDate + bukka.deliveredToDate);
     expect(a.rate).toBe(Math.round((a.deliveredToDate / a.promisedToDate) * 1000) / 10);

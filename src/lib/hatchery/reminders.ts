@@ -22,7 +22,7 @@ export async function sendHatcheryReminders(origin: string, today = lagosToday()
     await connectDb();
     const tomorrow = addDays(today, 1);
     let sent = 0;
-    for (const farm of await FarmModel.find({}, { name: 1 }).lean()) {
+    for (const farm of await FarmModel.find({}, { name: 1, businessId: 1 }).lean()) {
       const farmId = String(farm._id);
       const due = hatcheryEvents(await listSettings(farmId, today), tomorrow, tomorrow);
       // Claimed first, so two runs at once remind once.
@@ -40,7 +40,7 @@ export async function sendHatcheryReminders(origin: string, today = lagosToday()
       );
       for (const person of people) {
         await sendTemplate(
-          farmId,
+          String(farm.businessId),
           person.email,
           hatcheryTomorrow({
             name: person.name,

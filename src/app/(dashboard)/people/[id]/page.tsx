@@ -28,10 +28,10 @@ async function Person({ params }: Pick<PageProps<"/people/[id]">, "params">) {
   const { id } = await params;
   const valid = /^[a-f\d]{24}$/i.test(id);
   const [employees, batches, advances, payslips] = await Promise.all([
-    loadEmployees(user.farmId),
+    loadEmployees(user.businessId),
     loadBatches(user.farmId),
-    listAdvances(user.farmId, valid ? id : undefined),
-    valid && can(user.role, "payroll.read") ? listPayslips(user.farmId, id) : [],
+    listAdvances(user.businessId, valid ? id : undefined),
+    valid && can(user.role, "payroll.read") ? listPayslips(user.businessId, id) : [],
   ]);
   const employee = employees.find((e) => e.id === id);
   if (!employee) notFound();

@@ -49,12 +49,12 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
   const user = await requireUser();
   const now = await requestToday();
   const [expenses, suppliers, items, batches, categories, recurring, incubators] = await Promise.all([
-    loadExpenses(user.farmId),
-    loadSuppliers(user.farmId),
+    loadExpenses(user.businessId),
+    loadSuppliers(user.businessId),
     loadItems(user.farmId),
     loadBatches(user.farmId),
-    loadCategories(user.farmId),
-    loadRecurring(user.farmId),
+    loadCategories(user.businessId),
+    loadRecurring(user.businessId),
     listIncubators(user.farmId),
   ]);
   const view = readView(params.view);

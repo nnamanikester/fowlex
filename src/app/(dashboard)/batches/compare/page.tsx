@@ -28,5 +28,5 @@ async function Compare() {
   const today = await requestToday();
   // Costs, sales and profit are money: only for those who see it.
   const money = can(user.role, "finance.read");
-  return <BatchesTogether lines={await batchLines(user.farmId, { money }, today)} />;
+  return <BatchesTogether lines={await batchLines(user, { money }, today)} />;
 }

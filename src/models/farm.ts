@@ -18,7 +18,7 @@ const schema = new Schema({
   /** A closed farm keeps its history; nothing new happens on it. */
   status: { type: String, enum: FARM_STATUSES, default: "active" },
 });
-schema.plugin(basePlugin, { farm: false, audit: { label: (f) => String(f.name) } });
+schema.plugin(basePlugin, { level: "none", audit: { label: (f) => String(f.name) } });
 // Held to its business; outside one, a lookup names the business or the farm itself.
 schema.plugin(tenantGuard);
 schema.index({ businessId: 1, status: 1 });

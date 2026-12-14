@@ -105,7 +105,7 @@ describe("setting eggs", () => {
     const { owner, breeders, set } = await farm();
     // The farm sells eggs at ₦3,000 a tray: that's what the eggs set are worth.
     await SalesOrderModel.collection.insertOne({
-      farmId: new Types.ObjectId(owner.farmId),
+      businessId: new Types.ObjectId(owner.businessId),
       customerId: oid(),
       number: "SO-1",
       deliveryDate: "2026-11-20",
@@ -182,7 +182,7 @@ describe("setting eggs", () => {
     const { owner, breeders, setter } = await farm();
     // All 60 trays sold: nothing in stock to set, though the log has them.
     await SalesOrderModel.collection.insertOne({
-      farmId: new Types.ObjectId(owner.farmId),
+      businessId: new Types.ObjectId(owner.businessId),
       customerId: oid(),
       number: "SO-2",
       deliveryDate: TODAY,
@@ -194,7 +194,7 @@ describe("setting eggs", () => {
       totalKobo: 1,
       deletedAt: null,
     });
-    const order = await SalesOrderModel.findOne({ farmId: owner.farmId, number: "SO-2" }).lean();
+    const order = await SalesOrderModel.findOne({ businessId: owner.businessId, number: "SO-2" }).lean();
     await syncOrderEggs(owner, { ...order!, trays: 60 } as never);
     expect(
       await refusal(

@@ -64,9 +64,9 @@ describe("payments by hand", () => {
       reference: "GTB-1234",
       invoiceNumber: invoice.number,
     });
-    const part = (await getInvoice(owner.farmId, invoice.id, TODAY))!;
+    const part = (await getInvoice(owner.businessId, invoice.id, TODAY))!;
     expect(part).toMatchObject({ status: "part-paid", paidKobo: 30_000_000, balanceKobo: 20_000_000 });
-    expect(await outstanding(owner.farmId, grill.id)).toBe(20_000_000);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(20_000_000);
 
     expect(
       await refusal(recordPayment(owner, invoice.id, { amountKobo: 20_000_001, method: "cash" }, TODAY)),
@@ -74,13 +74,13 @@ describe("payments by hand", () => {
       field: "amountKobo",
     });
     await recordPayment(owner, invoice.id, { amountKobo: 20_000_000, method: "cash" }, TODAY);
-    const paid = (await getInvoice(owner.farmId, invoice.id, TODAY))!;
+    const paid = (await getInvoice(owner.businessId, invoice.id, TODAY))!;
     expect(paid).toMatchObject({ status: "paid", balanceKobo: 0 });
     expect(await refusal(recordPayment(owner, invoice.id, { amountKobo: 1, method: "cash" }, TODAY))).toMatchObject({
       code: "paid",
     });
     expect(await refusal(voidInvoice(owner, invoice.id, "x", TODAY))).toMatchObject({ code: "has_payments" });
-    expect((await listPayments(owner.farmId, { customerId: grill.id })).map((p) => p.amountKobo)).toEqual([
+    expect((await listPayments(owner.businessId, { customerId: grill.id })).map((p) => p.amountKobo)).toEqual([
       20_000_000, 30_000_000,
     ]);
   });
@@ -92,7 +92,7 @@ describe("payments by hand", () => {
       recordPayment(owner, invoice.id, { amountKobo: 40_000_000, method: "cash" }, TODAY),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect((await getInvoice(owner.farmId, invoice.id, TODAY))!.paidKobo).toBe(40_000_000);
+    expect((await getInvoice(owner.businessId, invoice.id, TODAY))!.paidKobo).toBe(40_000_000);
   });
 
   it("takes back a payment recorded by mistake, and refuses bad input", async () => {
@@ -100,8 +100,8 @@ describe("payments by hand", () => {
     const p = await recordPayment(owner, invoice.id, { amountKobo: 10_000_000, method: "paystack" }, TODAY);
     expect(p.date).toBe(TODAY);
     await removePayment(owner, p.id);
-    expect((await getInvoice(owner.farmId, invoice.id, TODAY))!.paidKobo).toBe(0);
-    expect(await listPayments(owner.farmId, { invoiceId: invoice.id })).toEqual([]);
+    expect((await getInvoice(owner.businessId, invoice.id, TODAY))!.paidKobo).toBe(0);
+    expect(await listPayments(owner.businessId, { invoiceId: invoice.id })).toEqual([]);
     expect(await refusal(removePayment(owner, p.id))).toMatchObject({ status: 404 });
 
     const pay = (input: Record<string, unknown>) => refusal(recordPayment(owner, invoice.id, input, TODAY));
@@ -111,7 +111,7 @@ describe("payments by hand", () => {
     expect(await refusal(recordPayment(owner, "nope", { amountKobo: 1, method: "cash" }, TODAY))).toMatchObject({
       status: 404,
     });
-    expect(await listPayments(owner.farmId, { invoiceId: "nope" })).toEqual([]);
+    expect(await listPayments(owner.businessId, { invoiceId: "nope" })).toEqual([]);
     await voidInvoice(owner, invoice.id, "Mistake", TODAY);
     expect(await pay({ amountKobo: 1, method: "cash" })).toMatchObject({ code: "void" });
   });

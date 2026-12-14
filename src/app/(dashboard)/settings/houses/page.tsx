@@ -18,6 +18,6 @@ export default function HousesPage() {
 
 async function Houses() {
   const actor = await requireUser();
-  const [houses, settings] = await Promise.all([loadHouses(actor.farmId), loadSettings(actor.farmId)]);
+  const [houses, settings] = await Promise.all([loadHouses(actor.farmId), loadSettings(actor.businessId)]);
   return <HousesManager houses={houses} density={settings.stockingDensity} />;
 }

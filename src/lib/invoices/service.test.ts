@@ -87,9 +87,11 @@ describe("invoices", () => {
     });
     expect(inv.lines[0].description).toMatch(/^100 birds from B-\d{4}-\d{2} at ₦8,500\.00 a bird \(SO-2026-0001 on /);
     expect(inv.lines[1]).toMatchObject({ description: "Delivery (SO-2026-0001)", amountKobo: 500_000 });
-    expect((await listOrders(owner.farmId, { customerId: grill.id })).every((o) => o.status === "invoiced")).toBe(true);
+    expect((await listOrders(owner.businessId, { customerId: grill.id })).every((o) => o.status === "invoiced")).toBe(
+      true,
+    );
     // What they owe now comes from the invoice, not the orders, and isn't counted twice.
-    expect(await outstanding(owner.farmId, grill.id)).toBe(127_500_000);
+    expect(await outstanding(owner.businessId, grill.id)).toBe(127_500_000);
     expect(await refusal(createInvoice(owner, { orderIds: [a.id] }, TODAY))).toMatchObject({ code: "not_delivered" });
   });
 
@@ -113,7 +115,7 @@ describe("invoices", () => {
 
   it("adds VAT from Settings, follows the contract's terms, and changing the prefix changes the next number", async () => {
     const { owner, grill, delivered } = await farm();
-    await (await getSettings(owner.farmId)).set({ vatEnabled: true, vatRateBps: 750, invoicePrefix: "FWX" }).save();
+    await (await getSettings(owner.businessId)).set({ vatEnabled: true, vatRateBps: 750, invoicePrefix: "FWX" }).save();
     await createContract(
       owner,
       {
@@ -169,7 +171,7 @@ describe("invoices", () => {
     expect(Buffer.from(mail.attachments![0].content, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     expect(await refusal(updateInvoice(owner, inv.id, {}, sent.version, TODAY))).toMatchObject({ code: "not_draft" });
     // A day past due, it's overdue.
-    expect((await getInvoice(owner.farmId, inv.id, "2027-01-01"))?.status).toBe("overdue");
+    expect((await getInvoice(owner.businessId, inv.id, "2027-01-01"))?.status).toBe("overdue");
   });
 
   it("voids one made in error: the number stays, the reason is kept and the orders can be billed again", async () => {
@@ -183,8 +185,8 @@ describe("invoices", () => {
     expect(await refusal(sendInvoice(owner, inv.id, "", TODAY))).toMatchObject({ code: "void" });
     const again = await createInvoice(owner, { orderIds: [order.id] }, TODAY);
     expect(again.number).toBe("INV-2026-0002");
-    expect((await listInvoices(owner.farmId)).map((i) => i.number)).toEqual(["INV-2026-0002", "INV-2026-0001"]);
-    expect((await invoicePdf(owner.farmId, inv.id, TODAY)).filename).toBe("Invoice INV-2026-0001.pdf");
+    expect((await listInvoices(owner.businessId)).map((i) => i.number)).toEqual(["INV-2026-0002", "INV-2026-0001"]);
+    expect((await invoicePdf(owner.businessId, inv.id, TODAY)).filename).toBe("Invoice INV-2026-0001.pdf");
     await InvoiceModel.updateOne({ _id: again.id }, { $set: { paidKobo: 100 } });
     expect(await refusal(voidInvoice(owner, again.id, "x", TODAY))).toMatchObject({ code: "has_payments" });
   });
@@ -212,9 +214,9 @@ describe("invoices", () => {
     });
     const inv = await createInvoice(owner, { orderIds: [a.id] }, TODAY);
     expect(await refusal(sendInvoice(owner, inv.id, "", TODAY))).toMatchObject({ code: "no_email" });
-    expect(await getInvoice(owner.farmId, "nope")).toBeNull();
-    expect(await listInvoices(owner.farmId, { customerId: "nope" })).toEqual([]);
-    expect(await refusal(invoicePdf(owner.farmId, String(oid())))).toMatchObject({ status: 404 });
+    expect(await getInvoice(owner.businessId, "nope")).toBeNull();
+    expect(await listInvoices(owner.businessId, { customerId: "nope" })).toEqual([]);
+    expect(await refusal(invoicePdf(owner.businessId, String(oid())))).toMatchObject({ status: 404 });
   });
 });
 
@@ -222,7 +224,7 @@ describe("invoice PDFs and edge cases", () => {
   it("draws VAT, payments, the bank to pay and a second page for a long invoice", async () => {
     const { owner, batch, grill } = await farm();
     await (
-      await getSettings(owner.farmId)
+      await getSettings(owner.businessId)
     )
       .set({
         vatEnabled: true,
@@ -253,7 +255,7 @@ describe("invoice PDFs and edge cases", () => {
     expect(inv.notes).toBe("Thank you");
     expect(inv.lines[0].description).toMatch(/, 11 kg at ₦3,200\.00 a kg/);
     await InvoiceModel.updateOne({ _id: inv.id }, { $set: { paidKobo: 1_000_000 } });
-    const { bytes } = await invoicePdf(owner.farmId, inv.id, TODAY);
+    const { bytes } = await invoicePdf(owner.businessId, inv.id, TODAY);
     const { PDFDocument } = await import("pdf-lib");
     // Rows wrap rather than cut a long line short: 42 lines take three pages.
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);

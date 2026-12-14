@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * The farm's Paystack balance in one mode (live, test or the simulator): where the book starts,
@@ -30,9 +30,9 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (a) => `Paystack balance (${String(a.mode)})` } });
-schema.index({ farmId: 1, mode: 1 }, { unique: true });
+schema.plugin(basePlugin, { level: "business", audit: { label: (a) => `Paystack balance (${String(a.mode)})` } });
+schema.index({ businessId: 1, mode: 1 }, { unique: true });
 
-export type PaystackAccount = InferSchemaType<typeof schema> & Base;
+export type PaystackAccount = InferSchemaType<typeof schema> & BusinessBase;
 export const PaystackAccountModel =
   (models.PaystackAccount as Model<PaystackAccount, object, SoftDeleteMethods>) ?? model("PaystackAccount", schema);

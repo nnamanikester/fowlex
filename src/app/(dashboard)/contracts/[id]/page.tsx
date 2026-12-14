@@ -27,7 +27,10 @@ async function Contract({ params }: Pick<PageProps<"/contracts/[id]">, "params">
   const user = await requireUser();
   const now = await requestToday();
   const { id } = await params;
-  const [data, templates] = await Promise.all([contractDashboard(user.farmId, id, now), listTemplates(user.farmId)]);
+  const [data, templates] = await Promise.all([
+    contractDashboard(user.businessId, id, now),
+    listTemplates(user.businessId),
+  ]);
   if (!data) notFound();
   return (
     <ContractDashboardView

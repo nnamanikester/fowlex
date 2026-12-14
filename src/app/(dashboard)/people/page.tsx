@@ -28,9 +28,9 @@ async function People() {
   const user = await requireUser();
   const now = await requestToday();
   const [employees, batches, advances] = await Promise.all([
-    loadEmployees(user.farmId),
+    loadEmployees(user.businessId),
     loadBatches(user.farmId),
-    listAdvances(user.farmId),
+    listAdvances(user.businessId),
   ]);
   const owing: Record<string, number> = {};
   for (const a of advances) owing[a.employeeId] = (owing[a.employeeId] ?? 0) + a.balanceKobo;

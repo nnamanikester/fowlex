@@ -310,7 +310,7 @@ describe("user routes", () => {
 describe("PATCH /api/settings", () => {
   it("saves, or names the field that's wrong", async () => {
     const owner = await signInAs("owner");
-    const current = await readSettings(owner.farmId);
+    const current = await readSettings(owner.businessId);
     const bad = await saveSettings(req("PATCH", "/api/settings", { ...current, invoicePrefix: "TOO-LONG" }));
     expect(bad.status).toBe(400);
     expect((await bad.json()).error.field).toBe("invoicePrefix");
@@ -1606,7 +1606,7 @@ describe("portal routes", () => {
     const { InvoiceModel } = await import("@/models/invoice");
     const make = (customerId: string, number: string) =>
       InvoiceModel.create({
-        farmId,
+        businessId: session.user!.businessId,
         number,
         customerId,
         lines: [{ description: "Birds", amountKobo: 100 }],

@@ -55,10 +55,10 @@ describe("suppliers", () => {
       email: "sales@amobyng.com",
       bank: { bankName: "Guaranty Trust Bank", accountName: "CHIOMA EZE", accountNumber: "0123456781", payable: true },
     });
-    expect((await listSuppliers(a.farmId)).map((s) => s.name)).toEqual(["Amo Byng"]);
-    expect(await getSupplier(a.farmId, supplier.id)).toMatchObject({ name: "Amo Byng" });
-    expect(await getSupplier(a.farmId, "nope")).toBeNull();
-    expect(await payableRecipient(a.farmId, supplier.id)).toMatchObject({ recipientCode: "RCP_sim0580123456781" });
+    expect((await listSuppliers(a.businessId)).map((s) => s.name)).toEqual(["Amo Byng"]);
+    expect(await getSupplier(a.businessId, supplier.id)).toMatchObject({ name: "Amo Byng" });
+    expect(await getSupplier(a.businessId, "nope")).toBeNull();
+    expect(await payableRecipient(a.businessId, supplier.id)).toMatchObject({ recipientCode: "RCP_sim0580123456781" });
   });
 
   it("refuses an account the bank can't find, and asks to retry when Paystack is down", async () => {
@@ -76,7 +76,7 @@ describe("suppliers", () => {
       status: 503,
       field: "bank",
     });
-    expect(await listSuppliers(a.farmId)).toEqual([]);
+    expect(await listSuppliers(a.businessId)).toEqual([]);
   });
 
   it("keeps an account Paystack couldn't make a recipient for, and makes it when first paid", async () => {
@@ -89,15 +89,15 @@ describe("suppliers", () => {
     expect(supplier.bank).toMatchObject({ payable: false });
     expect(await refusal(createSupplier(a, { name: "Other", bank: gtb }))).toMatchObject({ field: "bank" });
     create.mockRestore();
-    expect((await payableRecipient(a.farmId, supplier.id)).recipientCode).toMatch(/^RCP_/);
-    expect((await getSupplier(a.farmId, supplier.id))?.bank?.payable).toBe(true);
+    expect((await payableRecipient(a.businessId, supplier.id)).recipientCode).toMatch(/^RCP_/);
+    expect((await getSupplier(a.businessId, supplier.id))?.bank?.payable).toBe(true);
   });
 
   it("refuses to pay a supplier without a bank account, or one that's gone", async () => {
     const a = await actor();
     const supplier = await createSupplier(a, { name: "Cash seller" });
-    expect(await refusal(payableRecipient(a.farmId, supplier.id))).toMatchObject({ status: 409, code: "no_bank" });
-    expect(await refusal(payableRecipient(a.farmId, String(oid())))).toMatchObject({ status: 404 });
+    expect(await refusal(payableRecipient(a.businessId, supplier.id))).toMatchObject({ status: 409, code: "no_bank" });
+    expect(await refusal(payableRecipient(a.businessId, String(oid())))).toMatchObject({ status: 404 });
   });
 
   it("edits without asking the bank again for the same account, archives, refuses stale forms and clashes", async () => {

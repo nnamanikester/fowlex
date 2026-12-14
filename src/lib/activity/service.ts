@@ -119,6 +119,9 @@ async function seenAt(actor: CurrentUser) {
   return now;
 }
 
+/** The farm's own rows and the whole business's (its customers, invoices, staff…), not another farm's. */
+const ownRows = (actor: CurrentUser) => ({ businessId: actor.businessId, farmId: { $in: [actor.farmId, null] } });
+
 const isOthers = (r: Pick<Row, "actorId">, actor: CurrentUser) => String(r.actorId ?? "") !== actor.id;
 
 /**
@@ -135,7 +138,7 @@ export async function listActivity(
   const until = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : null;
   // Enough rows to fill a page of actions; each action's other rows are fetched after.
   const recent = (await AuditLogModel.find({
-    farmId: actor.farmId,
+    ...ownRows(actor),
     ...visible,
     ...(until && { createdAt: { $lt: until } }),
   })
@@ -151,7 +154,7 @@ export async function listActivity(
   // Rows from before actions had ids stand alone; the rest bring every row of their action.
   const opIds = order.filter((op) => recent.some((r) => r.opId === op));
   const whole = opIds.length
-    ? ((await AuditLogModel.find({ farmId: actor.farmId, ...visible, opId: { $in: opIds } }).lean()) as Row[])
+    ? ((await AuditLogModel.find({ ...ownRows(actor), ...visible, opId: { $in: opIds } }).lean()) as Row[])
     : [];
   const byOp = new Map<string, Map<string, Row>>();
   for (const r of [...whole, ...recent]) {
@@ -198,7 +201,8 @@ export async function unreadCount(actor: CurrentUser): Promise<number> {
   const [result] = await AuditLogModel.aggregate<{ n: number }>([
     {
       $match: {
-        farmId: new Types.ObjectId(actor.farmId),
+        businessId: new Types.ObjectId(actor.businessId),
+        farmId: { $in: [new Types.ObjectId(actor.farmId), null] },
         createdAt: { $gt: seen },
         actorId: { $ne: new Types.ObjectId(actor.id) },
         ...visible,

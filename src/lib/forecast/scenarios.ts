@@ -37,9 +37,9 @@ const view = (d: { _id: unknown; name: string; input: PlanInput; createdAt: Date
   createdAt: d.createdAt.toISOString(),
 });
 
-export async function listScenarios(farmId: string): Promise<ScenarioView[]> {
+export async function listScenarios(businessId: string): Promise<ScenarioView[]> {
   await connectDb();
-  const docs = await ScenarioModel.find({ farmId }).sort({ createdAt: -1 }).lean();
+  const docs = await ScenarioModel.find({ businessId }).sort({ createdAt: -1 }).lean();
   return docs.map((d) => view(d as unknown as Parameters<typeof view>[0]));
 }
 
@@ -61,21 +61,26 @@ export async function saveScenario(actor: CurrentUser, body: Record<string, unkn
       );
     input[key] = v;
   }
-  const same = await ScenarioModel.findOne({ farmId: actor.farmId, name }).collation({ locale: "en", strength: 2 });
+  const same = await ScenarioModel.findOne({ businessId: actor.businessId, name }).collation({
+    locale: "en",
+    strength: 2,
+  });
   if (same) {
     same.set({ input });
     await same.save();
     return view(same.toObject() as unknown as Parameters<typeof view>[0]);
   }
-  if ((await ScenarioModel.countDocuments({ farmId: actor.farmId })) >= MAX_SCENARIOS)
+  if ((await ScenarioModel.countDocuments({ businessId: actor.businessId })) >= MAX_SCENARIOS)
     throw new HttpError(409, "too_many_scenarios", `Keep it to ${MAX_SCENARIOS} plans: delete one first.`);
-  const doc = await ScenarioModel.create({ name, input, farmId: actor.farmId, createdBy: actor.id });
+  const doc = await ScenarioModel.create({ name, input, businessId: actor.businessId, createdBy: actor.id });
   return view(doc.toObject() as unknown as Parameters<typeof view>[0]);
 }
 
 export async function deleteScenario(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await ScenarioModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await ScenarioModel.findOne({ _id: id, businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That plan isn't here any more.");
   await doc.softDelete();
 }

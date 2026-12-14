@@ -89,7 +89,7 @@ describe("health records and stock", () => {
     expect(String(movement!.batchId)).toBe(batch.id);
     expect(expense).toBeNull();
     expect((await stockLevels(owner.farmId)).get(lasota.id)?.onHand).toBe(8);
-    expect((await batchCosts(owner.farmId, batch.id)).stock).toMatchObject([
+    expect((await batchCosts(owner, batch.id)).stock).toMatchObject([
       { name: "Lasota vaccine", quantity: 2, costKobo: 900_000 },
     ]);
     expect(await refusal(deleteMovement(owner, String(movement!._id)))).toMatchObject({ code: "has_source" });

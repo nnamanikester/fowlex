@@ -6,7 +6,7 @@ import { deleteCustomer, getCustomer, updateCustomer } from "@/lib/customers/ser
 /** One customer. */
 export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/customers/[id]">) => {
   const actor = await requirePermission("customer.read");
-  const customer = await getCustomer(actor.farmId, (await context.params).id);
+  const customer = await getCustomer(actor.businessId, (await context.params).id);
   if (!customer) throw new HttpError(404, "not_found", "That customer isn't on the list any more.");
   return NextResponse.json(customer);
 });

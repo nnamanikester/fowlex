@@ -38,7 +38,7 @@ export async function assertHealthItem(farmId: string, itemId: string | null | u
 /** Would a cost this big wait for an owner? The same rule as any expense. */
 export async function healthNeedsApproval(actor: CurrentUser, amountKobo: number) {
   return (
-    !can(actor.role, "expense.approve") && amountKobo > (await readSettings(actor.farmId)).expenseApprovalLimitKobo
+    !can(actor.role, "expense.approve") && amountKobo > (await readSettings(actor.businessId)).expenseApprovalLimitKobo
   );
 }
 
@@ -105,12 +105,13 @@ export async function syncHealthLinks(
       return;
     }
     const year = event.date.slice(0, 4);
-    const seq = await nextSequence(actor.farmId, `expense:${year}`, session);
+    const seq = await nextSequence(actor.businessId, `expense:${year}`, session);
     const paid = paidBy !== "later";
     await ExpenseModel.create(
       [
         {
           farmId: actor.farmId,
+          businessId: actor.businessId,
           createdBy: actor.id,
           number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
           date: event.date,

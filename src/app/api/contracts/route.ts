@@ -7,7 +7,7 @@ import { createContract, listContracts } from "@/lib/contracts/service";
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("contract.read");
   const customerId = new URL(request.url).searchParams.get("customerId") ?? undefined;
-  return NextResponse.json(await listContracts(actor.farmId, { customerId }));
+  return NextResponse.json(await listContracts(actor.businessId, { customerId }));
 });
 
 /** Writes a contract: a draft, or active at once (`activate: true`). */

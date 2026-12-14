@@ -7,6 +7,7 @@ import { placedCount } from "@/lib/batches/rules";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { costSheets } from "@/lib/finance/batch-costs";
+import { farmsOf, wholeBusiness } from "@/lib/finance/scope";
 import { logTotals } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 
@@ -37,20 +38,22 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
  * placed a month over the last six; the feed price and the price birds sell at now; and its shared
  * costs a month. A typical farm's number for anything not recorded yet.
  */
-export async function plannerBaseline(farmId: string, today: string): Promise<Baseline> {
+export async function plannerBaseline(businessId: string, today: string): Promise<Baseline> {
   await connectDb();
-  const batches = await BatchModel.find({ farmId, pickedUp: { $ne: false }, placedOn: { $lte: today } })
+  const scope = wholeBusiness(businessId);
+  const farms = await farmsOf(scope);
+  const batches = await BatchModel.find({ farmId: { $in: farms }, pickedUp: { $ne: false }, placedOn: { $lte: today } })
     .sort({ placedOn: -1 })
     .lean();
   const recent = batches.slice(0, 3);
   const closed = batches.filter((b) => b.status === "closed").slice(0, 6);
   const ids = closed.map((b) => String(b._id));
   const [totals, sheets, feed, price, shared] = await Promise.all([
-    logTotals(farmId, ids),
-    costSheets(farmId, ids),
-    feedKoboPerKg(farmId, today),
-    projectionPrice(farmId, today),
-    sharedKoboPerDay(farmId, today),
+    logTotals(farms, ids),
+    costSheets(scope, ids),
+    feedKoboPerKg(scope, today),
+    projectionPrice(businessId, today),
+    sharedKoboPerDay(scope, today),
   ]);
   const placed = (b: (typeof batches)[number]) => placedCount(b);
   const lastSix = batches.filter((b) => b.placedOn > addDays(today, -183)).length;

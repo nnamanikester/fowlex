@@ -55,6 +55,6 @@ export async function addEquipment(
             : error.field?.replace(/^asset\./, "");
     throw new HttpError(error.status, error.code, error.message, field);
   });
-  const doc = await AssetModel.findOne({ farmId: actor.farmId, expenseId: expense.id }, { _id: 1 }).lean();
-  return (await listAssets(actor.farmId, today)).find((a) => a.id === String(doc!._id))!;
+  const doc = await AssetModel.findOne({ businessId: actor.businessId, expenseId: expense.id }, { _id: 1 }).lean();
+  return (await listAssets(actor.businessId, today)).find((a) => a.id === String(doc!._id))!;
 }

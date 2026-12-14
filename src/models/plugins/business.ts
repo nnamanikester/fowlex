@@ -9,7 +9,7 @@ import {
 } from "mongoose";
 
 import { currentBusiness, isPlatform, TenantError } from "@/lib/tenancy/context";
-import { businessOfFarm, toObjectId } from "@/lib/tenancy/farm-business";
+import { businessExists, businessOfFarm, toObjectId } from "@/lib/tenancy/farm-business";
 
 type Q = Query<unknown, unknown>;
 type Tenant = { businessId?: unknown; farmId?: unknown };
@@ -39,12 +39,15 @@ const QUERIES = [
  * or from the business the request works for, on create, insertMany and upsert. A farm of another
  * business is refused. Once set, it never changes: a record can't move to another business.
  */
-export function businessPlugin(schema: Schema) {
+export function businessPlugin(schema: Schema, { unique = false }: { unique?: boolean } = {}) {
+  const ownFarm = schema.pathType("farmId") === "real";
   schema.add({
     businessId: {
       type: Schema.Types.ObjectId,
       ref: "Business",
       required: true,
+      // A record with no farm is found by its business: one per business, for Settings.
+      index: ownFarm ? false : unique ? { unique: true } : true,
       // Set once (by the record's creation, or the migration for older records), then fixed.
       immutable: (doc: Tenant) => doc.businessId != null,
     },
@@ -61,6 +64,9 @@ export function businessPlugin(schema: Schema) {
     if (ofFarm && given && String(ofFarm) !== String(given))
       throw new TenantError(`A ${modelOf(this)}'s farm belongs to another business.`);
     if (given == null) this.businessId = ofFarm ?? (working ? new Types.ObjectId(working) : null);
+    // Named outright, outside a business: it has to be a real one.
+    if (!ofFarm && !working && this.businessId != null && !(await businessExists(this.businessId, this.$session())))
+      throw new TenantError(`A ${modelOf(this)} names a business that doesn't exist.`);
   });
 
   for (const op of UPDATES)
@@ -69,7 +75,13 @@ export function businessPlugin(schema: Schema) {
       this.setUpdate(update);
       // An upsert that makes a record from its filter ({ farmId, key }) gets the farm's business.
       const filter = this.getFilter() as Tenant;
-      if (!this.getOptions().upsert || filter.businessId != null || update.$setOnInsert?.businessId != null) return;
+      if (!this.getOptions().upsert) return;
+      const named = filter.businessId ?? update.$setOnInsert?.businessId;
+      if (named != null) {
+        if (!currentBusiness() && !(await businessExists(named, this.getOptions().session)))
+          throw new TenantError(`${this.model.modelName}.${op} names a business that doesn't exist.`);
+        return;
+      }
       const businessId = await businessOfFarm(filter.farmId, this.getOptions().session);
       if (businessId) this.setUpdate({ ...update, $setOnInsert: { ...update.$setOnInsert, businessId } });
     });
