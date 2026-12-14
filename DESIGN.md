@@ -83,6 +83,14 @@ rest: shades, tints and text that reads on each (white or black, by WCAG contras
 
 With no colours set, nothing is overridden.
 
+### The admin console
+
+Fowlex's own console (admin.fowlex.com) uses the same kit, plus one colour no business screen
+uses: `admin`, a violet (#6d4cd6, the same in both themes, white `admin-ink` text on it). It marks
+every console screen with a stripe along the top and an **Admin** badge beside the logo, so staff
+never take the console for a business's dashboard. `admin-fg` on `admin-subtle` is for violet text
+on a tint. Nothing else changes colour.
+
 ## Type
 
 The Pickriders pair: Urbanist for the interface, Geist Mono for codes (invoice numbers, batch

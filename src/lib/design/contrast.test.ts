@@ -48,6 +48,8 @@ const PAIRS: [string, string[]][] = [
   ["comb-fg", ["canvas", "surface", "comb-subtle"]],
   ["success-fg", ["surface", "success-subtle"]],
   ["warning-fg", ["surface", "warning-subtle"]],
+  ["admin-fg", ["canvas", "surface", "admin-subtle"]],
+  ["admin-ink", ["admin"]],
   ["danger-fg", ["surface", "danger-subtle"]],
   ["info-fg", ["surface", "info-subtle"]],
   ["nav-fg", ["nav"]],

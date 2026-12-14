@@ -63,6 +63,14 @@
     --info-subtle: 232 239 252; /* #e8effc */
     --info-line: 188 207 244; /* #bccff4 */
 
+    /* The admin console only (admin.fowlex.com): a violet no business screen uses, for its stripe
+       and its "Admin" badge, so staff never mistake it for a business's dashboard. */
+    --admin: 109 76 214; /* #6d4cd6 — the same in both themes; white text on it 5.6:1 */
+    --admin-ink: 255 255 255; /* #ffffff */
+    --admin-fg: 91 58 196; /* #5b3ac4 */
+    --admin-subtle: 240 236 253; /* #f0ecfd */
+    --admin-line: 208 196 248; /* #d0c4f8 */
+
     /* The brand panel on auth pages: charcoal into a comb-red glow */
     --charcoal: 14 33 42; /* #0e212a */
     --charcoal-mid: 22 48 60; /* #16303c */
@@ -128,6 +136,9 @@
     --info-fg: 143 176 240; /* #8fb0f0 */
     --info-subtle: 20 32 58; /* #14203a */
     --info-line: 36 57 106; /* #24396a */
+    --admin-fg: 187 169 247; /* #bba9f7 */
+    --admin-subtle: 34 26 69; /* #221a45 */
+    --admin-line: 62 49 122; /* #3e317a */
 
     --nav: 8 21 26; /* #08151a */
 

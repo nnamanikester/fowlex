@@ -12,6 +12,12 @@ export const E2E_USERS = {
   forgetful: { email: "forgetful@fowlex.test", name: "Femi Forgetful", role: "staff" },
 } as const;
 
+/**
+ * Fowlex's own staff, for the admin console on http://admin.localhost:3108: a super admin with no
+ * authenticator yet (the first sign-in sets one up), with the same password as everyone.
+ */
+export const E2E_STAFF = { email: "admin@fowlex.test", name: "Sade Admin", role: "super_admin" } as const;
+
 /** Today in Lagos, and a day so many days before it, as the app counts them. */
 const lagosToday = () =>
   new Intl.DateTimeFormat("en-CA", {
