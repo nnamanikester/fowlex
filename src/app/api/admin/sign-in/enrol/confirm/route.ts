@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { bodyOf, error, refused, startSession } from "../../respond";
+import { bodyOf, error, logRefusal, refused, startSession } from "../../respond";
+import { logAdminEvent } from "@/lib/admin/audit";
 import { adminRoute } from "@/lib/admin/guard";
 import { ADMIN_PASSWORD_MIN, confirmEnrolment } from "@/lib/admin/service";
 import { ADMIN_PENDING_COOKIE, verifyPending } from "@/lib/admin/session";
@@ -23,10 +24,14 @@ export const POST = adminRoute(async (request: Request) => {
       return error(400, "weak_password", `Use a password of at least ${ADMIN_PASSWORD_MIN} characters.`, "password");
     if (result.reason === "same-password")
       return error(400, "same_password", "Choose a new password, not the one you were given.", "password");
+    await logRefusal(result, { adminId: pending.adminId }, "enrolment");
     return refused(result, "That code isn't right. Check the app shows Fowlex Admin, and use the code showing now.");
   }
+  const { user } = result;
+  await logAdminEvent("authenticator_enrolled", { id: String(user._id), name: user.name, email: user.email });
   return startSession(
     NextResponse.json({ home: "/", recoveryCodes: result.recoveryCodes }, { headers: { "Cache-Control": "no-store" } }),
-    result.user,
+    user,
+    "enrolment",
   );
 });

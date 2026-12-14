@@ -10,9 +10,18 @@ import { isAudited } from "./plugins/audit";
  * data migrations run (the platform's own bookkeeping; what they change is counted in it), and sign-in
  * accounts (no business owns one: what happens to it is logged as events in each of its businesses,
  * and its name is copied onto each membership, which is audited), and Fowlex's own staff (no
- * business owns them: what they do is in the admin audit log).
+ * business owns them: what they do is in the admin audit log, itself append-only).
  */
-const NOT_AUDITED = ["AuditLog", "Counter", "WebhookEvent", "PasswordReset", "MigrationRun", "Account", "PlatformUser"];
+const NOT_AUDITED = [
+  "AuditLog",
+  "Counter",
+  "WebhookEvent",
+  "PasswordReset",
+  "MigrationRun",
+  "Account",
+  "PlatformUser",
+  "AdminAudit",
+];
 
 const audited = isAudited;
 
