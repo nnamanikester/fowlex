@@ -102,6 +102,11 @@ export async function applyPaid(payment: PaymentDoc, verified: Verified | null, 
     trialEndsAt: null,
     cancelAtPeriodEnd: false,
     cancelledAt: null,
+    // Paid: whatever was overdue is over.
+    pastDueSince: null,
+    retriesDone: 0,
+    nextRetryAt: null,
+    graceEndsAt: null,
     ...(saveCard && {
       authorizationCode: card!.code,
       card: {

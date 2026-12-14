@@ -2,7 +2,8 @@ import "server-only";
 
 import { chargeDue } from "./charge";
 import { sendDealEndingNotices } from "./deals";
-import { moveSubscription } from "./subscriptions";
+import { runDunning } from "./dunning";
+import { moveSubscription, subscriptionOf } from "./subscriptions";
 import { endTrials, sendTrialReminders } from "./trials";
 import { connectDb } from "@/lib/db";
 import { appOrigin } from "@/lib/emails/send";
@@ -16,7 +17,7 @@ import { SubscriptionModel } from "@/models/subscription";
  * is cancelled. One business's trouble is logged and never stops the rest. Returns how many were
  * renewed (paid, or nothing to pay).
  */
-export async function renewDue(now = new Date()) {
+export async function renewDue(now = new Date(), origin = appOrigin()) {
   const due = await asPlatform(async () => {
     await connectDb();
     return SubscriptionModel.find(
@@ -31,20 +32,31 @@ export async function renewDue(now = new Date()) {
         await moveSubscription(sub.businessId, "cancelled", { cancelledAt: now, nextChargeAt: null }, { now });
         return;
       }
-      if ((await chargeDue(sub.businessId, "renewal", now)) === "success") renewed++;
+      if ((await chargeDue(sub.businessId, "renewal", now, { origin })) === "success") renewed++;
     }).catch((error) => console.error("[billing] renewing", String(sub.businessId), error));
   return renewed;
 }
 
 /**
+ * A failed charge tried again (src/lib/billing/dunning.ts): the period it was for (a trial's end
+ * or a renewal), with the retry's own reference.
+ */
+export async function retryCharge(businessId: unknown, attempt: number, now = new Date(), origin = appOrigin()) {
+  const sub = await subscriptionOf(businessId);
+  return chargeDue(businessId, sub?.trialEndsAt ? "trial_end" : "renewal", now, { retry: attempt, origin });
+}
+
+/**
  * The daily billing job (src/app/api/cron/billing): trials that ended (charged, or read-only),
- * renewals due, then the reminders: trials ending in 7, 3 or 1 days, and deals ending within a
- * week. Safe to run again the same day: nothing is charged or sent twice.
+ * renewals due, failed charges retried and grace days ended, then the reminders: trials ending in
+ * 7, 3 or 1 days, and deals ending within a week. Safe to run again the same day: nothing is
+ * charged or sent twice.
  */
 export async function runBilling(now = new Date(), origin = appOrigin()) {
   const trialsEnded = await endTrials(now, origin);
-  const renewed = await renewDue(now);
+  const renewed = await renewDue(now, origin);
+  const { retried, readOnly } = await runDunning((id, attempt) => retryCharge(id, attempt, now, origin), now, origin);
   const trialReminders = await sendTrialReminders(now, origin);
   const dealNotices = await sendDealEndingNotices(now, origin);
-  return { trialsEnded, renewed, trialReminders, dealNotices };
+  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices };
 }

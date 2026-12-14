@@ -23,6 +23,10 @@ import { BusinessModel } from "@/models/business";
 export const periodReference = (businessId: unknown, start: Date) =>
   `sub_${String(businessId)}_${lagosToday(start).replaceAll("-", "")}`;
 
+/** A retry's reference (src/lib/billing/dunning.ts): the period's, then `_r<n>` for the nth retry. */
+export const retryReference = (businessId: unknown, start: Date, retry: number) =>
+  `${periodReference(businessId, start)}_r${retry}`;
+
 /**
  * Charges a business for its next period, now: at a renewal (`renewal`) or at a trial's end
  * (`trial_end`). The period starts where the last one (or the trial) ended. The plan is the one it
@@ -36,17 +40,21 @@ export const periodReference = (businessId: unknown, start: Date) =>
  *
  * Run twice for the same period, the second finds the first's payment and charges nothing:
  * success or failed as it was, or, if it's still waiting, checked with Paystack.
+ *
+ * A retry after a refusal (`retry`: 1 to 3, src/lib/billing/dunning.ts) charges the same period
+ * with its own reference, `sub_<id>_<yyyymmdd>_r<n>`: each retry is charged once, too.
  */
 export async function chargeDue(
   businessId: unknown,
   method: "renewal" | "trial_end",
   now = new Date(),
+  { retry = 0, origin }: { retry?: number; origin?: string } = {},
 ): Promise<Settled | "none"> {
   await connectDb();
   const sub = await subscriptionOf(businessId);
   const start = method === "trial_end" ? sub?.trialEndsAt : sub?.currentPeriodEnd;
   if (!sub || !start) return "none";
-  const reference = periodReference(businessId, start);
+  const reference = retry ? retryReference(businessId, start, retry) : periodReference(businessId, start);
   const seen = await BillingPaymentModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean<PaymentDoc>();
   if (seen) {
     if (seen.status !== "pending") return seen.status as Settled;
@@ -89,7 +97,13 @@ export async function chargeDue(
 
   if (!sub.authorizationCode) {
     await BillingPaymentModel.create({ ...fields, status: "failed" as const, failure: "No card on file" });
-    await onChargeFailed(businessId, { now, reason: "No card on file" });
+    await onChargeFailed(businessId, {
+      now,
+      reason: "No card on file",
+      attempt: retry,
+      amountKobo: price.total,
+      origin,
+    });
     return "failed";
   }
 
@@ -116,6 +130,13 @@ export async function chargeDue(
     },
   });
   const settled = await recordVerified(payment, verified, now);
-  if (settled === "failed") await onChargeFailed(businessId, { now, reason: verified.message });
+  if (settled === "failed")
+    await onChargeFailed(businessId, {
+      now,
+      reason: verified.message,
+      attempt: retry,
+      amountKobo: price.total,
+      origin,
+    });
   return settled;
 }

@@ -43,6 +43,15 @@ const schema = new Schema({
   trialRemindersSent: { type: [Number], default: [] },
   /** When the saved card is next charged; null with no card, or nothing to charge. */
   nextChargeAt: { type: Date, default: null },
+  /**
+   * A charge that didn't go through (src/lib/billing/dunning.ts): when the first try failed, the
+   * retries made since (1 to 3), when the next is due, and the end of the grace days after them.
+   * All cleared once it's paid.
+   */
+  pastDueSince: { type: Date, default: null },
+  retriesDone: { type: Number, default: 0, min: 0 },
+  nextRetryAt: { type: Date, default: null },
+  graceEndsAt: { type: Date, default: null },
   /** Paystack's authorization code for the saved card: charged on renewal, never shown. */
   authorizationCode: { type: String, default: null },
   card: {
@@ -63,6 +72,9 @@ schema.plugin(basePlugin, {
 // The daily billing job's two scans: renewals due, and trials ending.
 schema.index({ status: 1, currentPeriodEnd: 1 });
 schema.index({ status: 1, trialEndsAt: 1 });
+// Its retries and grace days running out.
+schema.index({ status: 1, nextRetryAt: 1 });
+schema.index({ status: 1, graceEndsAt: 1 });
 
 export type Subscription = InferSchemaType<typeof schema> & BusinessBase;
 export type SubscriptionDocument = HydratedDocument<Subscription, SoftDeleteMethods>;

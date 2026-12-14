@@ -66,18 +66,21 @@ export async function takeSnapshot(scope: Scope, today: string) {
  * when it has more than one. How many were saved.
  */
 export async function takeAllSnapshots(today: string) {
-  return everyBusiness(async () => {
-    await connectDb();
-    const businessId = currentBusiness()!;
-    const farms = await farmOptions(businessId);
-    const scopes = [
-      wholeBusiness(businessId),
-      ...(farms.length > 1 ? farms.map((f) => ({ businessId, farmId: f.id })) : []),
-    ];
-    let saved = 0;
-    for (const scope of scopes) if ((await takeSnapshot(scope, today))?.created) saved++;
-    return saved;
-  });
+  return everyBusiness(
+    async () => {
+      await connectDb();
+      const businessId = currentBusiness()!;
+      const farms = await farmOptions(businessId);
+      const scopes = [
+        wholeBusiness(businessId),
+        ...(farms.length > 1 ? farms.map((f) => ({ businessId, farmId: f.id })) : []),
+      ];
+      let saved = 0;
+      for (const scope of scopes) if ((await takeSnapshot(scope, today))?.created) saved++;
+      return saved;
+    },
+    { writes: true },
+  );
 }
 
 export type AccuracyRow = {
