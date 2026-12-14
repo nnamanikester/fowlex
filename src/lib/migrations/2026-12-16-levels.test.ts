@@ -32,7 +32,7 @@ async function before() {
 
 describe("the levels migration", () => {
   it("runs after the businesses migration", () => {
-    expect(MIGRATIONS.map((m) => m.id)).toEqual(["2026-12-14-businesses", "2026-12-16-levels"]);
+    expect(MIGRATIONS.map((m) => m.id).slice(0, 2)).toEqual(["2026-12-14-businesses", "2026-12-16-levels"]);
   });
 
   it("lists exactly the models that are the business's now", () => {
