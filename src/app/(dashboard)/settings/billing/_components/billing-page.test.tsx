@@ -299,14 +299,46 @@ describe("the billing page", () => {
       expect(within(card("Pro")).getByText("Unlocks Hatchery")).toBeTruthy();
     });
 
+    it("on Pro with no subscription: their plan marked, and nothing to recommend for a feature they have", () => {
+      render(
+        <BillingPage
+          data={{
+            ...ACTIVE,
+            subscription: null,
+            onPlan: true,
+            plan: { key: "pro", name: "Pro" },
+            plans: [STARTER, GROWTH, PRO],
+            features: PRO.features,
+            extras: ["layers"],
+            usage: [{ key: "farms", used: 1, limit: null }],
+          }}
+          feature="payroll"
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "Your plan: Pro" })).toBeTruthy();
+      const pro = card("Pro");
+      expect(within(pro).getByText("Your plan")).toBeTruthy();
+      expect((within(pro).getByRole("button", { name: "Your current plan" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByText("Recommended")).toBeNull();
+      expect(screen.queryByText(/Unlocks/)).toBeNull();
+      expect(within(card("Growth")).getByRole("button", { name: "Downgrade" })).toBeTruthy();
+      const includes = screen.getByRole("list", { name: "What your plan includes" });
+      expect(includes.textContent).toContain("Hatchery");
+      expect(includes.textContent).toContain("Layers and eggs · included by Fowlex");
+      expect(screen.getByText("1, no limit")).toBeTruthy();
+      // The plan's price as the headline, VAT apart.
+      expect(within(pro).getByText("₦120,000")).toBeTruthy();
+      expect(within(pro).getByText("+ VAT")).toBeTruthy();
+    });
+
     it("the yearly toggle shows the saving, and their plan offers the switch", async () => {
       server((_path, body) => (body.preview ? { preview: { ...UP, kind: "yearly_now", interval: "yearly" } } : {}));
       render(<BillingPage data={ACTIVE} />);
       fireEvent.click(screen.getByRole("radio", { name: "Yearly, save 17%" }));
       // Starter: ₦26,875 a month is ₦322,500 a year; yearly is ₦268,750.
       const starter = card("Starter");
-      expect(within(starter).getByText("₦268,750")).toBeTruthy();
-      fireEvent.click(within(starter).getByRole("button", { name: "Switch to yearly — save ₦53,750" }));
+      expect(within(starter).getByText("₦250,000")).toBeTruthy();
+      fireEvent.click(within(starter).getByRole("button", { name: "Switch to yearly — save ₦50,000" }));
       const confirm = await screen.findByRole("region", { name: "Confirm the change" });
       expect(within(confirm).getByRole("heading", { name: "Switch to yearly" })).toBeTruthy();
       expect(await within(confirm).findByText(/A new year starts today/)).toBeTruthy();

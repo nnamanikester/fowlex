@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   // The dev-only Next.js badge sits bottom-left by default, over the sidebar's account menu. On a
   // phone every corner holds a control (bottom-right is the More tab), so e2e runs turn it off.
   devIndicators: process.env.PLAYWRIGHT ? false : { position: "bottom-right" },
+  // The plan lives on Billing now (with what it includes, how much is used, and paying).
+  async redirects() {
+    return [{ source: "/settings/plan", destination: "/settings/billing", permanent: false }];
+  },
 };
 
 export default nextConfig;

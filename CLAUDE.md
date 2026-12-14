@@ -126,7 +126,8 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - The billing page sells, calmly: usage meters against the plan's limits, plan cards with the one
   `recommend()` picks (`src/lib/billing/recommend.ts`: a limit hit or near, then a locked feature
   opened via `?feature=` from the `UpgradeSheet`, then the next plan up), what each adds over the
-  current plan, one action each, and a confirm step with what's due today.
+  current plan, one action each, and a confirm step with what's due today. It is the one place for the
+  plan (Settings → Plan redirects to it): what it includes, extras "included by Fowlex", usage, paying.
 - Invoices (`src/models/billing-invoice.ts`, `src/lib/billing/invoices.ts`, PDF in
   `src/lib/pdf/billing-invoice.ts`): `applyPaid` issues one per successful subscription payment in
   its own transaction, numbered `FWX-<year>-<000001>` from `nextPlatformSequence` (Fowlex-wide, no
