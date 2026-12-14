@@ -24,7 +24,7 @@ describe("a page for a feature", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Payroll" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Payroll isn't in your plan" })).toBeTruthy();
     expect(screen.getByText("Monthly pay worked out and paid, with advances and attendance.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/settings/plan");
+    expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/settings/billing");
     expect(screen.queryByText("This month's pay")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(loadEntitlements).toHaveBeenCalledWith("b1");

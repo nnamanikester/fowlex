@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 
 import { Panel } from "@/components/kit";
@@ -17,7 +18,7 @@ const limitText = (n: number | null) => (n == null ? "Unlimited" : n.toLocaleStr
 
 /**
  * The business's plan, read-only: its name and price, what it includes (anything Fowlex added
- * for the business shows as included too), and its limits. Changing plan arrives with billing.
+ * for the business shows as included too), and its limits. Choosing and paying is on Billing.
  */
 export function YourPlan({ plan, features, extras, limits }: YourPlanProps) {
   return (
@@ -72,7 +73,11 @@ export function YourPlan({ plan, features, extras, limits }: YourPlanProps) {
         </dl>
       </Panel>
       <p className="text-sm text-fg-muted">
-        To change your plan, talk to the Fowlex team. Choosing and paying for a plan here is coming soon.
+        To change your plan, or pay for it,{" "}
+        <Link href="/settings/billing" className="font-semibold text-brand-fg hover:underline">
+          go to Billing
+        </Link>
+        .
       </p>
     </div>
   );

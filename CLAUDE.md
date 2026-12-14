@@ -83,3 +83,10 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   moment; `quoteFor()` (`src/lib/billing/quote.ts`) prices a business at a moment (its plan
   version, that deal, VAT now) through `priceOf`. Businesses on Fowlex before billing got a 100%
   deal until changed (migration `2026-12-22-subscriptions`).
+- Paying: every payment a business makes to Fowlex is a `BillingPayment` (unique Paystack
+  `reference`, the price's parts as charged, status, fee, `paidAt`), on Fowlex's own Paystack account
+  (`src/lib/billing/paystack.ts`). Checkout (`src/lib/billing/checkout.ts`, the owner's
+  Settings → Billing) opens Paystack for card or transfer; the return (`/api/billing/verify`) and
+  the `charge.success` webhook both call `settleBillingPayment()`, which claims the payment and
+  applies it (`applyPaid`: active, the period, the plan, a reusable card saved) in one transaction,
+  once. Phase 5 posts each successful payment to the wallet ledger and sets its `postedAt`.
