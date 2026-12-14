@@ -44,8 +44,10 @@ describe("the Brand form's rules", () => {
 });
 
 describe("the plan hook", () => {
-  it("lets every business use its own colours until plans arrive", () => {
-    expect(planAllows(null, "brandColours")).toBe(true);
-    expect(planAllows({ name: "Green Acres" }, "brandColours")).toBe(true);
+  it("lets a business use its own colours when what it may use includes them, or isn't known", () => {
+    expect(planAllows(null, "branding")).toBe(true);
+    expect(planAllows({}, "branding")).toBe(true);
+    expect(planAllows({ features: ["branding"] }, "branding")).toBe(true);
+    expect(planAllows({ features: [] }, "branding")).toBe(false);
   });
 });

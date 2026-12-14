@@ -101,7 +101,7 @@ export async function readBrand(businessId: string) {
  */
 export async function updateBrand(actor: CurrentUser, input: Record<string, unknown>) {
   const business = await BusinessModel.findOne({ _id: actor.businessId }).lean();
-  if (!planAllows(business, "brandColours"))
+  if (!planAllows(business, "branding"))
     throw new HttpError(403, "not_in_plan", "Your plan doesn't include your own colours.");
   const { values, errors } = validateBrand(input);
   const [field] = Object.keys(errors) as (keyof BrandSetting)[];
