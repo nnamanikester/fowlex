@@ -6,7 +6,6 @@ import { buildReport, readOptions } from "./build";
 import { customRange, periodRange } from "@/lib/analytics/period";
 import { reportCsv, reportPdf } from "./export";
 import { csvCell, csvHeader, monthLabel, showCell } from "./table";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -15,7 +14,8 @@ import { ExpenseModel } from "@/models/expense";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { PayrollRunModel } from "@/models/payroll-run";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -35,7 +35,8 @@ const options = (over: Partial<Parameters<typeof buildReport>[2]> = {}) => ({
  * invoiced 15 Nov, due 22 Nov, unpaid. Payroll: October's run, two people.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
@@ -60,14 +61,14 @@ async function farm() {
       TODAY,
     );
     const id = made.expense?.id ?? (made as { id?: string }).id;
-    await ExpenseModel.updateOne({ _id: id }, { $set: { paymentStatus: paidOn ? "paid" : "unpaid", paidOn } });
+    await ExpenseModel.updateOne({ _id: id, farmId }, { $set: { paymentStatus: paidOn ? "paid" : "unpaid", paidOn } });
     return id;
   };
   await spend("2026-10-05", "rent", 3_000_000, "2026-10-05");
   await spend("2026-11-10", "feed", 20_000_000, "2026-11-10");
   await spend("2026-11-12", "transport", 1_500_000, null);
   const rejected = await spend("2026-11-13", "other", 99, null);
-  await ExpenseModel.updateOne({ _id: rejected }, { $set: { approval: "rejected" } });
+  await ExpenseModel.updateOne({ _id: rejected, farmId }, { $set: { approval: "rejected" } });
 
   const customer = async (name: string) =>
     (await CustomerModel.collection.insertOne({ farmId, name, deletedAt: null })).insertedId;
@@ -93,7 +94,7 @@ async function farm() {
     ).insertedId;
   const first = await invoice(suya, "2026-10-20", "2026-11-03", 30_000_000);
   await invoice(grill, "2026-11-15", "2026-11-22", 12_000_000);
-  await InvoiceModel.updateOne({ _id: first }, { $set: { paidKobo: 10_000_000 } });
+  await InvoiceModel.updateOne({ _id: first, farmId }, { $set: { paidKobo: 10_000_000 } });
   await PaymentModel.collection.insertOne({
     farmId,
     customerId: suya,

@@ -2,27 +2,26 @@ import { describe, expect, it } from "vitest";
 
 import { formatInvoiceNumber, validateSettings } from "./rules";
 import { getSettings, nextInvoiceNumber, readSettings, updateSettings } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { runAs } from "@/lib/audit/context";
 import { AuditLogModel } from "@/models/audit-log";
 import { SettingsModel } from "@/models/settings";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as signedIn, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
-const actor = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own, signed in and seated for this test. */
+async function actor() {
+  const someone = signedIn({ email: "a@f.com" });
+  await seatActors();
+  return someone;
+}
 const NOV = new Date("2026-11-26T12:00:00Z");
 
 describe("settings", () => {
   it("starts with the defaults, once per farm", async () => {
-    const { farmId } = actor();
+    const { farmId } = await actor();
     const settings = await readSettings(farmId);
     expect(settings).toMatchObject({
       businessName: "Fowlex Farms",
@@ -43,14 +42,14 @@ describe("settings", () => {
   });
 
   it("changing the invoice prefix changes the number on the next invoice", async () => {
-    const a = actor();
+    const a = await actor();
     expect(await nextInvoiceNumber(a.farmId, { now: NOV })).toBe("INV-2026-0001");
     await updateSettings(a, { ...(await readSettings(a.farmId)), invoicePrefix: "fwx" });
     expect(await nextInvoiceNumber(a.farmId, { now: NOV })).toBe("FWX-2026-0002");
   });
 
   it("never gives two invoices the same number, even at the same moment", async () => {
-    const { farmId } = actor();
+    const { farmId } = await actor();
     const numbers = await Promise.all(Array.from({ length: 25 }, () => nextInvoiceNumber(farmId, { now: NOV })));
     expect(new Set(numbers).size).toBe(25);
     expect(numbers.map((n) => Number(n.slice(-4))).sort((x, y) => x - y)).toEqual(
@@ -59,19 +58,19 @@ describe("settings", () => {
   });
 
   it("audits an owner changing the next number, but not each invoice taking one", async () => {
-    const a = actor();
+    const a = await actor();
     await nextInvoiceNumber(a.farmId, { now: NOV });
     await nextInvoiceNumber(a.farmId, { now: NOV });
-    expect(await AuditLogModel.countDocuments({ action: "update" })).toBe(0);
+    expect(await AuditLogModel.countDocuments({ farmId: a.farmId, action: "update" })).toBe(0);
     await runAs({ id: a.id, name: "Ada" }, async () =>
       updateSettings(a, { ...(await readSettings(a.farmId)), nextInvoiceNumber: 50 }),
     );
-    const [row] = await AuditLogModel.find({ action: "update" }).lean();
+    const [row] = await AuditLogModel.find({ farmId: a.farmId, action: "update" }).lean();
     expect(row.changes).toEqual([{ field: "nextInvoiceNumber", before: 3, after: 50 }]);
   });
 
   it("refuses bad values, naming the field", async () => {
-    const a = actor();
+    const a = await actor();
     const good = await readSettings(a.farmId);
     const error = await updateSettings(a, { ...good, accountNumber: "12345" }).catch((e: HttpError) => e);
     expect(error).toBeInstanceOf(HttpError);

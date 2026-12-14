@@ -13,14 +13,18 @@ import { createLog } from "@/lib/logs/service";
 import { ContractModel } from "@/models/contract";
 import { SalesOrderModel } from "@/models/sales-order";
 import { SettingsModel } from "@/models/settings";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-28";
 
-function owner(): CurrentUser {
-  return { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+/** An owner on a farm of their own, seated. */
+async function owner() {
+  const a = actor({ email: "a@f.com" });
+  await seatActors();
+  return a;
 }
 
 async function place(actor: CurrentUser, delivered: number, placedOn = "2026-11-01") {
@@ -53,7 +57,7 @@ const spend = (actor: CurrentUser, date: string, amountKobo: number) =>
 
 describe("feedKoboPerKg", () => {
   it("prices a kg from feed bought in the last 90 days, else from any bought", async () => {
-    const a = owner();
+    const a = await owner();
     const feed = await createItem(a, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
     const buy = (date: string, quantity: number, unitCostKobo: number) =>
       recordMovement(a, { itemId: feed.id, type: "opening", paidBy: "cash", quantity, unitCostKobo, date }, TODAY);
@@ -63,7 +67,7 @@ describe("feedKoboPerKg", () => {
     await buy("2026-10-31", 50, 1_800_000);
     expect(await feedKoboPerKg(a.farmId, TODAY)).toBe(72_000);
     // Drugs aren't feed.
-    const b = owner();
+    const b = await owner();
     const drug = await createItem(b, { name: "Amprolium", category: "medication", unit: "bottle" });
     await recordMovement(
       b,
@@ -76,7 +80,7 @@ describe("feedKoboPerKg", () => {
 
 describe("projectionPrice", () => {
   it("takes a running contract, then the last 30 days' sales, then the price list", async () => {
-    const a = owner();
+    const a = await owner();
     const farmId = new Types.ObjectId(a.farmId);
     expect(await projectionPrice(a.farmId, TODAY)).toBeNull();
     await SettingsModel.collection.insertOne({
@@ -129,7 +133,7 @@ describe("projectionPrice", () => {
 
 describe("sharedKoboPerDay", () => {
   it("is last month's shared costs a day, or this month's so far", async () => {
-    const a = owner();
+    const a = await owner();
     expect(await sharedKoboPerDay(a.farmId, TODAY)).toBe(0);
     // ₦280,000 rent in 28 days of November so far.
     await spend(a, "2026-11-05", 28_000_000);
@@ -142,7 +146,7 @@ describe("sharedKoboPerDay", () => {
 
 describe("batchProjections", () => {
   it("projects each growing batch to its sale, sharing the farm's costs by its birds", async () => {
-    const a = owner();
+    const a = await owner();
     expect(await batchProjections(a.farmId, TODAY)).toMatchObject({ batches: [], price: null, feedKoboPerKg: null });
 
     const big = await place(a, 3000, "2026-11-01");

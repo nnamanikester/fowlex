@@ -3,17 +3,20 @@ import { describe, expect, it } from "vitest";
 
 import { hrefOf, RESOURCES, resourceOf } from "./resources";
 import { listActivity, markSeen, unreadCount } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { AuditLogModel } from "@/models/audit-log";
 import { UserModel } from "@/models/user";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
 
 async function farm() {
-  const farmId = oid();
+  const seat = actor();
+  await seatActors();
+  const farmId = new Types.ObjectId(seat.farmId);
+  const businessId = new Types.ObjectId(seat.businessId);
   const owner = await UserModel.create({ farmId, email: `ada-${farmId}@f.com`, name: "Ada Owner", role: "owner" });
   const manager = await UserModel.create({
     farmId,
@@ -23,17 +26,18 @@ async function farm() {
   });
   // Only the rows each test writes.
   await AuditLogModel.deleteMany({ farmId });
-  const me: CurrentUser = {
+  const me = actor({
     id: String(owner._id),
-    farmId: String(farmId),
+    farmId: seat.farmId,
     name: "Ada Owner",
     email: owner.email,
     role: "owner",
-  };
+  });
   /** Writes audit rows as they'd be written, at a set time (raw, so the time sticks). */
   const log = (rows: Record<string, unknown>[]) =>
     AuditLogModel.collection.insertMany(
       rows.map((r) => ({
+        businessId,
         farmId,
         actorId: manager._id,
         actorName: "Musa Manager",

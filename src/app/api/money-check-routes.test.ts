@@ -33,7 +33,14 @@ const req = (method: string, path: string, body?: unknown) =>
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
-  session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
+  session.user = {
+    id: user.id,
+    businessId: String(f.businessId),
+    farmId: String(f._id),
+    name: user.name,
+    email: user.email,
+    role: "owner",
+  };
   const feed = await createItem(session.user, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
   const base = { farmId: f._id, createdBy: user._id, itemId: feed.id, date: "2026-11-01" };
   const opening = await StockMovementModel.create({ ...base, type: "opening", quantity: 4, unitCostKobo: 1_000_000 });

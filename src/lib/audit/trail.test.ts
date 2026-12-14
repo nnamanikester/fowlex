@@ -16,6 +16,7 @@ import { InviteModel } from "@/models/invite";
 import { PasswordResetModel } from "@/models/password-reset";
 import { UserModel } from "@/models/user";
 import { hashToken } from "@/lib/auth/tokens";
+import { asPlatform } from "@/lib/tenancy/context";
 import { oid, setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as unknown }));
@@ -42,13 +43,16 @@ async function owner() {
   const actor = {
     id: String(user._id),
     farmId: String(farm._id),
+    businessId: String(farm.businessId),
     name: "Ada Owner",
     email: user.email,
     role: "owner" as const,
   };
   return { farm, user, actor };
 }
-const rows = (filter: Record<string, unknown> = {}) => AuditLogModel.find(filter).sort({ createdAt: 1, _id: 1 }).lean();
+/** Every audit row written, on any farm. */
+const rows = (filter: Record<string, unknown> = {}) =>
+  asPlatform(() => AuditLogModel.find(filter).sort({ createdAt: 1, _id: 1 }).lean().exec());
 
 /** The audit log holds every action: who did it, from where, and which records it belongs to. */
 describe("the audit trail", () => {
@@ -103,13 +107,14 @@ describe("the audit trail", () => {
     for (let i = 0; i < 5; i++) await login("ada@fowlex.com", "wrong one");
     await login("nobody@fowlex.com", "whatever");
     await requestPasswordReset("ada@fowlex.com", "https://app.fowlex.com");
-    const reset = (await PasswordResetModel.findOne({ userId: user._id, usedAt: null }))!;
-    await PasswordResetModel.updateOne({ _id: reset._id }, { tokenHash: hashToken("known-token") });
-    await UserModel.updateOne({ _id: user._id }, { lockedUntil: null });
+    const reset = (await PasswordResetModel.findOne({ farmId: farm._id, userId: user._id, usedAt: null }))!;
+    await PasswordResetModel.updateOne({ _id: reset._id, farmId: farm._id }, { tokenHash: hashToken("known-token") });
+    await UserModel.updateOne({ _id: user._id, farmId: farm._id }, { lockedUntil: null });
     expect((await resetPassword("known-token", "a brand new password")).ok).toBe(true);
     session.user = {
       id: String(user._id),
       farmId: String(farm._id),
+      businessId: String(farm.businessId),
       name: "Ada Owner",
       email: user.email,
       role: "owner",
@@ -147,7 +152,7 @@ describe("the audit trail", () => {
     });
     const joined = await acceptInvite("invite-token", { name: "Musa Hand", password: "a long password" });
     expect(joined.ok).toBe(true);
-    const musa = await UserModel.findOne({ email: "musa@fowlex.com" }).lean();
+    const musa = await UserModel.findOne({ farmId: farm._id, email: "musa@fowlex.com" }).lean();
     const theirs = await rows({ actorId: musa!._id });
     expect(theirs.map((r) => [r.model, r.action, r.event])).toEqual([
       ["Invite", "update", null],

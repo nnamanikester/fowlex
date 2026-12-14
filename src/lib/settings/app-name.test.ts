@@ -12,7 +12,14 @@ setupTestDb();
 
 async function owner(): Promise<CurrentUser> {
   const farm = await makeFarm({ name: "Green Acres" });
-  return { id: String(oid()), farmId: String(farm._id), name: "Ada", email: "a@f.com", role: "owner" };
+  return {
+    id: String(oid()),
+    farmId: String(farm._id),
+    businessId: String(farm.businessId),
+    name: "Ada",
+    email: "a@f.com",
+    role: "owner",
+  };
 }
 
 describe("the app name and the business name", () => {

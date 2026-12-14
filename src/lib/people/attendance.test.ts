@@ -8,6 +8,7 @@ import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
 import { UserModel } from "@/models/user";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -25,7 +26,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const day = { payType: "daily", rateKobo: 400_000, startDate: "2026-11-01" };
   const musa = await createEmployee(owner, { ...day, name: "Musa", email: "musa@f.com" }, TODAY);
   const ngozi = await createEmployee(owner, { ...day, name: "Ngozi", job: "Cleaner" }, TODAY);
@@ -94,7 +96,14 @@ describe("attendance", () => {
   it("counts a day someone sent in the daily log as a day they came, unless marked otherwise", async () => {
     const { owner, musa } = await farm();
     const user = await UserModel.create({ farmId: owner.farmId, email: "musa@f.com", name: "Musa", role: "staff" });
-    const staff: CurrentUser = { id: user.id, farmId: owner.farmId, name: "Musa", email: "musa@f.com", role: "staff" };
+    const staff: CurrentUser = {
+      id: user.id,
+      farmId: owner.farmId,
+      businessId: owner.businessId,
+      name: "Musa",
+      email: "musa@f.com",
+      role: "staff",
+    };
     const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       owner,

@@ -21,7 +21,14 @@ afterEach(() => {
 async function owner(): Promise<CurrentUser> {
   const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
-  return { id: user.id, farmId: String(farm._id), name: "Ada", email: user.email, role: "owner" };
+  return {
+    id: user.id,
+    businessId: String(farm.businessId),
+    farmId: String(farm._id),
+    name: "Ada",
+    email: user.email,
+    role: "owner",
+  };
 }
 
 describe.each(["production", "development"])("page data in %s", (env) => {

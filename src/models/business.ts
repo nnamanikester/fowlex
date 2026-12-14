@@ -1,6 +1,7 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { tenantGuard } from "./plugins/business";
 import { COUNTRY_CODES, CURRENCY_CODES, DEFAULT_COUNTRY, TIMEZONES } from "@/lib/regions";
 
 export const BUSINESS_STATUSES = ["active", "suspended", "closed"] as const;
@@ -26,6 +27,8 @@ const schema = new Schema({
   locale: { type: String, required: true },
 });
 schema.plugin(basePlugin, { farm: false, audit: { label: (b) => String(b.name) } });
+// A business sees only itself; finding one by its slug or for the admin is a deliberate act.
+schema.plugin(tenantGuard, { key: "_id" });
 schema.index({ slug: 1 }, { unique: true });
 schema.index({ status: 1, createdAt: -1 });
 

@@ -9,13 +9,13 @@ import {
   setEmployeeStatus,
   updateEmployee,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import * as banks from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { UserModel } from "@/models/user";
+import { actor as signedIn, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -28,13 +28,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 const TODAY = "2026-11-27";
-const actor = (): CurrentUser => ({
-  id: String(oid()),
-  farmId: String(oid()),
-  name: "Ada",
-  email: "a@f.com",
-  role: "owner",
-});
+/** An owner on a farm of their own, signed in and seated for this test. */
+async function actor() {
+  const someone = signedIn({ email: "a@f.com" });
+  await seatActors();
+  return someone;
+}
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -51,7 +50,7 @@ const musa = {
 
 describe("people on the farm", () => {
   it("adds someone with a bank account the bank names, and lists them", async () => {
-    const a = actor();
+    const a = await actor();
     const e = await createEmployee(a, { ...musa, email: " Musa@Farm.COM ", bank: gtb }, TODAY);
     expect(e).toMatchObject({
       name: "Musa Bello",
@@ -68,7 +67,7 @@ describe("people on the farm", () => {
   });
 
   it("explains what's wrong with the form", async () => {
-    const a = actor();
+    const a = await actor();
     expect(await refusal(createEmployee(a, { ...musa, name: " " }, TODAY))).toMatchObject({ field: "name" });
     expect(await refusal(createEmployee(a, { ...musa, phone: "123" }, TODAY))).toMatchObject({ field: "phone" });
     expect(await refusal(createEmployee(a, { ...musa, rateKobo: 0 }, TODAY))).toMatchObject({ field: "rateKobo" });
@@ -100,7 +99,7 @@ describe("people on the farm", () => {
   });
 
   it("keeps batches only for per-batch workers; saves edits from a fresh form", async () => {
-    const a = actor();
+    const a = await actor();
     const house = await createHouse(a, { name: "House 1", capacity: 5000 });
     const { batch } = await createBatch(
       a,
@@ -136,7 +135,7 @@ describe("people on the farm", () => {
   });
 
   it("marks someone as left and back; removes someone added by mistake", async () => {
-    const a = actor();
+    const a = await actor();
     const e = await createEmployee(a, { ...musa, startDate: "2026-01-05" }, TODAY);
     expect(await setEmployeeStatus(a, e.id, { status: "left", leftOn: "2026-11-20" }, TODAY)).toMatchObject({
       status: "left",
@@ -156,7 +155,7 @@ describe("people on the farm", () => {
   });
 
   it("gives Paystack's recipient to pay them, making it if it couldn't be made before", async () => {
-    const a = actor();
+    const a = await actor();
     vi.spyOn(banks, "createRecipient").mockRejectedValueOnce(new HttpError(503, "paystack_unavailable", "busy"));
     const e = await createEmployee(a, { ...musa, bank: gtb }, TODAY);
     expect(e.bank?.payable).toBe(false);

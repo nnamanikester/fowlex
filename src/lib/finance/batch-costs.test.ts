@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { costSheets, kindOf, perUnit } from "./batch-costs";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
@@ -10,7 +9,8 @@ import { createItem } from "@/lib/inventory/items";
 import { recordMovement } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -25,7 +25,8 @@ const TODAY = "2026-11-28";
  * their ₦5,000 delivery counts when bought.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const place = async (delivered: number) =>
     (

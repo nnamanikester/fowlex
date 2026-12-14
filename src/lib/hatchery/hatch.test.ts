@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { costPerChick, hatchRates, validateHatch } from "./rules";
 import { createIncubator } from "./service";
 import { createSetting, deleteSetting, hatchCostSoFar, recordCandling, recordHatch } from "./settings";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
@@ -17,6 +16,7 @@ import { orderGoods, validateOrder } from "@/lib/sales/rules";
 import { createOrder, deleteOrder, deliverOrder } from "@/lib/sales/service";
 import { ExpenseModel } from "@/models/expense";
 import { SalesOrderModel } from "@/models/sales-order";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -39,7 +39,8 @@ const refusal = (p: Promise<unknown>) =>
  * ₦3,000 a tray, so they're worth ₦60,000; ₦80,000 of diesel ran the hatchery in November.
  */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "Breeders", capacity: 5000 });
   const brooder = await createHouse(owner, { name: "Brooder", capacity: 5000 });
   const { batch: flock } = await createBatch(

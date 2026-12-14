@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessesMigration, farmCollections } from "./2026-12-14-businesses";
 import { MIGRATIONS } from "./index";
 import { runMigrations } from "./runner";
+import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
 import { forgetFarmBusinesses } from "@/lib/tenancy/farm-business";
 import { AuditLogModel } from "@/models/audit-log";
 import { BatchModel } from "@/models/batch";
@@ -62,9 +63,9 @@ describe("the businesses migration", () => {
     expect(result).toMatchObject({ farms: 2, businessesCreated: 2 });
     expect(result.stamped).toMatchObject({ batches: 4, users: 2, auditlogs: 2, counters: 2, settings: 1 });
 
-    const one = await BusinessModel.findOne({ name: "Fowlex Farms Ltd" }).lean();
+    const one = await BusinessModel.findOne({ name: "Fowlex Farms Ltd" }).setOptions(ALL_BUSINESSES).lean();
     expect(one).toMatchObject({ slug: "fowlex", countryCode: "NG", currency: "NGN", timezone: "Africa/Lagos" });
-    const two = await BusinessModel.findOne({ name: "Green Acres" }).lean();
+    const two = await BusinessModel.findOne({ name: "Green Acres" }).setOptions(ALL_BUSINESSES).lean();
     expect(two?.slug).toBe("green-acres");
 
     const farm = await db().collection("farms").findOne({ _id: fowlex });
@@ -80,7 +81,7 @@ describe("the businesses migration", () => {
     const batch = await BatchModel.findOne({ farmId: fowlex }).lean();
     expect(batch?.businessId).toEqual(one!._id);
     // The new businesses are logged as the migration's; the stamping isn't logged at all.
-    const rows = await AuditLogModel.find({ model: "Business" }).lean();
+    const rows = await AuditLogModel.find({ model: "Business" }).setOptions(ALL_BUSINESSES).lean();
     expect(rows).toHaveLength(2);
   });
 
@@ -89,7 +90,7 @@ describe("the businesses migration", () => {
     await run();
     const again = await run();
     expect(again).toEqual({ farms: 1, businessesCreated: 0, stamped: {} });
-    expect(await BusinessModel.countDocuments()).toBe(1);
+    expect(await asPlatform(() => BusinessModel.countDocuments())).toBe(1);
 
     // A record written by old code meanwhile gets its business on the next run.
     await db().collection("batches").insertOne({ farmId: farm, code: "B-3", deletedAt: null });
@@ -102,7 +103,7 @@ describe("the businesses migration", () => {
     const result = await businessesMigration.up({ dryRun: true, log });
     expect(result).toMatchObject({ businessesCreated: 1, stamped: { batches: 2, users: 1 } });
     expect(log).toHaveBeenCalledWith('Would make the business "Fowlex Farms" for the farm "Fowlex Farms"');
-    expect(await BusinessModel.countDocuments()).toBe(0);
+    expect(await asPlatform(() => BusinessModel.countDocuments())).toBe(0);
     expect(
       await db()
         .collection("batches")
@@ -121,7 +122,7 @@ describe("the businesses migration", () => {
     });
     await expect(run()).rejects.toThrow('The farm "Fowlex Farms" got a business meanwhile.');
     // Its business was rolled back with the transaction.
-    expect(await BusinessModel.countDocuments()).toBe(0);
+    expect(await asPlatform(() => BusinessModel.countDocuments())).toBe(0);
   });
 
   it("runs through the runner at deploy time", async () => {

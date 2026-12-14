@@ -47,6 +47,7 @@ describe("getCurrentUser", () => {
     const user = await signedIn();
     expect(await getCurrentUser()).toEqual({
       id: user.id,
+      businessId: String(user.businessId),
       farmId: String(user.farmId),
       name: "Ada",
       email: "ada@fowlex.com",
@@ -56,18 +57,18 @@ describe("getCurrentUser", () => {
 
   it("ends at once when the account is turned off or the session version moves on", async () => {
     const user = await signedIn();
-    await UserModel.updateOne({ _id: user._id }, { $inc: { sessionVersion: 1 } });
+    await UserModel.updateOne({ _id: user._id, businessId: user.businessId }, { $inc: { sessionVersion: 1 } });
     expect(await getCurrentUser()).toBeNull();
 
     jar.clear();
-    await UserModel.deleteMany({});
+    await UserModel.deleteMany({ businessId: user.businessId });
     await signedIn({ status: "disabled" });
     expect(await getCurrentUser()).toBeNull();
   });
 
   it("is null for a user who no longer exists", async () => {
     const user = await signedIn();
-    await UserModel.deleteOne({ _id: user._id });
+    await UserModel.deleteOne({ _id: user._id, businessId: user.businessId });
     expect(await getCurrentUser()).toBeNull();
   });
 });

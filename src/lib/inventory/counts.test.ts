@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { applyCount, discardCount, submitCount, waitingCounts, waitingCountTotal } from "./counts";
 import { createItem } from "./items";
 import { listMovements, recordMovement, stockLevels } from "./movements";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { listExpenses } from "@/lib/expenses/service";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -22,9 +22,10 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function store() {
-  const farmId = String(oid());
-  const owner: CurrentUser = { id: String(oid()), farmId, name: "Ada", email: "a@f.com", role: "owner" };
-  const staff: CurrentUser = { ...owner, id: String(oid()), name: "Tunde", role: "staff" };
+  const owner = actor({ email: "a@f.com" });
+  const farmId = owner.farmId;
+  const staff = actor({ farmId: owner.farmId, name: "Tunde", email: "a@f.com", role: "staff" });
+  await seatActors();
   const stocked = async (name: string, category: string, unit: string, quantity: number) => {
     const item = await createItem(owner, { name, category, unit, ...(category === "feed" && { unitKg: 25 }) });
     await recordMovement(

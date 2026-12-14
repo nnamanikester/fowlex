@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { createItem, deleteItem, listItems } from "./items";
 import { deleteMovement, listMovements, recordMovement, stockItem, stockLevels } from "./movements";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog, deleteLog, updateLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { StockMovementModel } from "@/models/stock-movement";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -20,7 +20,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const actor: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const actor = person({ email: "a@f.com" });
+  await seatActors();
   const feed = await createItem(actor, {
     name: "Starter feed",
     category: "feed",

@@ -2,19 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { batchCosts, breakEvens } from "./costs";
 import { createBatch, getBatch } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { quickSale } from "@/lib/sales/quick";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-27";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const flock = async (name: string) => {
     const house = await createHouse(owner, { name, capacity: 5000 });
     return (

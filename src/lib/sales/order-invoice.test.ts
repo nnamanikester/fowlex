@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { cancelOrder, createOrder, deleteOrder, deliverOrder, listOrders, outstanding, updateOrder } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
@@ -9,7 +8,8 @@ import { createInvoice, getInvoice, listInvoices, sendInvoice } from "@/lib/invo
 import { recordPayment } from "@/lib/payments/service";
 import { CollectionModel } from "@/models/collection";
 import { InvoiceModel } from "@/models/invoice";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -21,7 +21,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -155,7 +156,9 @@ describe("an order and its invoice", () => {
       state: "void",
       voidReason: `${b.number} was deleted`,
     });
-    expect((await CollectionModel.findOne({ invoiceId: b.invoiceId }).lean())!.status).toBe("expired");
+    expect((await CollectionModel.findOne({ farmId: owner.farmId, invoiceId: b.invoiceId }).lean())!.status).toBe(
+      "expired",
+    );
     expect(await refusal(deleteOrder(owner, "nope"))).toMatchObject({ status: 404 });
   });
 
@@ -172,7 +175,7 @@ describe("an order and its invoice", () => {
     ];
     const both = await createInvoice(owner, { orderIds: [dx.id, dy.id] }, TODAY);
     expect(both).toMatchObject({
-      number: (await InvoiceModel.findById(x.invoiceId).lean())!.number,
+      number: (await InvoiceModel.findOne({ _id: x.invoiceId, farmId: owner.farmId }).lean())!.number,
       totalKobo: 170_000_000,
     });
     expect((await listInvoices(owner.farmId, { today: TODAY })).map((i) => i.id)).toEqual([both.id]);

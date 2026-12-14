@@ -15,6 +15,7 @@ import { hashToken, newToken } from "@/lib/auth/tokens";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { portalInvite } from "@/lib/emails/templates";
 import { INVITE_DAYS } from "@/lib/users/service";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 
 export type CustomerView = CustomerInput & {
   id: string;
@@ -217,7 +218,8 @@ export async function inviteCustomer(actor: CurrentUser, id: string, origin: str
   if (doc.userId) throw new HttpError(409, "has_login", `${doc.name} already uses the portal.`);
   if (!doc.email)
     throw new HttpError(409, "no_email", `Add ${doc.name}'s email first: the invite goes there.`, "email");
-  if (await UserModel.exists({ email: doc.email }))
+  // An email is one person's, whichever business they're in.
+  if (await UserModel.exists({ email: doc.email }).setOptions(ALL_BUSINESSES))
     throw new HttpError(409, "already_member", `${doc.email} already has a Fowlex account.`);
   const now = new Date();
   await InviteModel.updateMany(

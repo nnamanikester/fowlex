@@ -4,19 +4,20 @@ import { describe, expect, it } from "vitest";
 import { customerAnalytics } from "./analytics";
 import { createCustomer } from "./service";
 import { periodRange } from "@/lib/analytics/period";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { income } from "@/lib/finance/pnl";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { SalesOrderModel } from "@/models/sales-order";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
   const grill = await createCustomer(owner, { name: "The Grill Lounge", type: "lounge" });
   const bukka = await createCustomer(owner, { name: "Bukka Hut", type: "restaurant" });
@@ -138,7 +139,9 @@ describe("customerAnalytics", () => {
   });
 
   it("is empty for a farm with no customers", async () => {
-    const a = await customerAnalytics(String(oid()), periodRange("3m", TODAY), TODAY);
+    const empty = actor();
+    await seatActors();
+    const a = await customerAnalytics(empty.farmId, periodRange("3m", TODAY), TODAY);
     // Only the walk-in account every farm has, with nothing bought.
     expect(a.rows.map((r) => [r.walkIn, r.boughtKobo])).toEqual([[true, 0]]);
     expect(a.totals).toMatchObject({ boughtKobo: 0, buying: 0, averageOrderKobo: null, daysToPay: null });

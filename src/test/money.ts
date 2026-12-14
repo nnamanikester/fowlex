@@ -1,17 +1,16 @@
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
 import { createSupplier } from "@/lib/suppliers/service";
-import { oid } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
 
 export const TODAY = "2026-11-26";
 
 /** A farm with an owner, a manager, feed in stock terms, a batch and two suppliers (one payable). */
 export async function moneyFarm() {
-  const farmId = String(oid());
-  const owner: CurrentUser = { id: String(oid()), farmId, name: "Ada", email: "a@f.com", role: "owner" };
-  const manager: CurrentUser = { ...owner, id: String(oid()), role: "manager" };
+  const owner = actor({ email: "a@f.com" });
+  const manager = actor({ farmId: owner.farmId, role: "manager" });
+  await seatActors();
   const feed = await createItem(owner, {
     name: "Starter feed",
     category: "feed",

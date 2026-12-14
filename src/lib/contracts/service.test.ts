@@ -15,10 +15,10 @@ import {
   sendEndingWarnings,
   updateContract,
 } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
 import { UserModel } from "@/models/user";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -34,7 +34,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const grill = await createCustomer(owner, { name: "The Grill", type: "lounge", termsDays: 14 });
   const terms = {
     customerId: grill.id,

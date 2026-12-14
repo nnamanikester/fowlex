@@ -6,6 +6,7 @@ import { connectDb } from "@/lib/db";
 import { monthPnl } from "@/lib/finance/pnl";
 import { FarmModel } from "@/models/farm";
 import { ForecastSnapshotModel } from "@/models/forecast-snapshot";
+import { everyBusiness } from "@/lib/tenancy/jobs";
 
 /** Months ahead each snapshot keeps. */
 export const SNAPSHOT_AHEAD = 6;
@@ -56,11 +57,13 @@ export async function takeSnapshot(farmId: string, today: string) {
 
 /** The 1st of each month (vercel.json): every farm's snapshot. How many were saved. */
 export async function takeAllSnapshots(today: string) {
-  await connectDb();
-  const farms = await FarmModel.find({}, { _id: 1 }).lean();
-  let saved = 0;
-  for (const farm of farms) if ((await takeSnapshot(String(farm._id), today))?.created) saved++;
-  return saved;
+  return everyBusiness(async () => {
+    await connectDb();
+    const farms = await FarmModel.find({}, { _id: 1 }).lean();
+    let saved = 0;
+    for (const farm of farms) if ((await takeSnapshot(String(farm._id), today))?.created) saved++;
+    return saved;
+  });
 }
 
 export type AccuracyRow = {

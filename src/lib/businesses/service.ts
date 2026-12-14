@@ -4,6 +4,7 @@ import type { ClientSession, Types } from "mongoose";
 
 import { SLUG_MAX, slugify } from "./slug";
 import { type CountryCode, DEFAULT_COUNTRY, regionOf } from "@/lib/regions";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 
@@ -24,7 +25,7 @@ export async function uniqueSlug(name: string, session?: ClientSession) {
   const base = slugify(name) || "farm";
   const taken = async (slug: string) =>
     !!(await BusinessModel.exists({ slug })
-      .setOptions({ withDeleted: true })
+      .setOptions({ withDeleted: true, ...ALL_BUSINESSES })
       .session(session ?? null));
   if (!(await taken(base))) return base;
   for (;;) {

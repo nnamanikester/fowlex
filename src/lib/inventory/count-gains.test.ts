@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { createItem } from "./items";
 import { listMovements, recordMovement, stockLevels } from "./movements";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { listExpenses } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
-import { oid, setupTestDb } from "@/test/db";
+import { actor as person, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -18,7 +18,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** 20 bags of feed on the books at ₦18,000, paid in cash. */
 async function farm() {
-  const actor: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const actor = person({ email: "a@f.com" });
+  await seatActors();
   const feed = await createItem(actor, { name: "Finisher", category: "feed", unit: "bag", unitKg: 25 });
   await recordMovement(
     actor,

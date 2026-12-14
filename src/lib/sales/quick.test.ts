@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { quickSale } from "./quick";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch, getBatch } from "@/lib/batches/service";
 import {
   checkCollection,
@@ -27,6 +26,7 @@ import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { paystack } from "@/lib/paystack/client";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { CollectionModel } from "@/models/collection";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -45,7 +45,8 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -105,7 +106,7 @@ describe("selling to anyone, in one go", () => {
     });
     expect(collection!.accountNumber).toMatch(/^\d{10}$/);
     // Paystack was given an email made from the invoice number.
-    expect((await CollectionModel.findById(collection!.id).lean())!.email).toBe(
+    expect((await CollectionModel.findOne({ _id: collection!.id, farmId: owner.farmId }).lean())!.email).toBe(
       `customer+${invoice.number.toLowerCase()}@fowlex.com`,
     );
     // Asked again for the same bill, it's the same account.
@@ -164,7 +165,9 @@ describe("selling to anyone, in one go", () => {
     );
     expect(kg.invoice).toMatchObject({ customerId: known.id, totalKobo: 1_408_000 });
     // Their own email goes to Paystack.
-    expect((await CollectionModel.findById(kg.collection!.id).lean())!.email).toBe("s@spot.ng");
+    expect((await CollectionModel.findOne({ _id: kg.collection!.id, farmId: owner.farmId }).lean())!.email).toBe(
+      "s@spot.ng",
+    );
     // Not weighed: sold on the batch's weight (2.2 kg a bird), and the invoice says so.
     const unweighed = await quickSale(owner, sale({ pricing: "perKg", priceKobo: 320_000 }), TODAY);
     expect(unweighed.invoice.totalKobo).toBe(Math.round((2 * 2200 * 320_000) / 1000));

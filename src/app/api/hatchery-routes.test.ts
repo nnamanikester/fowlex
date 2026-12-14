@@ -44,7 +44,14 @@ const as = (role: CurrentUser["role"]) => {
 async function farm() {
   const f = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
-  session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
+  session.user = {
+    id: user.id,
+    businessId: String(f.businessId),
+    farmId: String(f._id),
+    name: user.name,
+    email: user.email,
+    role: "owner",
+  };
   const today = lagosToday();
   const house = await createHouse(session.user, { name: "Breeders", capacity: 5000 });
   const { batch } = await createBatch(

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { batchAlerts } from "./alerts";
 import { HealthEventModel } from "@/models/health-event";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -26,7 +27,8 @@ const batch = (over: Partial<Open>): Open => ({
 /** The batch pages' warnings, gathered for the overview and the batches page. */
 describe("batch alerts", () => {
   it("lists overdue and due vaccines, drug withdrawals and breeders short of cocks, most urgent first", async () => {
-    const farmId = String(oid());
+    const { farmId } = actor();
+    await seatActors();
     // Day 7 today: the first Newcastle dose is due.
     const young = batch({ code: "B-2026-03", placedOn: "2026-11-26" });
     // Day 20: the first doses are late, unless given; the booster is due.

@@ -10,9 +10,9 @@ import {
   updateIncubator,
 } from "./service";
 import { createAsset } from "@/lib/assets/service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createExpense, getExpense, updateExpense } from "@/lib/expenses/service";
 import { monthOverhead } from "@/lib/finance/overhead";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -29,8 +29,11 @@ const refusal = (p: Promise<unknown>) =>
     }),
   );
 
-function owner(): CurrentUser {
-  return { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+/** An owner on a farm of their own, seated. */
+async function owner() {
+  const a = actor({ email: "a@f.com" });
+  await seatActors();
+  return a;
 }
 
 describe("incubator rules", () => {
@@ -77,7 +80,7 @@ describe("incubator rules", () => {
 
 describe("incubators", () => {
   it("adds, lists, edits and deletes incubators; names are unique however they're typed", async () => {
-    const actor = owner();
+    const actor = await owner();
     const asset = await createAsset(
       actor,
       {
@@ -123,13 +126,13 @@ describe("incubators", () => {
     expect((await listIncubators(actor.farmId)).map((i) => i.name)).toEqual(["Hatcher"]);
     expect(await refusal(deleteIncubator(actor, one.id))).toMatchObject({ status: 404 });
     // Another farm's incubators are out of reach.
-    expect(await refusal(deleteIncubator(owner(), two.id))).toMatchObject({ status: 404 });
+    expect(await refusal(deleteIncubator(await owner(), two.id))).toMatchObject({ status: 404 });
   });
 });
 
 describe("running the hatchery", () => {
   it("costs what's charged to it and its incubators' depreciation, and neither goes on the flocks", async () => {
-    const actor = owner();
+    const actor = await owner();
     const spend = (over: Record<string, unknown>) =>
       createExpense(actor, { payeeName: "", method: "cash", ...over }, {}, TODAY);
     const { expense: diesel } = await spend({

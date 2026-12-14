@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { type CurrentUser, getSessionUser } from "./current-user";
 import { setActor, withAuditContext } from "@/lib/audit/context";
+import { setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
 import { can, type Permission, type Role } from "./permissions";
 
 /** A refusal an API route turns into a JSON error. */
@@ -25,8 +26,9 @@ export class HttpError extends Error {
 export async function requireSession(): Promise<CurrentUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "unauthenticated", "Sign in first.");
-  // Every change for the rest of this request is logged as theirs.
+  // Every change for the rest of this request is logged as theirs, and held to their business.
   setActor({ id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" });
+  setBusiness(user.businessId);
   return user;
 }
 
@@ -53,21 +55,30 @@ export async function requireAnyPermission(...permissions: Permission[]): Promis
 
 /**
  * Wraps a route handler so a guard's refusal becomes `{ error: { code, message } }` with its
- * status, and so changes it makes are logged as the signed-in person's. Every handler starts with
- * requireSession(), requireRole() or requirePermission().
+ * status, and so changes it makes are logged as the signed-in person's and held to their business.
+ * Every handler starts with requireSession(), requireRole() or requirePermission().
+ *
+ * A query that reached for another business's records is a bug in Fowlex, never the caller's doing:
+ * it's logged and answered as "not found", so it reveals nothing.
  */
 export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>) {
   return (...args: Args): Promise<Response> =>
-    withAuditContext(async () => {
-      try {
-        return await handler(...args);
-      } catch (error) {
-        if (error instanceof HttpError)
-          return NextResponse.json(
-            { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-            { status: error.status },
-          );
-        throw error;
-      }
-    });
+    withAuditContext(() =>
+      withTenantContext(async () => {
+        try {
+          return await handler(...args);
+        } catch (error) {
+          if (error instanceof HttpError)
+            return NextResponse.json(
+              { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+              { status: error.status },
+            );
+          if (error instanceof TenantError) {
+            console.error(error);
+            return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+          }
+          throw error;
+        }
+      }),
+    );
 }

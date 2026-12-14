@@ -2,12 +2,12 @@ import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { comingSales, paymentMix } from "./analytics";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { PaymentModel } from "@/models/payment";
 import { SettingsModel } from "@/models/settings";
-import { oid, setupTestDb } from "@/test/db";
+import { actor, seatActors } from "@/test/actors";
+import { setupTestDb } from "@/test/db";
 
 setupTestDb();
 
@@ -40,13 +40,8 @@ describe("paymentMix", () => {
 
 describe("comingSales", () => {
   it("lists the batches selling in the next 30 days, at the projected price", async () => {
-    const owner: CurrentUser = {
-      id: String(oid()),
-      farmId: String(oid()),
-      name: "Ada",
-      email: "a@f.com",
-      role: "owner",
-    };
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
     const house = await createHouse(owner, { name: "House 1", capacity: 9000 });
     const place = async (placedOn: string) =>
       (

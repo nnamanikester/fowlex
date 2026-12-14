@@ -8,27 +8,41 @@ import { redirect } from "next/navigation";
 import { SESSION_COOKIE, verifySession } from "./jwt";
 import type { Role } from "./permissions";
 import { connectDb } from "@/lib/db";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { UserModel } from "@/models/user";
 
 /** The signed-in person, as the app sees them: never the password hash or the raw session. */
-export type CurrentUser = { id: string; farmId: string; name: string; email: string; role: Role };
+export type CurrentUser = {
+  id: string;
+  /** The business they work in: everything they see and change is held to it. */
+  businessId: string;
+  farmId: string;
+  name: string;
+  email: string;
+  role: Role;
+};
 
 /** Reads the session cookie, then checks the user in the database. Never cached on its own. */
 async function lookUpUser(): Promise<CurrentUser | null> {
   const claims = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!claims) return null;
   await connectDb();
+  // The session says who; their business comes from them, so the lookup can't be held to one yet.
   const user = await UserModel.findById(claims.userId, {
     name: 1,
     email: 1,
     role: 1,
     status: 1,
     sessionVersion: 1,
+    businessId: 1,
     farmId: 1,
-  }).lean();
+  })
+    .setOptions(ALL_BUSINESSES)
+    .lean();
   if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion) return null;
   return {
     id: String(user._id),
+    businessId: String(user.businessId),
     farmId: String(user.farmId),
     name: user.name,
     email: user.email,

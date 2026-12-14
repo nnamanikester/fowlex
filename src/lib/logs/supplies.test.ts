@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { validateLog } from "./rules";
 import { createLog, listLogs, deleteLog, updateLog } from "./service";
-import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { withdrawalUntil } from "@/lib/health/rules";
 import { listHealth } from "@/lib/health/service";
@@ -10,6 +9,7 @@ import { createHouse } from "@/lib/houses/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createItem, listItems } from "@/lib/inventory/items";
 import { listMovements, recordMovement, stockLevels } from "@/lib/inventory/movements";
+import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -23,7 +23,8 @@ const refusal = (p: Promise<unknown>) =>
 
 /** A batch placed 2 Nov (day 24 today), with drugs, disinfectant, a vaccine and feed in stock. */
 async function farm() {
-  const owner: CurrentUser = { id: String(oid()), farmId: String(oid()), name: "Ada", email: "a@f.com", role: "owner" };
+  const owner = actor({ email: "a@f.com" });
+  await seatActors();
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,

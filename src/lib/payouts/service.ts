@@ -21,6 +21,7 @@ import { payoutFailed, supplierPaid } from "@/lib/emails/templates";
 import { maskAccount } from "@/lib/suppliers/rules";
 import { SupplierModel } from "@/models/supplier";
 import { UserModel } from "@/models/user";
+import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 
 export type PayoutView = {
   id: string;
@@ -254,27 +255,30 @@ export async function submitOtp(actor: CurrentUser, payoutId: string, otp: unkno
  */
 export async function syncPayout(reference: string) {
   await connectDb();
-  const payout = await PayoutModel.findOne({ reference }).lean();
+  // Paystack's reference names the payout, and so the business.
+  const payout = await PayoutModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean();
   if (!payout) return null;
-  const found = await verifyTransfer(reference);
-  if (!found) {
-    // Paystack never got it. Only call it failed once a send in progress couldn't still land.
-    if (payout.status === "pending" && Date.now() - payout.createdAt.getTime() > 2 * 60_000)
-      await settle(reference, "failed", {
-        failure: "The transfer never reached Paystack. Nothing was sent; try again.",
-      });
+  return inBusiness(payout.businessId, async () => {
+    const found = await verifyTransfer(reference);
+    if (!found) {
+      // Paystack never got it. Only call it failed once a send in progress couldn't still land.
+      if (payout.status === "pending" && Date.now() - payout.createdAt.getTime() > 2 * 60_000)
+        await settle(reference, "failed", {
+          failure: "The transfer never reached Paystack. Nothing was sent; try again.",
+        });
+      return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
+    }
+    if (found.transferId && !payout.transferId)
+      await PayoutModel.updateOne({ reference }, { $set: { transferId: found.transferId } });
+    if (found.status === "success")
+      await settle(reference, "success", { feeKobo: found.feeKobo, transferCode: found.transferCode });
+    else if (found.status === "failed" || found.status === "abandoned" || found.status === "rejected")
+      await settle(reference, "failed", { failure: "The bank didn't accept the transfer. Nothing was sent." });
+    else if (found.status === "reversed")
+      await settle(reference, "reversed", { failure: "The bank sent the money back." });
+    else if (found.status === "otp") await settle(reference, "otp", { transferCode: found.transferCode });
     return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
-  }
-  if (found.transferId && !payout.transferId)
-    await PayoutModel.updateOne({ reference }, { $set: { transferId: found.transferId } });
-  if (found.status === "success")
-    await settle(reference, "success", { feeKobo: found.feeKobo, transferCode: found.transferCode });
-  else if (found.status === "failed" || found.status === "abandoned" || found.status === "rejected")
-    await settle(reference, "failed", { failure: "The bank didn't accept the transfer. Nothing was sent." });
-  else if (found.status === "reversed")
-    await settle(reference, "reversed", { failure: "The bank sent the money back." });
-  else if (found.status === "otp") await settle(reference, "otp", { transferCode: found.transferCode });
-  return view((await PayoutModel.findOne({ reference }).lean()) as unknown as Doc);
+  });
 }
 
 const FROM: Record<PayoutView["status"], PayoutView["status"][]> = {
