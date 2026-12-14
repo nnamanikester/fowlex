@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // The PDF fonts are read from disk at runtime (src/lib/pdf.ts): ship them with every route.
   outputFileTracingIncludes: { "/**": ["./src/lib/pdf-fonts/*.ttf"] },
   partialPrefetching: true,
+  // The admin console runs on its own host; locally that's admin.localhost (see src/proxy.ts).
+  allowedDevOrigins: ["admin.localhost"],
   cacheLife: {
     // Per-person data in the browser: reused for 30 s while moving between pages (the least that
     // keeps prefetching), refreshed in the background after a minute, never older than 5.

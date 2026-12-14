@@ -1,0 +1,98 @@
+import "server-only";
+
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { NextResponse } from "next/server";
+
+import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
+import { setActor, withAuditContext } from "@/lib/audit/context";
+import { HttpError } from "@/lib/auth/guard";
+import { connectDb } from "@/lib/db";
+import { asPlatform, TenantError } from "@/lib/tenancy/context";
+import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
+
+/** A member of Fowlex's staff, signed in to the console. */
+export type AdminUser = { id: string; name: string; email: string; role: AdminRole };
+
+/**
+ * Whether this request came to the admin console's host. Never caught: while Next prerenders a
+ * page, reading headers is how it learns the page depends on the request.
+ */
+export async function onAdminHost() {
+  return isAdminHost((await headers()).get("host"));
+}
+
+/**
+ * Reads the admin cookie, then checks the person in the database: still active, the same session
+ * version (a turned-off member, a reset authenticator or a changed password ends it), and with an
+ * authenticator in use. Fresh every request, never cached across them: the console is where
+ * access changes must bite at once.
+ */
+async function lookUpAdmin(): Promise<AdminUser | null> {
+  const claims = await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value);
+  if (!claims) return null;
+  await connectDb();
+  const user = await PlatformUserModel.findById(claims.adminId, {
+    name: 1,
+    email: 1,
+    role: 1,
+    status: 1,
+    sessionVersion: 1,
+    totpEnabledAt: 1,
+  }).lean();
+  if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion || !user.totpEnabledAt)
+    return null;
+  return { id: String(user._id), name: user.name, email: user.email, role: user.role as AdminRole };
+}
+
+/** Who is signed in to the console, once per request; null if nobody (or a business login). */
+export const getAdmin = cache(lookUpAdmin);
+
+/** The signed-in staff member, or a 401. For admin API routes (inside adminRoute). */
+export async function requireAdmin(): Promise<AdminUser> {
+  const admin = await getAdmin();
+  if (!admin) throw new HttpError(401, "unauthenticated", "Sign in first.");
+  // Changes they make to a business's records are logged in its trail as Fowlex's.
+  setActor({ id: null, name: `${admin.name} (Fowlex)`, origin: "system" });
+  return admin;
+}
+
+/**
+ * For admin pages: the signed-in staff member. Anywhere but the admin host the console doesn't
+ * exist (404); signed out, or ended, off to sign in through a route that clears the cookie.
+ */
+export async function requireAdminPage(): Promise<AdminUser> {
+  if (!(await onAdminHost())) notFound();
+  const admin = await getAdmin();
+  if (!admin) redirect("/api/session/expired");
+  return admin;
+}
+
+/**
+ * Wraps an admin API route: it answers only on the admin host (404 anywhere else, so the console
+ * can't be found from the app), runs across businesses on purpose (asPlatform), and turns a guard's
+ * refusal into `{ error: { code, message } }`.
+ */
+export function adminRoute<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>) {
+  return (...args: Args): Promise<Response> =>
+    withAuditContext(() =>
+      asPlatform(async () => {
+        try {
+          if (!(await onAdminHost())) throw new HttpError(404, "not_found", "Not found.");
+          return await handler(...args);
+        } catch (error) {
+          if (error instanceof HttpError)
+            return NextResponse.json(
+              { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+              { status: error.status },
+            );
+          if (error instanceof TenantError) {
+            console.error(error);
+            return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+          }
+          throw error;
+        }
+      }),
+    );
+}

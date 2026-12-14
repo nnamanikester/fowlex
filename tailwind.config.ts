@@ -44,6 +44,7 @@ const config: Config = {
         warning: tone("warning"),
         danger: tone("danger"),
         info: tone("info"),
+        admin: { ...tone("admin"), ink: token("admin-ink") },
         comb: { DEFAULT: token("comb"), fg: token("comb-fg"), subtle: token("comb-subtle") },
         charcoal: { DEFAULT: token("charcoal"), mid: token("charcoal-mid") },
         nav: {

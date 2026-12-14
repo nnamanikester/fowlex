@@ -1,5 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import {
+  ADMIN_COOKIE,
+  adminCookie,
+  isAdminHost,
+  refreshDue,
+  signAdminSession,
+  verifyAdminSession,
+} from "@/lib/admin/session";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/jwt";
 import { homeFor } from "@/lib/auth/permissions";
 
@@ -21,14 +29,73 @@ const PUBLIC = [
 /** Where customers may go, and nobody else. */
 const PORTAL = ["/portal", "/api/portal"];
 
+const under = (pathname: string, prefixes: string[]) =>
+  prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+/** The admin console's own pages and APIs, which exist only on its host. */
+const ADMIN = ["/admin", "/api/admin"];
+/** On the admin host, what anyone may reach: signing in, and clearing an ended session. */
+const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired"];
+
+const notFound = (pathname: string, request: NextRequest) =>
+  pathname.startsWith("/api/")
+    ? NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 })
+    : // A path that is no page: the app's own "couldn't find that page", with a 404.
+      NextResponse.rewrite(new URL("/_not-found", request.url));
+
+/**
+ * The admin console, on its own host (admin.fowlex.com). Every path is the console's: `/x` is
+ * served from /admin/x and `/api/x` from /api/admin/x, so nothing of the business app answers here.
+ * Only the admin cookie counts (a business session never does). Signed out, pages go to sign in
+ * and APIs answer 401; signed in, each request moves the 30-minute idle clock on. A change sent
+ * from another site is refused (the cookie is SameSite strict too).
+ */
+async function adminProxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const api = pathname === "/api" || pathname.startsWith("/api/");
+  const origin = request.headers.get("origin");
+  if (!["GET", "HEAD"].includes(request.method) && origin && hostOf(origin) !== hostOfRequest(request))
+    return NextResponse.json({ error: { code: "forbidden", message: "Not from here." } }, { status: 403 });
+
+  const session = await verifyAdminSession(request.cookies.get(ADMIN_COOKIE)?.value);
+  if (session && pathname === "/sign-in") return NextResponse.redirect(new URL("/", request.url));
+  if (!session && !under(pathname, ADMIN_PUBLIC)) {
+    if (api)
+      return NextResponse.json({ error: { code: "unauthenticated", message: "Sign in first." } }, { status: 401 });
+    const signIn = new URL("/sign-in", request.url);
+    if (pathname !== "/") signIn.searchParams.set("redirect", pathname + search);
+    return NextResponse.redirect(signIn);
+  }
+
+  const target = api ? `/api/admin${pathname.slice(4)}` : `/admin${pathname === "/" ? "" : pathname}`;
+  const response = NextResponse.rewrite(new URL(target + search, request.url));
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (session && refreshDue(session)) response.cookies.set(adminCookie(await signAdminSession(session)));
+  return response;
+}
+
+/** The host the request was sent to (the Host header, as the platform passes it on). */
+const hostOfRequest = (request: NextRequest) => request.headers.get("host") ?? request.nextUrl.host;
+
+function hostOf(origin: string) {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The first check on every request: a visitor without a valid session is sent to sign in (pages)
  * or told 401 (APIs). It only checks the token; pages and APIs check the user in the database too,
- * so a turned-off account is caught there.
+ * so a turned-off account is caught there. The admin console's host is handled apart (adminProxy).
  */
 export async function proxy(request: NextRequest) {
+  if (isAdminHost(hostOfRequest(request))) return adminProxy(request);
   const { pathname, search } = request.nextUrl;
-  const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // The console doesn't exist here: a business person never learns it's there.
+  if (under(pathname, ADMIN)) return notFound(pathname, request);
+  const isPublic = under(pathname, PUBLIC);
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (session && pathname === "/auth/login") return NextResponse.redirect(new URL(homeFor(session.role), request.url));
@@ -36,7 +103,7 @@ export async function proxy(request: NextRequest) {
 
   if (session) {
     // Customers live in the portal; everyone else in the dashboard. Pages check again on the server.
-    const portal = PORTAL.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    const portal = under(pathname, PORTAL);
     if (portal === (session.role === "customer")) return NextResponse.next();
     if (pathname.startsWith("/api/"))
       return NextResponse.json({ error: { code: "forbidden", message: "Your role can't do this." } }, { status: 403 });
