@@ -10,6 +10,7 @@ import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { PlanModel } from "@/models/plan";
+import { SubscriptionModel } from "@/models/subscription";
 
 /** What happens to businesses on a plan when a change to its terms makes a new version. */
 export const MOVES = ["now", "renewal", "never"] as const;
@@ -80,8 +81,8 @@ export async function addPlan(input: Record<string, unknown>) {
  * Saves a change to the plan `key` from the console (plans.edit), with a reason. A change to its
  * terms on a plan businesses are on makes a new version; `move` says what happens to them:
  * - `now`: every business on an older version moves to the new one at once;
- * - `renewal`: each is marked to move at its next renewal (Business.pendingPlanId; billing, in
- *   phase 4, applies it when it renews);
+ * - `renewal`: each is marked to move at its next renewal (Business.pendingPlanId; billing
+ *   applies it when it renews, src/lib/billing/renewals.ts);
  * - `never`: they stay on the version they're on.
  * A price change is a risky change: logged as `plans.edit:price`.
  */
@@ -116,6 +117,11 @@ export async function editPlan(key: string, input: Record<string, unknown>) {
             ? { planId: new Types.ObjectId(saved.id), pendingPlanId: null }
             : { pendingPlanId: new Types.ObjectId(saved.id) };
         moved = (await BusinessModel.updateMany(filter, update, { session }).setOptions(ALL_BUSINESSES)).modifiedCount;
+        // Moved now: their subscriptions (billing's source for the plan) move with them.
+        if (move === "now")
+          await SubscriptionModel.updateMany(filter, { planId: new Types.ObjectId(saved.id) }, { session }).setOptions(
+            ALL_BUSINESSES,
+          );
       }
       return { plan: saved, versioned, moved };
     },

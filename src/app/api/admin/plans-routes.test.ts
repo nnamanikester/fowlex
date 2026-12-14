@@ -12,6 +12,7 @@ import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan, planOf, publicPlans } from "@/lib/plans/service";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BusinessModel } from "@/models/business";
+import { SubscriptionModel } from "@/models/subscription";
 import { makePlatformUser } from "@/test/admin";
 import { setupTestDb } from "@/test/db";
 
@@ -111,6 +112,9 @@ describe("the plans editor", () => {
     expect(String(marked!.pendingPlanId)).toBe(renewal.plan.id);
     expect((await planOf(green))!.version).toBe(1);
 
+    // Harbour pays already: its subscription (billing's source for the plan) moves with it.
+    await SubscriptionModel.create({ businessId: harbour, planId: marked!.planId!, status: "active" });
+
     // Now: everyone on an older version moves at once, and nothing is left pending.
     const now = await (
       await edit(
@@ -121,6 +125,8 @@ describe("the plans editor", () => {
     expect(now).toMatchObject({ moved: 2, plan: { version: 3 } });
     expect((await planOf(harbour))!.monthlyKobo).toBe(14_000_000);
     expect((await BusinessModel.findById(harbour).lean())!.pendingPlanId).toBeNull();
+    const sub = await SubscriptionModel.findOne({ businessId: harbour }).lean();
+    expect(String(sub!.planId)).toBe(now.plan.id);
 
     // Never: they stay where they are.
     const never = await (

@@ -41,6 +41,7 @@ import { SalesOrderModel } from "./sales-order";
 import { SettingsModel } from "./settings";
 import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
+import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
 import { UserModel } from "./user";
 import { WebhookEventModel } from "./webhook-event";
@@ -91,6 +92,7 @@ export const ALL_MODELS = [
   SettingsModel,
   StockCountModel,
   StockMovementModel,
+  SubscriptionModel,
   SupplierModel,
   UserModel,
   WebhookEventModel,
