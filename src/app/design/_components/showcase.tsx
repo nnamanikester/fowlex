@@ -15,6 +15,7 @@ import {
   ProgressRing,
   StatCard,
   TestModeBanner,
+  UpgradeSheet,
 } from "@/components/kit";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -298,6 +299,7 @@ function DataDemo() {
           }
         />
       </Card>
+      <UpgradeSheet feature="payroll" />
     </>
   );
 }

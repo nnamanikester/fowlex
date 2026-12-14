@@ -5,6 +5,7 @@ import { Types } from "mongoose";
 
 import { HttpError } from "@/lib/auth/guard";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
 import { connectDb } from "@/lib/db";
 import { sendTemplate } from "@/lib/emails/send";
 import { payslip as payslipEmail } from "@/lib/emails/templates";
@@ -223,7 +224,7 @@ async function render(businessId: string, slips: Payslip[]) {
       address: settings?.address,
       phone: settings?.phone,
       email: settings?.email,
-      colours: paletteFor(settings),
+      colours: paletteFor(settings, await entitlementsOf(String(businessId))),
     },
   });
   slips.forEach((slip, i) => {

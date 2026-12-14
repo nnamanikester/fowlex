@@ -9,7 +9,7 @@ import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { paletteFor } from "@/lib/brand/palette";
-import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
+import { loadBatchSummaries, loadEntitlements, loadItems, loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
@@ -52,7 +52,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses] = await Promise.all([
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements] = await Promise.all([
     can(role, "batch.read") ? batchesInView() : [],
     can(role, "inventory.read") ? each(loadItems) : [],
     can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
@@ -63,6 +63,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       : 0,
     farmOptions(businessId),
     membershipsOf(accountId),
+    loadEntitlements(businessId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
@@ -86,8 +87,9 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       businesses={businesses}
       batches={batches}
       badges={badges}
+      features={entitlements.features}
     >
-      <BrandStyle palette={paletteFor(settings)} />
+      <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>

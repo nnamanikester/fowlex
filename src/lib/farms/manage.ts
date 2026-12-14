@@ -5,6 +5,7 @@ import { isValidObjectId, Types } from "mongoose";
 import { type FarmInput, tidy, validateFarm } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { requireLimit } from "@/lib/plans/guard";
 import { liveBirds } from "@/lib/batches/bird-count";
 import { placedCount } from "@/lib/batches/rules";
 import { createFarm } from "@/lib/businesses/service";
@@ -38,11 +39,11 @@ const view = (f: FarmDoc, houses = 0, birds = 0): FarmView => ({
 });
 
 /**
- * Whether the business may have one more working farm. Every business may, for now: the plan's
- * farm limit plugs in here later. Throws (with what to tell the owner) when it may not.
+ * Whether the business may have one more working farm: its plan's farm limit (with any override).
+ * Throws limit_reached, with what to tell the owner, when it may not.
  */
 export async function assertCanAddFarm(actor: Owner): Promise<void> {
-  void actor;
+  await requireLimit("farms", actor.businessId);
 }
 
 /** Live birds on each of the business's farms, by farm id. Farms with none aren't listed. */

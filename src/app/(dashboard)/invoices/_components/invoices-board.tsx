@@ -24,6 +24,7 @@ import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -70,6 +71,8 @@ export function InvoicesBoard({
   /** Who owes, by customer and age (the aging panel). */
   owing: React.ReactNode;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   const router = useRouter();
   const [open, setOpen] = React.useState<InvoiceView | "new" | null>(
     start ? "new" : (invoices.find((i) => i.id === openId) ?? null),

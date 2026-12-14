@@ -24,6 +24,7 @@ import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { useFeature } from "@/lib/workspace";
 
 export const PAYMENT_TONE: Record<PaymentStatus, BadgeTone> = {
   unpaid: "warning",
@@ -116,6 +117,8 @@ export function ExpenseSheet({
     };
   }, [expense.id, historyAttempt]);
 
+  // Sending money through Paystack is online payments.
+  const online = useFeature("online_payments");
   // Waiting for approval: it can be approved, rejected or paid in cash, but not sent through Paystack.
   const approved = current.approval === "approved";
   const owed =
@@ -158,7 +161,7 @@ export function ExpenseSheet({
                   </Button>
                 </div>
               )}
-              {canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
+              {online && canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
                 <Button size="lg" fullWidth onClick={() => setPaying(true)}>
                   <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
                 </Button>

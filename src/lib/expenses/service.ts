@@ -17,6 +17,7 @@ import { assertCategory } from "./categories-service";
 import { repeatMonthly } from "@/lib/recurring/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { requireFeature } from "@/lib/plans/guard";
 import { can } from "@/lib/auth/permissions";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
@@ -354,6 +355,9 @@ export async function createExpense(
       values.payeeName = values.payeeName || account.accountName;
     }
   }
+  // Paying through Paystack is online payments; a monthly repeat is recurring expenses.
+  if (values.method === "paystack") await requireFeature("online_payments", actor.businessId);
+  if (input.repeat === true) await requireFeature("recurring", actor.businessId);
   if (values.method === "paystack" && !supplier?.bank && !payeeBank)
     throw new HttpError(
       400,

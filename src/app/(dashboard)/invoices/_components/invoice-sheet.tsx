@@ -23,6 +23,7 @@ import { formatNaira } from "@/lib/money";
 import type { CollectionView } from "@/lib/collections/service";
 import { TransferAccount } from "@/components/payments/transfer-account";
 import { useAction } from "@/lib/use-action";
+import { useFeature } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
@@ -54,6 +55,8 @@ export function InvoiceSheet({
   const [paying, setPaying] = React.useState(false);
   const [account, setAccount] = React.useState<CollectionView | null>(null);
   const action = useAction();
+  // Transfer accounts and pay links are online payments: without them, payments are recorded by hand.
+  const online = useFeature("online_payments");
   const draft = i.state === "draft";
   const changed = draft && (discount !== i.discountKobo || dueDate !== i.dueDate || notes !== i.notes);
 
@@ -74,36 +77,46 @@ export function InvoiceSheet({
             <ActionFeedback action={action} />
             {canPay && i.state !== "void" && i.balanceKobo > 0 && (
               <div className="grid grid-cols-2 gap-2">
+                {online && (
+                  <Button
+                    size="lg"
+                    loading={action.isPending("collect")}
+                    disabled={action.busy}
+                    onClick={() =>
+                      void action.run(() => apiRequest<CollectionView>(`/api/invoices/${i.id}/collect`, "POST"), {
+                        key: "collect",
+                        onSuccess: setAccount,
+                      })
+                    }
+                  >
+                    <Landmark /> Pay by transfer
+                  </Button>
+                )}
                 <Button
                   size="lg"
-                  loading={action.isPending("collect")}
+                  variant="secondary"
+                  className={online ? undefined : "col-span-2"}
                   disabled={action.busy}
-                  onClick={() =>
-                    void action.run(() => apiRequest<CollectionView>(`/api/invoices/${i.id}/collect`, "POST"), {
-                      key: "collect",
-                      onSuccess: setAccount,
-                    })
-                  }
+                  onClick={() => setPaying(true)}
                 >
-                  <Landmark /> Pay by transfer
-                </Button>
-                <Button size="lg" variant="secondary" disabled={action.busy} onClick={() => setPaying(true)}>
                   <HandCoins /> Record a payment
                 </Button>
-                <Button
-                  variant="secondary"
-                  className="col-span-2"
-                  loading={action.isPending("link")}
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(() => apiRequest<{ url: string }>(`/api/invoices/${i.id}/pay-link`, "POST"), {
-                      key: "link",
-                      onSuccess: ({ url }) => void sharePayLink(url, i.number, i.balanceKobo),
-                    })
-                  }
-                >
-                  <Share2 /> Send pay link
-                </Button>
+                {online && (
+                  <Button
+                    variant="secondary"
+                    className="col-span-2"
+                    loading={action.isPending("link")}
+                    disabled={action.busy}
+                    onClick={() =>
+                      void action.run(() => apiRequest<{ url: string }>(`/api/invoices/${i.id}/pay-link`, "POST"), {
+                        key: "link",
+                        onSuccess: ({ url }) => void sharePayLink(url, i.number, i.balanceKobo),
+                      })
+                    }
+                  >
+                    <Share2 /> Send pay link
+                  </Button>
+                )}
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">

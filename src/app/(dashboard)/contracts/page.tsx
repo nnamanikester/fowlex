@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { ContractsBoard } from "./_components/contracts-board";
 import { TemplatesPanel } from "./_components/templates-panel";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { RequireFeature } from "../_components/require-feature";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
@@ -20,13 +21,15 @@ export const metadata: Metadata = { title: "Contracts" };
 export default function ContractsPage({ searchParams }: PageProps<"/contracts">) {
   return (
     <RequirePermission permission="contract.read">
-      <PageHeader
-        title="Contracts"
-        description="Who is keeping to what was agreed, what's at risk and what's due for renewal: then every contract."
-      />
-      <Suspense fallback={<PageSkeleton />}>
-        <Contracts searchParams={searchParams} />
-      </Suspense>
+      <RequireFeature feature="contracts">
+        <PageHeader
+          title="Contracts"
+          description="Who is keeping to what was agreed, what's at risk and what's due for renewal: then every contract."
+        />
+        <Suspense fallback={<PageSkeleton />}>
+          <Contracts searchParams={searchParams} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

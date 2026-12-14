@@ -547,20 +547,23 @@ async function tellOwners(businessId: Types.ObjectId, fundedKobo: number[], bala
 
 /** Every business whose book is open in this mode: for the webhook and the daily check. */
 export async function syncAllBalances() {
-  return everyBusiness(async () => {
-    await connectDb();
-    const mode = paystackMode();
-    if (mode === "off") return 0;
-    const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { businessId: 1 }).lean();
-    let synced = 0;
-    for (const a of accounts) {
-      await syncBalance(String(a.businessId)).then(
-        () => synced++,
-        (error) => console.error("[balance] sync", String(a.businessId), error),
-      );
-    }
-    return synced;
-  });
+  return everyBusiness(
+    async () => {
+      await connectDb();
+      const mode = paystackMode();
+      if (mode === "off") return 0;
+      const accounts = await PaystackAccountModel.find({ mode, openedAt: { $ne: null } }, { businessId: 1 }).lean();
+      let synced = 0;
+      for (const a of accounts) {
+        await syncBalance(String(a.businessId)).then(
+          () => synced++,
+          (error) => console.error("[balance] sync", String(a.businessId), error),
+        );
+      }
+      return synced;
+    },
+    { needs: "online_payments" },
+  );
 }
 
 /** Saves the top-up account the Paystack Dashboard shows, for this mode (live and test differ). */

@@ -37,6 +37,7 @@ import { ordinal } from "@/lib/recurring/rules";
 import { uploadReceipt } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 import { decimalText } from "@/lib/numbers";
+import { useFeature } from "@/lib/workspace";
 
 export type SpendDefaults = {
   kind?: "stock" | "other";
@@ -127,6 +128,9 @@ export function SpendSheet({
   // Equipment bought outright can be tracked and its cost spread over its life.
   const [track, setTrack] = React.useState(true);
   const [repeat, setRepeat] = React.useState(false);
+  // Monthly repeats come with recurring expenses in the plan.
+  const canRepeat = useFeature("recurring");
+  const online = useFeature("online_payments");
   const [assetKind, setAssetKind] = React.useState<AssetKind>("generator");
   const [life, setLife] = React.useState(String(DEFAULT_LIFE.generator));
   const [busy, setBusy] = React.useState(false);
@@ -135,7 +139,8 @@ export function SpendSheet({
 
   const supplier = suppliers.find((s) => s.id === supplierId);
   // Owners can pay a saved supplier with a bank account, or anyone whose account they enter.
-  const payable = canPay && (!supplier || !!supplier.bank);
+  // Paying through Paystack is online payments: without them, it's paid already or owed.
+  const payable = canPay && online && (!supplier || !!supplier.bank);
   const [bank, setBank] = React.useState<BankAccount | null>(null);
   const [bankState, setBankState] = React.useState<BankState>("empty");
   const [saveSupplier, setSaveSupplier] = React.useState(false);
@@ -205,7 +210,7 @@ export function SpendSheet({
         }),
       payeeBank: askBank && bank ? { bankCode: bank.bankCode, accountNumber: bank.accountNumber } : null,
       saveSupplier: askBank && !!bank && saveSupplier,
-      repeat: kind === "other" && category !== "equipment" && repeat,
+      repeat: kind === "other" && category !== "equipment" && canRepeat && repeat,
     };
     if (kind === "stock" && !parsed.length) {
       setFailure({ status: 400, code: "invalid", message: "Add what was bought.", field: "lines.0" });
@@ -461,7 +466,7 @@ export function SpendSheet({
           </>
         )}
 
-        {kind === "other" && category !== "equipment" && (
+        {kind === "other" && category !== "equipment" && canRepeat && (
           <label className="flex items-start gap-3 rounded-xl border border-line p-4 text-sm">
             <input
               type="checkbox"

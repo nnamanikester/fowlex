@@ -144,7 +144,19 @@ export function PayView({
           </div>
         </section>
 
-        {!paid && data.state !== "void" && (
+        {!paid && data.state !== "void" && !data.online && (
+          <section
+            aria-label="How to pay"
+            className="space-y-1 rounded-xl border border-line bg-surface p-5 text-center shadow-card"
+          >
+            <p className="font-semibold text-fg-heading">Pay {data.farm.name} directly</p>
+            <p className="text-sm text-fg-muted">
+              Pay the way you usually pay {data.farm.name}. This page shows Paid once they&apos;ve recorded it.
+            </p>
+          </section>
+        )}
+
+        {!paid && data.state !== "void" && data.online && (
           <section aria-label="How to pay" className="space-y-3">
             <h2 className="px-1 font-semibold text-fg-heading">How would you like to pay?</h2>
             <div className="space-y-3 rounded-xl border border-line bg-surface p-5 shadow-card">

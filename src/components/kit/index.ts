@@ -15,3 +15,4 @@ export * from "./sparkline";
 export * from "./stat-card";
 export * from "./test-mode-banner";
 export * from "./theme-toggle";
+export * from "./upgrade-sheet";

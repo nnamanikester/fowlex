@@ -34,6 +34,7 @@ import type { OrderView } from "@/lib/sales/service";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -86,6 +87,8 @@ export function SalesBoard({
   /** The order page and price list, under the list. */
   bottom?: React.ReactNode;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   const router = useRouter();
   const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
   const reason = !customers.length

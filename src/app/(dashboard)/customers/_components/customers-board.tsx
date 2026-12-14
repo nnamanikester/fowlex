@@ -22,6 +22,7 @@ import { formatNaira } from "@/lib/money";
 import { AGING_LABELS } from "@/lib/statements/rules";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { Figure } from "../../reports/_components/reports-board";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -50,6 +51,8 @@ export function CustomersBoard({
   canWrite: boolean;
   seesMoney: boolean;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const add = canWrite ? (

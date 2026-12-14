@@ -26,11 +26,12 @@ function sources(dir = path.join(process.cwd(), "src")): string[] {
 
 /**
  * The ways the app names a feature or a limit: requireFeature("payroll"), requireLimit("farms"),
+ * requireSessionWith("contracts"), hasFeature(id, "hatchery"),
  * planAllows(x, "branding"), allows(x, "hatchery"), <RequireFeature feature="contracts">,
  * `feature: "analytics"` in a nav item.
  */
 const FEATURE_NAMES = [
-  /\b(?:requireFeature|planAllows|allows|featureLocked)\(\s*(?:[^,()"'`]+,\s*)?["'`]([A-Za-z_]+)["'`]/g,
+  /\b(?:requireFeature|requireSessionWith|planAllows|allows|hasFeature|featureLocked)\(\s*(?:[^,()"'`]+,\s*)?["'`]([A-Za-z_]+)["'`]/g,
   /\bfeature=["']([A-Za-z_]+)["']/g,
   /\bfeature:\s*["']([A-Za-z_]+)["']/g,
 ];

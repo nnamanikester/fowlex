@@ -71,7 +71,7 @@ describe("the business's own colours", () => {
     vi.spyOn(features, "planAllows").mockReturnValue(false);
     await expect(updateBrand(actor, { primary: "#1F6F43" })).rejects.toMatchObject({
       status: 403,
-      code: "not_in_plan",
+      code: "feature_locked",
     });
   });
 

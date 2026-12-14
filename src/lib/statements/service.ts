@@ -6,6 +6,7 @@ import { AGING_BANDS, type AgingBand, agingBand } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
 import { type DateRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
@@ -136,7 +137,7 @@ export async function statementPdf(
       address: settings.address,
       phone: settings.phone,
       email: settings.email,
-      colours: paletteFor(settings),
+      colours: paletteFor(settings, await entitlementsOf(businessId)),
     },
   });
   doc.parties([

@@ -16,6 +16,7 @@ import { formatRange } from "@/lib/dates";
 import type { HatcheryAnalytics } from "@/lib/hatchery/analytics";
 import type { SettingView } from "@/lib/hatchery/settings";
 import { formatNaira } from "@/lib/money";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -44,6 +45,8 @@ export function HatcheryBoard({
   today: string;
   children: React.ReactNode;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   return (
     <div className="space-y-4">
       <ViewTabs view={view} listLabel="Settings" path="/hatchery" query={query} />

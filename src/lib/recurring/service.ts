@@ -135,50 +135,53 @@ export async function updateRecurring(
  * made (the job run twice, or two servers) is skipped. Returns how many were made.
  */
 export async function runRecurring(today = lagosToday()) {
-  return everyBusiness(async () => {
-    await connectDb();
-    let made = 0;
-    for (const r of await RecurringExpenseModel.find({ active: true, nextDue: { $lte: today } }).lean()) {
-      const dates = dueDates(r.nextDue, r.dayOfMonth, today);
-      for (const date of dates) {
-        try {
-          await withTransaction(async (session) => {
-            const year = date.slice(0, 4);
-            const seq = await nextSequence(String(r.businessId), `expense:${year}`, session);
-            await ExpenseModel.create(
-              [
-                {
-                  farmId: r.farmId,
-                  businessId: r.businessId,
-                  createdBy: r.createdBy,
-                  number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
-                  date,
-                  category: r.category,
-                  description: r.description,
-                  supplierId: r.supplierId,
-                  payeeName: r.payeeName,
-                  amountKobo: r.amountKobo,
-                  method: "later",
-                  paymentStatus: "unpaid",
-                  approval: "pending",
-                  recurringId: r._id,
-                  period: periodOf(date),
-                },
-              ],
-              { session },
-            );
-          });
-          made++;
-        } catch (error) {
-          if ((error as { code?: number }).code !== 11000) throw error;
+  return everyBusiness(
+    async () => {
+      await connectDb();
+      let made = 0;
+      for (const r of await RecurringExpenseModel.find({ active: true, nextDue: { $lte: today } }).lean()) {
+        const dates = dueDates(r.nextDue, r.dayOfMonth, today);
+        for (const date of dates) {
+          try {
+            await withTransaction(async (session) => {
+              const year = date.slice(0, 4);
+              const seq = await nextSequence(String(r.businessId), `expense:${year}`, session);
+              await ExpenseModel.create(
+                [
+                  {
+                    farmId: r.farmId,
+                    businessId: r.businessId,
+                    createdBy: r.createdBy,
+                    number: `EXP-${year}-${String(seq).padStart(4, "0")}`,
+                    date,
+                    category: r.category,
+                    description: r.description,
+                    supplierId: r.supplierId,
+                    payeeName: r.payeeName,
+                    amountKobo: r.amountKobo,
+                    method: "later",
+                    paymentStatus: "unpaid",
+                    approval: "pending",
+                    recurringId: r._id,
+                    period: periodOf(date),
+                  },
+                ],
+                { session },
+              );
+            });
+            made++;
+          } catch (error) {
+            if ((error as { code?: number }).code !== 11000) throw error;
+          }
         }
+        const last = dates.at(-1)!;
+        await RecurringExpenseModel.updateOne(
+          { _id: r._id, nextDue: r.nextDue },
+          { $set: { nextDue: nextMonthly(last, r.dayOfMonth), lastMadeOn: last } },
+        );
       }
-      const last = dates.at(-1)!;
-      await RecurringExpenseModel.updateOne(
-        { _id: r._id, nextDue: r.nextDue },
-        { $set: { nextDue: nextMonthly(last, r.dayOfMonth), lastMadeOn: last } },
-      );
-    }
-    return made;
-  });
+      return made;
+    },
+    { needs: "recurring" },
+  );
 }
