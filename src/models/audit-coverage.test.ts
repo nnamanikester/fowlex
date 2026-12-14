@@ -12,11 +12,12 @@ import { isAudited } from "./plugins/audit";
  * and its name is copied onto each membership, which is audited), and Fowlex's own staff (no
  * business owns them: what they do is in the admin audit log, itself append-only), and the plans
  * businesses choose from and Fowlex's billing settings (Fowlex's own; every change to either is in
- * the admin audit log too).
+ * the admin audit log too), and Fowlex's own invoice numbers (bookkeeping, like the counters).
  */
 const NOT_AUDITED = [
   "AuditLog",
   "Counter",
+  "PlatformCounter",
   "WebhookEvent",
   "PasswordReset",
   "MigrationRun",

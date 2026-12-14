@@ -16,6 +16,30 @@ schema.index({ businessId: 1, key: 1 }, { unique: true });
 export type Counter = InferSchemaType<typeof schema> & { businessId: Types.ObjectId | null };
 export const CounterModel = (models.Counter as Model<Counter>) ?? model("Counter", schema);
 
+/**
+ * Fowlex's own sequences, across every business ("billing-invoice:2027" → 41): the numbers on
+ * Fowlex's invoices to businesses. Taken in the transaction that uses the number, so one that
+ * fails gives it back: no gaps, no repeats.
+ */
+const platformSchema = new Schema({
+  key: { type: String, required: true },
+  seq: { type: Number, default: 0 },
+});
+platformSchema.index({ key: 1 }, { unique: true });
+
+export const PlatformCounterModel =
+  (models.PlatformCounter as Model<InferSchemaType<typeof platformSchema>>) ?? model("PlatformCounter", platformSchema);
+
+/** The next number in one of Fowlex's own sequences: 1, 2, 3… */
+export async function nextPlatformSequence(key: string, session?: ClientSession) {
+  const counter = await PlatformCounterModel.findOneAndUpdate(
+    { key },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after", session },
+  ).lean();
+  return counter!.seq;
+}
+
 /** The next number in `key` for this business: 1, 2, 3… */
 export async function nextSequence(businessId: string, key: string, session?: ClientSession) {
   const counter = await CounterModel.findOneAndUpdate(

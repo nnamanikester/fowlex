@@ -11,6 +11,7 @@ import {
   pricedFields,
   settleBillingPayment,
 } from "./payments";
+import { deliverInvoice, invoicesOf } from "./invoices";
 import { openCheckout } from "./paystack";
 import { platformSettings } from "./platform";
 import { quoteFor } from "./quote";
@@ -100,13 +101,15 @@ export async function startCheckout(actor: CurrentUser, input: Record<string, un
   await connectDb();
   if (price.total === 0) {
     const now = new Date();
-    await withTransaction(async (session) => {
+    const made = await withTransaction(async (session) => {
       const [made] = await BillingPaymentModel.create(
         [{ ...fields, status: "success" as const, channel: "deal", paidAt: now }],
         { session },
       );
       await applyPaid(made.toObject() as PaymentDoc, null, now, session);
+      return made;
     });
+    await deliverInvoice(made._id, origin);
     return { paid: true as const, reference, price };
   }
   await BillingPaymentModel.create(fields);
@@ -143,13 +146,14 @@ export async function confirmCheckout(actor: CurrentUser, reference: unknown) {
 /** Everything the billing page shows: where the subscription stands, its price now, the plans, payments. */
 export async function billingOverview(businessId: string, now = new Date()) {
   await connectDb();
-  const [sub, deal, settings, plans, payments, activeFarms] = await Promise.all([
+  const [sub, deal, settings, plans, payments, activeFarms, invoices] = await Promise.all([
     subscriptionOf(businessId),
     dealAt(businessId, now),
     platformSettings(),
     planChoices(businessId),
     paymentsOf(businessId),
     FarmModel.countDocuments({ businessId, status: "active" }),
+    invoicesOf(businessId),
   ]);
   const quote = sub
     ? await quoteFor(businessId, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
@@ -167,6 +171,7 @@ export async function billingOverview(businessId: string, now = new Date()) {
     payments,
     activeFarms,
     pending,
+    invoices,
   };
 }
 

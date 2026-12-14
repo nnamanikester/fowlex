@@ -169,10 +169,32 @@ describe("the billing page", () => {
               createdAt: "2027-01-15T08:59:00.000Z",
               channel: "card",
             },
+            {
+              id: "y",
+              status: "failed",
+              interval: "monthly",
+              farms: 1,
+              amountKobo: 2_687_500,
+              paidAt: null,
+              createdAt: "2027-01-14T08:59:00.000Z",
+              channel: "card",
+            },
+          ],
+          invoices: [
+            {
+              id: "inv1",
+              number: "FWX-2027-000001",
+              paymentId: "x",
+              issuedAt: "2027-01-15T09:00:00.000Z",
+              totalKobo: 2_687_500,
+            },
           ],
         }}
       />,
     );
+    const invoice = screen.getByRole("link", { name: "FWX-2027-000001" });
+    expect(invoice.getAttribute("href")).toBe("/api/billing/invoices/inv1/pdf");
+    expect(screen.getAllByRole("link", { name: /FWX-/ })).toHaveLength(1);
     expect(screen.getByText(/read-only for your business until the subscription is paid/)).toBeTruthy();
     const yours = screen.getByRole("region", { name: "Your subscription" });
     expect(within(yours).getByText("₦26,875 on 15 Feb 2027")).toBeTruthy();

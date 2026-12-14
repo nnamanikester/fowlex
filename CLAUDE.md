@@ -120,8 +120,15 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   (`Business.pendingPlanId`, `Subscription.pendingInterval`/`pendingFarms`, applied by `chargeDue`,
   cleared by `applyPaid`). A change that allows fewer open farms (`farmsAllowed`) closes the ones the
   owner picks (`closeFarm`) first. Nothing is ever refunded for a downgrade.
-- Seams for what's next: invoices and receipts read a `BillingPayment`'s stored price
-  (never price again); plan changes, cancelling and proration go through `moveSubscription` and
+- Invoices (`src/models/billing-invoice.ts`, `src/lib/billing/invoices.ts`, PDF in
+  `src/lib/pdf/billing-invoice.ts`): `applyPaid` issues one per successful subscription payment in
+  its own transaction, numbered `FWX-<year>-<000001>` from `nextPlatformSequence` (Fowlex-wide, no
+  gaps or repeats), copying the payment's stored price parts and Fowlex's seller details then (never
+  priced again). A ₦0 period under a deal gets a ₦0 invoice showing the deal; a card check gets
+  none. It's emailed to the owners from Fowlex (`sendFowlexTemplate`, Fowlex's brand, PDF attached)
+  once (`emailedAt`); the daily job sends any left behind. Owners download it from the billing page
+  (`/api/billing/invoices/[id]/pdf`).
+- Seams for what's next: plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is
   null) to the ledger as Fowlex's income and set `postedAt`; "pay from wallet" becomes another way

@@ -43,6 +43,20 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
   };
 }
 
+/**
+ * Sends a template from Fowlex itself, in Fowlex's own brand (never a business's): what Fowlex
+ * bills a business, its invoices and receipts.
+ */
+export async function sendFowlexTemplate(
+  to: string,
+  built: Built,
+  { origin = appOrigin(), attachments }: { origin?: string; attachments?: Email["attachments"] } = {},
+) {
+  const { subject, ...content } = built;
+  const { html, text } = renderEmail(content, { name: "Fowlex", logoUrl: null, origin });
+  await sendEmail({ to, subject, text, html, ...(attachments && { attachments }) });
+}
+
 /** Sends a template, in the business's brand (see farmBrand), as HTML with its plain-text version. */
 export async function sendTemplate(
   businessId: string,
