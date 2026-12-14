@@ -67,7 +67,7 @@ async function farm() {
     SET,
   );
   await SalesOrderModel.collection.insertOne({
-    farmId: new Types.ObjectId(owner.farmId),
+    businessId: new Types.ObjectId(owner.businessId),
     customerId: oid(),
     number: "SO-1",
     deliveryDate: "2026-11-01",
@@ -187,7 +187,7 @@ describe("hatch day", () => {
     });
     // No chicks expense: the chicks' cost came with them through stock.
     expect(await ExpenseModel.countDocuments({ batchId: batch.id })).toBe(0);
-    const costs = await batchCosts(owner.farmId, batch.id, HATCH);
+    const costs = await batchCosts(owner, batch.id, HATCH);
     expect(costs.byKind.chicks).toBe(497 * 28_169);
     expect(await chicksInStock(owner.farmId)).toBe(0);
 
@@ -226,7 +226,7 @@ describe("hatch day", () => {
     expect(await chicksInStock(owner.farmId)).toBe(490);
     const delivered = await deliverOrder(owner, order.id, {}, order.version, HATCH);
     expect(await chicksInStock(owner.farmId)).toBe(390);
-    const invoice = (await getInvoice(owner.farmId, delivered.invoiceId!, HATCH))!;
+    const invoice = (await getInvoice(owner.businessId, delivered.invoiceId!, HATCH))!;
     expect(invoice.lines.map((l) => l.description)).toEqual([
       expect.stringContaining("100 day-old chicks at ₦500.00 a chick"),
     ]);

@@ -92,7 +92,7 @@ describe("egg stock", () => {
     // The movement is the order's: change the order instead.
     expect(await refusal(deleteMovement(owner, ledger[0].id))).toMatchObject({ code: "has_source" });
     // The invoice bills the trays.
-    expect((await getInvoice(owner.farmId, delivered.invoiceId!, TODAY))?.lines).toEqual([
+    expect((await getInvoice(owner.businessId, delivered.invoiceId!, TODAY))?.lines).toEqual([
       expect.objectContaining({
         description: "50 trays of eggs at ₦3,200.00 a tray (SO-2026-0001 on 26 Nov 2026)",
         amountKobo: 16_000_000,

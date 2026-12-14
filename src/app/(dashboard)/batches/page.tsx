@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { batchAlerts } from "@/lib/batches/alerts";
 import { loadBatches, loadHouses, loadSuppliers, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Batches" };
 
@@ -25,11 +26,12 @@ export default function BatchesPage() {
 
 async function Batches() {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Batches" what="batches" />;
   const now = await requestToday();
   const [batches, houses, suppliers] = await Promise.all([
     loadBatches(user.farmId),
     loadHouses(user.farmId),
-    can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
+    can(user.role, "supplier.read") ? loadSuppliers(user.businessId) : Promise.resolve([]),
   ]);
   // What the batch pages warn about, for every batch at once.
   const alerts = await batchAlerts(user.farmId, batches, now);

@@ -16,9 +16,9 @@ import { connectDb } from "@/lib/db";
 import { ExpenseCategoryModel } from "@/models/expense-category";
 
 /** The farm's categories: the built-in ones as the farm has named and budgeted them, then its own. */
-export async function listCategories(farmId: string): Promise<CategoryView[]> {
+export async function listCategories(businessId: string): Promise<CategoryView[]> {
   await connectDb();
-  const docs = await ExpenseCategoryModel.find({ farmId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
+  const docs = await ExpenseCategoryModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
   const byKey = new Map(docs.map((d) => [d.key, d]));
   const view = (d: (typeof docs)[number], builtIn: boolean): CategoryView => ({
     key: d.key,
@@ -34,8 +34,8 @@ export async function listCategories(farmId: string): Promise<CategoryView[]> {
 }
 
 /** A category an expense can be recorded under now: on the farm's list and not archived. */
-export async function assertCategory(farmId: string, key: unknown, { forNew = true } = {}) {
-  const found = (await listCategories(farmId)).find((c) => c.key === key);
+export async function assertCategory(businessId: string, key: unknown, { forNew = true } = {}) {
+  const found = (await listCategories(businessId)).find((c) => c.key === key);
   if (!found || (forNew && (found.archived || SYSTEM_CATEGORIES.includes(found.key))))
     throw new HttpError(400, "invalid_expense", "Choose what it was for.", "category");
   return found;
@@ -54,8 +54,8 @@ function clean(input: Record<string, unknown>): CategoryInput {
   return values as CategoryInput;
 }
 
-async function assertNameFree(farmId: string, name: string, key?: string) {
-  const clash = (await listCategories(farmId)).find(
+async function assertNameFree(businessId: string, name: string, key?: string) {
+  const clash = (await listCategories(businessId)).find(
     (c) => c.key !== key && c.name.toLowerCase() === name.toLowerCase(),
   );
   if (clash) throw new HttpError(409, "duplicate_name", `There's already a category called ${clash.name}.`, "name");
@@ -65,16 +65,16 @@ async function assertNameFree(farmId: string, name: string, key?: string) {
 export async function createCategory(actor: CurrentUser, input: Record<string, unknown>) {
   const values = clean(input);
   await connectDb();
-  await assertNameFree(actor.farmId, values.name);
+  await assertNameFree(actor.businessId, values.name);
   await ExpenseCategoryModel.create({
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     createdBy: actor.id,
     key: `c-${randomBytes(4).toString("hex")}`,
     name: values.name,
     nameKey: values.name.toLowerCase(),
     monthlyBudgetKobo: values.monthlyBudgetKobo,
   });
-  return listCategories(actor.farmId);
+  return listCategories(actor.businessId);
 }
 
 /**
@@ -84,13 +84,13 @@ export async function createCategory(actor: CurrentUser, input: Record<string, u
 export async function updateCategory(actor: CurrentUser, key: string, input: Record<string, unknown>) {
   const values = clean(input);
   await connectDb();
-  const current = (await listCategories(actor.farmId)).find((c) => c.key === key);
+  const current = (await listCategories(actor.businessId)).find((c) => c.key === key);
   if (!current) throw new HttpError(404, "not_found", "That category doesn't exist any more.");
   if (values.archived && SYSTEM_CATEGORIES.includes(key))
     throw new HttpError(409, "system", `Fowlex records ${current.name} itself, so it stays.`);
-  await assertNameFree(actor.farmId, values.name, key);
+  await assertNameFree(actor.businessId, values.name, key);
   await ExpenseCategoryModel.updateOne(
-    { farmId: actor.farmId, key },
+    { businessId: actor.businessId, key },
     {
       $set: {
         name: values.name,
@@ -103,5 +103,5 @@ export async function updateCategory(actor: CurrentUser, key: string, input: Rec
     },
     { upsert: true },
   );
-  return listCategories(actor.farmId);
+  return listCategories(actor.businessId);
 }

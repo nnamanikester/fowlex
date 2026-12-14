@@ -36,15 +36,15 @@ export type ContractAnalytics = {
 };
 
 export async function contractAnalytics(
-  farmId: string,
+  businessId: string,
   period: PeriodRange,
   today: string,
 ): Promise<ContractAnalytics> {
   await connectDb();
-  const contracts = await listContracts(farmId, { today });
+  const contracts = await listContracts(businessId, { today });
   // Each contract's own dashboard: the same fulfilment its page shows, so the two always agree.
   const boards = await Promise.all(
-    contracts.map((c) => (c.status === "draft" ? null : contractDashboard(farmId, c.id, today))),
+    contracts.map((c) => (c.status === "draft" ? null : contractDashboard(businessId, c.id, today))),
   );
   const rows = contracts.map((c, i): ContractRow => {
     const f = boards[i]?.fulfilment ?? null;

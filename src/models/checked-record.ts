@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * Something the money check found that the owner looked at and said is fine as it is (a count that
@@ -12,9 +12,9 @@ const schema = new Schema({
   note: { type: String, trim: true, default: "" },
 });
 
-schema.plugin(basePlugin, { audit: { label: (c) => String(c.key) } });
-schema.index({ farmId: 1, key: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (c) => String(c.key) } });
+schema.index({ businessId: 1, key: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 
-export type CheckedRecord = InferSchemaType<typeof schema> & Base;
+export type CheckedRecord = InferSchemaType<typeof schema> & BusinessBase;
 export const CheckedRecordModel =
   (models.CheckedRecord as Model<CheckedRecord, object, SoftDeleteMethods>) ?? model("CheckedRecord", schema);

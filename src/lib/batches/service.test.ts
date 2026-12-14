@@ -74,8 +74,8 @@ describe("layer batches", () => {
     // A broiler keeps its targets; the layer fields sit at their defaults.
     expect(broilers).toMatchObject({ type: "broiler", targetSellAgeDays: 42, pointOfLayAgeDays: 126, layWeeks: 52 });
     const { batchProjection } = await import("@/lib/forecast/projections");
-    expect(await batchProjection(actor.farmId, hens.id, TODAY)).toBeNull();
-    expect(await batchProjection(actor.farmId, broilers.id, TODAY)).toMatchObject({ batchId: broilers.id });
+    expect(await batchProjection(actor, hens.id, TODAY)).toBeNull();
+    expect(await batchProjection(actor, broilers.id, TODAY)).toMatchObject({ batchId: broilers.id });
     expect(await refusal(createBatch(actor, input({ type: "layer", pointOfLayAgeDays: 60 }), {}, TODAY))).toMatchObject(
       {
         status: 400,

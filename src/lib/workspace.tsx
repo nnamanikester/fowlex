@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { can as roleCan, type Permission, type Role } from "@/lib/auth/permissions";
+import type { FarmOption } from "@/lib/farms/view";
 import { useStored } from "@/lib/use-stored";
 
 export type Me = { id: string; name: string; email: string; role: Role };
@@ -22,6 +23,10 @@ type Workspace = {
   me: Me;
   /** What the farm goes by in the app (its app name, or its business name). */
   farmName: string;
+  /** The business's farms (one, for most), the one being worked on, and whether all are in view. */
+  farms: FarmOption[];
+  farm: FarmOption | null;
+  allFarms: boolean;
   can: (permission: Permission) => boolean;
   /** Batches on the farm now (active or selling), newest first. */
   batches: BatchSummary[];
@@ -34,17 +39,24 @@ type Workspace = {
 
 const WorkspaceContext = React.createContext<Workspace | null>(null);
 const NO_BADGES: Record<string, number> = {};
+const NO_FARMS: FarmOption[] = [];
 
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
   me,
   farmName = "",
+  farms = NO_FARMS,
+  farmId = "",
+  allFarms = false,
   batches,
   badges = NO_BADGES,
   children,
 }: {
   me: Me;
   farmName?: string;
+  farms?: FarmOption[];
+  farmId?: string;
+  allFarms?: boolean;
   batches: BatchSummary[];
   badges?: Record<string, number>;
   children: React.ReactNode;
@@ -55,13 +67,16 @@ export function WorkspaceProvider({
     () => ({
       me,
       farmName,
+      farms,
+      farm: farms.find((f) => f.id === farmId) ?? null,
+      allFarms,
       can: (permission) => roleCan(me.role, permission),
       batches,
       batch,
       setBatch: setChosen,
       badges,
     }),
-    [me, farmName, batches, batch, setChosen, badges],
+    [me, farmName, farms, farmId, allFarms, batches, batch, setChosen, badges],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

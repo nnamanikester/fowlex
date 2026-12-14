@@ -39,11 +39,11 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
   const params = await searchParams;
   const period = readRange(params, now);
   const [invoices, customers, settings, owed, data] = await Promise.all([
-    listInvoices(user.farmId, { today: now }),
-    listCustomers(user.farmId),
-    readSettings(user.farmId),
-    aging(user.farmId, now),
-    invoiceAnalytics(user.farmId, period, now),
+    listInvoices(user.businessId, { today: now }),
+    listCustomers(user.businessId),
+    readSettings(user.businessId),
+    aging(user.businessId, now),
+    invoiceAnalytics(user.businessId, period, now),
   ]);
   const canWrite = can(user.role, "invoice.write");
   const forCustomer = typeof params.new === "string" ? params.new : undefined;

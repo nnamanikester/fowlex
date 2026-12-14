@@ -19,11 +19,13 @@ async function farm() {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
+  const businessId = new Types.ObjectId(owner.businessId);
   const mill = await createSupplier(owner, { name: "Top Feeds", supplies: ["feed"] });
   const hatchery = await createSupplier(owner, { name: "Amo Hatchery", supplies: ["chicks"] });
   const vet = await createSupplier(owner, { name: "Vet Plus", supplies: ["drugs"] });
   const feed = await InventoryItemModel.collection.insertOne({
     farmId,
+    businessId,
     name: "Starter",
     nameKey: "starter",
     category: "feed",
@@ -40,6 +42,7 @@ async function farm() {
   ) =>
     ExpenseModel.collection.insertOne({
       farmId,
+      businessId,
       supplierId: new Types.ObjectId(supplierId),
       number: `EXP-${Math.random()}`,
       category: "feed",
@@ -64,7 +67,7 @@ async function farm() {
   await buy(vet.id, "2026-11-12", 4_000_000, "unpaid", { approval: "rejected" });
   await buy(vet.id, "2026-11-20", 1_500_000, "failed");
   await PayoutModel.collection.insertOne({
-    farmId,
+    businessId,
     supplierId: new Types.ObjectId(hatchery.id),
     expenseId: new Types.ObjectId(),
     reference: `PAY-${Math.random()}`,
@@ -79,10 +82,10 @@ async function farm() {
 describe("supplierAnalytics", () => {
   it("owes exactly the unpaid purchases (the plan's check), and sees spend, prices and payouts", async () => {
     const { owner, mill, hatchery, vet } = await farm();
-    const a = await supplierAnalytics(owner.farmId, periodRange("month", TODAY), TODAY);
+    const a = await supplierAnalytics(owner.businessId, periodRange("month", TODAY), TODAY);
 
     // Owed to suppliers equals unpaid purchases: the same sum the expenses keep.
-    const balances = await supplierBalances(owner.farmId);
+    const balances = await supplierBalances(owner.businessId);
     expect(a.owedKobo).toBe([...balances.values()].reduce((n, b) => n + b.owedKobo, 0));
     expect(a.owedKobo).toBe(19_800_000 + 1_500_000);
     expect(a.sendingKobo).toBe(85_000_000);
@@ -142,11 +145,13 @@ describe("supplierAnalytics", () => {
     const owner = actor({ email: "a@f.com" });
     await seatActors();
     const farmId = new Types.ObjectId(owner.farmId);
+    const businessId = new Types.ObjectId(owner.businessId);
     const idle = await createSupplier(owner, { name: "Never Used", supplies: ["other"] });
     const item = async (name: string) =>
       (
         await InventoryItemModel.collection.insertOne({
           farmId,
+          businessId,
           name,
           nameKey: name.toLowerCase(),
           category: "medication",
@@ -158,6 +163,7 @@ describe("supplierAnalytics", () => {
     const bought = (date: string, itemId: Types.ObjectId, unitCostKobo: number) =>
       ExpenseModel.collection.insertOne({
         farmId,
+        businessId,
         supplierId: null,
         number: `EXP-${Math.random()}`,
         category: "medication",
@@ -177,7 +183,7 @@ describe("supplierAnalytics", () => {
     await bought("2026-11-10", b, 80_000);
     await bought("2026-11-12", c, 50_000);
     await PayoutModel.collection.insertOne({
-      farmId,
+      businessId,
       supplierId: new Types.ObjectId(),
       expenseId: new Types.ObjectId(),
       reference: "PAY-GONE",
@@ -186,7 +192,7 @@ describe("supplierAnalytics", () => {
       createdAt: new Date("2026-11-11T09:00:00Z"),
       deletedAt: null,
     });
-    const r = await supplierAnalytics(owner.farmId, periodRange("month", TODAY), TODAY);
+    const r = await supplierAnalytics(owner.businessId, periodRange("month", TODAY), TODAY);
     expect(r.prices.map((p) => [p.name, p.changePct, p.supplierName])).toEqual([
       ["Amprolium", 50, ""],
       ["Bleach", -20, ""],
@@ -203,6 +209,7 @@ describe("supplierAnalytics", () => {
       const s = await createSupplier(owner, { name: `Supplier ${i}`, supplies: ["other"] });
       await ExpenseModel.collection.insertOne({
         farmId: new Types.ObjectId(owner.farmId),
+        businessId: new Types.ObjectId(owner.businessId),
         supplierId: new Types.ObjectId(s.id),
         number: `EXP-${i}`,
         category: "other",
@@ -214,7 +221,7 @@ describe("supplierAnalytics", () => {
         deletedAt: null,
       });
     }
-    const a = await supplierAnalytics(owner.farmId, periodRange("month", TODAY), TODAY);
+    const a = await supplierAnalytics(owner.businessId, periodRange("month", TODAY), TODAY);
     expect(a.series).toHaveLength(6);
     expect(a.series.at(-1)).toEqual({ key: "other", label: "Everyone else" });
     // Suppliers 0 and 1 (₦1,000 and ₦2,000) share the last slot.

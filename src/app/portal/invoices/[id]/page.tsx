@@ -46,10 +46,10 @@ async function Invoice({ params }: Pick<PageProps<"/portal/invoices/[id]">, "par
   });
   if (!found) notFound();
   const { invoice: i, payments } = found;
-  const settings = await readSettings(user.farmId);
+  const settings = await readSettings(user.businessId);
   const owed = i.balanceKobo > 0;
   // Card, bank app or USSD: the invoice's own pay link.
-  const payUrl = owed && i.state !== "void" ? `/pay/${await payLinkToken(user.farmId, i.id)}` : null;
+  const payUrl = owed && i.state !== "void" ? `/pay/${await payLinkToken(user.businessId, i.id)}` : null;
   return (
     <>
       <Link

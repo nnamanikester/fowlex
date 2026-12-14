@@ -47,10 +47,10 @@ const view = (a: Doc, today: string): AssetView => ({
   monthlyKobo: depreciationFor(a, today.slice(0, 7)),
 });
 
-/** The farm's equipment, newest first. */
-export async function listAssets(farmId: string, today = lagosToday()) {
+/** The business's equipment (every farm's and the shared), newest first. */
+export async function listAssets(businessId: string, today = lagosToday()) {
   await connectDb();
-  const docs = await AssetModel.find({ farmId }).sort({ purchasedOn: -1, createdAt: -1 }).lean();
+  const docs = await AssetModel.find({ businessId }).sort({ purchasedOn: -1, createdAt: -1 }).lean();
   return docs.map((d) => view(d as unknown as Doc, today));
 }
 
@@ -74,7 +74,12 @@ function clean(input: Record<string, unknown>, today: string): AssetInput {
 export async function createAsset(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
   const values = clean(input, today);
   await connectDb();
-  const doc = await AssetModel.create({ ...values, farmId: actor.farmId, createdBy: actor.id });
+  const doc = await AssetModel.create({
+    ...values,
+    farmId: actor.farmId,
+    businessId: actor.businessId,
+    createdBy: actor.id,
+  });
   return view(doc.toObject() as unknown as Doc, today);
 }
 
@@ -97,13 +102,16 @@ export async function createAssetFromExpense(
   actor: CurrentUser,
   values: AssetInput,
   expenseId: Types.ObjectId,
+  farmId: Types.ObjectId | string | null = actor.farmId,
 ) {
-  await AssetModel.create([{ ...values, expenseId, farmId: actor.farmId, createdBy: actor.id }], { session });
+  await AssetModel.create([{ ...values, expenseId, farmId, businessId: actor.businessId, createdBy: actor.id }], {
+    session,
+  });
 }
 
 async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await AssetModel.findOne({ _id: id, farmId: actor.farmId }) : null;
+  const doc = Types.ObjectId.isValid(id) ? await AssetModel.findOne({ _id: id, businessId: actor.businessId }) : null;
   if (!doc) throw new HttpError(404, "not_found", "That equipment doesn't exist any more.");
   return doc;
 }

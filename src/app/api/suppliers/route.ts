@@ -6,7 +6,7 @@ import { createSupplier, listSuppliers } from "@/lib/suppliers/service";
 /** The farm's suppliers. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("supplier.read");
-  return NextResponse.json(await listSuppliers(actor.farmId));
+  return NextResponse.json(await listSuppliers(actor.businessId));
 });
 
 /** Adds a supplier; a bank account is checked with the bank first. */

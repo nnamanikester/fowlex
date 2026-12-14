@@ -7,6 +7,8 @@ import { PageSkeleton, RequirePermission } from "../../_components/require-permi
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadItems, loadMovements, loadSuppliers, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
+import { farmOfRecord } from "@/lib/farms/service";
 
 export const metadata: Metadata = { title: "Stock item" };
 
@@ -24,13 +26,17 @@ async function Item({ params, searchParams }: PageProps<"/inventory/[id]">) {
   const user = await requireUser();
   const now = await requestToday();
   const [{ id }, { buy }] = await Promise.all([params, searchParams]);
+  if (user.allFarms)
+    return (
+      <FarmFirst title="Inventory" what="item" farmId={await farmOfRecord("InventoryItem", id, user.businessId)} />
+    );
   const canBuy = can(user.role, "expense.write");
   const [items, movements, batches, suppliers, categories] = await Promise.all([
     loadItems(user.farmId),
     loadMovements(user.farmId, id),
     loadBatches(user.farmId),
-    canBuy ? loadSuppliers(user.farmId) : Promise.resolve([]),
-    loadCategories(user.farmId),
+    canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
+    loadCategories(user.businessId),
   ]);
   const item = items.find((i) => i.id === id);
   if (!item) notFound();

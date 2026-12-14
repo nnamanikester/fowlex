@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * One per farm: the business details on invoices, how invoices are numbered and paid, the expense
@@ -63,12 +63,9 @@ const schema = new Schema({
   },
 });
 schema.index({ shopSlug: 1 }, { unique: true, partialFilterExpression: { shopSlug: { $type: "string" } } });
-schema.plugin(basePlugin, {
-  uniquePerFarm: true,
-  audit: { label: (s) => String(s.businessName) },
-});
+schema.plugin(basePlugin, { level: "business", unique: true, audit: { label: (s) => String(s.businessName) } });
 
-export type Settings = InferSchemaType<typeof schema> & Base;
+export type Settings = InferSchemaType<typeof schema> & BusinessBase;
 
 export const SettingsModel =
   (models.Settings as Model<Settings, object, SoftDeleteMethods>) ?? model("Settings", schema);

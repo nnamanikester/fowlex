@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { CHANNELS, DIRECTIONS, ENTRY_CATEGORIES, ENTRY_STATUSES } from "@/lib/balance/rules";
 
 /**
@@ -53,15 +53,15 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (e) => String(e.description || e.key) } });
-schema.index({ farmId: 1, mode: 1, key: 1 }, { unique: true });
+schema.plugin(basePlugin, { level: "business", audit: { label: (e) => String(e.description || e.key) } });
+schema.index({ businessId: 1, mode: 1, key: 1 }, { unique: true });
 // A Paystack ledger row is booked once, whether it confirmed Fowlex's entry or came in on its own.
 schema.index(
-  { farmId: 1, mode: 1, "paystack.ledgerId": 1 },
+  { businessId: 1, mode: 1, "paystack.ledgerId": 1 },
   { unique: true, partialFilterExpression: { "paystack.ledgerId": { $type: "string" } } },
 );
-schema.index({ farmId: 1, mode: 1, occurredAt: -1 });
+schema.index({ businessId: 1, mode: 1, occurredAt: -1 });
 
-export type BalanceEntry = InferSchemaType<typeof schema> & Base;
+export type BalanceEntry = InferSchemaType<typeof schema> & BusinessBase;
 export const BalanceEntryModel =
   (models.BalanceEntry as Model<BalanceEntry, object, SoftDeleteMethods>) ?? model("BalanceEntry", schema);

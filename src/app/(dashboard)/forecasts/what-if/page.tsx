@@ -37,9 +37,9 @@ async function Planner() {
   const user = await requireUser();
   const today = await requestToday();
   const [baseline, scenarios, forecast] = await Promise.all([
-    plannerBaseline(user.farmId, today),
-    listScenarios(user.farmId),
-    businessForecast(user.farmId, today, 1),
+    plannerBaseline(user.businessId, today),
+    listScenarios(user.businessId),
+    businessForecast(user.businessId, today, 1),
   ]);
   const current = today.slice(0, 7);
   return (

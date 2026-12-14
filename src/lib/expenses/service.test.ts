@@ -18,6 +18,7 @@ import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { PayoutModel } from "@/models/payout";
 import { StockMovementModel } from "@/models/stock-movement";
+import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -82,12 +83,12 @@ describe("purchases", () => {
       TODAY,
     );
     await createExpense(owner, purchase({ method: "cash" }), {}, TODAY);
-    expect((await supplierBalances(owner.farmId)).get(mill.id)).toEqual({
+    expect((await supplierBalances(owner.businessId)).get(mill.id)).toEqual({
       owedKobo: 36_250_000,
       sendingKobo: 0,
       count: 3,
     });
-    expect(await listExpenses(owner.farmId, { supplierId: mill.id })).toHaveLength(3);
+    expect(await listExpenses(owner.businessId, { supplierId: mill.id })).toHaveLength(3);
   });
 
   it("returns the saved expense for a resent request, even twice at once", async () => {
@@ -293,8 +294,8 @@ describe("after saving", () => {
     });
     expect(await refusal(updateExpense(owner, expense.id, { notes: "x" }, 0))).toMatchObject({ code: "stale" });
     expect(await refusal(updateExpense(owner, "nope", { notes: "x" }, 0))).toMatchObject({ status: 404 });
-    expect(await getExpense(owner.farmId, expense.id)).toMatchObject({ notes: "Delivered late" });
-    expect(await getExpense(owner.farmId, "nope")).toBeNull();
+    expect(await getExpense(owner.businessId, expense.id)).toMatchObject({ notes: "Delivered late" });
+    expect(await getExpense(owner.businessId, "nope")).toBeNull();
   });
 
   it("deletes an expense and its stock, but not one with money sent through Paystack", async () => {
@@ -302,11 +303,11 @@ describe("after saving", () => {
     const { expense } = await createExpense(owner, purchase(), {}, TODAY);
     await deleteExpense(owner, expense.id);
     expect((await stockLevels(owner.farmId)).get(feed.id)).toBeUndefined();
-    expect((await listExpenses(owner.farmId)).filter((e) => !e.fromBatch)).toEqual([]);
+    expect((await listExpenses(owner.businessId)).filter((e) => !e.fromBatch)).toEqual([]);
 
     const paid = (await createExpense(owner, purchase(), {}, TODAY)).expense;
     await PayoutModel.create({
-      farmId: owner.farmId,
+      businessId: owner.businessId,
       expenseId: paid.id,
       supplierId: paid.supplierId!,
       amountKobo: 1,
@@ -339,5 +340,26 @@ describe("after saving", () => {
     expect(await refusal(updateExpense(owner, expense.id, { notes: "x" }, 0))).toMatchObject({ code: "stale" });
     save.mockRejectedValueOnce(new Error("disk full"));
     await expect(updateExpense(owner, expense.id, { notes: "x" }, 0)).rejects.toThrow("disk full");
+  });
+});
+
+describe("a business with two farms", () => {
+  it("keeps the business's spending together, each cost on its farm (a batch's on the batch's)", async () => {
+    const { owner, batch, mill, purchase } = await moneyFarm();
+    const second = actor({ farmId: String(new Types.ObjectId()), businessId: owner.businessId, email: "b@f.com" });
+    await seatActors();
+    const here = (await createExpense(owner, purchase(), {}, TODAY)).expense;
+    const fuel = { date: TODAY, category: "transport", description: "Fuel", amountKobo: 500_000, method: "cash" };
+    const there = (await createExpense(second, { ...fuel, supplierId: mill.id }, {}, TODAY)).expense;
+    const forBatch = (await createExpense(second, { ...fuel, batchId: batch.id }, {}, TODAY)).expense;
+    const farmOf = async (id: string) => String((await ExpenseModel.findById(id).lean())!.farmId);
+    expect(await farmOf(here.id)).toBe(owner.farmId);
+    expect(await farmOf(there.id)).toBe(second.farmId);
+    expect(await farmOf(forBatch.id)).toBe(owner.farmId);
+    expect((await listExpenses(second.businessId)).map((e) => e.id)).toEqual(
+      expect.arrayContaining([here.id, there.id, forBatch.id]),
+    );
+    // Numbered once across the business.
+    expect(new Set([here, there, forBatch].map((e) => e.number)).size).toBe(3);
   });
 });

@@ -57,30 +57,30 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
 /** What each customer bought, ordered and paid in a span, and when each first bought. */
-async function activity(farmId: string, from: string, to: string) {
-  const farm = new Types.ObjectId(farmId);
+async function activity(businessId: string, from: string, to: string) {
+  const business = new Types.ObjectId(businessId);
   const [invoices, orders, settled, firsts] = await Promise.all([
     InvoiceModel.find(
-      { farmId, ...INVOICED, issueDate: { $gte: from, $lte: to } },
+      { businessId, ...INVOICED, issueDate: { $gte: from, $lte: to } },
       { customerId: 1, totalKobo: 1, vatKobo: 1, issueDate: 1 },
     ).lean(),
     SalesOrderModel.find(
-      { farmId, status: { $in: ["delivered", "invoiced"] }, deliveryDate: { $gte: from, $lte: to } },
+      { businessId, status: { $in: ["delivered", "invoiced"] }, deliveryDate: { $gte: from, $lte: to } },
       { customerId: 1, totalKobo: 1, lines: 1, deliveryDate: 1 },
     ).lean(),
     // Invoices paid in full, and the day the last payment came.
     PaymentModel.aggregate<{ _id: Types.ObjectId; last: string }>([
-      { $match: { farmId: farm, deletedAt: null } },
+      { $match: { businessId: business, deletedAt: null } },
       { $group: { _id: "$invoiceId", last: { $max: "$date" } } },
       { $match: { last: { $gte: from, $lte: to } } },
     ]),
     InvoiceModel.aggregate<{ _id: Types.ObjectId; first: string }>([
-      { $match: { farmId: farm, deletedAt: null, ...INVOICED } },
+      { $match: { businessId: business, deletedAt: null, ...INVOICED } },
       { $group: { _id: "$customerId", first: { $min: "$issueDate" } } },
     ]),
   ]);
   const paidInvoices = await InvoiceModel.find(
-    { farmId, _id: { $in: settled.map((s) => s._id) }, $expr: { $gte: ["$paidKobo", "$totalKobo"] } },
+    { businessId, _id: { $in: settled.map((s) => s._id) }, $expr: { $gte: ["$paidKobo", "$totalKobo"] } },
     { customerId: 1, issueDate: 1 },
   ).lean();
   const lastPaid = new Map(settled.map((s) => [String(s._id), s.last]));
@@ -117,21 +117,21 @@ function totalsOf(
 }
 
 export async function customerAnalytics(
-  farmId: string,
+  businessId: string,
   period: PeriodRange,
   today: string,
 ): Promise<CustomerAnalytics> {
   await connectDb();
   const [customers, now, before, owed] = await Promise.all([
-    listCustomers(farmId),
-    activity(farmId, period.from, period.to),
-    activity(farmId, period.previous.from, period.previous.to),
-    aging(farmId, today),
+    listCustomers(businessId),
+    activity(businessId, period.from, period.to),
+    activity(businessId, period.previous.from, period.previous.to),
+    aging(businessId, today),
   ]);
   const owedBy = new Map(owed.rows.map((r) => [r.customerId, r]));
   // Last order ever, not just in the period.
   const last = await SalesOrderModel.aggregate<{ _id: Types.ObjectId; last: string }>([
-    { $match: { farmId: new Types.ObjectId(farmId), deletedAt: null, status: { $ne: "cancelled" } } },
+    { $match: { businessId: new Types.ObjectId(businessId), deletedAt: null, status: { $ne: "cancelled" } } },
     { $group: { _id: "$customerId", last: { $max: "$deliveryDate" } } },
   ]);
   const lastOf = new Map(last.map((l) => [String(l._id), l.last]));
@@ -139,7 +139,7 @@ export async function customerAnalytics(
   const late = await InvoiceModel.aggregate<{ _id: Types.ObjectId; kobo: number }>([
     {
       $match: {
-        farmId: new Types.ObjectId(farmId),
+        businessId: new Types.ObjectId(businessId),
         deletedAt: null,
         state: "sent",
         dueDate: { $lt: today },

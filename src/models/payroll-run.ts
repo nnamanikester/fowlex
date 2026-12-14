@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 const money = { type: Number, required: true, min: 0 };
 
@@ -64,9 +64,9 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (r) => String(r.number) } });
-schema.index({ farmId: 1, period: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (r) => String(r.number) } });
+schema.index({ businessId: 1, period: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 
-export type PayrollRun = InferSchemaType<typeof schema> & Base;
+export type PayrollRun = InferSchemaType<typeof schema> & BusinessBase;
 export const PayrollRunModel =
   (models.PayrollRun as Model<PayrollRun, object, SoftDeleteMethods>) ?? model("PayrollRun", schema);

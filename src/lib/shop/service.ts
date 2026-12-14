@@ -23,8 +23,10 @@ import { nextSequence } from "@/models/counter";
 import { CustomerModel } from "@/models/customer";
 import { SalesOrderModel } from "@/models/sales-order";
 import { SettingsModel } from "@/models/settings";
+import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
 import { ALL_BUSINESSES, setBusiness } from "@/lib/tenancy/context";
+import { businessOfFarm } from "@/lib/tenancy/farm-business";
 
 export type ShopSettings = { enabled: boolean; slug: string | null; delivers: boolean; prices: PriceOption[] };
 
@@ -51,16 +53,16 @@ export function pricesOf(doc: PriceDoc | null | undefined): PriceOption[] {
 }
 
 /** The farm's prices, for orders, "Sell now" and the Sales page. */
-export async function farmPrices(farmId: string) {
+export async function farmPrices(businessId: string) {
   await connectDb();
-  return pricesOf(await SettingsModel.findOne({ farmId }, { prices: 1, defaultPricePerKgKobo: 1 }).lean());
+  return pricesOf(await SettingsModel.findOne({ businessId }, { prices: 1, defaultPricePerKgKobo: 1 }).lean());
 }
 
 /** The order page's settings, for the Sales page. */
-export async function shopSettings(farmId: string): Promise<ShopSettings> {
-  await readSettings(farmId);
+export async function shopSettings(businessId: string): Promise<ShopSettings> {
+  await readSettings(businessId);
   const doc = await SettingsModel.findOne(
-    { farmId },
+    { businessId },
     { shopEnabled: 1, shopSlug: 1, shopDelivers: 1, prices: 1, defaultPricePerKgKobo: 1 },
   ).lean();
   return {
@@ -72,12 +74,12 @@ export async function shopSettings(farmId: string): Promise<ShopSettings> {
 }
 
 /** A free address for the page: the farm's name, with a number when another farm has it. */
-async function freeSlug(farmId: string, name: string) {
+async function freeSlug(businessId: string, name: string) {
   const base = slugFrom(name);
   for (let n = 1; n < 100; n++) {
     const slug = n === 1 ? base : `${base}-${n}`;
-    // A link is one farm's, across every business.
-    if (!(await SettingsModel.exists({ shopSlug: slug, farmId: { $ne: farmId } }).setOptions(ALL_BUSINESSES)))
+    // A link is one business's, across them all.
+    if (!(await SettingsModel.exists({ shopSlug: slug, businessId: { $ne: businessId } }).setOptions(ALL_BUSINESSES)))
       return slug;
   }
   return `${base}-${Date.now().toString(36)}`;
@@ -90,8 +92,8 @@ async function freeSlug(farmId: string, name: string) {
  */
 export async function updateShop(actor: CurrentUser, input: Record<string, unknown>) {
   await connectDb();
-  await readSettings(actor.farmId); // Makes the settings if they're not there yet.
-  const doc = (await SettingsModel.findOne({ farmId: actor.farmId }))!;
+  await readSettings(actor.businessId); // Makes the settings if they're not there yet.
+  const doc = (await SettingsModel.findOne({ businessId: actor.businessId }))!;
   if (input.prices !== undefined) {
     const errors = validatePrices(input.prices);
     const [field] = Object.keys(errors);
@@ -113,10 +115,10 @@ export async function updateShop(actor: CurrentUser, input: Record<string, unkno
   doc.set({
     shopEnabled: enabled,
     shopDelivers: input.delivers === undefined ? doc.shopDelivers : input.delivers === true,
-    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.farmId, appNameOf(doc)) }),
+    ...(enabled && !doc.shopSlug && { shopSlug: await freeSlug(actor.businessId, appNameOf(doc)) }),
   });
   await doc.save();
-  return shopSettings(actor.farmId);
+  return shopSettings(actor.businessId);
 }
 
 export type Sellable = { id: string; code: string; free: number; readyOn: string; weightGrams: number };
@@ -134,7 +136,13 @@ export async function sellable(farmId: string, today: string): Promise<Sellable[
       (b.type !== "layer" || layerStage(b, today) === "spent"),
   );
   const booked = await SalesOrderModel.aggregate<{ _id: Types.ObjectId; birds: number }>([
-    { $match: { farmId: new Types.ObjectId(farmId), status: "pending" } },
+    {
+      $match: {
+        businessId: await businessOfFarm(farmId),
+        status: "pending",
+        "lines.batchId": { $in: batches.map((b) => new Types.ObjectId(b.id)) },
+      },
+    },
     { $unwind: "$lines" },
     { $group: { _id: "$lines.batchId", birds: { $sum: "$lines.birds" } } },
   ]);
@@ -154,6 +162,13 @@ export async function sellable(farmId: string, today: string): Promise<Sellable[
     }))
     .filter((b) => b.free > 0)
     .sort((a, b) => a.readyOn.localeCompare(b.readyOn) || a.code.localeCompare(b.code));
+}
+
+/** The birds on offer across the business's farms (the order page is the business's). */
+async function sellableIn(businessId: string, today: string) {
+  const farms = await FarmModel.find({ businessId, status: "active" }, { _id: 1 }).lean();
+  const each = await Promise.all(farms.map((f) => sellable(String(f._id), today)));
+  return each.flat().sort((a, b) => a.readyOn.localeCompare(b.readyOn) || a.code.localeCompare(b.code));
 }
 
 export type Offer = {
@@ -183,8 +198,8 @@ async function shopFarm(slug: string) {
 export async function shopOffer(slug: string, today = lagosToday()): Promise<Offer | null> {
   const doc = await shopFarm(slug);
   if (!doc) return null;
-  const farmId = String(doc.farmId);
-  const batches = await sellable(farmId, today);
+  const businessId = String(doc.businessId);
+  const batches = await sellableIn(businessId, today);
   const days: Offer["days"] = [];
   for (let n = 0; n < ORDER_DAYS; n++) {
     const date = addDays(today, n);
@@ -243,7 +258,7 @@ export async function placeOnlineOrder(
   // A field people never see: only scripts fill it in.
   if (typeof input.website === "string" && input.website)
     throw new HttpError(400, "invalid_order", "Something's off with this form. Reload the page.");
-  const farmId = String(doc.farmId);
+  const businessId = String(doc.businessId);
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : v);
   const values = {
     birds: input.birds,
@@ -270,7 +285,7 @@ export async function placeOnlineOrder(
   const farm = { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address };
 
   if (requestId) {
-    const again = await SalesOrderModel.findOne({ farmId, requestId }).lean();
+    const again = await SalesOrderModel.findOne({ businessId, requestId }).lean();
     if (again) return placedView(again, farm);
   }
   if (!option) throw new HttpError(400, "invalid_order", "Choose which birds you want.", "priceId");
@@ -279,7 +294,7 @@ export async function placeOnlineOrder(
     throw new HttpError(400, "invalid_order", "Choose one of the days shown.", "date");
 
   // Birds from the batches ready by then, oldest first.
-  const batches = (await sellable(farmId, today)).filter((b) => b.readyOn <= v.date);
+  const batches = (await sellableIn(businessId, today)).filter((b) => b.readyOn <= v.date);
   const available = batches.reduce((n, b) => n + b.free, 0);
   if (v.birds > available)
     throw new HttpError(
@@ -299,8 +314,8 @@ export async function placeOnlineOrder(
     left -= n;
   }
 
-  const customer = await findOrAddCustomer(farmId, { ...v, phone });
-  const contract = await contractFor(farmId, String(customer._id), v.date);
+  const customer = await findOrAddCustomer(businessId, { ...v, phone });
+  const contract = await contractFor(businessId, String(customer._id), v.date);
   const pricing = contract?.pricing ?? option.pricing;
   const priceKobo = contract?.priceKobo ?? option.priceKobo;
   const where = v.delivery ? `Deliver to: ${v.address}` : "Collecting from the farm";
@@ -314,11 +329,11 @@ export async function placeOnlineOrder(
   }));
   const which = doc.priceList.length > 1 && !contract ? option.name : "";
   const year = v.date.slice(0, 4);
-  const seq = await nextSequence(farmId, `order:${year}`);
+  const seq = await nextSequence(businessId, `order:${year}`);
   let order;
   try {
     order = await SalesOrderModel.create({
-      farmId,
+      businessId,
       createdBy: null,
       number: `SO-${year}-${String(seq).padStart(4, "0")}`,
       customerId: customer._id,
@@ -336,17 +351,17 @@ export async function placeOnlineOrder(
   } catch (error) {
     // The same form, sent twice at once: the first booked it.
     if ((error as { code?: number }).code === 11000 && requestId) {
-      const again = await SalesOrderModel.findOne({ farmId, requestId }).lean();
+      const again = await SalesOrderModel.findOne({ businessId, requestId }).lean();
       if (again) return placedView(again, farm);
     }
     throw error;
   }
   // Its invoice with it, not sent: the farm sends it when it's ready.
-  await syncOrderInvoice(farmId, null, order._id);
+  await syncOrderInvoice(businessId, null, order._id);
   const placed = placedView(order.toObject(), farm, {
     weightGrams: batchesWeight(batches, take),
   });
-  await tell(farmId, placed, String(order._id), customer.name, origin).catch((error) =>
+  await tell(businessId, placed, String(order._id), customer.name, origin).catch((error) =>
     console.error("[shop] emails", error),
   );
   return placed;
@@ -390,9 +405,9 @@ function placedView(
 }
 
 /** The customer who ordered: the one with this phone or email, or a new one. */
-export async function findOrAddCustomer(farmId: string, v: OnlineOrderInput & { phone: string }) {
+export async function findOrAddCustomer(businessId: string, v: OnlineOrderInput & { phone: string }) {
   const found = await CustomerModel.findOne({
-    farmId,
+    businessId,
     $or: [{ phone: v.phone }, ...(v.email ? [{ email: v.email }] : [])],
   })
     .sort({ status: 1 })
@@ -408,12 +423,15 @@ export async function findOrAddCustomer(farmId: string, v: OnlineOrderInput & { 
     if (Object.keys(missing).length) await CustomerModel.updateOne({ _id: found._id }, { $set: missing });
     return found;
   }
-  const settings = await readSettings(farmId);
+  const settings = await readSettings(businessId);
   const name = v.business || v.name;
   // A name another customer already has gets the person's name beside it.
-  const taken = await CustomerModel.exists({ farmId, status: "active", name }).collation({ locale: "en", strength: 2 });
+  const taken = await CustomerModel.exists({ businessId, status: "active", name }).collation({
+    locale: "en",
+    strength: 2,
+  });
   return CustomerModel.create({
-    farmId,
+    businessId,
     createdBy: null,
     name: taken ? `${name} (${v.name})` : name,
     type: v.business ? "other" : "individual",
@@ -428,7 +446,7 @@ export async function findOrAddCustomer(farmId: string, v: OnlineOrderInput & { 
 
 const prettyPhone = (p: string) => (/^\+234\d{10}$/.test(p) ? `0${p.slice(4, 7)} ${p.slice(7, 10)} ${p.slice(10)}` : p);
 
-async function tell(farmId: string, p: Placed, orderId: string, customerName: string, origin: string) {
+async function tell(businessId: string, p: Placed, orderId: string, customerName: string, origin: string) {
   const day = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -436,12 +454,12 @@ async function tell(farmId: string, p: Placed, orderId: string, customerName: st
     timeZone: "UTC",
   }).format(new Date(`${p.date}T12:00:00Z`));
   const team = await UserModel.find(
-    { farmId, role: { $in: ["owner", "sales"] }, status: "active" },
+    { businessId, role: { $in: ["owner", "sales"] }, status: "active" },
     { email: 1, name: 1 },
   ).lean();
   for (const person of team)
     await sendTemplate(
-      farmId,
+      businessId,
       person.email,
       newOnlineOrder({
         name: person.name,
@@ -458,7 +476,7 @@ async function tell(farmId: string, p: Placed, orderId: string, customerName: st
     );
   if (p.email)
     await sendTemplate(
-      farmId,
+      businessId,
       p.email,
       orderConfirmed({
         name: p.name,

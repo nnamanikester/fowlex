@@ -16,6 +16,7 @@ import { inventoryAnalytics } from "@/lib/inventory/analytics";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Inventory" };
 
@@ -36,6 +37,7 @@ export default function InventoryPage({ searchParams }: PageProps<"/inventory">)
 async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "searchParams">) {
   const query = await searchParams;
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Inventory" what="stock" />;
   const now = await requestToday();
   // Equipment and what stock is worth are money: only for those who see it.
   const money = can(user.role, "expense.read");
@@ -73,9 +75,9 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
   const canBuy = can(user.role, "expense.write");
   const [items, suppliers, batches, categories] = await Promise.all([
     loadItems(user.farmId),
-    canBuy ? loadSuppliers(user.farmId) : Promise.resolve([]),
+    canBuy ? loadSuppliers(user.businessId) : Promise.resolve([]),
     canBuy ? loadBatches(user.farmId) : Promise.resolve([]),
-    loadCategories(user.farmId),
+    loadCategories(user.businessId),
   ]);
   return (
     <>

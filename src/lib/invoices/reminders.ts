@@ -21,7 +21,7 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
   return everyBusiness(async () => {
     await connectDb();
     const off = new Set(
-      (await SettingsModel.find({ remindOverdue: false }, { farmId: 1 }).lean()).map((s) => String(s.farmId)),
+      (await SettingsModel.find({ remindOverdue: false }, { businessId: 1 }).lean()).map((s) => String(s.businessId)),
     );
     const late = await InvoiceModel.find(
       {
@@ -31,14 +31,14 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
         remindersSent: { $lt: 4 },
         $expr: { $lt: ["$paidKobo", "$totalKobo"] },
       },
-      { farmId: 1, customerId: 1, number: 1, dueDate: 1, totalKobo: 1, paidKobo: 1, remindersSent: 1 },
+      { businessId: 1, customerId: 1, number: 1, dueDate: 1, totalKobo: 1, paidKobo: 1, remindersSent: 1 },
     ).lean();
     let sent = 0;
     for (const invoice of late) {
-      const farmId = String(invoice.farmId);
+      const businessId = String(invoice.businessId);
       const daysLate = daysBetween(invoice.dueDate, today);
       const due = remindersDue(daysLate);
-      if (off.has(farmId) || due <= (invoice.remindersSent ?? 0)) continue;
+      if (off.has(businessId) || due <= (invoice.remindersSent ?? 0)) continue;
       // Claimed first, so two runs at once remind once.
       const claimed = await InvoiceModel.updateOne(
         { _id: invoice._id, remindersSent: invoice.remindersSent ?? 0 },
@@ -47,9 +47,9 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
       if (!claimed.modifiedCount) continue;
       const customer = await CustomerModel.findById(invoice.customerId, { name: 1, email: 1, contactName: 1 }).lean();
       if (!customer?.email) continue;
-      const brand = await farmBrand(farmId, origin);
+      const brand = await farmBrand(businessId, origin);
       await sendTemplate(
-        farmId,
+        businessId,
         customer.email,
         invoiceOverdue({
           customer: customer.contactName || customer.name,
@@ -58,7 +58,7 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
           dueDate: invoice.dueDate,
           daysLate,
           balanceKobo: invoice.totalKobo - invoice.paidKobo,
-          payLink: `${origin}/pay/${await payLinkToken(farmId, String(invoice._id))}`,
+          payLink: `${origin}/pay/${await payLinkToken(businessId, String(invoice._id))}`,
         }),
         { origin },
       ).then(

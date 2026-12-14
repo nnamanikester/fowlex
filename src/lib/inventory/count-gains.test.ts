@@ -40,7 +40,7 @@ describe("a count that finds more than recorded", () => {
     );
     expect(m).toMatchObject({ type: "purchase", quantity: 5, unitCostKobo: 1_900_000 });
     expect((await stockLevels(actor.farmId)).get(feed.id)).toMatchObject({ onHand: 25, valueKobo: 45_500_000 });
-    const [bought] = await listExpenses(actor.farmId);
+    const [bought] = await listExpenses(actor.businessId);
     expect(bought).toMatchObject({ amountKobo: 9_500_000, paymentStatus: "unpaid", date: TODAY });
     expect(bought.notes).toBe("Found in a count of 25 bags: bought, not recorded then");
   });

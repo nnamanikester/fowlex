@@ -12,6 +12,8 @@ import { listOrders } from "@/lib/sales/service";
 import { batchProjection } from "@/lib/forecast/projections";
 import { eggTrayPrice } from "@/lib/layers/price";
 import { can } from "@/lib/auth/permissions";
+import { FarmFirst } from "@/components/choose-farm";
+import { farmOfRecord } from "@/lib/farms/service";
 import {
   loadBatch,
   loadBatchCosts,
@@ -42,6 +44,8 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
   const user = await requireUser();
   const now = await requestToday();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  if (user.allFarms)
+    return <FarmFirst title="Batch" what="batch" farmId={await farmOfRecord("Batch", id, user.businessId)} />;
   const money = can(user.role, "expense.read");
   const seesSales = can(user.role, "sales.read");
   const [batch, houses, logs, health, costs, categories, suppliers, items, orders, customers, projection] =
@@ -50,20 +54,20 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
       loadHouses(user.farmId),
       loadLogs(user.farmId, id),
       loadHealth(user.farmId, id),
-      money ? loadBatchCosts(user.farmId, id) : Promise.resolve(null),
-      money ? loadCategories(user.farmId) : Promise.resolve([]),
-      can(user.role, "supplier.read") ? loadSuppliers(user.farmId) : Promise.resolve([]),
+      money ? loadBatchCosts(user.businessId, user.farmId, id) : Promise.resolve(null),
+      money ? loadCategories(user.businessId) : Promise.resolve([]),
+      can(user.role, "supplier.read") ? loadSuppliers(user.businessId) : Promise.resolve([]),
       can(user.role, "inventory.read") ? loadItems(user.farmId) : Promise.resolve([]),
-      seesSales ? listOrders(user.farmId, { batchId: id }) : Promise.resolve([]),
-      seesSales ? listCustomers(user.farmId) : Promise.resolve([]),
+      seesSales ? listOrders(user.businessId, { batchId: id }) : Promise.resolve([]),
+      seesSales ? listCustomers(user.businessId) : Promise.resolve([]),
       can(user.role, "finance.read") && tab !== "logs" && tab !== "health"
-        ? batchProjection(user.farmId, id, now)
+        ? batchProjection(user, id, now)
         : Promise.resolve(null),
     ]);
   if (!batch) notFound();
   // A laying flock's eggs are priced at what the farm sells a tray for.
   const trayKobo =
-    batch.type === "layer" && can(user.role, "finance.read") ? await eggTrayPrice(user.farmId, now) : null;
+    batch.type === "layer" && can(user.role, "finance.read") ? await eggTrayPrice(user.businessId, now) : null;
   return (
     <BatchDetail
       batch={batch}

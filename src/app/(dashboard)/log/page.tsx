@@ -10,6 +10,7 @@ import { addDays } from "@/lib/dates";
 import { hatcheryEvents } from "@/lib/hatchery/rules";
 import { listSettings } from "@/lib/hatchery/settings";
 import { loadBatches, loadHealth, loadItems, loadLogs, requestToday } from "@/lib/page-data";
+import { FarmFirst } from "@/components/choose-farm";
 
 export const metadata: Metadata = { title: "Daily log" };
 
@@ -26,6 +27,7 @@ export default function LogPage() {
 
 async function Log() {
   const user = await requireUser();
+  if (user.allFarms) return <FarmFirst title="Daily log" what="daily log" />;
   const now = await requestToday();
   const on = now;
   const batches = (await loadBatches(user.farmId)).filter((b) => b.phase === "active" || b.phase === "selling");

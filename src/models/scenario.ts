@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /** A what-if plan kept under a name (9.4): the numbers it was moved to, to compare later. */
 const schema = new Schema({
@@ -24,8 +24,8 @@ const schema = new Schema({
     required: true,
   },
 });
-schema.plugin(basePlugin, { audit: { label: (s) => String(s.name) } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (s) => String(s.name) } });
 
-export type Scenario = InferSchemaType<typeof schema> & Base;
+export type Scenario = InferSchemaType<typeof schema> & BusinessBase;
 export const ScenarioModel =
   (models.Scenario as Model<Scenario, object, SoftDeleteMethods>) ?? model("Scenario", schema);

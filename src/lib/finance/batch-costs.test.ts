@@ -108,7 +108,7 @@ async function farm() {
 describe("a batch's costs", () => {
   it("add up by kind to the kobo, for many batches at once", async () => {
     const { owner, a, b } = await farm();
-    const sheets = await costSheets(owner.farmId, [a.id, b.id, a.id, "nope"]);
+    const sheets = await costSheets(owner, [a.id, b.id, a.id, "nope"]);
     expect(sheets.get(a.id)).toEqual({
       byKind: { chicks: 85_000_000, feed: 7_700_000, medication: 900_000, labour: 6_000_000, other: 1_500_000 },
       expensesKobo: 85_000_000 + 500_000 + 6_000_000 + 1_500_000,
@@ -122,9 +122,9 @@ describe("a batch's costs", () => {
     expect(sheets.size).toBe(2);
     // The batch page shows the same breakdown, plus its share of the rent: 28,000 of November's
     // 42,000 bird-days so far, two thirds of ₦100,000.
-    const page = await batchCosts(owner.farmId, a.id, TODAY);
+    const page = await batchCosts(owner, a.id, TODAY);
     expect(page).toMatchObject({ sharedKobo: 6_666_667, totalKobo: 107_766_667, byKind: sheets.get(a.id)!.byKind });
-    expect(await costSheets(owner.farmId, [])).toEqual(new Map());
+    expect(await costSheets(owner, [])).toEqual(new Map());
   });
 
   it("works out per bird and per kg, and sorts categories into kinds", () => {

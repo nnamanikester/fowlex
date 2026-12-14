@@ -6,6 +6,6 @@ import { balanceSummary, listEntries } from "@/lib/balance/service";
 /** The Paystack balance as Paystack and Fowlex see it, and every movement in it. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("finance.read");
-  const [summary, entries] = await Promise.all([balanceSummary(actor.farmId), listEntries(actor.farmId)]);
+  const [summary, entries] = await Promise.all([balanceSummary(actor.businessId), listEntries(actor.businessId)]);
   return NextResponse.json({ summary, entries });
 });

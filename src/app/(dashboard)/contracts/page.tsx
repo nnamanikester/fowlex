@@ -40,9 +40,9 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   const period = readRange(query, now);
   const view = readView(query.view);
   const [data, customers, templates] = await Promise.all([
-    contractAnalytics(user.farmId, period, now),
-    listCustomers(user.farmId),
-    listTemplates(user.farmId),
+    contractAnalytics(user.businessId, period, now),
+    listCustomers(user.businessId),
+    listTemplates(user.businessId),
   ]);
   const canWrite = can(user.role, "contract.write");
   return (

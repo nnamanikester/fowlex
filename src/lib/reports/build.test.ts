@@ -38,6 +38,7 @@ async function farm() {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
   const farmId = new Types.ObjectId(owner.farmId);
+  const businessId = new Types.ObjectId(owner.businessId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -71,13 +72,13 @@ async function farm() {
   await ExpenseModel.updateOne({ _id: rejected, farmId }, { $set: { approval: "rejected" } });
 
   const customer = async (name: string) =>
-    (await CustomerModel.collection.insertOne({ farmId, name, deletedAt: null })).insertedId;
+    (await CustomerModel.collection.insertOne({ businessId, name, deletedAt: null })).insertedId;
   const suya = await customer("Suya Spot");
   const grill = await customer("Grill House");
   const invoice = async (customerId: Types.ObjectId, issueDate: string, dueDate: string, totalKobo: number) =>
     (
       await InvoiceModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId,
         number: `INV-${issueDate}`,
         orderIds: [],
@@ -94,9 +95,9 @@ async function farm() {
     ).insertedId;
   const first = await invoice(suya, "2026-10-20", "2026-11-03", 30_000_000);
   await invoice(grill, "2026-11-15", "2026-11-22", 12_000_000);
-  await InvoiceModel.updateOne({ _id: first, farmId }, { $set: { paidKobo: 10_000_000 } });
+  await InvoiceModel.updateOne({ _id: first, businessId }, { $set: { paidKobo: 10_000_000 } });
   await PaymentModel.collection.insertOne({
-    farmId,
+    businessId,
     customerId: suya,
     invoiceId: first,
     date: "2026-11-02",
@@ -118,7 +119,7 @@ async function farm() {
     excluded: false,
   });
   await PayrollRunModel.collection.insertOne({
-    farmId,
+    businessId,
     number: "PAY-1",
     period: "2026-10",
     status: "approved",
@@ -131,7 +132,7 @@ async function farm() {
   });
   // A draft run doesn't count.
   await PayrollRunModel.collection.insertOne({
-    farmId,
+    businessId,
     number: "PAY-2",
     period: "2026-11",
     status: "draft",
@@ -144,7 +145,7 @@ async function farm() {
 describe("the reports", () => {
   it("cash flow: money in by payment day, money out by the day it was paid", async () => {
     const { owner } = await farm();
-    const r = await buildReport(owner.farmId, "cashflow", options());
+    const r = await buildReport(owner.businessId, "cashflow", options());
     expect(r.rows.slice(-2)).toEqual([
       ["2026-10", 0, 3_000_000, -3_000_000, -3_000_000],
       ["2026-11", 10_000_000, 20_000_000, -10_000_000, -13_000_000],
@@ -155,7 +156,7 @@ describe("the reports", () => {
 
   it("expenses by category: approved spending, biggest first, with its share", async () => {
     const { owner } = await farm();
-    const r = await buildReport(owner.farmId, "expenses", options());
+    const r = await buildReport(owner.businessId, "expenses", options());
     expect(r.rows).toEqual([
       ["Feed", 1, 20_000_000, 81.6],
       ["Rent", 1, 3_000_000, 12.2],
@@ -166,7 +167,7 @@ describe("the reports", () => {
 
   it("sales by customer: invoiced, paid in the year, and owed now", async () => {
     const { owner } = await farm();
-    const r = await buildReport(owner.farmId, "sales", options());
+    const r = await buildReport(owner.businessId, "sales", options());
     expect(r.rows).toEqual([
       ["Suya Spot", 1, 30_000_000, 10_000_000, 20_000_000],
       ["Grill House", 1, 12_000_000, 0, 12_000_000],
@@ -178,25 +179,25 @@ describe("the reports", () => {
     const { owner } = await farm();
     // 1 to 11 November: the ₦100,000 payment of the 2nd and the ₦200,000 feed paid on the 10th.
     const days = options({ period: customRange("2026-11-01", "2026-11-11", TODAY) });
-    const cash = await buildReport(owner.farmId, "cashflow", days);
+    const cash = await buildReport(owner.businessId, "cashflow", days);
     expect(cash.period).toBe("1–11 Nov 2026");
     expect(cash.rows).toEqual([["2026-11", 10_000_000, 20_000_000, -10_000_000, -10_000_000]]);
     expect(cash.filename).toBe("fowlex-cash-flow-2026-11-01-to-2026-11-11");
     // The transport on the 12th is after these days.
-    expect((await buildReport(owner.farmId, "expenses", days)).rows).toEqual([["Feed", 1, 20_000_000, 100]]);
-    expect((await buildReport(owner.farmId, "sales", days)).rows).toEqual([
+    expect((await buildReport(owner.businessId, "expenses", days)).rows).toEqual([["Feed", 1, 20_000_000, 100]]);
+    expect((await buildReport(owner.businessId, "sales", days)).rows).toEqual([
       ["Suya Spot", 0, 0, 10_000_000, 20_000_000],
     ]);
     // October's pay run is before these days.
-    expect((await buildReport(owner.farmId, "payroll", days)).rows).toEqual([]);
+    expect((await buildReport(owner.businessId, "payroll", days)).rows).toEqual([]);
     // Profit is shared out month by month: November, to today.
-    const profit = await buildReport(owner.farmId, "profit", days);
+    const profit = await buildReport(owner.businessId, "profit", days);
     expect(profit.period).toBe("1–28 Nov 2026, invoiced");
     expect(profit.rows.map((r) => r[0])).toEqual(["2026-11"]);
     expect(profit.note).toContain("Profit is worked out in whole months.");
     // Quarters across a new year, in order.
     const quarters = await buildReport(
-      owner.farmId,
+      owner.businessId,
       "profit",
       options({ by: "quarter", period: customRange("2025-12-01", "2026-01-31", TODAY) }),
     );
@@ -205,7 +206,7 @@ describe("the reports", () => {
 
   it("who owes what: by how late, as of today", async () => {
     const { owner } = await farm();
-    const r = await buildReport(owner.farmId, "aging", options());
+    const r = await buildReport(owner.businessId, "aging", options());
     expect(r.period).toBe("As of 28 Nov 2026");
     expect(r.columns.map((c) => c.header)).toEqual([
       "Customer",
@@ -220,15 +221,15 @@ describe("the reports", () => {
 
   it("payroll: approved runs only, without anyone left out", async () => {
     const { owner } = await farm();
-    const r = await buildReport(owner.farmId, "payroll", options());
+    const r = await buildReport(owner.businessId, "payroll", options());
     expect(r.rows).toEqual([["2026-10", 2, 14_000_000, 500_000, 200_000, 1_000_000, 13_300_000]]);
     expect(r.total).toEqual(["Total", null, 14_000_000, 500_000, 200_000, 1_000_000, 13_300_000]);
   });
 
   it("profit and loss: by month, by quarter (the sum of its months) and by batch", async () => {
     const { owner, batch } = await farm();
-    const months = await buildReport(owner.farmId, "profit", options());
-    const quarters = await buildReport(owner.farmId, "profit", options({ by: "quarter" }));
+    const months = await buildReport(owner.businessId, "profit", options());
+    const quarters = await buildReport(owner.businessId, "profit", options({ by: "quarter" }));
     expect(months.rows).toHaveLength(11);
     expect(quarters.rows.map((r) => r[0])).toEqual(["Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026"]);
     // Q4 is October and November.
@@ -236,7 +237,7 @@ describe("the reports", () => {
     expect(q4[1]).toBe((months.rows[9][1] as number) + (months.rows[10][1] as number));
     expect(quarters.total).toEqual(months.total);
     expect(months.total).toEqual(["Total", 42_000_000, 0, 24_500_000, 17_500_000, 41.7]);
-    const batches = await buildReport(owner.farmId, "profit", options({ by: "batch", basis: "cash" }));
+    const batches = await buildReport(owner.businessId, "profit", options({ by: "batch", basis: "cash" }));
     expect(batches).toMatchObject({ period: "All batches, cash received", filename: "fowlex-profit-by-batch-cash" });
     expect(batches.rows).toEqual([[batch.code, "2026-10-01", 0, 0, 24_500_000, -24_500_000, null, 24_500, null]]);
   });
@@ -245,13 +246,13 @@ describe("the reports", () => {
 describe("exports", () => {
   it("a CSV opens in Excel with naira amounts as numbers and ISO dates", async () => {
     const { owner } = await farm();
-    const csv = reportCsv(await buildReport(owner.farmId, "cashflow", options()));
+    const csv = reportCsv(await buildReport(owner.businessId, "cashflow", options()));
     expect(csv.startsWith("﻿")).toBe(true);
     const lines = csv.slice(1).trimEnd().split("\r\n");
     expect(lines[0]).toBe('"Month","Money in (NGN)","Money out (NGN)","Net (NGN)","Net so far (NGN)"');
     expect(lines).toContain('"2026-11",100000,200000,-100000,-130000');
     expect(lines.at(-1)).toBe('"Total",100000,230000,-130000,');
-    const batches = reportCsv(await buildReport(owner.farmId, "profit", options({ by: "batch" })));
+    const batches = reportCsv(await buildReport(owner.businessId, "profit", options({ by: "batch" })));
     expect(batches).toContain(',"2026-10-01",0,0,245000,-245000,,245,');
   });
 

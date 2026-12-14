@@ -26,7 +26,7 @@ const schema = new Schema({
   timezone: { type: String, enum: TIMEZONES, required: true },
   locale: { type: String, required: true },
 });
-schema.plugin(basePlugin, { farm: false, audit: { label: (b) => String(b.name) } });
+schema.plugin(basePlugin, { level: "none", audit: { label: (b) => String(b.name) } });
 // A business sees only itself; finding one by its slug or for the admin is a deliberate act.
 schema.plugin(tenantGuard, { key: "_id" });
 schema.index({ slug: 1 }, { unique: true });

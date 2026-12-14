@@ -115,7 +115,7 @@ export async function revokeInvite(actor: CurrentUser, inviteId: string) {
 }
 
 async function sendInviteEmail(actor: CurrentUser, email: string, role: Role, token: string, origin: string) {
-  const brand = await farmBrand(actor.farmId, origin);
+  const brand = await farmBrand(actor.businessId, origin);
   await sendTemplate(
     actor.farmId,
     email,
@@ -203,7 +203,7 @@ export async function acceptInvite(
       // A customer's login sees that customer in the portal.
       if (invite.customerId)
         await CustomerModel.updateOne(
-          { _id: invite.customerId, farmId: invite.farmId },
+          { _id: invite.customerId, businessId: invite.businessId },
           { $set: { userId: user._id } },
           { session },
         );

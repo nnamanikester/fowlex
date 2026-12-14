@@ -6,7 +6,7 @@ import { createCustomer, listCustomers } from "@/lib/customers/service";
 /** The farm's customers. */
 export const GET = apiRoute(async () => {
   const actor = await requirePermission("customer.read");
-  return NextResponse.json(await listCustomers(actor.farmId));
+  return NextResponse.json(await listCustomers(actor.businessId));
 });
 
 /** Adds a customer. */

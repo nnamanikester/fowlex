@@ -10,7 +10,9 @@ export const POST = apiRoute(async (_request: Request, context: RouteContext<"/a
   const actor = await requirePermission("payout.send");
   await connectDb();
   const id = (await context.params).id;
-  const payout = /^[a-f\d]{24}$/i.test(id) ? await PayoutModel.findOne({ _id: id, farmId: actor.farmId }).lean() : null;
+  const payout = /^[a-f\d]{24}$/i.test(id)
+    ? await PayoutModel.findOne({ _id: id, businessId: actor.businessId }).lean()
+    : null;
   if (!payout) throw new HttpError(404, "not_found", "That transfer doesn't exist any more.");
   return NextResponse.json(await syncPayout(payout.reference));
 });

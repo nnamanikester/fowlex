@@ -27,7 +27,7 @@ export default function MoneyCheckPage() {
 async function Check() {
   const user = await requireUser();
   const now = await requestToday();
-  const [gaps, categories] = await Promise.all([findGaps(user.farmId), loadCategories(user.farmId)]);
+  const [gaps, categories] = await Promise.all([findGaps(user), loadCategories(user.businessId)]);
   return (
     <MoneyCheck
       gaps={gaps}

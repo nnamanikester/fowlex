@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type EitherBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * An expense that repeats every month (rent, security, internet): each month's is made on its due
@@ -22,10 +22,10 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (r) => String(r.description) } });
+schema.plugin(basePlugin, { level: "either", audit: { label: (r) => String(r.description) } });
 schema.index({ active: 1, nextDue: 1 });
-schema.index({ farmId: 1 });
+schema.index({ businessId: 1 });
 
-export type RecurringExpense = InferSchemaType<typeof schema> & Base;
+export type RecurringExpense = InferSchemaType<typeof schema> & EitherBase;
 export const RecurringExpenseModel =
   (models.RecurringExpense as Model<RecurringExpense, object, SoftDeleteMethods>) ?? model("RecurringExpense", schema);

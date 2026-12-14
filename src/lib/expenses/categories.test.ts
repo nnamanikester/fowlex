@@ -36,13 +36,13 @@ describe("expense categories", () => {
       monthlyBudgetKobo: 5_000_000,
       builtIn: true,
     });
-    expect((await getExpense(a.farmId, expense.id))?.category).toBe("transport");
+    expect((await getExpense(a.businessId, expense.id))?.category).toBe("transport");
     expect(categoryName(after, "transport")).toBe("Logistics");
     expect(categoryName([], "rent")).toBe("Rent");
     expect(categoryName([], "c-gone")).toBe("Other");
     // Renamed twice: still one category.
     await updateCategory(a, "transport", { name: "Haulage" });
-    expect((await listCategories(a.farmId)).filter((c) => c.key === "transport")).toHaveLength(1);
+    expect((await listCategories(a.businessId)).filter((c) => c.key === "transport")).toHaveLength(1);
   });
 
   it("adds the farm's own category, usable for expenses, and refuses a name in use", async () => {
@@ -78,7 +78,7 @@ describe("expense categories", () => {
     expect(await refusal(updateCategory(a, "bank-charges", { name: "Bank charges", archived: true }))).toMatchObject({
       code: "system",
     });
-    expect((await assertCategory(a.farmId, "rent", { forNew: false })).archived).toBe(true);
+    expect((await assertCategory(a.businessId, "rent", { forNew: false })).archived).toBe(true);
     await updateCategory(a, "rent", { name: "Rent", archived: false });
     expect((await createExpense(a, { ...transport, category: "rent" }, {}, TODAY)).created).toBe(true);
   });

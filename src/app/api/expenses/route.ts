@@ -7,7 +7,7 @@ import { createExpense, listExpenses } from "@/lib/expenses/service";
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("expense.read");
   const supplierId = new URL(request.url).searchParams.get("supplierId") ?? undefined;
-  return NextResponse.json(await listExpenses(actor.farmId, { supplierId }));
+  return NextResponse.json(await listExpenses(actor.businessId, { supplierId }));
 });
 
 /** Records an expense or a purchase of stock. A resent one (same `requestId`) returns 200. */

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { overview } from "./overview";
 import { monthPnl, yearPnl } from "./pnl";
+import { wholeBusiness } from "./scope";
+import { moneyScopeOf } from "@/lib/farms/service";
 import { createBatch } from "@/lib/batches/service";
 import { createExpense } from "@/lib/expenses/service";
 import { createHouse } from "@/lib/houses/service";
@@ -21,7 +23,7 @@ const TODAY = "2026-11-28";
 async function farm() {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
-  const farmId = new Types.ObjectId(owner.farmId);
+  const businessId = new Types.ObjectId(owner.businessId);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   await createBatch(
     owner,
@@ -53,11 +55,11 @@ async function farm() {
     { $set: { approval: "pending" } },
   );
 
-  const customerId = (await CustomerModel.collection.insertOne({ farmId, name: "Suya Spot", deletedAt: null }))
+  const customerId = (await CustomerModel.collection.insertOne({ businessId, name: "Suya Spot", deletedAt: null }))
     .insertedId;
   const invoice = (fields: Record<string, unknown>) =>
     InvoiceModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId,
       orderIds: [],
       discountKobo: 0,
@@ -86,7 +88,7 @@ async function farm() {
   // A contract ending within the month, and one ending later.
   const contract = (number: string, endDate: string) =>
     ContractModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId,
       number,
       pricing: "perKg",
@@ -104,11 +106,12 @@ async function farm() {
 describe("the Overview", () => {
   it("shows the reports' own numbers, and what needs attention", async () => {
     const { owner, ending } = await farm();
-    const data = await overview(owner.farmId, TODAY);
+    // A lone farm's money is its business's (the Overview page asks moneyScopeOf).
+    const data = await overview(await moneyScopeOf(owner), TODAY);
 
     // The plan's check: every number matches the report it comes from.
-    const month = await monthPnl(owner.farmId, "2026-11", "accrual", TODAY);
-    const year = await yearPnl(owner.farmId, 2026, "accrual", TODAY);
+    const month = await monthPnl(wholeBusiness(owner.businessId), "2026-11", "accrual", TODAY);
+    const year = await yearPnl(wholeBusiness(owner.businessId), 2026, "accrual", TODAY);
     expect(data.current).toMatchObject({
       period: "month",
       from: "2026-11-01",
@@ -124,7 +127,7 @@ describe("the Overview", () => {
       costKobo: year.costKobo,
       profitKobo: year.profitKobo,
     });
-    expect(data.owedKobo).toBe((await aging(owner.farmId, TODAY)).totalKobo);
+    expect(data.owedKobo).toBe((await aging(owner.businessId, TODAY)).totalKobo);
     expect(data.current).toMatchObject({ incomeKobo: 25_000_000, costKobo: 5_000_000 });
     expect(data.year).toMatchObject({ incomeKobo: 85_000_000, costKobo: 8_000_000 });
     expect(data.owedKobo).toBe(75_000_000);
@@ -138,7 +141,7 @@ describe("the Overview", () => {
       { month: "2026-11", incomeKobo: 25_000_000, costKobo: 5_000_000, profitKobo: 20_000_000 },
     ]);
     // Last month to the same day, to compare this month so far with.
-    const october = await monthPnl(owner.farmId, "2026-10", "accrual", "2026-10-28");
+    const october = await monthPnl(wholeBusiness(owner.businessId), "2026-10", "accrual", "2026-10-28");
     expect(data.previous).toMatchObject({
       incomeKobo: october.incomeKobo,
       costKobo: october.costKobo,
@@ -167,6 +170,7 @@ describe("the Overview", () => {
     const expense = (paymentStatus: string, amountKobo: number) =>
       ExpenseModel.collection.insertOne({
         farmId,
+        businessId: new Types.ObjectId(owner.businessId),
         number: `EXP-${Math.random()}`,
         supplierId: new Types.ObjectId(),
         category: "feed",
@@ -179,7 +183,7 @@ describe("the Overview", () => {
     await expense("unpaid", 4_000_000);
     await expense("paying", 1_000_000);
     await expense("paid", 9_000_000);
-    expect((await overview(owner.farmId, TODAY)).owingKobo).toBe(5_000_000);
+    expect((await overview(owner, TODAY)).owingKobo).toBe(5_000_000);
   });
 
   it("counts in plurals, names a contract's removed customer, values birds a bird, and reads Paystack", async () => {
@@ -187,9 +191,10 @@ describe("the Overview", () => {
     vi.stubEnv("PAYSTACK_SIMULATE", "1");
     const { owner } = await farm();
     const farmId = new Types.ObjectId(owner.farmId);
+    const businessId = new Types.ObjectId(owner.businessId);
     // A second overdue invoice and a second approval waiting.
     await InvoiceModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId: new Types.ObjectId(),
       number: "INV-3",
       orderIds: [],
@@ -205,9 +210,9 @@ describe("the Overview", () => {
     });
     await ExpenseModel.updateMany({ farmId }, { $set: { approval: "pending" } });
     // Every contract per bird now; one more, ending today, for a customer since removed.
-    await ContractModel.collection.updateMany({ farmId }, { $set: { pricing: "perBird", priceKobo: 700_000 } });
+    await ContractModel.collection.updateMany({ businessId }, { $set: { pricing: "perBird", priceKobo: 700_000 } });
     await ContractModel.collection.insertOne({
-      farmId,
+      businessId,
       customerId: new Types.ObjectId(),
       number: "CON-3",
       pricing: "perBird",
@@ -217,7 +222,7 @@ describe("the Overview", () => {
       endDate: TODAY,
       deletedAt: null,
     });
-    const data = await overview(owner.farmId, TODAY);
+    const data = await overview(owner, TODAY);
     expect(data.alerts.map((a) => a.title)).toEqual(
       expect.arrayContaining([
         "2 invoices overdue",
@@ -230,8 +235,8 @@ describe("the Overview", () => {
     vi.unstubAllEnvs();
   });
 
-  it("is calm for a new farm", async () => {
-    const data = await overview(String(oid()), TODAY);
+  it("is calm for a new business", async () => {
+    const data = await overview(wholeBusiness(String(oid())), TODAY);
     expect(data.live).toEqual({ birds: 0, valueKobo: null });
     expect(data).toMatchObject({ owedKobo: 0, overdue: { count: 0, kobo: 0 }, alerts: [] });
     expect(data.current).toMatchObject({ incomeKobo: 0, profitKobo: 0, marginPct: null });

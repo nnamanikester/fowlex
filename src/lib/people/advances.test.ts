@@ -68,7 +68,7 @@ describe("salary advances", () => {
       paidOn: TODAY,
       approval: "approved",
     });
-    expect(await listAdvances(owner.farmId, musa.id)).toHaveLength(1);
+    expect(await listAdvances(owner.businessId, musa.id)).toHaveLength(1);
     expect(await refusal(deleteExpense(owner, a.expense!.id))).toMatchObject({ code: "from_advance" });
   });
 
@@ -92,28 +92,28 @@ describe("salary advances", () => {
       TODAY,
     );
     await createAdvance(owner, { employeeId: musa.id, amountKobo: 500_000 }, TODAY);
-    expect(await advanceDeductions(owner.farmId, musa.id, "2026-11")).toEqual([
+    expect(await advanceDeductions(owner.businessId, musa.id, "2026-11")).toEqual([
       { advanceId: expect.any(String), amountKobo: 500_000 },
     ]);
     const runId = oid();
     // December's run took its share; January's and February's are what's left.
     await AdvanceModel.updateOne(
-      { _id: a.id, farmId: owner.farmId },
+      { _id: a.id, businessId: owner.businessId },
       { $push: { repayments: { period: "2026-12", amountKobo: 333_400, runId } } },
     );
-    expect(await advanceDeductions(owner.farmId, musa.id, "2026-12", String(runId))).toContainEqual({
+    expect(await advanceDeductions(owner.businessId, musa.id, "2026-12", String(runId))).toContainEqual({
       advanceId: a.id,
       amountKobo: 333_400,
     });
     await AdvanceModel.updateOne(
-      { _id: a.id, farmId: owner.farmId },
+      { _id: a.id, businessId: owner.businessId },
       { $push: { repayments: { period: "2027-01", amountKobo: 333_400, runId: oid() } } },
     );
-    expect(await advanceDeductions(owner.farmId, musa.id, "2027-02")).toContainEqual({
+    expect(await advanceDeductions(owner.businessId, musa.id, "2027-02")).toContainEqual({
       advanceId: a.id,
       amountKobo: 333_200,
     });
-    expect((await listAdvances(owner.farmId, musa.id)).find((x) => x.id === a.id)).toMatchObject({
+    expect((await listAdvances(owner.businessId, musa.id)).find((x) => x.id === a.id)).toMatchObject({
       repaidKobo: 666_800,
       balanceKobo: 333_200,
     });
@@ -125,7 +125,7 @@ describe("salary advances", () => {
     const big = await createAdvance(manager, { employeeId: musa.id, amountKobo: 25_000_000 }, TODAY);
     expect((await expenseOf(owner.farmId, big.id))?.approval).toBe("pending");
     await deleteAdvance(owner, big.id);
-    expect(await listAdvances(owner.farmId)).toEqual([]);
+    expect(await listAdvances(owner.businessId)).toEqual([]);
     expect(await expenseOf(owner.farmId, big.id)).toBeNull();
     expect(await refusal(deleteAdvance(owner, big.id))).toMatchObject({ status: 404 });
     expect(await refusal(deleteAdvance(owner, "nope"))).toMatchObject({ status: 404 });

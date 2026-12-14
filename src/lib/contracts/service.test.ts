@@ -62,12 +62,12 @@ describe("contracts", () => {
       customerName: "The Grill",
       reviewOn: null,
     });
-    expect(await contractFor(owner.farmId, grill.id, TODAY)).toBeNull();
+    expect(await contractFor(owner.businessId, grill.id, TODAY)).toBeNull();
     const active = await activateContract(owner, draft.id, TODAY);
     expect(active.status).toBe("active");
-    expect(await contractFor(owner.farmId, grill.id, TODAY)).toMatchObject({ id: draft.id, priceKobo: 320_000 });
-    expect(await contractFor(owner.farmId, grill.id, "2027-11-01")).toBeNull();
-    expect(await contractFor(owner.farmId, "nope", TODAY)).toBeNull();
+    expect(await contractFor(owner.businessId, grill.id, TODAY)).toMatchObject({ id: draft.id, priceKobo: 320_000 });
+    expect(await contractFor(owner.businessId, grill.id, "2027-11-01")).toBeNull();
+    expect(await contractFor(owner.businessId, "nope", TODAY)).toBeNull();
     expect(await refusal(activateContract(owner, draft.id, TODAY))).toMatchObject({ code: "not_draft" });
   });
 
@@ -113,7 +113,7 @@ describe("contracts", () => {
     expect(await refusal(endContract(owner, c.id, "2026-10-01", TODAY))).toMatchObject({ field: "terminatedOn" });
     const ended = await endContract(owner, c.id, undefined, TODAY);
     expect(ended).toMatchObject({ status: "terminated", terminatedOn: TODAY });
-    expect(await contractFor(owner.farmId, grill.id, TODAY)).toBeNull();
+    expect(await contractFor(owner.businessId, grill.id, TODAY)).toBeNull();
     expect(await refusal(updateContract(owner, c.id, terms, ended.version, TODAY))).toMatchObject({ code: "ended" });
     expect(await refusal(endContract(owner, c.id, undefined, TODAY))).toMatchObject({ code: "not_active" });
     expect(await refusal(deleteContract(owner, c.id))).toMatchObject({ code: "not_draft" });
@@ -123,7 +123,7 @@ describe("contracts", () => {
     const { owner, grill, terms } = await farm();
     const draft = await createContract(owner, terms, TODAY);
     await deleteContract(owner, draft.id);
-    expect(await listContracts(owner.farmId)).toEqual([]);
+    expect(await listContracts(owner.businessId)).toEqual([]);
     expect(await refusal(deleteContract(owner, draft.id))).toMatchObject({ status: 404 });
     expect(await refusal(createContract(owner, { ...terms, endDate: "2026-01-01" }, TODAY))).toMatchObject({
       field: "endDate",
@@ -138,15 +138,15 @@ describe("contracts", () => {
       { ...terms, startDate: "2025-01-01", endDate: "2025-12-31", activate: true },
       "2025-06-01",
     );
-    const list = await listContracts(owner.farmId, { customerId: grill.id, today: TODAY });
+    const list = await listContracts(owner.businessId, { customerId: grill.id, today: TODAY });
     expect(list.map((c) => c.status).sort()).toEqual(["draft", "expired"]);
-    expect(await listContracts(owner.farmId, { customerId: "nope" })).toEqual([]);
+    expect(await listContracts(owner.businessId, { customerId: "nope" })).toEqual([]);
   });
 
   it("keeps terms as a template, starts the next from it, and removes it", async () => {
     const { owner, terms } = await farm();
     await createContract(owner, { ...terms, saveAsTemplate: "  Lounges  weekly " }, TODAY);
-    const [t] = await listTemplates(owner.farmId);
+    const [t] = await listTemplates(owner.businessId);
     expect(t).toMatchObject({ name: "Lounges weekly", priceKobo: 320_000, months: 12, minBirds: 200 });
     expect(await refusal(createTemplate(owner, { ...terms, name: "" }))).toMatchObject({ field: "name" });
     expect(await refusal(createTemplate(owner, { ...terms, name: "x", priceKobo: 0 }))).toMatchObject({
@@ -154,7 +154,7 @@ describe("contracts", () => {
     });
     expect(await refusal(createTemplate(owner, { ...terms, name: "x", months: 0 }))).toMatchObject({ field: "months" });
     await deleteTemplate(owner, t.id);
-    expect(await listTemplates(owner.farmId)).toEqual([]);
+    expect(await listTemplates(owner.businessId)).toEqual([]);
     expect(await refusal(deleteTemplate(owner, t.id))).toMatchObject({ status: 404 });
   });
 
@@ -173,7 +173,7 @@ describe("contracts", () => {
     expect(outbox()[0].text).toContain(`https://app.fowlex.com/contracts/${c.id}`);
     expect(await sendEndingWarnings("x", TODAY)).toBe(0);
     // A new end date that's close again is warned about again.
-    const fresh = (await listContracts(owner.farmId)).find((x) => x.id === c.id)!;
+    const fresh = (await listContracts(owner.businessId)).find((x) => x.id === c.id)!;
     await updateContract(owner, c.id, { ...terms, endDate: "2026-12-28" }, fresh.version, TODAY);
     expect(await sendEndingWarnings("x", "2026-12-27")).toBe(1);
     expect(outbox().at(-1)?.subject).toBe("The Grill's contract ends tomorrow");

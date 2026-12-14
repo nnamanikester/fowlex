@@ -15,13 +15,13 @@ setupTestDb();
 const TODAY = "2026-11-28";
 
 async function farm() {
-  const farmId = new Types.ObjectId();
-  const customerId = (await CustomerModel.collection.insertOne({ farmId, name: "Suya Spot", deletedAt: null }))
+  const businessId = new Types.ObjectId();
+  const customerId = (await CustomerModel.collection.insertOne({ businessId, name: "Suya Spot", deletedAt: null }))
     .insertedId;
   const invoice = async (issueDate: string, dueDate: string, totalKobo: number, paidKobo = 0, state = "sent") =>
     (
       await InvoiceModel.collection.insertOne({
-        farmId,
+        businessId,
         customerId,
         number: `INV-${Math.random()}`,
         state,
@@ -39,7 +39,7 @@ async function farm() {
     ).insertedId;
   const pay = (invoiceId: Types.ObjectId, date: string, amountKobo: number) =>
     PaymentModel.collection.insertOne({
-      farmId,
+      businessId,
       invoiceId,
       customerId,
       amountKobo,
@@ -66,7 +66,7 @@ async function farm() {
     ["waiting", 15_000_000],
   ] as const)
     await CollectionModel.collection.insertOne({
-      farmId,
+      businessId,
       invoiceId: b,
       kind: "transfer",
       reference: `COL-${status}-${Math.random()}`,
@@ -75,23 +75,23 @@ async function farm() {
       createdAt: new Date("2026-11-19T10:00:00Z"),
       deletedAt: null,
     });
-  return String(farmId);
+  return String(businessId);
 }
 
 describe("invoiceAnalytics", () => {
   it("collects in a month exactly the payments recorded that month (the plan's check)", async () => {
-    const farmId = await farm();
-    const a = await invoiceAnalytics(farmId, periodRange("month", TODAY), TODAY);
+    const businessId = await farm();
+    const a = await invoiceAnalytics(businessId, periodRange("month", TODAY), TODAY);
     const recorded = (
-      await PaymentModel.find({ farmId, date: { $gte: "2026-11-01", $lte: "2026-11-30" } }).lean()
+      await PaymentModel.find({ businessId, date: { $gte: "2026-11-01", $lte: "2026-11-30" } }).lean()
     ).reduce((n, p) => n + p.amountKobo, 0);
     expect(a.months[0].collectedKobo).toBe(recorded);
     expect(a.collectedKobo).toBe(75_000_000);
   });
 
   it("bills what went out, rates what of it is paid, and times how long paying took", async () => {
-    const farmId = await farm();
-    const a = await invoiceAnalytics(farmId, periodRange("month", TODAY), TODAY);
+    const businessId = await farm();
+    const a = await invoiceAnalytics(businessId, periodRange("month", TODAY), TODAY);
     // Billed: the two sent this month; not the unpaid draft.
     expect(a).toMatchObject({ billedKobo: 80_000_000, billed: 2 });
     // ₦650,000 of the ₦800,000 paid.
@@ -103,8 +103,8 @@ describe("invoiceAnalytics", () => {
   });
 
   it("says what's owed and how late, and how the transfer accounts went", async () => {
-    const farmId = await farm();
-    const a = await invoiceAnalytics(farmId, periodRange("month", TODAY), TODAY);
+    const businessId = await farm();
+    const a = await invoiceAnalytics(businessId, periodRange("month", TODAY), TODAY);
     // Half of November's ₦300,000, the draft's ₦200,000, and October's ₦300,000 still owed.
     expect(a.owedKobo).toBe(15_000_000 + 20_000_000 + 30_000_000);
     expect(a).toMatchObject({ overdueKobo: 30_000_000, overdue: 1 });
@@ -131,9 +131,9 @@ describe("invoiceAnalytics", () => {
   });
 
   it("counts only the days chosen, in its totals and in the month's bar", async () => {
-    const farmId = await farm();
+    const businessId = await farm();
     // 5 to 12 November: the ₦300,000 invoice of the 10th, and the payments of the 5th, 8th and 12th.
-    const a = await invoiceAnalytics(farmId, customRange("2026-11-05", "2026-11-12", TODAY), TODAY);
+    const a = await invoiceAnalytics(businessId, customRange("2026-11-05", "2026-11-12", TODAY), TODAY);
     expect(a).toMatchObject({ billedKobo: 30_000_000, collectedKobo: 60_000_000 });
     expect(a.months).toEqual([{ month: "2026-11", billedKobo: 30_000_000, collectedKobo: 60_000_000 }]);
     // The transfer accounts were made on the 19th: after these days.

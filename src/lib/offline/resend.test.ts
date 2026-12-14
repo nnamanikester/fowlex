@@ -71,7 +71,7 @@ describe("sent twice, recorded once", () => {
       createOrder(owner, order("order-req-0002")),
     ]);
     expect(a.id).toBe(b.id);
-    expect(await listOrders(owner.farmId, {})).toHaveLength(2);
+    expect(await listOrders(owner.businessId, {})).toHaveLength(2);
   });
 
   it("sells once for the same Sell now, cash or later", async () => {

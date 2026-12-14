@@ -4,7 +4,7 @@ import { readUpload } from "@/lib/uploads";
 /** A receipt or contract, for the farm that uploaded it. The Blob store is private, so it's served from here. */
 export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/uploads/[id]">) => {
   const actor = await requireAnyPermission("expense.read", "contract.read");
-  const file = await readUpload(actor.farmId, (await context.params).id);
+  const file = await readUpload(actor.businessId, (await context.params).id);
   if (!file) throw new HttpError(404, "not_found", "That file isn't here.");
   return new Response(file.body, {
     headers: {

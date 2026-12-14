@@ -33,18 +33,18 @@ export type ContractDashboard = {
  * invoices that bill them, how it's being kept (fulfilment), and every change to its terms.
  */
 export async function contractDashboard(
-  farmId: string,
+  businessId: string,
   id: string,
   today = lagosToday(),
 ): Promise<ContractDashboard | null> {
   await connectDb();
-  const contract = await getContract(farmId, id, today);
+  const contract = await getContract(businessId, id, today);
   if (!contract) return null;
   const [settings, customer, orderDocs, changes] = await Promise.all([
-    readSettings(farmId),
+    readSettings(businessId),
     CustomerModel.findById(contract.customerId).setOptions({ withDeleted: true }).lean(),
-    SalesOrderModel.find({ farmId, contractId: contract.id }).sort({ deliveryDate: 1, number: 1 }).lean(),
-    listChanges(farmId, contract.id),
+    SalesOrderModel.find({ businessId, contractId: contract.id }).sort({ deliveryDate: 1, number: 1 }).lean(),
+    listChanges(businessId, contract.id),
   ]);
   const orders = orderDocs.map((o) => ({
     id: String(o._id),
@@ -57,7 +57,7 @@ export async function contractDashboard(
   // Invoices that bill its orders, voided ones aside; a draft counts once something is paid on it.
   const invoiceDocs = orderDocs.length
     ? await InvoiceModel.find({
-        farmId,
+        businessId,
         orderIds: { $in: orderDocs.map((o) => o._id) },
         state: { $ne: "void" },
         $or: [{ state: { $ne: "draft" } }, { paidKobo: { $gt: 0 } }],
@@ -66,7 +66,7 @@ export async function contractDashboard(
         .lean()
     : [];
   const payments = invoiceDocs.length
-    ? await PaymentModel.find({ farmId, invoiceId: { $in: invoiceDocs.map((i) => i._id) } })
+    ? await PaymentModel.find({ businessId, invoiceId: { $in: invoiceDocs.map((i) => i._id) } })
         .sort({ date: 1 })
         .lean()
     : [];

@@ -8,7 +8,7 @@ export const GET = apiRoute(async (request: Request, context: RouteContext<"/api
   const actor = await requirePermission("invoice.read");
   const params = new URL(request.url).searchParams;
   return NextResponse.json(
-    await statementFor(actor.farmId, (await context.params).id, {
+    await statementFor(actor.businessId, (await context.params).id, {
       from: params.get("from") ?? undefined,
       to: params.get("to") ?? undefined,
     }),

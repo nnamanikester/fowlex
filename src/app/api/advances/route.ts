@@ -7,7 +7,7 @@ import { createAdvance, listAdvances } from "@/lib/people/advances";
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("people.read");
   const employeeId = new URL(request.url).searchParams.get("employeeId") ?? undefined;
-  return NextResponse.json(await listAdvances(actor.farmId, employeeId));
+  return NextResponse.json(await listAdvances(actor.businessId, employeeId));
 });
 
 /** Gives someone an advance, recorded as a labour expense. */

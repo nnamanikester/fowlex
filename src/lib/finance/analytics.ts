@@ -11,6 +11,7 @@ import { addMonths } from "@/lib/forecast/points";
 import { AGING_BANDS, type AgingBand, agingBand } from "@/lib/statements/rules";
 import { aging } from "@/lib/statements/service";
 import { addPnl, monthPnl, type Pnl } from "./pnl";
+import { wholeBusiness } from "./scope";
 import { BalanceEntryModel } from "@/models/balance-entry";
 import { ExpenseModel } from "@/models/expense";
 import { PaymentModel } from "@/models/payment";
@@ -41,16 +42,21 @@ export type FinanceAnalytics = {
 const zero = () => Object.fromEntries(AGING_BANDS.map((b) => [b, 0])) as Record<AgingBand, number>;
 
 /** Money in (customer payments) and out (expenses paid) by month, between two days. */
-export async function cashByMonth(farmId: string, from: string, to: string, months: string[]): Promise<CashMonth[]> {
+export async function cashByMonth(
+  businessId: string,
+  from: string,
+  to: string,
+  months: string[],
+): Promise<CashMonth[]> {
   await connectDb();
-  const farm = new Types.ObjectId(farmId);
+  const business = new Types.ObjectId(businessId);
   const [ins, outs] = await Promise.all([
     PaymentModel.aggregate<{ _id: string; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, date: { $gte: from, $lte: to } } },
+      { $match: { businessId: business, deletedAt: null, date: { $gte: from, $lte: to } } },
       { $group: { _id: { $substrCP: ["$date", 0, 7] }, kobo: { $sum: "$amountKobo" } } },
     ]),
     ExpenseModel.aggregate<{ _id: string; kobo: number }>([
-      { $match: { farmId: farm, deletedAt: null, paymentStatus: "paid", paidOn: { $gte: from, $lte: to } } },
+      { $match: { businessId: business, deletedAt: null, paymentStatus: "paid", paidOn: { $gte: from, $lte: to } } },
       { $group: { _id: { $substrCP: ["$paidOn", 0, 7] }, kobo: { $sum: "$amountKobo" } } },
     ]),
   ]);
@@ -67,12 +73,12 @@ export async function cashByMonth(farmId: string, from: string, to: string, mont
  * The Paystack balance book by month: what came in, what went out, and the balance at the month's
  * end. Each month's in less out is the change in the balance, by construction.
  */
-export async function bookByMonth(farmId: string, months: string[]): Promise<BookMonth[] | null> {
+export async function bookByMonth(businessId: string, months: string[]): Promise<BookMonth[] | null> {
   await connectDb();
   const mode = paystackMode();
   if (mode === "off" || !months.length) return null;
   const rows = await BalanceEntryModel.aggregate<{ _id: string; inKobo: number; outKobo: number }>([
-    { $match: { farmId: new Types.ObjectId(farmId), mode, deletedAt: null } },
+    { $match: { businessId: new Types.ObjectId(businessId), mode, deletedAt: null } },
     {
       $group: {
         _id: { $dateToString: { date: "$occurredAt", format: "%Y-%m", timezone: "Africa/Lagos" } },
@@ -93,12 +99,12 @@ export async function bookByMonth(farmId: string, months: string[]): Promise<Boo
   });
 }
 
-/** What the farm owes (unpaid expenses, and payouts on their way), by how long since each bill. */
-export async function payables(farmId: string, today: string) {
+/** What the business owes (unpaid expenses, and payouts on their way), by how long since each bill. */
+export async function payables(businessId: string, today: string) {
   await connectDb();
   const unpaid = await ExpenseModel.find(
     {
-      farmId,
+      businessId,
       approval: { $ne: "rejected" },
       paymentStatus: { $in: ["unpaid", "failed", "paying", "otp"] },
     },
@@ -109,21 +115,26 @@ export async function payables(farmId: string, today: string) {
   return { bands, totalKobo: unpaid.reduce((n, e) => n + e.amountKobo, 0) };
 }
 
-/** Everything the Money page shows for a period, from the reports' own sums. */
-export async function financeAnalytics(farmId: string, period: PeriodRange, today: string): Promise<FinanceAnalytics> {
+/** Everything the Money page shows for a period (the whole business's), from the reports' own sums. */
+export async function financeAnalytics(
+  businessId: string,
+  period: PeriodRange,
+  today: string,
+): Promise<FinanceAnalytics> {
   await connectDb();
+  const scope = wholeBusiness(businessId);
   const current = today.slice(0, 7);
   const lastYear = Array.from({ length: 12 }, (_, i) => addMonths(current, i - 12));
   const [months, previousMonths, cash, previousCash, costs, book, owed, owing, history] = await Promise.all([
-    Promise.all(period.months.map((m) => monthPnl(farmId, m, "accrual", today))),
-    Promise.all(period.previous.months.map((m) => monthPnl(farmId, m, "accrual", period.previous.to))),
-    cashByMonth(farmId, period.from, period.to, period.months),
-    cashByMonth(farmId, period.previous.from, period.previous.to, period.previous.months),
-    costsByKind(farmId, period.months, today),
-    bookByMonth(farmId, period.months),
-    aging(farmId, today),
-    payables(farmId, today),
-    cashByMonth(farmId, `${lastYear[0]}-01`, `${lastYear.at(-1)}-31`, lastYear),
+    Promise.all(period.months.map((m) => monthPnl(scope, m, "accrual", today))),
+    Promise.all(period.previous.months.map((m) => monthPnl(scope, m, "accrual", period.previous.to))),
+    cashByMonth(businessId, period.from, period.to, period.months),
+    cashByMonth(businessId, period.previous.from, period.previous.to, period.previous.months),
+    costsByKind(scope, period.months, today),
+    bookByMonth(businessId, period.months),
+    aging(businessId, today),
+    payables(businessId, today),
+    cashByMonth(businessId, `${lastYear[0]}-01`, `${lastYear.at(-1)}-31`, lastYear),
   ]);
   const sum = (rows: CashMonth[], key: "inKobo" | "outKobo") => rows.reduce((n, r) => n + r[key], 0);
   // Net cash carried on from whole months only, from the first that moved.

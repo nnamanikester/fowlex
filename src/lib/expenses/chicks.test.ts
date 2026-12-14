@@ -73,7 +73,7 @@ describe("placing a batch records its chicks", () => {
       approval: "approved",
       payeeName: "",
     });
-    const [listed] = await listExpenses(owner.farmId);
+    const [listed] = await listExpenses(owner.businessId);
     expect(listed).toMatchObject({ fromBatch: true, automatic: false, batchId: placed.id, supplierId: hatchery.id });
     expect((await getBatch(owner.farmId, placed.id, TODAY))?.chickExpense).toMatchObject({ number: "EXP-2026-0001" });
   });
@@ -195,7 +195,7 @@ describe("what a batch has cost", () => {
       {},
       TODAY,
     );
-    const costs = await batchCosts(owner.farmId, placed.id, TODAY);
+    const costs = await batchCosts(owner, placed.id, TODAY);
     expect(costs.stock).toEqual([
       { itemId: feed.id, name: "Starter feed", unit: "bag", quantity: 2, costKobo: 3_600_000 },
     ]);
@@ -205,6 +205,6 @@ describe("what a batch has cost", () => {
     // all November's to this batch, the only one on the farm.
     expect(costs.sharedKobo).toBe(208_333);
     expect(costs.totalKobo).toBe(980 * 85_000 + 1_000_000 + 3_600_000 + 208_333);
-    expect(await batchCosts(owner.farmId, "nope")).toMatchObject({ totalKobo: 0 });
+    expect(await batchCosts(owner, "nope")).toMatchObject({ totalKobo: 0 });
   });
 });

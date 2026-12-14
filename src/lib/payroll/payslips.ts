@@ -11,9 +11,9 @@ import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
 import { PAY_TYPE_LABELS, type PayType } from "@/lib/people/rules";
 import { maskAccount } from "@/lib/suppliers/rules";
+import { BusinessModel } from "@/models/business";
 import { EmployeeModel } from "@/models/employee";
 import { ExpenseModel } from "@/models/expense";
-import { FarmModel } from "@/models/farm";
 import { PayrollRunModel } from "@/models/payroll-run";
 import { SettingsModel } from "@/models/settings";
 
@@ -66,7 +66,7 @@ type Line = {
 };
 type Run = {
   _id: Types.ObjectId;
-  farmId: Types.ObjectId;
+  businessId: Types.ObjectId;
   number: string;
   period: string;
   status: string;
@@ -75,12 +75,12 @@ type Run = {
 
 /** The payslips of approved runs: all of a run's, or one person's across runs. */
 async function payslips(
-  farmId: string,
+  businessId: string,
   filter: { runId?: string; employeeId?: string; lineId?: string },
 ): Promise<Payslip[]> {
   await connectDb();
   const runs = (await PayrollRunModel.find({
-    farmId,
+    businessId,
     status: "approved",
     ...(filter.runId && { _id: filter.runId }),
     ...(filter.employeeId && { "lines.employeeId": filter.employeeId }),
@@ -100,7 +100,7 @@ async function payslips(
       ),
   );
   const [farm, people, expenses] = await Promise.all([
-    FarmModel.findById(farmId, { name: 1 }).lean(),
+    BusinessModel.findOne({ _id: businessId }, { name: 1 }).lean(),
     EmployeeModel.find({ _id: { $in: lines.map((l) => l.line.employeeId) } }, { email: 1, bank: 1 })
       .setOptions({ withDeleted: true })
       .lean(),
@@ -141,18 +141,18 @@ async function payslips(
 }
 
 /** Someone's payslips, newest month first. */
-export const listPayslips = (farmId: string, employeeId: string) =>
-  Types.ObjectId.isValid(employeeId) ? payslips(farmId, { employeeId }) : Promise.resolve([]);
+export const listPayslips = (businessId: string, employeeId: string) =>
+  Types.ObjectId.isValid(employeeId) ? payslips(businessId, { employeeId }) : Promise.resolve([]);
 
 /** An approved run's payslips (or one of them) as a PDF, one page each. */
-export async function payslipPdf(farmId: string, runId: string, lineId?: string) {
+export async function payslipPdf(businessId: string, runId: string, lineId?: string) {
   if (!Types.ObjectId.isValid(runId) || (lineId && !Types.ObjectId.isValid(lineId)))
     throw new HttpError(404, "not_found", "That payslip doesn't exist.");
-  const slips = await payslips(farmId, { runId, lineId });
+  const slips = await payslips(businessId, { runId, lineId });
   if (!slips.length) throw new HttpError(404, "not_found", "There are no payslips here yet: approve the pay first.");
   const one = lineId ? slips[0] : null;
   return {
-    bytes: await render(farmId, slips),
+    bytes: await render(businessId, slips),
     filename: one
       ? `Payslip ${one.period} ${one.name.normalize("NFD")}.pdf`.replace(/[^\w .-]/g, "")
       : `Payslips ${slips[0].period}.pdf`,
@@ -165,15 +165,15 @@ export async function payslipPdf(farmId: string, runId: string, lineId?: string)
  */
 export async function emailPayslip(expenseId: string, { force = false }: { force?: boolean } = {}) {
   await connectDb();
-  const expense = await ExpenseModel.findById(expenseId, { farmId: 1, source: 1, paymentStatus: 1 }).lean();
+  const expense = await ExpenseModel.findById(expenseId, { businessId: 1, source: 1, paymentStatus: 1 }).lean();
   if (!expense || expense.source?.kind !== "payslip" || !expense.source.id) return false;
   if (!force && expense.paymentStatus !== "paid") return false;
-  const [slip] = await payslips(String(expense.farmId), { lineId: String(expense.source.id) });
+  const [slip] = await payslips(String(expense.businessId), { lineId: String(expense.source.id) });
   if (!slip?.email || (!force && slip.emailedAt)) return false;
-  const pdf = await render(String(expense.farmId), [slip]);
+  const pdf = await render(String(expense.businessId), [slip]);
   const month = monthName(slip.period);
   await sendTemplate(
-    String(expense.farmId),
+    String(expense.businessId),
     slip.email,
     payslipEmail({
       name: slip.name,
@@ -190,9 +190,11 @@ export async function emailPayslip(expenseId: string, { force = false }: { force
 }
 
 /** Emails a payslip again, whether or not it's paid yet. */
-export async function resendPayslip(farmId: string, runId: string, lineId: string) {
+export async function resendPayslip(businessId: string, runId: string, lineId: string) {
   const [slip] =
-    Types.ObjectId.isValid(lineId) && Types.ObjectId.isValid(runId) ? await payslips(farmId, { runId, lineId }) : [];
+    Types.ObjectId.isValid(lineId) && Types.ObjectId.isValid(runId)
+      ? await payslips(businessId, { runId, lineId })
+      : [];
   if (!slip) throw new HttpError(404, "not_found", "That payslip doesn't exist.");
   if (!slip.email) throw new HttpError(409, "no_email", `Add ${slip.name}'s email on People to send them payslips.`);
   const expense = await ExpenseModel.findOne({ "source.kind": "payslip", "source.id": lineId }, { _id: 1 }).lean();
@@ -201,9 +203,12 @@ export async function resendPayslip(farmId: string, runId: string, lineId: strin
   return { to: slip.email };
 }
 
-async function render(farmId: string, slips: Payslip[]) {
+async function render(businessId: string, slips: Payslip[]) {
   const first = slips[0];
-  const settings = await SettingsModel.findOne({ farmId }, { businessName: 1, address: 1, phone: 1, email: 1 }).lean();
+  const settings = await SettingsModel.findOne(
+    { businessId },
+    { businessName: 1, address: 1, phone: 1, email: 1 },
+  ).lean();
   const name =
     (settings?.businessName && settings.businessName !== "Fowlex Farms" ? settings.businessName : first.farm) || "Farm";
   const doc = await newDoc({

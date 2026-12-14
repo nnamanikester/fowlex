@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 const range = { type: Number, required: true };
 const point = new Schema(
@@ -28,9 +28,9 @@ const schema = new Schema({
   lowConfidence: { type: Boolean, default: false },
   points: { type: [point], default: [] },
 });
-schema.plugin(basePlugin, { audit: { label: (s) => `Forecast ${String(s.month)}` } });
-schema.index({ farmId: 1, month: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (s) => `Forecast ${String(s.month)}` } });
+schema.index({ businessId: 1, month: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 
-export type ForecastSnapshot = InferSchemaType<typeof schema> & Base;
+export type ForecastSnapshot = InferSchemaType<typeof schema> & BusinessBase;
 export const ForecastSnapshotModel =
   (models.ForecastSnapshot as Model<ForecastSnapshot, object, SoftDeleteMethods>) ?? model("ForecastSnapshot", schema);

@@ -1,6 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
+import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 import { CUSTOMER_TYPES } from "@/lib/customers/rules";
 
 /**
@@ -28,11 +28,11 @@ const schema = new Schema(
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { audit: { label: (c) => String(c.name) } });
-schema.index({ farmId: 1, status: 1, name: 1 });
-schema.index({ farmId: 1, walkIn: 1 }, { unique: true, partialFilterExpression: { walkIn: true } });
+schema.plugin(basePlugin, { level: "business", audit: { label: (c) => String(c.name) } });
+schema.index({ businessId: 1, status: 1, name: 1 });
+schema.index({ businessId: 1, walkIn: 1 }, { unique: true, partialFilterExpression: { walkIn: true } });
 schema.index({ userId: 1 }, { partialFilterExpression: { userId: { $type: "objectId" } } });
 
-export type Customer = InferSchemaType<typeof schema> & Base;
+export type Customer = InferSchemaType<typeof schema> & BusinessBase;
 export const CustomerModel =
   (models.Customer as Model<Customer, object, SoftDeleteMethods>) ?? model("Customer", schema);

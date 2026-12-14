@@ -13,6 +13,7 @@ import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
 import { ExpenseModel } from "@/models/expense";
 import { SalesOrderModel } from "@/models/sales-order";
+import { farmsOf, type Scope, wholeBusiness } from "./scope";
 
 /** `2026-11` → its first and last day. */
 export function monthBounds(month: string) {
@@ -81,25 +82,33 @@ export type MonthOverhead = {
   depreciationKobo: number;
   totalKobo: number;
   batches: { batchId: string; code: string; birdDays: number; shareKobo: number }[];
-  /** Shared costs from a month with no birds on the farm: nothing to share them with. */
+  /** Shared costs from a month with no birds to share them with. */
   unsharedKobo: number;
 };
+
+/** One farm's shared costs, or (farm "") the whole business's, for a month. */
+type Pot = { expensesKobo: number; depreciationKobo: number };
 
 /**
  * A month's shared costs and each batch's share of them, by bird-days. A month still running is
  * shared up to `today`.
+ *
+ * A farm's own shared costs go to its batches; the costs the whole business shares (an expense or
+ * asset with no farm) go to all the business's batches. A farm's month is its own costs and its
+ * batches' part of the business's; the business's month is all of them.
  */
-export async function monthOverhead(farmId: string, month: string, today: string): Promise<MonthOverhead> {
+export async function monthOverhead(scope: Scope, month: string, today: string): Promise<MonthOverhead> {
   await connectDb();
   const bounds = monthBounds(month);
   const to = bounds.to < today ? bounds.to : today;
-  const farm = new Types.ObjectId(farmId);
+  const business = new Types.ObjectId(scope.businessId);
+  const farms = await farmsOf(wholeBusiness(scope.businessId));
 
   const [expenses, assets, batches] = await Promise.all([
-    ExpenseModel.aggregate<{ kobo: number }>([
+    ExpenseModel.aggregate<{ _id: Types.ObjectId | null; kobo: number }>([
       {
         $match: {
-          farmId: farm,
+          businessId: business,
           batchId: null,
           // The hatchery's running costs go to the eggs being hatched, not the flocks.
           hatchery: { $ne: true },
@@ -109,26 +118,37 @@ export async function monthOverhead(farmId: string, month: string, today: string
           date: { $gte: bounds.from, $lte: bounds.to },
         },
       },
-      { $group: { _id: null, kobo: { $sum: COST_OF_EXPENSE } } },
+      { $group: { _id: { $ifNull: ["$farmId", null] }, kobo: { $sum: COST_OF_EXPENSE } } },
     ]),
     // Incubators depreciate into the eggs they hatch.
     AssetModel.find(
-      { farmId, kind: { $ne: "incubator" } },
-      { costKobo: 1, salvageKobo: 1, purchasedOn: 1, usefulLifeMonths: 1, disposedOn: 1 },
+      { businessId: business, kind: { $ne: "incubator" } },
+      { farmId: 1, costKobo: 1, salvageKobo: 1, purchasedOn: 1, usefulLifeMonths: 1, disposedOn: 1 },
     ).lean(),
     BatchModel.find(
-      { farmId, placedOn: { $lte: to }, $or: [{ closedOn: null }, { closedOn: { $gte: bounds.from } }] },
-      { code: 1, placedOn: 1, closedOn: 1, delivered: 1, deadOnArrival: 1 },
+      {
+        farmId: { $in: farms },
+        placedOn: { $lte: to },
+        $or: [{ closedOn: null }, { closedOn: { $gte: bounds.from } }],
+      },
+      { farmId: 1, code: 1, placedOn: 1, closedOn: 1, delivered: 1, deadOnArrival: 1 },
     )
       .sort({ placedOn: 1, code: 1 })
       .lean(),
   ]);
-  const expensesKobo = expenses[0]?.kobo ?? 0;
-  const depreciationKobo = assets.reduce((n, a) => n + depreciationFor(a, month), 0);
-  const totalKobo = expensesKobo + depreciationKobo;
+
+  // Each farm's pot, and the business's ("").
+  const pots = new Map<string, Pot>();
+  const pot = (farmId: unknown) => {
+    const key = farmId ? String(farmId) : "";
+    if (!pots.has(key)) pots.set(key, { expensesKobo: 0, depreciationKobo: 0 });
+    return pots.get(key)!;
+  };
+  for (const e of expenses) pot(e._id).expensesKobo += e.kobo;
+  for (const a of assets) pot(a.farmId).depreciationKobo += depreciationFor(a, month);
 
   const removals = await removalsOf(
-    farmId,
+    farms,
     batches.map((b) => b._id),
   );
   const days = new Map(
@@ -143,32 +163,70 @@ export async function monthOverhead(farmId: string, month: string, today: string
     ]),
   );
   for (const [id, d] of days) if (!d) days.delete(id);
-  const shares = splitByBirdDays(totalKobo, days);
+  const farmOf = new Map(batches.map((b) => [String(b._id), String(b.farmId)]));
+  const inScope = (farmId: string) => !scope.farmId || farmId === scope.farmId;
+
+  const shares = new Map<string, number>();
+  const give = (split: Map<string, number>) => {
+    for (const [id, kobo] of split) shares.set(id, (shares.get(id) ?? 0) + kobo);
+  };
+  let expensesKobo = 0;
+  let depreciationKobo = 0;
+  let unsharedKobo = 0;
+  for (const [key, { expensesKobo: e, depreciationKobo: d }] of pots) {
+    if (key) {
+      // A farm's own: shared by its batches, or unshared with none on it.
+      if (!inScope(key)) continue;
+      const own = new Map([...days].filter(([id]) => farmOf.get(id) === key));
+      expensesKobo += e;
+      depreciationKobo += d;
+      if (own.size) give(splitByBirdDays(e + d, own));
+      else unsharedKobo += e + d;
+      continue;
+    }
+    // The whole business's: shared by all its batches; a farm takes its batches' part.
+    if (!days.size) {
+      if (!scope.farmId) {
+        expensesKobo += e;
+        depreciationKobo += d;
+        unsharedKobo += e + d;
+      }
+      continue;
+    }
+    const mine = (split: Map<string, number>) => new Map([...split].filter(([id]) => inScope(farmOf.get(id)!)));
+    const fromExpenses = mine(splitByBirdDays(e, days));
+    const fromDepreciation = mine(splitByBirdDays(d, days));
+    expensesKobo += [...fromExpenses.values()].reduce((a, b) => a + b, 0);
+    depreciationKobo += [...fromDepreciation.values()].reduce((a, b) => a + b, 0);
+    give(fromExpenses);
+    give(fromDepreciation);
+  }
+
   return {
     month,
     expensesKobo,
     depreciationKobo,
-    totalKobo,
+    totalKobo: expensesKobo + depreciationKobo,
     batches: batches
-      .filter((b) => days.has(String(b._id)))
+      .filter((b) => days.has(String(b._id)) && inScope(String(b.farmId)))
       .map((b) => ({
         batchId: String(b._id),
         code: b.code,
         birdDays: Math.round(days.get(String(b._id))!),
-        shareKobo: shares.get(String(b._id))!,
+        shareKobo: shares.get(String(b._id)) ?? 0,
       })),
-    unsharedKobo: days.size ? 0 : totalKobo,
+    unsharedKobo,
   };
 }
 
-/** Each batch's share of the farm's shared costs, every month from placing to closing (or today). */
+/** Each batch's share of the shared costs, every month from placing to closing (or today). */
 export async function batchOverhead(
-  farmId: string,
+  scope: Scope,
   batch: { id: string; placedOn: string; closedOn: string | null },
   today: string,
 ) {
   const end = batch.closedOn && batch.closedOn < today ? batch.closedOn : today;
-  const months = await Promise.all(monthsBetween(batch.placedOn, end).map((m) => monthOverhead(farmId, m, today)));
+  const months = await Promise.all(monthsBetween(batch.placedOn, end).map((m) => monthOverhead(scope, m, today)));
   return months.map((m) => ({
     month: m.month,
     shareKobo: m.batches.find((b) => b.batchId === batch.id)?.shareKobo ?? 0,
@@ -176,16 +234,16 @@ export async function batchOverhead(
 }
 
 /** Birds leaving each batch, by day: deaths, culls and sales from logs, and deliveries on orders. */
-async function removalsOf(farmId: string, ids: Types.ObjectId[]) {
+async function removalsOf(farms: Types.ObjectId[], ids: Types.ObjectId[]) {
   const out = new Map<string, { date: string; birds: number }[]>();
   if (!ids.length) return out;
   const [logs, orders] = await Promise.all([
     DailyLogModel.find(
-      { farmId, batchId: { $in: ids } },
+      { farmId: { $in: farms }, batchId: { $in: ids } },
       { batchId: 1, date: 1, endDate: 1, deaths: 1, culls: 1, sold: 1, feedKg: 1, avgWeightGrams: 1 },
     ).lean(),
     SalesOrderModel.find(
-      { farmId, status: { $in: ["delivered", "invoiced"] }, "lines.batchId": { $in: ids } },
+      { status: { $in: ["delivered", "invoiced"] }, "lines.batchId": { $in: ids } },
       { deliveredOn: 1, deliveryDate: 1, lines: 1 },
     ).lean(),
   ]);
