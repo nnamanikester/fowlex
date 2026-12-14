@@ -91,6 +91,12 @@ every console screen with a stripe along the top and an **Admin** badge beside t
 never take the console for a business's dashboard. `admin-fg` on `admin-subtle` is for violet text
 on a tint. Nothing else changes colour.
 
+Its shell (`src/app/admin/_components/admin-shell.tsx`) is a plainer cousin of the dashboard's:
+the charcoal sidebar with the cream logo and the badge, the pages the person's role may open
+(`admin-nav.ts`, from `src/lib/admin/permissions.ts`), a violet edge on the page you're on, and
+who's signed in with their role at the bottom. Below lg it's a drawer behind a menu button. Pages
+not built yet show their title, what they're for and "Coming in phase N" (`ComingSoon`).
+
 ## Type
 
 The Pickriders pair: Urbanist for the interface, Geist Mono for codes (invoice numbers, batch
