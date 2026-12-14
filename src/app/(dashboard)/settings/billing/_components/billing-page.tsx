@@ -14,7 +14,7 @@ import { asProblem, authRequest } from "@/lib/auth/client";
 import { dealText, type Price, type PriceDeal, priceOf } from "@/lib/billing/price";
 import { type Interval, STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
-import { FEATURES, type FeatureKey } from "@/lib/plans/features";
+import { FEATURES, type FeatureKey, LIMITS, type LimitKey } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
 export type PlanChoiceData = {
@@ -62,6 +62,28 @@ export type BillingPageData = {
     channel: string | null;
   }[];
   activeFarms: number;
+  /** A change waiting for the renewal: the plan it moves to, monthly or yearly, the farms, and when. */
+  pending?: { plan: string; interval: Interval; farms: number; at: string | null } | null;
+};
+
+/** What a change would do (src/lib/billing/changes.ts previewChange), as the page shows it before it's confirmed. */
+export type ChangePreviewData = {
+  kind: "trial" | "now" | "yearly_now" | "at_renewal";
+  plan: { key: string; name: string };
+  interval: Interval;
+  farms: number;
+  charge: Price | null;
+  price: Price;
+  effectiveAt: string;
+  daysLeft: number;
+  daysInPeriod: number;
+  lose: {
+    features: { key: string; label: string }[];
+    limits: { key: string; from: number | null; to: number | null }[];
+  };
+  allowedFarms: number | null;
+  openFarms: { id: string; name: string }[];
+  mustClose: number;
 };
 
 const day = (iso: string) =>
@@ -183,6 +205,7 @@ export function BillingPage({ data }: { data: BillingPageData }) {
           </p>
         )}
         {data.price && <PriceTable price={data.price} caption="What you pay now" />}
+        {data.pending && <Pending pending={data.pending} />}
       </Panel>
       <Choose data={data} />
       {data.payments.length > 0 && <Payments payments={data.payments} />}
@@ -251,6 +274,140 @@ function AddCard({ waiting }: { waiting: boolean }) {
   );
 }
 
+/** A change waiting for the renewal, with the way to keep things as they are. */
+function Pending({ pending }: { pending: NonNullable<BillingPageData["pending"]> }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-5 py-3">
+      <p className="min-w-0 flex-1 text-sm text-fg">
+        <span className="font-semibold">
+          Changing to {pending.plan}, {pending.interval}, {pending.farms} farm{pending.farms === 1 ? "" : "s"}
+        </span>
+        <span className="text-fg-muted">{pending.at ? ` on ${day(pending.at)}.` : " at the renewal."}</span>
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await authRequest("/api/billing/change", "DELETE", {});
+            router.refresh();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Keep my plan
+      </Button>
+    </div>
+  );
+}
+
+const limitText = (n: number | null) => (n == null ? "any number" : n.toLocaleString("en-NG"));
+
+/**
+ * What a change does, before the owner confirms it: the charge now (prorated, or a new year), or
+ * the day it switches and exactly what switches off then; and, when the new choice allows fewer
+ * farms than are open, which to close.
+ */
+function Review({
+  preview,
+  busy,
+  onConfirm,
+  onBack,
+}: {
+  preview: ChangePreviewData;
+  busy: boolean;
+  onConfirm: (closeFarmIds: string[]) => void;
+  onBack: () => void;
+}) {
+  const [close, setClose] = React.useState<string[]>([]);
+  const short = preview.mustClose - close.length;
+  const what = `${preview.plan.name}, ${preview.interval}, ${preview.farms} farm${preview.farms === 1 ? "" : "s"}`;
+  const lost = preview.lose.features.length > 0 || preview.lose.limits.length > 0;
+  return (
+    <section
+      aria-label="Review the change"
+      className="space-y-4 rounded-lg border border-line bg-surface-subtle px-4 py-4"
+    >
+      <p className="text-sm text-fg">
+        {preview.kind === "trial" && <>Your trial carries on with {what}. Nothing is charged now.</>}
+        {preview.kind === "now" && (
+          <>
+            {what} starts now. You pay the difference for the {preview.daysLeft} days left in this period, then{" "}
+            {money(preview.price.total)} at each renewal.
+          </>
+        )}
+        {preview.kind === "yearly_now" && (
+          <>A new year of {what} starts today, less the days of this month you&apos;ve paid for and not used.</>
+        )}
+        {preview.kind === "at_renewal" && (
+          <>
+            {what} starts on {day(preview.effectiveAt)}, at {money(preview.price.total)}. Until then everything stays as
+            it is, and nothing is refunded.
+          </>
+        )}
+      </p>
+      {preview.charge && (
+        <div className="-mx-4">
+          <PriceTable price={preview.charge} caption="What you pay now" />
+        </div>
+      )}
+      {lost && (
+        <div className="text-sm">
+          <p className="font-semibold text-fg">
+            {preview.kind === "at_renewal" ? `What switches off on ${day(preview.effectiveAt)}` : "What switches off"}
+          </p>
+          <ul aria-label="What switches off" className="mt-1 list-disc space-y-0.5 pl-5 text-fg-muted">
+            {preview.lose.features.map((f) => (
+              <li key={f.key}>{f.label}</li>
+            ))}
+            {preview.lose.limits.map((l) => (
+              <li key={l.key}>
+                {LIMITS[l.key as LimitKey]?.label ?? l.key}: {limitText(l.from)} down to {limitText(l.to)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {preview.mustClose > 0 && (
+        <fieldset className="text-sm">
+          <legend className="font-semibold text-fg">
+            {preview.plan.name} allows {preview.allowedFarms} open farm{preview.allowedFarms === 1 ? "" : "s"}. Choose{" "}
+            {preview.mustClose} to close
+          </legend>
+          <p className="mt-1 text-fg-muted">A closed farm keeps its history, and can be opened again later.</p>
+          <div className="mt-2 space-y-1.5">
+            {preview.openFarms.map((f) => (
+              <label key={f.id} className="flex items-center gap-2 text-fg">
+                <input
+                  type="checkbox"
+                  checked={close.includes(f.id)}
+                  onChange={(e) => setClose((c) => (e.target.checked ? [...c, f.id] : c.filter((x) => x !== f.id)))}
+                />
+                Close {f.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onBack} disabled={busy}>
+          Back
+        </Button>
+        <Button type="button" loading={busy} disabled={short > 0} onClick={() => onConfirm(close)}>
+          {preview.charge && preview.charge.total > 0
+            ? `Pay ${money(preview.charge.total)} and change`
+            : "Confirm the change"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -297,6 +454,28 @@ function Choose({ data }: { data: BillingPageData }) {
   const farms = canAdd ? Math.max(1, Math.floor(Number(farmsText)) || 1) : (plan?.farmsIncluded ?? 1);
   const price = plan && priceOf({ plan, interval, farms, deal: data.deal, settings: data.settings });
   const extras = plan ? plan.features.filter((f) => !FEATURES[f].core) : [];
+  // A paid-up subscription changes (prorated, or at the renewal); anything else (a trial too) pays at checkout.
+  const changing = !!sub && !!data.plan && sub.status === "active";
+  const same = changing && key === data.plan!.key && interval === sub!.interval && farms === (sub!.farmsPaidFor ?? 1);
+  const [preview, setPreview] = React.useState<ChangePreviewData | null>(null);
+  const choice = { plan: key, interval, farms };
+
+  const confirm = async (closeFarmIds: string[]) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const result = await authRequest<{ url?: string }>("/api/billing/change", "POST", { ...choice, closeFarmIds });
+      if (result.url) window.location.assign(result.url);
+      else {
+        setPreview(null);
+        setBusy(false);
+        router.refresh();
+      }
+    } catch (error) {
+      setProblem(asProblem(error));
+      setBusy(false);
+    }
+  };
 
   return (
     <Panel
@@ -312,6 +491,19 @@ function Choose({ data }: { data: BillingPageData }) {
           if (!plan) return;
           setBusy(true);
           setProblem(null);
+          if (changing) {
+            try {
+              const result = await authRequest<{ preview: ChangePreviewData }>("/api/billing/change", "POST", {
+                ...choice,
+                preview: true,
+              });
+              setPreview(result.preview);
+            } catch (error) {
+              setProblem(asProblem(error));
+            }
+            setBusy(false);
+            return;
+          }
           try {
             const result = await authRequest<{ paid: boolean; url?: string }>("/api/billing/checkout", "POST", {
               plan: plan.key,
@@ -344,7 +536,10 @@ function Choose({ data }: { data: BillingPageData }) {
                     name="plan"
                     value={p.key}
                     checked={p.key === key}
-                    onChange={() => setKey(p.key)}
+                    onChange={() => {
+                      setKey(p.key);
+                      setPreview(null);
+                    }}
                     className="accent-[rgb(var(--brand))]"
                   />
                   <span className="text-sm font-semibold text-fg">{p.name}</span>
@@ -361,7 +556,10 @@ function Choose({ data }: { data: BillingPageData }) {
           <Segmented
             label="Pay"
             value={interval}
-            onChange={setPeriod}
+            onChange={(v) => {
+              setPeriod(v);
+              setPreview(null);
+            }}
             options={[
               { value: "monthly", label: "Monthly" },
               { value: "yearly", label: "Yearly" },
@@ -379,7 +577,10 @@ function Choose({ data }: { data: BillingPageData }) {
                   inputMode="numeric"
                   className="w-24"
                   value={farmsText}
-                  onChange={(e) => setFarmsText(e.target.value)}
+                  onChange={(e) => {
+                    setFarmsText(e.target.value);
+                    setPreview(null);
+                  }}
                 />
               )}
             </Field>
@@ -411,11 +612,21 @@ function Choose({ data }: { data: BillingPageData }) {
             <PriceTable price={price} caption="Price" />
           </div>
         )}
-        <div className="flex justify-end">
-          <Button type="submit" loading={busy} disabled={!price}>
-            {price && price.total > 0 ? `Pay ${money(price.total)}` : "Confirm"}
-          </Button>
-        </div>
+        {preview ? (
+          <Review preview={preview} busy={busy} onConfirm={confirm} onBack={() => setPreview(null)} />
+        ) : (
+          <div className="flex justify-end">
+            {changing ? (
+              <Button type="submit" loading={busy} disabled={!price || same}>
+                {same ? "That's your plan now" : "Review the change"}
+              </Button>
+            ) : (
+              <Button type="submit" loading={busy} disabled={!price}>
+                {price && price.total > 0 ? `Pay ${money(price.total)}` : "Confirm"}
+              </Button>
+            )}
+          </div>
+        )}
       </form>
     </Panel>
   );

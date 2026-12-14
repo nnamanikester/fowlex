@@ -215,6 +215,180 @@ describe("the billing page", () => {
     expect(await screen.findByText("Payments aren't set up yet.")).toBeTruthy();
   });
 
+  describe("changing a running subscription", () => {
+    const ACTIVE: BillingPageData = {
+      ...DATA,
+      deal: null,
+      subscription: {
+        ...DATA.subscription!,
+        status: "active",
+        trialEndsAt: null,
+        currentPeriodEnd: "2027-04-30T23:00:00.000Z",
+        nextChargeAt: "2027-04-30T23:00:00.000Z",
+      },
+    };
+    const PRICE = {
+      interval: "monthly" as const,
+      farms: 2,
+      extraFarmCount: 0,
+      planPrice: 0,
+      extraFarms: 0,
+      base: 0,
+      discount: 0,
+      afterDeal: 0,
+      vat: 0,
+      vatRate: 7.5,
+    };
+    const UP = {
+      kind: "now",
+      plan: { key: "growth", name: "Growth" },
+      interval: "monthly",
+      farms: 2,
+      charge: {
+        ...PRICE,
+        total: 1_881_250,
+        lines: [
+          { kind: "plan", label: "Growth, monthly: 15 of 30 days", amount: 3_000_000 },
+          { kind: "credit", label: "Less Starter, monthly: 15 of 30 days unused", amount: -1_250_000 },
+          { kind: "vat", label: "VAT (7.5%)", amount: 131_250 },
+        ],
+      },
+      price: { ...PRICE, total: 6_450_000, lines: [] },
+      effectiveAt: "2027-04-15T23:00:00.000Z",
+      daysLeft: 15,
+      daysInPeriod: 30,
+      lose: { features: [], limits: [] },
+      allowedFarms: 2,
+      openFarms: [{ id: "f1", name: "Home farm" }],
+      mustClose: 0,
+    };
+
+    it("an upgrade shows the prorated charge, then pays it on confirming", async () => {
+      const sent = server((_path, body) => (body.preview ? { preview: UP } : { done: "now" }));
+      render(<BillingPage data={ACTIVE} />);
+      expect((screen.getByRole("button", { name: "That's your plan now" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("radio", { name: /Growth/ }));
+      fireEvent.change(screen.getByLabelText(/Farms/), { target: { value: "2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+      const review = await screen.findByRole("region", { name: "Review the change" });
+      expect(review.textContent).toContain("Growth, monthly, 2 farms starts now");
+      expect(review.textContent).toContain("for the 15 days left");
+      expect(within(review).getByText("Less Starter, monthly: 15 of 30 days unused")).toBeTruthy();
+      fireEvent.click(within(review).getByRole("button", { name: "Pay ₦18,812.50 and change" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(sent).toEqual([
+        { path: "/api/billing/change", body: { plan: "growth", interval: "monthly", farms: 2, preview: true } },
+        { path: "/api/billing/change", body: { plan: "growth", interval: "monthly", farms: 2, closeFarmIds: [] } },
+      ]);
+    });
+
+    it("a downgrade with 3 farms says what switches off and asks which 2 to close", async () => {
+      const assign = vi.fn();
+      vi.stubGlobal("location", { ...window.location, assign, search: "" });
+      const DOWN = {
+        ...UP,
+        kind: "at_renewal",
+        plan: { key: "starter", name: "Starter" },
+        farms: 1,
+        charge: null,
+        effectiveAt: "2027-04-30T23:00:00.000Z",
+        lose: {
+          features: [{ key: "payroll", label: "Payroll" }],
+          limits: [{ key: "team", from: 15, to: 5 }],
+        },
+        allowedFarms: 1,
+        openFarms: [
+          { id: "f1", name: "Home farm" },
+          { id: "f2", name: "River farm" },
+          { id: "f3", name: "Hill farm" },
+        ],
+        mustClose: 2,
+      };
+      const sent = server((_path, body) => (body.preview ? { preview: DOWN } : { done: "at_renewal" }));
+      const growth = { ...GROWTH, current: true };
+      render(
+        <BillingPage
+          data={{
+            ...ACTIVE,
+            plan: { key: "growth", name: "Growth" },
+            plans: [{ ...STARTER, current: false }, growth],
+            subscription: { ...ACTIVE.subscription!, farmsPaidFor: 3 },
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole("radio", { name: /Starter/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+      const review = await screen.findByRole("region", { name: "Review the change" });
+      expect(review.textContent).toContain("Starter, monthly, 1 farm starts on 1 May 2027");
+      const lost = within(review).getByRole("list", { name: "What switches off" });
+      expect(lost.textContent).toContain("Payroll");
+      expect(lost.textContent).toContain("Team: 15 down to 5");
+      expect(review.textContent).toContain("Starter allows 1 open farm. Choose 2 to close");
+      const go = within(review).getByRole("button", { name: "Confirm the change" }) as HTMLButtonElement;
+      expect(go.disabled).toBe(true);
+      fireEvent.click(within(review).getByRole("checkbox", { name: "Close River farm" }));
+      expect(go.disabled).toBe(true);
+      fireEvent.click(within(review).getByRole("checkbox", { name: "Close Hill farm" }));
+      fireEvent.click(within(review).getByRole("checkbox", { name: "Close Hill farm" }));
+      fireEvent.click(within(review).getByRole("checkbox", { name: "Close Hill farm" }));
+      expect(go.disabled).toBe(false);
+      fireEvent.click(go);
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(sent[1].body).toMatchObject({ plan: "starter", closeFarmIds: ["f2", "f3"] });
+    });
+
+    it("a change paid at checkout goes there; Back drops the review; a refusal shows", async () => {
+      const assign = vi.fn();
+      vi.stubGlobal("location", { ...window.location, assign, search: "" });
+      let refuse = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_path: string, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          if (refuse)
+            return new Response(JSON.stringify({ error: { code: "pay_first", message: "Pay what's due first." } }), {
+              status: 409,
+            });
+          return new Response(
+            JSON.stringify(body.preview ? { preview: UP } : { url: "https://checkout.paystack.com/chg" }),
+          );
+        }),
+      );
+      render(<BillingPage data={ACTIVE} />);
+      fireEvent.click(screen.getByRole("radio", { name: /Growth/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+      const review = await screen.findByRole("region", { name: "Review the change" });
+      fireEvent.click(within(review).getByRole("button", { name: "Back" }));
+      expect(screen.queryByRole("region", { name: "Review the change" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Pay ₦18,812.50 and change" }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/chg"));
+      cleanup();
+      refuse = true;
+      render(<BillingPage data={ACTIVE} />);
+      fireEvent.click(screen.getByRole("radio", { name: /Growth/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+      expect(await screen.findByText("Pay what's due first.")).toBeTruthy();
+    });
+
+    it("shows a change waiting for the renewal, and takes it back", async () => {
+      const sent = server(() => ({ ok: true }));
+      render(
+        <BillingPage
+          data={{
+            ...ACTIVE,
+            pending: { plan: "Starter", interval: "monthly", farms: 1, at: "2027-04-30T23:00:00.000Z" },
+          }}
+        />,
+      );
+      expect(screen.getByText("Changing to Starter, monthly, 1 farm")).toBeTruthy();
+      expect(screen.getByText(/on 1 May 2027/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Keep my plan" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(sent).toEqual([{ path: "/api/billing/change", body: {} }]);
+    });
+  });
+
   it("a refused payment says when the card is tried again, then when it turns read-only", () => {
     const due = { ...DATA.subscription!, status: "past_due" as const, trialEndsAt: null };
     render(<BillingPage data={{ ...DATA, subscription: { ...due, nextRetryAt: "2027-03-15T23:00:00.000Z" } }} />);

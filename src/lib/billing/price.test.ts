@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dealApplies, priceOf } from "./price";
+import { dealApplies, priceOf, prorate } from "./price";
 
 const GROWTH = {
   name: "Growth",
@@ -102,5 +102,32 @@ describe("priceOf", () => {
     const price = priceOf({ plan: GROWTH, interval: "monthly", farms: 2, settings: { vatOn: false, vatRate: 7.5 } });
     expect(price).toMatchObject({ vat: 0, vatRate: 0, total: 6_000_000 });
     expect(price.lines.some((l) => l.kind === "vat")).toBe(false);
+  });
+});
+
+describe("prorate", () => {
+  const STARTER = {
+    name: "Starter",
+    monthlyKobo: 2_500_000,
+    yearlyKobo: 25_000_000,
+    farmsIncluded: 1,
+    extraFarmKobo: null,
+  };
+  const names = { toName: "Growth", fromName: "Starter" };
+
+  it("never pays a credit out, and works without VAT or a period", () => {
+    const off = { vatOn: false, vatRate: 7.5 };
+    const growth = priceOf({ plan: GROWTH, interval: "monthly", farms: 2, settings: off });
+    const starter = priceOf({ plan: STARTER, interval: "monthly", farms: 1, settings: off });
+    // Going down "now" would be a credit: it comes to nothing, never below.
+    const down = prorate({ to: starter, from: growth, ...names, daysLeft: 10, daysInPeriod: 30 });
+    expect(down).toMatchObject({ afterDeal: 0, total: 0, vat: 0, discount: 833_333 });
+    expect(down.lines.map((l) => l.kind)).toEqual(["plan", "credit"]);
+    const none = prorate({ to: growth, from: starter, ...names, daysLeft: 0, daysInPeriod: 0 });
+    expect(none).toMatchObject({ total: 0 });
+    expect(none.lines).toEqual([{ kind: "plan", label: "Growth, monthly: 0 of 0 days", amount: 0 }]);
+    expect(prorate({ to: growth, from: starter, ...names, daysLeft: 1, daysInPeriod: 1 }).lines[0].label).toBe(
+      "Growth, monthly: 1 of 1 day",
+    );
   });
 });

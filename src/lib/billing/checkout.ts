@@ -21,6 +21,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
+import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 
 /** How a business may pay Fowlex at checkout. */
@@ -63,7 +64,7 @@ const farmsFor = (plan: PlanView, farms: number) =>
   plan.extraFarmKobo == null && plan.farmsIncluded != null ? plan.farmsIncluded : farms;
 
 /** Checks what the billing page sent: the plan (one it may choose), the interval and farms. */
-async function chosen(businessId: string, input: Record<string, unknown>) {
+export async function chosenPlan(businessId: string, input: Record<string, unknown>) {
   const key = typeof input.plan === "string" ? input.plan : "";
   const choice = (await planChoices(businessId)).find((c) => c.key === key);
   const plan = choice && (await planById(choice.id));
@@ -84,7 +85,7 @@ async function chosen(businessId: string, input: Record<string, unknown>) {
  */
 export async function startCheckout(actor: CurrentUser, input: Record<string, unknown>, origin: string) {
   const businessId = actor.businessId;
-  const { plan, interval, farms } = await chosen(businessId, input);
+  const { plan, interval, farms } = await chosenPlan(businessId, input);
   const { price } = await quoteFor(businessId, { planId: plan.id, interval, farms });
   const deal = await dealAt(businessId);
   const reference = checkoutReference(businessId);
@@ -154,6 +155,7 @@ export async function billingOverview(businessId: string, now = new Date()) {
     ? await quoteFor(businessId, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
     : null;
   const plan = quote?.plan ?? (await planOf(businessId)) ?? (await currentPlan("starter"));
+  const pending = sub ? await pendingChange(businessId, sub) : null;
   return {
     subscription: sub ? toSubscriptionView(sub) : null,
     readOnly: isReadOnly(sub, now),
@@ -164,6 +166,30 @@ export async function billingOverview(businessId: string, now = new Date()) {
     plans,
     payments,
     activeFarms,
+    pending,
+  };
+}
+
+/** A change waiting for the renewal: the plan it moves to (its name), monthly or yearly, and the farms. */
+async function pendingChange(
+  businessId: string,
+  sub: {
+    planId: unknown;
+    interval: string;
+    farmsPaidFor?: number | null;
+    pendingInterval?: string | null;
+    pendingFarms?: number | null;
+    currentPeriodEnd?: Date | null;
+  },
+) {
+  const business = await BusinessModel.findOne({ _id: businessId }, { pendingPlanId: 1 }).lean();
+  if (!business?.pendingPlanId && !sub.pendingInterval && !sub.pendingFarms) return null;
+  const plan = business?.pendingPlanId ? await planById(business.pendingPlanId) : await planById(sub.planId);
+  return {
+    plan: plan?.name ?? "",
+    interval: (sub.pendingInterval ?? sub.interval) as Interval,
+    farms: sub.pendingFarms ?? sub.farmsPaidFor ?? 1,
+    at: sub.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
   };
 }
 

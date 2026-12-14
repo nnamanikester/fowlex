@@ -31,7 +31,7 @@ export type PriceDeal = {
 /** VAT as Fowlex charges it (PlatformSettings). */
 export type PriceSettings = { vatOn: boolean; vatRate: number };
 
-export type PriceLine = { kind: "plan" | "extra" | "deal" | "vat"; label: string; amount: number };
+export type PriceLine = { kind: "plan" | "extra" | "deal" | "credit" | "vat"; label: string; amount: number };
 
 export type Price = {
   interval: Interval;
@@ -140,6 +140,67 @@ export function priceOf({
     afterDeal,
     vat,
     vatRate,
+    total: afterDeal + vat,
+    lines,
+  };
+}
+
+/**
+ * What a change costs now, worked out from two prices (plan step 4.8, src/lib/billing/changes.ts):
+ *
+ * - mid-period (`fresh` false): the new price for the days left, less the old price for them
+ *   (each rounded to the kobo, halves up), so going up halfway through a month costs half the
+ *   difference;
+ * - a new period from now (`fresh`, monthly to yearly): the new price in full, less the old price
+ *   for its unused days;
+ *
+ * both after any deal, then VAT at the new price's rate on what's left. A credit larger than the
+ * charge leaves nothing to pay: it is never paid out.
+ */
+export function prorate({
+  to,
+  from,
+  toName,
+  fromName,
+  daysLeft,
+  daysInPeriod,
+  fresh = false,
+}: {
+  to: Price;
+  from: Price;
+  toName: string;
+  fromName: string;
+  daysLeft: number;
+  daysInPeriod: number;
+  fresh?: boolean;
+}): Price {
+  const part = (amount: number) => (daysInPeriod > 0 ? kobo((amount * daysLeft) / daysInPeriod) : 0);
+  const charged = fresh ? to.afterDeal : part(to.afterDeal);
+  const credit = part(from.afterDeal);
+  const afterDeal = Math.max(0, charged - credit);
+  const vat = kobo((afterDeal * Math.round(to.vatRate * 100)) / 10_000);
+  const days = `${daysLeft} of ${daysInPeriod} day${daysInPeriod === 1 ? "" : "s"}`;
+  const lines: PriceLine[] = [
+    {
+      kind: "plan",
+      label: fresh ? `${toName}, ${to.interval}, from today` : `${toName}, ${to.interval}: ${days}`,
+      amount: charged,
+    },
+  ];
+  if (credit)
+    lines.push({ kind: "credit", label: `Less ${fromName}, ${from.interval}: ${days} unused`, amount: -credit });
+  if (to.vatRate) lines.push({ kind: "vat", label: `VAT (${to.vatRate}%)`, amount: vat });
+  return {
+    interval: to.interval,
+    farms: to.farms,
+    extraFarmCount: to.extraFarmCount,
+    planPrice: charged,
+    extraFarms: 0,
+    base: charged,
+    discount: charged - afterDeal,
+    afterDeal,
+    vat,
+    vatRate: to.vatRate,
     total: afterDeal + vat,
     lines,
   };
