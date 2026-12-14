@@ -20,6 +20,7 @@ import { ExpenseModel } from "./expense";
 import { ExpenseCategoryModel } from "./expense-category";
 import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
+import { FeatureOverrideModel } from "./feature-override";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
 import { IncubatorModel } from "./incubator";
@@ -68,6 +69,7 @@ export const ALL_MODELS = [
   ExpenseCategoryModel,
   ExpenseModel,
   FarmModel,
+  FeatureOverrideModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,

@@ -1,0 +1,57 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+
+import { type FeaturesData, FeaturesSection } from "./features-section";
+import { FormAlert } from "@/components/auth";
+import { PageHeader } from "@/components/kit/page-header";
+import { type AuthError, authRequest } from "@/lib/auth/client";
+
+type BusinessData = FeaturesData & { business: { id: string; name: string; slug: string; status: string } };
+
+/**
+ * One business: its name, then a section for each part of it staff look after. Only Features and
+ * limits so far; the rest of the business view arrives in phase 7, as more sections here.
+ */
+export function BusinessPage({ businessId, canOverride }: { businessId: string; canOverride: boolean }) {
+  const [data, setData] = React.useState<BusinessData | null>(null);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const path = `/api/businesses/${businessId}/features`;
+
+  React.useEffect(() => {
+    let live = true;
+    authRequest<BusinessData>(path, "GET")
+      .then((result) => live && setData(result))
+      .catch((e) => live && setFailure(e as AuthError));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  return (
+    <>
+      <Link
+        href="/businesses"
+        className="focus-ring mb-3 inline-flex items-center gap-1.5 rounded text-sm font-semibold text-brand-fg hover:underline"
+      >
+        <ArrowLeft className="size-4" aria-hidden /> Businesses
+      </Link>
+      <PageHeader title={data?.business.name ?? "Business"} description={data ? data.business.slug : undefined} />
+      {failure && <FormAlert title={failure.message} />}
+      {data ? (
+        <div className="space-y-6">
+          <FeaturesSection
+            path={path}
+            canChange={canOverride}
+            data={data}
+            onChange={async () => setData(await authRequest<BusinessData>(path, "GET"))}
+          />
+        </div>
+      ) : (
+        !failure && <p className="text-sm text-fg-muted">Loading the business…</p>
+      )}
+    </>
+  );
+}

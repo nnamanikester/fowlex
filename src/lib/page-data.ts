@@ -21,6 +21,7 @@ import { listSuppliers } from "@/lib/suppliers/service";
 import { listHealth } from "@/lib/health/service";
 import { readSettings } from "@/lib/settings/service";
 import { listTeam } from "@/lib/users/service";
+import { entitlementsOf, workOutEntitlements } from "@/lib/plans/entitlements";
 
 /**
  * What pages read, private-cached in production like the signed-in user (see getCurrentUser): one
@@ -183,3 +184,12 @@ export async function requestToday() {
   await connection();
   return today();
 }
+
+async function entitlementsCached(businessId: string) {
+  "use cache: private";
+  cacheLife("session");
+  return workOutEntitlements(businessId);
+}
+
+/** What the business may use (its plan and overrides): locked pages, the nav's locks, Settings → Plan. */
+export const loadEntitlements = PRODUCTION ? entitlementsCached : (businessId: string) => entitlementsOf(businessId);
