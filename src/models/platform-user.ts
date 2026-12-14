@@ -1,8 +1,8 @@
 import { type HydratedDocument, type InferSchemaType, model, models, Schema, type Model } from "mongoose";
 
-/** What a member of Fowlex's own staff does in the admin console (see src/lib/admin/permissions.ts). */
-export const ADMIN_ROLES = ["super_admin", "treasury", "support", "billing", "sales", "read_only"] as const;
-export type AdminRole = (typeof ADMIN_ROLES)[number];
+import { ADMIN_ROLES, type AdminRole } from "@/lib/admin/permissions";
+
+export { ADMIN_ROLES, type AdminRole };
 
 /**
  * Someone on Fowlex's own staff, who signs in to the admin console at admin.fowlex.com. Not a

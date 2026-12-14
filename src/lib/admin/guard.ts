@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
+import { type AdminAction, canAdmin } from "./permissions";
 import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
 import { setActor, withAuditContext } from "@/lib/audit/context";
 import { HttpError } from "@/lib/auth/guard";
@@ -55,6 +56,23 @@ export async function requireAdmin(): Promise<AdminUser> {
   if (!admin) throw new HttpError(401, "unauthenticated", "Sign in first.");
   // Changes they make to a business's records are logged in its trail as Fowlex's.
   setActor({ id: null, name: `${admin.name} (Fowlex)`, origin: "system" });
+  return admin;
+}
+
+/**
+ * The signed-in staff member if their role may do `action` (src/lib/admin/permissions.ts), or a
+ * 403. Every admin route that does or shows something starts with it.
+ */
+export async function requireAdminPermission(action: AdminAction): Promise<AdminUser> {
+  const admin = await requireAdmin();
+  if (!canAdmin(admin.role, action)) throw new HttpError(403, "forbidden", "Your role can't do this.");
+  return admin;
+}
+
+/** For admin pages: the signed-in staff member if their role may do `action`; else a 404 page. */
+export async function requireAdminPagePermission(action: AdminAction): Promise<AdminUser> {
+  const admin = await requireAdminPage();
+  if (!canAdmin(admin.role, action)) notFound();
   return admin;
 }
 
