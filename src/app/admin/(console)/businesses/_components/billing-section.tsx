@@ -62,17 +62,24 @@ const TONES: Record<SubscriptionStatus, "success" | "info" | "warning" | "danger
 export function BillingSection({
   path,
   canDeal,
+  canChange = false,
   data,
   onChange,
 }: {
-  /** The business's route: `${path}/billing` reads, `${path}/deal` agrees (POST) and ends (DELETE). */
+  /**
+   * The business's route: `${path}/billing` reads, `${path}/deal` agrees (POST) and ends (DELETE),
+   * `${path}/trial` extends a trial (POST).
+   */
   path: string;
   canDeal: boolean;
+  /** Staff who change subscriptions (subscription.change): extend a trial. */
+  canChange?: boolean;
   data: BillingData;
   onChange: () => Promise<void>;
 }) {
   const [making, setMaking] = React.useState(false);
   const [ending, setEnding] = React.useState(false);
+  const [extending, setExtending] = React.useState(false);
   const { subscription: sub, price, deal } = data;
   return (
     <Panel
@@ -84,10 +91,19 @@ export function BillingSection({
           : "No subscription yet."
       }
       actions={
-        canDeal ? (
-          <Button size="sm" variant="secondary" onClick={() => setMaking(true)}>
-            New deal
-          </Button>
+        canDeal || canChange ? (
+          <>
+            {canChange && sub?.status === "trialing" && sub.trialEndsAt && (
+              <Button size="sm" variant="secondary" onClick={() => setExtending(true)}>
+                Extend trial
+              </Button>
+            )}
+            {canDeal && (
+              <Button size="sm" variant="secondary" onClick={() => setMaking(true)}>
+                New deal
+              </Button>
+            )}
+          </>
         ) : undefined
       }
     >
@@ -155,6 +171,15 @@ export function BillingSection({
           }}
         />
       )}
+      {extending && (
+        <TrialDialog
+          onClose={() => setExtending(false)}
+          onSave={async (body) => {
+            await authRequest(`${path}/trial`, "POST", body);
+            await onChange();
+          }}
+        />
+      )}
       {ending && (
         <ReasonDialog
           title="End this deal now?"
@@ -177,6 +202,62 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-xs text-fg-subtle">{label}</dt>
       <dd className="mt-1 text-sm font-semibold text-fg">{children}</dd>
     </div>
+  );
+}
+
+function TrialDialog({
+  onClose,
+  onSave,
+}: {
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [days, setDays] = React.useState("7");
+  const [reason, setReason] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
+  const error = (field: string) => (problem?.field === field ? problem.message : null);
+  return (
+    <Modal open onClose={onClose} title="Extend this trial">
+      <form
+        noValidate
+        className="space-y-5 p-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setProblem(null);
+          try {
+            await onSave({ days: Number(days), reason });
+            onClose();
+          } catch (err) {
+            setProblem(asProblem(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {problem && !problem.field && <FormAlert title={problem.message} />}
+        <Field id="trial-days" label="Days more" hint="From 1 to 90, added to its end." error={error("days")}>
+          {(a11y) => <Input {...a11y} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />}
+        </Field>
+        <Field
+          id="trial-reason"
+          label="Why"
+          hint="At least 10 characters. It's kept in the audit log."
+          error={error("reason")}
+        >
+          {(a11y) => <Textarea {...a11y} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />}
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy}>
+            Extend trial
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

@@ -767,3 +767,42 @@ export function dealEnding(p: { name: string; deal: string; endDate: string; lin
     reason: "You get this as an owner: the business's Fowlex subscription is yours.",
   };
 }
+
+export function trialEnding(p: { name: string; days: number; endDate: string; hasCard: boolean; link: string }): Built {
+  const when = p.days === 1 ? "tomorrow" : `in ${p.days} days`;
+  return {
+    subject: `Your Fowlex trial ends ${when}`,
+    preheader: p.hasCard
+      ? `On ${longDay(p.endDate)} your card is charged, and everything carries on.`
+      : `On ${longDay(p.endDate)}. Choose a plan to keep everything running.`,
+    title: `Your trial ends ${when}`,
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.hasCard
+          ? `Your free trial ends on **${longDay(p.endDate)}**. Your card on file is charged then for your plan, and everything carries on as it is.`
+          : `Your free trial ends on **${longDay(p.endDate)}**. Choose a plan and pay by card or transfer to keep everything running. If not, Fowlex turns read-only: everything you recorded stays, ready for when you pay.`,
+      },
+      { kind: "button", label: p.hasCard ? "See your billing" : "Choose a plan", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+export function trialEnded(p: { name: string; link: string }): Built {
+  return {
+    subject: "Your Fowlex trial has ended",
+    preheader: "Everything you recorded is kept. Pay to carry on where you left off.",
+    title: "Your trial has ended",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Your free trial has ended, so Fowlex is read-only for now: you and your team can see everything, and change nothing. Nothing is lost. Pay for a plan, by card or transfer, and everything comes back as you left it.",
+      },
+      { kind: "button", label: "Choose a plan and pay", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}

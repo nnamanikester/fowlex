@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import { type ClientSession, Types } from "mongoose";
 
+import { applyCardCheck, refundCardCheck } from "./card";
 import { type Verified, verifyPayment } from "./paystack";
 import type { Price } from "./price";
 import { type Interval, periodEnd } from "./status";
@@ -161,8 +162,11 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
       ).lean<PaymentDoc>();
       if (!claimed) return false;
       if (claimed.kind === "subscription") await applyPaid(claimed, verified, now, session);
+      else await applyCardCheck(claimed, verified, now, session);
       return true;
     });
+    // A card check has done its work once the card is saved: it goes back.
+    if (applied && payment.kind === "card_check") await refundCardCheck(payment.reference);
     return applied ? ("success" as const) : ((await statusOf(payment)) ?? "pending");
   }
   if (verified && FAILED.includes(verified.status)) {
