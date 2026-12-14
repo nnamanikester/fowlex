@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { ClientSession, Types } from "mongoose";
 
 import { SLUG_MAX, slugify } from "./slug";
+import { startSubscription } from "@/lib/billing/start";
 import { type CountryCode, DEFAULT_COUNTRY, regionOf } from "@/lib/regions";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
@@ -14,6 +15,12 @@ export type NewBusiness = {
   countryCode?: CountryCode;
   /** What its slug should be based on, when not its name (an order link it already has). */
   slugFrom?: string;
+  /**
+   * The plan it chose at sign-up (a plan's key): it goes on that plan's current version and its
+   * billing starts (a trial, when the plan has one; src/lib/billing/start.ts). Left out, it's on
+   * the default plan with no subscription yet (a business made by a migration or a test).
+   */
+  plan?: string;
 };
 export type NewFarm = { name: string; address?: string; state?: string };
 
@@ -35,31 +42,49 @@ export async function uniqueSlug(name: string, session?: ClientSession) {
   }
 }
 
-/** The plan a new business gets: the current default plan's version (none while no plans exist). */
-async function defaultPlanId(session?: ClientSession) {
-  const plan = await PlanModel.findOne({ current: true, isDefault: true }, { _id: 1 })
+/**
+ * The plan a new business gets: the current version of the one it chose, else of the default plan
+ * (none while no plans exist).
+ */
+async function planFor(key: string | undefined, session?: ClientSession) {
+  return PlanModel.findOne(key ? { key, current: true } : { current: true, isDefault: true }, {
+    _id: 1,
+    farmsIncluded: 1,
+    trial: 1,
+  })
     .session(session ?? null)
     .lean();
-  return plan?._id ?? null;
 }
 
 /**
- * A new business in its country, with that country's currency, timezone and locale, on the
- * default plan.
+ * A new business in its country, with that country's currency, timezone and locale, on the plan
+ * it chose (its billing started), or the default plan.
  */
 export async function createBusiness(input: NewBusiness, session?: ClientSession) {
   const name = input.name.trim();
+  const plan = await planFor(input.plan, session);
+  if (input.plan && !plan) throw new Error(`There's no plan called ${input.plan}.`);
   const [business] = await BusinessModel.create(
     [
       {
         name,
         slug: await uniqueSlug(input.slugFrom || name, session),
         ...regionOf(input.countryCode ?? DEFAULT_COUNTRY),
-        planId: await defaultPlanId(session),
+        planId: plan?._id ?? null,
       },
     ],
     { session },
   );
+  if (input.plan && plan)
+    await startSubscription(
+      business._id,
+      {
+        id: String(plan._id),
+        farmsIncluded: plan.farmsIncluded ?? null,
+        trial: { on: !!plan.trial?.on, days: plan.trial?.days ?? 0, cardNeeded: !!plan.trial?.cardNeeded },
+      },
+      { session },
+    );
   return business;
 }
 

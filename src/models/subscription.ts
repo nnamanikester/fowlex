@@ -35,6 +35,12 @@ const schema = new Schema({
   currentPeriodStart: { type: Date, default: null },
   currentPeriodEnd: { type: Date, default: null },
   trialEndsAt: { type: Date, default: null },
+  /** A trial that needs a card, waiting for it: read-only until it's saved, then its days start. */
+  trialAwaitingCard: { type: Boolean, default: false },
+  /** The trial's length, from the plan when it began (for one that starts when the card is saved). */
+  trialDays: { type: Number, default: 0, min: 0 },
+  /** The reminders sent for this trial, by days left (7, 3, 1). */
+  trialRemindersSent: { type: [Number], default: [] },
   /** When the saved card is next charged; null with no card, or nothing to charge. */
   nextChargeAt: { type: Date, default: null },
   /** Paystack's authorization code for the saved card: charged on renewal, never shown. */

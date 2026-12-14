@@ -182,6 +182,23 @@ describe("the billing page", () => {
     expect(within(payments).getByRole("row", { name: /15 Jan 2027 A month, 1 farm Paid ₦26,875/ })).toBeTruthy();
   });
 
+  it("adds a card: a trial waiting for one says it starts then, and goes to Paystack's card check", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign, search: "", pathname: "/settings/billing" });
+    const sent = server(() => ({ url: "https://checkout.paystack.com/card" }));
+    render(
+      <BillingPage
+        data={{ ...DATA, subscription: { ...DATA.subscription!, trialEndsAt: null, trialAwaitingCard: true } }}
+      />,
+    );
+    const yours = screen.getByRole("region", { name: "Your subscription" });
+    expect(within(yours).getByText("Starts when a card is added")).toBeTruthy();
+    expect(within(yours).getByText(/Your trial starts when you add a card/)).toBeTruthy();
+    fireEvent.click(within(yours).getByRole("button", { name: "Add a card" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/card"));
+    expect(sent).toEqual([{ path: "/api/billing/card", body: {} }]);
+  });
+
   it("shows a refusal from checkout", async () => {
     vi.stubGlobal(
       "fetch",

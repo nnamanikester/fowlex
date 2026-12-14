@@ -20,10 +20,12 @@ export function BusinessPage({
   businessId,
   canOverride,
   canDeal = false,
+  canChange = false,
 }: {
   businessId: string;
   canOverride: boolean;
   canDeal?: boolean;
+  canChange?: boolean;
 }) {
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
@@ -67,6 +69,7 @@ export function BusinessPage({
             <BillingSection
               path={base}
               canDeal={canDeal}
+              canChange={canChange}
               data={billing}
               onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
             />

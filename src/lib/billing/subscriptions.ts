@@ -24,6 +24,8 @@ export type SubscriptionView = {
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   trialEndsAt: string | null;
+  /** A trial that needs a card, waiting for it. */
+  trialAwaitingCard: boolean;
   nextChargeAt: string | null;
   /** The saved card, as its owner knows it; null when there's none. */
   card: { last4: string; brand: string; expMonth: string; expYear: string; bank: string } | null;
@@ -45,6 +47,7 @@ export function toSubscriptionView(doc: SubscriptionDoc): SubscriptionView {
     currentPeriodStart: iso(doc.currentPeriodStart),
     currentPeriodEnd: iso(doc.currentPeriodEnd),
     trialEndsAt: iso(doc.trialEndsAt),
+    trialAwaitingCard: !!doc.trialAwaitingCard,
     nextChargeAt: iso(doc.nextChargeAt),
     card:
       doc.authorizationCode && card?.last4

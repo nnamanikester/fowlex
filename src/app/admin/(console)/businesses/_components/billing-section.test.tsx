@@ -120,6 +120,30 @@ describe("a business's billing in the console", () => {
     });
   });
 
+  it("extends a running trial, for staff who change subscriptions", async () => {
+    const calls = server();
+    const onChange = vi.fn(async () => {});
+    const trial = {
+      ...DATA,
+      subscription: { ...DATA.subscription!, status: "trialing" as const, trialEndsAt: "2027-01-29T09:00:00.000Z" },
+    };
+    const { rerender } = render(
+      <BillingSection path="/api/businesses/b1" canDeal={false} data={trial} onChange={onChange} />,
+    );
+    expect(screen.queryByRole("button", { name: "Extend trial" })).toBeNull();
+    expect(screen.getByText("Trial ends")).toBeTruthy();
+    rerender(<BillingSection path="/api/businesses/b1" canDeal={false} canChange data={trial} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Extend trial" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Days more"), { target: { value: "10" } });
+    fireEvent.change(within(dialog).getByLabelText("Why"), { target: { value: "Harvest week, they asked" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Extend trial" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/businesses/b1/trial", body: { days: 10, reason: "Harvest week, they asked" } },
+    ]);
+  });
+
   it("says when there's no subscription and no deal", () => {
     render(
       <BillingSection

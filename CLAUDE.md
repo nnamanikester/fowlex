@@ -90,3 +90,9 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   the `charge.success` webhook both call `settleBillingPayment()`, which claims the payment and
   applies it (`applyPaid`: active, the period, the plan, a reusable card saved) in one transaction,
   once. Phase 5 posts each successful payment to the wallet ledger and sets its `postedAt`.
+- Trials: sign-up calls `createBusiness({ ..., plan })`, which starts billing
+  (`src/lib/billing/start.ts`): trialing for the plan's days; a trial that needs a card waits
+  (read-only) for a ₦50 card check (`/api/billing/card`, refunded once the card is saved); a plan
+  with no trial reads only until its first payment. `createBusiness` without `plan` starts nothing.
+  Staff extend a trial with `subscription.change` and a reason. The daily job reminds owners 7, 3
+  and 1 days before the end, and at the end charges the saved card (`chargeDue`) or goes read-only.

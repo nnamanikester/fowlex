@@ -32,6 +32,7 @@ async function Business({ params }: Pick<PageProps<"/admin/businesses/[id]">, "p
       businessId={id}
       canOverride={canAdmin(admin.role, "features.override")}
       canDeal={canAdmin(admin.role, "deal.create")}
+      canChange={canAdmin(admin.role, "subscription.change")}
     />
   );
 }
