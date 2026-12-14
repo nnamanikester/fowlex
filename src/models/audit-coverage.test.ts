@@ -11,7 +11,8 @@ import { isAudited } from "./plugins/audit";
  * accounts (no business owns one: what happens to it is logged as events in each of its businesses,
  * and its name is copied onto each membership, which is audited), and Fowlex's own staff (no
  * business owns them: what they do is in the admin audit log, itself append-only), and the plans
- * businesses choose from (Fowlex's own; every change to one is in the admin audit log too).
+ * businesses choose from and Fowlex's billing settings (Fowlex's own; every change to either is in
+ * the admin audit log too).
  */
 const NOT_AUDITED = [
   "AuditLog",
@@ -23,6 +24,7 @@ const NOT_AUDITED = [
   "PlatformUser",
   "AdminAudit",
   "Plan",
+  "PlatformSettings",
 ];
 
 const audited = isAudited;

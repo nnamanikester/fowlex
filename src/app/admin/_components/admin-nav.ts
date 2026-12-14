@@ -9,6 +9,7 @@ import {
   Repeat,
   ScrollText,
   ServerCog,
+  Settings,
   UsersRound,
 } from "lucide-react";
 
@@ -82,6 +83,13 @@ export const ADMIN_NAV: AdminNavItem[] = [
     anyOf: ["operations.read"],
     phase: 7,
     about: "Scheduled jobs, webhooks and anything that needs a look.",
+  },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: Settings,
+    anyOf: ["plans.edit"],
+    about: "VAT on subscriptions, Fowlex's details on invoices, and the grace days.",
   },
   { href: "/staff", label: "Staff", icon: UsersRound, anyOf: ["staff.manage"], about: "Fowlex's own staff." },
   {
