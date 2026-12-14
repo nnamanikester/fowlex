@@ -16,6 +16,8 @@ export type PlatformSettingsView = {
   companyName: string;
   address: string;
   graceDays: number;
+  /** Days a read-only business's data is kept before its deletion is scheduled. */
+  retentionDays: number;
 };
 
 export const PLATFORM_DEFAULTS: PlatformSettingsView = {
@@ -25,6 +27,7 @@ export const PLATFORM_DEFAULTS: PlatformSettingsView = {
   companyName: "Fowlex",
   address: "",
   graceDays: 7,
+  retentionDays: 365,
 };
 
 /** Fowlex's billing settings: what's saved, or the defaults where nothing is. Read fresh. */
@@ -39,6 +42,7 @@ export async function platformSettings(): Promise<PlatformSettingsView> {
     companyName: saved.companyName || PLATFORM_DEFAULTS.companyName,
     address: saved.address ?? "",
     graceDays: saved.graceDays ?? PLATFORM_DEFAULTS.graceDays,
+    retentionDays: saved.retentionDays ?? PLATFORM_DEFAULTS.retentionDays,
   };
 }
 
@@ -63,7 +67,20 @@ export function validatePlatformSettings(input: Record<string, unknown>): Platfo
   const graceDays = input.graceDays;
   if (typeof graceDays !== "number" || !Number.isInteger(graceDays) || graceDays < 0 || graceDays > 60)
     throw new HttpError(400, "invalid", "Enter the grace days as a whole number, from 0 to 60.", "graceDays");
-  return { vatOn: input.vatOn !== false, vatRate, taxNumber, companyName, address, graceDays };
+  const retentionDays = input.retentionDays ?? PLATFORM_DEFAULTS.retentionDays;
+  if (
+    typeof retentionDays !== "number" ||
+    !Number.isInteger(retentionDays) ||
+    retentionDays < 30 ||
+    retentionDays > 3650
+  )
+    throw new HttpError(
+      400,
+      "invalid",
+      "Enter the days data is kept as a whole number, from 30 to 3650.",
+      "retentionDays",
+    );
+  return { vatOn: input.vatOn !== false, vatRate, taxNumber, companyName, address, graceDays, retentionDays };
 }
 
 /** Saves Fowlex's billing settings from the console (plans.edit), with a reason, audited. */

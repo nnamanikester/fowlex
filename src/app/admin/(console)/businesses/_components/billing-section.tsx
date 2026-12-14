@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import type { DeletionData } from "./deletion-section";
 import { ReasonDialog } from "./features-section";
 import { Field, FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit";
@@ -40,6 +41,8 @@ export type BillingData = {
   price: Price | null;
   deal: DealRow | null;
   deals: DealRow[];
+  /** Its data deletion, once one has been scheduled (src/lib/billing/retention.ts). */
+  deletion?: DeletionData | null;
 };
 
 const when = (iso: string) =>

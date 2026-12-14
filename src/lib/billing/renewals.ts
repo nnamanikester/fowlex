@@ -5,6 +5,7 @@ import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
 import { catchUpExpenses } from "./expense";
 import { catchUpInvoices } from "./invoices";
+import { scheduleDeletions } from "./retention";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
 import { endTrials, sendTrialReminders } from "./trials";
 import { connectDb } from "@/lib/db";
@@ -62,5 +63,16 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const dealNotices = await sendDealEndingNotices(now, origin);
   const expensesBooked = await catchUpExpenses();
   const invoicesSent = await catchUpInvoices(now, origin);
-  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices, expensesBooked, invoicesSent };
+  const deletionsScheduled = await scheduleDeletions(now, origin);
+  return {
+    trialsEnded,
+    renewed,
+    retried,
+    readOnly,
+    trialReminders,
+    dealNotices,
+    expensesBooked,
+    invoicesSent,
+    deletionsScheduled,
+  };
 }

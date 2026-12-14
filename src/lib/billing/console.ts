@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 
 import { dealAt, dealsOf } from "./deals";
 import { quoteFor } from "./quote";
+import { deletionOf } from "./retention";
 import { subscriptionOf, toSubscriptionView } from "./subscriptions";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
@@ -26,6 +27,7 @@ export async function businessBilling(id: string, now = new Date()) {
     ? await quoteFor(id, { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1, at: now })
     : null;
   return {
+    deletion: await deletionOf(id),
     subscription: sub ? toSubscriptionView(sub) : null,
     plan: quote && { id: quote.plan.id, name: quote.plan.name, version: quote.plan.version },
     price: quote?.price ?? null,

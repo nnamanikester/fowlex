@@ -142,6 +142,17 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 "subscription", id: paymentId }` (unique). ₦0 periods book nothing. The owner can change its
   category and farm (`updateExpense`, `SubscriptionFiling` in the expense sheet) and notes; it
   can't be deleted. The daily job books any left behind.
+- Cancelling (`src/lib/billing/cancel.ts`, `/api/billing/cancel`): `cancelAtPeriodEnd`, undoable until
+  the end; full use until then (a trial ends uncharged), then cancelled and read-only, every record
+  kept and every export (GETs) open.
+- Retention (`src/lib/billing/retention.ts`): after `PlatformSettings.retentionDays` (365, the
+  privacy policy's year) of reading only, the daily job schedules a `DataDeletion` for 30 days on
+  and emails the owners; on its day it's `due` and waits. Nothing is deleted until staff confirm in
+  the console (data.delete, a reason, the business's name typed). Staff stop it (data.delete) or
+  pause and resume it (business.suspend); paying stops it. `deleteBusinessData` hard-deletes from
+  the frozen `DELETED_COLLECTIONS` (a test fails when a model with `businessId` is on neither it
+  nor `KEPT_ON_DELETION`: Fowlex's payments, invoices and the deletion record are kept) and marks
+  the business closed. Uploaded files are left to the store's own clean-up.
 - Seams for what's next: plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is

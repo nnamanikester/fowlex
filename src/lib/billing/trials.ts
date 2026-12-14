@@ -156,11 +156,14 @@ export async function endTrials(now = new Date(), origin = appOrigin()) {
     await connectDb();
     return SubscriptionModel.find(
       { status: "trialing", trialAwaitingCard: { $ne: true }, trialEndsAt: { $lte: now } },
-      { businessId: 1, authorizationCode: 1 },
+      { businessId: 1, authorizationCode: 1, cancelAtPeriodEnd: 1 },
     ).lean();
   });
   for (const sub of ended)
     await inBusiness(sub.businessId, async () => {
+      // Cancelled during the trial: it ends there, nothing charged.
+      if (sub.cancelAtPeriodEnd)
+        return moveSubscription(sub.businessId, "cancelled", { cancelledAt: now, nextChargeAt: null }, { now });
       if (sub.authorizationCode) return chargeDue(sub.businessId, "trial_end", now, { origin });
       const moved = await moveSubscription(sub.businessId, "read_only", { nextChargeAt: null }, { now });
       if (!moved) return;
