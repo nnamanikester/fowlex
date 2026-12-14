@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getCurrentUser, requireUser } from "./current-user";
 import { SESSION_COOKIE, signSession } from "./jwt";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -24,7 +24,7 @@ process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => jar.clear());
 
 async function signedIn(overrides: Record<string, unknown> = {}) {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({
     farmId: farm._id,
     email: "ada@fowlex.com",

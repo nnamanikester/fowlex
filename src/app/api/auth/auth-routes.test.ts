@@ -10,7 +10,7 @@ import { hashPassword } from "@/lib/auth/hash";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/jwt";
 import { outbox } from "@/lib/email";
 import { inviteUser } from "@/lib/users/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -27,7 +27,7 @@ const sessionOf = async (response: Response) => {
 };
 
 async function seed(overrides: Record<string, unknown> = {}) {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({
     farmId: farm._id,
     email: "ada@fowlex.com",

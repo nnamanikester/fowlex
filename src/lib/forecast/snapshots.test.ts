@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { forecastAccuracy, SNAPSHOT_AHEAD, takeAllSnapshots, takeSnapshot } from "./snapshots";
 import { ExpenseModel } from "@/models/expense";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { ForecastSnapshotModel } from "@/models/forecast-snapshot";
 import { InvoiceModel } from "@/models/invoice";
 import { setupTestDb } from "@/test/db";
@@ -12,7 +12,7 @@ setupTestDb();
 
 /** A farm with income (₦) invoiced and rent paid in these months. */
 async function farm(months: Record<string, { income: number; costs: number }>) {
-  const { _id: farmId } = await FarmModel.create({ name: "Fowlex Farms" });
+  const { _id: farmId } = await makeFarm({ name: "Fowlex Farms" });
   for (const [month, { income, costs }] of Object.entries(months)) {
     await ExpenseModel.collection.insertOne({
       farmId,
@@ -70,7 +70,7 @@ describe("takeSnapshot", () => {
   });
 
   it("keeps nothing for a farm with no history, and runs for every farm", async () => {
-    const { _id } = await FarmModel.create({ name: "New farm" });
+    const { _id } = await makeFarm({ name: "New farm" });
     expect(await takeSnapshot(String(_id), "2026-11-01")).toBeNull();
     await farm(HISTORY);
     await farm(HISTORY);

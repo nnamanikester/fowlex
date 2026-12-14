@@ -2,16 +2,25 @@ import { type HydratedDocument, type InferSchemaType, model, models, Schema, typ
 
 import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
+export const FARM_STATUSES = ["active", "closed"] as const;
+
 /**
- * A farm: the owner of every other document (they all carry `farmId`). Fowlex runs one farm today;
- * the field is there so a second one never means a migration. Its settings live in Settings (1.11).
+ * A farm: one place where birds are kept, owned by a business (which may have several). Its houses,
+ * batches, logs and stock carry its `farmId`. A farm never moves to another business.
  */
 const schema = new Schema({
+  businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true, immutable: true },
   name: { type: String, required: true, trim: true },
+  address: { type: String, trim: true, default: "" },
+  /** The state (or region) it's in, for the business's own reports and its customers. */
+  state: { type: String, trim: true, default: "" },
+  /** A closed farm keeps its history; nothing new happens on it. */
+  status: { type: String, enum: FARM_STATUSES, default: "active" },
 });
 schema.plugin(basePlugin, { farm: false, audit: { label: (f) => String(f.name) } });
+schema.index({ businessId: 1, status: 1 });
 
-export type Farm = InferSchemaType<typeof schema> & Omit<Base, "farmId">;
+export type Farm = InferSchemaType<typeof schema> & Omit<Base, "farmId" | "businessId">;
 export type FarmDocument = HydratedDocument<Farm, SoftDeleteMethods>;
 
 // Reuse the compiled model across hot reloads.

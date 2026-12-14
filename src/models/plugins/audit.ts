@@ -17,7 +17,7 @@ export type AuditOptions = {
 type Plain = Record<string, unknown>;
 type Action = "create" | "update" | "delete" | "restore";
 
-const ALWAYS_EXCLUDED = ["_id", "__v", "createdAt", "updatedAt", "farmId", "createdBy"];
+const ALWAYS_EXCLUDED = ["_id", "__v", "createdAt", "updatedAt", "businessId", "farmId", "createdBy"];
 export const REDACTED = "•••";
 
 /**
@@ -124,7 +124,9 @@ export function auditPlugin(schema: Schema, options: AuditOptions = {}) {
       const doc = (after ?? before)!;
       return [
         {
-          farmId: doc.farmId ?? doc._id,
+          // A farm and a business are their own owners; everything else names its own.
+          businessId: modelName === "Business" ? doc._id : (doc.businessId ?? null),
+          farmId: modelName === "Farm" ? doc._id : (doc.farmId ?? null),
           actorId: actor?.id ?? null,
           actorName: actor?.name ?? "System",
           origin: actor ? (actor.origin ?? "person") : "system",

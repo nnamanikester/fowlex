@@ -1,5 +1,6 @@
 import { type InferSchemaType, model, models, Schema, type Model, type Types } from "mongoose";
 
+import { businessPlugin } from "./plugins/business";
 import { ORIGINS } from "@/lib/audit/context";
 
 /**
@@ -14,7 +15,8 @@ import { ORIGINS } from "@/lib/audit/context";
  */
 const schema = new Schema(
   {
-    farmId: { type: Schema.Types.ObjectId, ref: "Farm", required: true },
+    /** The farm it happened on; null for a change to the business itself. */
+    farmId: { type: Schema.Types.ObjectId, ref: "Farm", default: null },
     actorId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     actorName: { type: String, default: "System" },
     origin: { type: String, enum: [...ORIGINS, null], default: null },
@@ -37,11 +39,17 @@ const schema = new Schema(
   },
   { timestamps: { createdAt: true, updatedAt: false }, minimize: false },
 );
+// businessId: the business it belongs to (filled in from the farm when the writer only knows that).
+schema.plugin(businessPlugin);
 schema.index({ farmId: 1, createdAt: -1 });
 schema.index({ farmId: 1, model: 1, docId: 1 });
 schema.index({ farmId: 1, opId: 1 });
 
-export type AuditLog = InferSchemaType<typeof schema> & { _id: Types.ObjectId; createdAt: Date };
+export type AuditLog = InferSchemaType<typeof schema> & {
+  _id: Types.ObjectId;
+  businessId: Types.ObjectId | null;
+  createdAt: Date;
+};
 export type AuditChange = { field: string; before: unknown; after: unknown };
 /** The records a row belongs to, by field: `{ batchId: "…", itemId: "…", sourceKind: "purchase" }`. */
 export type AuditRefs = Record<string, string>;

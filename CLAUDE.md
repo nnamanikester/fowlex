@@ -24,3 +24,10 @@ request; a PR can't merge until the job passes.
 - There are no end-to-end tests. To see a feature work in a real browser while building it, drive
   the app with a throwaway check in `e2e/checks/` (`yarn check:app`; never committed, never in CI).
 - Run `yarn lint`, `yarn typecheck` and `yarn test --coverage` before opening a PR.
+
+## Data migrations
+
+A change to existing data ships as a migration in `src/lib/migrations` (listed in `index.ts`, oldest
+first), next to the code that needs it. Each runs once per database at deploy time (`yarn db:migrate`
+in `vercel-build`, before indexes), must be safe to run again, and is tested against the in-memory
+MongoDB. Try one on real data with `yarn db:migrate --dry-run`, which changes nothing.

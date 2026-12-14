@@ -5,7 +5,7 @@ import { POST as fixGap } from "./money-check/fix/route";
 import { GET as findGaps } from "./money-check/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createItem } from "@/lib/inventory/items";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { StockMovementModel } from "@/models/stock-movement";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
@@ -31,7 +31,7 @@ const req = (method: string, path: string, body?: unknown) =>
 
 /** An owner's farm with opening stock and a count gain recorded before either became spending. */
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
+  const f = await makeFarm({ name: "Fowlex Farms" });
   const user = await UserModel.create({ farmId: f._id, email: "owner@fowlex.com", name: "Ada", role: "owner" });
   session.user = { id: user.id, farmId: String(f._id), name: user.name, email: user.email, role: "owner" };
   const feed = await createItem(session.user, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });

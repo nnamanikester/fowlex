@@ -1,9 +1,12 @@
 import { type HydratedDocument, type Query, Schema, type Types } from "mongoose";
 
 import { type AuditOptions, auditPlugin } from "./audit";
+import { businessPlugin } from "./business";
 
 /** The fields every Fowlex document carries. */
 export type Base = {
+  /** The business that owns it; filled in from its farm (see businessPlugin). */
+  businessId: Types.ObjectId | null;
   farmId: Types.ObjectId;
   createdBy: Types.ObjectId | null;
   deletedAt: Date | null;
@@ -36,8 +39,9 @@ const QUERIES = [
 ] as const;
 
 /**
- * Adds what every document needs: `farmId` (each farm's data stays its own; `farm: false` for the
- * Farm model itself), `createdBy`, timestamps, soft delete and the audit log. Deleted documents are
+ * Adds what every document needs: `businessId` and `farmId` (each business's data stays its own;
+ * `farm: false` for the Farm and Business models themselves), `createdBy`, timestamps, soft delete
+ * and the audit log. Deleted documents are
  * left out of every query and aggregation unless it asks for them with WITH_DELETED, so a deleted
  * expense can't leak into a report. `audit: false` only for records that are themselves secrets.
  */
@@ -54,7 +58,7 @@ export function basePlugin(
     audit?: AuditOptions | false;
   } = {},
 ) {
-  if (farm)
+  if (farm) {
     schema.add({
       farmId: {
         type: Schema.Types.ObjectId,
@@ -63,6 +67,8 @@ export function basePlugin(
         index: uniquePerFarm ? { unique: true } : true,
       },
     });
+    businessPlugin(schema);
+  }
   schema.add({
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null, index: true },

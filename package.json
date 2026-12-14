@@ -16,7 +16,8 @@
     "db": "node scripts/dev-db.mjs",
     "user:create": "tsx scripts/create-user.mts",
     "db:indexes": "tsx scripts/db-indexes.mts",
-    "vercel-build": "yarn db:indexes && next build"
+    "db:migrate": "tsx scripts/migrate.mts",
+    "vercel-build": "yarn db:migrate && yarn db:indexes && next build"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

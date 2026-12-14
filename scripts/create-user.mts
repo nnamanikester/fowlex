@@ -1,5 +1,5 @@
 /**
- * Creates someone who can sign in, and the farm the first time.
+ * Creates someone who can sign in, and the business and its farm the first time.
  *
  *   yarn user:create --email ada@fowlex.com --name "Ada Obi" [--role owner] [--password ...]
  *
@@ -12,6 +12,7 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 
 import { ROLES, type Role } from "../src/lib/auth/permissions";
+import { createBusiness, createFarm } from "../src/lib/businesses/service";
 import { FarmModel } from "../src/models/farm";
 import { UserModel } from "../src/models/user";
 
@@ -49,7 +50,9 @@ if (password.length < 8) {
 }
 
 await mongoose.connect(process.env.MONGODB_URI);
-const farm = (await FarmModel.findOne()) ?? (await FarmModel.create({ name: "Fowlex Farms" }));
+const farm =
+  (await FarmModel.findOne()) ??
+  (await createFarm((await createBusiness({ name: "Fowlex Farms" }))._id, { name: "Fowlex Farms" }));
 const user = await UserModel.create({
   farmId: farm._id,
   email: values.email,

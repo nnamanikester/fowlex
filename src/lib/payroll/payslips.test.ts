@@ -11,7 +11,7 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { createAdvance } from "@/lib/people/advances";
 import { createEmployee } from "@/lib/people/service";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -34,7 +34,7 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 async function approved() {
-  const farm = await FarmModel.create({ name: "Green Acres Farm" });
+  const farm = await makeFarm({ name: "Green Acres Farm" });
   const owner: CurrentUser = {
     id: String(oid()),
     farmId: String(farm._id),
@@ -147,7 +147,7 @@ describe("payslips", () => {
   });
 
   it("gives a payslip to someone whose advance took all their pay, with nothing to send", async () => {
-    const farm = await FarmModel.create({ name: "Small Farm" });
+    const farm = await makeFarm({ name: "Small Farm" });
     const owner: CurrentUser = {
       id: String(oid()),
       farmId: String(farm._id),

@@ -5,7 +5,7 @@ import { createItem } from "./items";
 import { recordMovement } from "./movements";
 import { GET as cron } from "@/app/api/cron/low-stock/route";
 import { outbox } from "@/lib/email";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -14,7 +14,7 @@ beforeEach(() => outbox().splice(0));
 afterEach(() => vi.unstubAllEnvs());
 
 async function farm() {
-  const f = await FarmModel.create({ name: "Fowlex Farms" });
+  const f = await makeFarm({ name: "Fowlex Farms" });
   const farmId = String(f._id);
   const owner = await UserModel.create({ farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
   await UserModel.create({ farmId, email: "bayo@fowlex.com", name: "Bayo", role: "owner", status: "disabled" });

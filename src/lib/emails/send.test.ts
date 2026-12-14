@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appOrigin, farmBrand, sendTemplate } from "./send";
 import { passwordReset } from "./templates";
 import { outbox } from "@/lib/email";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { SettingsModel } from "@/models/settings";
 import { oid, setupTestDb } from "@/test/db";
 
@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("sending in the farm's brand", () => {
   it("uses the farm's name until the business name is set, and only a PNG or JPEG logo", async () => {
-    const farm = await FarmModel.create({ name: "Green Acres" });
+    const farm = await makeFarm({ name: "Green Acres" });
     const farmId = String(farm._id);
     expect(await farmBrand(farmId)).toMatchObject({
       name: "Green Acres",
@@ -44,7 +44,7 @@ describe("sending in the farm's brand", () => {
   });
 
   it("sends HTML and plain text, with replies going to the farm", async () => {
-    const farm = await FarmModel.create({ name: "Green Acres" });
+    const farm = await makeFarm({ name: "Green Acres" });
     await sendTemplate(String(farm._id), "ada@x.ng", passwordReset({ name: "Ada", link: "https://a/b", minutes: 30 }), {
       attachments: [{ filename: "a.pdf", content: "AA==" }],
     });

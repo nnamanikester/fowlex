@@ -4,7 +4,7 @@ import { acceptInvite, inviteUser, listTeam, previewInvite, resendInvite, revoke
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { outbox } from "@/lib/email";
-import { FarmModel } from "@/models/farm";
+import { makeFarm } from "@/test/farm";
 import { UserModel } from "@/models/user";
 import { setupTestDb } from "@/test/db";
 
@@ -13,7 +13,7 @@ setupTestDb();
 const ORIGIN = "https://app.fowlex.com";
 
 async function setup() {
-  const farm = await FarmModel.create({ name: "Fowlex Farms" });
+  const farm = await makeFarm({ name: "Fowlex Farms" });
   const owner = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
   const actor: CurrentUser = { id: owner.id, farmId: String(farm._id), name: "Ada", email: owner.email, role: "owner" };
   return { farm, owner, actor };
@@ -147,7 +147,7 @@ describe("updateMember", () => {
   it("won't let you turn yourself off, or touch another farm's people", async () => {
     const { actor, owner } = await setup();
     expect(await refusal(updateMember(actor, owner.id, { status: "disabled" }))).toMatchObject({ code: "self" });
-    const other = await FarmModel.create({ name: "Other" });
+    const other = await makeFarm({ name: "Other" });
     const stranger = await UserModel.create({ farmId: other._id, email: "s@other.com", name: "S", role: "staff" });
     expect(await refusal(updateMember(actor, stranger.id, { role: "manager" }))).toMatchObject({ status: 404 });
   });
