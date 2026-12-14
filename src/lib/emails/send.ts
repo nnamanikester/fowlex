@@ -2,6 +2,7 @@ import "server-only";
 
 import { type Brand, renderEmail } from "./layout";
 import type { Built } from "./templates";
+import { paletteFor } from "@/lib/brand/palette";
 import { connectDb } from "@/lib/db";
 import { type Email, sendEmail } from "@/lib/email";
 import { appNameOf } from "@/lib/settings/rules";
@@ -22,7 +23,7 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
   const [s, business] = await Promise.all([
     SettingsModel.findOne(
       { businessId: id },
-      { businessName: 1, appName: 1, logoUrl: 1, address: 1, phone: 1, email: 1 },
+      { businessName: 1, appName: 1, logoUrl: 1, address: 1, phone: 1, email: 1, brand: 1 },
     ).lean(),
     BusinessModel.findOne({ _id: id }, { name: 1 }).lean(),
   ]);
@@ -36,6 +37,8 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
     address: s?.address || undefined,
     phone: s?.phone || undefined,
     email: s?.email || undefined,
+    // Its own colours on the band, buttons and links, when it has them and its plan includes them.
+    colours: paletteFor(s, business),
   };
 }
 

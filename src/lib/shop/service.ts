@@ -8,6 +8,7 @@ import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { layerStage } from "@/lib/batches/rules";
+import type { BrandSetting } from "@/lib/brand/palette";
 import { listBatches } from "@/lib/batches/service";
 import { contractFor } from "@/lib/contracts/service";
 import { addDays, today as lagosToday } from "@/lib/dates";
@@ -16,7 +17,7 @@ import { sendTemplate } from "@/lib/emails/send";
 import { newOnlineOrder, orderConfirmed } from "@/lib/emails/templates";
 import { syncOrderInvoice } from "@/lib/invoices/service";
 import { orderTotal } from "@/lib/sales/rules";
-import { readSettings, withOwnName } from "@/lib/settings/service";
+import { brandOf, readSettings, withOwnName } from "@/lib/settings/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { appNameOf } from "@/lib/settings/rules";
 import { BusinessModel } from "@/models/business";
@@ -178,6 +179,8 @@ async function sellableIn(businessId: string, today: string) {
 
 export type Offer = {
   farm: { name: string; phone: string; email: string; address: string };
+  /** The business's own colours for the page, or none for Fowlex's. */
+  brand: BrandSetting;
   slug: string;
   /** What the farm sells at, the usual price first. */
   prices: PriceOption[];
@@ -216,6 +219,7 @@ export async function shopOffer(slug: string, today = lagosToday()): Promise<Off
   const weightGrams = total ? Math.round(batches.reduce((sum, b) => sum + b.weightGrams * b.free, 0) / total) : 0;
   return {
     farm: { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address },
+    brand: brandOf(doc),
     slug: doc.shopSlug!,
     prices: doc.priceList,
     delivers: doc.shopDelivers,

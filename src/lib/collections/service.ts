@@ -7,6 +7,7 @@ import { Types } from "mongoose";
 import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import type { BrandSetting } from "@/lib/brand/palette";
 import { withFee } from "@/lib/paystack/fees";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -290,6 +291,8 @@ export async function payLinkToken(businessId: string, invoiceId: string) {
 export type PayPage = {
   token: string;
   farm: { name: string; phone: string; email: string };
+  /** The business's own colours for the page, or none for Fowlex's. */
+  brand: BrandSetting;
   customerName: string;
   number: string;
   issueDate: string;
@@ -334,6 +337,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
   return {
     token,
     farm: { name: appNameOf(settings), phone: settings.phone, email: settings.email },
+    brand: settings.brand,
     customerName: customer?.name ?? "",
     number: invoice.number,
     issueDate: invoice.issueDate,

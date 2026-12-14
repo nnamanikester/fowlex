@@ -40,6 +40,8 @@ describe("sending in the farm's brand", () => {
       address: undefined,
       phone: "0803",
       email: "hi@ga.ng",
+      // No colours of its own: Fowlex's.
+      colours: null,
     });
     // A farm's id is taken for its business.
     expect((await farmBrand(farmId)).name).toBe("Green Acres Ltd");

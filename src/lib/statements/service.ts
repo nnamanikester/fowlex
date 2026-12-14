@@ -5,6 +5,7 @@ import { Types } from "mongoose";
 import { AGING_BANDS, type AgingBand, agingBand } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { paletteFor } from "@/lib/brand/palette";
 import { type DateRange, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
@@ -130,7 +131,13 @@ export async function statementPdf(
     title: `Statement ${s.customer.name}`,
     kind: "Statement",
     reference: `${pdfDay(s.range.from)} to ${pdfDay(s.range.to)}`,
-    brand: { name, address: settings.address, phone: settings.phone, email: settings.email },
+    brand: {
+      name,
+      address: settings.address,
+      phone: settings.phone,
+      email: settings.email,
+      colours: paletteFor(settings),
+    },
   });
   doc.parties([
     { label: "Statement for", lines: [s.customer.name, s.customer.address ?? "", s.customer.email ?? ""] },
