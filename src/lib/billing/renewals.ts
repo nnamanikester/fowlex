@@ -3,6 +3,7 @@ import "server-only";
 import { chargeDue } from "./charge";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
+import { catchUpExpenses } from "./expense";
 import { catchUpInvoices } from "./invoices";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
 import { endTrials, sendTrialReminders } from "./trials";
@@ -59,6 +60,7 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const { retried, readOnly } = await runDunning((id, attempt) => retryCharge(id, attempt, now, origin), now, origin);
   const trialReminders = await sendTrialReminders(now, origin);
   const dealNotices = await sendDealEndingNotices(now, origin);
+  const expensesBooked = await catchUpExpenses();
   const invoicesSent = await catchUpInvoices(now, origin);
-  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices, invoicesSent };
+  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices, expensesBooked, invoicesSent };
 }

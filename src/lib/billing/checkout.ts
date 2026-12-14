@@ -11,7 +11,8 @@ import {
   pricedFields,
   settleBillingPayment,
 } from "./payments";
-import { deliverInvoice, invoicesOf } from "./invoices";
+import { afterPaid } from "./expense";
+import { invoicesOf } from "./invoices";
 import { openCheckout } from "./paystack";
 import { platformSettings } from "./platform";
 import { quoteFor } from "./quote";
@@ -137,7 +138,7 @@ export async function startCheckout(actor: CurrentUser, input: Record<string, un
       await applyPaid(made.toObject() as PaymentDoc, null, now, session);
       return made;
     });
-    await deliverInvoice(made._id, origin);
+    await afterPaid(made._id, origin);
     return { paid: true as const, reference, price };
   }
   await BillingPaymentModel.create(fields);
