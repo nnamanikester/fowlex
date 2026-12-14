@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { naira, newDoc, pdfDay } from "./pdf";
+import { naira, newDoc, pdfDay, SENT_WITH } from "./pdf";
 
 const brand = {
   name: "Green Acres Farms",
@@ -95,6 +95,18 @@ describe("the document kit", () => {
     expect(doc.pageCount()).toBeGreaterThan(2);
     const all = await pages(await doc.save("x"));
     expect(all[0].getWidth()).toBeGreaterThan(all[0].getHeight());
+  });
+
+  it("names the business it's from, and says quietly on every page that it was sent with Fowlex", async () => {
+    const doc = await newDoc({ title: "Invoice INV-1", kind: "Invoice", reference: "INV-1", brand });
+    doc.section({ reference: "INV-2" });
+    const file = await PDFDocument.load(await doc.save("Green Acres Farms · Invoice INV-1"));
+    expect(file.getAuthor()).toBe("Green Acres Farms");
+    const drawn = doc.drawnText().split("\n");
+    expect(drawn).toContain("Green Acres Farms");
+    expect(drawn.filter((l) => l === SENT_WITH)).toHaveLength(2);
+    expect(SENT_WITH).toBe("Sent with Fowlex · fowlex.com");
+    expect(drawn.join(" ")).not.toContain("Fowlex Farms");
   });
 
   it("starts a fully headed page for each of several documents in one file", async () => {

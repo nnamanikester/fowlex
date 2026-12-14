@@ -41,6 +41,9 @@ export const COLORS = {
 } as const;
 export type Tone = keyof typeof COLORS.tones;
 
+/** The quiet line at the foot of every page a business sends: the product it's made with. */
+export const SENT_WITH = "Sent with Fowlex · fowlex.com";
+
 /** A4, in points. */
 export const A4: [number, number] = [595.28, 841.89];
 const MARGIN = 48;
@@ -106,6 +109,8 @@ export async function newDoc(o: Options) {
   const right = W - MARGIN;
   const width = right - left;
   const pages: PDFPage[] = [];
+  /** Every piece of text drawn, in order: what a reader sees (the file's text is glyph ids). */
+  const drawn: string[] = [];
   let page!: PDFPage;
   let y = 0;
 
@@ -139,6 +144,7 @@ export async function newDoc(o: Options) {
     const f = fonts[font];
     const t = clean(s, f);
     const w = f.widthOfTextAtSize(t, sz);
+    drawn.push(t);
     page.drawText(t, {
       x: align === "right" ? x - w : align === "center" ? x - w / 2 : x,
       y: at,
@@ -480,10 +486,13 @@ export async function newDoc(o: Options) {
         rule(FOOT - 18, left, right, COLORS.line, 0.5);
         text(footer, left, FOOT - 34, { size: 8, color: COLORS.subtle });
         text(`Page ${i + 1} of ${pages.length}`, right, FOOT - 34, { size: 8, color: COLORS.subtle, align: "right" });
+        text(SENT_WITH, left, FOOT - 46, { size: 7, color: COLORS.subtle });
       });
       return pdf.save();
     },
     pageCount: () => pages.length,
+    /** The text drawn so far, a piece a line. */
+    drawnText: () => drawn.join("\n"),
     /** A new page with the full head, for the next of several in one file (a run's payslips). */
     section(next: Pick<Options, "reference" | "status">) {
       o.reference = next.reference;

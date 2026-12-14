@@ -10,6 +10,7 @@ import { payslip as payslipEmail } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
 import { PAY_TYPE_LABELS, type PayType } from "@/lib/people/rules";
+import { withOwnName } from "@/lib/settings/service";
 import { maskAccount } from "@/lib/suppliers/rules";
 import { BusinessModel } from "@/models/business";
 import { EmployeeModel } from "@/models/employee";
@@ -205,12 +206,9 @@ export async function resendPayslip(businessId: string, runId: string, lineId: s
 
 async function render(businessId: string, slips: Payslip[]) {
   const first = slips[0];
-  const settings = await SettingsModel.findOne(
-    { businessId },
-    { businessName: 1, address: 1, phone: 1, email: 1 },
-  ).lean();
-  const name =
-    (settings?.businessName && settings.businessName !== "Fowlex Farms" ? settings.businessName : first.farm) || "Farm";
+  const found = await SettingsModel.findOne({ businessId }, { businessName: 1, address: 1, phone: 1, email: 1 }).lean();
+  const settings = await withOwnName(businessId, { address: "", phone: "", email: "", ...found });
+  const name = settings.businessName || first.farm || "Farm";
   const doc = await newDoc({
     title: slips.length === 1 ? `Payslip ${first.number}` : `Payslips ${first.period}`,
     kind: "Payslip",

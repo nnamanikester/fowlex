@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { defaultName, priceEstimate, priceLabel, validatePrices } from "./prices";
-import { dayLabel, readyOn, slugFrom, validateOnlineOrder } from "./rules";
+import { dayLabel, readyOn, validateOnlineOrder } from "./rules";
 import { farmPrices, placeOnlineOrder, shopOffer, shopSettings, updateShop } from "./service";
 import { createBatch } from "@/lib/batches/service";
 import { createContract } from "@/lib/contracts/service";
@@ -12,6 +12,7 @@ import { createHouse } from "@/lib/houses/service";
 import { listOrders, priceFor } from "@/lib/sales/service";
 import { getSettings } from "@/lib/settings/service";
 import { BusinessModel } from "@/models/business";
+import { SettingsModel } from "@/models/settings";
 import { UserModel } from "@/models/user";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
@@ -29,10 +30,10 @@ const refusal = (p: Promise<unknown>) =>
   );
 
 /** A farm with two batches (one ready now, one in five days) and its order page on at ₦3,200 a kg. */
-async function farm({ on = true } = {}) {
+async function farm({ on = true, name = "Fowlex Farms", businessSlug = "fowlex-farms" } = {}) {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
-  await BusinessModel.updateOne({ _id: owner.businessId }, { name: "Fowlex Farms" });
+  await BusinessModel.updateOne({ _id: owner.businessId }, { name, slug: businessSlug });
   await UserModel.create({ farmId: owner.farmId, email: `ada-${owner.id}@f.com`, name: "Ada", role: "owner" });
   const house = await createHouse(owner, { name: "House 1", capacity: 50_000 });
   const place = async (placedOn: string, delivered: number) =>
@@ -72,7 +73,7 @@ async function farm({ on = true } = {}) {
 }
 
 describe("the order page", () => {
-  it("is off until a price is set and it's turned on, then gets an address from the farm's name", async () => {
+  it("is off until a price is set and it's turned on, then gets the business's own slug as its address", async () => {
     const { owner } = await farm({ on: false });
     expect(await shopSettings(owner.businessId)).toMatchObject({
       enabled: false,
@@ -97,12 +98,31 @@ describe("the order page", () => {
       delivers: false,
       prices: [{ name: "Live bird", pricing: "perBird", priceKobo: 700_000 }],
     });
-    // Another farm with the same name gets its own address.
-    const other = await farm();
-    expect(other.slug).toBe("fowlex-farms-2");
+    // Another business, even one with the same name, has its own slug, and so its own address.
+    const other = await farm({ businessSlug: "fowlex-farms-k3f9" });
+    expect(other.slug).toBe("fowlex-farms-k3f9");
     expect((await updateShop(owner, { enabled: false })).slug).toBe("fowlex-farms");
     expect(await shopOffer("fowlex-farms", TODAY)).toBeNull();
     expect(await shopOffer("NOT A SLUG", TODAY)).toBeNull();
+  });
+
+  it("keeps an order link one business's across Fowlex: a slug another's page already has gets a number", async () => {
+    const first = await farm({ name: "Green Acres", businessSlug: "green-acres" });
+    expect(first.slug).toBe("green-acres");
+    // An older link, made before order links came from the business's slug.
+    const later = await farm({ on: false, name: "Kester Birds", businessSlug: "kester-birds" });
+    await SettingsModel.updateOne({ businessId: first.owner.businessId }, { shopSlug: "kester-birds" });
+    const on = await updateShop(later.owner, {
+      enabled: true,
+      prices: [{ name: "", pricing: "perBird", priceKobo: 700_000 }],
+    });
+    expect(on.slug).toBe("kester-birds-2");
+    expect((await shopOffer("kester-birds", TODAY))!.farm.name).toBe("Green Acres");
+    expect((await shopOffer("kester-birds-2", TODAY))!.farm.name).toBe("Kester Birds");
+    // The database holds it too: two pages never share an address.
+    await expect(
+      SettingsModel.updateOne({ businessId: later.owner.businessId }, { shopSlug: "kester-birds" }),
+    ).rejects.toMatchObject({ code: 11000 });
   });
 
   it("offers each day's birds: ready batches now, younger ones from a week before their selling age", async () => {
@@ -233,9 +253,7 @@ describe("the order page", () => {
 });
 
 describe("order page rules", () => {
-  it("makes addresses, ready days, labels and estimates", () => {
-    expect(slugFrom("Fowlex Farms Ltd.")).toBe("fowlex-farms-ltd");
-    expect(slugFrom("***")).toBe("farm");
+  it("makes ready days, labels and estimates", () => {
     expect(readyOn("2026-10-27", 42, TODAY)).toBe("2026-12-01");
     expect(readyOn("2026-10-01", 42, TODAY)).toBe(TODAY);
     expect([TODAY, "2026-11-28", "2026-11-30"].map((d) => dayLabel(d, TODAY))).toEqual([

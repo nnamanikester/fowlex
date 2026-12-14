@@ -4,6 +4,7 @@ import { type Brand, renderEmail } from "./layout";
 import type { Built } from "./templates";
 import { connectDb } from "@/lib/db";
 import { type Email, sendEmail } from "@/lib/email";
+import { appNameOf } from "@/lib/settings/rules";
 import { businessOfFarm } from "@/lib/tenancy/farm-business";
 import { BusinessModel } from "@/models/business";
 import { SettingsModel } from "@/models/settings";
@@ -25,12 +26,11 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
     ).lean(),
     BusinessModel.findOne({ _id: id }, { name: 1 }).lean(),
   ]);
-  // The app name, else the business name once it's set; until then the business's own name.
-  const named = s?.appName?.trim() || (s?.businessName && s.businessName !== "Fowlex Farms" ? s.businessName : null);
   // Mail apps don't show SVG: only a PNG or JPEG logo goes in; otherwise the Fowlex mark and the name.
   const logo = s?.logoUrl && /^https:\/\/.+\.(png|jpe?g)(\?.*)?$/i.test(s.logoUrl) ? s.logoUrl : null;
   return {
-    name: named ?? business?.name ?? s?.businessName ?? "Fowlex Farms",
+    // The app name, else the business name once it's set; until then the business's own name.
+    name: appNameOf(s ?? {}, business?.name ?? "") || "Fowlex",
     logoUrl: logo,
     origin,
     address: s?.address || undefined,

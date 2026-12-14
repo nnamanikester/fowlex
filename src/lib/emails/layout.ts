@@ -14,8 +14,11 @@
  * behind (brand/README.md).
  */
 
+/** Where "Sent with Fowlex", at the foot of every email and PDF a business sends, leads. */
+export const FOWLEX_URL = "https://fowlex.com";
+
 export type Brand = {
-  /** The farm's name, as its customers and staff know it. */
+  /** The business's name, as its customers and staff know it. */
   name: string;
   /** Absolute URL of the farm's logo (a PNG or JPEG), or null for the Fowlex mark and the name. */
   logoUrl: string | null;
@@ -221,7 +224,7 @@ ${content.reason ? `<p style="margin:0;font-size:12px;line-height:18px;color:${C
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
-<p class="fx-foot" style="margin:16px 0 0;font-size:11px;line-height:16px;color:${C.subtle};font-family:${FONT};">Sent with Fowlex, the farm's books and birds in one place.</p>
+<p class="fx-foot" style="margin:16px 0 0;font-size:11px;line-height:16px;color:${C.subtle};font-family:${FONT};">Sent with <a href="${FOWLEX_URL}" style="color:${C.subtle};text-decoration:underline;">Fowlex</a></p>
 </td></tr>
 </table>
 </body>
@@ -235,6 +238,8 @@ ${content.reason ? `<p style="margin:0;font-size:12px;line-height:18px;color:${C
     brand.name,
     ...contact,
     ...(content.reason ? ["", content.reason] : []),
+    "",
+    `Sent with Fowlex: ${FOWLEX_URL}`,
   ].join("\n");
   return { html, text };
 }

@@ -14,7 +14,6 @@ import { hashToken, newToken } from "@/lib/auth/tokens";
 import { connectDb, withTransaction } from "@/lib/db";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { teamInvite } from "@/lib/emails/templates";
-import { FarmModel } from "@/models/farm";
 import { InviteModel } from "@/models/invite";
 import { CustomerModel } from "@/models/customer";
 import { type UserDocument, UserModel } from "@/models/user";
@@ -141,16 +140,17 @@ export async function previewInvite(token: string) {
   if (invite.acceptedAt) return { ok: false, reason: "used" } as const;
   if (invite.expiresAt < new Date()) return { ok: false, reason: "expired" } as const;
   return inBusiness(invite.businessId, async () => {
-    const [inviter, farm] = await Promise.all([
+    const [inviter, brand] = await Promise.all([
       invite.createdBy ? UserModel.findById(invite.createdBy, { name: 1 }).lean() : null,
-      FarmModel.findById(invite.farmId).lean(),
+      farmBrand(String(invite.businessId)),
     ]);
     return {
       ok: true,
       email: invite.email,
       role: invite.role as Role,
       invitedBy: inviter?.name ?? null,
-      farmName: farm?.name ?? "Fowlex",
+      // The business, as its invite email named it.
+      farmName: brand.name,
     } as const;
   });
 }

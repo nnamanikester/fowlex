@@ -81,6 +81,11 @@ export function WorkspaceProvider({
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 
+/** The name the business goes by (its app name, else its business name); empty outside the dashboard. */
+export function useBusinessName() {
+  return React.useContext(WorkspaceContext)?.farmName ?? "";
+}
+
 export function useWorkspace() {
   const workspace = React.useContext(WorkspaceContext);
   if (!workspace) throw new Error("useWorkspace must be used inside WorkspaceProvider");

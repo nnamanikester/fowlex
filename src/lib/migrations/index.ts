@@ -1,10 +1,16 @@
 import { businessesMigration } from "./2026-12-14-businesses";
 import { levelsMigration } from "./2026-12-16-levels";
 import { levelsRepairMigration } from "./2026-12-17-levels-repair";
+import { businessNamesMigration } from "./2026-12-18-business-names";
 import type { Migration } from "./runner";
 
 /**
  * Every data migration, oldest first. Each runs once per database, at deploy time (yarn db:migrate,
  * before indexes are built), so the code that needs it never meets data it doesn't expect.
  */
-export const MIGRATIONS: Migration[] = [businessesMigration, levelsMigration, levelsRepairMigration];
+export const MIGRATIONS: Migration[] = [
+  businessesMigration,
+  levelsMigration,
+  levelsRepairMigration,
+  businessNamesMigration,
+];

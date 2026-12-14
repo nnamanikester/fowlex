@@ -5,6 +5,7 @@ import { getSettings, nextInvoiceNumber, readSettings, updateSettings } from "./
 import { HttpError } from "@/lib/auth/guard";
 import { runAs } from "@/lib/audit/context";
 import { AuditLogModel } from "@/models/audit-log";
+import { BusinessModel } from "@/models/business";
 import { SettingsModel } from "@/models/settings";
 import { actor as signedIn, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -22,9 +23,11 @@ const NOV = new Date("2026-11-26T12:00:00Z");
 describe("settings", () => {
   it("starts with the defaults, once per business", async () => {
     const { businessId } = await actor();
+    await BusinessModel.updateOne({ _id: businessId }, { name: "Green Acres" });
     const settings = await readSettings(businessId);
     expect(settings).toMatchObject({
-      businessName: "Fowlex Farms",
+      // None set: the business's own name.
+      businessName: "Green Acres",
       invoicePrefix: "INV",
       nextInvoiceNumber: 1,
       paymentTermsDays: 14,
@@ -39,6 +42,22 @@ describe("settings", () => {
     });
     await Promise.all([getSettings(businessId), getSettings(businessId), getSettings(businessId)]);
     expect(await SettingsModel.countDocuments({ businessId })).toBe(1);
+    expect((await getSettings(businessId)).businessName).toBe("");
+  });
+
+  it("keeps no business name until one is set, so the business's own name carries on", async () => {
+    const a = await actor();
+    await BusinessModel.updateOne({ _id: a.businessId }, { name: "Green Acres" });
+    // The form saved as it came: still none set.
+    const saved = await updateSettings(a, { ...(await readSettings(a.businessId)), phone: "0803" });
+    expect(saved.businessName).toBe("Green Acres");
+    expect((await getSettings(a.businessId)).businessName).toBe("");
+    await BusinessModel.updateOne({ _id: a.businessId }, { name: "Green Acres Farms" });
+    expect((await readSettings(a.businessId)).businessName).toBe("Green Acres Farms");
+    // Named: it's the settings' own from then on.
+    await updateSettings(a, { ...(await readSettings(a.businessId)), businessName: "Green Acres Ltd" });
+    await BusinessModel.updateOne({ _id: a.businessId }, { name: "Something Else" });
+    expect((await readSettings(a.businessId)).businessName).toBe("Green Acres Ltd");
   });
 
   it("changing the invoice prefix changes the number on the next invoice", async () => {

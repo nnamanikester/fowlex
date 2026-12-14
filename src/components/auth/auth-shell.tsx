@@ -31,7 +31,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
               Your farm, in one place.
             </h2>
             <p className="max-w-sm text-base leading-7 text-white/75">
-              Birds, feed, money and people: what Fowlex Farms has, spends and earns.
+              Birds, feed, money and people: what your farm has, spends and earns.
             </p>
           </div>
           <ul className="space-y-4 text-sm">
@@ -48,7 +48,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="text-xs text-white/60">Fowlex Farms</p>
+        <p className="text-xs text-white/60">Fowlex</p>
         <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-white/10 blur-3xl" />
       </aside>
 
@@ -75,7 +75,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-[25rem] animate-slide-up">{children}</div>
         </main>
         <footer className="flex items-center justify-between gap-3 px-5 py-5 text-xs text-fg-subtle sm:px-10">
-          <span>Fowlex Farms</span>
+          <span>Fowlex</span>
           <ThemeToggle />
         </footer>
       </div>

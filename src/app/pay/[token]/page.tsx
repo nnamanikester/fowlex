@@ -6,7 +6,15 @@ import { PayView } from "./_components/pay-view";
 import { payPage, returnFromCheckout } from "@/lib/collections/service";
 import { paystackMode } from "@/lib/paystack/client";
 
-export const metadata: Metadata = { title: "Pay your invoice", robots: { index: false } };
+/** The tab says whose bill it is, in the business's own name. */
+export async function generateMetadata({ params }: PageProps<"/pay/[token]">): Promise<Metadata> {
+  await connection();
+  const data = await payPage((await params).token);
+  return {
+    title: data ? { absolute: `Pay ${data.farm.name}` } : "Pay your invoice",
+    robots: { index: false },
+  };
+}
 
 /**
  * An invoice's pay link: the bill, what's left, and paying it by card, bank app, USSD or
