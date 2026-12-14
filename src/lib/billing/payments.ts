@@ -7,6 +7,7 @@ import { type ClientSession, Types } from "mongoose";
 import { applyCardCheck, refundCardCheck } from "./card";
 import { afterPaid } from "./expense";
 import { issueInvoice } from "./invoices";
+import { stopDeletionOnPayment } from "./retention";
 import { type Verified, verifyPayment } from "./paystack";
 import type { Price } from "./price";
 import { type Interval, periodEnd } from "./status";
@@ -128,6 +129,8 @@ export async function applyPaid(payment: PaymentDoc, verified: Verified | null, 
     await SubscriptionModel.create([{ businessId, ...fields, status: "active", statusChangedAt: now }], { session });
   else await moveSubscription(businessId, "active", fields, { session, now });
   await setSubscriptionPlan(businessId, payment.planId, session);
+  // Paid: a deletion on its way (src/lib/billing/retention.ts) won't happen.
+  await stopDeletionOnPayment(businessId, now, session);
   await BillingPaymentModel.updateOne(
     { _id: payment._id, businessId },
     { $set: { periodStart: start, periodEnd: end } },

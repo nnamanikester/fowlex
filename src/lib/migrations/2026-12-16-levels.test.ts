@@ -56,6 +56,7 @@ describe("the levels migration", () => {
             "deals",
             "billingpayments",
             "billinginvoices",
+            "datadeletions",
           ].includes(name),
       );
     now.push("forecastsnapshots");

@@ -553,6 +553,41 @@ describe("the billing page", () => {
       expect(await screen.findByText("Pay what's due first.")).toBeTruthy();
     });
 
+    it("cancels at the period's end, saying what happens, and can be taken back", async () => {
+      const sent = server(() => ({ ok: true }));
+      render(<BillingPage data={ACTIVE} />);
+      const section = screen.getByRole("region", { name: "Cancel your subscription" });
+      fireEvent.click(within(section).getByRole("button", { name: "Cancel your subscription" }));
+      expect(section.textContent).toContain("Everything keeps working until 1 May 2027");
+      expect(section.textContent).toContain("you can open and export all of it");
+      fireEvent.click(within(section).getByRole("button", { name: "Keep it" }));
+      fireEvent.click(within(section).getByRole("button", { name: "Cancel your subscription" }));
+      fireEvent.click(within(section).getByRole("button", { name: "Cancel on 1 May 2027" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(sent).toEqual([{ path: "/api/billing/cancel", body: {} }]);
+      cleanup();
+      refresh.mockClear();
+      const again = server(() => ({ ok: true }));
+      render(<BillingPage data={{ ...ACTIVE, subscription: { ...ACTIVE.subscription!, cancelAtPeriodEnd: true } }} />);
+      expect(screen.getByText("Your subscription ends on 1 May 2027.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Keep my subscription" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(again).toEqual([{ path: "/api/billing/cancel", body: {} }]);
+      cleanup();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: { code: "not_running", message: "Only a running one." } }), {
+              status: 409,
+            }),
+        ),
+      );
+      render(<BillingPage data={{ ...ACTIVE, subscription: { ...ACTIVE.subscription!, cancelAtPeriodEnd: true } }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Keep my subscription" }));
+      expect(await screen.findByText("Only a running one.")).toBeTruthy();
+    });
+
     it("shows a change waiting for the renewal, and takes it back", async () => {
       const sent = server(() => ({ ok: true }));
       render(

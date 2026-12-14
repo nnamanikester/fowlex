@@ -16,6 +16,8 @@ export type BillingSettingsData = {
   companyName: string;
   address: string;
   graceDays: number;
+  /** Days a read-only business's data is kept before its deletion is scheduled; a year when unset. */
+  retentionDays?: number;
 };
 
 type Problem = { message: string; field?: string };
@@ -68,6 +70,7 @@ function SettingsForm({
   const [address, setAddress] = React.useState(initial.address);
   const [taxNumber, setTaxNumber] = React.useState(initial.taxNumber);
   const [graceDays, setGraceDays] = React.useState(String(initial.graceDays));
+  const [retentionDays, setRetentionDays] = React.useState(String(initial.retentionDays ?? 365));
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<Problem | null>(null);
@@ -93,6 +96,7 @@ function SettingsForm({
               address,
               taxNumber,
               graceDays: number(graceDays),
+              retentionDays: number(retentionDays),
             },
             reason,
           });
@@ -149,6 +153,29 @@ function SettingsForm({
           <Field id="grace-days" label="Days" error={error("graceDays")}>
             {(a11y) => (
               <Input {...a11y} inputMode="numeric" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} />
+            )}
+          </Field>
+        </div>
+      </Panel>
+      <Panel
+        label="Keeping data"
+        title="Keeping data"
+        description="How long a business that only reads (cancelled, or unpaid) keeps its data before its deletion is scheduled. Deleting still waits for staff to confirm it."
+      >
+        <div className="px-5 py-4">
+          <Field
+            id="retention-days"
+            label="Days kept"
+            hint="365 is a year, as the privacy policy says."
+            error={error("retentionDays")}
+          >
+            {(a11y) => (
+              <Input
+                {...a11y}
+                inputMode="numeric"
+                value={retentionDays}
+                onChange={(e) => setRetentionDays(e.target.value)}
+              />
             )}
           </Field>
         </div>

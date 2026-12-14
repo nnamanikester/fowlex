@@ -42,12 +42,14 @@ describe("the console's billing settings", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Charge VAT" }));
     fireEvent.change(screen.getByLabelText("Tax number"), { target: { value: "12345678-0001" } });
     fireEvent.change(screen.getByLabelText("Days"), { target: { value: "10" } });
+    expect((screen.getByLabelText("Days kept") as HTMLInputElement).value).toBe("365");
+    fireEvent.change(screen.getByLabelText("Days kept"), { target: { value: "400" } });
     fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Registered with FIRS" } });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
     expect(sent).toEqual([
       {
-        settings: { ...SAVED, vatOn: false, taxNumber: "12345678-0001", graceDays: 10 },
+        settings: { ...SAVED, vatOn: false, taxNumber: "12345678-0001", graceDays: 10, retentionDays: 400 },
         reason: "Registered with FIRS",
       },
     ]);

@@ -26,6 +26,17 @@ const schema = new Schema(
       max: 60,
       validate: { validator: Number.isInteger, message: "Grace days are whole days." },
     },
+    /**
+     * Days a business's data is kept after it starts reading only (cancelled, or unpaid), before its
+     * deletion is scheduled: a year, as the privacy policy says (src/lib/billing/retention.ts).
+     */
+    retentionDays: {
+      type: Number,
+      default: 365,
+      min: 30,
+      max: 3650,
+      validate: { validator: Number.isInteger, message: "Retention is whole days." },
+    },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },

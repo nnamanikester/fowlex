@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { type BillingData, BillingSection } from "./billing-section";
+import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { FormAlert } from "@/components/auth";
 import { PageHeader } from "@/components/kit/page-header";
@@ -21,11 +22,16 @@ export function BusinessPage({
   canOverride,
   canDeal = false,
   canChange = false,
+  canDelete = false,
+  canSuspend = false,
 }: {
   businessId: string;
   canOverride: boolean;
   canDeal?: boolean;
   canChange?: boolean;
+  /** data.delete: stop or confirm a data deletion; business.suspend: pause or resume one. */
+  canDelete?: boolean;
+  canSuspend?: boolean;
 }) {
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
@@ -71,6 +77,16 @@ export function BusinessPage({
               canDeal={canDeal}
               canChange={canChange}
               data={billing}
+              onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
+            />
+          )}
+          {billing?.deletion && (
+            <DeletionSection
+              path={base}
+              businessName={data.business.name}
+              deletion={billing.deletion}
+              canDelete={canDelete}
+              canSuspend={canSuspend}
               onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
             />
           )}

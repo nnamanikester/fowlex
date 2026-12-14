@@ -16,6 +16,7 @@ import { ContractModel, ContractTemplateModel } from "./contract";
 import { ContractChangeModel } from "./contract-change";
 import { CustomerModel } from "./customer";
 import { DailyLogModel } from "./daily-log";
+import { DataDeletionModel } from "./data-deletion";
 import { DealModel } from "./deal";
 import { EggSettingModel } from "./egg-setting";
 import { EmployeeModel } from "./employee";
@@ -71,6 +72,7 @@ export const ALL_MODELS = [
   ContractTemplateModel,
   CustomerModel,
   DailyLogModel,
+  DataDeletionModel,
   DealModel,
   EggSettingModel,
   EmployeeModel,

@@ -208,6 +208,7 @@ describe("renewals", () => {
       dealNotices: 1,
       expensesBooked: 0,
       invoicesSent: 0,
+      deletionsScheduled: 0,
     });
   });
 });
@@ -229,6 +230,7 @@ describe("the billing cron route", () => {
       dealNotices: 0,
       expensesBooked: 0,
       invoicesSent: 0,
+      deletionsScheduled: 0,
     });
   });
 });

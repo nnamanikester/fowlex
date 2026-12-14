@@ -54,7 +54,7 @@ describe("Fowlex's billing settings", () => {
     await signInAs("super_admin");
     const res = await patch({ settings: SETTINGS, reason: "Registered with FIRS this week" });
     expect(res.status).toBe(200);
-    expect(await platformSettings()).toEqual(SETTINGS);
+    expect(await platformSettings()).toEqual({ ...SETTINGS, retentionDays: 365 });
     await patch({ settings: { ...SETTINGS, vatOn: false }, reason: "VAT paused while we re-register" });
     expect((await platformSettings()).vatOn).toBe(false);
     const audit = await AdminAuditModel.find({ action: "plans.edit" }).sort({ at: 1, _id: 1 }).lean();
@@ -77,6 +77,8 @@ describe("Fowlex's billing settings", () => {
     [{ settings: { ...SETTINGS, taxNumber: "x".repeat(61) } }, "taxNumber"],
     [{ settings: { ...SETTINGS, graceDays: 1.5 } }, "graceDays"],
     [{ settings: { ...SETTINGS, graceDays: 61 } }, "graceDays"],
+    [{ settings: { ...SETTINGS, retentionDays: 10 } }, "retentionDays"],
+    [{ settings: { ...SETTINGS, retentionDays: 30.5 } }, "retentionDays"],
   ])("refuses %j on %s", async (body, field) => {
     await signInAs("super_admin");
     const res = await patch({ settings: SETTINGS, reason: "A good enough reason", ...body });
