@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 
 import { MIGRATIONS } from "../src/lib/migrations/index";
 import { runMigrations } from "../src/lib/migrations/runner";
+import { leavesDatabaseAlone } from "../src/lib/deploy";
 
 try {
   process.loadEnvFile(".env.local");
@@ -19,6 +20,12 @@ try {
 }
 
 const { values } = parseArgs({ options: { "dry-run": { type: "boolean", default: false } } });
+
+const untouched = leavesDatabaseAlone(process.env);
+if (untouched) {
+  console.log(`Skipping: ${untouched}`);
+  process.exit(0);
+}
 
 if (!process.env.MONGODB_URI) {
   console.warn("MONGODB_URI is not set: skipping migrations. Set it for this environment in Vercel.");
