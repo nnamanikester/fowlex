@@ -8,6 +8,9 @@ import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import type { BrandSetting } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
+import { planAllows } from "@/lib/plans/features";
+import { requireFeature } from "@/lib/plans/guard";
 import { withFee } from "@/lib/paystack/fees";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -100,6 +103,7 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
  */
 export async function collectByTransfer(businessId: string, invoiceId: string, by: string, now = new Date()) {
   await connectDb();
+  await requireFeature("online_payments", businessId);
   const invoice = Types.ObjectId.isValid(invoiceId)
     ? await InvoiceModel.findOne({ _id: invoiceId, businessId }).lean()
     : null;
@@ -306,6 +310,8 @@ export type PayPage = {
   account: CollectionView | null;
   /** The last payment that came in, for the receipt. */
   lastPaid: { amountKobo: number; at: string } | null;
+  /** Whether the business's plan takes payments online; if not, the page says to pay the farm directly. */
+  online: boolean;
 };
 
 async function byToken(token: string) {
@@ -334,10 +340,11 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     }).lean(),
     CollectionModel.findOne({ invoiceId: invoice._id, status: "paid" }).sort({ paidAt: -1 }).lean(),
   ]);
+  const entitlements = await entitlementsOf(String(invoice.businessId));
   return {
     token,
     farm: { name: appNameOf(settings), phone: settings.phone, email: settings.email },
-    brand: settings.brand,
+    brand: planAllows(entitlements, "branding") ? settings.brand : { primary: null, accent: null, theme: null },
     customerName: customer?.name ?? "",
     number: invoice.number,
     issueDate: invoice.issueDate,
@@ -349,6 +356,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     state: invoice.state,
     account: open ? view(open as unknown as Doc, invoice.number) : null,
     lastPaid: paid?.paidAt ? { amountKobo: paid.amountKobo, at: paid.paidAt.toISOString() } : null,
+    online: planAllows(entitlements, "online_payments"),
   };
 }
 
@@ -357,6 +365,8 @@ async function payable(token: string) {
   const invoice = await byToken(token);
   if (!invoice)
     throw new HttpError(404, "not_found", "This pay link doesn't work any more. Ask the farm for a new one.");
+  // Paying online is part of the business's plan; without it, the page says to pay the farm directly.
+  await requireFeature("online_payments", invoice.businessId);
   // Whoever opened the farm's pay link is paying for the customer on it.
   const customer = await CustomerModel.findById(invoice.customerId, { name: 1 }).lean();
   setActor({ id: null, name: `${customer?.name ?? "A customer"} (pay link)`, origin: "customer" });

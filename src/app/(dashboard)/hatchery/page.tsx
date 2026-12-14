@@ -5,6 +5,7 @@ import { HatcheryBoard } from "./_components/hatchery-board";
 import { Incubators } from "./_components/incubators";
 import { Hatched, Settings } from "./_components/settings";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { RequireFeature } from "../_components/require-feature";
 import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { readRange } from "@/lib/analytics/period";
@@ -26,13 +27,15 @@ export const metadata: Metadata = { title: "Hatchery" };
 export default function HatcheryPage({ searchParams }: PageProps<"/hatchery">) {
   return (
     <RequirePermission permission="batch.read">
-      <PageHeader
-        title="Hatchery"
-        description="Eggs set and chicks hatched, how well and at what cost, and what's coming up: then every setting."
-      />
-      <Suspense fallback={<PageSkeleton />}>
-        <Hatchery searchParams={searchParams} />
-      </Suspense>
+      <RequireFeature feature="hatchery">
+        <PageHeader
+          title="Hatchery"
+          description="Eggs set and chicks hatched, how well and at what cost, and what's coming up: then every setting."
+        />
+        <Suspense fallback={<PageSkeleton />}>
+          <Hatchery searchParams={searchParams} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

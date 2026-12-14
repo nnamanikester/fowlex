@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { PayrollBoard } from "./_components/payroll-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { RequireFeature } from "../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -14,10 +15,12 @@ export const metadata: Metadata = { title: "Payroll" };
 export default function PayrollPage() {
   return (
     <RequirePermission permission="payroll.read">
-      <PageHeader title="Payroll" description="Each month's pay, worked out from attendance, batches and advances." />
-      <Suspense fallback={<PageSkeleton />}>
-        <Payroll />
-      </Suspense>
+      <RequireFeature feature="payroll">
+        <PageHeader title="Payroll" description="Each month's pay, worked out from attendance, batches and advances." />
+        <Suspense fallback={<PageSkeleton />}>
+          <Payroll />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

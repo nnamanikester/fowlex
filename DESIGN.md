@@ -165,6 +165,16 @@ number with its change and a `Sparkline`; `invert` when down is good, like feed 
 `IdText` and `CopyButton` (invoice numbers, batch codes, Paystack references), `TestModeBanner`
 (Paystack test keys), `Kbd`, `ThemeToggle`.
 
+**Plans** (phase 3): a feature the business's plan doesn't include is never an error. Its page
+shows `UpgradeSheet` (kit) in place of its content (through `RequireFeature`): a lock on a brand
+tile, "Payroll isn't in your plan", the feature's one line from the catalog, that anything recorded
+before is kept, and **See plans** (Settings → Plan) for owners, or "ask an owner" for everyone else.
+In the sidebar the page stays, with a small lock after its name ("Payroll, not in your plan" to a
+screen reader). Inside a page, actions a feature owns (a transfer account, a pay link, paying
+through Paystack, a monthly repeat) simply aren't offered, and a page's Analytics tab gives way to
+its list. Customers see the same calm: a pay link says to pay the farm directly, and the portal says
+it's closed for now.
+
 **Shell** (`components/shell`, step 1.4): the frame every signed-in page sits in, under
 `src/app/(dashboard)`.
 

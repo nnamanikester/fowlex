@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { BalanceBoard } from "./_components/balance-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { RequireFeature } from "../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -14,13 +15,15 @@ export const metadata: Metadata = { title: "Paystack balance" };
 export default function BalancePage() {
   return (
     <RequirePermission permission="finance.read">
-      <PageHeader
-        title="Paystack balance"
-        description="Every naira in and out of the farm's Paystack balance, checked against Paystack's own record."
-      />
-      <Suspense fallback={<PageSkeleton />}>
-        <Balance />
-      </Suspense>
+      <RequireFeature feature="online_payments">
+        <PageHeader
+          title="Paystack balance"
+          description="Every naira in and out of the farm's Paystack balance, checked against Paystack's own record."
+        />
+        <Suspense fallback={<PageSkeleton />}>
+          <Balance />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

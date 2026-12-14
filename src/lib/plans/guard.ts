@@ -2,7 +2,7 @@ import "server-only";
 
 import { allows, entitlementsOf } from "./entitlements";
 import { type FeatureKey, FEATURES, type LimitKey } from "./features";
-import { HttpError } from "@/lib/auth/guard";
+import { HttpError, requireSession } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { currentBusiness } from "@/lib/tenancy/context";
 import { BatchModel } from "@/models/batch";
@@ -30,6 +30,13 @@ export async function requireFeature(feature: FeatureKey, businessId: unknown = 
   const entitlements = await entitlementsOf(businessId == null ? null : String(businessId));
   if (!allows(entitlements, feature)) throw featureLocked(feature);
   return entitlements;
+}
+
+/** The signed-in person, when their business's plan includes `feature` (the customer portal). */
+export async function requireSessionWith(feature: FeatureKey) {
+  const user = await requireSession();
+  await requireFeature(feature, user.businessId);
+  return user;
 }
 
 /** Whether a business's plan includes `feature` (for a page, a job or a public page). */

@@ -20,6 +20,7 @@ import { type ContractStatus, PER_UNIT, RENEWAL_DAYS, STATUS_LABELS } from "@/li
 import type { TemplateView } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -58,6 +59,8 @@ export function ContractsBoard({
   today: string;
   canWrite: boolean;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   const router = useRouter();
   const [writing, setWriting] = React.useState(false);
   const write = canWrite ? (

@@ -3,6 +3,7 @@ import "server-only";
 import { type Brand, renderEmail } from "./layout";
 import type { Built } from "./templates";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
 import { connectDb } from "@/lib/db";
 import { type Email, sendEmail } from "@/lib/email";
 import { appNameOf } from "@/lib/settings/rules";
@@ -38,7 +39,7 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
     phone: s?.phone || undefined,
     email: s?.email || undefined,
     // Its own colours on the band, buttons and links, when it has them and its plan includes them.
-    colours: paletteFor(s, business),
+    colours: paletteFor(s, await entitlementsOf(id)),
   };
 }
 

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { BrandForm } from "./_components/brand-form";
 import { PageSkeleton } from "../../_components/require-permission";
+import { RequireFeature } from "../../_components/require-feature";
 import { requireUser } from "@/lib/auth/current-user";
 import { loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
@@ -12,9 +13,11 @@ export const metadata: Metadata = { title: "Brand" };
 
 export default function BrandPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Brand />
-    </Suspense>
+    <RequireFeature feature="branding">
+      <Suspense fallback={<PageSkeleton />}>
+        <Brand />
+      </Suspense>
+    </RequireFeature>
   );
 }
 

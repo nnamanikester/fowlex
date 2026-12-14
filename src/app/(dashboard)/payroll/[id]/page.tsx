@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { RunDetail } from "../_components/run-detail";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
+import { RequireFeature } from "../../_components/require-feature";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { loadBatches, loadCategories, loadExpenses, loadItems, loadSuppliers } from "@/lib/page-data";
@@ -14,9 +15,11 @@ export const metadata: Metadata = { title: "Pay" };
 export default function RunPage({ params }: PageProps<"/payroll/[id]">) {
   return (
     <RequirePermission permission="payroll.read">
-      <Suspense fallback={<PageSkeleton />}>
-        <Run params={params} />
-      </Suspense>
+      <RequireFeature feature="payroll">
+        <Suspense fallback={<PageSkeleton />}>
+          <Run params={params} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

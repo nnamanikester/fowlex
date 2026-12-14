@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
+import { requireFeature } from "@/lib/plans/guard";
 import { connectDb } from "@/lib/db";
 import { syncPayout } from "@/lib/payouts/service";
 import { PayoutModel } from "@/models/payout";
@@ -8,6 +9,7 @@ import { PayoutModel } from "@/models/payout";
 /** Asks Paystack where a transfer is now, and updates it. */
 export const POST = apiRoute(async (_request: Request, context: RouteContext<"/api/payouts/[id]/check">) => {
   const actor = await requirePermission("payout.send");
+  await requireFeature("online_payments");
   await connectDb();
   const id = (await context.params).id;
   const payout = /^[a-f\d]{24}$/i.test(id)
