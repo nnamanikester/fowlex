@@ -4,6 +4,7 @@ import { levelsRepairMigration } from "./2026-12-17-levels-repair";
 import { businessNamesMigration } from "./2026-12-18-business-names";
 import { accountsMigration } from "./2026-12-19-accounts";
 import { farmForecastsMigration } from "./2026-12-20-farm-forecasts";
+import { plansMigration } from "./2026-12-21-plans";
 import type { Migration } from "./runner";
 
 /**
@@ -17,4 +18,5 @@ export const MIGRATIONS: Migration[] = [
   businessNamesMigration,
   accountsMigration,
   farmForecastsMigration,
+  plansMigration,
 ];
