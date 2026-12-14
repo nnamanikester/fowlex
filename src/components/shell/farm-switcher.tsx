@@ -6,7 +6,7 @@ import { Check, ChevronsUpDown, Layers, Warehouse } from "lucide-react";
 
 import { RailTip } from "./rail-tip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
-import { ALL_FARMS, canSeeAllFarms, canSwitchFarms } from "@/lib/farms/view";
+import { ALL_FARMS } from "@/lib/farms/view";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "sonner";
@@ -36,14 +36,13 @@ export function useChooseFarm() {
 }
 
 /**
- * Which farm the pages show: one of the business's farms, or every farm at once for those who see
- * the business's totals. Only there when the business has more than one farm and the person may
- * move between them.
+ * Which farm the pages show: one of their farms, or every farm at once for those who see the
+ * business's totals. Only there when they work on more than one farm.
  */
 export function FarmSwitcher({ rail = false }: { rail?: boolean }) {
-  const { farms, farm, allFarms, me } = useWorkspace();
+  const { farms, farm, allFarms, canSeeAll } = useWorkspace();
   const [busy, choose] = useChooseFarm();
-  if (farms.length < 2 || !canSwitchFarms(me.role)) return null;
+  if (farms.length < 2) return null;
 
   const label = allFarms ? "All farms" : (farm?.name ?? "Choose a farm");
   return (
@@ -94,7 +93,7 @@ export function FarmSwitcher({ rail = false }: { rail?: boolean }) {
           </MenuItem>
         );
       })}
-      {canSeeAllFarms(me.role) && (
+      {canSeeAll && (
         <>
           <MenuSeparator />
           <MenuItem

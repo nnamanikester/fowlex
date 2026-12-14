@@ -36,7 +36,7 @@ export default function HatcheryPage({ searchParams }: PageProps<"/hatchery">) {
 
 async function Hatchery({ searchParams }: Pick<PageProps<"/hatchery">, "searchParams">) {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Hatchery" what="hatchery" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Hatchery" what="hatchery" />;
   const today = await requestToday();
   const query = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);

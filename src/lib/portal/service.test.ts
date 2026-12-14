@@ -12,8 +12,7 @@ import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { acceptInvite } from "@/lib/users/service";
 import { BusinessModel } from "@/models/business";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -67,6 +66,8 @@ async function farm() {
   if (!accepted.ok) throw new Error(accepted.reason);
   const customerUser: CurrentUser = {
     id: String(accepted.user._id),
+    accountId: String(accepted.account._id),
+    access: { allFarms: false, farmIds: [] },
     businessId: owner.businessId,
     farmId: owner.farmId,
     name: accepted.user.name,
@@ -124,7 +125,7 @@ describe("the customer portal", () => {
   it("is for customers, linked by their invite", async () => {
     const { owner, customerUser } = await farm();
     expect(await refusal(portalCustomer(owner))).toMatchObject({ status: 403 });
-    const stray = await UserModel.create({ farmId: owner.farmId, email: "x@y.ng", name: "X", role: "customer" });
+    const stray = await makeMember({ farmId: owner.farmId, email: "x@y.ng", name: "X", role: "customer" });
     expect(await refusal(portalHome({ ...customerUser, id: String(stray._id) }))).toMatchObject({
       code: "no_customer",
     });
@@ -135,7 +136,7 @@ describe("the customer portal", () => {
     expect(await refusal(inviteCustomer(owner, grill.id, ORIGIN))).toMatchObject({ code: "has_login" });
     const quiet = await createCustomer(owner, { name: "No Email", type: "individual" });
     expect(await refusal(inviteCustomer(owner, quiet.id, ORIGIN))).toMatchObject({ code: "no_email", field: "email" });
-    await UserModel.create({ farmId: owner.farmId, email: "suya@spot.ng", name: "S", role: "staff" });
+    await makeMember({ farmId: owner.farmId, email: "suya@spot.ng", name: "S", role: "staff" });
     expect(await refusal(inviteCustomer(owner, suya.id, ORIGIN))).toMatchObject({ code: "already_member" });
     const other = await createCustomer(owner, { name: "Hotel", type: "hotel", email: "h@hotel.ng" });
     const invited = await inviteCustomer(owner, other.id, ORIGIN);

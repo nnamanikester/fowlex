@@ -17,8 +17,7 @@ import {
 } from "./service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -160,9 +159,9 @@ describe("contracts", () => {
 
   it("warns the owners and sales 30 days before a contract ends, once per end date", async () => {
     const { owner, terms } = await farm();
-    await UserModel.create({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
-    await UserModel.create({ farmId: owner.farmId, email: "chidi@f.com", name: "Chidi", role: "sales" });
-    await UserModel.create({ farmId: owner.farmId, email: "tunde@f.com", name: "Tunde", role: "staff" });
+    await makeMember({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
+    await makeMember({ farmId: owner.farmId, email: "chidi@f.com", name: "Chidi", role: "sales" });
+    await makeMember({ farmId: owner.farmId, email: "tunde@f.com", name: "Tunde", role: "staff" });
     const c = await createContract(owner, { ...terms, endDate: "2026-12-20", activate: true }, TODAY);
     await createContract(owner, { ...terms, startDate: "2027-01-01", endDate: "2027-12-31", activate: true }, TODAY);
     expect(await sendEndingWarnings("https://app.fowlex.com", TODAY)).toBe(1);
@@ -183,7 +182,7 @@ describe("contracts", () => {
 describe("contract details", () => {
   it("keeps the signed copy, words the warning for today, and refuses unknown contracts", async () => {
     const { owner, terms } = await farm();
-    await UserModel.create({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
+    await makeMember({ farmId: owner.farmId, email: "ada@f.com", name: "Ada", role: "owner" });
     const c = await createContract(
       owner,
       { ...terms, endDate: TODAY, document: { url: "/api/uploads/x", name: "signed.pdf" }, activate: true },

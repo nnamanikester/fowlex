@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormik } from "formik";
 import * as yup from "yup";
@@ -13,7 +14,13 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 
 const FIELDS = ["name", "password"] as const;
 
-const schema = yup.object({
+/**
+ * How they join: `new` sets a name and a password (their account); `existing` already signs in to
+ * Fowlex elsewhere, so gives that password; `signed-in` is signed in as that account already.
+ */
+export type AcceptMode = "new" | "existing" | "signed-in";
+
+const newAccount = yup.object({
   name: yup
     .string()
     .trim()
@@ -26,21 +33,23 @@ const schema = yup.object({
     .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`)
     .max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters.`),
 });
+const existingAccount = yup.object({ password: yup.string().required("Enter your password.") });
+const signedIn = yup.object({});
 
-export function AcceptForm({ token, email }: { token: string; email: string }) {
+export function AcceptForm({ token, email, mode = "new" }: { token: string; email: string; mode?: AcceptMode }) {
   const router = useRouter();
   const [failure, setFailure] = React.useState<AuthError | null>(null);
 
   const form = useFormik({
     initialValues: { name: "", password: "" },
-    validationSchema: schema,
+    validationSchema: mode === "new" ? newAccount : mode === "existing" ? existingAccount : signedIn,
     onSubmit: async (values) => {
       setFailure(null);
       try {
         const { home } = await authRequest<{ home: string }>("/api/auth/invite", "POST", {
           token,
-          name: values.name.trim(),
-          password: values.password,
+          ...(mode === "new" && { name: values.name.trim() }),
+          ...(mode !== "signed-in" && { password: values.password }),
         });
         router.replace(home);
         router.refresh();
@@ -53,22 +62,42 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
 
   return (
     <form noValidate onSubmit={form.handleSubmit} className="space-y-5">
-      {failure && <FormAlert title={failure.message} />}
+      {failure && (
+        <FormAlert title={failure.message}>
+          {(failure.code === "invalid_credentials" || failure.code === "locked") && (
+            <p>
+              Forgot it?{" "}
+              <Link href={`/auth/forgot-password?email=${encodeURIComponent(email)}`}>Reset your password</Link>
+            </p>
+          )}
+        </FormAlert>
+      )}
       {/* For password managers: the account this password belongs to. */}
       <input type="email" name="email" value={email} autoComplete="username" readOnly hidden />
-      <Field id="name" label="Your name" error={visibleError(form, "name")}>
-        {(a11y) => <Input {...a11y} {...form.getFieldProps("name")} autoComplete="name" autoFocus />}
-      </Field>
-      <Field id="password" label="Password" error={visibleError(form, "password")}>
-        {(a11y) => (
-          <div className="space-y-2.5">
-            <PasswordInput {...a11y} {...form.getFieldProps("password")} autoComplete="new-password" />
-            <PasswordMeter value={form.values.password} avoid={[form.values.name, email.split("@")[0]]} />
-          </div>
-        )}
-      </Field>
+      {mode === "new" && (
+        <Field id="name" label="Your name" error={visibleError(form, "name")}>
+          {(a11y) => <Input {...a11y} {...form.getFieldProps("name")} autoComplete="name" autoFocus />}
+        </Field>
+      )}
+      {mode === "new" && (
+        <Field id="password" label="Password" error={visibleError(form, "password")}>
+          {(a11y) => (
+            <div className="space-y-2.5">
+              <PasswordInput {...a11y} {...form.getFieldProps("password")} autoComplete="new-password" />
+              <PasswordMeter value={form.values.password} avoid={[form.values.name, email.split("@")[0]]} />
+            </div>
+          )}
+        </Field>
+      )}
+      {mode === "existing" && (
+        <Field id="password" label="Your Fowlex password" error={visibleError(form, "password")}>
+          {(a11y) => (
+            <PasswordInput {...a11y} {...form.getFieldProps("password")} autoComplete="current-password" autoFocus />
+          )}
+        </Field>
+      )}
       <Button type="submit" fullWidth loading={form.isSubmitting}>
-        Join and sign in
+        {mode === "new" ? "Join and sign in" : "Join"}
       </Button>
     </form>
   );

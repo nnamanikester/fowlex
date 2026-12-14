@@ -14,8 +14,7 @@ import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import * as banks from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
-import { UserModel } from "@/models/user";
-import { actor as signedIn, seatActors } from "@/test/actors";
+import { actor as signedIn, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -61,7 +60,7 @@ describe("people on the farm", () => {
       hasLogin: false,
       bank: { bankName: "Guaranty Trust Bank", accountName: "CHIOMA EZE", payable: true },
     });
-    await UserModel.create({ farmId: a.farmId, email: "musa@farm.com", name: "Musa", role: "staff" });
+    await makeMember({ farmId: a.farmId, email: "musa@farm.com", name: "Musa", role: "staff" });
     expect(await listEmployees(a.businessId)).toMatchObject([{ id: e.id, hasLogin: true }]);
     expect(await listEmployees(String(oid()))).toEqual([]);
   });

@@ -19,7 +19,13 @@ const FARMS = [
 
 function renderWith(
   ui: React.ReactNode,
-  { role = "owner" as Role, farms = FARMS, farmId = "f1", allFarms = false } = {},
+  {
+    role = "owner" as Role,
+    farms = FARMS,
+    farmId = "f1",
+    allFarms = false,
+    canSeeAll = undefined as boolean | undefined,
+  } = {},
 ) {
   return render(
     <WorkspaceProvider
@@ -27,6 +33,7 @@ function renderWith(
       farms={farms}
       farmId={farmId}
       allFarms={allFarms}
+      canSeeAll={canSeeAll ?? role === "owner"}
       batches={[]}
     >
       {ui}
@@ -47,12 +54,19 @@ afterEach(() => {
 });
 
 describe("FarmSwitcher", () => {
-  it("isn't there with one farm, or for someone who works on their own farm", () => {
+  it("isn't there for someone who works on one farm", () => {
     renderWith(<FarmSwitcher />, { farms: FARMS.slice(0, 1) });
     expect(screen.queryByRole("button", { name: /Switch farm/ })).toBeNull();
     cleanup();
-    renderWith(<FarmSwitcher />, { role: "staff" });
+    renderWith(<FarmSwitcher />, { role: "staff", farms: FARMS.slice(1) });
     expect(screen.queryByRole("button", { name: /Switch farm/ })).toBeNull();
+  });
+
+  it("lets staff on two farms move between them, but not see every farm", async () => {
+    renderWith(<FarmSwitcher />, { role: "staff" });
+    fireEvent.click(screen.getByRole("button", { name: "Farm: North site. Switch farm" }));
+    expect(await screen.findByRole("menuitem", { name: /South site/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /All farms/ })).toBeNull();
   });
 
   it("shows the farm in view, and opens another", async () => {
@@ -92,6 +106,12 @@ describe("ChooseFarm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open South site" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ farm: "f2" });
+  });
+
+  it("says calmly that there's no farm yet, to someone with none", () => {
+    renderWith(<ChooseFarm what="batches" />, { role: "staff", farms: [], farmId: "" });
+    expect(screen.getByText("No farm yet")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("offers a record's own farm first", () => {

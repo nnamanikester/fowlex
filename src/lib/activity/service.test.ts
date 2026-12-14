@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import { hrefOf, RESOURCES, resourceOf } from "./resources";
 import { listActivity, markSeen, unreadCount } from "./service";
 import { AuditLogModel } from "@/models/audit-log";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -17,15 +16,15 @@ async function farm() {
   await seatActors();
   const farmId = new Types.ObjectId(seat.farmId);
   const businessId = new Types.ObjectId(seat.businessId);
-  const owner = await UserModel.create({ farmId, email: `ada-${farmId}@f.com`, name: "Ada Owner", role: "owner" });
-  const manager = await UserModel.create({
+  const owner = await makeMember({ farmId, email: `ada-${farmId}@f.com`, name: "Ada Owner", role: "owner" });
+  const manager = await makeMember({
     farmId,
     email: `musa-${farmId}@f.com`,
     name: "Musa Manager",
     role: "manager",
   });
   // Only the rows each test writes.
-  await AuditLogModel.deleteMany({ farmId });
+  await AuditLogModel.deleteMany({ businessId });
   const me = actor({
     id: String(owner._id),
     farmId: seat.farmId,

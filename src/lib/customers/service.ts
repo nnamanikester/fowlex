@@ -15,7 +15,6 @@ import { hashToken, newToken } from "@/lib/auth/tokens";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { portalInvite } from "@/lib/emails/templates";
 import { INVITE_DAYS } from "@/lib/users/service";
-import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 
 export type CustomerView = CustomerInput & {
   id: string;
@@ -224,17 +223,17 @@ export async function inviteCustomer(actor: CurrentUser, id: string, origin: str
   if (doc.userId) throw new HttpError(409, "has_login", `${doc.name} already uses the portal.`);
   if (!doc.email)
     throw new HttpError(409, "no_email", `Add ${doc.name}'s email first: the invite goes there.`, "email");
-  // An email is one person's, whichever business they're in.
-  if (await UserModel.exists({ email: doc.email }).setOptions(ALL_BUSINESSES))
-    throw new HttpError(409, "already_member", `${doc.email} already has a Fowlex account.`);
+  // One sign-in per person per business: someone already in it (on the team) can't be a customer too.
+  if (await UserModel.exists({ businessId: actor.businessId, email: doc.email }))
+    throw new HttpError(409, "already_member", `${doc.email} already signs in to this business.`);
   const now = new Date();
   await InviteModel.updateMany(
-    { farmId: actor.farmId, email: doc.email, acceptedAt: null, revokedAt: null },
+    { businessId: actor.businessId, email: doc.email, acceptedAt: null, revokedAt: null },
     { revokedAt: now },
   );
   const token = newToken();
   await InviteModel.create({
-    farmId: actor.farmId,
+    businessId: actor.businessId,
     createdBy: actor.id,
     email: doc.email,
     role: "customer",

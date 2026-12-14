@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { AcceptForm } from "./_components/accept-form";
 import { AuthHeading, AuthLink, AuthShell } from "@/components/auth";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { previewInvite } from "@/lib/users/service";
 
@@ -42,18 +43,30 @@ async function Invite({ searchParams }: Pick<PageProps<"/auth/invite">, "searchP
       </>
     );
 
+  // Someone who already signs in to Fowlex (another business) joins with that account.
+  const signedIn = invite.hasAccount ? await getCurrentUser().catch(() => null) : null;
+  const asThem = signedIn?.email === invite.email;
   return (
     <>
       <AuthHeading
-        title={`Join ${invite.farmName}`}
+        title={`Join ${invite.businessName}`}
         description={
           <>
             {invite.invitedBy ?? "Someone"} invited <strong className="text-fg">{invite.email}</strong> as{" "}
-            {ROLE_LABELS[invite.role].toLowerCase()}. Set your name and a password to start.
+            {ROLE_LABELS[invite.role].toLowerCase()}.{" "}
+            {asThem
+              ? "You're signed in as this email: join to open it."
+              : invite.hasAccount
+                ? "This email already signs in to Fowlex: enter its password to join."
+                : "Set your name and a password to start."}
           </>
         }
       />
-      <AcceptForm token={token as string} email={invite.email} />
+      <AcceptForm
+        token={token as string}
+        email={invite.email}
+        mode={asThem ? "signed-in" : invite.hasAccount ? "existing" : "new"}
+      />
     </>
   );
 }

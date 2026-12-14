@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PAYSTACK, runAs, SCHEDULE, withAuditContext, setActor } from "./context";
 import { logEvent } from "./events";
+import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { DELETE as signOut } from "@/app/api/auth/session/route";
 import { GET as recurringJob } from "@/app/api/cron/recurring/route";
 import { login, requestPasswordReset, resetPassword } from "@/lib/auth/service";
@@ -12,11 +13,13 @@ import { recordMovement } from "@/lib/inventory/movements";
 import { acceptInvite } from "@/lib/users/service";
 import { AuditLogModel } from "@/models/audit-log";
 import { makeFarm } from "@/test/farm";
+import { AccountModel } from "@/models/account";
 import { InviteModel } from "@/models/invite";
 import { PasswordResetModel } from "@/models/password-reset";
 import { UserModel } from "@/models/user";
 import { hashToken } from "@/lib/auth/tokens";
 import { asPlatform } from "@/lib/tenancy/context";
+import { makeMember } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as unknown }));
@@ -26,6 +29,7 @@ vi.mock("@/lib/auth/current-user", async (original) => ({
 }));
 
 setupTestDb();
+process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   session.user = null;
 });
@@ -33,7 +37,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 async function owner() {
   const farm = await makeFarm({ name: "Fowlex Farms" });
-  const user = await UserModel.create({
+  const user = await makeMember({
     farmId: farm._id,
     email: "ada@fowlex.com",
     name: "Ada Owner",
@@ -42,6 +46,8 @@ async function owner() {
   });
   const actor = {
     id: String(user._id),
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
     farmId: String(farm._id),
     businessId: String(farm.businessId),
     name: "Ada Owner",
@@ -103,16 +109,21 @@ describe("the audit trail", () => {
 
   it("logs sign-ins, wrong passwords, a lock-out, a reset and signing out", async () => {
     const { user, farm } = await owner();
-    expect((await login("ada@fowlex.com", "correct horse battery")).ok).toBe(true);
+    const signIn = new Request("https://app.fowlex.com/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "ada@fowlex.com", password: "correct horse battery" }),
+    });
+    expect((await loginRoute(signIn)).status).toBe(200);
     for (let i = 0; i < 5; i++) await login("ada@fowlex.com", "wrong one");
     await login("nobody@fowlex.com", "whatever");
     await requestPasswordReset("ada@fowlex.com", "https://app.fowlex.com");
-    const reset = (await PasswordResetModel.findOne({ farmId: farm._id, userId: user._id, usedAt: null }))!;
-    await PasswordResetModel.updateOne({ _id: reset._id, farmId: farm._id }, { tokenHash: hashToken("known-token") });
-    await UserModel.updateOne({ _id: user._id, farmId: farm._id }, { lockedUntil: null });
+    const reset = (await PasswordResetModel.findOne({ accountId: user.accountId, usedAt: null }))!;
+    await PasswordResetModel.updateOne({ _id: reset._id }, { tokenHash: hashToken("known-token") });
+    await AccountModel.updateOne({ _id: user.accountId }, { lockedUntil: null });
     expect((await resetPassword("known-token", "a brand new password")).ok).toBe(true);
     session.user = {
       id: String(user._id),
+      accountId: String(user.accountId),
       farmId: String(farm._id),
       businessId: String(farm.businessId),
       name: "Ada Owner",
@@ -143,7 +154,7 @@ describe("the audit trail", () => {
   it("logs joining by invite as the new person's doing", async () => {
     const { farm, user } = await owner();
     await InviteModel.create({
-      farmId: farm._id,
+      businessId: farm.businessId,
       createdBy: user._id,
       email: "musa@fowlex.com",
       role: "staff",
@@ -152,7 +163,7 @@ describe("the audit trail", () => {
     });
     const joined = await acceptInvite("invite-token", { name: "Musa Hand", password: "a long password" });
     expect(joined.ok).toBe(true);
-    const musa = await UserModel.findOne({ farmId: farm._id, email: "musa@fowlex.com" }).lean();
+    const musa = await UserModel.findOne({ businessId: farm.businessId, email: "musa@fowlex.com" }).lean();
     const theirs = await rows({ actorId: musa!._id });
     expect(theirs.map((r) => [r.model, r.action, r.event])).toEqual([
       ["Invite", "update", null],
@@ -174,7 +185,7 @@ describe("the audit trail", () => {
     const insert = vi.spyOn(AuditLogModel, "insertMany").mockRejectedValueOnce(new Error("disk full"));
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(
-      logEvent("signed_in", { _id: new Types.ObjectId(), farmId: oid(), name: "A", email: "a@b.c" }),
+      logEvent("signed_in", { _id: new Types.ObjectId(), businessId: oid(), name: "A", email: "a@b.c" }),
     ).resolves.toBeUndefined();
     expect(quiet).toHaveBeenCalled();
     insert.mockRestore();

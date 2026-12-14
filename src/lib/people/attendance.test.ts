@@ -7,8 +7,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
-import { UserModel } from "@/models/user";
-import { actor, seatActors } from "@/test/actors";
+import { actor, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -95,9 +94,11 @@ describe("attendance", () => {
 
   it("counts a day someone sent in the daily log as a day they came, unless marked otherwise", async () => {
     const { owner, musa } = await farm();
-    const user = await UserModel.create({ farmId: owner.farmId, email: "musa@f.com", name: "Musa", role: "staff" });
+    const user = await makeMember({ farmId: owner.farmId, email: "musa@f.com", name: "Musa", role: "staff" });
     const staff: CurrentUser = {
       id: user.id,
+      accountId: String(user.accountId),
+      access: { allFarms: false, farmIds: [owner.farmId] },
       farmId: owner.farmId,
       businessId: owner.businessId,
       name: "Musa",

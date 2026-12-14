@@ -7,6 +7,7 @@ import { sendTemplate } from "@/lib/emails/send";
 import { lowStock as lowStockEmail } from "@/lib/emails/templates";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
+import { worksOn } from "@/lib/users/on-farm";
 import { UserModel } from "@/models/user";
 import { everyBusiness } from "@/lib/tenancy/jobs";
 
@@ -41,7 +42,11 @@ export async function sendLowStockAlerts(origin: string, now = new Date()) {
       );
       const fresh = items.filter((i) => i.low && !told.has(i.id));
       if (!fresh.length) continue;
-      const owners = await UserModel.find({ farmId, role: "owner", status: "active" }, { email: 1, name: 1 }).lean();
+      // The owners who work on this farm.
+      const owners = await UserModel.find(
+        { businessId: farm.businessId, role: "owner", status: "active", ...worksOn(farmId) },
+        { email: 1, name: 1 },
+      ).lean();
       const list = fresh.map((i) => ({
         name: i.name,
         left: quantity(i.onHand, i.unit),

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { basePlugin, type Base } from "./base";
 import { businessPlugin } from "./business";
+import { NO_FARM } from "@/lib/farms/view";
 import { ALL_BUSINESSES, asPlatform, inBusiness, TenantError } from "@/lib/tenancy/context";
 import { forgetFarmBusinesses } from "@/lib/tenancy/farm-business";
 import { BusinessModel } from "@/models/business";
@@ -45,6 +46,11 @@ describe("businessPlugin: filling in the business", () => {
     const tray = await Tray.create({ name: "A", eggs: 30, farmId });
     expect(tray.businessId).toEqual(businessId);
     expect((await Tray.findOne({ _id: tray._id, farmId }).lean())?.businessId).toEqual(businessId);
+  });
+
+  it("never writes a record on NO_FARM, where someone with no farm works", async () => {
+    await expect(mine(() => Tray.create({ name: "Nowhere", eggs: 1, farmId: NO_FARM }))).rejects.toThrow(TenantError);
+    expect(await Tray.countDocuments({ businessId })).toBe(0);
   });
 
   it("works inside a transaction, for a farm made in the same transaction", async () => {

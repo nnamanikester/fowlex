@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { AuditLogModel } from "@/models/audit-log";
 import { makeFarm } from "@/test/farm";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
 // cacheLife only works inside Next; here, check the production loaders ask for the session profile.
@@ -20,9 +20,11 @@ afterEach(() => {
 
 async function owner(): Promise<CurrentUser> {
   const farm = await makeFarm({ name: "Fowlex Farms" });
-  const user = await UserModel.create({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+  const user = await makeMember({ farmId: farm._id, email: "ada@fowlex.com", name: "Ada", role: "owner" });
   return {
     id: user.id,
+    accountId: String(user.accountId),
+    access: { allFarms: true, farmIds: [] },
     businessId: String(farm.businessId),
     farmId: String(farm._id),
     name: "Ada",

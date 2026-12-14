@@ -26,7 +26,7 @@ async function Item({ params, searchParams }: PageProps<"/inventory/[id]">) {
   const user = await requireUser();
   const now = await requestToday();
   const [{ id }, { buy }] = await Promise.all([params, searchParams]);
-  if (user.allFarms)
+  if (user.allFarms || user.noFarm)
     return (
       <FarmFirst title="Inventory" what="item" farmId={await farmOfRecord("InventoryItem", id, user.businessId)} />
     );

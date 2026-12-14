@@ -26,7 +26,7 @@ export default function EquipmentPage() {
 
 async function Equipment() {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Inventory" what="equipment" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Inventory" what="equipment" />;
   const now = await requestToday();
   const canWrite = can(user.role, "expense.write");
   const [assets, suppliers, items, batches, categories] = await Promise.all([

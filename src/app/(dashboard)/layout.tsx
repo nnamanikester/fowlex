@@ -14,6 +14,8 @@ import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { farmOptions } from "@/lib/farms/options";
+import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
+import { membershipsOf } from "@/lib/auth/memberships";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -28,9 +30,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 }
 
 async function SignedIn({ children }: { children: React.ReactNode }) {
-  const { id, name, email, role, farmId, businessId, allFarms = false } = await requireUser();
+  const { id, accountId, name, email, role, farmId, businessId, access, allFarms = false } = await requireUser();
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms] = await Promise.all([
+  const [batches, items, waiting, settings, counts, farms, businesses] = await Promise.all([
     can(role, "batch.read") ? loadBatchSummaries(farmId) : [],
     can(role, "inventory.read") ? loadItems(farmId) : [],
     can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
@@ -38,6 +40,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     // Store counts waiting for someone who can put the stock right.
     can(role, "inventory.write") ? waitingCountTotal(farmId) : 0,
     farmOptions(businessId),
+    membershipsOf(accountId),
   ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
@@ -54,9 +57,11 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     <WorkspaceProvider
       me={{ id, name, email, role }}
       farmName={appNameOf(settings)}
-      farms={farms}
+      farms={farmsWithin(access, farms)}
       farmId={farmId}
       allFarms={allFarms}
+      canSeeAll={canSeeAllFarms(role, access)}
+      businesses={businesses}
       batches={batches}
       badges={badges}
     >

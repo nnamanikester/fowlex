@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import { type CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import type { Scope } from "@/lib/finance/scope";
-import { ALL_FARMS, canSeeAllFarms, canSwitchFarms } from "@/lib/farms/view";
+import { ALL_FARMS, canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
 import { farmOptions } from "@/lib/farms/options";
 
 /** What someone's lists and sums cover: the farm they're on, or the whole business. */
@@ -19,8 +19,11 @@ export const scopeOf = (user: Pick<CurrentUser, "businessId" | "farmId" | "allFa
  * whole business. With one farm, income that belongs to no batch (a sale from no batch) is still
  * that farm's business, so a lone farm's numbers are the business's.
  */
-export async function moneyScopeOf(user: Pick<CurrentUser, "businessId" | "farmId" | "allFarms">): Promise<Scope> {
-  if (user.allFarms) return scopeOf(user);
+export async function moneyScopeOf(
+  user: Pick<CurrentUser, "businessId" | "farmId" | "allFarms" | "noFarm">,
+): Promise<Scope> {
+  // Someone with no farm sees no farm's money.
+  if (user.allFarms || user.noFarm) return scopeOf(user);
   const farms = await farmOptions(user.businessId);
   return farms.length > 1 ? scopeOf(user) : { businessId: user.businessId, farmId: null };
 }
@@ -32,16 +35,15 @@ export async function farmIdsOf(user: Pick<CurrentUser, "businessId" | "farmId" 
 }
 
 /**
- * Checks a choice from the switcher: a farm of the business that this person may move to, or every
- * farm for those who see the business's totals. Returns what to remember.
+ * Checks a choice from the switcher: one of this person's farms, or every farm for those who see
+ * the business's totals and work on every farm. Returns what to remember.
  */
 export async function chooseFarm(actor: CurrentUser, chosen: unknown) {
-  if (!canSwitchFarms(actor.role)) throw new HttpError(403, "forbidden", "You work on your own farm.");
   if (chosen === ALL_FARMS) {
-    if (!canSeeAllFarms(actor.role)) throw new HttpError(403, "forbidden", "Choose one farm.");
+    if (!canSeeAllFarms(actor.role, actor.access)) throw new HttpError(403, "forbidden", "Choose one of your farms.");
     return ALL_FARMS;
   }
-  const farms = await farmOptions(actor.businessId);
+  const farms = farmsWithin(actor.access, await farmOptions(actor.businessId));
   const farm = farms.find((f) => f.id === chosen);
   if (!farm) throw new HttpError(404, "not_found", "That farm isn't one of yours.");
   return farm.id;

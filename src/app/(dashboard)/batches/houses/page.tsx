@@ -32,7 +32,7 @@ const n = (v: number) => v.toLocaleString("en-NG");
 /** The farm's houses as cards: how full each is now and how many batches are in it; each opens its page. */
 async function Houses() {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Houses" what="houses" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Houses" what="houses" />;
   const houses = await loadHouses(user.farmId);
   if (!houses.length)
     return (

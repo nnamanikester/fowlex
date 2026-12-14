@@ -7,7 +7,7 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { payExpense } from "@/lib/payouts/service";
 import { readSettings, updateSettings } from "@/lib/settings/service";
-import { UserModel } from "@/models/user";
+import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -37,7 +37,7 @@ const spend = (amountKobo: number, over: Record<string, unknown> = {}) => ({
 describe("approvals", () => {
   it("makes a manager's ₦250,000 expense wait for approval; it doesn't count until an owner approves it", async () => {
     const { owner, manager, mill } = await moneyFarm();
-    await UserModel.create({ farmId: owner.farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
+    await makeMember({ farmId: owner.farmId, email: "ada@fowlex.com", name: "Ada", role: "owner" });
     const { expense } = await createExpense(manager, spend(25_000_000, { supplierId: mill.id }), {}, TODAY);
     expect(expense).toMatchObject({ approval: "pending", paymentStatus: "unpaid" });
     expect(await pendingApprovals(owner.businessId)).toBe(1);

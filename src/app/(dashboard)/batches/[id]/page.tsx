@@ -44,7 +44,7 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
   const user = await requireUser();
   const now = await requestToday();
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
-  if (user.allFarms)
+  if (user.allFarms || user.noFarm)
     return <FarmFirst title="Batch" what="batch" farmId={await farmOfRecord("Batch", id, user.businessId)} />;
   const money = can(user.role, "expense.read");
   const seesSales = can(user.role, "sales.read");

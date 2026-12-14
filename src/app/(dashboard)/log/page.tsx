@@ -27,7 +27,7 @@ export default function LogPage() {
 
 async function Log() {
   const user = await requireUser();
-  if (user.allFarms) return <FarmFirst title="Daily log" what="daily log" />;
+  if (user.allFarms || user.noFarm) return <FarmFirst title="Daily log" what="daily log" />;
   const now = await requestToday();
   const on = now;
   const batches = (await loadBatches(user.farmId)).filter((b) => b.phase === "active" || b.phase === "selling");
