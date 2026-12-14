@@ -12,6 +12,7 @@ const TABS = [
   { href: "/settings/houses", label: "Houses" },
   { href: "/settings/users", label: "Users" },
   { href: "/settings/audit", label: "Audit log" },
+  { href: "/settings/plan", label: "Plan" },
 ];
 
 /** The settings sections, as tabs under the page title. */

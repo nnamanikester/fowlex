@@ -34,7 +34,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Businesses",
     icon: Building2,
     anyOf: ["businesses.read"],
-    phase: 7,
     about: "Every business on Fowlex: its farms, plan, wallet and people.",
   },
   {
