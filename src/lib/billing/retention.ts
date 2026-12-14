@@ -84,9 +84,15 @@ export const DELETED_COLLECTIONS = Object.freeze([
 
 /**
  * Kept when a business's data is deleted: what it paid Fowlex and Fowlex's invoices for it (Fowlex's
- * own accounts, which tax law keeps), and the record of the deletion itself.
+ * own accounts, which tax law keeps), the record of the deletion itself, and its wallet (money
+ * Fowlex holds for it; the platform's position counts it until it's paid out or written off).
  */
-export const KEPT_ON_DELETION = Object.freeze(["billingpayments", "billinginvoices", "datadeletions"] as const);
+export const KEPT_ON_DELETION = Object.freeze([
+  "billingpayments",
+  "billinginvoices",
+  "datadeletions",
+  "wallets",
+] as const);
 
 /** When a subscription started reading only, or null if it doesn't. */
 export function readOnlySince(

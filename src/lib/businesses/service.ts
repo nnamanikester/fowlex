@@ -6,6 +6,7 @@ import { SLUG_MAX, slugify } from "./slug";
 import { startSubscription } from "@/lib/billing/start";
 import { type CountryCode, DEFAULT_COUNTRY, regionOf } from "@/lib/regions";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { openBusinessWallet } from "@/lib/wallets/open";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 import { PlanModel } from "@/models/plan";
@@ -58,7 +59,7 @@ async function planFor(key: string | undefined, session?: ClientSession) {
 
 /**
  * A new business in its country, with that country's currency, timezone and locale, on the plan
- * it chose (its billing started), or the default plan.
+ * it chose (its billing started), or the default plan, with its ₦0 wallet.
  */
 export async function createBusiness(input: NewBusiness, session?: ClientSession) {
   const name = input.name.trim();
@@ -73,6 +74,12 @@ export async function createBusiness(input: NewBusiness, session?: ClientSession
         planId: plan?._id ?? null,
       },
     ],
+    { session },
+  );
+  // Its wallet, at ₦0, in its country and currency (src/lib/wallets): made with it, or not at all.
+  await openBusinessWallet(
+    business._id,
+    { countryCode: business.countryCode, currency: business.currency },
     { session },
   );
   if (input.plan && plan)
