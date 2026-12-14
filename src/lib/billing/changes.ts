@@ -26,6 +26,10 @@ import { SubscriptionModel } from "@/models/subscription";
 
 const DAY = 86_400_000;
 
+/** A choice that is what the business already has: refused, so a click never records a payment for nothing. */
+export const nothingToChange = () =>
+  new HttpError(409, "nothing_to_change", "That's your plan now: there's nothing to change.", "plan");
+
 /**
  * Changing plan, farms or monthly/yearly on a subscription that's running (plan step 4.8):
  *
@@ -109,8 +113,7 @@ async function workOut(businessId: string, input: Record<string, unknown>, now: 
     quoteFor(businessId, { planId: sub.planId, interval: oldInterval, farms: oldFarms, at: now }),
     quoteFor(businessId, { planId: plan.id, interval, farms, at: now }),
   ]);
-  if (plan.id === current.plan.id && interval === oldInterval && farms === oldFarms)
-    throw new HttpError(400, "unchanged", "That's what you're on now.", "plan");
+  if (plan.id === current.plan.id && interval === oldInterval && farms === oldFarms) throw nothingToChange();
 
   const start = sub.currentPeriodStart;
   const end = sub.currentPeriodEnd;
