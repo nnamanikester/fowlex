@@ -153,10 +153,32 @@ describe("the billing page", () => {
               createdAt: "2027-01-15T08:59:00.000Z",
               channel: "card",
             },
+            {
+              id: "y",
+              status: "failed",
+              interval: "monthly",
+              farms: 1,
+              amountKobo: 2_687_500,
+              paidAt: null,
+              createdAt: "2027-01-14T08:59:00.000Z",
+              channel: "card",
+            },
+          ],
+          invoices: [
+            {
+              id: "inv1",
+              number: "FWX-2027-000001",
+              paymentId: "x",
+              issuedAt: "2027-01-15T09:00:00.000Z",
+              totalKobo: 2_687_500,
+            },
           ],
         }}
       />,
     );
+    const invoice = screen.getByRole("link", { name: "FWX-2027-000001" });
+    expect(invoice.getAttribute("href")).toBe("/api/billing/invoices/inv1/pdf");
+    expect(screen.getAllByRole("link", { name: /FWX-/ })).toHaveLength(1);
     expect(screen.getByText(/read-only for your business until the subscription is paid/)).toBeTruthy();
     const yours = screen.getByRole("region", { name: "Your subscription" });
     expect(within(yours).getByText("₦26,875 on 15 Feb 2027")).toBeTruthy();
@@ -288,7 +310,10 @@ describe("the billing page", () => {
             plans: [STARTER, GROWTH, PRO],
             features: PRO.features,
             extras: ["layers"],
-            usage: [{ key: "farms", used: 1, limit: null }],
+            usage: [
+              { key: "farms", used: 1, limit: null },
+              { key: "team", used: 6, limit: null },
+            ],
           }}
           feature="payroll"
         />,
@@ -303,7 +328,8 @@ describe("the billing page", () => {
       const includes = screen.getByRole("list", { name: "What your plan includes" });
       expect(includes.textContent).toContain("Hatchery");
       expect(includes.textContent).toContain("Layers and eggs · included by Fowlex");
-      expect(screen.getByText("1, no limit")).toBeTruthy();
+      expect(screen.getByText("1 of 5 included · + ₦15,000 each more")).toBeTruthy();
+      expect(screen.getByText("6 · unlimited")).toBeTruthy();
       // The plan's price as the headline, VAT apart.
       expect(within(pro).getByText("₦120,000")).toBeTruthy();
       expect(within(pro).getByText("+ VAT")).toBeTruthy();
@@ -401,7 +427,13 @@ describe("the billing page", () => {
         farms: 1,
         charge: null,
         effectiveAt: "2027-04-30T23:00:00.000Z",
-        lose: { features: [{ key: "payroll", label: "Payroll" }], limits: [{ key: "team", from: 15, to: 5 }] },
+        lose: {
+          features: [{ key: "payroll", label: "Payroll" }],
+          limits: [
+            { key: "team", from: 15, to: 5 },
+            { key: "houses", from: null, to: 40 },
+          ],
+        },
         allowedFarms: 1,
         openFarms: [
           { id: "f1", name: "Home farm" },
@@ -429,7 +461,8 @@ describe("the billing page", () => {
       expect(within(confirm).getByRole("heading", { name: "Downgrade to Starter" })).toBeTruthy();
       const lost = await within(confirm).findByRole("list", { name: "What switches off" });
       expect(lost.textContent).toContain("Payroll");
-      expect(lost.textContent).toContain("Team: 15 down to 5");
+      expect(lost.textContent).toContain("Team: 15 people → 5 people");
+      expect(lost.textContent).toContain("Houses: unlimited → 40");
       expect(within(confirm).getByText(/Starter starts on 1 May 2027/)).toBeTruthy();
       const go = within(confirm).getByRole("button", { name: "Confirm the change" }) as HTMLButtonElement;
       expect(go.disabled).toBe(true);

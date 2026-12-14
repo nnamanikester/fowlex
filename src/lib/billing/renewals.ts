@@ -3,6 +3,7 @@ import "server-only";
 import { chargeDue } from "./charge";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
+import { catchUpInvoices } from "./invoices";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
 import { endTrials, sendTrialReminders } from "./trials";
 import { connectDb } from "@/lib/db";
@@ -49,7 +50,7 @@ export async function retryCharge(businessId: unknown, attempt: number, now = ne
 /**
  * The daily billing job (src/app/api/cron/billing): trials that ended (charged, or read-only),
  * renewals due, failed charges retried and grace days ended, then the reminders: trials ending in
- * 7, 3 or 1 days, and deals ending within a week. Safe to run again the same day: nothing is
+ * 7, 3 or 1 days, and deals ending within a week; and any invoice not yet emailed. Safe to run again the same day: nothing is
  * charged or sent twice.
  */
 export async function runBilling(now = new Date(), origin = appOrigin()) {
@@ -58,5 +59,6 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const { retried, readOnly } = await runDunning((id, attempt) => retryCharge(id, attempt, now, origin), now, origin);
   const trialReminders = await sendTrialReminders(now, origin);
   const dealNotices = await sendDealEndingNotices(now, origin);
-  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices };
+  const invoicesSent = await catchUpInvoices(now, origin);
+  return { trialsEnded, renewed, retried, readOnly, trialReminders, dealNotices, invoicesSent };
 }

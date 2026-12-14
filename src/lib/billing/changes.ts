@@ -6,6 +6,7 @@ import { Types } from "mongoose";
 
 import { CHECKOUT_CHANNELS, chosenPlan } from "./checkout";
 import { dealAt } from "./deals";
+import { deliverInvoice } from "./invoices";
 import { applyPaid, type PaymentDoc, pricedFields, recordVerified } from "./payments";
 import { chargeCard, openCheckout } from "./paystack";
 import { type Price, prorate } from "./price";
@@ -245,7 +246,7 @@ export async function changePlan(actor: CurrentUser, input: Record<string, unkno
     ...pricedFields(charge, deal?.id ?? null),
   };
   if (charge.total === 0) {
-    await withTransaction(async (session) => {
+    const made = await withTransaction(async (session) => {
       const [made] = await BillingPaymentModel.create(
         [
           {
@@ -259,7 +260,9 @@ export async function changePlan(actor: CurrentUser, input: Record<string, unkno
         { session },
       );
       await applyPaid(made.toObject() as PaymentDoc, null, now, session);
+      return made;
     });
+    await deliverInvoice(made._id, origin);
     return { done: "now" as const, preview };
   }
 

@@ -206,6 +206,7 @@ describe("renewals", () => {
       readOnly: 0,
       trialReminders: 0,
       dealNotices: 1,
+      invoicesSent: 0,
     });
   });
 });
@@ -225,6 +226,7 @@ describe("the billing cron route", () => {
       readOnly: 0,
       trialReminders: 0,
       dealNotices: 0,
+      invoicesSent: 0,
     });
   });
 });

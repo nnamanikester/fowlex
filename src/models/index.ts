@@ -6,10 +6,11 @@ import { AttendanceModel } from "./attendance";
 import { AuditLogModel } from "./audit-log";
 import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
+import { BillingInvoiceModel } from "./billing-invoice";
 import { BillingPaymentModel } from "./billing-payment";
 import { BusinessModel } from "./business";
 import { CheckedRecordModel } from "./checked-record";
-import { CounterModel } from "./counter";
+import { CounterModel, PlatformCounterModel } from "./counter";
 import { CollectionModel } from "./collection";
 import { ContractModel, ContractTemplateModel } from "./contract";
 import { ContractChangeModel } from "./contract-change";
@@ -59,6 +60,7 @@ export const ALL_MODELS = [
   AuditLogModel,
   BalanceEntryModel,
   BatchModel,
+  BillingInvoiceModel,
   BillingPaymentModel,
   BusinessModel,
   CheckedRecordModel,
@@ -87,6 +89,7 @@ export const ALL_MODELS = [
   PasswordResetModel,
   PaymentModel,
   PlanModel,
+  PlatformCounterModel,
   PlatformSettingsModel,
   PlatformUserModel,
   PaystackAccountModel,

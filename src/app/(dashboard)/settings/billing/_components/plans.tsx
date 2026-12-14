@@ -29,11 +29,37 @@ const sellsFarms = (p: Pick<PlanChoiceData, "extraFarmKobo" | "farmsIncluded">) 
 
 // ——— Usage against the plan's limits ———
 
+/** A limit in a few words: "unlimited", "15 people", "40". */
+export const limitText = (key: LimitKey, n: number | null) =>
+  n == null ? "unlimited" : key === "team" ? unitsOf("team", n) : n.toLocaleString("en-NG");
+
+/**
+ * How much of a limit is used: "3 of 5"; farms against those the plan includes when it sells
+ * more ("1 of 5 included", the price of each one more beneath); "6 · unlimited" with no limit.
+ */
+export function usageText(u: Usage, plan: Pick<PlanChoiceData, "farmsIncluded" | "extraFarmKobo"> | null) {
+  if (u.limit != null) return `${u.used} of ${u.limit}`;
+  if (u.key === "farms" && plan?.farmsIncluded != null)
+    return `${u.used} of ${plan.farmsIncluded} included${
+      plan.extraFarmKobo != null ? ` · + ${money(plan.extraFarmKobo)} each more` : ""
+    }`;
+  return `${u.used} · unlimited`;
+}
+
 /**
  * How much of each limit the business uses, as meters, with a calm nudge when one is near or at its
  * limit (and which plan has room).
  */
-export function UsageMeters({ usage, nudge }: { usage: Usage[]; nudge: string | null }) {
+export function UsageMeters({
+  usage,
+  nudge,
+  plan = null,
+}: {
+  usage: Usage[];
+  nudge: string | null;
+  /** The plan it's on: its farms are counted against those it includes, when it sells more. */
+  plan?: Pick<PlanChoiceData, "farmsIncluded" | "extraFarmKobo"> | null;
+}) {
   const shown = usage.filter((u) => u.limit != null || u.used > 0);
   if (!shown.length) return null;
   return (
@@ -47,7 +73,7 @@ export function UsageMeters({ usage, nudge }: { usage: Usage[]; nudge: string | 
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="text-fg-muted">{LIMITS[u.key].label}</span>
                 <span className={cn("num font-semibold", level === "ok" ? "text-fg" : "text-warning-fg")}>
-                  {u.limit == null ? `${u.used}, no limit` : `${u.used} of ${u.limit}`}
+                  {usageText(u, plan)}
                 </span>
               </div>
               {u.limit != null && (
@@ -465,8 +491,8 @@ function Confirm({
             ))}
             {preview!.lose.limits.map((l) => (
               <li key={l.key}>
-                {LIMITS[l.key as LimitKey]?.label ?? l.key}: {l.from == null ? "any number" : l.from} down to{" "}
-                {l.to == null ? "any number" : l.to}
+                {LIMITS[l.key as LimitKey]?.label ?? l.key}: {limitText(l.key as LimitKey, l.from)} →{" "}
+                {limitText(l.key as LimitKey, l.to)}
               </li>
             ))}
           </ul>

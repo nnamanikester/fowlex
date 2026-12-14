@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 
 import { dealAt } from "./deals";
 import { onChargeFailed } from "./dunning";
+import { deliverInvoice } from "./invoices";
 import { applyPaid, type PaymentDoc, pricedFields, recordVerified, type Settled } from "./payments";
 import { chargeCard, verifyPayment } from "./paystack";
 import { quoteFor } from "./quote";
@@ -84,7 +85,7 @@ export async function chargeDue(
   };
 
   if (price.total === 0) {
-    await withTransaction(async (session) => {
+    const made = await withTransaction(async (session) => {
       const [made] = await BillingPaymentModel.create(
         [{ ...fields, status: "success" as const, channel: "deal", paidAt: now }],
         {
@@ -92,7 +93,9 @@ export async function chargeDue(
         },
       );
       await applyPaid(made.toObject() as PaymentDoc, null, now, session);
+      return made;
     });
+    await deliverInvoice(made._id, origin);
     return "success";
   }
 

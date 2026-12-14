@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { type ClientSession, Types } from "mongoose";
 
 import { applyCardCheck, refundCardCheck } from "./card";
+import { deliverInvoice, issueInvoice } from "./invoices";
 import { type Verified, verifyPayment } from "./paystack";
 import type { Price } from "./price";
 import { type Interval, periodEnd } from "./status";
@@ -131,6 +132,12 @@ export async function applyPaid(payment: PaymentDoc, verified: Verified | null, 
     { $set: { periodStart: start, periodEnd: end } },
     { session },
   );
+  // Fowlex's invoice and receipt, numbered in this same transaction (src/lib/billing/invoices.ts).
+  await issueInvoice(
+    { ...payment, periodStart: start, periodEnd: end, paidAt: payment.paidAt ?? verified?.paidAt ?? now },
+    now,
+    session,
+  );
 }
 
 /** What became of a payment checked with Paystack. */
@@ -175,6 +182,8 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
     });
     // A card check has done its work once the card is saved: it goes back.
     if (applied && payment.kind === "card_check") await refundCardCheck(payment.reference);
+    // A subscription payment's invoice goes to the owners.
+    if (applied && payment.kind === "subscription") await deliverInvoice(payment._id);
     return applied ? ("success" as const) : ((await statusOf(payment)) ?? "pending");
   }
   if (verified && FAILED.includes(verified.status)) {

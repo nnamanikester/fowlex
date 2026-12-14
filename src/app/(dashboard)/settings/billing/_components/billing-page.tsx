@@ -66,6 +66,8 @@ export type BillingPageData = {
   activeFarms: number;
   /** A change waiting for the renewal: the plan it moves to, monthly or yearly, the farms, and when. */
   pending?: { plan: string; interval: Interval; farms: number; at: string | null } | null;
+  /** Fowlex's invoices and receipts, by the payment each is for. */
+  invoices?: { id: string; number: string; paymentId: string; issuedAt: string; totalKobo: number }[];
   /** How much of each limit the business uses now. */
   usage?: Usage[];
   /** On that plan (a subscription, or chosen for it), not just shown the default. */
@@ -218,10 +220,14 @@ export function BillingPage({ data, feature = null }: { data: BillingPageData; f
         {data.price && <PriceTable price={data.price} caption="What you pay now" />}
         {data.pending && <Pending pending={data.pending} />}
         <Includes data={data} />
-        <UsageMeters usage={data.usage ?? []} nudge={limitNudge(data, feature)} />
+        <UsageMeters
+          usage={data.usage ?? []}
+          nudge={limitNudge(data, feature)}
+          plan={data.plans.find((p) => p.key === data.plan?.key) ?? null}
+        />
       </Panel>
       <Plans data={data} feature={feature} />
-      {data.payments.length > 0 && <Payments payments={data.payments} />}
+      {data.payments.length > 0 && <Payments payments={data.payments} invoices={data.invoices ?? []} />}
     </div>
   );
 }
@@ -384,7 +390,14 @@ const PAYMENT_STATUS: Record<string, { label: string; tone: "success" | "info" |
   refunded: { label: "Refunded", tone: "neutral" },
 };
 
-function Payments({ payments }: { payments: BillingPageData["payments"] }) {
+function Payments({
+  payments,
+  invoices,
+}: {
+  payments: BillingPageData["payments"];
+  invoices: NonNullable<BillingPageData["invoices"]>;
+}) {
+  const invoiceOf = new Map(invoices.map((i) => [i.paymentId, i]));
   return (
     <Panel label="Payments" title="Payments" flush>
       <table className="w-full text-sm">
@@ -395,6 +408,7 @@ function Payments({ payments }: { payments: BillingPageData["payments"] }) {
             <th className="px-5 py-2 font-medium">For</th>
             <th className="px-5 py-2 font-medium">Status</th>
             <th className="px-5 py-2 text-right font-medium">Amount</th>
+            <th className="px-5 py-2 text-right font-medium">Invoice</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -411,6 +425,19 @@ function Payments({ payments }: { payments: BillingPageData["payments"] }) {
                   <Badge tone={status.tone}>{status.label}</Badge>
                 </td>
                 <td className="num px-5 py-2 text-right text-fg">{money(p.amountKobo)}</td>
+                <td className="px-5 py-2 text-right">
+                  {invoiceOf.get(p.id) ? (
+                    <a
+                      href={`/api/billing/invoices/${invoiceOf.get(p.id)!.id}/pdf`}
+                      className="focus-ring rounded font-medium text-brand-fg underline underline-offset-2"
+                      download
+                    >
+                      {invoiceOf.get(p.id)!.number}
+                    </a>
+                  ) : (
+                    <span className="text-fg-subtle">—</span>
+                  )}
+                </td>
               </tr>
             );
           })}
