@@ -110,6 +110,47 @@ describe("a farm page's farm, while every farm is in view", () => {
     expect(replace).toHaveBeenCalledWith("/log?tab=simple&farm=f2", { scroll: false });
   });
 
+  it("says the farm is opening, over the screen, until its page is in", async () => {
+    // The page for the new address: still on its way until the server answers.
+    let arrived = false;
+    let arrive = () => {};
+    const coming = new Promise<void>((resolve) => (arrive = resolve)).then(() => {
+      arrived = true;
+    });
+    const mover: { move: (farm: string) => void } = { move: () => undefined };
+    function Page() {
+      const [farm, setFarm] = React.useState("f1");
+      React.useEffect(() => {
+        mover.move = setFarm;
+      }, []);
+      return (
+        <>
+          <FarmTabs farms={FARMS} current={farm} what="daily log" />
+          <React.Suspense fallback={null}>
+            <Arrived farm={farm} />
+          </React.Suspense>
+        </>
+      );
+    }
+    function Arrived({ farm }: { farm: string }) {
+      if (farm !== "f1" && !arrived) throw coming;
+      return <p>{`Log for ${farm}`}</p>;
+    }
+    replace.mockImplementation((url: string) => mover.move(new URL(url, "https://x").searchParams.get("farm")!));
+    inWorkspace(<Page />);
+    fireEvent.click(screen.getByRole("radio", { name: "South site" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Opening South site…");
+    // The old farm's page stays underneath meanwhile.
+    expect(screen.getByText("Log for f1")).toBeTruthy();
+
+    await React.act(async () => {
+      arrive();
+      await coming;
+    });
+    expect(await screen.findByText("Log for f2")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("offers a dropdown with many farms, and nothing with one", () => {
     const many = [...FARMS, ...["f3", "f4", "f5"].map((id) => ({ id, name: `Site ${id}`, state: "" }))];
     inWorkspace(<FarmTabs farms={many} current="f1" what="hatchery" />, { farms: many });
