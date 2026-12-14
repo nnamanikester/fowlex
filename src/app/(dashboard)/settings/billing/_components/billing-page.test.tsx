@@ -214,4 +214,20 @@ describe("the billing page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay ₦26,875" }));
     expect(await screen.findByText("Payments aren't set up yet.")).toBeTruthy();
   });
+
+  it("a refused payment says when the card is tried again, then when it turns read-only", () => {
+    const due = { ...DATA.subscription!, status: "past_due" as const, trialEndsAt: null };
+    render(<BillingPage data={{ ...DATA, subscription: { ...due, nextRetryAt: "2027-03-15T23:00:00.000Z" } }} />);
+    expect(screen.getByRole("alert").textContent).toContain("We'll try your card again on 16 Mar 2027.");
+    cleanup();
+    render(<BillingPage data={{ ...DATA, subscription: { ...due, nextRetryAt: null } }} />);
+    expect(screen.getByRole("alert").textContent).toContain("try your card again soon");
+    cleanup();
+    const grace = { ...due, status: "grace" as const };
+    render(<BillingPage data={{ ...DATA, subscription: { ...grace, graceEndsAt: "2027-03-26T23:00:00.000Z" } }} />);
+    expect(screen.getByRole("alert").textContent).toContain("read-only on 27 Mar 2027 unless it's paid");
+    cleanup();
+    render(<BillingPage data={{ ...DATA, subscription: grace }} />);
+    expect(screen.getByRole("alert").textContent).toContain("read-only soon");
+  });
 });

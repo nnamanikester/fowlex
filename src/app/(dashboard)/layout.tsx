@@ -2,12 +2,12 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
-import { ReadOnlyBanner, TestModeBanner } from "@/components/kit";
+import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner } from "@/components/kit";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
-import { readOnlyNow } from "@/lib/billing/subscriptions";
+import { paymentDueNow, readOnlyNow } from "@/lib/billing/subscriptions";
 import { can } from "@/lib/auth/permissions";
 import { paletteFor } from "@/lib/brand/palette";
 import { loadBatchSummaries, loadEntitlements, loadItems, loadSettings } from "@/lib/page-data";
@@ -53,20 +53,23 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly] = await Promise.all([
-    can(role, "batch.read") ? batchesInView() : [],
-    can(role, "inventory.read") ? each(loadItems) : [],
-    can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
-    loadSettings(businessId),
-    // Store counts waiting for someone who can put the stock right.
-    can(role, "inventory.write")
-      ? Promise.all(inView.map(waitingCountTotal)).then((n) => n.reduce((a, b) => a + b, 0))
-      : 0,
-    farmOptions(businessId),
-    membershipsOf(accountId),
-    loadEntitlements(businessId),
-    readOnlyNow(businessId),
-  ]);
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due] = await Promise.all(
+    [
+      can(role, "batch.read") ? batchesInView() : [],
+      can(role, "inventory.read") ? each(loadItems) : [],
+      can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
+      loadSettings(businessId),
+      // Store counts waiting for someone who can put the stock right.
+      can(role, "inventory.write")
+        ? Promise.all(inView.map(waitingCountTotal)).then((n) => n.reduce((a, b) => a + b, 0))
+        : 0,
+      farmOptions(businessId),
+      membershipsOf(accountId),
+      loadEntitlements(businessId),
+      readOnlyNow(businessId),
+      paymentDueNow(businessId),
+    ],
+  );
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
   const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length + counts;
@@ -77,6 +80,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   const mode = paystackMode();
   const banner = readOnly ? (
     <ReadOnlyBanner canPay={can(role, "settings.manage")} />
+  ) : due ? (
+    <PaymentDueBanner canPay={can(role, "settings.manage")} due={due} />
   ) : can(role, "expense.read") && (mode === "test" || mode === "simulated") ? (
     <TestModeBanner simulated={mode === "simulated"} />
   ) : undefined;

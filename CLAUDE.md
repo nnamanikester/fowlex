@@ -103,9 +103,16 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   twice by Paystack, so re-running never charges twice; it prices with `quoteFor` at that moment
   and applies `Business.pendingPlanId` (a plan change "at renewal"). Nothing to pay renews without
   Paystack; no card, or a refusal, goes to `onChargeFailed()`.
-- Seams for what's next: retries, grace and read-only after failed charges extend
-  `onChargeFailed()` (`src/lib/billing/dunning.ts`; retry references `sub_<id>_<yyyymmdd>_r<n>`,
-  `PlatformSettings.graceDays`); invoices and receipts read a `BillingPayment`'s stored price
+- Failed payments (`src/lib/billing/dunning.ts`): a refused charge (or no card) makes the
+  subscription past_due; the daily job retries it after 1, 3 and 5 days (from the failure's Lagos
+  day, `retryReference`: `sub_<id>_<yyyymmdd>_r<n>`, each charged once), then grace for
+  `PlatformSettings.graceDays`, then read_only. Owners are emailed each step with the billing link,
+  and the shell shows `PaymentDueBanner` while it's due. Paying (a retry, or checkout) is active at
+  once: `applyPaid` clears `pastDueSince`, `retriesDone`, `nextRetryAt`, `graceEndsAt`.
+- Scheduled jobs that make records pass `everyBusiness(job, { writes: true })` (recurring expenses,
+  forecast snapshots) and skip read-only businesses; reminders, emails and the Paystack balance
+  sync (money that really moved) still run for them.
+- Seams for what's next: invoices and receipts read a `BillingPayment`'s stored price
   (never price again); plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is

@@ -161,7 +161,7 @@ export async function endTrials(now = new Date(), origin = appOrigin()) {
   });
   for (const sub of ended)
     await inBusiness(sub.businessId, async () => {
-      if (sub.authorizationCode) return chargeDue(sub.businessId, "trial_end", now);
+      if (sub.authorizationCode) return chargeDue(sub.businessId, "trial_end", now, { origin });
       const moved = await moveSubscription(sub.businessId, "read_only", { nextChargeAt: null }, { now });
       if (!moved) return;
       for (const owner of await ownersOf(sub.businessId))

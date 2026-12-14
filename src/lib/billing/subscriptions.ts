@@ -27,6 +27,11 @@ export type SubscriptionView = {
   /** A trial that needs a card, waiting for it. */
   trialAwaitingCard: boolean;
   nextChargeAt: string | null;
+  /** A charge that failed: since when, the retries made, the next, and the grace days' end. */
+  pastDueSince: string | null;
+  retriesDone: number;
+  nextRetryAt: string | null;
+  graceEndsAt: string | null;
   /** The saved card, as its owner knows it; null when there's none. */
   card: { last4: string; brand: string; expMonth: string; expYear: string; bank: string } | null;
 };
@@ -49,6 +54,10 @@ export function toSubscriptionView(doc: SubscriptionDoc): SubscriptionView {
     trialEndsAt: iso(doc.trialEndsAt),
     trialAwaitingCard: !!doc.trialAwaitingCard,
     nextChargeAt: iso(doc.nextChargeAt),
+    pastDueSince: iso(doc.pastDueSince),
+    retriesDone: doc.retriesDone ?? 0,
+    nextRetryAt: iso(doc.nextRetryAt),
+    graceEndsAt: iso(doc.graceEndsAt),
     card:
       doc.authorizationCode && card?.last4
         ? {
@@ -127,3 +136,24 @@ export async function businessReadOnly(businessId: unknown, now = new Date()) {
 
 /** Whether a business only reads, once per request (the shell's banner, the write guard). */
 export const readOnlyNow = cache((businessId: string) => businessReadOnly(businessId));
+
+/**
+ * A payment the business owes now (a failed charge being retried, or its grace days), for the
+ * shell's banner: null when nothing is due.
+ */
+export async function paymentDue(businessId: unknown) {
+  await connectDb();
+  const sub = await SubscriptionModel.findOne(
+    { businessId: String(businessId) },
+    { status: 1, nextRetryAt: 1, graceEndsAt: 1 },
+  ).lean();
+  if (sub?.status !== "past_due" && sub?.status !== "grace") return null;
+  return {
+    status: sub.status as "past_due" | "grace",
+    nextRetryAt: iso(sub.nextRetryAt),
+    graceEndsAt: iso(sub.graceEndsAt),
+  };
+}
+
+/** A payment the business owes now, once per request (the shell's banner). */
+export const paymentDueNow = cache((businessId: string) => paymentDue(businessId));

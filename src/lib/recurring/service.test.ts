@@ -1,9 +1,14 @@
+import { Types } from "mongoose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listRecurring, runRecurring, updateRecurring } from "./service";
 import { GET as cron } from "@/app/api/cron/recurring/route";
 import { createExpense, listExpenses } from "@/lib/expenses/service";
+import { takeAllSnapshots } from "@/lib/forecast/snapshots";
+import { currentBusiness } from "@/lib/tenancy/context";
+import { everyBusiness } from "@/lib/tenancy/jobs";
 import { ExpenseModel } from "@/models/expense";
+import { SubscriptionModel } from "@/models/subscription";
 import { RecurringExpenseModel } from "@/models/recurring-expense";
 import { actor as signedIn, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -63,6 +68,28 @@ describe("monthly repeats", () => {
       number: "EXP-2027-0001",
     });
     expect((await listRecurring(a.businessId))[0].nextDue).toBe("2027-02-01");
+  });
+
+  it("makes nothing for a business that only reads, and catches up once it's paid", async () => {
+    const a = await owner();
+    await createExpense(a, rent("2026-12-01"), {}, "2026-12-01");
+    await SubscriptionModel.create({ businessId: a.businessId, planId: new Types.ObjectId(), status: "read_only" });
+    // Reminders and reads still go to it; nothing is written.
+    const reached: string[] = [];
+    const job = async () => {
+      reached.push(String(currentBusiness()));
+      return 1;
+    };
+    await everyBusiness(job);
+    expect(reached).toContain(a.businessId);
+    reached.length = 0;
+    await everyBusiness(job, { writes: true });
+    expect(reached).not.toContain(a.businessId);
+    expect(await runRecurring("2027-01-01")).toBe(0);
+    expect(await ExpenseModel.countDocuments({ businessId: a.businessId, date: "2027-01-01" })).toBe(0);
+    expect(await takeAllSnapshots("2027-01-01")).toBe(0);
+    await SubscriptionModel.updateOne({ businessId: a.businessId }, { status: "active" });
+    expect(await runRecurring("2027-01-01")).toBe(1);
   });
 
   it("catches up on months it missed, and never makes a month twice", async () => {

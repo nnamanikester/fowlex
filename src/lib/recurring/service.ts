@@ -182,6 +182,6 @@ export async function runRecurring(today = lagosToday()) {
       }
       return made;
     },
-    { needs: "recurring" },
+    { needs: "recurring", writes: true },
   );
 }

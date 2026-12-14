@@ -164,9 +164,10 @@ describe("renewals", () => {
       status: "failed",
       failure: "No card on file",
     });
-    // The next run tries neither again: retries are the dunning's (4.7).
+    // The next day the cardless one is tried again (the dunning's first retry, its own reference); the paid one isn't.
     await runBilling(new Date("2027-03-16T05:30:00Z"), APP);
-    expect(await BillingPaymentModel.countDocuments({ businessId: cardless.businessId })).toBe(1);
+    expect(await BillingPaymentModel.countDocuments({ businessId: cardless.businessId })).toBe(2);
+    expect(await BillingPaymentModel.countDocuments({ businessId: free.businessId })).toBe(1);
   });
 
   it("cancels at the period's end when asked to, charging nothing", async () => {
@@ -201,6 +202,8 @@ describe("renewals", () => {
     expect(await runBilling(new Date("2027-03-25T05:30:00Z"), APP)).toEqual({
       trialsEnded: 0,
       renewed: 0,
+      retried: 0,
+      readOnly: 0,
       trialReminders: 0,
       dealNotices: 1,
     });
@@ -215,6 +218,13 @@ describe("the billing cron route", () => {
       new Request(`${APP}/api/cron/billing`, { headers: { authorization: "Bearer cron-secret" } }),
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ trialsEnded: 0, renewed: 0, trialReminders: 0, dealNotices: 0 });
+    expect(await res.json()).toEqual({
+      trialsEnded: 0,
+      renewed: 0,
+      retried: 0,
+      readOnly: 0,
+      trialReminders: 0,
+      dealNotices: 0,
+    });
   });
 });

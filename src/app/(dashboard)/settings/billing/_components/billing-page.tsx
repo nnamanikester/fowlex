@@ -39,6 +39,9 @@ export type BillingPageData = {
     trialEndsAt: string | null;
     trialAwaitingCard?: boolean;
     nextChargeAt: string | null;
+    /** A refused charge: the next retry, or the end of the grace days. */
+    nextRetryAt?: string | null;
+    graceEndsAt?: string | null;
     cancelAtPeriodEnd: boolean;
     card: { last4: string; brand: string; expMonth: string; expYear: string } | null;
   } | null;
@@ -131,6 +134,7 @@ export function BillingPage({ data }: { data: BillingPageData }) {
       {data.readOnly && (
         <FormAlert title="Fowlex is read-only for your business until the subscription is paid. Everything you recorded is here, and comes back as soon as it's paid." />
       )}
+      {sub && (sub.status === "past_due" || sub.status === "grace") && <PaymentDue sub={sub} />}
       <Panel
         label="Your subscription"
         title={data.plan ? `Your subscription: ${data.plan.name}` : "Your subscription"}
@@ -183,6 +187,30 @@ export function BillingPage({ data }: { data: BillingPageData }) {
       <Choose data={data} />
       {data.payments.length > 0 && <Payments payments={data.payments} />}
     </div>
+  );
+}
+
+/**
+ * A refused charge, said plainly: what happens next (the next try, or the day it turns read-only),
+ * and that paying below ends it at once.
+ */
+function PaymentDue({ sub }: { sub: NonNullable<BillingPageData["subscription"]> }) {
+  const next =
+    sub.status === "grace"
+      ? sub.graceEndsAt
+        ? `Fowlex turns read-only on ${day(sub.graceEndsAt)} unless it's paid.`
+        : "Fowlex turns read-only soon unless it's paid."
+      : sub.nextRetryAt
+        ? `We'll try your card again on ${day(sub.nextRetryAt)}.`
+        : "We'll try your card again soon.";
+  return (
+    <p
+      role="alert"
+      className="rounded-lg border border-warning-line bg-warning-subtle px-4 py-3 text-sm text-warning-fg"
+    >
+      <span className="font-semibold">Your last payment didn&apos;t go through.</span> {next} Pay below, by card or
+      transfer, and everything carries on at once.
+    </p>
   );
 }
 
