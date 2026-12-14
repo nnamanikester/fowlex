@@ -1,0 +1,70 @@
+/** What a member of Fowlex's own staff does in the admin console. Kept free of server imports: the shell reads it too. */
+export const ADMIN_ROLES = ["super_admin", "treasury", "support", "billing", "sales", "read_only"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+/**
+ * Everything someone on Fowlex's staff may do in the console. Changes first (each one checked by
+ * the route that does it, and audited), then what may be read.
+ */
+export const ADMIN_CHANGES = [
+  "plans.edit",
+  "features.override",
+  "subscription.change",
+  "deal.create",
+  "wallet.correct",
+  "withdrawal.review",
+  "withdrawals.freeze",
+  "treasury.withdraw",
+  "refund.issue",
+  "business.suspend",
+  "impersonate",
+  "data.delete",
+  "staff.manage",
+  "help.edit",
+] as const;
+export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
+export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;
+export type AdminAction = (typeof ADMIN_ACTIONS)[number];
+
+/**
+ * The one table of who does what. A super admin does everything; each other role does its own
+ * job and reads what that job needs:
+ * - treasury: the money (wallets, withdrawals, freezes, Fowlex's own withdrawal);
+ * - billing: subscriptions, deals and refunds;
+ * - support: helps businesses (looks as one, read-only, and keeps the help centre);
+ * - sales: trials and deals for the businesses it brings in;
+ * - read_only: sees everything there is to read, changes nothing.
+ */
+const TABLE: Record<AdminRole, readonly AdminAction[]> = {
+  super_admin: ADMIN_ACTIONS,
+  treasury: [
+    "wallet.correct",
+    "withdrawal.review",
+    "withdrawals.freeze",
+    "treasury.withdraw",
+    "businesses.read",
+    "payments.read",
+  ],
+  billing: ["subscription.change", "deal.create", "refund.issue", "businesses.read", "payments.read"],
+  support: ["impersonate", "help.edit", "businesses.read"],
+  sales: ["deal.create", "businesses.read"],
+  read_only: ADMIN_READS,
+};
+
+/** Whether a staff role may do `action`. Anything not in the table is refused. */
+export function canAdmin(role: AdminRole | string, action: AdminAction | string): boolean {
+  return (TABLE[role as AdminRole] as readonly string[] | undefined)?.includes(action) ?? false;
+}
+
+/** Everything a role may do, in the table's order. */
+export const adminActionsOf = (role: AdminRole): AdminAction[] => [...(TABLE[role] ?? [])];
+
+/** What each role is called on screen, and what it's for. */
+export const ADMIN_ROLE_LABELS: Record<AdminRole, { label: string; about: string }> = {
+  super_admin: { label: "Super admin", about: "Everything, including staff and plans." },
+  treasury: { label: "Treasury", about: "Wallets, withdrawals and Fowlex's own money." },
+  billing: { label: "Billing", about: "Subscriptions, deals and refunds." },
+  support: { label: "Support", about: "Helps businesses and keeps the help centre." },
+  sales: { label: "Sales", about: "Trials and deals for new businesses." },
+  read_only: { label: "Read only", about: "Sees everything, changes nothing." },
+};
