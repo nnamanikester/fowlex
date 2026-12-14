@@ -53,7 +53,12 @@ describe("paying a supplier through Paystack", () => {
       balanceKobo: 1_000_000_000,
       enough: true,
       feeKobo: 5_000,
+      // The one split, as the confirm step shows it: ₦360,000, ₦50 to Paystack, ₦360,050 in all.
+      charges: expect.objectContaining({ kind: "payout", amount: 36_000_000, paystackFee: 5_000, total: 36_005_000 }),
     });
+    // Just short of the amount and its fee: not enough.
+    configureSimulator({ balance: 36_004_999 });
+    expect((await payPreview(owner, expense.id)).enough).toBe(false);
     configureSimulator({ balance: 1_000 });
     expect((await payPreview(owner, expense.id)).enough).toBe(false);
   });

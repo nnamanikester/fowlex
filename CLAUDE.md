@@ -89,7 +89,7 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   Settings → Billing) opens Paystack for card or transfer; the return (`/api/billing/verify`) and
   the `charge.success` webhook both call `settleBillingPayment()`, which claims the payment and
   applies it (`applyPaid`: active, the period, the plan, a reusable card saved) in one transaction,
-  once. Phase 5 posts each successful payment to the wallet ledger and sets its `postedAt`.
+  once. Each successful payment is posted to the platform wallet and its `postedAt` set (see Wallets and ledger).
 - Trials: sign-up calls `createBusiness({ ..., plan })`, which starts billing
   (`src/lib/billing/start.ts`): trialing for the plan's days; a trial that needs a card waits
   (read-only) for a ₦50 card check (`/api/billing/card`, refunded once the card is saved); a plan
@@ -222,3 +222,45 @@ The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
   (`postBillingPayment`, called after `recordVerified` applies it; the daily `runBilling` posts any
   left behind). Payments from before the ledger were marked posted with no line (migration
   `2026-12-25-billing-before-ledger`): their money is in the opening balance (5.13).
+
+Charges (`src/lib/money/charges.ts`, `src/lib/money/schedule.ts`, `src/lib/paystack/fees.ts`):
+
+- `chargesFor({ kind, amount, schedule, planKey })` gives the one split of a movement's money, and
+  screens, receipts and the ledger all use it so they always agree. For a payment: amount,
+  Paystack's fee, Fowlex's charge, and `net` (amount less both) to the business. For a payout:
+  amount, Paystack's transfer fee, Fowlex's charge, and `total` (amount plus both) out of the
+  wallet. Businesses carry the charges: a customer pays the invoice amount, never a fee on top. On
+  the server, `chargesForBusiness(businessId, kind, amount)` uses the business's region, its plan's
+  key and the schedule in force.
+- The fee schedule is per country and currency: Paystack's published fees (`countries.ts`) unless
+  the console changed them, plus Fowlex's charge per plan key (percent and/or flat; none for an
+  unlisted plan). It's saved in `PlatformSettings.feeSchedules` and edited on the console's
+  Settings page (plans.edit, with a reason, audited as `fee_schedule`). A change applies to charges
+  worked out from then on.
+- `src/components/payments/charge-summary.tsx` shows the split before anyone confirms: on the pay
+  page (`payPage().charges`, to the payer), the farm's transfer account in Sell now and the invoice
+  sheet (`showCharges`), and the payout confirm step (`payPreview().charges`). The payment receipt
+  email lists the same charges.
+- `postPaymentLanded({ businessId, charges, reference })` (`src/lib/wallets/postings.ts`) books a
+  landed payment from that split: a platform credit (charge = Paystack's fee) and a business credit
+  (charge = Paystack's fee + Fowlex's charge).
+
+Seams for 5.6–5.13:
+
+- Money in (5.6): when a collection is paid, call `postPaymentLanded` with the charges worked out
+  for it, in the transaction that records the payment, using the Paystack reference as the
+  posting's reference.
+- Payouts and withdrawals (5.7, 5.8): price with `chargesForBusiness(..., "payout", amount)` and
+  `hold()` the `total` on the business wallet (category `payout` or `withdrawal`, charge = transfer
+  fee + Fowlex's charge). When Paystack confirms, `settle()` the hold and `debit()` the platform
+  wallet (amount, charge = Paystack's actual fee) in one transaction; on a failure, `release()` it.
+  Limits come from `moneyConfig(region).withdrawal`, which still holds placeholders.
+- Wallet page (5.9): `businessWallet()`, `available()` and `transactionsOf()`. Treasury (5.10–5.12):
+  `position()`, `replay()`, `reverse()`, and credits or debits of category `adjustment` as staff
+  corrections (`wallet.correct`).
+- Paystack balance page to admin (5.13): set the platform wallet's opening balance (and Fowlex
+  Farms' wallet) with an `adjustment` credit, then retire the farm's own `BalanceEntry` book.
+  Subscription refunds (`refund.issue`) don't touch the platform wallet yet; they should
+  `debit()` it when a refund is sent.
+- Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
+  them at ₦0. Screens already show them.

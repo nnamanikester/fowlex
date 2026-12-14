@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, CircleCheck, CreditCard, FileDown, Landmark, LockKeyhole, Phone } from "lucide-react";
 
+import { ChargeSummary } from "@/components/payments/charge-summary";
 import { TransferAccount } from "@/components/payments/transfer-account";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -159,6 +160,9 @@ export function PayView({
         {!paid && data.state !== "void" && data.online && (
           <section aria-label="How to pay" className="space-y-3">
             <h2 className="px-1 font-semibold text-fg-heading">How would you like to pay?</h2>
+            <div className="rounded-xl border border-line bg-surface p-5 shadow-card">
+              <ChargeSummary charges={data.charges} audience="payer" businessName={data.farm.name} />
+            </div>
             <div className="space-y-3 rounded-xl border border-line bg-surface p-5 shadow-card">
               <div className="flex items-start gap-4">
                 <span

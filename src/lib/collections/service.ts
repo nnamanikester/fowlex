@@ -14,8 +14,8 @@ import { requireFeature } from "@/lib/plans/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { regionOfBusiness } from "@/lib/money/region";
-import { withFee } from "@/lib/paystack/fees";
+import type { Charges } from "@/lib/money/charges";
+import { chargesForBusiness } from "@/lib/money/schedule";
 import { startCheckout, startTransferCharge, verifyCharge } from "@/lib/paystack/collect";
 import { recordPayment } from "@/lib/payments/service";
 import { appNameOf } from "@/lib/settings/rules";
@@ -64,6 +64,11 @@ export type CollectionView = {
   expiresAt: string;
   status: "waiting" | "paid" | "expired";
   paidAt: string | null;
+  /**
+   * The split of what the customer pays (src/lib/money/charges.ts): Paystack's fee and Fowlex's
+   * charge, carried by the business, and what it gets. On a newly shown transfer account.
+   */
+  charges?: Charges;
 };
 
 type Doc = {
@@ -97,8 +102,9 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
 });
 
 /**
- * A bank account to pay what's left on an invoice by transfer, with Paystack's charge on top so
- * the farm gets the whole of it (as Paystack's checkout passes its charge on). One still waiting
+ * A bank account to pay what's left on an invoice by transfer. The customer pays what's owed and
+ * the business carries the charges on it (Paystack's fee, Fowlex's charge), shown in `charges`
+ * before anyone pays, the same split the receipt and the ledger use. One still waiting
  * for the same bill is shown again rather than made anew, so the customer never has two accounts
  * for one bill. `by` is who asked (someone at the farm, or the customer in the portal).
  */
@@ -113,7 +119,8 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     throw new HttpError(409, "void", `${invoice.number} is void, so nothing is owed on it.`);
   const owed = invoice.totalKobo - invoice.paidKobo;
   if (owed <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
-  const amount = withFee(owed, await regionOfBusiness(businessId));
+  const amount = owed;
+  const charges = await chargesForBusiness(businessId, "payment", amount);
 
   const open = await CollectionModel.findOne({
     businessId,
@@ -124,7 +131,7 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     invoiceKobo: owed,
     expiresAt: { $gt: new Date(now.getTime() + 5 * 60_000) },
   }).lean();
-  if (open) return view(open as unknown as Doc, invoice.number);
+  if (open) return { ...view(open as unknown as Doc, invoice.number), charges };
 
   const customer = await CustomerModel.findById(invoice.customerId, { email: 1 }).lean();
   const reference = referenceFor("pay", invoice.number);
@@ -149,7 +156,7 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     bankName: account.bankName,
     expiresAt: account.expiresAt,
   });
-  return view(doc.toObject() as unknown as Doc, invoice.number);
+  return { ...view(doc.toObject() as unknown as Doc, invoice.number), charges };
 }
 
 /**
@@ -187,7 +194,8 @@ export async function settleByReference(reference: string, now = new Date()) {
       { returnDocument: "after" },
     );
     if (!claimed) return false;
-    // What the customer paid on top of the bill (Paystack's charge, passed on) covers the fee.
+    // What the customer paid on top of the bill (accounts made before businesses carried the
+    // charges passed Paystack's on) covers the fee; the rest of it is the business's bank charge.
     const bill = doc.invoiceKobo ?? doc.amountKobo;
     const paidIn = found.amountKobo || doc.amountKobo;
     const covered = Math.max(0, paidIn - bill);
@@ -313,6 +321,8 @@ export type PayPage = {
   lastPaid: { amountKobo: number; at: string } | null;
   /** Whether the business's plan takes payments online; if not, the page says to pay the farm directly. */
   online: boolean;
+  /** The split of paying what's left: the customer pays it, the farm carries the charges. */
+  charges: Charges;
 };
 
 async function byToken(token: string) {
@@ -342,6 +352,8 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     CollectionModel.findOne({ invoiceId: invoice._id, status: "paid" }).sort({ paidAt: -1 }).lean(),
   ]);
   const entitlements = await entitlementsOf(String(invoice.businessId));
+  const balanceKobo = Math.max(0, invoice.totalKobo - invoice.paidKobo);
+  const charges = await chargesForBusiness(invoice.businessId, "payment", balanceKobo);
   return {
     token,
     farm: { name: appNameOf(settings), phone: settings.phone, email: settings.email },
@@ -353,11 +365,12 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     lines: invoice.lines.map((l) => ({ description: l.description, amountKobo: l.amountKobo })),
     totalKobo: invoice.totalKobo,
     paidKobo: invoice.paidKobo,
-    balanceKobo: Math.max(0, invoice.totalKobo - invoice.paidKobo),
+    balanceKobo,
     state: invoice.state,
     account: open ? view(open as unknown as Doc, invoice.number) : null,
     lastPaid: paid?.paidAt ? { amountKobo: paid.amountKobo, at: paid.paidAt.toISOString() } : null,
     online: planAllows(entitlements, "online_payments"),
+    charges,
   };
 }
 
