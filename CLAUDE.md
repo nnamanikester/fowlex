@@ -96,3 +96,18 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   with no trial reads only until its first payment. `createBusiness` without `plan` starts nothing.
   Staff extend a trial with `subscription.change` and a reason. The daily job reminds owners 7, 3
   and 1 days before the end, and at the end charges the saved card (`chargeDue`) or goes read-only.
+- Renewals: `/api/cron/billing` (daily, 05:30 UTC = 06:30 Lagos) runs `runBilling()`
+  (`src/lib/billing/renewals.ts`): trials ending, renewals due, then trial and deal-ending
+  reminders. A period is charged by `chargeDue()` with the reference
+  `sub_<businessId>_<yyyymmdd of the period's start, Lagos>`, kept unique by Fowlex and refused
+  twice by Paystack, so re-running never charges twice; it prices with `quoteFor` at that moment
+  and applies `Business.pendingPlanId` (a plan change "at renewal"). Nothing to pay renews without
+  Paystack; no card, or a refusal, goes to `onChargeFailed()`.
+- Seams for what's next: retries, grace and read-only after failed charges extend
+  `onChargeFailed()` (`src/lib/billing/dunning.ts`; retry references `sub_<id>_<yyyymmdd>_r<n>`,
+  `PlatformSettings.graceDays`); invoices and receipts read a `BillingPayment`'s stored price
+  (never price again); plan changes, cancelling and proration go through `moveSubscription` and
+  `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
+  `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is
+  null) to the ledger as Fowlex's income and set `postedAt`; "pay from wallet" becomes another way
+  to settle a pending `BillingPayment` through `recordVerified`/`applyPaid`.
