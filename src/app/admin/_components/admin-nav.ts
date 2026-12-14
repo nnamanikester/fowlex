@@ -42,7 +42,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Subscriptions",
     icon: Repeat,
     anyOf: ["subscription.change", "payments.read"],
-    phase: 4,
     about: "Who pays for what, when they renew, and changes to their plan.",
   },
   {

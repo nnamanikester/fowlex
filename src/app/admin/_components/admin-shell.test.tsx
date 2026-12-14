@@ -87,7 +87,7 @@ describe("the admin shell's navigation, by permission", () => {
     // Every page not built yet says which phase builds it.
     expect(
       ADMIN_NAV.filter(
-        (i) => !["/staff", "/audit", "/businesses", "/plans", "/settings", "/deals"].includes(i.href),
+        (i) => !["/staff", "/audit", "/businesses", "/plans", "/settings", "/deals", "/subscriptions"].includes(i.href),
       ).every((i) => i.phase),
     ).toBe(true);
   });

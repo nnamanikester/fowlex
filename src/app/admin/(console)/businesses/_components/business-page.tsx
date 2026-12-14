@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { type BillingData, BillingSection } from "./billing-section";
 import { DeletionSection } from "./deletion-section";
+import { SubscriptionAdmin } from "./subscription-admin";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { FormAlert } from "@/components/auth";
 import { PageHeader } from "@/components/kit/page-header";
@@ -24,6 +25,7 @@ export function BusinessPage({
   canChange = false,
   canDelete = false,
   canSuspend = false,
+  canRefund = false,
 }: {
   businessId: string;
   canOverride: boolean;
@@ -32,6 +34,8 @@ export function BusinessPage({
   /** data.delete: stop or confirm a data deletion; business.suspend: pause or resume one. */
   canDelete?: boolean;
   canSuspend?: boolean;
+  /** refund.issue: give back part or all of a payment, through Paystack. */
+  canRefund?: boolean;
 }) {
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
@@ -77,6 +81,17 @@ export function BusinessPage({
               canDeal={canDeal}
               canChange={canChange}
               data={billing}
+              onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
+            />
+          )}
+          {billing && (
+            <SubscriptionAdmin
+              path={base}
+              subscription={billing.subscription}
+              plans={billing.plans ?? []}
+              payments={billing.payments ?? []}
+              canChange={canChange}
+              canRefund={canRefund}
               onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
             />
           )}

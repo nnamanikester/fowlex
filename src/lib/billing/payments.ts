@@ -35,6 +35,8 @@ export type BillingPaymentView = {
   paidAt: string | null;
   createdAt: string | null;
   failure: string;
+  /** Given back by Fowlex, in all. */
+  refundedKobo: number;
 };
 
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -54,6 +56,7 @@ export const toPaymentView = (p: PaymentDoc): BillingPaymentView => ({
   paidAt: iso(p.paidAt),
   createdAt: iso(p.createdAt),
   failure: p.failure ?? "",
+  refundedKobo: p.refundedKobo ?? 0,
 });
 
 /** A checkout's reference: whose it is, and random, so it's never guessed or reused. */

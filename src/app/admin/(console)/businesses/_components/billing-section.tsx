@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import type { DeletionData } from "./deletion-section";
+import type { AdminPayment } from "./subscription-admin";
 import { ReasonDialog } from "./features-section";
 import { Field, FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit";
@@ -35,6 +36,7 @@ export type BillingData = {
     trialEndsAt: string | null;
     nextChargeAt: string | null;
     cancelAtPeriodEnd: boolean;
+    pausedAt?: string | null;
     card: { last4: string; brand: string } | null;
   } | null;
   plan: { name: string; version: number } | null;
@@ -43,6 +45,9 @@ export type BillingData = {
   deals: DealRow[];
   /** Its data deletion, once one has been scheduled (src/lib/billing/retention.ts). */
   deletion?: DeletionData | null;
+  /** Its payments to Fowlex, and the plans staff may put it on. */
+  payments?: AdminPayment[];
+  plans?: { key: string; name: string }[];
 };
 
 const when = (iso: string) =>

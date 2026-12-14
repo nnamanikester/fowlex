@@ -153,6 +153,14 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   the frozen `DELETED_COLLECTIONS` (a test fails when a model with `businessId` is on neither it
   nor `KEPT_ON_DELETION`: Fowlex's payments, invoices and the deletion record are kept) and marks
   the business closed. Uploaded files are left to the store's own clean-up.
+- Console (`src/lib/billing/admin.ts`; Subscriptions page, the business page's Manage subscription):
+  the list with monthly revenue (before VAT, yearly ÷ 12; active, past_due and grace, not paused),
+  and staff changes, each with a reason, audited (subscription.change): plan/interval/farms (set,
+  no charge now), trial end or next charge, free months, pause (`pausedAt`: renewals skipped, full
+  use kept, paused time free) and resume, cancel now or at the period's end. Refunds (refund.issue)
+  go through Paystack once per console key (`rf_<payment>_<key>`), part or all, never more than
+  paid (`refunds`, `refundedKobo` on the `BillingPayment`); the owner's billing page shows them.
+  Credit to spend later is Phase 5's wallet.
 - Seams for what's next: plan changes, cancelling and proration go through `moveSubscription` and
   `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
   `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is

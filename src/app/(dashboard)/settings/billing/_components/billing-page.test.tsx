@@ -152,6 +152,7 @@ describe("the billing page", () => {
               paidAt: "2027-01-15T09:00:00.000Z",
               createdAt: "2027-01-15T08:59:00.000Z",
               channel: "card",
+              refundedKobo: 1_000_000,
             },
             {
               id: "y",
@@ -176,6 +177,7 @@ describe("the billing page", () => {
         }}
       />,
     );
+    expect(screen.getByText("₦10,000 refunded")).toBeTruthy();
     const invoice = screen.getByRole("link", { name: "FWX-2027-000001" });
     expect(invoice.getAttribute("href")).toBe("/api/billing/invoices/inv1/pdf");
     expect(screen.getAllByRole("link", { name: /FWX-/ })).toHaveLength(1);

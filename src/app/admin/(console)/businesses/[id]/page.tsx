@@ -35,6 +35,7 @@ async function Business({ params }: Pick<PageProps<"/admin/businesses/[id]">, "p
       canChange={canAdmin(admin.role, "subscription.change")}
       canDelete={canAdmin(admin.role, "data.delete")}
       canSuspend={canAdmin(admin.role, "business.suspend")}
+      canRefund={canAdmin(admin.role, "refund.issue")}
     />
   );
 }

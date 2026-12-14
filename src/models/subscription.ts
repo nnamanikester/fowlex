@@ -34,6 +34,11 @@ const schema = new Schema({
    */
   pendingInterval: { type: String, enum: [...INTERVALS, null], default: null },
   pendingFarms: { type: Number, default: null, min: 1 },
+  /**
+   * Paused by Fowlex's staff (src/lib/billing/admin.ts): no renewal is charged and the business
+   * keeps full use; the time paused is free. Null when it isn't paused.
+   */
+  pausedAt: { type: Date, default: null },
   /** Stops at the end of the period: no renewal, then cancelled. */
   cancelAtPeriodEnd: { type: Boolean, default: false },
   cancelledAt: { type: Date, default: null },

@@ -49,6 +49,26 @@ const schema = new Schema({
   paidAt: { type: Date, default: null },
   /** Why it didn't go through, in Paystack's words. */
   failure: { type: String, default: "" },
+  /**
+   * Money given back by Fowlex's staff (src/lib/billing/admin.ts), each through Paystack once: its
+   * own reference (`rf_<payment>_<key>`, the console's key for that refund), the amount (part or
+   * all), and where it stands. `refundedKobo` is their total, never more than was paid.
+   */
+  refunds: {
+    type: [
+      {
+        _id: false,
+        reference: { type: String, required: true },
+        amountKobo: { type: Number, required: true, min: 1 },
+        status: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
+        reason: { type: String, default: "" },
+        byName: { type: String, default: "" },
+        at: { type: Date, default: () => new Date() },
+      },
+    ],
+    default: [],
+  },
+  refundedKobo: { type: Number, default: 0, min: 0 },
   /** Phase 5: when it was posted to Fowlex's wallet ledger. */
   postedAt: { type: Date, default: null },
 });
