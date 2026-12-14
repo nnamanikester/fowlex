@@ -24,6 +24,14 @@ const schema = new Schema({
     },
     id: { type: Schema.Types.ObjectId, default: null },
   },
+  /**
+   * Stock moved between two farms of the business: the same `id` on the movement out of one farm
+   * and the movement into the other, and the farm at the other end. Deleting one deletes both.
+   */
+  transfer: {
+    id: { type: Schema.Types.ObjectId, default: null },
+    farmId: { type: Schema.Types.ObjectId, ref: "Farm", default: null },
+  },
   notes: { type: String, trim: true, default: "" },
   /** The phone's id for the request that recorded it by hand: sent again, it finds this one. */
   clientRequestId: { type: String, default: null },
@@ -36,6 +44,7 @@ schema.index(
 );
 schema.index({ farmId: 1, itemId: 1, date: 1 });
 schema.index({ farmId: 1, batchId: 1 });
+schema.index({ "transfer.id": 1 }, { partialFilterExpression: { "transfer.id": { $type: "objectId" } } });
 // A daily log takes its feed off once. (A purchase can list one item on several lines.)
 schema.index(
   { "source.kind": 1, "source.id": 1, itemId: 1 },
