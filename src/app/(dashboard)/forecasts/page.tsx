@@ -24,6 +24,7 @@ export default function ForecastsPage({ searchParams }: PageProps<"/forecasts">)
     <RequirePermission permission="finance.read">
       <RequireFeature feature="analytics">
         <PageHeader
+          help="/forecasts"
           title="Forecasts"
           description="What the farm in view (or every farm) is likely to earn: from the batches growing now, and from the trend so far."
           actions={

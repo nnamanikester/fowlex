@@ -23,6 +23,7 @@ export default function FinancePage({ searchParams }: PageProps<"/finance">) {
   return (
     <RequirePermission permission="finance.read">
       <PageHeader
+        help="/finance"
         title="Finance"
         description="Profit and loss, money in and out, where it goes, who owes whom, and the cash ahead: for the farm in view, or every farm."
       />

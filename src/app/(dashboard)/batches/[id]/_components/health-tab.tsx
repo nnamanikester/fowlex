@@ -14,6 +14,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -329,6 +330,7 @@ function HealthSheet({
       open
       onClose={() => !busy && onClose()}
       title={event ? "Edit health record" : "Record health"}
+      help={<HelpLink screen="sheet:health" />}
       subtitle={`${batch.code} · ${batch.houseName}`}
       footer={
         <div className="space-y-2">

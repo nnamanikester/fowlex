@@ -51,6 +51,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
   return (
     <>
       <PageHeader
+        help="/"
         title="Overview"
         description={
           user.allFarms

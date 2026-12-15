@@ -29,6 +29,7 @@ export default function HatcheryPage({ searchParams }: PageProps<"/hatchery">) {
     <RequirePermission permission="batch.read">
       <RequireFeature feature="hatchery">
         <PageHeader
+          help="/hatchery"
           title="Hatchery"
           description="Eggs set and chicks hatched, how well and at what cost, and what's coming up: then every setting."
         />

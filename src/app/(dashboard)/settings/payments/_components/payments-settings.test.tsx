@@ -53,7 +53,9 @@ describe("Settings → Payments", () => {
     render(<PaymentsSettings initial={{ ...MANUAL, onlineAllowed: false, farmBank: null }} />);
     expect(screen.getByText(/Not in your plan/)).toBeTruthy();
     expect(screen.getByText("No bank account on your invoices yet")).toBeTruthy();
-    render(<PaymentsSettings initial={{ ...MANUAL, choice: "online", bank: "GTBank ••••6789 (ADA OBI)", pinSet: true }} />);
+    render(
+      <PaymentsSettings initial={{ ...MANUAL, choice: "online", bank: "GTBank ••••6789 (ADA OBI)", pinSet: true }} />,
+    );
     fireEvent.click(screen.getAllByRole("button", { name: /I record payments myself/ })[1]);
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[1]);
     await waitFor(() => expect(screen.getByText("Try again.")).toBeTruthy());

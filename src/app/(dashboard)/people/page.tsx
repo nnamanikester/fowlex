@@ -15,7 +15,11 @@ export const metadata: Metadata = { title: "People" };
 export default function PeoplePage() {
   return (
     <RequirePermission permission="people.read">
-      <PageHeader title="People" description="Who works on the farm, how they're paid, and their bank accounts." />
+      <PageHeader
+        help="/people"
+        title="People"
+        description="Who works on the farm, how they're paid, and their bank accounts."
+      />
       <PeopleTabs current="people" />
       <Suspense fallback={<PageSkeleton />}>
         <People />

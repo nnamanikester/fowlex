@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Daily log" };
 export default function LogPage({ searchParams }: PageProps<"/log">) {
   return (
     <RequirePermission permission="log.write">
-      <PageHeader title="Daily log" description="How the birds are, the feed they ate and anything used." />
+      <PageHeader help="/log" title="Daily log" description="How the birds are, the feed they ate and anything used." />
       <Suspense fallback={<PageSkeleton />}>
         <Log searchParams={searchParams} />
       </Suspense>

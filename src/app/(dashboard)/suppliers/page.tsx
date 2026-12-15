@@ -18,6 +18,7 @@ export default function SuppliersPage({ searchParams }: PageProps<"/suppliers">)
   return (
     <RequirePermission permission="supplier.read">
       <PageHeader
+        help="/suppliers"
         title="Suppliers"
         description="What the farm buys and from whom, what it owes and what prices are doing: then every supplier."
       />

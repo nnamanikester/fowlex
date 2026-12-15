@@ -23,6 +23,7 @@ export default function ContractsPage({ searchParams }: PageProps<"/contracts">)
     <RequirePermission permission="contract.read">
       <RequireFeature feature="contracts">
         <PageHeader
+          help="/contracts"
           title="Contracts"
           description="Who is keeping to what was agreed, what's at risk and what's due for renewal: then every contract."
         />

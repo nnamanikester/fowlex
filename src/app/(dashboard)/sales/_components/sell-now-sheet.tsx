@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { Stepper } from "@/components/ui/stepper";
 import { apiRequest } from "@/lib/auth/client";
@@ -257,6 +258,7 @@ export function SellNowSheet({
   return (
     <Sheet
       key="sale"
+      help={<HelpLink screen="sheet:sell-now" />}
       open
       onClose={() => !action.busy && onClose()}
       title="Sell now"
