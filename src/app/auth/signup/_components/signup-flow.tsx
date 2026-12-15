@@ -17,6 +17,7 @@ import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import {
   FARM_BAND_LABELS,
   FARM_BANDS,
+  FARMS_IN,
   type FarmBand,
   firstName,
   isEmail,
@@ -26,7 +27,7 @@ import {
   type SignupInterval,
 } from "@/lib/onboarding/rules";
 import type { SignupView } from "@/lib/onboarding/signup";
-import { actionFor, bestFor } from "@/lib/onboarding/plans";
+import { actionFor, bestFor, farmsFor } from "@/lib/onboarding/plans";
 import type { PriceSettings } from "@/lib/billing/price";
 import type { PublicPlan } from "@/lib/plans/service";
 import { PlanPicker } from "./plan-picker";
@@ -113,6 +114,8 @@ export function SignupFlow({
   const [businessName, setBusinessName] = React.useState(initial?.answers.businessName ?? "");
   const [keeps, setKeeps] = React.useState<Keep[]>(initial?.answers.keeps ?? []);
   const [farms, setFarms] = React.useState<FarmBand | null>(initial?.answers.farms ?? null);
+  // The farms they run, as plans are priced: the fewest the answer means.
+  const farmCount = farms ? FARMS_IN[farms] : 1;
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [problem, setProblem] = React.useState<React.ReactNode>(null);
   const [busy, setBusy] = React.useState(false);
@@ -285,7 +288,7 @@ export function SignupFlow({
    */
   async function makeIt(picked: PublicPlan | null) {
     const { home } = await authRequest<{ home: string }>("/api/auth/signup/business", "POST");
-    const action = picked && actionFor(picked, paying, vat);
+    const action = picked && actionFor(picked, paying, vat, farmCount);
     if (action?.kind === "card") {
       const { url } = await authRequest<{ url: string }>("/api/billing/card", "POST", { returnTo: home });
       return window.location.assign(url);
@@ -294,7 +297,7 @@ export function SignupFlow({
       const paid = await authRequest<{ url?: string }>("/api/billing/checkout", "POST", {
         plan: picked!.key,
         interval: paying,
-        farms: picked!.farmsIncluded ?? 1,
+        farms: farmsFor(picked!, farmCount),
         returnTo: home,
       });
       if (paid.url) return window.location.assign(paid.url);
@@ -813,7 +816,10 @@ export function SignupFlow({
             section="Your business"
             title="Choose your plan"
             hint="Change it any time as your farm grows. Prices are per business, not per person."
-            primary={{ label: picked ? actionFor(picked, paying, vat).label : "Choose a plan", loading: busy }}
+            primary={{
+              label: picked ? actionFor(picked, paying, vat, farmCount).label : "Choose a plan",
+              loading: busy,
+            }}
             onSubmit={submit}
             error={err("plan") ?? problem}
           >
@@ -828,6 +834,7 @@ export function SignupFlow({
               onInterval={setPaying}
               best={best}
               vat={vat}
+              farms={farmCount}
             />
           </Screen>
         );
