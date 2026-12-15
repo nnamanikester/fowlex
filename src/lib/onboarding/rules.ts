@@ -60,15 +60,33 @@ export const SETUP_SCREENS = [
   "stock",
   "categories",
   "prices",
+  "payments",
+  "bank",
+  "pin",
+  "charges",
+  "farm-bank",
   "done",
 ] as const;
 export type SetupScreen = (typeof SETUP_SCREENS)[number];
 /** Screens that can wait: skipped ones come back on the getting-started checklist. */
-export const OPTIONAL_SCREENS: SetupScreen[] = ["stock", "categories", "prices"];
+export const OPTIONAL_SCREENS: SetupScreen[] = ["stock", "categories", "prices", "bank", "pin", "farm-bank"];
 
-/** The setup screens for a farm that keeps these, in order. */
-export const setupOrder = (keeps: readonly Keep[]): SetupScreen[] =>
-  SETUP_SCREENS.filter((s) => s !== "prices" || keeps.includes("broilers"));
+/** Online payments' own screens, and recording payments by hand's. */
+const ONLINE_SCREENS: SetupScreen[] = ["bank", "pin", "charges"];
+const MANUAL_SCREENS: SetupScreen[] = ["farm-bank"];
+
+/**
+ * The setup screens for a farm that keeps these and takes payments this way, in order: prices only
+ * for birds sold; the bank account, PIN and charges for online payments, the farm's own bank account
+ * for payments recorded by hand (neither until the choice is made).
+ */
+export const setupOrder = (keeps: readonly Keep[], payments: "online" | "manual" | null = null): SetupScreen[] =>
+  SETUP_SCREENS.filter(
+    (s) =>
+      (s !== "prices" || keeps.includes("broilers")) &&
+      (!ONLINE_SCREENS.includes(s) || payments === "online") &&
+      (!MANUAL_SCREENS.includes(s) || payments === "manual"),
+  );
 
 export const SECTION_OF: Record<string, Section> = {
   "farm-name": "Your farm",
@@ -79,6 +97,11 @@ export const SECTION_OF: Record<string, Section> = {
   stock: "Your farm",
   categories: "Your farm",
   prices: "Your farm",
+  payments: "Getting paid",
+  bank: "Getting paid",
+  pin: "Getting paid",
+  charges: "Getting paid",
+  "farm-bank": "Getting paid",
   done: "Your team",
   welcome: "You",
   name: "You",

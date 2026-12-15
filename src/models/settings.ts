@@ -35,6 +35,13 @@ const schema = new Schema({
   remindOverdue: { type: Boolean, default: true },
   /** In basis points: 750 is 7.5%, Nigeria's VAT rate. */
   vatRateBps: { type: Number, default: 750, min: 0, max: 10_000 },
+  /**
+   * How customers pay (Settings → Payments, first chosen in setup): `online`, through Fowlex (Pay
+   * now on invoices, money into the wallet), when its plan has online payments; `manual`, recorded
+   * by hand, customers shown the bank account below. Null: never chosen, which is online when the
+   * plan has it (as before this was asked).
+   */
+  paymentChoice: { type: String, enum: ["online", "manual", null], default: null },
   bankName: { type: String, trim: true, default: "" },
   accountNumber: { type: String, trim: true, default: "" },
   accountName: { type: String, trim: true, default: "" },

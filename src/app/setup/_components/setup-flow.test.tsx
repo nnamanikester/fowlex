@@ -33,6 +33,25 @@ const VIEW: SetupView = {
     { key: "rent", name: "Rent", on: true },
   ],
   prices: { perBird: null, perKg: null },
+  payments: {
+    choice: null,
+    onlineAllowed: true,
+    onlineIn: null,
+    bank: null,
+    pinSet: false,
+    example: {
+      kind: "payment",
+      currency: "NGN",
+      amount: 10_000_000,
+      paystackFee: 162_437,
+      fowlexCharge: 0,
+      feePaidBy: "customer",
+      net: 10_000_000,
+      total: 10_162_437,
+      lines: [],
+    } as unknown as SetupView["payments"]["example"],
+    farmBank: { bankName: "", accountNumber: "", accountName: "" },
+  },
 };
 
 type Call = { url: string; body: Record<string, unknown> | undefined };
@@ -45,6 +64,13 @@ function serve(start: SetupView = VIEW) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (url === "/api/banks")
+        return new Response(JSON.stringify([{ code: "058", name: "Guaranty Trust Bank" }]), { status: 200 });
+      if (url.startsWith("/api/banks/resolve"))
+        return new Response(
+          JSON.stringify({ bankCode: "058", bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "ADA OBI" }),
+          { status: 200 },
+        );
       calls.push({ url, body });
       if (url === "/api/setup/farm")
         view = { ...view, farm: { id: "f1", name: body.name, state: body.state, address: body.address } };
@@ -105,8 +131,16 @@ describe("setting up the farm on a phone", () => {
     await waitFor(() => expect(heading()).toBe("What do you sell your birds at?"));
     fireEvent.change(screen.getByLabelText("Price for one bird"), { target: { value: "7500" } });
     press("Save prices");
+    await waitFor(() => expect(heading()).toBe("How do customers pay you?"));
+    press("Continue");
+    expect(screen.getByText("Choose one.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /I'll record payments myself/ }));
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("Where should customers send money?"));
+    press("Skip for now");
     await waitFor(() => expect(heading()).toBe("Ikorodu farm is ready"));
     expect(screen.getByText("2 houses, 2,500 birds in all")).toBeTruthy();
+    expect(screen.getByText("You record payments yourself")).toBeTruthy();
     press("Open my farm");
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
 
@@ -122,7 +156,9 @@ describe("setting up the farm on a phone", () => {
     ]);
     expect(sent("stock")).toEqual([{ items: ["Starter feed"], next: "categories" }]);
     expect(sent("categories")).toEqual([{ categories: ["feed"], next: "prices" }]);
-    expect(sent("prices")).toEqual([{ perBird: 750_000, perKg: null, next: "done" }]);
+    expect(sent("prices")).toEqual([{ perBird: 750_000, perKg: null, next: "payments" }]);
+    expect(sent("payments")).toEqual([{ choice: "manual", next: "farm-bank" }]);
+    expect(sent("skip")).toEqual([{ screen: "farm-bank", next: "done" }]);
     expect(sent("finish")).toEqual([undefined]);
   });
 
@@ -142,6 +178,13 @@ describe("setting up the farm on a phone", () => {
     press("Save prices");
     expect(screen.getByText("Enter a price, or skip this for now.")).toBeTruthy();
     press("Skip for now");
+    await waitFor(() => expect(heading()).toBe("How do customers pay you?"));
+    // Choosing how to be paid can't wait.
+    expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /I'll record payments myself/ }));
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("Where should customers send money?"));
+    press("Continue");
     await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
     expect(screen.getByText("Stock items: skipped")).toBeTruthy();
     expect(screen.getByText("Prices: skipped")).toBeTruthy();
@@ -160,13 +203,52 @@ describe("setting up the farm on a phone", () => {
     serve(start);
     render(<SetupFlow view={start} />);
     press("Use these");
-    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    await waitFor(() => expect(heading()).toBe("How do customers pay you?"));
     press("Back");
     expect(heading()).toBe("What do you spend money on?");
     press("Back");
     press("Back");
     expect(heading()).toBe("Name your house");
     expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+  });
+
+  it("takes payments online: confirms the email first, the bank account named by the bank, a PIN typed twice, then the charges", async () => {
+    const start: SetupView = {
+      ...VIEW,
+      emailConfirmed: false,
+      step: "payments",
+      farm: { id: "f1", name: "Ikorodu", state: "", address: "" },
+      houses: [{ id: "h1", name: "House 1", capacity: 1000 }],
+    };
+    serve(start);
+    render(<SetupFlow view={start} />);
+    fireEvent.click(screen.getByRole("button", { name: /Online, through Fowlex/ }));
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("First, confirm your email"));
+    fireEvent.change(screen.getByLabelText("The 6-digit code"), { target: { value: "123456" } });
+    await waitFor(() => expect(heading()).toBe("Which bank account should your money go to?"));
+    expect(calls).toContainEqual({ url: "/api/auth/signup/confirm", body: { code: "123456" } });
+    press("Use this account");
+    expect(screen.getByText(/Choose your bank and enter the 10-digit account number/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Bank"));
+    fireEvent.click(await screen.findByRole("option", { name: "Guaranty Trust Bank" }));
+    fireEvent.change(screen.getByLabelText("Account number"), { target: { value: "0123456789" } });
+    expect(await screen.findByText("ADA OBI")).toBeTruthy();
+    press("Use this account");
+    await waitFor(() => expect(heading()).toBe("Make a withdrawal PIN"));
+    fireEvent.change(screen.getByLabelText("Your new PIN"), { target: { value: "482915" } });
+    fireEvent.change(screen.getByLabelText("Your new PIN again"), { target: { value: "482916" } });
+    press("Save my PIN");
+    expect(screen.getByText("The two PINs don't match. Type it again.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Your new PIN again"), { target: { value: "482915" } });
+    press("Save my PIN");
+    await waitFor(() => expect(heading()).toBe("What it costs"));
+    expect(screen.getByText(/Customers pay Paystack's small fee on top/)).toBeTruthy();
+    press("Got it");
+    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    expect(sent("payments")).toEqual([{ choice: "online", next: "bank" }]);
+    expect(sent("bank")).toEqual([{ accountNumber: "0123456789", bankCode: "058", next: "pin" }]);
+    expect(sent("pin")).toEqual([{ pin: "482915", again: "482915", next: "charges" }]);
   });
 
   it("asks for the plan to be paid before anything else, and goes to Paystack for it", async () => {

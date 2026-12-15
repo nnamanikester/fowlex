@@ -130,6 +130,23 @@ describe("manual payments by default", () => {
     expect(outbox().find((m) => /Payment received/.test(m.subject))?.text).toContain("Bank transfer");
   });
 
+  it("a business whose plan has online payments but chose to record them by hand shows its bank account, not Pay now", async () => {
+    const { owner, invoice } = await manualFarm({ online: true });
+    await SettingsModel.updateOne({ businessId: owner.businessId }, { $set: { paymentChoice: "manual" } });
+    await sendInvoice(owner, invoice.id, ORIGIN, TODAY);
+    expect(outbox()[0].text).not.toMatch(/Pay ₦[\d,.]+ now/);
+    expect(outbox()[0].text).toContain("Pay by bank transfer");
+    const token = await payLinkToken(owner.businessId, invoice.id);
+    expect(await payPage(token)).toMatchObject({ online: false });
+    outbox().length = 0;
+    await sendOverdueReminders(ORIGIN, "2026-12-30");
+    expect(outbox()[0].text).not.toMatch(/Pay ₦[\d,.]+ now/);
+
+    // Online again (Settings → Payments): Pay now is back.
+    await SettingsModel.updateOne({ businessId: owner.businessId }, { $set: { paymentChoice: "online" } });
+    expect(await payPage(token)).toMatchObject({ online: true });
+  });
+
   it("takes cash and POS by hand too", async () => {
     const { owner, invoice } = await manualFarm();
     await recordPayment(owner, invoice.id, { amountKobo: N(20_000), method: "pos" }, TODAY);

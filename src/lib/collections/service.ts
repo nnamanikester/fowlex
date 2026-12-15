@@ -15,6 +15,7 @@ import type { Charges } from "@/lib/money/charges";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { startCheckout, startTransferCharge } from "@/lib/paystack/collect";
 import { appNameOf, type FarmBank, farmBankOf } from "@/lib/settings/rules";
+import { paymentChoiceOf } from "@/lib/payments/online";
 import { depositMetadata, letGo, settleDeposit } from "@/lib/wallets/deposits";
 import { CollectionModel } from "@/models/collection";
 import { CustomerModel } from "@/models/customer";
@@ -302,7 +303,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     state: invoice.state,
     account: open ? view(open as unknown as Doc, invoice.number) : null,
     lastPaid: paid?.paidAt ? { amountKobo: paid.amountKobo, at: paid.paidAt.toISOString() } : null,
-    online: planAllows(entitlements, "online_payments"),
+    online: planAllows(entitlements, "online_payments") && (await paymentChoiceOf(invoice.businessId)) !== "manual",
     bank: farmBankOf(settings),
     charges,
   };
