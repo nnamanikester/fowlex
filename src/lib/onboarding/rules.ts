@@ -14,6 +14,15 @@ export const KEEP_LABELS: Record<Keep, { title: string; detail: string }> = {
   hatchery: { title: "Hatchery", detail: "Hatching chicks from eggs" },
 };
 
+/** What they keep as a farm is called by it: "broiler", "layer" or "hatchery" farms. */
+const KEEP_NOUNS: Record<Keep, string> = { broilers: "broiler", layers: "layer", hatchery: "hatchery" };
+
+/** "broiler and layer", "broiler, layer and hatchery": the kind of farm, from what it keeps. */
+export function farmKind(keeps: readonly Keep[]) {
+  const words = KEEPS.filter((k) => keeps.includes(k)).map((k) => KEEP_NOUNS[k]);
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : (words[0] ?? "poultry");
+}
+
 /** How many farms someone runs, as they'd answer it, and the fewest that answer means. */
 export const FARM_BANDS = ["1", "2", "3-5", "6+"] as const;
 export type FarmBand = (typeof FARM_BANDS)[number];
