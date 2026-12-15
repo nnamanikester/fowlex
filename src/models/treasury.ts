@@ -37,6 +37,26 @@ const schema = new Schema(
       default: null,
     },
     readUpTo: { type: Date, default: null },
+    /**
+     * Fowlex's own company bank account, the only place its own withdrawal goes (treasury.withdraw,
+     * checked with the bank, a Paystack recipient); nothing is withdrawn for 48 hours after it changes.
+     */
+    companyBank: {
+      type: new Schema(
+        {
+          bankCode: { type: String, required: true },
+          bankName: { type: String, default: "" },
+          accountNumber: { type: String, required: true },
+          accountName: { type: String, required: true },
+          recipientCode: { type: String, required: true },
+          verifiedAt: { type: Date, required: true },
+          setByName: { type: String, default: "" },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    companyBankChangedAt: { type: Date, default: null },
     /** How far reconciling has read Paystack's ledger (src/lib/wallets/reconcile.ts). */
     reconciledUpTo: { type: Date, default: null },
     /**

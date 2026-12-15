@@ -36,6 +36,13 @@ const schema = new Schema(
     /** Bumped to end every session at once (turned off, authenticator reset, password changed). */
     sessionVersion: { type: Number, default: 0 },
     lastLoginAt: { type: Date, default: null },
+    /**
+     * The withdrawal PIN for Fowlex's own withdrawal (treasury.withdraw): six digits, a bcrypt hash,
+     * never selected unless asked for; locked 30 minutes after five wrong tries.
+     */
+    withdrawalPinHash: { type: String, select: false, default: null },
+    pinFailedTries: { type: Number, default: 0 },
+    pinLockedUntil: { type: Date, default: null },
   },
   { timestamps: true },
 );

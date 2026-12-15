@@ -1,0 +1,266 @@
+import { randomUUID } from "node:crypto";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { settleWallets } from "./jobs";
+import { credit } from "./ledger";
+import {
+  largestWithdrawal,
+  ownReference,
+  ownWithdrawalView,
+  saveCompanyBank,
+  setOwnPin,
+  settleOwn,
+  syncOwnWithdrawal,
+  withdrawOwn,
+} from "./own-withdrawal";
+import { position } from "./platform";
+import { reconcileTreasury } from "./reconcile";
+import { businessWallet, platformWallet } from "./service";
+import { openWallets, PAYSTACK_REGION } from "./treasury";
+import { type AdminUser, setAdmin, withAdminContext } from "@/lib/admin/context";
+import { defaultSchedule } from "@/lib/money/charges";
+import { clearBankCache } from "@/lib/paystack/banks";
+import { resetSimulator } from "@/lib/paystack/simulator";
+import * as transfers from "@/lib/paystack/transfers";
+import { handleWebhook } from "@/lib/paystack/webhook";
+import { asPlatform } from "@/lib/tenancy/context";
+import { AdminAuditModel } from "@/models/admin-audit";
+import { PlatformWithdrawalModel } from "@/models/platform-withdrawal";
+import { actor, seatActors } from "@/test/actors";
+import { ADMIN_PASSWORD, codeAt, makePlatformUser } from "@/test/admin";
+import { setupTestDb } from "@/test/db";
+
+setupTestDb();
+let clock: Date;
+beforeEach(() => {
+  vi.stubEnv("PAYSTACK_SECRET_KEY", "");
+  vi.stubEnv("PAYSTACK_SIMULATE", "1");
+  clearBankCache();
+  resetSimulator({ balance: N(325_000) });
+  clock = new Date();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+function N(naira: number) {
+  return naira * 100;
+}
+/** The next authenticator code, half a minute on each time (a code works once). */
+function code() {
+  clock = new Date(clock.getTime() + 30_000);
+  return codeAt(clock);
+}
+const later = (hours: number) => (clock = new Date(clock.getTime() + hours * 3_600_000));
+const refusal = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: { status: number; code: string; message: string }) => ({ status: e.status, code: e.code, message: e.message }),
+  );
+
+let admin: AdminUser;
+const asAdmin = <T>(fn: () => Promise<T>, who: AdminUser = admin) =>
+  withAdminContext({ ip: null, userAgent: null }, () =>
+    asPlatform(async () => {
+      setAdmin(who);
+      return fn();
+    }),
+  );
+const REASON = "Monthly transfer of Fowlex's earnings";
+
+/** ₦325,000 on the platform, ₦200,000 of it held for a business: ₦125,000 is Fowlex's own. */
+async function treasury() {
+  const user = await makePlatformUser({ role: "treasury", email: "tola@fowlex.com", name: "Tola" });
+  admin = { id: user.id, name: "Tola", email: "tola@fowlex.com", role: "treasury" };
+  const boss: AdminUser = { ...admin, role: "super_admin" };
+  await asAdmin(() => openWallets({ reason: "Opening the wallets at go-live" }), boss);
+  const owner = actor();
+  await seatActors();
+  await credit(
+    await businessWallet(owner.businessId),
+    { currency: "NGN", amount: N(200_000), category: "adjustment" },
+    { reference: "held" },
+  );
+  await asAdmin(() => setOwnPin({ pin: "482915", password: ADMIN_PASSWORD, code: code() }, clock));
+  await asAdmin(() =>
+    saveCompanyBank(
+      { bankCode: "058", accountNumber: "0123456785", code: code(), reason: "Fowlex's GTBank account" },
+      clock,
+    ),
+  );
+  later(49);
+}
+
+const withdraw = (amountKobo: number, extra: Record<string, unknown> = {}) =>
+  asAdmin(() =>
+    withdrawOwn({ amountKobo, pin: "482915", code: code(), key: randomUUID(), reason: REASON, ...extra }, clock),
+  );
+
+describe("Fowlex's own withdrawal", () => {
+  it("with ₦325,000 on the platform and ₦200,000 held, treasury withdraws up to ₦125,000 less the fee, then nothing", async () => {
+    await treasury();
+    const pos = await position(PAYSTACK_REGION);
+    expect(pos).toMatchObject({ platform: N(325_000), held: N(200_000), ours: N(125_000) });
+    const view = await asAdmin(() => ownWithdrawalView(clock));
+    expect(view).toMatchObject({
+      oursKobo: N(125_000),
+      largestKobo: N(124_950),
+      pinSet: true,
+      can: true,
+      bankReadyAt: null,
+    });
+    // A kobo more than ours less the ₦50 fee: refused, nothing held.
+    const over = await refusal(withdraw(N(124_950) + 1));
+    expect(over).toMatchObject({ status: 409, code: "above_ours" });
+    expect(over?.message).toContain("₦124,950.00");
+    expect((await platformWallet(PAYSTACK_REGION)).held).toBe(0);
+
+    const w = await withdraw(N(124_950));
+    expect(w).toMatchObject({ status: "success", amountKobo: N(124_950), feeKobo: N(50) });
+    const after = await position(PAYSTACK_REGION);
+    expect(after).toMatchObject({ platform: N(200_000), held: N(200_000), ours: 0 });
+    // Nothing of Fowlex's own left: even ₦1 is refused.
+    expect(await refusal(withdraw(N(1)))).toMatchObject({
+      code: "above_ours",
+      message: expect.stringContaining("nothing of its own"),
+    });
+    // Paystack agrees to the kobo, and it's audited with its reason.
+    expect((await reconcileTreasury())!.differences).toEqual([]);
+    const audit = await AdminAuditModel.find({ action: "treasury.withdraw", kind: "withdraw" }).lean();
+    expect(audit).toMatchObject([{ reason: REASON }]);
+  });
+
+  it("nothing when ours is negative: held money never leaves", async () => {
+    await treasury();
+    const owner = actor();
+    await seatActors();
+    await credit(
+      await businessWallet(owner.businessId),
+      { currency: "NGN", amount: N(200_000), category: "adjustment" },
+      { reference: "more" },
+    );
+    expect((await position(PAYSTACK_REGION)).ours).toBeLessThan(0);
+    expect((await asAdmin(() => ownWithdrawalView(clock))).largestKobo).toBe(0);
+    expect(await refusal(withdraw(N(1_000)))).toMatchObject({ code: "above_ours" });
+  });
+
+  it("needs the treasury role, a reason, the PIN, an authenticator code, and the bank 48 hours old", async () => {
+    await treasury();
+    const billing: AdminUser = { ...admin, role: "billing" };
+    expect(await refusal(asAdmin(() => withdrawOwn({}, clock), billing))).toMatchObject({ status: 403 });
+    expect(await refusal(withdraw(N(1_000), { key: "x" }))).toMatchObject({ code: "invalid" });
+    expect(await refusal(withdraw(N(1_000), { reason: "" }))).toMatchObject({ code: "reason_required" });
+    expect(await refusal(withdraw(0))).toMatchObject({ code: "invalid_amount" });
+    expect(await refusal(withdraw(N(1_000), { pin: "111111" }))).toMatchObject({ code: "wrong_pin" });
+    expect(await refusal(withdraw(N(1_000), { code: "000000" }))).toMatchObject({ code: "wrong_code" });
+    // Five wrong PINs lock it.
+    for (let i = 0; i < 4; i++) await refusal(withdraw(N(1_000), { pin: "111111" }));
+    expect(await refusal(withdraw(N(1_000), { pin: "111111" }))).toMatchObject({ code: "pin_locked" });
+    expect(await refusal(withdraw(N(1_000)))).toMatchObject({ code: "pin_locked" });
+    await asAdmin(() => setOwnPin({ pin: "482915", password: ADMIN_PASSWORD, code: code() }, clock));
+    expect(await refusal(asAdmin(() => setOwnPin({ pin: "12", password: ADMIN_PASSWORD }, clock)))).toMatchObject({
+      code: "invalid_pin",
+    });
+    expect(await refusal(asAdmin(() => setOwnPin({ pin: "482915", password: "nope" }, clock)))).toMatchObject({
+      code: "wrong_password",
+    });
+    // A new bank account: 48 hours before anything goes.
+    expect(await refusal(asAdmin(() => saveCompanyBank({ code: code(), reason: "short" }, clock)))).toMatchObject({
+      code: "reason_required",
+    });
+    await asAdmin(() =>
+      saveCompanyBank(
+        { bankCode: "058", accountNumber: "0123456786", code: code(), reason: "Fowlex's new account" },
+        clock,
+      ),
+    );
+    expect(await refusal(withdraw(N(1_000)))).toMatchObject({ code: "bank_wait" });
+    expect((await asAdmin(() => ownWithdrawalView(clock))).bankReadyAt).not.toBeNull();
+    // The same request twice: one withdrawal.
+    later(49);
+    const key = randomUUID();
+    const a = await withdraw(N(1_000), { key });
+    const b = await withdraw(N(1_000), { key });
+    expect(String(a._id)).toBe(String(b._id));
+    expect(await PlatformWithdrawalModel.countDocuments()).toBe(1);
+  });
+
+  it("without a company bank account, nothing goes; Paystack's answers settle, release or reverse it", async () => {
+    const user = await makePlatformUser({ role: "treasury", email: "t2@fowlex.com" });
+    admin = { id: user.id, name: "Tola", email: "t2@fowlex.com", role: "treasury" };
+    await asAdmin(() => openWallets({ reason: "Opening the wallets at go-live" }), { ...admin, role: "super_admin" });
+    await asAdmin(() => setOwnPin({ pin: "482915", password: ADMIN_PASSWORD, code: code() }, clock));
+    expect(await refusal(withdraw(N(1_000)))).toMatchObject({ code: "no_bank" });
+    await asAdmin(() =>
+      saveCompanyBank(
+        { bankCode: "058", accountNumber: "0123456785", code: code(), reason: "Fowlex's GTBank account" },
+        clock,
+      ),
+    );
+    later(49);
+    const send = vi.spyOn(transfers, "initiateTransfer");
+    const verify = vi.spyOn(transfers, "verifyTransfer");
+    // Refused at once: released.
+    send.mockResolvedValueOnce({ httpStatus: 400, status: false, message: "Recipient is invalid", data: null });
+    expect((await withdraw(N(10_000))).status).toBe("failed");
+    expect((await platformWallet(PAYSTACK_REGION)).held).toBe(0);
+    // OTP, then the webhook says it went, with a bigger fee than held: booked under its reference.
+    send.mockResolvedValueOnce({
+      httpStatus: 200,
+      status: true,
+      message: "OTP",
+      data: { status: "otp", transfer_code: "TRF_1", id: 5 },
+    });
+    const otp = await withdraw(N(10_000));
+    expect(otp.status).toBe("otp");
+    verify.mockResolvedValueOnce({ status: "success", transferCode: "TRF_1", transferId: "5", feeKobo: N(30) });
+    expect(
+      await handleWebhook({ event: "transfer.success", data: { reference: otp.reference, status: "success" } }),
+    ).toBe("handled");
+    expect((await PlatformWithdrawalModel.findById(otp._id).lean())?.status).toBe("success");
+    // Then it came back: reversed.
+    verify.mockResolvedValueOnce({ status: "reversed", transferCode: "TRF_1", transferId: "5", feeKobo: N(30) });
+    expect((await syncOwnWithdrawal(otp.reference, clock))?.status).toBe("reversed");
+    expect(await syncOwnWithdrawal(otp.reference, clock)).toMatchObject({ status: "reversed" });
+    // No answer: the settle pass asks Paystack; never heard of, it's failed.
+    send.mockRejectedValueOnce(new Error("timeout"));
+    const lost = await withdraw(N(10_000));
+    expect(lost.status).toBe("pending");
+    verify.mockResolvedValueOnce(null);
+    await settleWallets(new Date(clock.getTime() + 5 * 60_000));
+    expect((await PlatformWithdrawalModel.findById(lost._id).lean())?.status).toBe("failed");
+    // Failed by the bank, and a smaller fee than held.
+    send.mockResolvedValueOnce({
+      httpStatus: 200,
+      status: true,
+      message: "Queued",
+      data: { status: "pending", id: 6 },
+    });
+    verify.mockResolvedValueOnce({ status: "failed", transferCode: null, transferId: "6", feeKobo: 0 });
+    expect((await withdraw(N(10_000))).status).toBe("failed");
+    send.mockResolvedValueOnce({
+      httpStatus: 200,
+      status: true,
+      message: "Queued",
+      data: { status: "pending", id: 7 },
+    });
+    verify.mockResolvedValueOnce({ status: "success", transferCode: null, transferId: "7", feeKobo: N(10) });
+    expect((await withdraw(N(10_000))).status).toBe("success");
+    expect(await syncOwnWithdrawal("nothing")).toBeNull();
+    expect(await settleOwn("nothing", "success", {})).toBeNull();
+    send.mockResolvedValueOnce({ httpStatus: 500, status: false, message: "Server error", data: null });
+    verify.mockResolvedValueOnce({ status: "pending", transferCode: null, transferId: null, feeKobo: 0 });
+    expect((await withdraw(N(10_000))).status).toBe("pending");
+  });
+
+  it("works out the most that can go with the fee on top", () => {
+    const s = defaultSchedule(PAYSTACK_REGION);
+    expect(largestWithdrawal(N(125_000), s)).toBe(N(124_950));
+    expect(largestWithdrawal(N(5_010), s)).toBe(N(5_000));
+    expect(largestWithdrawal(N(5_020), s)).toBe(N(5_000));
+    expect(largestWithdrawal(0, s)).toBe(0);
+    expect(ownReference("abc").length).toBeLessThanOrEqual(50);
+  });
+});

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { settleWaitingDeposits } from "./deposits";
+import { settleWaitingOwn } from "./own-withdrawal";
 import { settleWaitingWithdrawals } from "./withdrawals";
 import { settleWaitingPayouts } from "@/lib/payouts/service";
 
@@ -18,5 +19,7 @@ export async function settleWallets(now = new Date(), { businessId }: { business
   const deposits = await settleWaitingDeposits(now, { businessId });
   const payouts = await settleWaitingPayouts(now, { businessId });
   const withdrawals = await settleWaitingWithdrawals(now, { businessId });
+  // Fowlex's own withdrawal belongs to no business: only on the whole pass.
+  if (!businessId) await settleWaitingOwn(now);
   return { deposits, payouts, withdrawals };
 }

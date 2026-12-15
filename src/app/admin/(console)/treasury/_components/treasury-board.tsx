@@ -3,6 +3,7 @@
 import * as React from "react";
 import { RefreshCw } from "lucide-react";
 
+import { OwnWithdrawalPanel } from "./own-withdrawal-panel";
 import { ReconcilePanel } from "./reconcile-panel";
 import { Field, FormAlert } from "@/components/auth";
 import { PageHeader, Panel } from "@/components/kit";
@@ -130,6 +131,7 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
       </Panel>
 
       <ReconcilePanel view={view} money={money} onDone={reload} />
+      <OwnWithdrawalPanel />
       <Opening view={view} money={money} onOpened={reload} />
       <Waiting view={view} money={money} onChecked={reload} />
       <Funding view={view} onSaved={reload} />
