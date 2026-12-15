@@ -260,9 +260,12 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
   Paystack's real fee (the verify's `fees`, via `withPaystackFee`); the pay page shows the
   schedule's estimate. Fowlex's charge is the schedule's (none on a top-up). Paystack's fee and
   Fowlex's charge are then booked once as the business's bank-charges expense.
-- `/api/cron/wallets` (every 10 minutes, `settleWallets` in `src/lib/wallets/jobs.ts`) settles
-  collections still waiting 2 minutes after they were made, and expires unpaid ones (a transfer
-  account at its expiry, a checkout after a day).
+- The settle pass (`settleWallets` in `src/lib/wallets/jobs.ts`) settles collections still waiting
+  2 minutes after they were made, and expires unpaid ones (a transfer account at its expiry, a
+  checkout after a day). It's safe on any schedule and runs from `/api/cron/wallets` (daily at
+  04:15 UTC: Vercel Hobby allows a cron only once a day; on Pro, set it back to every 10 minutes,
+  `*/10 * * * *`, a one-line change in `vercel.json`), at the start of the daily billing cron, and
+  for one business when its Finance page opens.
 - Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
   card or transfer) and `GET /api/wallet/top-up/[id]`; the Finance page's `WalletPanel`
   (`src/components/wallet/wallet-panel.tsx`) shows the wallet and Top up.

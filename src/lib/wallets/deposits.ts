@@ -228,15 +228,21 @@ async function bookCharges(doc: CollectionDoc, charges: Charges, covered: number
 }
 
 /**
- * The job every 10 minutes (/api/cron/wallets): asks Paystack about every collection still
- * waiting (past the webhook's grace), settling what was paid and letting go of what ran out. One
- * that fails is logged and tried again next time. How many it settled.
+ * The settle pass (/api/cron/wallets, the daily billing job, and a business's Finance page): asks
+ * Paystack about every collection still waiting (past the webhook's grace), settling what was paid
+ * and letting go of what ran out. Safe on any schedule and from several places at once: each
+ * collection settles once. `businessId` limits it to one business. One that fails is logged and
+ * tried again next time. How many it settled.
  */
-export async function settleWaitingDeposits(now = new Date()) {
+export async function settleWaitingDeposits(now = new Date(), { businessId }: { businessId?: string } = {}) {
   await connectDb();
   const waiting = await asPlatform(() =>
     CollectionModel.find(
-      { status: "waiting", createdAt: { $lte: new Date(now.getTime() - WEBHOOK_GRACE_MS) } },
+      {
+        status: "waiting",
+        createdAt: { $lte: new Date(now.getTime() - WEBHOOK_GRACE_MS) },
+        ...(businessId && { businessId: new Types.ObjectId(businessId) }),
+      },
       { reference: 1 },
     )
       .sort({ createdAt: 1 })
