@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { bodyOf } from "@/lib/request-body";
 import { apiRoute, HttpError, requireRole } from "@/lib/auth/guard";
 import { requireFeature } from "@/lib/plans/guard";
 import { approveWithdrawal, declineWithdrawal } from "@/lib/wallets/withdrawals";
@@ -12,7 +13,7 @@ export const POST = apiRoute(async (request: Request, context: RouteContext<"/ap
   const user = await requireRole("owner", "finance");
   await requireFeature("online_payments");
   const { id } = await context.params;
-  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const body = await bodyOf(request);
   if (body.decision === "approve") return NextResponse.json(await approveWithdrawal(user, id, body));
   if (body.decision === "decline") return NextResponse.json(await declineWithdrawal(user, id));
   throw new HttpError(400, "invalid", "Approve or decline it.", "decision");

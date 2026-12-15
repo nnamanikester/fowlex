@@ -126,6 +126,10 @@ describe("Fowlex's own withdrawal", () => {
       code: "above_ours",
       message: expect.stringContaining("nothing of its own"),
     });
+    // The Treasury panel lists it, with who and why.
+    expect((await asAdmin(() => ownWithdrawalView(clock))).withdrawals).toMatchObject([
+      { amountKobo: N(124_950), status: "success", byName: "Tola", reason: REASON },
+    ]);
     // Paystack agrees to the kobo, and it's audited with its reason.
     expect((await reconcileTreasury())!.differences).toEqual([]);
     const audit = await AdminAuditModel.find({ action: "treasury.withdraw", kind: "withdraw" }).lean();
@@ -231,6 +235,15 @@ describe("Fowlex's own withdrawal", () => {
     verify.mockResolvedValueOnce(null);
     await settleWallets(new Date(clock.getTime() + 5 * 60_000));
     expect((await PlatformWithdrawalModel.findById(lost._id).lean())?.status).toBe("failed");
+    // Paystack not answering the settle pass: logged, tried next time.
+    send.mockRejectedValueOnce(new Error("timeout"));
+    const unsure = await withdraw(N(10_000));
+    verify.mockRejectedValueOnce(new Error("Paystack is down"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await settleWallets(new Date(clock.getTime() + 5 * 60_000));
+    expect(errors).toHaveBeenCalledWith("[own withdrawal] checking", unsure.reference, expect.any(Error));
+    verify.mockResolvedValueOnce(null);
+    await settleWallets(new Date(clock.getTime() + 6 * 60_000));
     // Failed by the bank, and a smaller fee than held.
     send.mockResolvedValueOnce({
       httpStatus: 200,
