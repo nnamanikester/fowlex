@@ -157,6 +157,7 @@ export function OnboardingShell({
   order = [],
   onBack,
   aside,
+  glow = false,
 }: {
   children: React.ReactNode;
   /** The screen showing, and the order of them all, for the progress; none: no progress (the welcome). */
@@ -165,6 +166,8 @@ export function OnboardingShell({
   onBack?: (() => void) | null;
   /** Something quiet at the top right ("Sign out"). */
   aside?: React.ReactNode;
+  /** A soft wash of the brand behind the page (the welcome). */
+  glow?: boolean;
 }) {
   const scrolled = useScrolled();
   const showProgress = !!screen && !!SECTION_OF[screen];
@@ -185,12 +188,18 @@ export function OnboardingShell({
         <div className="pointer-events-none absolute -bottom-32 -left-20 size-72 rounded-full bg-comb/30 blur-3xl" />
       </aside>
 
-      <div className="flex min-h-dvh flex-col">
+      <div
+        className={cn(
+          "flex min-h-dvh flex-col",
+          glow &&
+            "bg-[radial-gradient(90%_45%_at_15%_0%,rgb(var(--comb)/0.09),transparent_75%),radial-gradient(70%_40%_at_95%_5%,rgb(var(--brand)/0.08),transparent_75%)]",
+        )}
+      >
         <div className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col">
           <header
             className={cn(
-              "sticky top-0 z-20 space-y-3 border-b bg-surface px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] transition-colors sm:px-6 lg:px-8 lg:pt-8",
-              scrolled ? "border-line" : "border-transparent",
+              "sticky top-0 z-20 space-y-3 border-b px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] transition-colors sm:px-6 lg:px-8 lg:pt-8",
+              scrolled ? "border-line bg-surface" : cn("border-transparent", glow ? "bg-transparent" : "bg-surface"),
             )}
           >
             <div className="grid h-11 grid-cols-[2.75rem_1fr_auto] items-center gap-2">
@@ -249,7 +258,6 @@ export function Screen({
   hint,
   section,
   icon,
-  glow,
   children,
   primary,
   onSubmit,
@@ -267,8 +275,6 @@ export function Screen({
   section?: Section;
   /** In place of the section icon: the welcome's mark, the done screen's tick; null for nothing. */
   icon?: React.ReactNode;
-  /** A quiet wash behind the screen (the welcome). */
-  glow?: boolean;
   children?: React.ReactNode;
   primary: Action;
   onSubmit: () => void;
@@ -294,14 +300,7 @@ export function Screen({
       }}
       className="flex flex-1 flex-col"
     >
-      <main
-        key={id}
-        className={cn(
-          "flex-1 animate-slide-up px-5 pb-8 pt-5 sm:px-8 sm:pt-7",
-          glow &&
-            "bg-[radial-gradient(55%_30%_at_22%_14%,rgb(var(--comb)/0.10),transparent),radial-gradient(45%_28%_at_70%_6%,rgb(var(--brand)/0.08),transparent)]",
-        )}
-      >
+      <main key={id} className="flex-1 animate-slide-up px-5 pb-8 pt-5 sm:px-8 sm:pt-7">
         <Question
           as="h1"
           title={title}
