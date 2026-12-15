@@ -41,7 +41,13 @@ async function adaAtPayments({ online = true, confirm = true } = {}) {
     isDefault: true,
   });
   if (!online)
-    await createPlan({ name: "Growth", monthlyKobo: 500, yearlyKobo: 5000, farmsIncluded: 1, features: ["online_payments"] });
+    await createPlan({
+      name: "Growth",
+      monthlyKobo: 500,
+      yearlyKobo: 5000,
+      farmsIncluded: 1,
+      features: ["online_payments"],
+    });
   const account = await signUp(
     { name: "Ada Obi", phone: "08031234567", email: "ada@gmail.com", password: "sunrise-poultry-1", terms: true },
     { origin: "https://app.fowlex.com" },
@@ -60,7 +66,7 @@ async function adaAtPayments({ online = true, confirm = true } = {}) {
     role: "owner",
   };
   const step = (what: string, body: Record<string, unknown> = {}) =>
-    inBusiness(owner.businessId, () => saveSetup(owner, what, body, DEVICE));
+    inBusiness(owner.businessId, () => saveSetup(owner, what, body, { device: DEVICE }));
   await step("farm", { name: "Ikorodu farm" });
   await step("houses", { houses: [{ name: "House 1", capacity: 1000 }] });
   return { owner, step, accountId: String(account._id) };
@@ -98,7 +104,9 @@ describe("getting paid in setup", () => {
     });
     expect(await takesPaymentsOnline(owner.businessId)).toBe(true);
     // After setup, the first-time way is closed.
-    expect(await refusal(inBusiness(owner.businessId, () => setFirstPin(owner, { pin: "591827" }, DEVICE)))).toMatchObject({
+    expect(
+      await refusal(inBusiness(owner.businessId, () => setFirstPin(owner, { pin: "591827" }, DEVICE))),
+    ).toMatchObject({
       status: 403,
     });
   });
@@ -132,7 +140,10 @@ describe("getting paid in setup", () => {
     const { owner, step } = await adaAtPayments({ online: false });
     const { payments } = await inBusiness(owner.businessId, () => setupView(owner));
     expect(payments).toMatchObject({ onlineAllowed: false, onlineIn: "Growth" });
-    expect(await refusal(step("payments", { choice: "online" }))).toMatchObject({ status: 403, code: "feature_locked" });
+    expect(await refusal(step("payments", { choice: "online" }))).toMatchObject({
+      status: 403,
+      code: "feature_locked",
+    });
     expect(await refusal(step("payments", { choice: "cheque" }))).toMatchObject({ field: "choice" });
     expect(await inBusiness(owner.businessId, () => paymentsOverview(owner))).toMatchObject({ choice: "manual" });
   });
@@ -143,7 +154,9 @@ describe("getting paid in setup", () => {
     expect(await refusal(step("bank", { accountNumber: "0123456785", bankCode: "999992" }))).toMatchObject({
       code: "email_unconfirmed",
     });
-    expect(await refusal(inBusiness(owner.businessId, () => setFirstBank({ ...owner, role: "manager" }, {})))).toMatchObject({
+    expect(
+      await refusal(inBusiness(owner.businessId, () => setFirstBank({ ...owner, role: "manager" }, {}))),
+    ).toMatchObject({
       status: 403,
     });
   });

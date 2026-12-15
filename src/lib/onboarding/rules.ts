@@ -65,11 +65,12 @@ export const SETUP_SCREENS = [
   "pin",
   "charges",
   "farm-bank",
+  "team",
   "done",
 ] as const;
 export type SetupScreen = (typeof SETUP_SCREENS)[number];
 /** Screens that can wait: skipped ones come back on the getting-started checklist. */
-export const OPTIONAL_SCREENS: SetupScreen[] = ["stock", "categories", "prices", "bank", "pin", "farm-bank"];
+export const OPTIONAL_SCREENS: SetupScreen[] = ["stock", "categories", "prices", "bank", "pin", "farm-bank", "team"];
 
 /** Online payments' own screens, and recording payments by hand's. */
 const ONLINE_SCREENS: SetupScreen[] = ["bank", "pin", "charges"];
@@ -102,6 +103,7 @@ export const SECTION_OF: Record<string, Section> = {
   pin: "Getting paid",
   charges: "Getting paid",
   "farm-bank": "Getting paid",
+  team: "Your team",
   done: "Your team",
   welcome: "You",
   name: "You",
@@ -114,6 +116,16 @@ export const SECTION_OF: Record<string, Section> = {
   farms: "Your business",
   plan: "Your business",
 };
+
+/** The roles setup offers, in plain words: what each person does, not what the role is called. */
+export const TEAM_CHOICES = [
+  { role: "staff", title: "Farm hand", detail: "Logs the day: deaths, feed, eggs. Sees no money." },
+  { role: "manager", title: "Manager", detail: "Runs the farm day to day: batches, stock, sales." },
+  { role: "sales", title: "Sales", detail: "Sells birds and eggs, and sends invoices." },
+  { role: "finance", title: "Accounts", detail: "Keeps the books: expenses, payments, reports." },
+  { role: "owner", title: "Partner", detail: "An owner like you: sees and changes everything." },
+] as const;
+export type TeamChoice = (typeof TEAM_CHOICES)[number]["role"];
 
 export const NAME_MAX = 80;
 export const BUSINESS_NAME_MAX = 120;
