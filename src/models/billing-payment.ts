@@ -46,6 +46,12 @@ const schema = new Schema({
   dealId: { type: Schema.Types.ObjectId, ref: "Deal", default: null },
   /** Paystack's fee on it, once known. */
   feeKobo: { type: Number, default: null },
+  /**
+   * What Paystack took from the payer in all, once paid: `amountKobo` plus Paystack's fee when the
+   * fee was passed on to the owner (Paystack's "pass charges to customer" adds it at checkout).
+   * The invoice stays `amountKobo`; the platform wallet gains this less `feeKobo`. Null: the amount.
+   */
+  paidKobo: { type: Number, default: null },
   paidAt: { type: Date, default: null },
   /** Why it didn't go through, in Paystack's words. */
   failure: { type: String, default: "" },

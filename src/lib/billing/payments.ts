@@ -163,6 +163,8 @@ const FAILED = ["failed", "abandoned", "reversed"];
  * Records what Paystack says about one of Fowlex's payments, once: paid (claimed in the same
  * transaction as what it pays for, so the webhook and the owner's return arriving together apply
  * it once), refused, or still waiting. A payment for less than was due stays waiting, for staff.
+ * More than was due is Paystack's fee passed on to the owner (Fowlex's Paystack has "pass charges
+ * to customer" on): kept as `paidKobo`, never an overpayment; the price and its invoice stay as due.
  */
 export async function recordVerified(payment: PaymentDoc, verified: Verified | null, now = new Date()) {
   const businessId = String(payment.businessId);
@@ -183,6 +185,7 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
             status: "success",
             paidAt: verified.paidAt ?? now,
             feeKobo: verified.feeKobo,
+            paidKobo: verified.amountKobo,
             channel: verified.channel,
             failure: "",
           },

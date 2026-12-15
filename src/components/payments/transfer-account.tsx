@@ -136,7 +136,7 @@ export function TransferAccount({
           <p className="num text-3xl font-extrabold tracking-tight text-fg-heading">{naira(c.amountKobo)}</p>
           <p className="text-xs text-fg-subtle">
             {c.chargeKobo > 0
-              ? `${naira(c.invoiceKobo)} for ${c.invoiceNumber}, plus ${naira(c.chargeKobo)} Paystack charge`
+              ? `${naira(c.invoiceKobo)} for ${c.invoiceNumber}, plus Paystack's ${naira(c.chargeKobo)} fee on top`
               : `For ${c.invoiceNumber}, and nothing else`}
           </p>
         </div>

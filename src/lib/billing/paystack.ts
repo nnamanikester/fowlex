@@ -23,7 +23,13 @@ export type Authorization = {
 /** Where a payment stands at Paystack. */
 export type Verified = {
   status: string;
+  /**
+   * What Paystack took from the payer in all: with Paystack's fee on top when its "pass charges to
+   * customer" preference is on (its checkout adds the fee; `requestedKobo` is then what was asked).
+   */
   amountKobo: number;
+  /** What Fowlex asked for (Paystack's `requested_amount`); null when Paystack didn't say. */
+  requestedKobo?: number | null;
   feeKobo: number | null;
   paidAt: Date | null;
   channel: string | null;
@@ -46,6 +52,7 @@ type RawAuthorization = {
 type RawTransaction = {
   status?: string;
   amount?: number;
+  requested_amount?: number | null;
   fees?: number | null;
   paid_at?: string | null;
   channel?: string | null;
@@ -71,6 +78,7 @@ const authorizationOf = (a: RawAuthorization | null | undefined): Authorization 
 const verifiedOf = (d: RawTransaction, message = ""): Verified => ({
   status: String(d.status ?? ""),
   amountKobo: Number(d.amount ?? 0),
+  requestedKobo: d.requested_amount == null ? null : Number(d.requested_amount),
   feeKobo: d.fees == null ? null : Number(d.fees),
   paidAt: d.paid_at ? new Date(d.paid_at) : null,
   channel: d.channel ?? null,

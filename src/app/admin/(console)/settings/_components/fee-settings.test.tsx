@@ -49,6 +49,15 @@ describe("the console's fee schedule", () => {
     expect((screen.getByLabelText("Growth payments (%)") as HTMLInputElement).value).toBe("0.5");
     expect((screen.getByLabelText("Growth payouts, plus (₦)") as HTMLInputElement).value).toBe("20");
     expect((screen.getByLabelText("Starter payments (%)") as HTMLInputElement).value).toBe("0");
+    // Who pays Paystack's fee: the customer, on top, as Fowlex's Paystack is set; it must match it.
+    const payer = screen.getByRole("radiogroup", { name: "Who pays Paystack's fee" });
+    expect(screen.getByRole("radio", { name: "The customer, on top" }).getAttribute("aria-checked")).toBe("true");
+    expect(payer.parentElement!.textContent).toContain(
+      "The customer pays the bill plus Paystack's fee; the business gets the bill, less Fowlex's charge.",
+    );
+    expect(payer.parentElement!.textContent).toContain("It must match the Paystack Dashboard");
+    fireEvent.click(screen.getByRole("radio", { name: "The business" }));
+    expect(payer.parentElement!.textContent).toContain("Paystack's fee comes off what the business gets.");
 
     fireEvent.change(pct, { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("At most (₦)"), { target: { value: "" } });
@@ -66,6 +75,7 @@ describe("the console's fee schedule", () => {
           countryCode: "NG",
           currency: "NGN",
           payment: { percentBps: 200, flatMinor: 10_000, flatFromMinor: 250_000, capMinor: null },
+          feePaidBy: "business",
           transfer: [
             { upToMinor: 400_000, feeMinor: 1_000 },
             { upToMinor: 5_000_000, feeMinor: 2_500 },

@@ -2,7 +2,16 @@ import "server-only";
 
 import { type ClientSession, Types } from "mongoose";
 
-import { type ChargeKind, type ChargeRate, chargesFor, defaultSchedule, type FeeSchedule } from "./charges";
+import {
+  type ChargeKind,
+  type ChargeRate,
+  chargesFor,
+  DEFAULT_FEE_PAYER,
+  defaultSchedule,
+  FEE_PAYERS,
+  type FeePayer,
+  type FeeSchedule,
+} from "./charges";
 import { type MoneyRegion, moneyConfigs, validateMoneyConfig } from "./countries";
 import { regionOfBusiness } from "./region";
 import { adminAction, REASON_MIN } from "@/lib/admin/audit";
@@ -17,6 +26,7 @@ type Saved = {
   countryCode: string;
   currency: string;
   payment?: FeeSchedule["payment"] | null;
+  feePaidBy?: FeePayer | null;
   transfer?: FeeSchedule["transfer"] | null;
   fowlex?: { planKey: string; payment?: ChargeRate | null; payout?: ChargeRate | null }[];
 };
@@ -29,6 +39,7 @@ function merged(region: MoneyRegion, saved: Saved | undefined): FeeSchedule {
   if (!saved) return schedule;
   // A nested path is always there once saved (`{ capMinor: null }`): only a full fee counts.
   if (typeof saved.payment?.percentBps === "number") schedule.payment = { ...saved.payment };
+  if (saved.feePaidBy && FEE_PAYERS.includes(saved.feePaidBy)) schedule.feePaidBy = saved.feePaidBy;
   if (saved.transfer?.length) schedule.transfer = saved.transfer.map((b) => ({ ...b }));
   for (const f of saved.fowlex ?? [])
     schedule.fowlex[f.planKey] = {
@@ -79,17 +90,24 @@ async function planKeyOf(businessId: unknown, session?: ClientSession) {
 
 /**
  * The split of `amount` for one business: its region's schedule, and Fowlex's charge for its plan.
- * The one place screens, receipts and the ledger get their numbers from.
+ * The one place screens, receipts and the ledger get their numbers from. `feePaidBy` settles a
+ * payment by who was asked to pay Paystack's fee when it was asked for, whatever the setting is now.
  */
 export async function chargesForBusiness(
   businessId: unknown,
   kind: ChargeKind,
   amount: number,
   session?: ClientSession,
+  feePaidBy?: FeePayer | null,
 ) {
   const region = await regionOfBusiness(businessId, session);
   const [schedule, planKey] = await Promise.all([feeSchedule(region, session), planKeyOf(businessId, session)]);
-  return chargesFor({ kind, amount, schedule, planKey });
+  return chargesFor({ kind, amount, schedule, planKey, feePaidBy });
+}
+
+/** Who pays Paystack's fee on money in for one business, by its region's schedule. */
+export async function feePayerOf(businessId: unknown, session?: ClientSession): Promise<FeePayer> {
+  return (await feeSchedule(await regionOfBusiness(businessId, session), session)).feePaidBy;
 }
 
 const isWhole = (v: unknown, max = Number.MAX_SAFE_INTEGER): v is number =>
@@ -120,6 +138,11 @@ export function validateFeeSchedule(input: Record<string, unknown>): FeeSchedule
   };
   if (!isWhole(payment.percentBps, 10_000))
     throw new HttpError(400, "invalid", "Paystack's percentage is from 0 to 100, to two decimal places.", "payment");
+  const feePaidBy = input.feePaidBy ?? DEFAULT_FEE_PAYER;
+  if (!FEE_PAYERS.includes(feePaidBy as FeePayer))
+    throw new HttpError(400, "invalid", "Paystack's fee is paid by the customer or the business.", "feePaidBy");
+  if (feePaidBy === "customer" && payment.percentBps === 10_000)
+    throw new HttpError(400, "invalid", "A customer can't pay a fee of all they pay on top of it.", "payment");
   const transfer = Array.isArray(input.transfer) ? input.transfer : [];
   try {
     validateMoneyConfig({
@@ -146,6 +169,7 @@ export function validateFeeSchedule(input: Record<string, unknown>): FeeSchedule
   return {
     ...region,
     payment: payment as FeeSchedule["payment"],
+    feePaidBy: feePaidBy as FeePayer,
     transfer: (transfer as FeeSchedule["transfer"]).map((b) => ({ upToMinor: b.upToMinor, feeMinor: b.feeMinor })),
     fowlex,
   };
@@ -154,7 +178,8 @@ export function validateFeeSchedule(input: Record<string, unknown>): FeeSchedule
 /**
  * Saves one country's fee schedule from the console (plans.edit, it's pricing), with a reason, in
  * the admin audit log with the schedule before and after. It applies to every charge worked out
- * from then on; nothing already charged changes.
+ * from then on; nothing already charged changes, and a payment already asked for settles by who
+ * was asked to pay Paystack's fee then. Who pays Paystack's fee must match the Paystack Dashboard.
  */
 export async function saveFeeSchedule(input: Record<string, unknown>) {
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
@@ -168,6 +193,7 @@ export async function saveFeeSchedule(input: Record<string, unknown>) {
     countryCode: schedule.countryCode,
     currency: schedule.currency,
     payment: schedule.payment,
+    feePaidBy: schedule.feePaidBy,
     transfer: schedule.transfer,
     fowlex: Object.entries(schedule.fowlex).map(([planKey, c]) => ({ planKey, ...c })),
   };

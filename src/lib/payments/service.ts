@@ -166,6 +166,18 @@ export async function announcePayment(actor: CurrentUser, p: PaymentView) {
  * A payment is in: the customer gets a receipt, and a payment that came in online (no one at the
  * farm recorded it) is news for the owners and finance.
  */
+/**
+ * The split for a Paystack payment's receipt: as its collection landed (Paystack's real fee, and
+ * who paid it), else worked out for the amount by the schedule.
+ */
+async function receiptCharges(businessId: string, reference: string, amountKobo: number) {
+  const { landedChargesOf } = await import("@/lib/wallets/deposits");
+  return (
+    (reference ? await landedChargesOf(reference) : null) ??
+    (await chargesForBusiness(businessId, "payment", amountKobo))
+  );
+}
+
 async function tellAboutPayment(
   actor: CurrentUser,
   invoiceId: string,
@@ -203,8 +215,9 @@ async function tellAboutPayment(
         date,
         reference,
         balanceKobo,
-        // Paid through Paystack: the charges the farm carries on it, as the pay page showed them.
-        charges: method === "paystack" ? await chargesForBusiness(actor.businessId, "payment", amountKobo) : null,
+        // Paid through Paystack: the split as it landed (who paid Paystack's fee, what the customer
+        // paid in all, the charges the farm carries), as the pay page showed it.
+        charges: method === "paystack" ? await receiptCharges(actor.businessId, reference, amountKobo) : null,
         // Only a customer with a portal login has a page to see it on.
         link: customer.userId ? `${origin}/portal/invoices/${invoiceId}` : "",
       }),

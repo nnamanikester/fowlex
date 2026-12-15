@@ -11,7 +11,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { type Charges, withPaystackFee } from "@/lib/money/charges";
+import { type Charges, type FeePayer, withPaystackFee } from "@/lib/money/charges";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { announcePayment, type PaymentView, recordPayment } from "@/lib/payments/service";
 import { startCheckout, startTransferCharge, verifyCharge } from "@/lib/paystack/collect";
@@ -35,8 +35,13 @@ import { InvoiceModel } from "@/models/invoice";
  * payment recorded, and the money booked on both wallets (`postPaymentLanded`: the platform wallet
  * gains what Paystack kept, the business's wallet that less Fowlex's charge).
  *
- * The business carries Paystack's real fee (the verify answer's `fees`), not the schedule's
- * estimate the pay page showed; Fowlex's charge is the one worked out from the schedule.
+ * Who pays Paystack's fee is the one the collection was asked with (`feePaidBy`, from the fee
+ * schedule then). The customer (Fowlex's setting, as its Paystack is set): they paid the bill plus
+ * the fee (Paystack's checkout adds it itself; a transfer account asks it), the invoice is paid by
+ * the bill, and the business's wallet gets the bill less Fowlex's charge; the platform wallet gains
+ * what Paystack really kept, so a real fee unlike the estimate lands on Fowlex's side. The
+ * business: it carries Paystack's real fee (the verify answer's `fees`), not the schedule's
+ * estimate. Fowlex's charge is the one worked out from the schedule.
  */
 
 /** Waiting this long for the webhook before the job asks Paystack itself. */
@@ -59,6 +64,9 @@ type CollectionDoc = {
   reference: string;
   amountKobo: number;
   invoiceKobo?: number | null;
+  feePaidBy?: FeePayer | null;
+  paidKobo?: number | null;
+  feeKobo?: number | null;
   status: "waiting" | "paid" | "expired";
   expiresAt?: Date | null;
   createdAt?: Date;
@@ -92,22 +100,20 @@ export async function settleDeposit(reference: string, now = new Date()) {
     const day = lagosToday(paidAt);
     const paidIn = found.amountKobo || doc.amountKobo;
     const topUp = doc.purpose === "top_up";
-    const charges = withPaystackFee(
-      await chargesForBusiness(doc.businessId, "payment", paidIn),
-      Math.max(0, Math.round(found.feeKobo)),
-      { fowlex: !topUp },
-    );
-    // What the customer paid on top of the bill (accounts made before businesses carried the
-    // charges passed Paystack's on) went to the fee: it never pays off the invoice.
     const bill = doc.invoiceKobo ?? doc.amountKobo;
-    const covered = Math.max(0, paidIn - bill);
+    const charges = await landedCharges(doc, paidIn, Math.max(0, Math.round(found.feeKobo)));
+    // The business paying the fee: what a customer paid on top of the bill (accounts made before
+    // businesses carried the charges passed Paystack's on) went to the fee. Either way the fee
+    // never pays off the invoice: the bill does.
+    const covered = charges.feePaidBy === "customer" ? 0 : Math.max(0, paidIn - bill);
+    const pays = charges.feePaidBy === "customer" ? bill : paidIn - covered;
     const about = await describe(doc, topUp);
 
     const payment = await withTransaction(async (session) => {
       // Claimed first, so the webhook, a check and the job arriving together settle it once.
       const claimed = await CollectionModel.findOneAndUpdate(
         { _id: doc._id, status: { $in: ["waiting", "expired"] } },
-        { $set: { status: "paid", paidAt, feeKobo: charges.paystackFee } },
+        { $set: { status: "paid", paidAt, feeKobo: charges.paystackFee, paidKobo: paidIn } },
         { session, returnDocument: "after" },
       );
       if (!claimed) return false as const;
@@ -115,7 +121,7 @@ export async function settleDeposit(reference: string, now = new Date()) {
       const invoice = doc.invoiceId ? await InvoiceModel.findById(doc.invoiceId).session(session).lean() : null;
       // Voided meanwhile, or paid some other way: the money is in the wallet, nothing more is owed.
       const left = invoice && invoice.state !== "void" ? invoice.totalKobo - invoice.paidKobo : 0;
-      const amount = Math.min(paidIn - covered, left);
+      const amount = Math.min(pays, left);
       if (invoice && amount > 0) {
         made = await recordPayment(
           paystackActor(doc, invoice.createdBy),
@@ -158,6 +164,36 @@ export async function settleDeposit(reference: string, now = new Date()) {
   });
 }
 
+/**
+ * The split of a collection as it landed: by who was asked to pay Paystack's fee (null, before the
+ * setting: the business), with Paystack's real fee and what was really paid. No charge of Fowlex's
+ * on a top-up.
+ */
+async function landedCharges(
+  doc: Pick<CollectionDoc, "businessId" | "purpose" | "amountKobo" | "invoiceKobo" | "feePaidBy">,
+  paidIn: number,
+  fee: number,
+) {
+  const fowlex = doc.purpose !== "top_up";
+  if (doc.feePaidBy === "customer") {
+    const bill = doc.invoiceKobo ?? doc.amountKobo;
+    const asked = await chargesForBusiness(doc.businessId, "payment", bill, undefined, "customer");
+    return withPaystackFee(asked, fee, { fowlex, paid: paidIn });
+  }
+  const charges = await chargesForBusiness(doc.businessId, "payment", paidIn, undefined, "business");
+  return withPaystackFee(charges, fee, { fowlex });
+}
+
+/**
+ * The split of a paid collection as it landed, for its receipt: by its Paystack reference. Null
+ * when no paid collection has that reference.
+ */
+export async function landedChargesOf(reference: string) {
+  const doc = await CollectionModel.findOne({ reference, status: "paid" }).lean<CollectionDoc>();
+  if (!doc) return null;
+  return landedCharges(doc, doc.paidKobo ?? doc.amountKobo, doc.feeKobo ?? 0);
+}
+
 /** Past its time with nothing in: a transfer account's own expiry, a checkout's day. */
 function stale(doc: CollectionDoc, now: Date) {
   if (doc.expiresAt) return doc.expiresAt < now;
@@ -196,15 +232,17 @@ async function describe(doc: CollectionDoc, topUp: boolean) {
 }
 
 /**
- * Paystack's fee (less what the customer paid on top for it) and Fowlex's charge, as one paid
- * bank-charges expense of the business's on the day the money came. Once per collection.
+ * What the business carried for taking the money, as one paid bank-charges expense of the
+ * business's on the day the money came: Fowlex's charge, and Paystack's fee when the business pays
+ * it (less what the customer paid on top for it). Once per collection.
  */
 async function bookCharges(doc: CollectionDoc, charges: Charges, covered: number, day: string, what: string) {
-  const amountKobo = Math.max(0, charges.paystackFee - covered) + charges.fowlexCharge;
+  const paystack = charges.feePaidBy === "customer" ? 0 : Math.max(0, charges.paystackFee - covered);
+  const amountKobo = paystack + charges.fowlexCharge;
   if (!(amountKobo > 0)) return;
   const businessId = String(doc.businessId);
   const year = day.slice(0, 4);
-  const fowlex = charges.fowlexCharge > 0 ? ` and Fowlex's charge` : "";
+  const which = [paystack > 0 && "Paystack fee", charges.fowlexCharge > 0 && "Fowlex's charge"].filter(Boolean);
   try {
     // The business's bank charge, not one farm's.
     await ExpenseModel.create({
@@ -214,7 +252,7 @@ async function bookCharges(doc: CollectionDoc, charges: Charges, covered: number
       number: `EXP-${year}-${String(await nextSequence(businessId, `expense:${year}`)).padStart(4, "0")}`,
       date: day,
       category: "bank-charges",
-      description: `Paystack fee${fowlex} for taking ${what} (${formatNaira(doc.amountKobo)})`,
+      description: `${which.join(" and ")} for taking ${what} (${formatNaira(doc.invoiceKobo ?? doc.amountKobo)})`,
       payeeName: "Paystack",
       amountKobo,
       method: "paystack",
@@ -273,14 +311,17 @@ export type TopUpView = {
   accountName: string;
   bankName: string;
   expiresAt: string;
-  /** What lands in the wallet: Paystack's fee comes off it (no charge of Fowlex's on a top-up). */
+  /**
+   * The split (no charge of Fowlex's on a top-up): the business pays Paystack's fee on top and the
+   * wallet gets the whole top-up, or, when the business is set to carry it, the fee comes off it.
+   */
   charges: Charges;
 };
 
 const topUpView = (c: Record<string, unknown> & CollectionDoc, charges: Charges): TopUpView => ({
   id: String(c._id),
   reference: c.reference,
-  amountKobo: c.amountKobo,
+  amountKobo: c.invoiceKobo ?? c.amountKobo,
   method: c.kind === "checkout" ? "card" : "transfer",
   status: c.status,
   url: String(c.authorizationUrl ?? ""),
@@ -297,8 +338,8 @@ function mayTopUp(actor: CurrentUser) {
     throw new HttpError(403, "forbidden", "Only owners and finance can top up the wallet.");
 }
 
-async function topUpCharges(businessId: unknown, amount: number) {
-  const charges = await chargesForBusiness(businessId, "payment", amount);
+async function topUpCharges(businessId: unknown, amount: number, feePaidBy?: FeePayer | null) {
+  const charges = await chargesForBusiness(businessId, "payment", amount, undefined, feePaidBy);
   return withPaystackFee(charges, charges.paystackFee, { fowlex: false });
 }
 
@@ -331,13 +372,17 @@ export async function startTopUp(
   const reference = `fwx-top-${randomBytes(6).toString("hex")}`;
   const email = actor.email || `wallet+${actor.businessId}@${process.env.PAYSTACK_PLACEHOLDER_DOMAIN || "fowlex.com"}`;
   const expiresAt = method === "transfer" ? new Date(now.getTime() + TOP_UP_MINUTES * 60_000) : null;
+  // Paystack's checkout adds its fee itself when the payer pays it; a transfer account asks for it.
+  const asked = method === "transfer" ? charges.total : amount;
   const doc = await CollectionModel.create({
     businessId: actor.businessId,
     createdBy: Types.ObjectId.isValid(actor.id) ? actor.id : null,
     purpose: "top_up",
     kind: method === "card" ? "checkout" : "transfer",
     reference,
-    amountKobo: amount,
+    amountKobo: asked,
+    invoiceKobo: amount,
+    feePaidBy: charges.feePaidBy,
     email,
     walletId,
     expiresAt,
@@ -356,7 +401,7 @@ export async function startTopUp(
     } else {
       const account = await startTransferCharge({
         email,
-        amountKobo: amount,
+        amountKobo: asked,
         reference,
         expiresAt: expiresAt!,
         metadata: meta,
@@ -398,10 +443,10 @@ export async function checkTopUp(actor: CurrentUser, id: string, now = new Date(
     : null;
   if (!doc) throw new HttpError(404, "not_found", "That top-up isn't here.");
   if (doc.status !== "paid") await settleDeposit(doc.reference, now);
-  const fresh = (await CollectionModel.findById(doc._id).lean())!;
-  const charges = await topUpCharges(actor.businessId, fresh.amountKobo);
-  return topUpView(
-    fresh as never,
-    fresh.status === "paid" ? withPaystackFee(charges, fresh.feeKobo ?? 0, { fowlex: false }) : charges,
-  );
+  const fresh = (await CollectionModel.findById(doc._id).lean<CollectionDoc>())!;
+  const charges =
+    fresh.status === "paid"
+      ? await landedCharges(fresh, fresh.paidKobo ?? fresh.amountKobo, fresh.feeKobo ?? 0)
+      : await topUpCharges(actor.businessId, fresh.invoiceKobo ?? fresh.amountKobo, fresh.feePaidBy ?? "business");
+  return topUpView(fresh as never, charges);
 }

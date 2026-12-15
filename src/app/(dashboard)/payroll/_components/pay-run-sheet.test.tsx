@@ -23,6 +23,7 @@ const PREVIEW: PayRunPreview = {
   ],
   charges: {
     kind: "payout",
+    feePaidBy: "business",
     currency: "NGN",
     amount: 8_400_000,
     paystackFee: 10_000,

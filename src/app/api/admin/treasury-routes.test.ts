@@ -288,8 +288,9 @@ describe("checking money waiting for Paystack", () => {
         w.amountKobo,
       ]),
     ).toEqual([
-      ["top_up", "Fowlex Farms", N(5_000)],
-      ["top_up", "Fowlex Farms", N(6_000)],
+      // What Paystack is waiting for: the top-up and its fee on top.
+      ["top_up", "Fowlex Farms", 517_767],
+      ["top_up", "Fowlex Farms", 619_290],
       ["payout", "Fowlex Farms", N(10_000)],
     ]);
     expect((await check(post({}))).status).toBe(403);
