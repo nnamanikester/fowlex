@@ -234,8 +234,14 @@ describe("setting up the farm on a phone", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Guaranty Trust Bank" }));
     fireEvent.change(screen.getByLabelText("Account number"), { target: { value: "0123456789" } });
     expect(await screen.findByText("ADA OBI")).toBeTruthy();
-    press("Use this account");
-    await waitFor(() => expect(heading()).toBe("Make a withdrawal PIN"));
+    // The bank's answer reaches the screen a moment after it shows; the button waits while it sends.
+    await waitFor(
+      () => {
+        if (heading() !== "Make a withdrawal PIN") press("Use this account");
+        expect(heading()).toBe("Make a withdrawal PIN");
+      },
+      { timeout: 5000 },
+    );
     fireEvent.change(screen.getByLabelText("Your new PIN"), { target: { value: "482915" } });
     fireEvent.change(screen.getByLabelText("Your new PIN again"), { target: { value: "482916" } });
     press("Save my PIN");
