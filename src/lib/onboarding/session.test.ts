@@ -5,7 +5,10 @@ import { signupAccount } from "./signup";
 import { AccountModel } from "@/models/account";
 import { setupTestDb } from "@/test/db";
 
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 
 setupTestDb();
 

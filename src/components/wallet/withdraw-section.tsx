@@ -13,6 +13,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -312,6 +313,7 @@ export function WithdrawSheet({ panel, onClose, onDone }: SheetProps & { panel: 
       open
       onClose={() => !action.busy && onClose()}
       title="Withdraw"
+      help={<HelpLink screen="sheet:withdraw" />}
       subtitle={
         panel.bank ? `To ${panel.bank.accountName}, ${panel.bank.bankName} ${panel.bank.accountNumber}` : undefined
       }

@@ -18,6 +18,7 @@ export default function CustomersPage({ searchParams }: PageProps<"/customers">)
   return (
     <RequirePermission permission="customer.read">
       <PageHeader
+        help="/customers"
         title="Customers"
         description="Who buys, how much and how often, how fast they pay and who owes: then every customer."
       />

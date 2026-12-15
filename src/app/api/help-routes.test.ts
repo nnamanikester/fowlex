@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GET as GUIDE } from "./help/guides/[slug]/route";
 import { POST as VOTE } from "./help/guides/[slug]/vote/route";
 import { GET as IMAGE } from "./help/images/[id]/route";
+import { GET as SCREENS } from "./help/screens/route";
+import { navFor } from "@/components/shell/nav";
 import type { CurrentUser } from "@/lib/auth/current-user";
+import { HELP_ROLES } from "@/lib/help/catalog";
+import { helpGuidesMigration } from "@/lib/migrations/2026-12-28-help-guides";
 import { createPlan } from "@/lib/plans/service";
 import { storeHelpImage } from "@/lib/uploads";
 import { HelpArticleModel } from "@/models/help-article";
@@ -70,5 +75,33 @@ describe("/api/help", () => {
     expect(res.headers.get("cache-control")).toContain("immutable");
     expect((await image("0b7c6f1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e")).status).toBe(404);
     vi.unstubAllEnvs();
+  });
+
+  it("gives each role's screens their guide, covering every page that role can open (6.8)", async () => {
+    await helpGuidesMigration.up({ dryRun: false, log: () => {} });
+    const screens = () => (SCREENS as () => Promise<Response>)();
+    expect((await screens()).status).toBe(401);
+    for (const role of HELP_ROLES) {
+      session.user = actor({ role });
+      const { screens: map } = await (await screens()).json();
+      for (const { href } of navFor(role).flatMap((g) => g.items)) expect(map[href], `${role} on ${href}`).toBeTruthy();
+    }
+    // Staff never get the billing guide's link.
+    session.user = actor({ role: "staff" });
+    expect((await (await screens()).json()).screens["/settings/billing"]).toBeUndefined();
+  });
+
+  it("opens one guide for the sheet, or says it isn't there", async () => {
+    await helpGuidesMigration.up({ dryRun: false, log: () => {} });
+    const guide = (slug: string) =>
+      (GUIDE as (r: Request, c: { params: Promise<{ slug: string }> }) => Promise<Response>)(
+        new Request(`https://app.fowlex.com/api/help/guides/${slug}`),
+        { params: Promise.resolve({ slug }) },
+      );
+    session.user = actor({ role: "staff" });
+    const res = await guide("log-the-day");
+    expect(res.status).toBe(200);
+    expect((await res.json()).guide).toMatchObject({ slug: "log-the-day", body: expect.stringContaining("1.") });
+    expect((await guide("plan-and-billing")).status).toBe(404);
   });
 });

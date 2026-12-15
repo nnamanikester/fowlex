@@ -29,6 +29,7 @@ export default function SalesPage({ searchParams }: PageProps<"/sales">) {
   return (
     <RequirePermission permission="sales.read">
       <PageHeader
+        help="/sales"
         title="Sales"
         description="Birds and money sold, prices, how orders come in and what's coming: then every order."
       />

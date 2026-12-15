@@ -12,6 +12,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { FarmField, useFarmChoice } from "@/components/farm-choice";
@@ -164,6 +165,7 @@ export function BookChicksSheet({
       open
       onClose={() => !busy && onClose()}
       title="Book chicks"
+      help={<HelpLink screen="sheet:book-batch" />}
       subtitle="Paid now, picked up later"
       footer={
         <div className="space-y-2">

@@ -16,7 +16,11 @@ export default function PayrollPage() {
   return (
     <RequirePermission permission="payroll.read">
       <RequireFeature feature="payroll">
-        <PageHeader title="Payroll" description="Each month's pay, worked out from attendance, batches and advances." />
+        <PageHeader
+          help="/payroll"
+          title="Payroll"
+          description="Each month's pay, worked out from attendance, batches and advances."
+        />
         <Suspense fallback={<PageSkeleton />}>
           <Payroll />
         </Suspense>

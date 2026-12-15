@@ -46,6 +46,7 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
   return (
     <>
       <PageHeader
+        help="/wallet"
         title="Wallet"
         description="Money customers pay online lands here, less the charges on it. Top up, pay from it, and withdraw to the business's bank."
         actions={

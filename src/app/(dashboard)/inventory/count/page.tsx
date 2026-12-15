@@ -18,7 +18,11 @@ export const metadata: Metadata = { title: "Count the store" };
 export default function CountPage({ searchParams }: PageProps<"/inventory/count">) {
   return (
     <RequirePermission permission="log.write">
-      <PageHeader title="Count the store" description="What's really on the shelves, one thing at a time." />
+      <PageHeader
+        help="/inventory/count"
+        title="Count the store"
+        description="What's really on the shelves, one thing at a time."
+      />
       <Suspense fallback={<PageSkeleton />}>
         <Count searchParams={searchParams} />
       </Suspense>

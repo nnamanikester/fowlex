@@ -13,6 +13,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetKind, DEFAULT_LIFE } from "@/lib/assets/rules";
@@ -257,6 +258,7 @@ export function SpendSheet({
       open
       onClose={() => !busy && onClose()}
       title="Spend money"
+      help={<HelpLink screen="sheet:expense" />}
       subtitle="Stock you bought, or any other cost"
       footer={
         <div className="space-y-2">

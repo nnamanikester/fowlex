@@ -2,8 +2,9 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { forRole, HELP_CATEGORY_KEYS, type HelpCategory, type HelpScreen } from "./catalog";
+import { forRole, type HelpCategory, type HelpScreen } from "./catalog";
 import { plainText } from "./markdown";
+import { inHelpOrder, type ScreenGuides, screenGuides } from "./screens";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
@@ -44,6 +45,7 @@ type Row = {
   roles: string[];
   body: string;
   order: number;
+  pages: string[];
 };
 
 const card = (a: Row): GuideCard => ({
@@ -56,12 +58,6 @@ const card = (a: Row): GuideCard => ({
   text: plainText(a.body),
 });
 
-/** Categories in the catalog's order, then each one's guides by their order. */
-const byPlace = (a: Row, b: Row) =>
-  HELP_CATEGORY_KEYS.indexOf(a.category as HelpCategory) - HELP_CATEGORY_KEYS.indexOf(b.category as HelpCategory) ||
-  a.order - b.order ||
-  a.title.localeCompare(b.title);
-
 /** Everyone but customers reads the help centre (customers have the portal). */
 function reader(user: Pick<CurrentUser, "role">) {
   if (user.role === "customer") throw new HttpError(403, "forbidden", "Your role can't do this.");
@@ -71,9 +67,9 @@ async function published(role: string): Promise<Row[]> {
   await connectDb();
   const rows = await HelpArticleModel.find(
     { status: "published" },
-    { slug: 1, title: 1, summary: 1, category: 1, keywords: 1, popular: 1, roles: 1, body: 1, order: 1 },
+    { slug: 1, title: 1, summary: 1, category: 1, keywords: 1, popular: 1, roles: 1, body: 1, order: 1, pages: 1 },
   ).lean<Row[]>();
-  return rows.filter((a) => forRole(a.roles, role)).sort(byPlace);
+  return rows.filter((a) => forRole(a.roles, role)).sort(inHelpOrder);
 }
 
 /**
@@ -83,6 +79,15 @@ async function published(role: string): Promise<Row[]> {
 export async function publishedGuides(user: Pick<CurrentUser, "role">): Promise<GuideCard[]> {
   reader(user);
   return (await published(user.role)).map(card);
+}
+
+/**
+ * Each screen's guide for this person's role, for the "How this works" links: one small map the
+ * app asks for once, instead of a request per page.
+ */
+export async function screensFor(user: Pick<CurrentUser, "role">): Promise<ScreenGuides> {
+  reader(user);
+  return screenGuides(await published(user.role), user.role);
 }
 
 /** A published guide by its slug, with this person's vote and up to three related guides; null if none. */
@@ -129,7 +134,7 @@ export async function guideForScreen(user: Pick<CurrentUser, "role">, screen: He
     { status: "published", pages: screen as HelpScreen },
     { slug: 1, title: 1, summary: 1, category: 1, keywords: 1, popular: 1, roles: 1, body: 1, order: 1 },
   ).lean<Row[]>();
-  const found = rows.filter((a) => forRole(a.roles, user.role)).sort(byPlace)[0];
+  const found = rows.filter((a) => forRole(a.roles, user.role)).sort(inHelpOrder)[0];
   return found ? { slug: found.slug, title: found.title, summary: found.summary, body: found.body } : null;
 }
 

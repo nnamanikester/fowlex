@@ -530,3 +530,8 @@ published by Fowlex's staff in the console (Help, `help.edit`), so a fix needs n
   insert-if-missing by slug: a guide staff changed is never overwritten. A new guide is written in
   the console, not seeded.
 - "Was this helpful?" is one answer per account (`HelpVote`), counted on the guide.
+- "How this works" (`HelpLink`, `src/components/help/help-link.tsx`): `PageHeader help="/path"` and
+  `Sheet help={<HelpLink screen="sheet:…" />}` open the screen's guide in a sheet without leaving it.
+  Which guide is the first published one listing that screen in `pages`, for the person's role
+  (`screenGuides`, `src/lib/help/screens.ts`, from `/api/help/screens`, asked once a session); no
+  guide, no link. A new main page gets its `help` and a guide that lists it (a test walks the nav).
