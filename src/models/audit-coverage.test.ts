@@ -35,6 +35,8 @@ const NOT_AUDITED = [
   "Treasury",
   // Paystack's own ledger rows, as reconciling read them: Paystack's record, not people's.
   "PaystackLedgerRow",
+  // Fowlex's own withdrawals: each one is in the admin audit log with its reason.
+  "PlatformWithdrawal",
   // Secrets: a withdrawal PIN's hash (set and reset are logged as events) and two-step codes.
   "WithdrawalPin",
   "VerificationCode",

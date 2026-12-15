@@ -400,9 +400,22 @@ Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the consol
 - Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
   `walletKobo`), not a Paystack book.
 
-Seams for 5.11:
+Fowlex's own withdrawal (`src/lib/wallets/own-withdrawal.ts`, `PlatformWithdrawal`; Treasury's
+"Fowlex's own withdrawal" panel):
 
-- Fowlex's own withdrawal (5.11): a platform-wallet debit through `hold`/`settle` with
-  `treasury.withdraw`, from `ours`.
-- Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
-  them at ₦0. Screens already show them.
+- `treasury.withdraw` (the treasury role, super admins) with the staff member's withdrawal PIN
+  (`PlatformUser.withdrawalPinHash`, set with their password and authenticator code; locked 30
+  minutes after 5 wrong tries), an authenticator code each time (`confirmWithAuthenticator`: the
+  console's TOTP, a code used once) and a reason; audited as `treasury.withdraw`/`withdraw`.
+- Only to the company bank account (`Treasury.companyBank`, checked with the bank, a Paystack
+  recipient; set with an authenticator code and a reason, audited as `company_bank`), and nothing for
+  48 hours after it changes.
+- Never more than `ours` less what the platform wallet already holds (refunds and own withdrawals on
+  their way), with Paystack's transfer fee on top (`largestWithdrawal`): held money can't leave.
+- Held on the platform wallet (amount + the schedule's fee, reference `fwx-own-<hash of key>`, the
+  console's key per request), then sent; `settleOwn` settles (a different actual fee is booked as a
+  `fee` line under the same Paystack reference, so reconciling matches), releases or reverses it.
+  The webhook, `syncOwnWithdrawal` and the settle pass (whole pass only) follow Paystack's answer.
+
+Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
+them at ₦0. Screens already show them.

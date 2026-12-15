@@ -8,6 +8,7 @@ import { syncTreasury } from "@/lib/wallets/treasury";
 import { settleBillingPayment } from "@/lib/billing/payments";
 import { settleByReference } from "@/lib/collections/service";
 import { syncPayout } from "@/lib/payouts/service";
+import { syncOwnWithdrawal } from "@/lib/wallets/own-withdrawal";
 import { syncWithdrawal } from "@/lib/wallets/withdrawals";
 import { WebhookEventModel } from "@/models/webhook-event";
 
@@ -43,7 +44,13 @@ export async function handleWebhook(payload: Event) {
   }
   try {
     // A transfer is a payout, else a withdrawal from a wallet.
-    if (event.startsWith("transfer.") && reference && !(await syncPayout(reference))) await syncWithdrawal(reference);
+    if (
+      event.startsWith("transfer.") &&
+      reference &&
+      !(await syncPayout(reference)) &&
+      !(await syncWithdrawal(reference))
+    )
+      await syncOwnWithdrawal(reference);
     // A business paying Fowlex (src/lib/billing), else money into an invoice's transfer account:
     // either way confirmed with Paystack, then recorded once.
     if (event === "charge.success" && reference && (await settleBillingPayment(reference)) === "not_billing")

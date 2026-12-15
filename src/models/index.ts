@@ -37,6 +37,7 @@ import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
 import { PlatformSettingsModel } from "./platform-settings";
 import { PlatformUserModel } from "./platform-user";
+import { PlatformWithdrawalModel } from "./platform-withdrawal";
 import { PaystackAccountModel } from "./paystack-account";
 import { PaystackLedgerRowModel } from "./paystack-ledger-row";
 import { PayoutModel } from "./payout";
@@ -102,6 +103,7 @@ export const ALL_MODELS = [
   PlatformCounterModel,
   PlatformSettingsModel,
   PlatformUserModel,
+  PlatformWithdrawalModel,
   PaystackAccountModel,
   PaystackLedgerRowModel,
   PayoutModel,

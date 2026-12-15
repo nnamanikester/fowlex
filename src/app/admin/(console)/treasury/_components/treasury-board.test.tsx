@@ -64,13 +64,28 @@ const VIEW: TreasuryView = {
   can: { open: true, change: true, testMoney: true, check: true },
 };
 
+/** Fowlex's own withdrawal, as its panel loads it. */
+const OWN = {
+  currency: "NGN",
+  oursKobo: 12_500_000,
+  setAsideKobo: 0,
+  largestKobo: 12_495_000,
+  bank: null,
+  bankReadyAt: null,
+  pinSet: false,
+  can: false,
+  withdrawals: [],
+};
+
 function server(answers: Record<string, unknown>) {
   const sent: { path: string; method: string; body: Record<string, unknown> }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
       sent.push({ path, method: init?.method ?? "GET", body: JSON.parse(String(init?.body ?? "{}")) });
-      return new Response(JSON.stringify(answers[path] ?? VIEW), { status: 200 });
+      return new Response(JSON.stringify(answers[path] ?? (path === "/api/treasury/own" ? OWN : VIEW)), {
+        status: 200,
+      });
     }),
   );
   return sent;

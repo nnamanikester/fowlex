@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { bodyOf } from "@/lib/request-body";
 import { apiRoute, requireRole } from "@/lib/auth/guard";
 import { requireFeature } from "@/lib/plans/guard";
 import { deviceOf } from "@/lib/wallets/security";
@@ -19,6 +20,6 @@ export const GET = apiRoute(async () => {
 export const POST = apiRoute(async (request: Request) => {
   const user = await requireRole("owner", "finance");
   await requireFeature("online_payments");
-  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const body = await bodyOf(request);
   return NextResponse.json(await requestWithdrawal(user, body, deviceOf(request)), { status: 201 });
 });
