@@ -218,7 +218,7 @@ export function OnboardingShell({
   onBack?: (() => void) | null;
   /** Something quiet at the top right ("Sign out"). */
   aside?: React.ReactNode;
-  /** A soft wash of the brand behind the page (the welcome). */
+  /** A soft wash of the brand behind the page, and no small mark at the top: the welcome shows it big. */
   glow?: boolean;
 }) {
   const scrolled = useScrolled();
@@ -268,7 +268,10 @@ export function OnboardingShell({
               ) : (
                 <span />
               )}
-              <span className="flex justify-center lg:invisible">
+              <span
+                className={cn("flex justify-center lg:invisible", glow && "invisible")}
+                aria-hidden={glow || undefined}
+              >
                 <Image src="/brand/fowlex-icon-color.svg" alt="Fowlex" width={28} height={28} className="dark:hidden" />
                 <Image
                   src="/brand/fowlex-icon-reverse.svg"
