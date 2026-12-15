@@ -65,6 +65,7 @@ export function SubscriptionAdmin({
   payments,
   canChange,
   canRefund,
+  canCheck = false,
   onChange,
 }: {
   path: string;
@@ -73,12 +74,15 @@ export function SubscriptionAdmin({
   payments: AdminPayment[];
   canChange: boolean;
   canRefund: boolean;
+  /** payments.check: ask Paystack about waiting payments, one or all. */
+  canCheck?: boolean;
   onChange: () => Promise<void>;
 }) {
   const [action, setAction] = React.useState<Action | null>(null);
   const [refunding, setRefunding] = React.useState<AdminPayment | null>(null);
   const paid = payments.filter((p) => p.kind === "subscription" && (p.status === "success" || p.status === "refunded"));
-  if (!(canChange && subscription) && !(canRefund && paid.length)) return null;
+  const waiting = payments.filter((p) => p.status === "pending");
+  if (!(canChange && subscription) && !(canRefund && paid.length) && !(canCheck && waiting.length)) return null;
   const paused = !!subscription?.pausedAt;
   const actions: Action[] = subscription ? ["plan", "dates", "free_months", paused ? "resume" : "pause", "cancel"] : [];
   return (
@@ -93,6 +97,7 @@ export function SubscriptionAdmin({
           ))}
         </div>
       )}
+      {canCheck && waiting.length > 0 && <Waiting path={path} payments={waiting} onChange={onChange} />}
       {canRefund && paid.length > 0 && (
         <ul aria-label="Payments" className="divide-y divide-line border-t border-line">
           {paid.map((p) => {
@@ -324,5 +329,94 @@ function RefundForm({
         {(a11y) => <Input {...a11y} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
       </Field>
     </FormShell>
+  );
+}
+
+const CHECKED: Record<string, string> = {
+  success: "paid",
+  failed: "didn't go through",
+  refunded: "refunded",
+  pending: "still waiting",
+  error: "Paystack didn't answer",
+};
+
+/**
+ * Payments to Fowlex still waiting for Paystack's word (a lost webhook, a transfer not yet landed):
+ * each with Check, and Check all. Each is asked of Paystack and settled as the webhook would have.
+ */
+function Waiting({
+  path,
+  payments,
+  onChange,
+}: {
+  path: string;
+  payments: AdminPayment[];
+  onChange: () => Promise<void>;
+}) {
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [note, setNote] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+
+  async function check(paymentId?: string) {
+    setBusy(paymentId ?? "all");
+    setNote(null);
+    setProblem(null);
+    try {
+      const { checked } = await authRequest<{ checked: { reference: string; status: string }[] }>(
+        `${path}/payments/check`,
+        "POST",
+        paymentId ? { paymentId } : {},
+      );
+      setNote(
+        checked.length
+          ? checked.map((c) => `${c.reference}: ${CHECKED[c.status] ?? c.status}`).join(" · ")
+          : "Nothing was waiting.",
+      );
+      await onChange();
+    } catch (error) {
+      setProblem(asProblem(error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="border-t border-line">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+        <p className="min-w-0 flex-1 text-sm text-fg">
+          <span className="font-semibold">Waiting for Paystack</span>
+          <span className="text-fg-muted"> · {payments.length}</span>
+        </p>
+        <Button size="sm" variant="secondary" loading={busy === "all"} disabled={!!busy} onClick={() => check()}>
+          Check all
+        </Button>
+      </div>
+      {(note || problem) && (
+        <p role="status" className={`px-5 pb-3 text-sm ${problem ? "text-danger-fg" : "text-fg-muted"}`}>
+          {problem ?? note}
+        </p>
+      )}
+      <ul aria-label="Waiting payments" className="divide-y divide-line border-t border-line">
+        {payments.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 text-sm">
+            <span className="min-w-0 flex-1 text-fg">
+              {p.createdAt ? when(p.createdAt) : "—"} · <span className="font-mono text-xs">{p.reference}</span>
+            </span>
+            <span className="num text-fg">{money(p.amountKobo)}</span>
+            <Badge tone="info">Waiting</Badge>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={busy === p.id}
+              disabled={!!busy}
+              aria-label={`Check ${p.reference}`}
+              onClick={() => check(p.id)}
+            >
+              Check
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
