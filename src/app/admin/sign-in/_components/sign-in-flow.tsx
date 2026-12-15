@@ -86,6 +86,7 @@ type StepProps = { alert: React.ReactNode; onFailure: (e: unknown) => void; onSt
 function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNext: (step: Step) => void }) {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [remember, setRemember] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   return (
     <>
@@ -104,6 +105,7 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
             const { next } = await authRequest<{ next: "code" | "enrol" }>("/api/sign-in", "POST", {
               email: email.trim(),
               password,
+              remember,
             });
             onNext(next);
           } catch (error) {
@@ -140,6 +142,18 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
             />
           )}
         </Field>
+        <label className="flex cursor-pointer items-start gap-3 text-[15px] leading-6 text-fg has-[:focus-visible]:[&>input]:ring-2 has-[:focus-visible]:[&>input]:ring-brand">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--brand))]"
+          />
+          <span>
+            Keep me signed in for 30 days
+            <span className="block text-sm text-fg-muted">Only on a device you alone use.</span>
+          </span>
+        </label>
         <Button type="submit" fullWidth loading={busy} disabled={!email.trim() || !password}>
           Continue
         </Button>

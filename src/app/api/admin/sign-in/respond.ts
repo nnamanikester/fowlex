@@ -56,19 +56,24 @@ export async function bodyOf(request: Request): Promise<Record<string, unknown> 
   return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 }
 
-/** Signed in: logged, the session cookie set, the pending one gone. */
+/** Signed in: logged, the session cookie set (for 30 days when they asked to be remembered), the pending one gone. */
 export async function startSession(
   response: NextResponse,
   user: { _id: unknown; name: string; email: string; sessionVersion: number },
   kind: string,
-  now = new Date(),
+  { remember = false, now = new Date() }: { remember?: boolean; now?: Date } = {},
 ) {
   await logAdminEvent("sign_in", { id: String(user._id), name: user.name, email: user.email }, { kind });
   const token = await signAdminSession(
-    { adminId: String(user._id), sessionVersion: user.sessionVersion, authTime: Math.floor(now.getTime() / 1000) },
+    {
+      adminId: String(user._id),
+      sessionVersion: user.sessionVersion,
+      authTime: Math.floor(now.getTime() / 1000),
+      remember,
+    },
     now,
   );
-  response.cookies.set(adminCookie(token));
+  response.cookies.set(adminCookie(token, remember));
   response.cookies.set(clearedPendingCookie);
   return response;
 }

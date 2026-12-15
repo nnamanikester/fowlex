@@ -47,8 +47,9 @@ const notFound = (pathname: string, request: NextRequest) =>
  * The admin console, on its own host (admin.fowlex.com). Every path is the console's: `/x` is
  * served from /admin/x and `/api/x` from /api/admin/x, so nothing of the business app answers here.
  * Only the admin cookie counts (a business session never does). Signed out, pages go to sign in
- * and APIs answer 401; signed in, each request moves the 30-minute idle clock on. A change sent
- * from another site is refused (and the cookie, SameSite lax, isn't sent with it).
+ * and APIs answer 401; signed in, each request moves the idle clock on (30 minutes, or 30 days when
+ * remembered). A change sent from another site is refused (and the cookie, SameSite lax, isn't sent
+ * with it).
  */
 async function adminProxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -70,7 +71,8 @@ async function adminProxy(request: NextRequest) {
   const target = api ? `/api/admin${pathname.slice(4)}` : `/admin${pathname === "/" ? "" : pathname}`;
   const response = NextResponse.rewrite(new URL(target + search, request.url));
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  if (session && refreshDue(session)) response.cookies.set(adminCookie(await signAdminSession(session)));
+  if (session && refreshDue(session))
+    response.cookies.set(adminCookie(await signAdminSession(session), session.remember));
   return response;
 }
 

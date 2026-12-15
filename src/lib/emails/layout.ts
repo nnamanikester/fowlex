@@ -139,9 +139,9 @@ ${b.items.map((i) => `<tr><td width="18" valign="top" style="font-size:16px;line
 </table>`;
     case "code":
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;">
-<tr><td style="border:1px dashed ${C.line};border-radius:10px;padding:14px 18px;">
-<span style="display:block;font-size:12px;line-height:18px;color:${C.subtle};">${esc(b.label)}</span>
-<span style="display:block;font-size:22px;line-height:30px;font-weight:800;letter-spacing:1px;color:${C.ink};font-family:'SFMono-Regular',Menlo,Consolas,monospace;">${esc(b.value)}</span>
+<tr><td class="fx-code-box" style="border:1px dashed ${C.line};border-radius:10px;padding:14px 18px;">
+<span class="fx-code-label" style="display:block;font-size:12px;line-height:18px;color:${C.subtle};">${esc(b.label)}</span>
+<span class="fx-code" style="display:block;font-size:22px;line-height:30px;font-weight:800;letter-spacing:1px;color:${C.ink};font-family:'SFMono-Regular',Menlo,Consolas,monospace;">${esc(b.value)}</span>
 </td></tr></table>`;
   }
 }
@@ -216,6 +216,9 @@ a{color:${E.link};}
 ${darkButton}
 .fx-panel{background:#16252B!important;border-color:#24363D!important;}
 .fx-foot,.fx-foot td,.fx-foot p{color:#93A1A6!important;}
+.fx-card .fx-code{color:#FFFFFF!important;}
+.fx-card .fx-code-label{color:#93A1A6!important;}
+.fx-card .fx-code-box{border-color:#3A4F57!important;}
 }
 </style>
 </head>

@@ -28,6 +28,7 @@ describe("admin sessions", () => {
       sessionVersion: 2,
       authTime,
       issuedAt: authTime,
+      remember: false,
     });
   });
 
@@ -50,6 +51,20 @@ describe("admin sessions", () => {
       expect((await verifyAdminSession(token, now))!.authTime).toBe(authTime);
     }
     expect(await verifyAdminSession(token, T0 + min(8 * 60 + 1))).toBeNull();
+  });
+
+  it("last 30 days when remembered, idle or not, and keep being remembered when re-signed", async () => {
+    const day = min(24 * 60);
+    const token = await signAdminSession({ adminId: "p1", sessionVersion: 2, authTime, remember: true }, T0);
+    // Untouched for 29 days: still signed in.
+    const claims = await verifyAdminSession(token, T0 + 29 * day);
+    expect(claims).toMatchObject({ adminId: "p1", remember: true });
+    const again = await signAdminSession(claims!, T0 + 29 * day);
+    expect(await verifyAdminSession(again, T0 + 29 * day)).toMatchObject({ remember: true, authTime });
+    // Thirty days from signing in, it ends however much it's used.
+    expect(await verifyAdminSession(again, T0 + 30 * day + min(1))).toBeNull();
+    // A token that wasn't remembered can't become one: the claim is signed.
+    expect(await verifyAdminSession(await session(), T0 + min(31))).toBeNull();
   });
 
   it("aren't re-signed more than once a minute", async () => {
@@ -84,7 +99,14 @@ describe("admin sessions", () => {
 describe("pending sign-ins", () => {
   it("say who and what comes next, for ten minutes", async () => {
     const token = await signPending({ adminId: "p1", sessionVersion: 0, stage: "enrol" }, T0);
-    expect(await verifyPending(token, T0 + min(9))).toEqual({ adminId: "p1", sessionVersion: 0, stage: "enrol" });
+    expect(await verifyPending(token, T0 + min(9))).toEqual({
+      adminId: "p1",
+      sessionVersion: 0,
+      stage: "enrol",
+      remember: false,
+    });
+    const remembered = await signPending({ adminId: "p1", sessionVersion: 0, stage: "code", remember: true }, T0);
+    expect(await verifyPending(remembered, T0)).toMatchObject({ remember: true });
     expect(await verifyPending(token, T0 + min(11))).toBeNull();
   });
 
@@ -104,6 +126,9 @@ describe("cookies", () => {
     expect(cookie.name).not.toBe("fowlex_session");
     expect(pendingCookie("t")).toMatchObject({ name: "fowlex_admin_pending", maxAge: 600 });
     expect(clearedAdminCookie).toMatchObject({ value: "", maxAge: 0 });
+    // Eight hours, or 30 days when remembered.
+    expect(cookie.maxAge).toBe(8 * 3600);
+    expect(adminCookie("t", true).maxAge).toBe(30 * 86_400);
   });
 });
 
