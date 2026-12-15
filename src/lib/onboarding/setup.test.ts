@@ -96,6 +96,7 @@ describe("setting up after sign-up", () => {
     await step("stock", { items: ["Starter feed", "Layers mash", "Not on the list"], next: "categories" });
     await step("categories", { categories: ["feed", "chicks", "medication", "labour"], next: "prices" });
     await step("prices", { perBird: 750_000, perKg: 320_000, next: "done" });
+    await step("payments", { choice: "manual", next: "farm-bank" });
     const done = await step("finish");
     expect(done.saved).toEqual({ done: true, farmId });
 
@@ -157,6 +158,7 @@ describe("setting up after sign-up", () => {
     // Nothing ticked is the same as skipping the stock.
     expect((await step("stock", { items: [], next: "done" })).view.items.every((i) => !i.added)).toBe(true);
     expect(await refusal(step("skip", { screen: "houses", next: "stock" }))).toMatchObject({ code: "required" });
+    await step("payments", { choice: "manual" });
     await step("finish");
     expect(await setupPending(owner.businessId)).toBe(false);
   });

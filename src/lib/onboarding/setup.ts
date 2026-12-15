@@ -15,6 +15,13 @@ import { createItem, listItems } from "@/lib/inventory/items";
 import { planOf } from "@/lib/plans/service";
 import { statesOf } from "@/lib/regions";
 import { farmPrices, updateShop } from "@/lib/shop/service";
+import { allows, workOutEntitlements } from "@/lib/plans/entitlements";
+import { publicPlans } from "@/lib/plans/service";
+import type { Charges } from "@/lib/money/charges";
+import { chargesForBusiness } from "@/lib/money/schedule";
+import { choosePayments, type PaymentChoice, paymentChoiceOf } from "@/lib/payments/online";
+import { getSettings } from "@/lib/settings/service";
+import { accountLabel, type Device, pinOf, securityOf, setFirstBank, setFirstPin } from "@/lib/wallets/security";
 import { AccountModel, emailConfirmed } from "@/models/account";
 import { BusinessModel } from "@/models/business";
 import { OnboardingModel } from "@/models/onboarding";
@@ -47,7 +54,24 @@ export type SetupView = {
   items: { name: string; category: string; unit: string; added: boolean }[];
   categories: { key: string; name: string; on: boolean }[];
   prices: { perBird: number | null; perKg: number | null };
+  /** Getting paid (6.4): how customers pay, and what each way needs. */
+  payments: {
+    choice: PaymentChoice | null;
+    /** Its plan has online payments; if not, the plan that adds them, to say so. */
+    onlineAllowed: boolean;
+    onlineIn: string | null;
+    /** The withdrawal account ("GTBank ••••6789 (ADA OBI)") and PIN, once set. */
+    bank: string | null;
+    pinSet: boolean;
+    /** What a ₦100,000 payment comes to, by the schedule in force (chargesForBusiness). */
+    example: Charges;
+    /** The farm's own account, shown to customers who pay it directly. */
+    farmBank: { bankName: string; accountNumber: string; accountName: string };
+  };
 };
+
+/** The example payment the charges screen works through: ₦100,000. */
+export const EXAMPLE_KOBO = 10_000_000;
 
 /** The business's setup, or a 404 for one that didn't sign up (nothing to set up). */
 async function setupOf(user: CurrentUser) {
@@ -78,16 +102,28 @@ export async function setupView(user: CurrentUser): Promise<SetupView> {
   const onboarding = await setupOf(user);
   const keeps = (onboarding.answers?.keeps ?? []) as Keep[];
   const farmId = onboarding.farmId ? String(onboarding.farmId) : null;
-  const [business, account, plan, farms, needsPayment, categories, prices, sub] = await Promise.all([
-    BusinessModel.findOne({ _id: user.businessId }, { name: 1 }).lean(),
-    AccountModel.findById(user.accountId, { email: 1, emailConfirmedAt: 1 }).lean(),
-    planOf(user.businessId),
-    listFarms(user.businessId),
-    businessReadOnly(user.businessId),
-    listCategories(user.businessId),
-    farmPrices(user.businessId),
-    subscriptionOf(user.businessId),
-  ]);
+  const [business, account, plan, farms, needsPayment, categories, prices, sub, entitlements, settings, security, pin, example, plans] =
+    await Promise.all([
+      BusinessModel.findOne({ _id: user.businessId }, { name: 1 }).lean(),
+      AccountModel.findById(user.accountId, { email: 1, emailConfirmedAt: 1 }).lean(),
+      planOf(user.businessId),
+      listFarms(user.businessId),
+      businessReadOnly(user.businessId),
+      listCategories(user.businessId),
+      farmPrices(user.businessId),
+      subscriptionOf(user.businessId),
+      workOutEntitlements(user.businessId),
+      getSettings(user.businessId),
+      securityOf(user.businessId),
+      pinOf(user),
+      chargesForBusiness(user.businessId, "payment", EXAMPLE_KOBO),
+      publicPlans(),
+    ]);
+  const onlineAllowed = allows(entitlements, "online_payments");
+  const onlineIn = onlineAllowed
+    ? null
+    : ([...plans].sort((a, b) => a.monthlyKobo - b.monthlyKobo).find((p) => p.features.includes("online_payments"))
+        ?.name ?? null);
   const pay =
     needsPayment && sub && plan
       ? {
@@ -130,6 +166,19 @@ export async function setupView(user: CurrentUser): Promise<SetupView> {
       const own = categories.find((x) => x.key === c.key);
       return { key: c.key, name: own?.name ?? c.name, on: !own?.archived };
     }),
+    payments: {
+      choice: (settings.paymentChoice as PaymentChoice | null | undefined) ?? null,
+      onlineAllowed,
+      onlineIn,
+      bank: security.bank ? accountLabel(security.bank) : null,
+      pinSet: !!pin,
+      example,
+      farmBank: {
+        bankName: settings.bankName ?? "",
+        accountNumber: settings.accountNumber ?? "",
+        accountName: settings.accountName ?? "",
+      },
+    },
     prices: {
       perBird: prices.find((p) => p.pricing === "perBird")?.priceKobo ?? null,
       perKg: prices.find((p) => p.pricing === "perKg")?.priceKobo ?? null,
@@ -257,13 +306,28 @@ async function savePrices(user: CurrentUser, input: Record<string, unknown>) {
   return updateShop(user, { prices });
 }
 
+/** The farm's own bank account for customers who pay it directly (manual payments), in Settings. */
+async function saveFarmBank(user: CurrentUser, input: Record<string, unknown>) {
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const bankName = text(input.bankName, 80);
+  const accountNumber = text(input.accountNumber, 20);
+  if (!bankName || !/^\d{10}$/.test(accountNumber))
+    throw new HttpError(400, "invalid_bank", "Choose the bank and enter the 10-digit account number.", "accountNumber");
+  const settings = await getSettings(user.businessId);
+  settings.set({ bankName, accountNumber, accountName: text(input.accountName, 120) });
+  await settings.save();
+  return { bankName, accountNumber };
+}
+
 /**
- * Finishes setup: the farm and a house are needed; then the business is set up (its owners stop
- * being sent here) and the Overview opens on its farm.
+ * Finishes setup: the farm, a house and how customers pay are needed; then the business is set up
+ * (its owners stop being sent here) and the Overview opens on its farm.
  */
 async function finish(user: CurrentUser) {
   const { onboarding, farm } = await onFarm(user);
   if (!(await listHouses(farm.id)).length) throw new HttpError(409, "no_house", "Add your houses first.", "houses");
+  if (!(await paymentChoiceOf(user.businessId)))
+    throw new HttpError(409, "no_choice", "Say how customers pay you first.", "choice");
   const now = new Date();
   await BusinessModel.updateOne({ _id: user.businessId, setupDoneAt: null }, { $set: { setupDoneAt: now } });
   await OnboardingModel.updateOne({ _id: onboarding._id }, { $set: { doneAt: now, step: "done" } });
@@ -271,7 +335,12 @@ async function finish(user: CurrentUser) {
 }
 
 /** One setup screen's answer, by the screen's name (`/api/setup/[step]`), then where to go next. */
-export async function saveSetup(user: CurrentUser, what: string, input: Record<string, unknown>) {
+export async function saveSetup(
+  user: CurrentUser,
+  what: string,
+  input: Record<string, unknown>,
+  device?: Device,
+) {
   await connectDb();
   const next = input.next;
   const saved = await (async () => {
@@ -286,6 +355,16 @@ export async function saveSetup(user: CurrentUser, what: string, input: Record<s
         return saveCategories(user, input);
       case "prices":
         return savePrices(user, input);
+      case "payments":
+        return choosePayments(user, input.choice);
+      case "bank":
+        return setFirstBank(user, input);
+      case "pin":
+        if (input.pin !== input.again)
+          throw new HttpError(400, "pin_mismatch", "The two PINs don't match. Type it again.", "again");
+        return setFirstPin(user, input, device ?? { fingerprint: "", ip: "", userAgent: "" });
+      case "farm-bank":
+        return saveFarmBank(user, input);
       case "skip": {
         if (!OPTIONAL_SCREENS.includes(input.screen as SetupScreen))
           throw new HttpError(400, "required", "This one can't be skipped.");

@@ -6,22 +6,31 @@ import {
   CircleCheck,
   CircleDashed,
   CreditCard,
+  HandCoins,
   Home,
+  KeyRound,
   MapPin,
   PartyPopper,
   ReceiptText,
+  Smartphone,
   Tag,
   Warehouse,
 } from "lucide-react";
 
 import { Field } from "@/components/auth";
 import { bigInput, OnboardingShell, Progress, Screen, TickList } from "@/components/onboarding/flow";
-import { Count } from "@/components/simple-flow";
+import { BankAccountField } from "@/components/bank-account-field";
+import { CodeInput } from "@/components/onboarding/code-input";
+import { ChargeSummary } from "@/components/payments/charge-summary";
+import { Choice, Count } from "@/components/simple-flow";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { unitsOf } from "@/lib/inventory/rules";
+import { formatMoney } from "@/lib/money";
+import type { Charges } from "@/lib/money/charges";
+import type { BankAccount } from "@/lib/suppliers/rules";
 import { KEEP_LABELS, OPTIONAL_SCREENS, type SetupScreen, setupOrder } from "@/lib/onboarding/rules";
 import type { SetupView } from "@/lib/onboarding/setup";
 import { DEFAULT_CAPACITY, houseName, MAX_SETUP_HOUSES } from "@/lib/onboarding/starter";
@@ -44,7 +53,18 @@ const SUMMARY: Partial<Record<SetupScreen, { icon: typeof Home; done: string; sk
 export function SetupFlow({ view: initial }: { view: SetupView }) {
   const router = useRouter();
   const [view, setView] = React.useState(initial);
-  const order = setupOrder(view.keeps);
+  const [choice, setChoice] = React.useState<"online" | "manual" | null>(initial.payments.choice);
+  const order = setupOrder(view.keeps, choice);
+  const [bank, setBank] = React.useState<BankAccount | null>(null);
+  const [farmBank, setFarmBank] = React.useState<BankAccount | null>(
+    initial.payments.farmBank.accountNumber
+      ? { bankCode: "", ...initial.payments.farmBank }
+      : null,
+  );
+  const [pin, setPin] = React.useState("");
+  const [again, setAgain] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const [sent, setSent] = React.useState(false);
   const [screen, setScreen] = React.useState<SetupScreen>(order.includes(initial.step) ? initial.step : "farm-name");
   const [farmName, setFarmName] = React.useState(initial.farm?.name ?? initial.businessName);
   const [state, setState] = React.useState(initial.farm?.state ?? "");
@@ -146,6 +166,29 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
       case "prices":
         if (!perBird && !perKg) return setErrors({ prices: "Enter a price, or skip this for now." });
         return send("prices", { perBird, perKg });
+      case "payments":
+        if (!choice) return setErrors({ choice: "Choose one." });
+        // The next screen is the choice's own: its order isn't known until it's made.
+        return send("payments", { choice }, choice === "online" ? "bank" : "farm-bank");
+      case "bank":
+        if (view.payments.bank) return go("pin");
+        if (!view.emailConfirmed) return confirmEmail();
+        if (!bank) return setErrors({ bank: "Choose your bank and enter the 10-digit account number." });
+        return send("bank", { accountNumber: bank.accountNumber, bankCode: bank.bankCode });
+      case "pin":
+        if (view.payments.pinSet) return go("charges");
+        if (!/^\d{6}$/.test(pin)) return setErrors({ pin: "Enter 6 numbers." });
+        if (again !== pin) return setErrors({ again: "The two PINs don't match. Type it again." });
+        return send("pin", { pin, again });
+      case "charges":
+        return go("done");
+      case "farm-bank":
+        if (!farmBank) return send("skip", { screen }, "done");
+        return send("farm-bank", {
+          bankName: farmBank.bankName,
+          accountNumber: farmBank.accountNumber,
+          accountName: farmBank.accountName,
+        });
       case "done": {
         setBusy(true);
         try {
@@ -158,6 +201,32 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
         }
         return;
       }
+    }
+  }
+
+  /** The code from the confirmation email, typed here: money waits for a confirmed email. */
+  async function confirmEmail(value = code) {
+    if (value.length !== 6) return setErrors({ code: "Enter the 6 numbers from the email." });
+    setBusy(true);
+    try {
+      await authRequest("/api/auth/signup/confirm", "POST", { code: value });
+      setView((v) => ({ ...v, emailConfirmed: true }));
+      setErrors({});
+    } catch (e) {
+      setCode("");
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendCode() {
+    setProblem(null);
+    try {
+      await authRequest("/api/auth/signup/code", "POST");
+      setSent(true);
+    } catch (e) {
+      fail(e);
     }
   }
 
@@ -437,6 +506,205 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             </div>
           </Screen>
         );
+      case "payments":
+        return (
+          <Screen
+            id={screen}
+            section="Getting paid"
+            title="How do customers pay you?"
+            hint="You can change this any time in Settings."
+            primary={{ label: "Continue", loading: busy }}
+            onSubmit={submit}
+            error={err("choice") ?? problem}
+          >
+            <div className="space-y-3" role="radiogroup" aria-label="How customers pay">
+              <Choice
+                mark="radio"
+                selected={choice === "online"}
+                onSelect={() => {
+                  setErrors({});
+                  setChoice("online");
+                }}
+                icon={<Smartphone strokeWidth={1.75} />}
+                title="Online, through Fowlex"
+                detail="Customers pay by card or transfer from their invoice. The money lands in your Fowlex wallet; you withdraw it to your bank."
+                disabledReason={
+                  view.payments.onlineAllowed
+                    ? undefined
+                    : `Not in ${view.planName ?? "your plan"}${view.payments.onlineIn ? `: ${view.payments.onlineIn} has it` : ""}. You can add it later.`
+                }
+              />
+              <Choice
+                mark="radio"
+                selected={choice === "manual"}
+                onSelect={() => {
+                  setErrors({});
+                  setChoice("manual");
+                }}
+                icon={<HandCoins strokeWidth={1.75} />}
+                title="I'll record payments myself for now"
+                detail="Cash, transfer to your own account, or POS. You mark invoices paid."
+              />
+            </div>
+          </Screen>
+        );
+      case "bank":
+        return (
+          <Screen
+            id={screen}
+            section="Getting paid"
+            title={view.emailConfirmed ? "Which bank account should your money go to?" : "First, confirm your email"}
+            hint={
+              view.emailConfirmed ? (
+                "When you withdraw from your wallet, it goes here. It must be your business's or your own account."
+              ) : (
+                <>
+                  Money only moves for a confirmed email. Type the 6-digit code we sent to{" "}
+                  <strong className="font-semibold text-fg [overflow-wrap:anywhere]">{view.email}</strong>.
+                </>
+              )
+            }
+            primary={{
+              label: view.payments.bank ? "Continue" : view.emailConfirmed ? "Use this account" : "Confirm",
+              loading: busy,
+            }}
+            onSubmit={submit}
+            skip={skip}
+            error={problem}
+          >
+            {view.payments.bank ? (
+              <Saved title="Withdrawals go to" text={view.payments.bank} />
+            ) : view.emailConfirmed ? (
+              <BankAccountField
+                value={bank}
+                onChange={(a) => {
+                  setErrors({});
+                  setBank(a);
+                }}
+                error={err("bank") ?? err("accountNumber")}
+              />
+            ) : (
+              <div className="space-y-4">
+                <Field id="code" label="Code" error={err("code")}>
+                  {(a11y) => (
+                    <CodeInput
+                      id={a11y.id}
+                      value={code}
+                      onChange={(v) => {
+                        setCode(v);
+                        setErrors({});
+                      }}
+                      onComplete={(v) => void confirmEmail(v)}
+                      invalid={!!err("code")}
+                      describedBy={a11y["aria-describedby"]}
+                      disabled={busy}
+                    />
+                  )}
+                </Field>
+                <button
+                  type="button"
+                  onClick={sendCode}
+                  className="focus-ring min-h-11 rounded-lg text-[15px] font-semibold text-brand-fg"
+                >
+                  Send me a new code
+                </button>
+                {sent && (
+                  <p role="status" className="text-[15px] text-success-fg">
+                    A new code is on its way to {view.email}.
+                  </p>
+                )}
+              </div>
+            )}
+          </Screen>
+        );
+      case "pin":
+        return (
+          <Screen
+            id={screen}
+            section="Getting paid"
+            icon={KeyRound}
+            title="Make a withdrawal PIN"
+            hint="Six numbers you'll type each time money leaves your wallet. Don't use your birthday or 123456."
+            primary={{ label: view.payments.pinSet ? "Continue" : "Save my PIN", loading: busy }}
+            onSubmit={submit}
+            skip={skip}
+            error={problem}
+          >
+            {view.payments.pinSet ? (
+              <Saved title="Your PIN" text="Set. Change it from the wallet any time." />
+            ) : (
+              <div className="space-y-5">
+                <Field id="pin" label="PIN" error={err("pin")}>
+                  {(a11y) => (
+                    <CodeInput
+                      id={a11y.id}
+                      label="Your new PIN"
+                      secret
+                      value={pin}
+                      onChange={(v) => {
+                        setPin(v);
+                        setErrors({});
+                      }}
+                      invalid={!!err("pin")}
+                      describedBy={a11y["aria-describedby"]}
+                    />
+                  )}
+                </Field>
+                <Field id="again" label="Type it again" error={err("again")}>
+                  {(a11y) => (
+                    <CodeInput
+                      id={a11y.id}
+                      label="Your new PIN again"
+                      secret
+                      value={again}
+                      onChange={(v) => {
+                        setAgain(v);
+                        setErrors({});
+                      }}
+                      invalid={!!err("again")}
+                      describedBy={a11y["aria-describedby"]}
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
+          </Screen>
+        );
+      case "charges":
+        return (
+          <Screen
+            id={screen}
+            section="Getting paid"
+            icon={ReceiptText}
+            title="What it costs"
+            hint={chargesHint(view.payments.example)}
+            primary={{ label: "Got it" }}
+            onSubmit={submit}
+          >
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-fg-muted">A customer pays an invoice of ₦100,000</p>
+              <ChargeSummary charges={view.payments.example} audience="business" businessName={view.businessName} />
+              <p className="text-[15px] leading-6 text-fg-muted">
+                Withdrawing to your bank has a small transfer fee. Every charge is shown before you confirm, never after.
+              </p>
+            </div>
+          </Screen>
+        );
+      case "farm-bank":
+        return (
+          <Screen
+            id={screen}
+            section="Getting paid"
+            title="Where should customers send money?"
+            hint="Your bank account goes on your invoices, so customers know where to pay. You can add it later."
+            primary={{ label: farmBank ? "Put it on my invoices" : "Continue", loading: busy }}
+            onSubmit={submit}
+            skip={skip}
+            error={err("accountNumber") ?? problem}
+          >
+            <BankAccountField value={farmBank} onChange={setFarmBank} />
+          </Screen>
+        );
       case "done":
         return (
           <Screen
@@ -474,6 +742,19 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                     />
                   );
                 })}
+              {choice === "online" ? (
+                <Summary
+                  done={!!view.payments.bank && view.payments.pinSet}
+                  icon={Smartphone}
+                  text={
+                    view.payments.bank && view.payments.pinSet
+                      ? "Online payments, into your wallet"
+                      : "Online payments: bank account or PIN still to add"
+                  }
+                />
+              ) : (
+                <Summary done icon={HandCoins} text="You record payments yourself" />
+              )}
             </ul>
           </Screen>
         );
@@ -488,6 +769,28 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
       {body}
     </OnboardingShell>
   );
+}
+
+/** Something set already (going back): shown, not asked again. */
+function Saved({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="flex items-start gap-3 rounded-2xl bg-success-subtle/60 p-5">
+      <CircleCheck className="mt-0.5 size-5 shrink-0 text-success-fg" aria-hidden />
+      <p className="text-[15px] leading-6">
+        <span className="block font-semibold text-fg">{title}</span>
+        <span className="text-fg-muted [overflow-wrap:anywhere]">{text}</span>
+      </p>
+    </div>
+  );
+}
+
+/** The charges in one plain sentence, the same numbers as the summary under it. */
+function chargesHint(c: Charges) {
+  const money = (minor: number) => formatMoney(minor, c.currency).replace(/\.00$/, "");
+  const fee = c.paystackFee;
+  return c.feePaidBy === "customer"
+    ? `Customers pay Paystack's small fee on top (${money(fee)} on ₦100,000). You get ${money(c.net)}${c.fowlexCharge ? `, after Fowlex's ${money(c.fowlexCharge)}` : ""}.`
+    : `Paystack keeps a small fee (${money(fee)} on ₦100,000)${c.fowlexCharge ? ` and Fowlex ${money(c.fowlexCharge)}` : ""}. You get ${money(c.net)}.`;
 }
 
 function Summary({ done, icon: Icon, text }: { done: boolean; icon: typeof Home; text: string }) {

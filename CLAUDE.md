@@ -75,6 +75,14 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
   `skipped`). The farm and a house are required; the rest can be skipped. `finish` sets
   `setupDoneAt`. Until then the dashboard layout sends owners to `/setup` (`setupPending`); staff
   never see it. A business waiting for its first payment or card is asked for it there first.
+- Getting paid (6.4): how customers pay is `Settings.paymentChoice` (`online` | `manual`, null when
+  never asked), chosen in setup (required) and in Settings → Payments (`choosePayments`,
+  `paymentsOverview`, `src/lib/payments/online.ts`). `takesPaymentsOnline(businessId)` (the plan has
+  `online_payments` and the choice isn't `manual`) decides what customers see: Pay now and the pay
+  link, or the farm's bank account (invoice email, reminders, pay page, portal). Online asks for the
+  withdrawal bank account and PIN through `setFirstBank`/`setFirstPin` (`src/lib/wallets/security.ts`):
+  only during setup, with the email confirmed, and only when none is set; changing them later takes
+  the password and a code as before. Manual asks for the farm's own account (Settings' bank fields).
 
 ## Plans and features
 
