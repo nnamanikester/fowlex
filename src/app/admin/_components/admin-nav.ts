@@ -78,8 +78,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Help",
     icon: CircleHelp,
     anyOf: ["help.edit"],
-    phase: 6,
-    about: "The help centre businesses read.",
+    about: "The help centre businesses read: guides, written and published here.",
   },
   {
     href: "/operations",

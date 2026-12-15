@@ -26,6 +26,8 @@ import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { FeatureOverrideModel } from "./feature-override";
 import { HealthEventModel } from "./health-event";
+import { HelpArticleModel } from "./help-article";
+import { HelpVoteModel } from "./help-vote";
 import { HouseModel } from "./house";
 import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
@@ -95,6 +97,8 @@ export const ALL_MODELS = [
   FeatureOverrideModel,
   ForecastSnapshotModel,
   HealthEventModel,
+  HelpArticleModel,
+  HelpVoteModel,
   HouseModel,
   IncubatorModel,
   InventoryItemModel,

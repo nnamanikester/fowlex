@@ -126,7 +126,7 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
   its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
   403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
-  what it has seen, opened from the home screen, the customer portal). The shell shows the calm
+  what it has seen, opened from the home screen, the customer portal, the help centre). The shell shows the calm
   `ReadOnlyBanner`.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
@@ -509,3 +509,24 @@ Fowlex's own withdrawal (`src/lib/wallets/own-withdrawal.ts`, `PlatformWithdrawa
 
 Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
 them at ₦0. Screens already show them.
+
+## Help and support
+
+The help centre (`/help`, every signed-in role but customers) is short guides in Markdown, written and
+published by Fowlex's staff in the console (Help, `help.edit`), so a fix needs no release.
+
+- Guides (`src/models/help-article.ts`) are Fowlex's, outside the tenant guard like plans: slug,
+  title, one line, a topic from `HELP_CATEGORIES`, the body, search words, the screens it explains
+  (`HELP_SCREENS`, `src/lib/help/catalog.ts`), who it's for (`roles`, empty is everyone), order,
+  draft or published. Every change goes through `adminAction` (`src/lib/help/admin.ts`); only
+  drafts are deleted. The app reads them fresh on each request (never cached), so an edit shows at once.
+- The Markdown (`src/lib/help/markdown.ts`) is parsed to a tree and drawn with React: no HTML ever
+  reaches the page, and links and pictures are https or paths in the app only. Pictures upload to
+  Blob under `help/` (`storeHelpImage`), served from `/api/help/images/<id>`; the seeded guides'
+  screenshots are committed in `public/help/shots/`.
+- Search (`src/lib/help/search.ts`) is in memory over the published guides: typos, plurals,
+  farmers' words (`SYNONYMS`: bags → feed, drugs → medicine), title and keywords above the body.
+- The first guides are seeded by migration `2026-12-28-help-guides` (`src/lib/help/seed-guides.ts`),
+  insert-if-missing by slug: a guide staff changed is never overwritten. A new guide is written in
+  the console, not seeded.
+- "Was this helpful?" is one answer per account (`HelpVote`), counted on the guide.

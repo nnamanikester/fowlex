@@ -121,6 +121,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything but Next's own files and the public folder's images.
-  // The app's manifest, icons and service worker load for anyone (a phone installs it before signing in).
-  matcher: ["/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|sw.js|manifest.webmanifest).*)"],
+  // The app's manifest, icons and service worker load for anyone (a phone installs it before signing in);
+  // so do the help guides' committed screenshots (public/help/shots), nothing private in them.
+  matcher: [
+    "/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|help/shots/|sw.js|manifest.webmanifest).*)",
+  ],
 };

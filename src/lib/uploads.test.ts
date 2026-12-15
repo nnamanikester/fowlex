@@ -11,7 +11,7 @@ vi.mock("@/lib/finance/scope", () => ({
   farmsOf: async () => ["farm1"],
 }));
 
-import { localUploads, readUpload, storeUpload } from "./uploads";
+import { localUploads, readHelpImage, readUpload, storeHelpImage, storeUpload } from "./uploads";
 
 afterEach(() => vi.unstubAllEnvs());
 const file = (type = "image/jpeg", bytes = 10, name = "My receipt (1).jpg") =>
@@ -75,6 +75,48 @@ describe("receipt uploads", () => {
     await expect(storeUpload("f", file("image/jpeg", 0))).rejects.toMatchObject({ status: 400 });
     await expect(storeUpload("f", file("text/html"))).rejects.toMatchObject({ message: /photo/ });
     await expect(storeUpload("f", file("image/png", 5 * 1024 * 1024 + 1))).rejects.toMatchObject({
+      message: "Keep it under 5 MB.",
+    });
+  });
+});
+
+describe("help pictures", () => {
+  it("go in the private store's help folder, served from the help centre", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_x");
+    const kept = await storeHelpImage(file("image/webp", 10, "shot.webp"));
+    expect(kept.url).toMatch(/^\/api\/help\/images\/[0-9a-f-]{36}$/);
+    const id = kept.url.split("/").pop()!;
+    expect(put).toHaveBeenCalledWith(`help/${id}`, expect.any(File), { access: "private", contentType: "image/webp" });
+
+    const stream = new ReadableStream();
+    get.mockResolvedValueOnce({ statusCode: 200, stream, blob: { contentType: "image/webp" } });
+    expect(await readHelpImage(id)).toEqual({ body: stream, type: "image/webp" });
+    expect(get).toHaveBeenCalledWith(`help/${id}`, { access: "private" });
+    get.mockResolvedValueOnce(null);
+    expect(await readHelpImage(id)).toBeNull();
+    expect(await readHelpImage("../receipts/x")).toBeNull();
+  });
+
+  it("are kept in memory without a store, apart from receipts, and refused in production", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    const kept = await storeHelpImage(file("image/png"));
+    const id = kept.url.split("/").pop()!;
+    expect(await readHelpImage(id)).toMatchObject({ type: "image/png" });
+    // A business can't read it as a receipt, and a receipt isn't a help picture.
+    expect(await readUpload("biz1", id)).toBeNull();
+    const receipt = (await storeUpload("biz1", file())).url.split("/").pop()!;
+    expect(await readHelpImage(receipt)).toBeNull();
+    expect(await readHelpImage("0b7c6f1e-2d3a-4b5c-8d9e-0f1a2b3c4d5f")).toBeNull();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("UPLOADS_LOCAL", "");
+    await expect(storeHelpImage(file("image/png"))).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("take pictures up to 5 MB, and nothing else", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    await expect(storeHelpImage(null)).rejects.toMatchObject({ status: 400 });
+    await expect(storeHelpImage(file("application/pdf"))).rejects.toMatchObject({ message: /picture/ });
+    await expect(storeHelpImage(file("image/png", 5 * 1024 * 1024 + 1))).rejects.toMatchObject({
       message: "Keep it under 5 MB.",
     });
   });

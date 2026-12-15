@@ -55,6 +55,7 @@ describe("the levels repair", () => {
       "2026-12-25-billing-before-ledger",
       "2026-12-26-balance-history",
       "2026-12-27-set-up",
+      "2026-12-28-help-guides",
     ]);
   });
 

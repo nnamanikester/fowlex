@@ -9,7 +9,8 @@ import { WorkspaceProvider } from "@/lib/workspace";
 
 const replace = vi.fn();
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push }) }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError, loading: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
@@ -77,5 +78,18 @@ describe("the business switcher", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /Green Acres/ }));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("That business couldn't be opened. Try again."));
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("help", () => {
+  it("is in everyone's menu, farm staff too", async () => {
+    render(
+      <WorkspaceProvider me={{ id: "m1", name: "Tunde", email: "tunde@farm.ng", role: "staff" }} batches={[]}>
+        <AccountMenu />
+      </WorkspaceProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Account: Tunde" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Help/ }));
+    expect(push).toHaveBeenCalledWith("/help");
   });
 });
