@@ -453,7 +453,7 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
   if (!preview)
     return (
       <p className="flex items-center gap-2 text-sm text-fg-muted">
-        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Checking the account and your Paystack balance…
+        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Checking the account and your wallet…
       </p>
     );
   return (
@@ -467,14 +467,14 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
       </div>
       <ChargeSummary charges={preview.charges} />
       <dl className="num grid grid-cols-2 gap-y-2 text-sm">
-        <dt className="text-fg-muted">Paystack balance</dt>
+        <dt className="text-fg-muted">In your wallet to spend</dt>
         <dd className={preview.enough ? "text-right text-fg" : "text-right font-semibold text-danger-fg"}>
           {formatNaira(preview.balanceKobo)}
         </dd>
       </dl>
       {!preview.enough && (
-        <FormAlert title="Your Paystack balance doesn't cover this.">
-          <p>Top up the balance on Paystack, then pay. It stays owed until then.</p>
+        <FormAlert title="Your wallet doesn't cover this.">
+          <p>Top up the wallet from Finance, then pay. It stays owed until then.</p>
         </FormAlert>
       )}
       {problem && <FormAlert title={problem.message} />}
@@ -498,7 +498,7 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
           disabled={!confirmed || !preview.enough}
           reason={
             !preview.enough
-              ? "Your Paystack balance doesn't cover this. Top it up first."
+              ? "Your wallet doesn't cover this. Top it up first."
               : "Tick the box to say you've checked who you're paying."
           }
           onClick={() => void send()}

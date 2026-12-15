@@ -270,13 +270,34 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
   card or transfer) and `GET /api/wallet/top-up/[id]`; the Finance page's `WalletPanel`
   (`src/components/wallet/wallet-panel.tsx`) shows the wallet and Top up.
 
-Seams for 5.7–5.13:
+Money out (`src/lib/wallets/payouts.ts`, `src/lib/payouts/service.ts`):
 
-- Payouts and withdrawals (5.7, 5.8): price with `chargesForBusiness(..., "payout", amount)` and
-  `hold()` the `total` on the business wallet (category `payout` or `withdrawal`, charge = transfer
-  fee + Fowlex's charge). When Paystack confirms, `settle()` the hold and `debit()` the platform
-  wallet (amount, charge = Paystack's actual fee) in one transaction; on a failure, `release()` it.
-  Limits come from `moneyConfig(region).withdrawal`, which still holds placeholders.
+- Paying an expense, a supplier or a month's pay (`payExpense`, `payRun`) comes out of the business
+  wallet. In the transaction that saves the `Payout` (reference
+  `fwx-<expense number>-<attempt>-<businessId>`, Fowlex-wide and Paystack's idempotency key),
+  `holdPayout` holds `chargesForBusiness(..., "payout")`'s total on the wallet as a processing
+  `payout` line (`Payout.walletTxId`, `Payout.charges`); not enough available is a 409
+  `insufficient_funds` and nothing is saved or sent. Only then is Paystack asked.
+- The payout's `settle()` moves the wallets in its own transaction: success → `payoutSent` (the hold
+  settles; the platform wallet is debited the amount plus Paystack's actual fee, the schedule's when
+  Paystack says none); failed (or refused at once) → `payoutUndone` releases the hold; reversed
+  after it landed → both lines reversed (the business gets back all it paid). The business pays the
+  charges it was shown; the difference from Paystack's actual fee is Fowlex's. A payout from before
+  wallets (`walletTxId` null) moves nothing.
+- Paystack not answering leaves the payout pending and held; the settle pass
+  (`settleWaitingPayouts`) verifies every pending or OTP payout past 2 minutes and settles or
+  releases it.
+- Confirm steps: the expense sheet (`payPreview`: wallet `balanceKobo`, `enough`) and payroll's
+  `PayRunSheet` (`GET /api/payroll/[id]/pay`, `payRunPreview`: each person, `sumCharges` of every
+  transfer, the wallet). Paying payroll needs `payroll` and `online_payments`.
+- Tests fund a wallet with `fundWallet()` (`src/test/money.ts`; `moneyFarm()` starts with
+  ₦10,000,000).
+
+Seams for 5.8–5.13:
+
+- Withdrawals (5.8): the same as a payout (`holdPayout`/`payoutSent`/`payoutUndone` take any
+  reference), with category `withdrawal`; limits come from `moneyConfig(region).withdrawal`, which
+  still holds placeholders. Add the withdrawal's status checks to `settleWallets`.
 - Wallet page (5.9): `businessWallet()`, `available()` and `transactionsOf()`. Treasury (5.10–5.12):
   `position()`, `replay()`, `reverse()`, and credits or debits of category `adjustment` as staff
   corrections (`wallet.correct`).

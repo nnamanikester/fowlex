@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronLeft, ChevronRight, FileDown, RotateCcw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PayRunSheet } from "./pay-run-sheet";
 import { STATE_TONE } from "./payroll-board";
 import { ExpenseSheet } from "../../expenses/_components/expense-sheet";
 import { Field, FormAlert } from "@/components/auth";
@@ -63,6 +64,7 @@ export function RunDetail({
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [adjusting, setAdjusting] = React.useState<RunLine | null>(null);
   const [paying, setPaying] = React.useState<ExpenseView | null>(null);
+  const [confirming, setConfirming] = React.useState(false);
   const draft = run.status === "draft";
   const month = monthName(run.period);
   const toSend = run.lines.filter(
@@ -233,35 +235,44 @@ export function RunDetail({
             fullWidth
             className="shadow-pop lg:w-auto lg:shadow-none"
             loading={busy === "pay"}
-            onClick={() =>
-              void act(
-                "pay",
-                () =>
-                  apiRequest<{ results: { name: string; status: string; message?: string }[] }>(
-                    `/api/payroll/${run.id}/pay`,
-                    "POST",
-                  ),
-                (r) => {
-                  const { results } = r as { results: { name: string; status: string; message?: string }[] };
-                  const sent = results.filter((x) => x.status === "sent").length;
-                  const otp = results.filter((x) => x.status === "otp").length;
-                  const failed = results.filter((x) => x.status === "failed");
-                  for (const f of failed) toast.error(`${f.name}: ${f.message ?? "Paystack refused it."}`);
-                  return [
-                    sent && `${sent === 1 ? "1 payment" : `${sent} payments`} sent.`,
-                    otp && `${otp} waiting for the OTP: tap each to enter it.`,
-                    !sent && !otp && "Nothing was sent.",
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
-                },
-              )
-            }
+            onClick={() => setConfirming(true)}
           >
             <Send /> Pay everyone through Paystack ({formatNaira(toSend.reduce((n, l) => n + l.netKobo, 0))})
           </Button>
         )}
       </div>
+      {confirming && (
+        <PayRunSheet
+          runId={run.id}
+          month={month}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            void act(
+              "pay",
+              () =>
+                apiRequest<{ results: { name: string; status: string; message?: string }[] }>(
+                  `/api/payroll/${run.id}/pay`,
+                  "POST",
+                ),
+              (r) => {
+                const { results } = r as { results: { name: string; status: string; message?: string }[] };
+                const sent = results.filter((x) => x.status === "sent").length;
+                const otp = results.filter((x) => x.status === "otp").length;
+                const failed = results.filter((x) => x.status === "failed");
+                for (const f of failed) toast.error(`${f.name}: ${f.message ?? "Paystack refused it."}`);
+                return [
+                  sent && `${sent === 1 ? "1 payment" : `${sent} payments`} sent.`,
+                  otp && `${otp} waiting for the OTP: tap each to enter it.`,
+                  !sent && !otp && "Nothing was sent.",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+              },
+            );
+          }}
+        />
+      )}
       {draft && !canApprove && (
         <p className="text-sm text-fg-muted">An owner approves the pay before anyone is paid.</p>
       )}

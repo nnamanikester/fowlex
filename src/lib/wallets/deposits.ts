@@ -29,8 +29,8 @@ import { InvoiceModel } from "@/models/invoice";
  * `Collection`, saved (waiting) before the payer is sent to Paystack, with the business and its
  * wallet in Paystack's metadata.
  *
- * When Paystack says it's paid (the charge.success webhook, a check from the page, or the job
- * every 10 minutes for a webhook that never came), it's verified with Paystack (never taken from
+ * When Paystack says it's paid (the charge.success webhook, a check from the page, or the
+ * settle pass for a webhook that never came), it's verified with Paystack (never taken from
  * a webhook's body) and settled once, in one transaction: the collection claimed, the invoice's
  * payment recorded, and the money booked on both wallets (`postPaymentLanded`: the platform wallet
  * gains what Paystack kept, the business's wallet that less Fowlex's charge).
@@ -72,7 +72,7 @@ export async function depositMetadata(businessId: unknown) {
 
 /**
  * Settles a collection from Paystack's word on it, once: for the webhook (charge.success), the
- * page's check and the 10-minute job. An expired one is settled too: money that came late is
+ * page's check and the settle pass. An expired one is settled too: money that came late is
  * still the business's. False when there was nothing (more) to settle.
  */
 export async function settleDeposit(reference: string, now = new Date()) {
@@ -305,7 +305,7 @@ async function topUpCharges(businessId: unknown, amount: number) {
 /**
  * The business puts money in its own wallet, by card (Paystack's checkout, back to `returnTo`) or
  * by transfer (a one-off account). Saved before Paystack is asked, so nothing paid is ever lost;
- * if Paystack refuses, it's let go, and if it doesn't answer, the 10-minute job finds out.
+ * if Paystack refuses, it's let go, and if it doesn't answer, the settle pass finds out.
  */
 export async function startTopUp(
   actor: CurrentUser,

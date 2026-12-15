@@ -16,7 +16,7 @@ import { DELETE as deleteAdvance } from "./advances/[id]/route";
 import { GET as listAdvances, POST as createAdvance } from "./advances/route";
 import { POST as approveRun } from "./payroll/[id]/approve/route";
 import { PATCH as adjustLine } from "./payroll/[id]/lines/[employeeId]/route";
-import { POST as payRun } from "./payroll/[id]/pay/route";
+import { GET as payRunPreview, POST as payRun } from "./payroll/[id]/pay/route";
 import { POST as reopenRun } from "./payroll/[id]/reopen/route";
 import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
@@ -130,6 +130,7 @@ import { InviteModel } from "@/models/invite";
 import { UserModel } from "@/models/user";
 import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { fundWallet } from "@/test/money";
 import { sellBirds } from "@/test/sales";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -790,6 +791,8 @@ describe("expense, payment and upload routes", () => {
     const { resetSimulator, configureSimulator } = await import("@/lib/paystack/simulator");
     resetSimulator();
     const owner = await signInAs("owner");
+    // Paid from the wallet: some money in it first.
+    await fundWallet(owner.businessId, 10_000_000);
     const supplier = await (
       await createSupplier(
         req("POST", "/api/suppliers", { name: "Feed mill", bank: { bankCode: "058", accountNumber: "0123456781" } }),
@@ -1243,6 +1246,11 @@ describe("payroll routes", () => {
     );
     const approved = await approveRun(req("POST", `/api/payroll/${run.id}/approve`, { version: 1 }), ctx(run.id));
     expect((await approved.json()).status).toBe("approved");
+    // The confirm step first: nobody here has a bank account, so nothing to send.
+    expect(await (await payRunPreview(req("GET", `/api/payroll/${run.id}/pay`), ctx(run.id))).json()).toMatchObject({
+      people: [],
+      charges: { total: 0 },
+    });
     expect((await (await payRun(req("POST", `/api/payroll/${run.id}/pay`), ctx(run.id))).json()).results).toEqual([]);
     expect((await (await reopenRun(req("POST", `/api/payroll/${run.id}/reopen`), ctx(run.id))).json()).status).toBe(
       "draft",

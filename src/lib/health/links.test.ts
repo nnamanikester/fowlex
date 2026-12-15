@@ -15,6 +15,7 @@ import { ExpenseModel } from "@/models/expense";
 import { StockMovementModel } from "@/models/stock-movement";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { fundWallet } from "@/test/money";
 
 setupTestDb();
 beforeEach(() => {
@@ -35,6 +36,7 @@ const refusal = (p: Promise<unknown>) =>
 async function farm() {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
+  await fundWallet(owner.businessId, 1_000_000_000);
   const manager = actor({ farmId: owner.farmId, role: "manager" });
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(

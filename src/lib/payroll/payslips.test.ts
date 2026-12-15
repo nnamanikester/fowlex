@@ -12,6 +12,7 @@ import { resetSimulator } from "@/lib/paystack/simulator";
 import { createAdvance } from "@/lib/people/advances";
 import { createEmployee } from "@/lib/people/service";
 import { makeFarm } from "@/test/farm";
+import { fundWallet } from "@/test/money";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -45,6 +46,7 @@ async function approved() {
     email: "a@f.com",
     role: "owner",
   };
+  await fundWallet(owner.businessId, 1_000_000_000);
   const bola = await createEmployee(
     owner,
     {

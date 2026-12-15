@@ -1,7 +1,10 @@
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
+import { regionOfBusiness } from "@/lib/money/region";
 import { createSupplier } from "@/lib/suppliers/service";
+import { post } from "@/lib/wallets/ledger";
+import { businessWallet, platformWallet } from "@/lib/wallets/service";
 import { actor, seatActors } from "@/test/actors";
 
 export const TODAY = "2026-11-26";
@@ -51,5 +54,23 @@ export async function moneyFarm() {
     method: "later",
     ...over,
   });
+  // Money in the wallet to pay from: as much as the simulator's Paystack balance starts with.
+  await fundWallet(owner.businessId, 1_000_000_000);
   return { owner, manager, feed, drug, batch, mill, failing, cashOnly, purchase };
+}
+
+/**
+ * Puts money in a business's wallet for a test, as if it landed in Paystack for it (a platform
+ * credit and a business credit, no charges).
+ */
+export async function fundWallet(businessId: string, amount: number, reference = `fund_${businessId}_${amount}`) {
+  const region = await regionOfBusiness(businessId);
+  const leg = { currency: region.currency, direction: "credit" as const, amount, category: "deposit" as const };
+  await post({
+    reference,
+    legs: [
+      { ...leg, wallet: await platformWallet(region) },
+      { ...leg, wallet: await businessWallet(businessId, { region }) },
+    ],
+  });
 }

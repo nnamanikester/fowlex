@@ -146,10 +146,10 @@ describe("money in", () => {
     expect(checkout.walletId).not.toBeNull();
     payCharge(checkout.reference);
     // No webhook. Within the grace the job leaves it to the webhook…
-    expect(await settleWallets()).toEqual({ deposits: 0 });
+    expect(await settleWallets()).toEqual({ deposits: 0, payouts: 0 });
     // …after it, it asks Paystack itself and settles it once.
-    expect(await settleWallets(later(WEBHOOK_GRACE_MS + 1_000))).toEqual({ deposits: 1 });
-    expect(await settleWallets(later(WEBHOOK_GRACE_MS + 2_000))).toEqual({ deposits: 0 });
+    expect(await settleWallets(later(WEBHOOK_GRACE_MS + 1_000))).toEqual({ deposits: 1, payouts: 0 });
+    expect(await settleWallets(later(WEBHOOK_GRACE_MS + 2_000))).toEqual({ deposits: 0, payouts: 0 });
     expect((await businessWallet(owner.businessId)).balance).toBe(N(49_150));
     expect((await payPage(token))!.balanceKobo).toBe(0);
   });
@@ -162,18 +162,18 @@ describe("money in", () => {
     payCharge(a.reference);
     payCharge(b.reference);
     const at = later(WEBHOOK_GRACE_MS + 1_000);
-    expect(await settleWallets(at, { businessId: ours.owner.businessId })).toEqual({ deposits: 1 });
+    expect(await settleWallets(at, { businessId: ours.owner.businessId })).toEqual({ deposits: 1, payouts: 0 });
     expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(49_150));
     expect((await businessWallet(theirs.owner.businessId)).balance).toBe(0);
     // The daily pass picks up the rest.
-    expect(await settleWallets(at)).toEqual({ deposits: 1 });
+    expect(await settleWallets(at)).toEqual({ deposits: 1, payouts: 0 });
   });
 
   it("the cron route answers only Vercel, then runs the job", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     expect((await cron(new Request(`${ORIGIN}/api/cron/wallets`))).status).toBe(401);
     const res = await cron(new Request(`${ORIGIN}/api/cron/wallets`, { headers: { authorization: "Bearer s3cret" } }));
-    expect(await res.json()).toEqual({ deposits: 0 });
+    expect(await res.json()).toEqual({ deposits: 0, payouts: 0 });
   });
 
   it("charges the business Paystack's real fee, not the pay page's estimate, and collects Fowlex's charge for Fowlex", async () => {
