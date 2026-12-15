@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { firstName, isEmail, progressOf, SIGNUP_SCREENS } from "./rules";
+import { farmKind, firstName, isEmail, progressOf, SIGNUP_SCREENS } from "./rules";
 
 describe("progress", () => {
   it("counts sections, not screens, and starts already moving", () => {
@@ -22,5 +22,12 @@ describe("words", () => {
     expect(firstName("  Ada   Obi ")).toBe("Ada");
     expect(isEmail(" ada@gmail.com ")).toBe(true);
     expect(isEmail("ada@")).toBe(false);
+  });
+
+  it("names the kind of farm for what it keeps", () => {
+    expect(farmKind(["broilers", "layers"])).toBe("broiler and layer");
+    expect(farmKind(["hatchery", "broilers", "layers"])).toBe("broiler, layer and hatchery");
+    expect(farmKind(["layers"])).toBe("layer");
+    expect(farmKind([])).toBe("poultry");
   });
 });

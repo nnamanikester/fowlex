@@ -31,11 +31,14 @@ export function BankAccountField({
   onChange,
   onState,
   error,
+  own = false,
 }: {
   value: BankAccount | null;
   onChange: (account: BankAccount | null) => void;
   onState?: (state: BankState) => void;
   error?: string;
+  /** The business's own account (where its money goes), not someone it pays. */
+  own?: boolean;
 }) {
   const [banks, setBanks] = React.useState<Bank[]>([]);
   const [banksError, setBanksError] = React.useState<string | null>(null);
@@ -215,7 +218,9 @@ export function BankAccountField({
             <span>
               <span className="block font-semibold text-fg">{name || value?.accountName}</span>
               <span className="text-fg-muted">
-                The bank&apos;s name for this account. Check it&apos;s who you mean to pay.
+                {own
+                  ? "The bank's name for this account. Check this is your account."
+                  : "The bank's name for this account. Check it's who you mean to pay."}
               </span>
             </span>
           </p>

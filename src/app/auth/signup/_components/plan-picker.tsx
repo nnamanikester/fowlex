@@ -24,6 +24,7 @@ export function PlanPicker({
   onInterval,
   best,
   vat,
+  farms = 1,
 }: {
   plans: PublicPlan[];
   chosen: string | null;
@@ -32,6 +33,8 @@ export function PlanPicker({
   onInterval: (interval: SignupInterval) => void;
   best: { key: string; why: string } | null;
   vat: PriceSettings;
+  /** The farms they said they run: each plan is priced for them. */
+  farms?: number;
 }) {
   const saving = Math.max(0, ...plans.map((p) => p.yearlySavingPercent));
   const plan = plans.find((p) => p.key === chosen) ?? null;
@@ -52,7 +55,7 @@ export function PlanPicker({
           .sort((a, b) => Number(b.key === best?.key) - Number(a.key === best?.key))
           .map((p) => {
             const selected = p.key === chosen;
-            const price = priceText(p, interval);
+            const price = priceText(p, interval, vat, farms);
             const isBest = best?.key === p.key;
             return (
               <button
@@ -79,7 +82,11 @@ export function PlanPicker({
                     </span>
                     <span className="block">
                       <span className="num text-2xl font-extrabold tracking-tight text-fg-heading">{price.amount}</span>{" "}
-                      <span className="text-[15px] text-fg-muted">{price.per}</span>
+                      <span className="text-[15px] text-fg-muted">
+                        {price.per}
+                        {price.farms && `, ${price.farms}`}
+                      </span>
+                      {price.vat && <span className="block text-xs text-fg-subtle">+ VAT</span>}
                     </span>
                   </span>
                   <span
@@ -96,7 +103,7 @@ export function PlanPicker({
                 </span>
                 {isBest && <span className="mt-1.5 block text-[15px] font-medium text-brand-fg">{best.why}</span>}
                 <span className="mt-3 block space-y-2">
-                  {planLines(p, plans).map((line) => (
+                  {planLines(p, plans, interval).map((line) => (
                     <span key={line} className="flex items-start gap-2.5 text-[15px] leading-6 text-fg">
                       <Check className="mt-1 size-4 shrink-0 text-success-fg" strokeWidth={2.5} aria-hidden />
                       {line}
@@ -111,14 +118,24 @@ export function PlanPicker({
             );
           })}
       </div>
-      {plan && <WhatHappens plan={plan} interval={interval} vat={vat} />}
+      {plan && <WhatHappens plan={plan} interval={interval} vat={vat} farms={farms} />}
     </div>
   );
 }
 
 /** What choosing the plan sets going: the trial's days and its first payment, or paying now. */
-function WhatHappens({ plan, interval, vat }: { plan: PublicPlan; interval: SignupInterval; vat: PriceSettings }) {
-  const action = actionFor(plan, interval, vat);
+function WhatHappens({
+  plan,
+  interval,
+  vat,
+  farms,
+}: {
+  plan: PublicPlan;
+  interval: SignupInterval;
+  vat: PriceSettings;
+  farms: number;
+}) {
+  const action = actionFor(plan, interval, vat, farms);
   const per = interval === "yearly" ? "a year" : "a month";
   const steps =
     action.kind === "pay"

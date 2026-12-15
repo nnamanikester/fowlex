@@ -54,13 +54,42 @@ export function bestFor(plans: PublicPlan[], answers: { keeps: Keep[]; farms: Fa
 const count = (n: number | null, one: string, many: string, unlimited: string) =>
   n == null ? unlimited : n === 1 ? `1 ${one}` : `Up to ${n.toLocaleString("en-NG")} ${many}`;
 
+/**
+ * The farms a plan is priced for, for someone with `farms`: all of them when it sells farms beyond
+ * those it includes, else just the ones it includes (it can't hold more).
+ */
+export function farmsFor(plan: Pick<PublicPlan, "farmsIncluded" | "extraFarmKobo">, farms: number) {
+  if (plan.farmsIncluded == null) return 1;
+  return plan.extraFarmKobo == null ? plan.farmsIncluded : Math.max(plan.farmsIncluded, farms);
+}
+
+const per = (interval: SignupInterval) => (interval === "yearly" ? "a year" : "a month");
+
+/**
+ * The plan's farms in words, from what it includes and what each one more costs (worked out by
+ * priceOf for the interval, as checkout charges it): "2 farms included, then ₦20,000 a month for
+ * each one more".
+ */
+export function farmsLine(plan: PublicPlan, interval: SignupInterval) {
+  if (plan.farmsIncluded == null) return "As many farms as you run";
+  const included = plan.farmsIncluded === 1 ? "1 farm" : `${plan.farmsIncluded.toLocaleString("en-NG")} farms`;
+  if (plan.extraFarmKobo == null) return plan.farmsIncluded === 1 ? "1 farm" : `Up to ${included}`;
+  const each = priceOf({
+    plan,
+    interval,
+    farms: plan.farmsIncluded + 1,
+    settings: { vatOn: false, vatRate: 0 },
+  }).extraFarms;
+  return `${included} included, then ${naira(each)} ${per(interval)} for each one more`;
+}
+
 /** What a plan includes, in three or four plain lines: farms, team, and what it adds below it. */
-export function planLines(plan: PublicPlan, plans: PublicPlan[]) {
+export function planLines(plan: PublicPlan, plans: PublicPlan[], interval: SignupInterval = "monthly") {
   const below = ladder(plans)
     .filter((p) => p.monthlyKobo < plan.monthlyKobo)
     .at(-1);
   const lines = [
-    count(plan.limits.farms, "farm", "farms", "As many farms as you run"),
+    farmsLine(plan, interval),
     count(plan.limits.team, "person on your team", "people on your team", "Your whole team"),
   ];
   const adds = addsOver(plan as LadderPlan, (below as LadderPlan | undefined) ?? null).features;
@@ -74,9 +103,12 @@ export function planLines(plan: PublicPlan, plans: PublicPlan[]) {
 /** "₦25,000" with no kobo when there are none. */
 const naira = (kobo: number) => (kobo % 100 ? formatNaira(kobo) : formatNaira(kobo).replace(/\.00$/, ""));
 
-/** What a plan costs at sign-up for one interval: its farms included, VAT as Fowlex charges it. */
-export function signupPrice(plan: PublicPlan, interval: SignupInterval, vat: PriceSettings) {
-  return priceOf({ plan, interval, farms: plan.farmsIncluded ?? 1, settings: vat });
+/**
+ * What a plan costs at sign-up for one interval and the farms they said they run, VAT as Fowlex
+ * charges it: the same priceOf checkout charges.
+ */
+export function signupPrice(plan: PublicPlan, interval: SignupInterval, vat: PriceSettings, farms = 1) {
+  return priceOf({ plan, interval, farms: farmsFor(plan, farms), settings: vat });
 }
 
 export type PlanAction =
@@ -88,8 +120,8 @@ export type PlanAction =
  * What choosing the plan does, and its button's words: a free trial (no card), a trial that starts
  * once a card is checked (₦50, given back), or paying now where the plan has no trial.
  */
-export function actionFor(plan: PublicPlan, interval: SignupInterval, vat: PriceSettings): PlanAction {
-  const total = signupPrice(plan, interval, vat).total;
+export function actionFor(plan: PublicPlan, interval: SignupInterval, vat: PriceSettings, farms = 1): PlanAction {
+  const total = signupPrice(plan, interval, vat, farms).total;
   if (plan.trial && plan.trial.days > 0)
     return plan.trial.cardNeeded
       ? { kind: "card", label: `Add my card and start ${plan.trial.days} days free`, days: plan.trial.days, total }
@@ -97,10 +129,19 @@ export function actionFor(plan: PublicPlan, interval: SignupInterval, vat: Price
   return { kind: "pay", label: `Pay ${naira(total)}`, total };
 }
 
-/** The price as a card shows it: "₦25,000" and "a month" (or "a year"). */
-export const priceText = (plan: PublicPlan, interval: SignupInterval) => ({
-  amount: naira(interval === "yearly" ? plan.yearlyKobo : plan.monthlyKobo),
-  per: interval === "yearly" ? "a year" : "a month",
-});
+/**
+ * The price as a card shows it, as the billing page does: before VAT ("+ VAT" beneath when it's
+ * charged), for the farms they run ("₦80,000 a month, for 3 farms"). What's taken, VAT included,
+ * is on the button and in what happens next.
+ */
+export function priceText(plan: PublicPlan, interval: SignupInterval, vat: PriceSettings, farms = 1) {
+  const price = signupPrice(plan, interval, vat, farms);
+  return {
+    amount: naira(price.base),
+    per: per(interval),
+    farms: price.extraFarmCount ? `for ${price.farms} farms` : null,
+    vat: price.vatRate > 0,
+  };
+}
 
 export { naira as nairaText };
