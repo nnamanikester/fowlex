@@ -74,7 +74,7 @@ describe("the app obeys the plan", () => {
       "./recurring/route.ts",
       "./forecasts/scenarios/route.ts",
       "./settings/brand/route.ts",
-      "./balance/route.ts",
+      "./wallet/top-up/route.ts",
       "./invoices/[id]/pay-link/route.ts",
       "./invoices/[id]/collect/route.ts",
       "./payouts/[id]/check/route.ts",

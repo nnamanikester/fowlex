@@ -13,6 +13,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { currentPlan } from "@/lib/plans/service";
 import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
+import { holdRefund, releaseRefund, settleRefund } from "@/lib/wallets/treasury";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
 import { type Subscription, SubscriptionModel } from "@/models/subscription";
@@ -290,6 +291,8 @@ export async function refundBillingPayment(businessId: string, paymentId: string
         { session },
       ).setOptions(ALL_BUSINESSES);
       if (!claimed.modifiedCount) throw new HttpError(409, "changed", "It changed a moment ago. Open it again.");
+      // The money leaves Fowlex's Paystack: held on the platform wallet (its mirror) until Paystack says.
+      await holdRefund({ reference, amountKobo, purpose: `Refund of ${payment.reference}` }, session);
     },
   );
   try {
@@ -300,8 +303,10 @@ export async function refundBillingPayment(businessId: string, paymentId: string
       { _id: payment._id, businessId, "refunds.reference": reference },
       { $set: { "refunds.$.status": "failed" }, $inc: { refundedKobo: -amountKobo } },
     ).setOptions(ALL_BUSINESSES);
+    await releaseRefund(reference, (error as Error).message ?? "");
     throw error;
   }
+  await settleRefund(reference);
   await BillingPaymentModel.updateOne(
     { _id: payment._id, businessId, "refunds.reference": reference },
     { $set: { "refunds.$.status": "sent", ...(whole && { status: "refunded" }) } },

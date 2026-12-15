@@ -137,9 +137,9 @@ export function OverviewBoard({
           hint={data.owingKobo ? "Unpaid, and payouts on their way" : "All paid"}
         />
         <StatCard
-          label="In Paystack"
-          value={data.paystackKobo === null ? "–" : <Figure kobo={data.paystackKobo} />}
-          hint={data.paystackKobo === null ? "Paystack isn't connected" : "The farm's Paystack balance"}
+          label="In the wallet"
+          value={data.walletKobo === null ? "–" : <Figure kobo={data.walletKobo} />}
+          hint={data.walletKobo === null ? "Payments are recorded by hand" : "Paid online, less what went out"}
         />
       </div>
 

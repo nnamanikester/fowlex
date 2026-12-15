@@ -18,7 +18,6 @@ import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
 import { emailPayslip } from "@/lib/payroll/payslips";
-import { recordTransferSent, recordTransferUndone } from "@/lib/balance/service";
 import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { payoutFailed, supplierPaid } from "@/lib/emails/templates";
 import { maskAccount } from "@/lib/suppliers/rules";
@@ -226,8 +225,6 @@ export async function payExpense(actor: CurrentUser, expenseId: string) {
     await settle(reference, "otp", { transferCode: res.data.transfer_code ?? null });
   } else if (res.status) {
     await PayoutModel.updateOne({ reference }, { $set: { transferCode: res.data?.transfer_code ?? null, transferId } });
-    // Paystack took it: the money and fee leave the balance now.
-    await recordTransferSent(reference);
     await syncPayout(reference).catch(() => undefined);
   } else if (/reference already exists/i.test(res.message) || isProviderTrouble(res)) {
     await syncPayout(reference).catch(() => undefined);
@@ -266,7 +263,6 @@ export async function submitOtp(actor: CurrentUser, payoutId: string, otp: unkno
     throw new HttpError(400, "invalid_otp", res.message || "Paystack didn't accept that OTP.", "otp");
   }
   await settle(payout.reference, "pending", {});
-  await recordTransferSent(payout.reference);
   await syncPayout(payout.reference).catch(() => undefined);
   return view((await PayoutModel.findById(payout._id).lean()) as unknown as Doc);
 }
@@ -437,8 +433,6 @@ export async function settle(
       { session },
     );
   });
-  // The book follows: a failed transfer's money never left; a returned one came back.
-  if (status === "failed" || status === "reversed") await recordTransferUndone(reference, status);
   // Someone's pay landed: their payslip goes to them.
   if (paidExpense) await emailPayslip(paidExpense).catch((error) => console.error("[payslip email]", error));
   // The supplier hears they're paid; the owners hear when a payment failed or came back.

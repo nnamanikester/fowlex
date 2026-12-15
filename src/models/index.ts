@@ -48,6 +48,7 @@ import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
 import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
+import { TreasuryModel } from "./treasury";
 import { UserModel } from "./user";
 import { WalletModel } from "./wallet";
 import { WalletTransactionModel } from "./wallet-transaction";
@@ -107,6 +108,7 @@ export const ALL_MODELS = [
   StockMovementModel,
   SubscriptionModel,
   SupplierModel,
+  TreasuryModel,
   UserModel,
   WalletModel,
   WalletTransactionModel,

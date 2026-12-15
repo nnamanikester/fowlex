@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { paystackMode } from "./client";
 import { connectDb } from "@/lib/db";
-import { syncAllBalances } from "@/lib/balance/service";
+import { syncTreasury } from "@/lib/wallets/treasury";
 import { settleBillingPayment } from "@/lib/billing/payments";
 import { settleByReference } from "@/lib/collections/service";
 import { syncPayout } from "@/lib/payouts/service";
@@ -47,8 +47,8 @@ export async function handleWebhook(payload: Event) {
     if (event === "charge.success" && reference && (await settleBillingPayment(reference)) === "not_billing")
       await settleByReference(reference);
     await WebhookEventModel.updateOne({ key }, { $set: { handledAt: new Date(), error: "" } });
-    // Anything Paystack tells us may have moved the balance: bring the book up to date.
-    await syncAllBalances().catch((error) => console.error("[balance] after webhook", error));
+    // Anything Paystack tells us may have moved its balance: funding is booked on the platform wallet.
+    await syncTreasury().catch((error) => console.error("[treasury] after webhook", error));
     return "handled";
   } catch (error) {
     await WebhookEventModel.updateOne({ key }, { $set: { error: (error as Error).message } });

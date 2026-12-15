@@ -40,7 +40,8 @@ describe("the sidebar on a plan", () => {
     expect(screen.getByRole("link", { name: "Hatchery, not in your plan" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Contracts, not in your plan" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Forecasts, not in your plan" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Paystack balance, not in your plan" })).toBeTruthy();
+    // The farm has no Paystack balance page any more: Fowlex's Paystack is the console's Treasury.
+    expect(screen.queryByRole("link", { name: /Paystack balance/ })).toBeNull();
     // Core pages are never locked.
     expect(screen.queryByRole("link", { name: /Invoices, not in your plan/ })).toBeNull();
   });

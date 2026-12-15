@@ -31,6 +31,8 @@ const NOT_AUDITED = [
   "PlatformSettings",
   "Wallet",
   "WalletTransaction",
+  // Fowlex's own Paystack state: changed only in the console, where each change is in the admin audit log.
+  "Treasury",
 ];
 
 const audited = isAudited;

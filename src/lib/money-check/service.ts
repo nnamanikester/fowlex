@@ -172,7 +172,7 @@ export async function findGaps({ businessId, farmId }: Pick<CurrentUser, "busine
       detail: `${e.category === "transfer" ? "Sent from Paystack" : "Taken by Paystack"} on ${day(on)}`,
       date: on,
       amountKobo: e.amountKobo,
-      href: "/finance/balance",
+      href: "/finance",
     });
   }
 

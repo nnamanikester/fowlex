@@ -4,6 +4,7 @@ import {
   CreditCard,
   Gauge,
   Handshake,
+  Landmark,
   LayoutList,
   type LucideIcon,
   Repeat,
@@ -57,6 +58,13 @@ export const ADMIN_NAV: AdminNavItem[] = [
     icon: Handshake,
     anyOf: ["deal.create"],
     about: "Prices and trials agreed with one business.",
+  },
+  {
+    href: "/treasury",
+    label: "Treasury",
+    icon: Landmark,
+    anyOf: ["payments.read", "wallet.correct", "treasury.withdraw"],
+    about: "Fowlex's Paystack beside the platform wallet, money waiting for Paystack, and funding.",
   },
   {
     href: "/payments",

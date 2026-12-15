@@ -77,3 +77,28 @@ If step 6 or 7 fails:
 A failed migration is recorded as `failed` (in the `migrations` collection, with its error) and is
 run again on the next deploy. Migrations are written to be safe to re-run: fix the cause, deploy
 again. Two deploys at once never both run one: the second waits for the first.
+
+## Opening the wallets (once per database, after 2026-12-26-balance-history)
+
+The wallets take Fowlex's Paystack money in through a one-time console action, not a migration: a
+migration can't rely on calling Paystack at build time. Order, on dev first and then production:
+
+1. **Deploy.** `2026-12-26-balance-history` copies the farm's old Paystack balance book into the
+   platform wallet's ledger as `imported` history (original dates, no balance moves). Check it
+   first with `yarn db:migrate --dry-run`: it says how many entries it would import.
+2. **Look before opening.** In the console, open **Treasury** (`/treasury`). Paystack's live
+   balance is shown beside the platform wallet; before opening they differ. Nothing is waiting for
+   Paystack (use **Check all** if anything is).
+3. **Open the wallets.** As a super admin, give a reason and press **Open the wallets**. It reads
+   Paystack's live balance, sets the platform wallet to it, and opens the wallet of the business
+   that kept the Balance page (found by its PaystackAccount and book, never by name) at that
+   balance less what businesses' wallets already hold. The label is "Opening balance: money in
+   Paystack before wallets". It's audited (`wallet.correct`, kind `opening`) and refuses to run twice.
+   It refuses when more than one business kept a book in that mode.
+4. **Check.** Treasury shows a ₦0 difference and Fowlex's own at ₦0, and that farm's wallet holds
+   the old balance. From now on, money put into Fowlex's Paystack shows as `funding` on the platform
+   wallet: daily, on every webhook, and on **Check Paystack now**.
+
+Do this soon after the deploy. Until it's done, the platform wallet doesn't mirror Paystack, and
+refunds of subscriptions aren't held on it. Test keys and the simulator have their own (test)
+wallets: opening on dev doesn't open production's live ones.

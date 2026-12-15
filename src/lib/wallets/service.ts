@@ -35,6 +35,16 @@ export async function walletSummary(businessId: unknown): Promise<WalletSummary>
   return { currency: w.currency, mode: w.mode, balance: w.balance, held: w.held, available: available(w) };
 }
 
+/** What a business's wallet(s) in this mode hold, read only (nothing opened): 0 with none yet. */
+export async function walletBalanceOf(businessId: unknown, mode: WalletMode = walletMode()) {
+  await connectDb();
+  const wallets = await WalletModel.find(
+    { ownerType: "business", businessId: String(businessId), mode },
+    { balance: 1 },
+  ).lean<{ balance: number }[]>();
+  return wallets.reduce((n, w) => n + w.balance, 0);
+}
+
 /**
  * Fowlex's platform wallet for a country and currency, in this mode (or `mode`): the mirror of its
  * Paystack balance there, made at ₦0 the first time.
