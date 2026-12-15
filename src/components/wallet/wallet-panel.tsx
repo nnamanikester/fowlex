@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, LoaderCircle, Plus } from "lucide-react";
+import { ArrowRight, CircleCheck, LoaderCircle, Plus } from "lucide-react";
 
 import { Field } from "@/components/auth";
 import { CopyButton, Panel } from "@/components/kit";
 import { ChargeSummary } from "@/components/payments/charge-summary";
 import { ActionFeedback } from "@/components/ui/action-feedback";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
@@ -23,23 +23,47 @@ export const WATCH_EVERY_MS = 10_000;
 const WATCH_FOR_MS = 10 * 60_000;
 
 /**
- * The business's wallet in brief: what's in it, what can be spent, and Top up. Money customers pay
- * online lands here; the full wallet page comes later. `returned` is a card top-up Paystack just
+ * The wallet in brief, on Finance: what's in it and what can be spent, and the way to the wallet
+ * page, where it's topped up, withdrawn from and every movement is listed.
+ */
+export function WalletPanel({ wallet }: { wallet: WalletSummary }) {
+  const money = (minor: number) => formatMoney(minor, wallet.currency);
+  return (
+    <Panel
+      label="Wallet"
+      title="Wallet"
+      description="What customers pay online lands here, less the charges on it."
+      actions={
+        <LinkButton href="/wallet" size="sm" variant="secondary">
+          Open the wallet <ArrowRight />
+        </LinkButton>
+      }
+    >
+      <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
+        <div>
+          <p className="text-xs font-semibold text-fg-muted">In the wallet</p>
+          <p className="num text-2xl font-bold text-fg-heading">{money(wallet.balance)}</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-fg-muted">Can be spent now</p>
+          <p className="num text-2xl font-bold text-fg-heading">{money(wallet.available)}</p>
+          {wallet.held > 0 && (
+            <p className="text-xs text-fg-muted">{money(wallet.held)} is on its way out to someone.</p>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * Top up, for the wallet page: the button and its sheet. `returned` is a card top-up Paystack just
  * sent the owner back from (`?topup=`), checked once on arrival.
  */
-export function WalletPanel({
-  wallet,
-  canTopUp,
-  returned = null,
-}: {
-  wallet: WalletSummary;
-  canTopUp: boolean;
-  returned?: string | null;
-}) {
+export function TopUp({ currency, returned = null }: { currency: string; returned?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [back, setBack] = React.useState<TopUpView["status"] | null>(null);
-  const money = (minor: number) => formatMoney(minor, wallet.currency);
 
   React.useEffect(() => {
     if (!returned) return;
@@ -58,33 +82,12 @@ export function WalletPanel({
   }, [returned, router]);
 
   return (
-    <Panel
-      label="Wallet"
-      title="Wallet"
-      description="What customers pay online lands here, less the charges on it."
-      actions={
-        canTopUp && (
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-            <Plus /> Top up
-          </Button>
-        )
-      }
-    >
-      <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
-        <div>
-          <p className="text-xs font-semibold text-fg-muted">In the wallet</p>
-          <p className="num text-2xl font-bold text-fg-heading">{money(wallet.balance)}</p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold text-fg-muted">Can be spent now</p>
-          <p className="num text-2xl font-bold text-fg-heading">{money(wallet.available)}</p>
-          {wallet.held > 0 && (
-            <p className="text-xs text-fg-muted">{money(wallet.held)} is on its way out to someone.</p>
-          )}
-        </div>
-      </div>
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <Plus /> Top up
+      </Button>
       {back && (
-        <p role="status" className="border-t border-line px-5 py-3 text-sm text-fg-muted">
+        <p role="status" className="basis-full text-sm text-fg-muted">
           {back === "paid"
             ? "Your top-up is in the wallet."
             : "Paystack hasn't confirmed your top-up yet. It's added as soon as it does."}
@@ -92,7 +95,7 @@ export function WalletPanel({
       )}
       {open && (
         <TopUpSheet
-          currency={wallet.currency}
+          currency={currency}
           onClose={() => setOpen(false)}
           onPaid={() => {
             setOpen(false);
@@ -100,7 +103,7 @@ export function WalletPanel({
           }}
         />
       )}
-    </Panel>
+    </>
   );
 }
 

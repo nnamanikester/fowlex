@@ -3,7 +3,7 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WalletPanel } from "./wallet-panel";
+import { TopUp, WalletPanel } from "./wallet-panel";
 import type { TopUpView } from "@/lib/wallets/deposits";
 
 const refresh = vi.fn();
@@ -59,19 +59,24 @@ function server(answers: ((path: string) => unknown)[]) {
   return sent;
 }
 
-describe("the wallet on Finance", () => {
-  it("shows what's in it and what can be spent, and has no Top up for someone who can't", () => {
-    render(<WalletPanel wallet={WALLET} canTopUp={false} />);
+describe("the wallet on Finance, and topping it up", () => {
+  it("on Finance, shows what's in it and what can be spent, and links to the wallet page", () => {
+    render(<WalletPanel wallet={WALLET} />);
     const panel = screen.getByRole("region", { name: "Wallet" });
     expect(within(panel).getByText("₦49,150.00")).toBeTruthy();
     expect(within(panel).getByText("₦39,150.00")).toBeTruthy();
     expect(within(panel).getByText("₦10,000.00 is on its way out to someone.")).toBeTruthy();
+    expect(
+      within(panel)
+        .getByRole("link", { name: /Open the wallet/ })
+        .getAttribute("href"),
+    ).toBe("/wallet");
     expect(screen.queryByRole("button", { name: "Top up" })).toBeNull();
   });
 
   it("tops up by transfer: the account to send to, the fee off it, and watches until it lands", async () => {
     const sent = server([() => TOP, () => ({ ...TOP, status: "paid" })]);
-    render(<WalletPanel wallet={WALLET} canTopUp />);
+    render(<TopUp currency="NGN" />);
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "20000" } });
@@ -95,7 +100,7 @@ describe("the wallet on Finance", () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
     const sent = server([() => ({ ...TOP, method: "card", url: "https://checkout.paystack.com/x" })]);
-    render(<WalletPanel wallet={WALLET} canTopUp />);
+    render(<TopUp currency="NGN" />);
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "5000" } });
@@ -107,12 +112,12 @@ describe("the wallet on Finance", () => {
 
   it("back from the card checkout, says whether it's in", async () => {
     server([() => ({ ...TOP, status: "paid" })]);
-    render(<WalletPanel wallet={WALLET} canTopUp returned="t1" />);
+    render(<TopUp currency="NGN" returned="t1" />);
     expect(await screen.findByText("Your top-up is in the wallet.")).toBeTruthy();
     expect(refresh).toHaveBeenCalled();
     cleanup();
     server([() => TOP]);
-    render(<WalletPanel wallet={WALLET} canTopUp returned="t1" />);
+    render(<TopUp currency="NGN" returned="t1" />);
     expect(await screen.findByText(/hasn't confirmed your top-up yet/)).toBeTruthy();
   });
 });

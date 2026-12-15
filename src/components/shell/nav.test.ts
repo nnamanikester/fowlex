@@ -18,6 +18,7 @@ describe("nav", () => {
       "Sales",
       "Invoices",
       "Finance",
+      "Wallet",
       "Expenses",
       "Reports",
       "Forecasts",
@@ -36,8 +37,11 @@ describe("nav", () => {
     expect(navFor("owner")).toHaveLength(NAV.length);
   });
 
-  it("shows managers everything but Settings", () => {
-    expect(labels("manager")).toEqual(ALL_ITEMS.map((i) => i.label).filter((l) => l !== "Settings"));
+  it("shows managers everything but Settings and the wallet", () => {
+    expect(labels("manager")).toEqual(ALL_ITEMS.map((i) => i.label).filter((l) => l !== "Settings" && l !== "Wallet"));
+    // The wallet is for owners and finance.
+    expect(labels("finance")).toContain("Wallet");
+    expect(labels("sales")).not.toContain("Wallet");
   });
 
   it("shows staff the farm and no money", () => {

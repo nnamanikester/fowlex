@@ -10,8 +10,8 @@ const redirect = vi.hoisted(() =>
 vi.mock("next/navigation", () => ({ redirect }));
 
 describe("the farm's old Paystack balance page", () => {
-  it("is gone: its address goes to Finance, where the wallet is", () => {
-    expect(() => BalancePage()).toThrow("redirect /finance");
-    expect(redirect).toHaveBeenCalledWith("/finance");
+  it("is gone: its address goes to the wallet", () => {
+    expect(() => BalancePage()).toThrow("redirect /wallet");
+    expect(redirect).toHaveBeenCalledWith("/wallet");
   });
 });

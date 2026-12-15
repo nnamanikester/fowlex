@@ -349,7 +349,7 @@ export async function startTopUp(
         email,
         amountKobo: amount,
         reference,
-        callbackUrl: `${origin}/finance?topup=${doc._id}`,
+        callbackUrl: `${origin}/wallet?topup=${doc._id}`,
         metadata: meta,
       });
       await CollectionModel.updateOne({ _id: doc._id }, { $set: { authorizationUrl: url } });

@@ -50,18 +50,9 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
     reportFarm(scope),
     online ? walletSummary(user.businessId) : null,
   ]);
-  const topup = (await searchParams).topup;
   return (
     <div className="space-y-6">
-      {wallet ? (
-        <WalletPanel
-          wallet={wallet}
-          canTopUp={user.role === "owner" || user.role === "finance"}
-          returned={typeof topup === "string" ? topup : null}
-        />
-      ) : (
-        <WalletPromo canChangePlan={can(user.role, "settings.manage")} />
-      )}
+      {wallet ? <WalletPanel wallet={wallet} /> : <WalletPromo canChangePlan={can(user.role, "settings.manage")} />}
       <FinanceBoard data={data} asked={widened ? asked : null} farmName={scope.farmId ? farm : null} />
     </div>
   );
