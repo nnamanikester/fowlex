@@ -52,6 +52,7 @@ const VIEW: SetupView = {
     } as unknown as SetupView["payments"]["example"],
     farmBank: { bankName: "", accountNumber: "", accountName: "" },
   },
+  team: { invites: [], joined: [] },
 };
 
 type Call = { url: string; body: Record<string, unknown> | undefined };
@@ -68,7 +69,12 @@ function serve(start: SetupView = VIEW) {
         return new Response(JSON.stringify([{ code: "058", name: "Guaranty Trust Bank" }]), { status: 200 });
       if (url.startsWith("/api/banks/resolve"))
         return new Response(
-          JSON.stringify({ bankCode: "058", bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "ADA OBI" }),
+          JSON.stringify({
+            bankCode: "058",
+            bankName: "Guaranty Trust Bank",
+            accountNumber: "0123456789",
+            accountName: "ADA OBI",
+          }),
           { status: 200 },
         );
       calls.push({ url, body });
@@ -78,6 +84,12 @@ function serve(start: SetupView = VIEW) {
         view = {
           ...view,
           houses: (body.houses as { name: string; capacity: number }[]).map((h, i) => ({ ...h, id: `h${i}` })),
+        };
+      if (url === "/api/auth/signup/confirm") view = { ...view, emailConfirmed: true };
+      if (url === "/api/setup/invite")
+        view = {
+          ...view,
+          team: { ...view.team, invites: [...view.team.invites, { email: body.email, role: body.role }] },
         };
       if (url === "/api/setup/skip") view = { ...view, skipped: [...view.skipped, body.screen] };
       return new Response(JSON.stringify({ saved: null, view }), { status: 200 });
@@ -138,6 +150,8 @@ describe("setting up the farm on a phone", () => {
     press("Continue");
     await waitFor(() => expect(heading()).toBe("Where should customers send money?"));
     press("Skip for now");
+    await waitFor(() => expect(heading()).toBe("Who else works with you?"));
+    press("Skip for now");
     await waitFor(() => expect(heading()).toBe("Ikorodu farm is ready"));
     expect(screen.getByText("2 houses, 2,500 birds in all")).toBeTruthy();
     expect(screen.getByText("You record payments yourself")).toBeTruthy();
@@ -158,7 +172,10 @@ describe("setting up the farm on a phone", () => {
     expect(sent("categories")).toEqual([{ categories: ["feed"], next: "prices" }]);
     expect(sent("prices")).toEqual([{ perBird: 750_000, perKg: null, next: "payments" }]);
     expect(sent("payments")).toEqual([{ choice: "manual", next: "farm-bank" }]);
-    expect(sent("skip")).toEqual([{ screen: "farm-bank", next: "done" }]);
+    expect(sent("skip")).toEqual([
+      { screen: "farm-bank", next: "team" },
+      { screen: "team", next: "done" },
+    ]);
     expect(sent("finish")).toEqual([undefined]);
   });
 
@@ -185,7 +202,10 @@ describe("setting up the farm on a phone", () => {
     press("Continue");
     await waitFor(() => expect(heading()).toBe("Where should customers send money?"));
     press("Continue");
+    await waitFor(() => expect(heading()).toBe("Who else works with you?"));
+    press("Skip for now");
     await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    expect(screen.getByText("Your team: skipped")).toBeTruthy();
     expect(screen.getByText("Stock items: skipped")).toBeTruthy();
     expect(screen.getByText("Prices: skipped")).toBeTruthy();
     // Back one screen.
@@ -245,10 +265,64 @@ describe("setting up the farm on a phone", () => {
     await waitFor(() => expect(heading()).toBe("What it costs"));
     expect(screen.getByText(/Customers pay Paystack's small fee on top/)).toBeTruthy();
     press("Got it");
+    await waitFor(() => expect(heading()).toBe("Who else works with you?"));
+    press("Skip for now");
     await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
     expect(sent("payments")).toEqual([{ choice: "online", next: "bank" }]);
     expect(sent("bank")).toEqual([{ accountNumber: "0123456789", bankCode: "058", next: "pin" }]);
     expect(sent("pin")).toEqual([{ pin: "482915", again: "482915", next: "charges" }]);
+  });
+
+  it("invites the team by email with a role in plain words, one after another, then carries on", async () => {
+    const start: SetupView = {
+      ...VIEW,
+      step: "team",
+      farm: { id: "f1", name: "Ikorodu", state: "", address: "" },
+      houses: [{ id: "h1", name: "House 1", capacity: 1000 }],
+      payments: { ...VIEW.payments, choice: "manual" },
+    };
+    serve(start);
+    render(<SetupFlow view={start} />);
+    expect(heading()).toBe("Who else works with you?");
+    press("Send invite");
+    expect(screen.getByText("Enter their email, or skip this for now.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Their email"), { target: { value: "musa@gmail.com" } });
+    fireEvent.click(screen.getByLabelText(/Manager/));
+    press("Send invite");
+    await waitFor(() => expect(screen.getByRole("list", { name: "Invited" }).textContent).toContain("musa@gmail.com"));
+    expect((screen.getByLabelText("Invite someone else") as HTMLInputElement).value).toBe("");
+    // Once someone's invited, there's nothing to skip.
+    expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Invite someone else"), { target: { value: "bisi@gmail.com" } });
+    press("Send invite");
+    await waitFor(() => expect(screen.getByRole("list", { name: "Invited" }).textContent).toContain("bisi@gmail.com"));
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    expect(screen.getByText("2 people invited")).toBeTruthy();
+    expect(sent("invite")).toEqual([
+      { email: "musa@gmail.com", role: "manager", next: "team" },
+      { email: "bisi@gmail.com", role: "manager", next: "team" },
+    ]);
+  });
+
+  it("asks for the email code before inviting anyone", async () => {
+    const start: SetupView = {
+      ...VIEW,
+      emailConfirmed: false,
+      step: "team",
+      farm: { id: "f1", name: "Ikorodu", state: "", address: "" },
+      houses: [{ id: "h1", name: "House 1", capacity: 1000 }],
+      payments: { ...VIEW.payments, choice: "manual" },
+    };
+    serve(start);
+    render(<SetupFlow view={start} />);
+    expect(heading()).toBe("First, confirm your email");
+    press("Send me a new code");
+    expect(await screen.findByText("A new code is on its way to ada@gmail.com.")).toBeTruthy();
+    press("Confirm");
+    expect(screen.getByText("Enter the 6 numbers from the email.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("The 6-digit code"), { target: { value: "654321" } });
+    await waitFor(() => expect(heading()).toBe("Who else works with you?"));
   });
 
   it("asks for the plan to be paid before anything else, and goes to Paystack for it", async () => {

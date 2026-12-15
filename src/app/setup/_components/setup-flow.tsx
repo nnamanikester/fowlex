@@ -12,6 +12,7 @@ import {
   MapPin,
   PartyPopper,
   ReceiptText,
+  Send,
   Smartphone,
   Tag,
   Warehouse,
@@ -31,7 +32,14 @@ import { unitsOf } from "@/lib/inventory/rules";
 import { formatMoney } from "@/lib/money";
 import type { Charges } from "@/lib/money/charges";
 import type { BankAccount } from "@/lib/suppliers/rules";
-import { KEEP_LABELS, OPTIONAL_SCREENS, type SetupScreen, setupOrder } from "@/lib/onboarding/rules";
+import {
+  KEEP_LABELS,
+  OPTIONAL_SCREENS,
+  type SetupScreen,
+  setupOrder,
+  TEAM_CHOICES,
+  type TeamChoice,
+} from "@/lib/onboarding/rules";
 import type { SetupView } from "@/lib/onboarding/setup";
 import { DEFAULT_CAPACITY, houseName, MAX_SETUP_HOUSES } from "@/lib/onboarding/starter";
 import { cn } from "@/lib/utils";
@@ -57,14 +65,14 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
   const order = setupOrder(view.keeps, choice);
   const [bank, setBank] = React.useState<BankAccount | null>(null);
   const [farmBank, setFarmBank] = React.useState<BankAccount | null>(
-    initial.payments.farmBank.accountNumber
-      ? { bankCode: "", ...initial.payments.farmBank }
-      : null,
+    initial.payments.farmBank.accountNumber ? { bankCode: "", ...initial.payments.farmBank } : null,
   );
   const [pin, setPin] = React.useState("");
   const [again, setAgain] = React.useState("");
   const [code, setCode] = React.useState("");
   const [sent, setSent] = React.useState(false);
+  const [invitee, setInvitee] = React.useState("");
+  const [role, setRole] = React.useState<TeamChoice>("staff");
   const [screen, setScreen] = React.useState<SetupScreen>(order.includes(initial.step) ? initial.step : "farm-name");
   const [farmName, setFarmName] = React.useState(initial.farm?.name ?? initial.businessName);
   const [state, setState] = React.useState(initial.farm?.state ?? "");
@@ -120,8 +128,10 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
       setView(fresh);
       if (what === "houses") setHouses(fresh.houses);
       setScreen(next);
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -181,14 +191,23 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
         if (again !== pin) return setErrors({ again: "The two PINs don't match. Type it again." });
         return send("pin", { pin, again });
       case "charges":
-        return go("done");
+        return go(nextOf(screen));
       case "farm-bank":
-        if (!farmBank) return send("skip", { screen }, "done");
+        if (!farmBank) return send("skip", { screen }, nextOf(screen));
         return send("farm-bank", {
           bankName: farmBank.bankName,
           accountNumber: farmBank.accountNumber,
           accountName: farmBank.accountName,
         });
+      case "team":
+        if (!view.emailConfirmed) return confirmEmail();
+        if (invitee.trim()) {
+          // Sent, and the screen stays for the next person.
+          if (await send("invite", { email: invitee.trim(), role }, "team")) setInvitee("");
+          return;
+        }
+        if (!view.team.invites.length) return setErrors({ email: "Enter their email, or skip this for now." });
+        return go(nextOf(screen));
       case "done": {
         setBusy(true);
         try {
@@ -248,6 +267,46 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
   }
 
   const keepsText = view.keeps.map((k) => KEEP_LABELS[k].title.toLowerCase()).join(" and ");
+
+  /** The code from the confirmation email, asked for where something needs a confirmed email. */
+  const confirmBlock = (
+    <div className="space-y-4">
+      <Field id="code" label="Code" error={errors.code}>
+        {(a11y) => (
+          <CodeInput
+            id={a11y.id}
+            value={code}
+            onChange={(v) => {
+              setCode(v);
+              setErrors({});
+            }}
+            onComplete={(v) => void confirmEmail(v)}
+            invalid={!!errors.code}
+            describedBy={a11y["aria-describedby"]}
+            disabled={busy}
+          />
+        )}
+      </Field>
+      <button
+        type="button"
+        onClick={sendCode}
+        className="focus-ring min-h-11 rounded-lg text-[15px] font-semibold text-brand-fg"
+      >
+        Send me a new code
+      </button>
+      {sent && (
+        <p role="status" className="text-[15px] text-success-fg">
+          A new code is on its way to {view.email}.
+        </p>
+      )}
+    </div>
+  );
+  const confirmHint = (why: string) => (
+    <>
+      {why} Type the 6-digit code we sent to{" "}
+      <strong className="font-semibold text-fg [overflow-wrap:anywhere]">{view.email}</strong>.
+    </>
+  );
   const err = (k: string) => errors[k];
 
   const body = (() => {
@@ -584,36 +643,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 error={err("bank") ?? err("accountNumber")}
               />
             ) : (
-              <div className="space-y-4">
-                <Field id="code" label="Code" error={err("code")}>
-                  {(a11y) => (
-                    <CodeInput
-                      id={a11y.id}
-                      value={code}
-                      onChange={(v) => {
-                        setCode(v);
-                        setErrors({});
-                      }}
-                      onComplete={(v) => void confirmEmail(v)}
-                      invalid={!!err("code")}
-                      describedBy={a11y["aria-describedby"]}
-                      disabled={busy}
-                    />
-                  )}
-                </Field>
-                <button
-                  type="button"
-                  onClick={sendCode}
-                  className="focus-ring min-h-11 rounded-lg text-[15px] font-semibold text-brand-fg"
-                >
-                  Send me a new code
-                </button>
-                {sent && (
-                  <p role="status" className="text-[15px] text-success-fg">
-                    A new code is on its way to {view.email}.
-                  </p>
-                )}
-              </div>
+              confirmBlock
             )}
           </Screen>
         );
@@ -685,7 +715,8 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               <p className="text-sm font-semibold text-fg-muted">A customer pays an invoice of ₦100,000</p>
               <ChargeSummary charges={view.payments.example} audience="business" businessName={view.businessName} />
               <p className="text-[15px] leading-6 text-fg-muted">
-                Withdrawing to your bank has a small transfer fee. Every charge is shown before you confirm, never after.
+                Withdrawing to your bank has a small transfer fee. Every charge is shown before you confirm, never
+                after.
               </p>
             </div>
           </Screen>
@@ -705,6 +736,95 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             <BankAccountField value={farmBank} onChange={setFarmBank} />
           </Screen>
         );
+      case "team": {
+        const sentTo = view.team.invites;
+        return (
+          <Screen
+            id={screen}
+            section="Your team"
+            title={view.emailConfirmed ? "Who else works with you?" : "First, confirm your email"}
+            hint={
+              view.emailConfirmed
+                ? "Invite them by email. Each gets a link to set a password and sees only what their work needs."
+                : confirmHint("Before you bring anyone in, we check this email is yours.")
+            }
+            primary={{
+              label: !view.emailConfirmed ? "Confirm" : sentTo.length && !invitee.trim() ? "Continue" : "Send invite",
+              loading: busy,
+            }}
+            onSubmit={submit}
+            skip={sentTo.length ? null : skip}
+            error={err("email") ?? err("farms") ?? problem}
+          >
+            {!view.emailConfirmed ? (
+              confirmBlock
+            ) : (
+              <div className="space-y-6">
+                {sentTo.length > 0 && (
+                  <ul className="space-y-2" aria-label="Invited">
+                    {sentTo.map((i) => (
+                      <li key={i.email} className="flex items-center gap-3 rounded-xl bg-success-subtle/60 px-4 py-3">
+                        <Send className="size-4 shrink-0 text-success-fg" aria-hidden />
+                        <span className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere]">{i.email}</span>
+                        <span className="text-sm text-fg-muted">
+                          {TEAM_CHOICES.find((c) => c.role === i.role)?.title ?? i.role}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Field
+                  id="invitee"
+                  label={sentTo.length ? "Invite someone else" : "Their email"}
+                  hint="Farm hands without email can be added from Settings later."
+                >
+                  {(a11y) => (
+                    <Input
+                      {...a11y}
+                      value={invitee}
+                      onChange={(e) => {
+                        setInvitee(e.target.value);
+                        setErrors({});
+                      }}
+                      type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="musa@gmail.com"
+                      className={bigInput}
+                    />
+                  )}
+                </Field>
+                <fieldset className="space-y-2.5">
+                  <legend className="mb-2.5 text-sm font-semibold text-fg">What do they do?</legend>
+                  {TEAM_CHOICES.map((c) => (
+                    <label
+                      key={c.role}
+                      className={cn(
+                        "flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand",
+                        role === c.role ? "border-brand bg-brand-subtle/60" : "border-line",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="role"
+                        value={c.role}
+                        checked={role === c.role}
+                        onChange={() => setRole(c.role)}
+                        className="mt-1 size-5 shrink-0 accent-[rgb(var(--brand))]"
+                      />
+                      <span>
+                        <span className="block text-[16px] font-semibold text-fg">{c.title}</span>
+                        <span className="block text-sm text-fg-muted">{c.detail}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+            )}
+          </Screen>
+        );
+      }
       case "done":
         return (
           <Screen
@@ -755,6 +875,15 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               ) : (
                 <Summary done icon={HandCoins} text="You record payments yourself" />
               )}
+              <Summary
+                done={view.team.invites.length > 0}
+                icon={Send}
+                text={
+                  view.team.invites.length
+                    ? `${view.team.invites.length} ${view.team.invites.length === 1 ? "person" : "people"} invited`
+                    : "Your team: skipped"
+                }
+              />
             </ul>
           </Screen>
         );

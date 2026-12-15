@@ -83,6 +83,9 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
   withdrawal bank account and PIN through `setFirstBank`/`setFirstPin` (`src/lib/wallets/security.ts`):
   only during setup, with the email confirmed, and only when none is set; changing them later takes
   the password and a code as before. Manual asks for the farm's own account (Settings' bank fields).
+- Your team (6.5, optional): invites by email with a role in plain words (`TEAM_CHOICES`: farm
+  hand, manager, sales, accounts, partner), on every farm, through `inviteUser`, the same invite as
+  Settings → Users (so a confirmed email is needed). There's no SMS provider yet, so no phone invites.
 
 ## Plans and features
 

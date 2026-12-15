@@ -14,5 +14,10 @@ import { deviceOf } from "@/lib/wallets/security";
 export const POST = apiRoute(async (request: Request, { params }: { params: Promise<{ step: string }> }) => {
   const owner = await requireRole("owner");
   const { step } = await params;
-  return NextResponse.json(await saveSetup(owner, step, await bodyOf(request), deviceOf(request)));
+  return NextResponse.json(
+    await saveSetup(owner, step, await bodyOf(request), {
+      device: deviceOf(request),
+      origin: new URL(request.url).origin,
+    }),
+  );
 });

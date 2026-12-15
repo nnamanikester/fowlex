@@ -22,6 +22,8 @@ import { chargesForBusiness } from "@/lib/money/schedule";
 import { choosePayments, type PaymentChoice, paymentChoiceOf } from "@/lib/payments/online";
 import { getSettings } from "@/lib/settings/service";
 import { accountLabel, type Device, pinOf, securityOf, setFirstBank, setFirstPin } from "@/lib/wallets/security";
+import { appOrigin } from "@/lib/emails/send";
+import { inviteUser, listTeam } from "@/lib/users/service";
 import { AccountModel, emailConfirmed } from "@/models/account";
 import { BusinessModel } from "@/models/business";
 import { OnboardingModel } from "@/models/onboarding";
@@ -55,6 +57,8 @@ export type SetupView = {
   categories: { key: string; name: string; on: boolean }[];
   prices: { perBird: number | null; perKg: number | null };
   /** Getting paid (6.4): how customers pay, and what each way needs. */
+  /** Your team (6.5): the invites sent so far, waiting to be accepted, and who has joined. */
+  team: { invites: { email: string; role: string }[]; joined: { name: string; role: string }[] };
   payments: {
     choice: PaymentChoice | null;
     /** Its plan has online payments; if not, the plan that adds them, to say so. */
@@ -102,23 +106,38 @@ export async function setupView(user: CurrentUser): Promise<SetupView> {
   const onboarding = await setupOf(user);
   const keeps = (onboarding.answers?.keeps ?? []) as Keep[];
   const farmId = onboarding.farmId ? String(onboarding.farmId) : null;
-  const [business, account, plan, farms, needsPayment, categories, prices, sub, entitlements, settings, security, pin, example, plans] =
-    await Promise.all([
-      BusinessModel.findOne({ _id: user.businessId }, { name: 1 }).lean(),
-      AccountModel.findById(user.accountId, { email: 1, emailConfirmedAt: 1 }).lean(),
-      planOf(user.businessId),
-      listFarms(user.businessId),
-      businessReadOnly(user.businessId),
-      listCategories(user.businessId),
-      farmPrices(user.businessId),
-      subscriptionOf(user.businessId),
-      workOutEntitlements(user.businessId),
-      getSettings(user.businessId),
-      securityOf(user.businessId),
-      pinOf(user),
-      chargesForBusiness(user.businessId, "payment", EXAMPLE_KOBO),
-      publicPlans(),
-    ]);
+  const [
+    business,
+    account,
+    plan,
+    farms,
+    needsPayment,
+    categories,
+    prices,
+    sub,
+    entitlements,
+    settings,
+    security,
+    pin,
+    example,
+    plans,
+  ] = await Promise.all([
+    BusinessModel.findOne({ _id: user.businessId }, { name: 1 }).lean(),
+    AccountModel.findById(user.accountId, { email: 1, emailConfirmedAt: 1 }).lean(),
+    planOf(user.businessId),
+    listFarms(user.businessId),
+    businessReadOnly(user.businessId),
+    listCategories(user.businessId),
+    farmPrices(user.businessId),
+    subscriptionOf(user.businessId),
+    workOutEntitlements(user.businessId),
+    getSettings(user.businessId),
+    securityOf(user.businessId),
+    pinOf(user),
+    chargesForBusiness(user.businessId, "payment", EXAMPLE_KOBO),
+    publicPlans(),
+  ]);
+  const team = await listTeam(user);
   const onlineAllowed = allows(entitlements, "online_payments");
   const onlineIn = onlineAllowed
     ? null
@@ -166,6 +185,10 @@ export async function setupView(user: CurrentUser): Promise<SetupView> {
       const own = categories.find((x) => x.key === c.key);
       return { key: c.key, name: own?.name ?? c.name, on: !own?.archived };
     }),
+    team: {
+      invites: team.invites.map((i) => ({ email: i.email, role: i.role })),
+      joined: team.users.filter((u) => !u.isYou).map((u) => ({ name: u.name, role: u.role })),
+    },
     payments: {
       choice: (settings.paymentChoice as PaymentChoice | null | undefined) ?? null,
       onlineAllowed,
@@ -339,7 +362,7 @@ export async function saveSetup(
   user: CurrentUser,
   what: string,
   input: Record<string, unknown>,
-  device?: Device,
+  { device, origin = appOrigin() }: { device?: Device; origin?: string } = {},
 ) {
   await connectDb();
   const next = input.next;
@@ -363,6 +386,13 @@ export async function saveSetup(
         if (input.pin !== input.again)
           throw new HttpError(400, "pin_mismatch", "The two PINs don't match. Type it again.", "again");
         return setFirstPin(user, input, device ?? { fingerprint: "", ip: "", userAgent: "" });
+      case "invite":
+        // The same invite as Settings → Users: on every farm, emailed, once the email is confirmed.
+        return inviteUser(
+          user,
+          { email: String(input.email ?? ""), role: String(input.role ?? ""), allFarms: true },
+          origin,
+        );
       case "farm-bank":
         return saveFarmBank(user, input);
       case "skip": {
