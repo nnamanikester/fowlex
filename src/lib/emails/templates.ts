@@ -36,6 +36,31 @@ export function passwordReset(p: { name: string; link: string; minutes: number }
   };
 }
 
+/** Confirming the email someone signed up with: the code to type, or the button. */
+export function confirmEmail(p: { name: string; code: string; link: string; minutes: number }): Built {
+  return {
+    subject: `${p.code} is your Fowlex code`,
+    preheader: `Enter it in Fowlex to confirm your email. It works for ${p.minutes} minutes.`,
+    title: "Confirm your email",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Welcome to Fowlex. Enter this code where you're signing up to confirm this email is yours.",
+      },
+      { kind: "code", label: "Your code", value: p.code },
+      { kind: "text", text: "Or confirm it with one tap:" },
+      { kind: "button", label: "Confirm my email", href: p.link },
+      {
+        kind: "note",
+        tone: "info",
+        text: `The code and the button work once, for ${p.minutes} minutes. If you didn't sign up for Fowlex, ignore this email.`,
+      },
+    ],
+    reason: "You get this because this email was used to sign up for Fowlex.",
+  };
+}
+
 export function teamInvite(p: { inviter: string; farm: string; role: string; link: string; days: number }): Built {
   return {
     subject: `${p.inviter} invited you to ${p.farm}`,
@@ -199,14 +224,39 @@ export function paymentReceipt(p: {
   balanceKobo: number;
   link: string;
   /**
-   * The split of a payment made through Paystack (chargesFor): the charges the farm carries on it,
-   * listed so the receipt shows what the pay page showed. The customer paid the amount either way.
+   * The split of a payment made through Paystack (chargesFor), listed so the receipt shows what the
+   * pay page showed: Paystack's fee paid by the customer on top (with what they paid in all), or
+   * carried by the farm, and Fowlex's charge, carried by the farm.
    */
-  charges?: Pick<Charges, "paystackFee" | "fowlexCharge" | "net"> | null;
+  charges?:
+    | (Pick<Charges, "paystackFee" | "fowlexCharge" | "net"> & Partial<Pick<Charges, "feePaidBy" | "total" | "amount">>)
+    | null;
 }): Built {
   const paidOff = p.balanceKobo <= 0;
+  const onTop = p.charges?.feePaidBy === "customer";
+  // What the customer paid on top of the bill: Paystack's fee as they were asked it.
+  const paidIn = p.charges?.total ?? p.amountKobo;
+  const added = p.charges ? Math.max(0, paidIn - (p.charges.amount ?? p.amountKobo)) : 0;
   const carried = (label: string, minor: number) =>
     minor > 0 ? [{ label: `${label}, paid by ${p.farm}`, value: formatNaira(minor) }] : [];
+  const split = !p.charges
+    ? []
+    : onTop
+      ? [
+          ...(added > 0
+            ? [
+                { label: "Paystack's fee, paid by you on top", value: formatNaira(added) },
+                { label: "You paid in all", value: formatNaira(paidIn) },
+              ]
+            : []),
+          ...carried("Fowlex's charge", p.charges.fowlexCharge),
+          { label: `${p.farm} receives`, value: formatNaira(p.charges.net) },
+        ]
+      : [
+          ...carried("Paystack's fee", p.charges.paystackFee),
+          ...carried("Fowlex's charge", p.charges.fowlexCharge),
+          { label: `${p.farm} receives`, value: formatNaira(p.charges.net) },
+        ];
   return {
     subject: `Payment received: ${formatNaira(p.amountKobo)} for ${p.number}`,
     preheader: paidOff
@@ -224,13 +274,7 @@ export function paymentReceipt(p: {
           { label: "On", value: longDay(p.date) },
           { label: "By", value: p.method },
           ...(p.reference ? [{ label: "Reference", value: p.reference }] : []),
-          ...(p.charges
-            ? [
-                ...carried("Paystack's fee", p.charges.paystackFee),
-                ...carried("Fowlex's charge", p.charges.fowlexCharge),
-                { label: `${p.farm} receives`, value: formatNaira(p.charges.net) },
-              ]
-            : []),
+          ...split,
           { label: "Left to pay", value: paidOff ? "Nothing: paid in full" : formatNaira(p.balanceKobo) },
         ],
       },

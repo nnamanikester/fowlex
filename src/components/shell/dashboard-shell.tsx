@@ -21,14 +21,17 @@ const COLLAPSED_KEY = "fowlex_nav_collapsed";
  * The signed-in frame. From lg: the charcoal sidebar (foldable to a rail with `[`) beside the page,
  * under a header with where you are and the page's actions. Below lg: a slim header and a tab bar
  * along the bottom, with the full sidebar a tap away. ⌘K searches everything; G then a letter
- * jumps to a page. `banner` sits above everything (the Paystack test-mode bar).
+ * jumps to a page. `banner` sits above everything (the Paystack test-mode bar); `nudge` sits at the
+ * top of the page, in its flow (never over the tab bar), and stays put as pages change.
  */
 export function DashboardShell({
   banner,
+  nudge,
   headerActions,
   children,
 }: {
   banner?: React.ReactNode;
+  nudge?: React.ReactNode;
   headerActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -77,7 +80,8 @@ export function DashboardShell({
         >
           Skip to content
         </a>
-        {banner && <div className="sticky top-0 z-40">{banner}</div>}
+        {/* Under the phone's status bar when it's open from the home screen (no gap anywhere else). */}
+        {banner && <div className="sticky top-0 z-40 bg-canvas pt-[env(safe-area-inset-top)]">{banner}</div>}
         <div className="flex">
           <aside
             aria-label="Sidebar"
@@ -112,7 +116,7 @@ export function DashboardShell({
               />
               <aside
                 aria-label="Menu"
-                className="absolute inset-y-0 left-0 w-[18rem] max-w-[85vw] animate-slide-in-left overflow-hidden shadow-pop"
+                className="absolute inset-y-0 left-0 w-[18rem] max-w-[85vw] animate-slide-in-left overflow-hidden bg-nav pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-pop"
               >
                 <Sidebar />
                 <button
@@ -134,7 +138,12 @@ export function DashboardShell({
               onMenu={() => setDrawer(true)}
               onSearch={openPalette}
             />
-            <main id="main" tabIndex={-1} className="flex-1 px-4 pb-28 pt-6 outline-none md:px-8 md:pt-8 lg:pb-12">
+            <main
+              id="main"
+              tabIndex={-1}
+              className="flex-1 px-[max(1rem,env(safe-area-inset-left))] pb-28 pt-6 outline-none md:px-8 md:pt-8 lg:pb-12"
+            >
+              {nudge}
               <div key={pathname} className="mx-auto w-full max-w-[72rem] animate-slide-up">
                 {children}
               </div>
@@ -176,8 +185,12 @@ function Header({
   return (
     <header
       className={cn(
-        "sticky z-30 flex h-16 items-center gap-2 px-3 transition-[background-color,border-color,box-shadow] duration-200 md:px-8",
-        banner ? "top-8" : "top-0",
+        "sticky z-30 flex items-center gap-2 px-3 transition-[background-color,border-color,box-shadow] duration-200 md:px-8",
+        // Clear of the status bar and the notch, open from the home screen (all 0 in a browser).
+        "pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
+        banner
+          ? "top-[calc(2rem+env(safe-area-inset-top))] h-16"
+          : "top-0 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)]",
         scrolled ? "border-b border-line bg-canvas/80 backdrop-blur-md" : "border-b border-transparent",
       )}
     >

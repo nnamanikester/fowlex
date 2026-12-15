@@ -9,6 +9,7 @@ import { PageHeader, StatCard } from "@/components/kit";
 import { TopUp } from "@/components/wallet/wallet-panel";
 import { requireUser } from "@/lib/auth/current-user";
 import { formatMoney } from "@/lib/money";
+import { feePayerOf } from "@/lib/money/schedule";
 import { settleWallets } from "@/lib/wallets/jobs";
 import { walletLines, walletOverview } from "@/lib/wallets/statement";
 
@@ -35,7 +36,11 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
   const user = await requireUser();
   // Anything paid or sent whose webhook never came is settled before the wallet is shown.
   await settleWallets(new Date(), { businessId: user.businessId }).catch(() => undefined);
-  const [wallet, lines] = await Promise.all([walletOverview(user.businessId), walletLines(user.businessId)]);
+  const [wallet, lines, feePaidBy] = await Promise.all([
+    walletOverview(user.businessId),
+    walletLines(user.businessId),
+    feePayerOf(user.businessId),
+  ]);
   const money = (minor: number) => formatMoney(minor, wallet.currency);
   const topup = (await searchParams).topup;
   return (
@@ -43,7 +48,9 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
       <PageHeader
         title="Wallet"
         description="Money customers pay online lands here, less the charges on it. Top up, pay from it, and withdraw to the business's bank."
-        actions={<TopUp currency={wallet.currency} returned={typeof topup === "string" ? topup : null} />}
+        actions={
+          <TopUp currency={wallet.currency} feePaidBy={feePaidBy} returned={typeof topup === "string" ? topup : null} />
+        }
       />
       <div className="space-y-6">
         <section aria-label="Wallet figures" className="grid gap-4 sm:grid-cols-3">

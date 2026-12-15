@@ -15,6 +15,7 @@ import type { Charges } from "@/lib/money/charges";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { startCheckout, startTransferCharge } from "@/lib/paystack/collect";
 import { appNameOf, type FarmBank, farmBankOf } from "@/lib/settings/rules";
+import { paymentChoiceOf } from "@/lib/payments/online";
 import { depositMetadata, letGo, settleDeposit } from "@/lib/wallets/deposits";
 import { CollectionModel } from "@/models/collection";
 import { CustomerModel } from "@/models/customer";
@@ -60,8 +61,9 @@ export type CollectionView = {
   status: "waiting" | "paid" | "expired";
   paidAt: string | null;
   /**
-   * The split of what the customer pays (src/lib/money/charges.ts): Paystack's fee and Fowlex's
-   * charge, carried by the business, and what it gets. On a newly shown transfer account.
+   * The split of what the customer pays (src/lib/money/charges.ts): Paystack's fee (on top, or
+   * carried by the business), Fowlex's charge, and what the business gets. On a newly shown
+   * transfer account.
    */
   charges?: Charges;
 };
@@ -97,9 +99,12 @@ const view = (c: Doc, invoiceNumber: string): CollectionView => ({
 });
 
 /**
- * A bank account to pay what's left on an invoice by transfer. The customer pays what's owed and
- * the business carries the charges on it (Paystack's fee, Fowlex's charge), shown in `charges`
- * before anyone pays, the same split the receipt and the ledger use. One still waiting
+ * A bank account to pay what's left on an invoice by transfer. When the customer pays Paystack's
+ * fee (the fee schedule's `feePaidBy`, as Fowlex's Paystack is set), the account asks for what's
+ * owed plus the fee: Paystack's "pass charges to customer" adds its fee at its checkout, not to an
+ * account made for a transfer charge, and a transfer of any other amount is sent back. Otherwise it
+ * asks what's owed and the business carries the fee. Fowlex's charge is the business's either way.
+ * The split is shown in `charges` before anyone pays, the same split the receipt and the ledger use. One still waiting
  * for the same bill is shown again rather than made anew, so the customer never has two accounts
  * for one bill. `by` is who asked (someone at the farm, or the customer in the portal).
  */
@@ -114,8 +119,8 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     throw new HttpError(409, "void", `${invoice.number} is void, so nothing is owed on it.`);
   const owed = invoice.totalKobo - invoice.paidKobo;
   if (owed <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
-  const amount = owed;
-  const charges = await chargesForBusiness(businessId, "payment", amount);
+  const charges = await chargesForBusiness(businessId, "payment", owed);
+  const amount = charges.total;
 
   const open = await CollectionModel.findOne({
     businessId,
@@ -142,6 +147,7 @@ export async function collectByTransfer(businessId: string, invoiceId: string, b
     reference,
     amountKobo: amount,
     invoiceKobo: owed,
+    feePaidBy: charges.feePaidBy,
     email,
     walletId,
     expiresAt,
@@ -245,7 +251,10 @@ export type PayPage = {
   online: boolean;
   /** The farm's own bank account (Settings), to transfer to directly; null when none is set. */
   bank: FarmBank | null;
-  /** The split of paying what's left: the customer pays it, the farm carries the charges. */
+  /**
+   * The split of paying what's left: the customer pays it (plus Paystack's fee on top, when they pay
+   * that), and the farm carries the rest of the charges.
+   */
   charges: Charges;
 };
 
@@ -294,7 +303,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     state: invoice.state,
     account: open ? view(open as unknown as Doc, invoice.number) : null,
     lastPaid: paid?.paidAt ? { amountKobo: paid.amountKobo, at: paid.paidAt.toISOString() } : null,
-    online: planAllows(entitlements, "online_payments"),
+    online: planAllows(entitlements, "online_payments") && (await paymentChoiceOf(invoice.businessId)) !== "manual",
     bank: farmBankOf(settings),
     charges,
   };
@@ -323,6 +332,8 @@ export async function checkoutByLink(token: string, origin: string) {
     throw new HttpError(409, "void", `${invoice.number} is void, so nothing is owed on it.`);
   const amount = invoice.totalKobo - invoice.paidKobo;
   if (amount <= 0) throw new HttpError(409, "paid", `${invoice.number} is paid in full.`);
+  // Paystack's checkout adds its own fee on top when the customer pays it: it's asked the bill.
+  const { feePaidBy } = await chargesForBusiness(invoice.businessId, "payment", amount);
   const customer = await CustomerModel.findById(invoice.customerId, { email: 1 }).lean();
   const reference = referenceFor("chk", invoice.number);
   const email = payerEmail(customer?.email, invoice.number);
@@ -335,6 +346,8 @@ export async function checkoutByLink(token: string, origin: string) {
     invoiceId: invoice._id,
     reference,
     amountKobo: amount,
+    invoiceKobo: amount,
+    feePaidBy,
     email,
     walletId,
   });

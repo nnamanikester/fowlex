@@ -60,6 +60,12 @@ export const toPaymentView = (p: PaymentDoc): BillingPaymentView => ({
   refundedKobo: p.refundedKobo ?? 0,
 });
 
+/** Where Paystack may send an owner back to: the billing page, or setting up after sign-up. */
+export const RETURN_PATHS = ["/settings/billing", "/setup"] as const;
+/** The page Paystack sends the owner back to (with the reference): one of RETURN_PATHS, else billing. */
+export const returnPath = (asked: unknown) =>
+  RETURN_PATHS.includes(asked as (typeof RETURN_PATHS)[number]) ? (asked as string) : "/settings/billing";
+
 /** A checkout's reference: whose it is, and random, so it's never guessed or reused. */
 export const checkoutReference = (businessId: unknown) =>
   `bill_${String(businessId)}_${randomBytes(5).toString("hex")}`;
@@ -157,6 +163,8 @@ const FAILED = ["failed", "abandoned", "reversed"];
  * Records what Paystack says about one of Fowlex's payments, once: paid (claimed in the same
  * transaction as what it pays for, so the webhook and the owner's return arriving together apply
  * it once), refused, or still waiting. A payment for less than was due stays waiting, for staff.
+ * More than was due is Paystack's fee passed on to the owner (Fowlex's Paystack has "pass charges
+ * to customer" on): kept as `paidKobo`, never an overpayment; the price and its invoice stay as due.
  */
 export async function recordVerified(payment: PaymentDoc, verified: Verified | null, now = new Date()) {
   const businessId = String(payment.businessId);
@@ -177,6 +185,7 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
             status: "success",
             paidAt: verified.paidAt ?? now,
             feeKobo: verified.feeKobo,
+            paidKobo: verified.amountKobo,
             channel: verified.channel,
             failure: "",
           },

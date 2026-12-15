@@ -28,9 +28,19 @@ const schema = new Schema({
     },
   },
   reference: { type: String, required: true },
+  /**
+   * What Fowlex asked Paystack for: the bill, plus Paystack's fee on a transfer account when the
+   * customer pays it (Paystack's checkout adds its fee itself, so a checkout asks the bill).
+   */
   amountKobo: { type: Number, required: true, min: 1 },
-  /** What it pays off on the invoice, when the customer also pays Paystack's charge on top. */
+  /** The bill: what it pays off on the invoice (or tops up the wallet by), when that differs from `amountKobo`. */
   invoiceKobo: { type: Number, default: null, min: 1 },
+  /**
+   * Who was asked to pay Paystack's fee when it was asked for (the fee schedule's `feePaidBy` then),
+   * so it settles that way whatever the setting is by the time the money comes. Null: the business
+   * (everything asked for before the setting).
+   */
+  feePaidBy: { type: String, enum: ["customer", "business", null], default: null },
   /** The email Paystack was given: the customer's, or one made from the invoice number. */
   email: { type: String, required: true },
   accountNumber: { type: String, default: "" },
@@ -42,6 +52,8 @@ const schema = new Schema({
   authorizationUrl: { type: String, default: "" },
   /** What Paystack kept for taking it, once paid: booked as a bank charge. */
   feeKobo: { type: Number, default: 0 },
+  /** What the payer really paid, once paid (Paystack's verified amount: with its fee, when they paid it). */
+  paidKobo: { type: Number, default: null },
   /** waiting: saved, the payer sent to Paystack; expired: never paid (or Paystack wouldn't start it). */
   status: { type: String, enum: ["waiting", "paid", "expired"], default: "waiting" },
   /** The business wallet the money goes to, once paid. */

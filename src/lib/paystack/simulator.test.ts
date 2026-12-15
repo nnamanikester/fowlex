@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { payCharge, resetSimulator, simulate } from "./simulator";
+import { configureSimulator, payCharge, resetSimulator, simulate } from "./simulator";
 
 const call = (method: string, path: string, body: unknown = {}, query: Record<string, string> = {}) =>
   simulate<Record<string, unknown>>(method, path, query, body);
@@ -104,7 +104,13 @@ describe("paystack simulator's ledger", () => {
     });
     payCharge("bill_2");
     payCharge("bill_2");
-    expect(call("GET", "/balance").data).toEqual([{ currency: "NGN", balance: 10_000_000 + 1_000_000 - 25_000 }]);
+    // Paystack's fee passed on at checkout: ₦10,253.81 charged, ₦253.81 kept, ₦10,000 landed.
+    expect(call("GET", "/transaction/verify/bill_2").data).toMatchObject({
+      amount: 1_025_381,
+      requested_amount: 1_000_000,
+      fees: 25_381,
+    });
+    expect(call("GET", "/balance").data).toEqual([{ currency: "NGN", balance: 10_000_000 + 1_000_000 }]);
     call("POST", "/refund", { transaction: "bill_2", amount: 400_000 });
     call("POST", "/refund", { transaction: "nothing" });
     const rows = call("GET", "/balance/ledger", {}, { perPage: "10" }).data as unknown as {
@@ -115,5 +121,27 @@ describe("paystack simulator's ledger", () => {
     expect(call("GET", `/transaction/${rows[1].model_row}`).data).toMatchObject({ reference: "bill_2" });
     expect(call("GET", `/refund/${rows[0].model_row}`).data).toMatchObject({ transaction_reference: "bill_2" });
     expect(call("GET", "/transfer/99").httpStatus).toBe(404);
+  });
+
+  it("keeps its fee from what's charged when it isn't passed on, and on transfer accounts and saved cards", () => {
+    configureSimulator({ passFees: false });
+    call("POST", "/transaction/initialize", {
+      reference: "bill_3",
+      amount: 1_000_000,
+      email: "ada@f.com",
+      callback_url: "http://localhost:3000/x",
+    });
+    payCharge("bill_3");
+    expect(call("GET", "/transaction/verify/bill_3").data).toMatchObject({
+      amount: 1_000_000,
+      requested_amount: 1_000_000,
+      fees: 25_000,
+    });
+    configureSimulator({ passFees: true });
+    call("POST", "/charge", { reference: "acct_1", amount: 1_000_000, email: "a@f.com", bank_transfer: {} });
+    payCharge("acct_1");
+    expect(call("GET", "/transaction/verify/acct_1").data).toMatchObject({ amount: 1_000_000, fees: 25_000 });
+    call("POST", "/transaction/charge_authorization", { reference: "sub_9", amount: 1_000_000, email: "a@f.com" });
+    expect(call("GET", "/transaction/verify/sub_9").data).toMatchObject({ amount: 1_000_000, fees: 25_000 });
   });
 });

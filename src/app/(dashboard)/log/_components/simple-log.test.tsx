@@ -9,7 +9,9 @@ import type { BatchView } from "@/lib/batches/service";
 import { addDays } from "@/lib/dates";
 import { scheduleFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
+import { KEYS } from "@/lib/install/client";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { browseAs, browseAsComputer, UA } from "@/test/user-agents";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
@@ -17,6 +19,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/log",
 }));
 vi.mock("@/lib/logs/service", () => ({ NO_TOTALS: {} }));
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 
 const TODAY = "2026-12-07"; // A Monday.
 
@@ -116,6 +122,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  browseAsComputer();
+  window.sessionStorage.clear();
 });
 
 const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -146,6 +154,27 @@ function feed(opened: number, now: "End" | "Home" = "Home") {
 }
 
 describe("the simple log", () => {
+  it("suggests the home screen to a farm hand on a phone once the day is saved, never before", async () => {
+    browseAs(UA.androidFirefox);
+    window.localStorage.setItem(KEYS.visits, "1");
+    renderSimple();
+    const card = () => screen.queryByRole("region", { name: "Add Fowlex to your home screen" });
+    pick();
+    expect(card()).toBeNull();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(0);
+    next();
+    noExtras();
+    next();
+    expect(card()).toBeNull();
+    tap(/Save/);
+    expect(await screen.findByRole("heading", { name: "Saved" })).toBeTruthy();
+    expect(card()).not.toBeNull();
+    tap("Show me how");
+    expect(screen.getByText("Tap Install app")).toBeTruthy();
+  });
+
   it("logs a normal day in a few taps, says it back in plain words, then saves", async () => {
     renderSimple();
     pick();

@@ -126,7 +126,14 @@ describe("getCurrentUser", () => {
       name: "Ada",
       email: "ada@fowlex.com",
       role: "manager",
+      onHomeScreen: false,
     });
+  });
+
+  it("knows when they've opened Fowlex from a phone's home screen", async () => {
+    const user = await signedIn();
+    await AccountModel.updateOne({ _id: user.accountId }, { $set: { homeScreenAt: new Date() } });
+    expect(await getCurrentUser()).toMatchObject({ onHomeScreen: true });
   });
 
   it("ends at once when the membership is turned off or changed, or the account's version moves on", async () => {

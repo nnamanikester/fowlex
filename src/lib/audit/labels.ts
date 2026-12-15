@@ -7,6 +7,8 @@ export const EVENT_LABELS: Record<string, string> = {
   password_reset_requested: "Reset link sent",
   password_reset: "Password reset",
   joined: "Joined",
+  signed_up: "Signed up",
+  email_confirmed: "Email confirmed",
   withdrawal_pin_set: "Withdrawal PIN set",
   withdrawal_pin_locked: "Withdrawal PIN locked",
 };

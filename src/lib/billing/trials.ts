@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 
 import { chargeDue } from "./charge";
 import { CARD_CHECK_KOBO } from "./card";
-import { checkoutReference } from "./payments";
+import { checkoutReference, returnPath } from "./payments";
 import { openCheckout } from "./paystack";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
 import { adminAction, REASON_MIN } from "@/lib/admin/audit";
@@ -26,7 +26,7 @@ const DAY = 86_400_000;
 export const TRIAL_REMINDER_DAYS = [7, 3, 1];
 
 /** Opens Paystack's card checkout for the card check: card only, refunded once it's saved. */
-export async function startCardCheck(actor: CurrentUser, origin: string) {
+export async function startCardCheck(actor: CurrentUser, origin: string, returnTo?: unknown) {
   const reference = checkoutReference(actor.businessId);
   await connectDb();
   const sub = await subscriptionOf(actor.businessId);
@@ -44,7 +44,7 @@ export async function startCardCheck(actor: CurrentUser, origin: string) {
     email: actor.email,
     amountKobo: CARD_CHECK_KOBO,
     reference,
-    callbackUrl: `${origin}/settings/billing`,
+    callbackUrl: `${origin}${returnPath(returnTo)}`,
     channels: ["card"],
     metadata: { purpose: "fowlex_card_check", businessId: actor.businessId },
   });

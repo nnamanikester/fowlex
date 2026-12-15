@@ -6,9 +6,10 @@ import { Field, FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
 import { formatNairaPlain, nairaToKobo } from "@/lib/money";
-import type { ChargeRate, FeeSchedule } from "@/lib/money/charges";
+import type { ChargeRate, FeePayer, FeeSchedule } from "@/lib/money/charges";
 
 type Plan = { key: string; name: string };
 type Problem = { message: string; field?: string };
@@ -34,7 +35,8 @@ const rateOf = (r: RateText) => ({ percentBps: bps(r.percent), flatMinor: kobo(r
 
 /**
  * What's charged on money, in the console (plans.edit): Paystack's fees for each country (its
- * published schedule until changed here), and Fowlex's own charge on payments and payouts for each
+ * published schedule until changed here), who pays Paystack's fee on money in (as the Paystack
+ * Dashboard is set: the customer, on top, unless changed), and Fowlex's own charge on payments and payouts for each
  * plan (none until set). A change applies to every charge worked out from then on; saving asks why,
  * and is audited.
  */
@@ -68,6 +70,7 @@ function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] 
   const [payFlat, setPayFlat] = React.useState(naira(initial.payment.flatMinor));
   const [payFrom, setPayFrom] = React.useState(naira(initial.payment.flatFromMinor));
   const [payCap, setPayCap] = React.useState(naira(initial.payment.capMinor));
+  const [feePaidBy, setFeePaidBy] = React.useState<FeePayer>(initial.feePaidBy ?? "customer");
   const [bands, setBands] = React.useState(
     initial.transfer.map((b) => ({ upTo: naira(b.upToMinor), fee: naira(b.feeMinor) })),
   );
@@ -109,6 +112,7 @@ function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] 
                 flatFromMinor: kobo(payFrom),
                 capMinor: kobo(payCap),
               },
+              feePaidBy,
               transfer: bands.map((b) => ({ upToMinor: kobo(b.upTo), feeMinor: kobo(b.fee) })),
               fowlex: Object.fromEntries(
                 Object.entries(fowlex).map(([key, r]) => [
@@ -132,8 +136,27 @@ function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] 
       <Panel
         label="Paystack on payments"
         title={`Paystack's fee on payments (${region})`}
-        description="What Paystack keeps of each payment a business takes. The business carries it."
+        description="What Paystack keeps of each payment a business takes."
       >
+        <div className="space-y-2 border-b border-line px-5 py-4">
+          <p className="text-sm font-semibold text-fg">Who pays Paystack&apos;s fee</p>
+          <Segmented
+            label="Who pays Paystack's fee"
+            value={feePaidBy}
+            onChange={setFeePaidBy}
+            options={[
+              { value: "customer", label: "The customer, on top" },
+              { value: "business", label: "The business" },
+            ]}
+          />
+          <p className="text-xs text-fg-muted">
+            {feePaidBy === "customer"
+              ? "The customer pays the bill plus Paystack's fee; the business gets the bill, less Fowlex's charge."
+              : "The customer pays the bill; Paystack's fee comes off what the business gets."}{" "}
+            It must match the Paystack Dashboard: Settings → Preferences → who pays the transaction fees.
+          </p>
+          {error("feePaidBy") && <FormAlert title={error("feePaidBy")!} />}
+        </div>
         <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
           <Field id="pay-percent" label="Percentage (%)" error={error("payment")}>
             {(a11y) => (

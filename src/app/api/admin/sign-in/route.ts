@@ -7,7 +7,7 @@ import { checkAdminPassword } from "@/lib/admin/service";
 /**
  * Step one of signing in to the console: email and password. Right, and the answer says what comes
  * next (`code`, or `enrol` for someone with no authenticator yet), with a ten-minute cookie that
- * proves the password was given. Never a session: that takes a code. A wrong password is logged,
+ * proves the password was given (and whether to keep them signed in for 30 days). Never a session: that takes a code. A wrong password is logged,
  * with the email typed.
  */
 export const POST = adminRoute(async (request: Request) => {
@@ -26,5 +26,7 @@ export const POST = adminRoute(async (request: Request) => {
     adminId: String(user._id),
     sessionVersion: user.sessionVersion,
     stage,
+    // "Keep me signed in", carried to the code step that starts the session.
+    remember: body?.remember === true,
   });
 });

@@ -37,6 +37,8 @@ export type CurrentUser = {
   name: string;
   email: string;
   role: Role;
+  /** They've opened Fowlex from a phone's home screen before (Account.homeScreenAt). */
+  onHomeScreen?: boolean;
 };
 
 /** Reads the session cookie, then checks the membership and its account in the database. Never cached on its own. */
@@ -64,6 +66,7 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     email: 1,
     status: 1,
     sessionVersion: 1,
+    homeScreenAt: 1,
   }).lean();
   if (!account || account.status !== "active" || account.sessionVersion !== claims.sessionVersion) return null;
 
@@ -80,6 +83,7 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     name: account.name,
     email: account.email,
     role,
+    onHomeScreen: !!account.homeScreenAt,
   };
 }
 

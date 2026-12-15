@@ -93,6 +93,21 @@ describe("signing in to the console", () => {
     });
   });
 
+  it("keeps them signed in for 30 days when they ask, through the code step", async () => {
+    const user = await makePlatformUser();
+    keep(await password(post("/api/sign-in", { email: "ada@fowlex.com", password: ADMIN_PASSWORD, remember: true })));
+    const second = await sendCode({ code: codeAt(Date.now()) });
+    expect(second.status).toBe(200);
+    expect(second.headers.getSetCookie().find((c) => c.startsWith(`${ADMIN_COOKIE}=`))).toMatch(/Max-Age=2592000/i);
+    expect(await verifyAdminSession(jar.get(ADMIN_COOKIE))).toMatchObject({ adminId: user.id, remember: true });
+    // Without ticking it: eight hours, as before.
+    jar.clear();
+    await signIn();
+    const plain = await sendCode({ code: codeAt(Date.now() + 30_000) });
+    expect(plain.headers.getSetCookie().find((c) => c.startsWith(`${ADMIN_COOKIE}=`))).toMatch(/Max-Age=28800/i);
+    expect(await verifyAdminSession(jar.get(ADMIN_COOKIE))).toMatchObject({ remember: false });
+  });
+
   it("can't be done without a code: no pending sign-in, no code, a wrong one or a replayed one", async () => {
     await makePlatformUser();
     // Straight to the code, no password first.

@@ -20,7 +20,7 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/payments/rules";
 import { payLinkToken } from "@/lib/collections/service";
 import { portalInvoice } from "@/lib/portal/service";
 import { paystackMode } from "@/lib/paystack/client";
-import { hasFeature } from "@/lib/plans/guard";
+import { takesPaymentsOnline } from "@/lib/payments/online";
 import { farmBankOf } from "@/lib/settings/rules";
 import { readSettings } from "@/lib/settings/service";
 
@@ -52,7 +52,7 @@ async function Invoice({ params }: Pick<PageProps<"/portal/invoices/[id]">, "par
   const bank = farmBankOf(settings);
   const owed = i.balanceKobo > 0;
   // Card, bank app or USSD: the invoice's own pay link, for a business that takes payments online.
-  const online = await hasFeature(user.businessId, "online_payments");
+  const online = await takesPaymentsOnline(user.businessId);
   const payUrl = online && owed && i.state !== "void" ? `/pay/${await payLinkToken(user.businessId, i.id)}` : null;
   return (
     <>

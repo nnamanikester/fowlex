@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
 import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner } from "@/components/kit";
+import { InstallBanner, ReportHomeScreen } from "@/components/install/install-banner";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
@@ -21,6 +22,8 @@ import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
 import { membershipsOf } from "@/lib/auth/memberships";
 import { farmIdsOf } from "@/lib/farms/service";
 import { OnFarm } from "@/components/on-farm";
+import { redirect } from "next/navigation";
+import { setupPending } from "@/lib/onboarding/setup";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -36,7 +39,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 
 async function SignedIn({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const { id, accountId, name, email, role, businessId, access, allFarms = false } = user;
+  const { id, accountId, name, email, role, businessId, access, allFarms = false, onHomeScreen = false } = user;
+  // A business that just signed up: its owners set it up first (staff who join never see setup).
+  if (role === "owner" && (await setupPending(businessId))) redirect("/setup");
   // Every farm in view: the batches and the stock of each of them.
   const inView = await farmIdsOf(user);
   const each = <T,>(load: (farmId: string) => Promise<T[]>) =>
@@ -87,7 +92,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   ) : undefined;
   return (
     <WorkspaceProvider
-      me={{ id, name, email, role }}
+      me={{ id, name, email, role, onHomeScreen }}
       farmName={appNameOf(settings)}
       farms={farmsWithin(access, farms)}
       farmId={user.farmId}
@@ -100,9 +105,12 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     >
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
+      <ReportHomeScreen known={onHomeScreen} />
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>
-        <DashboardShell banner={banner}>{children}</DashboardShell>
+        <DashboardShell banner={banner} nudge={<InstallBanner />}>
+          {children}
+        </DashboardShell>
       </OnFarm>
     </WorkspaceProvider>
   );

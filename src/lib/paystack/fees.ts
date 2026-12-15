@@ -26,17 +26,24 @@ export function transferFee(amount: number, region: MoneyRegion, bands?: Transfe
 }
 
 /**
- * What to ask for so that `amount` is left once Paystack takes its fee: the customer pays the
- * charge, the way Paystack's checkout passes it on. The smallest such amount, to the minor unit.
+ * What the customer pays so that `amount` is left once Paystack keeps its fee: the way Paystack's
+ * "pass charges to customer" works it out (https://support.paystack.com/en/articles/2130306):
+ * `(amount + flat) / (1 − percent)`, rounded up to the minor unit, the flat part only when that
+ * comes to its threshold or more (₦2,500 in Nigeria), and `amount + cap` once the fee would pass
+ * the cap. Paystack reports the difference as its fee, so the business is left exactly `amount`.
+ * Real Nigerian payments match it to the kobo (₦10,000 → ₦10,253.81, ₦80,000 → ₦81,319.80).
  */
 export function withFee(amount: number, region: MoneyRegion, schedule?: PaymentFeeSchedule) {
+  assertMinor(amount);
   if (amount <= 0) return amount;
-  const fee = (gross: number) => paymentFee(gross, region, schedule);
-  let gross = amount;
-  // The fee grows with what's asked: settle on it in a few steps, then step up past any rounding.
-  for (let i = 0; i < 10; i++) gross = amount + fee(gross);
-  while (gross - fee(gross) < amount) gross += 1;
-  while (gross - 1 - fee(gross - 1) >= amount) gross -= 1;
+  const s = schedule ?? moneyConfig(region).paymentFee;
+  const keep = 10_000 - s.percentBps;
+  if (keep <= 0) throw new RangeError("Paystack can't keep all of a payment.");
+  // Whole numbers throughout: (x × 10,000) ÷ what's kept of each 10,000, rounded up.
+  const grossUp = (x: number) => Math.floor((x * 10_000 + keep - 1) / keep);
+  let gross = grossUp(amount);
+  if (gross >= s.flatFromMinor) gross = grossUp(amount + s.flatMinor);
+  if (s.capMinor !== null && gross - amount > s.capMinor) gross = amount + s.capMinor;
   return gross;
 }
 

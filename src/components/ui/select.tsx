@@ -29,6 +29,8 @@ type Props = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "onChange" | "o
   /** Called like a native select's: `e.target.value` is the choice. */
   onChange?: (e: { target: { value: string; name?: string; id?: string } }) => void;
   onBlur?: (e: { target: { value: string; name?: string; id?: string } }) => void;
+  /** What the field says while nothing is chosen; never one of the choices. */
+  placeholder?: string;
 };
 
 /**
@@ -51,6 +53,7 @@ export const Select = React.forwardRef<HTMLButtonElement, Props>(function Select
     "aria-labelledby": labelledBy,
     "aria-describedby": describedBy,
     "aria-invalid": invalid,
+    placeholder,
   },
   ref,
 ) {
@@ -200,7 +203,7 @@ export const Select = React.forwardRef<HTMLButtonElement, Props>(function Select
         )}
       >
         <span className={cn("min-w-0 flex-1 truncate", !selected?.value && "text-fg-subtle")}>
-          {selected?.label ?? ""}
+          {selected?.label ?? placeholder ?? ""}
         </span>
         <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-subtle" />
       </button>

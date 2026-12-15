@@ -19,6 +19,7 @@ import { teamInvite } from "@/lib/emails/templates";
 import { farmOptions } from "@/lib/farms/options";
 import { describeAccess, type FarmAccess } from "@/lib/farms/view";
 import { type AccountDocument, AccountModel } from "@/models/account";
+import { requireConfirmedEmail } from "@/lib/onboarding/email";
 import { InviteModel } from "@/models/invite";
 import { CustomerModel } from "@/models/customer";
 import { type UserDocument, UserModel } from "@/models/user";
@@ -118,6 +119,8 @@ export async function inviteUser(
   const email = normaliseEmail(input.email);
   if (!EMAIL.test(email)) throw new HttpError(400, "invalid_email", "Enter a valid email, like musa@fowlex.com.");
   if (!isTeamRole(input.role)) throw new HttpError(400, "invalid_role", "Choose owner, manager or staff.");
+  // Someone who just signed up proves their own email before bringing anyone else in.
+  await requireConfirmedEmail(actor.accountId, "invite people");
   await connectDb();
   const access = await farmAccessFrom(actor.businessId, input);
   if (await UserModel.exists({ businessId: actor.businessId, email }))
@@ -280,9 +283,15 @@ export async function acceptInvite(
         );
         if (!invite) return { ok: false, reason: "invalid-link" } as const;
         if (invite.role === "customer") setActor({ id: String(userId), name: who, origin: "customer" });
+        // The link came to their email, so following it proves the address is theirs.
         account ??= (
-          await AccountModel.create([{ email: invite.email, name, passwordHash, lastLoginAt: now }], { session })
+          await AccountModel.create(
+            [{ email: invite.email, name, passwordHash, lastLoginAt: now, emailConfirmedAt: now }],
+            { session },
+          )
         )[0];
+        if (account.emailConfirmedAt === null)
+          await AccountModel.updateOne({ _id: account._id }, { $set: { emailConfirmedAt: now } }, { session });
         const customer = invite.role === "customer";
         const [user] = await UserModel.create(
           [

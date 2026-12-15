@@ -9,9 +9,12 @@ import {
   ACCOUNT_COOKIE,
   accountCookie,
   clearedAccountCookie,
+  clearedSignupCookie,
   sessionCookie,
   signAccount,
   signSession,
+  signSignup,
+  signupCookie,
   verifyAccount,
 } from "./jwt";
 import { homeFor, type Role } from "./permissions";
@@ -96,6 +99,7 @@ export async function startSession(response: NextResponse, member: Member, accou
   });
   response.cookies.set(sessionCookie(token));
   response.cookies.set(clearedAccountCookie);
+  response.cookies.set(clearedSignupCookie);
   // The farm chosen in another business means nothing here.
   response.cookies.set(FARM_COOKIE, "", { path: "/", maxAge: 0 });
   await inBusiness(member.businessId, () => logEvent("signed_in", member));
@@ -117,6 +121,18 @@ export async function signInto(account: { _id: Types.ObjectId; sessionVersion: n
   const response = NextResponse.json({ name: account.name, choose: true, home: "/auth/choose" });
   response.cookies.set(
     accountCookie(await signAccount({ accountId: String(account._id), sessionVersion: account.sessionVersion })),
+  );
+  return response;
+}
+
+/**
+ * Someone who signed up and hasn't made their business yet: the sign-up cookie, and back to
+ * sign-up where they stopped (no session: there's no business to open).
+ */
+export async function carryOnSigningUp(account: { _id: Types.ObjectId; sessionVersion: number; name: string }) {
+  const response = NextResponse.json({ name: account.name, signup: true, home: "/auth/signup" });
+  response.cookies.set(
+    signupCookie(await signSignup({ accountId: String(account._id), sessionVersion: account.sessionVersion })),
   );
   return response;
 }

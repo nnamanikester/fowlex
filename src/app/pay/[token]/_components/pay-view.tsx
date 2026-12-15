@@ -211,7 +211,8 @@ export function PayView({
                 </div>
               </div>
               <Button size="lg" fullWidth loading={action.isPending("card")} disabled={action.busy} onClick={checkout}>
-                Pay {naira(data.balanceKobo)}
+                {/* What they'll pay at Paystack: with its fee on top, when the customer pays it. */}
+                Pay {naira(data.charges.total)}
               </Button>
               <p className="flex items-center justify-center gap-1.5 text-xs text-fg-muted">
                 <LockKeyhole className="size-3.5" aria-hidden /> Secured by Paystack
