@@ -53,6 +53,7 @@ describe("the levels repair", () => {
       "2026-12-23-duplicate-deal-payments",
       "2026-12-24-wallets",
       "2026-12-25-billing-before-ledger",
+      "2026-12-26-balance-history",
     ]);
   });
 

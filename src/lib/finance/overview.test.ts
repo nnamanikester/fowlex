@@ -151,7 +151,7 @@ describe("the Overview", () => {
     const [b] = data.headingToSale;
     expect(data.live).toEqual({ birds: 1000, valueKobo: Math.round((1000 * b.weightNowGrams * 300_000) / 1000) });
     expect(data.owingKobo).toBe(0);
-    expect(data.paystackKobo).toBeNull();
+    expect(data.walletKobo).toBe(0);
     expect(data.alerts).toEqual([
       { kind: "overdue", title: "1 invoice overdue", detail: expect.any(String), href: "/invoices" },
       {
@@ -231,7 +231,7 @@ describe("the Overview", () => {
       ]),
     );
     expect(data.live).toEqual({ birds: 1000, valueKobo: 1000 * 700_000 });
-    expect(data.paystackKobo).toBe(0);
+    expect(data.walletKobo).toBe(0);
     vi.unstubAllEnvs();
   });
 

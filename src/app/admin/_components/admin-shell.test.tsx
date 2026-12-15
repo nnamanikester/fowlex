@@ -35,6 +35,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Subscriptions",
       "Plans",
       "Deals",
+      "Treasury",
       "Payments",
       "Help",
       "Operations",
@@ -42,11 +43,11 @@ describe("the admin shell's navigation, by permission", () => {
       "Staff",
       "Audit",
     ],
-    treasury: ["Dashboard", "Businesses", "Subscriptions", "Payments"],
-    billing: ["Dashboard", "Businesses", "Subscriptions", "Plans", "Deals", "Payments"],
+    treasury: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Payments"],
+    billing: ["Dashboard", "Businesses", "Subscriptions", "Plans", "Deals", "Treasury", "Payments"],
     support: ["Dashboard", "Businesses", "Help"],
     sales: ["Dashboard", "Businesses", "Deals"],
-    read_only: ["Dashboard", "Businesses", "Subscriptions", "Payments", "Operations", "Audit"],
+    read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Payments", "Operations", "Audit"],
   };
 
   it.each(ADMIN_ROLES)("shows %s only the pages it may open", (role) => {
@@ -87,7 +88,10 @@ describe("the admin shell's navigation, by permission", () => {
     // Every page not built yet says which phase builds it.
     expect(
       ADMIN_NAV.filter(
-        (i) => !["/staff", "/audit", "/businesses", "/plans", "/settings", "/deals", "/subscriptions"].includes(i.href),
+        (i) =>
+          !["/staff", "/audit", "/businesses", "/plans", "/settings", "/deals", "/subscriptions", "/treasury"].includes(
+            i.href,
+          ),
       ).every((i) => i.phase),
     ).toBe(true);
   });

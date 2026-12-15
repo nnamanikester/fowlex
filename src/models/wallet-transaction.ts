@@ -42,8 +42,13 @@ export const TX_CATEGORIES = [
 ] as const;
 export type TxCategory = (typeof TX_CATEGORIES)[number];
 
-/** processing: set aside (held), not yet gone. The rest are final; only a success can be reversed. */
-export const TX_STATUSES = ["processing", "success", "failed", "cancelled", "reversed"] as const;
+/**
+ * processing: set aside (held), not yet gone. The rest are final; only a success can be reversed.
+ * imported: history from before wallets (the farm's Paystack balance book, migration
+ * 2026-12-26-balance-history), kept with its original date for the record; it never moves a
+ * balance (the opening balance took that money in whole) and never changes.
+ */
+export const TX_STATUSES = ["processing", "success", "failed", "cancelled", "reversed", "imported"] as const;
 export type TxStatus = (typeof TX_STATUSES)[number];
 
 export const ACTOR_TYPES = ["user", "platform_user", "system"] as const;

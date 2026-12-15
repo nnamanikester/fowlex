@@ -110,7 +110,7 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   and the shell shows `PaymentDueBanner` while it's due. Paying (a retry, or checkout) is active at
   once: `applyPaid` clears `pastDueSince`, `retriesDone`, `nextRetryAt`, `graceEndsAt`.
 - Scheduled jobs that make records pass `everyBusiness(job, { writes: true })` (recurring expenses,
-  forecast snapshots) and skip read-only businesses; reminders, emails and the Paystack balance
+  forecast snapshots) and skip read-only businesses; reminders, emails and the wallets' settle pass
   sync (money that really moved) still run for them.
 - Changing plan, farms or interval (`src/lib/billing/changes.ts`, `/api/billing/change`, previewed
   first): costing more before any deal starts now and charges the days left (`prorate()` in
@@ -302,17 +302,45 @@ Manual payments (a business without `online_payments`, the default for a plan wi
   (no `PayNow`). Finance shows the quiet `WalletPromo` card (what online payments and the wallet
   add; owners get a link to `/settings/billing?feature=online_payments`) where the wallet would be.
 
-Seams for 5.8–5.13:
+Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the console's `/treasury`):
+
+- Fowlex's Paystack is the platform's: the farm's Balance page, its API, `src/lib/balance/service.ts`
+  and `/api/cron/balance` are gone (`/balance` redirects to Finance; `BalanceEntry` and
+  `PaystackAccount` stay, read-only, for history). Treasury (read with `payments.read`) shows
+  Paystack's live balance beside the platform wallet (NG/NGN, `PAYSTACK_REGION`), the difference
+  (₦0 when the mirror holds), what businesses hold and Fowlex's own, both ledgers, and the funding
+  (top-up) account (`Treasury` model, one per wallet mode; saved with `wallet.correct` and a reason).
+- Open the wallets (`openWallets`, super admin, reason, audited as `wallet.correct`/`opening`, once
+  per mode): reads Paystack's live balance, sets the platform wallet to it with an `adjustment`, and
+  opens the wallet of the business that kept the Balance book (`bookOwner`: its PaystackAccount or
+  BalanceEntry rows, never its name; refused if several) at that balance less what business wallets
+  hold, so `ours` starts at ₦0. Migration `2026-12-26-balance-history` copies the old book to the
+  platform wallet as `imported` lines (original dates; status `imported` never moves a balance).
+  The order is in `docs/migration.md`.
+- Funding: once open, `syncTreasury` (daily `/api/cron/treasury`, every webhook, Check Paystack now)
+  books top-ups on Paystack's ledger as `funding` credits on the platform wallet (`ledger:<id>`,
+  once). Subscription refunds (`refund.issue`) are held on the platform wallet (`holdRefund`) and
+  settled or released with Paystack's answer, once the wallets are open.
+- Waiting for Paystack: Treasury lists collections, top-ups and payouts still waiting, across
+  businesses (`waitingMoney`), with Check (one) and Check all (oldest 20, `CHECK_AT_ONCE`) through
+  `checkWaitingMoney` (`payments.check`): the settle pass's own paths (`settleDeposit`,
+  `syncPayout`), one admin audit entry per run, a Paystack failure on one leaving it waiting.
+- Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
+  `walletKobo`), not a Paystack book.
+
+Seams for 5.8–5.11:
 
 - Withdrawals (5.8): the same as a payout (`holdPayout`/`payoutSent`/`payoutUndone` take any
   reference), with category `withdrawal`; limits come from `moneyConfig(region).withdrawal`, which
-  still holds placeholders. Add the withdrawal's status checks to `settleWallets`.
-- Wallet page (5.9): `businessWallet()`, `available()` and `transactionsOf()`. Treasury (5.10–5.12):
-  `position()`, `replay()`, `reverse()`, and credits or debits of category `adjustment` as staff
-  corrections (`wallet.correct`).
-- Paystack balance page to admin (5.13): set the platform wallet's opening balance (and Fowlex
-  Farms' wallet) with an `adjustment` credit, then retire the farm's own `BalanceEntry` book.
-  Subscription refunds (`refund.issue`) don't touch the platform wallet yet; they should
-  `debit()` it when a refund is sent.
+  still holds placeholders. Add the withdrawal's status checks to `settleWallets` and
+  `waitingMoney`/`checkWaitingMoney`.
+- Wallet page (5.9): `walletSummary()`, `available()` and `transactionsOf()`; move the Finance
+  `WalletPanel` there and point `/balance` at it.
+- Treasury and reconcile (5.10): build on `treasuryView()` and the Treasury page: `position()`,
+  `replay()`, `reverse()`, and `adjustment` credits or debits as staff corrections
+  (`wallet.correct`). `syncTreasury` books only funding: other Paystack ledger rows made outside
+  Fowlex (Dashboard transfers, service charges) show as a difference to reconcile.
+- Fowlex's own withdrawal (5.11): a platform-wallet debit through `hold`/`settle` with
+  `treasury.withdraw`, from `ours`.
 - Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
   them at ₦0. Screens already show them.

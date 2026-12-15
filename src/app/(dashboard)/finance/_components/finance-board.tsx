@@ -20,9 +20,9 @@ const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${mon
 
 /**
  * The farm's money for a period: profit and loss and cash against the period before, each month's
- * profit and loss and cash, where the money goes, the Paystack balance month by month, who owes
+ * profit and loss and cash, where the money goes, the wallet month by month, who owes
  * the farm and whom it owes, and the cash the next three months are likely to bring. With one farm
- * in view, profit and loss and costs are that farm's; money in and out, the Paystack balance and
+ * in view, profit and loss and costs are that farm's; money in and out, the wallet and
  * money owed are the whole business's, and the page says so.
  */
 export function FinanceBoard({
@@ -55,7 +55,7 @@ export function FinanceBoard({
       {farmName && (
         <p className="text-sm text-fg-muted">
           Profit, costs and where the money goes are {farmName}&apos;s, with its share of the costs every farm shares.
-          Money in and out, the Paystack balance and money owed are the whole business&apos;s.
+          Money in and out, the wallet and money owed are the whole business&apos;s.
         </p>
       )}
 
@@ -235,18 +235,15 @@ export function FinanceBoard({
 
       {data.book && (
         <Panel
-          title="Paystack balance"
-          description={business("What came in and went out each month; the difference is the change in the balance.")}
-          actions={
-            <Link href="/balance" className="focus-ring rounded-md text-sm font-semibold text-brand-fg">
-              Balance book
-            </Link>
-          }
+          title="Wallet"
+          description={business(
+            "What came into the wallet and went out each month, charges included; the difference is the change in the balance.",
+          )}
           flush
         >
           <div className="space-y-4 p-5">
             <StackChart
-              title="Paystack money in and out by month"
+              title="Wallet money in and out by month"
               data={data.book.map((m) => ({ label: short(m.month), in: m.inKobo, out: m.outKobo }))}
               series={[
                 { key: "in", label: "In" },
@@ -256,7 +253,7 @@ export function FinanceBoard({
           </div>
           <div className="overflow-x-auto border-t border-line">
             <table className="w-full text-sm">
-              <caption className="sr-only">Paystack balance by month</caption>
+              <caption className="sr-only">Wallet by month</caption>
               <thead className="bg-surface-subtle text-xs font-semibold text-fg-muted">
                 <tr>
                   <th className="px-5 py-2.5 text-left">Month</th>

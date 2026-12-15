@@ -1,6 +1,7 @@
 import "server-only";
 
-import { balanceSummary } from "@/lib/balance/service";
+import { hasFeature } from "@/lib/plans/guard";
+import { walletBalanceOf } from "@/lib/wallets/service";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { pendingApprovals, supplierBalances } from "@/lib/expenses/service";
@@ -36,8 +37,8 @@ export type Overview = {
   forecast: MeasureForecast;
   owedKobo: number;
   overdue: { count: number; kobo: number };
-  /** What the farm's Paystack balance holds, by Fowlex's book; null when Paystack isn't set up. */
-  paystackKobo: number | null;
+  /** What the business's wallet holds; null for a business that doesn't take payments online. */
+  walletKobo: number | null;
   alerts: Alert[];
 };
 
@@ -69,7 +70,7 @@ export async function overview(
         { businessId, state: "sent", dueDate: { $lt: today }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },
         { totalKobo: 1, paidKobo: 1 },
       ).lean(),
-      balanceSummary(businessId),
+      hasFeature(businessId, "online_payments").then((on) => (on ? walletBalanceOf(businessId) : null)),
       pendingApprovals(businessId),
       ContractModel.find(
         { businessId, status: "active", endDate: { $gte: today, $lte: addDays(today, 30) } },
@@ -142,7 +143,7 @@ export async function overview(
     forecast: { ...ahead.revenue, points: ahead.revenue.points.filter((p) => p.month >= sixAgo) },
     owedKobo: owed.totalKobo,
     overdue,
-    paystackKobo: balance.mode === "off" ? null : balance.fowlexKobo,
+    walletKobo: balance,
     alerts,
   };
 }

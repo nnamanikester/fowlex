@@ -4,7 +4,8 @@ import { Types } from "mongoose";
 
 import { type PeriodRange } from "@/lib/analytics/period";
 import { project, type Projection } from "@/lib/analytics/projection";
-import { paystackMode } from "@/lib/paystack/client";
+import { hasFeature } from "@/lib/plans/guard";
+import { walletMode } from "@/lib/wallets/mode";
 import { connectDb } from "@/lib/db";
 import { costsByKind, type CostMonth } from "@/lib/forecast/breakdown";
 import { addMonths } from "@/lib/forecast/points";
@@ -12,7 +13,7 @@ import { AGING_BANDS, type AgingBand, agingBand } from "@/lib/statements/rules";
 import { aging } from "@/lib/statements/service";
 import { addPnl, monthPnl, type Pnl } from "./pnl";
 import { type Scope } from "./scope";
-import { BalanceEntryModel } from "@/models/balance-entry";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { ExpenseModel } from "@/models/expense";
 import { PaymentModel } from "@/models/payment";
 
@@ -33,7 +34,7 @@ export type FinanceAnalytics = {
   previousCash: { inKobo: number; outKobo: number };
   /** Each month's costs by kind, adding up to its profit and loss. */
   costs: CostMonth[];
-  /** The Paystack balance book by month, or null when Paystack isn't set up. */
+  /** The business's wallet by month, or null for a business that doesn't take payments online. */
   book: BookMonth[] | null;
   receivables: { bands: Record<AgingBand, number>; totalKobo: number };
   payables: { bands: Record<AgingBand, number>; totalKobo: number };
@@ -72,20 +73,36 @@ export async function cashByMonth(
 }
 
 /**
- * The Paystack balance book by month: what came in, what went out, and the balance at the month's
- * end. Each month's in less out is the change in the balance, by construction.
+ * The business's wallet by month: what came in (net of the charges on it), what went out (with
+ * its charges), and the balance at the month's end, from its ledger lines that moved the balance.
+ * Each month's in less out is the change in the balance, by construction. Null for a business
+ * that doesn't take payments online.
  */
 export async function bookByMonth(businessId: string, months: string[]): Promise<BookMonth[] | null> {
   await connectDb();
-  const mode = paystackMode();
-  if (mode === "off" || !months.length) return null;
-  const rows = await BalanceEntryModel.aggregate<{ _id: string; inKobo: number; outKobo: number }>([
-    { $match: { businessId: new Types.ObjectId(businessId), mode, deletedAt: null } },
+  if (!months.length || !(await hasFeature(businessId, "online_payments"))) return null;
+  const rows = await WalletTransactionModel.aggregate<{ _id: string; inKobo: number; outKobo: number }>([
+    {
+      $match: {
+        businessId: new Types.ObjectId(businessId),
+        ownerType: "business",
+        mode: walletMode(),
+        status: { $in: ["success", "reversed"] },
+      },
+    },
+    {
+      $project: {
+        month: { $dateToString: { date: "$createdAt", format: "%Y-%m", timezone: "Africa/Lagos" } },
+        credit: { $eq: ["$direction", "credit"] },
+        amount: 1,
+        charge: 1,
+      },
+    },
     {
       $group: {
-        _id: { $dateToString: { date: "$occurredAt", format: "%Y-%m", timezone: "Africa/Lagos" } },
-        inKobo: { $sum: { $cond: [{ $eq: ["$direction", "credit"] }, "$amountKobo", 0] } },
-        outKobo: { $sum: { $cond: [{ $eq: ["$direction", "debit"] }, "$amountKobo", 0] } },
+        _id: "$month",
+        inKobo: { $sum: { $cond: ["$credit", { $subtract: ["$amount", "$charge"] }, 0] } },
+        outKobo: { $sum: { $cond: ["$credit", 0, { $add: ["$amount", "$charge"] }] } },
       },
     },
   ]);
@@ -119,7 +136,7 @@ export async function payables(businessId: string, today: string) {
 
 /**
  * Everything the Finance page shows for a period, from the reports' own sums. Profit and loss and
- * costs are the scope's (one farm, or the whole business); cash, the Paystack book and who owes
+ * costs are the scope's (one farm, or the whole business); cash, the wallet and who owes
  * whom are the business's whichever farm is in view: money moves through the business's accounts.
  */
 export async function financeAnalytics(scope: Scope, period: PeriodRange, today: string): Promise<FinanceAnalytics> {

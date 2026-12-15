@@ -19,13 +19,14 @@ describe("nav", () => {
       "Invoices",
       "Finance",
       "Expenses",
-      "Paystack balance",
       "Reports",
       "Forecasts",
       "People",
       "Payroll",
       "Settings",
     ]);
+    // Fowlex's Paystack balance is the console's (Treasury), no farm's.
+    expect(ALL_ITEMS.some((i) => i.href === "/balance")).toBe(false);
     expect(new Set(ALL_ITEMS.map((i) => i.key)).size).toBe(ALL_ITEMS.length);
     expect(new Set(ALL_ITEMS.map((i) => i.href)).size).toBe(ALL_ITEMS.length);
   });
