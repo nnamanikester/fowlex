@@ -245,11 +245,30 @@ Charges (`src/lib/money/charges.ts`, `src/lib/money/schedule.ts`, `src/lib/payst
   landed payment from that split: a platform credit (charge = Paystack's fee) and a business credit
   (charge = Paystack's fee + Fowlex's charge).
 
-Seams for 5.6–5.13:
+Money in (`src/lib/wallets/deposits.ts`):
 
-- Money in (5.6): when a collection is paid, call `postPaymentLanded` with the charges worked out
-  for it, in the transaction that records the payment, using the Paystack reference as the
-  posting's reference.
+- Everything paid into Fowlex's Paystack for a business is a `Collection` (purpose `invoice`: the
+  pay link's checkout and transfer account, the order link's invoice, Sell now, the portal; or
+  `top_up`: the business filling its own wallet), saved waiting with its `walletId` before Paystack
+  is asked, with `businessId` and `wallet` in Paystack's metadata. Paystack refusing to start it
+  expires it; Paystack not answering leaves it waiting for the job.
+- `settleDeposit(reference)` (= `settleByReference`; the `charge.success` webhook, the page's
+  check, the job) verifies with Paystack, then in one transaction claims the collection (waiting
+  or expired: late money still counts), records the invoice payment (`recordPayment(..., {
+session })`, receipt sent after commit with `announcePayment`) and posts the landing
+  (`postPaymentLanded`, category `payment`, or `deposit` for a top-up). The business carries
+  Paystack's real fee (the verify's `fees`, via `withPaystackFee`); the pay page shows the
+  schedule's estimate. Fowlex's charge is the schedule's (none on a top-up). Paystack's fee and
+  Fowlex's charge are then booked once as the business's bank-charges expense.
+- `/api/cron/wallets` (every 10 minutes, `settleWallets` in `src/lib/wallets/jobs.ts`) settles
+  collections still waiting 2 minutes after they were made, and expires unpaid ones (a transfer
+  account at its expiry, a checkout after a day).
+- Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
+  card or transfer) and `GET /api/wallet/top-up/[id]`; the Finance page's `WalletPanel`
+  (`src/components/wallet/wallet-panel.tsx`) shows the wallet and Top up.
+
+Seams for 5.7–5.13:
+
 - Payouts and withdrawals (5.7, 5.8): price with `chargesForBusiness(..., "payout", amount)` and
   `hold()` the `total` on the business wallet (category `payout` or `withdrawal`, charge = transfer
   fee + Fowlex's charge). When Paystack confirms, `settle()` the hold and `debit()` the platform

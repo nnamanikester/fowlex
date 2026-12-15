@@ -29,7 +29,15 @@ type Common = {
  * Paystack kept (amount less its fee), the business's wallet gains that less Fowlex's charge (the
  * charges' net). Fowlex's charge is the difference between the two: Fowlex's own.
  */
-export async function postPaymentLanded({ businessId, charges, reference, session, actor, ...about }: Common) {
+export async function postPaymentLanded({
+  businessId,
+  charges,
+  reference,
+  session,
+  actor,
+  category = "payment",
+  ...about
+}: Common & { category?: "payment" | "deposit" }) {
   if (charges.kind !== "payment") throw new Error("A payment landing needs a payment's charges.");
   const region = await regionOfBusiness(businessId, session);
   // One after the other: a transaction's session takes one operation at a time.
@@ -39,7 +47,7 @@ export async function postPaymentLanded({ businessId, charges, reference, sessio
     currency: charges.currency,
     direction: "credit" as const,
     amount: charges.amount,
-    category: "payment" as const,
+    category,
     ...about,
   };
   return post({

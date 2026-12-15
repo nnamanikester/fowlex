@@ -4,12 +4,15 @@ import type { Metadata } from "next";
 import { FinanceBoard } from "./_components/finance-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
+import { WalletPanel } from "@/components/wallet/wallet-panel";
 import { requireUser } from "@/lib/auth/current-user";
 import { readRange, wholeMonths } from "@/lib/analytics/period";
 import { financeAnalytics } from "@/lib/finance/analytics";
 import { moneyScopeOf } from "@/lib/farms/service";
 import { reportFarm } from "@/lib/reports/build";
-import { requestToday } from "@/lib/page-data";
+import { loadEntitlements, requestToday } from "@/lib/page-data";
+import { allows } from "@/lib/plans/entitlements";
+import { walletSummary } from "@/lib/wallets/service";
 
 export const metadata: Metadata = { title: "Finance" };
 
@@ -35,6 +38,23 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
   const period = wholeMonths(asked, today);
   const widened = period.from !== asked.from || period.to !== asked.to;
   const scope = await moneyScopeOf(user);
-  const [data, farm] = await Promise.all([financeAnalytics(scope, period, today), reportFarm(scope)]);
-  return <FinanceBoard data={data} asked={widened ? asked : null} farmName={scope.farmId ? farm : null} />;
+  const online = allows(await loadEntitlements(user.businessId), "online_payments");
+  const [data, farm, wallet] = await Promise.all([
+    financeAnalytics(scope, period, today),
+    reportFarm(scope),
+    online ? walletSummary(user.businessId) : null,
+  ]);
+  const topup = (await searchParams).topup;
+  return (
+    <div className="space-y-6">
+      {wallet && (
+        <WalletPanel
+          wallet={wallet}
+          canTopUp={user.role === "owner" || user.role === "finance"}
+          returned={typeof topup === "string" ? topup : null}
+        />
+      )}
+      <FinanceBoard data={data} asked={widened ? asked : null} farmName={scope.farmId ? farm : null} />
+    </div>
+  );
 }
