@@ -86,6 +86,12 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
 - Your team (6.5, optional): invites by email with a role in plain words (`TEAM_CHOICES`: farm
   hand, manager, sales, accounts, partner), on every farm, through `inviteUser`, the same invite as
   Settings → Users (so a confirmed email is needed). There's no SMS provider yet, so no phone invites.
+- Getting started (6.6, `src/lib/onboarding/checklist.ts`, `src/components/onboarding/checklist.tsx`):
+  a card on the Overview for an owner of a business that signed up and finished setup: setup itself
+  (done), confirm the email (if not), book a batch, log a day, add a customer, send an invoice, finish
+  online payments or the bank account on invoices, and whatever setup skipped (team, stock, prices).
+  Items tick from the records themselves, each opens its screen, the card can be closed
+  (`DELETE /api/setup/checklist`, `checklistDismissedAt`) and is gone once all are done.
 
 ## Plans and features
 
