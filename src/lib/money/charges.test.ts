@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chargesFor, defaultSchedule, type FeeSchedule, NO_CHARGE, rated } from "./charges";
+import { chargesFor, defaultSchedule, type FeeSchedule, NO_CHARGE, rated, withPaystackFee } from "./charges";
 
 const NG = { countryCode: "NG", currency: "NGN" };
 const N = (naira: number) => naira * 100;
@@ -93,5 +93,36 @@ describe("the split of a payout", () => {
     const s: FeeSchedule = { ...schedule, transfer: [{ upToMinor: null, feeMinor: N(5) }] };
     expect(send(N(80_000), s).paystackFee).toBe(N(5));
     expect(rated(N(1_000), { percentBps: 25, flatMinor: 1 })).toBe(N(2.5) + 1);
+  });
+});
+
+describe("the split once Paystack says what it took", () => {
+  const withFowlex: FeeSchedule = {
+    ...schedule,
+    fowlex: { growth: { payment: { percentBps: 100, flatMinor: 0 }, payout: { percentBps: 0, flatMinor: N(10) } } },
+  };
+
+  it("books Paystack's real fee on a payment, Fowlex's charge kept and giving way first", () => {
+    const scheduled = pay(N(50_000), withFowlex, "growth");
+    expect(scheduled).toMatchObject({ paystackFee: N(850), fowlexCharge: N(500), net: N(48_650) });
+    const real = withPaystackFee(scheduled, N(700));
+    expect(real).toMatchObject({ paystackFee: N(700), fowlexCharge: N(500), net: N(48_800), total: N(50_000) });
+    expect(real.lines.find((l) => l.key === "net")!.amount).toBe(N(48_800));
+    expect(real.lines.find((l) => l.key === "paystack")!.amount).toBe(N(700));
+    // A fee as big as the money leaves nothing for Fowlex or the business.
+    expect(withPaystackFee(pay(N(100), withFowlex, "growth"), N(200))).toMatchObject({
+      paystackFee: N(100),
+      fowlexCharge: 0,
+      net: 0,
+    });
+    // A top-up carries Paystack's fee only.
+    expect(withPaystackFee(scheduled, N(850), { fowlex: false })).toMatchObject({ fowlexCharge: 0, net: N(49_150) });
+  });
+
+  it("books Paystack's real transfer fee on a payout", () => {
+    const real = withPaystackFee(send(N(10_000), withFowlex, "growth"), N(30));
+    expect(real).toMatchObject({ paystackFee: N(30), fowlexCharge: N(10), net: N(10_000), total: N(10_040) });
+    expect(withPaystackFee(send(N(10_000)), 0, { fowlex: false }).total).toBe(N(10_000));
+    expect(() => withPaystackFee(send(N(1)), -1)).toThrow(RangeError);
   });
 });

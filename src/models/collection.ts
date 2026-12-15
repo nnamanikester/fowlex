@@ -3,14 +3,30 @@ import { type InferSchemaType, model, models, Schema, type Model } from "mongoos
 import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
- * A one-off bank account Paystack made for paying one invoice ("Pay with Transfer"): the account
- * to show, the amount and when it stops working. When the money lands (webhook or a check), the
- * payment is recorded on the invoice once.
+ * Money on its way into Fowlex's Paystack for a business: a one-off bank account Paystack made
+ * ("Pay with Transfer") or its checkout (card, bank app, USSD), for paying one invoice or for the
+ * business topping up its own wallet. Saved (waiting) before the payer is sent to Paystack, so
+ * money can never land with nothing to tell whose it is. When it lands (webhook, a check, or the
+ * 10-minute job), it's settled once: the invoice paid and the wallets credited together
+ * (src/lib/wallets/deposits.ts).
  */
+export const COLLECTION_PURPOSES = ["invoice", "top_up"] as const;
 const schema = new Schema({
   /** A one-off bank account (transfer), or Paystack's checkout page (card, bank app, USSD). */
   kind: { type: String, enum: ["transfer", "checkout"], default: "transfer" },
-  invoiceId: { type: Schema.Types.ObjectId, ref: "Invoice", required: true },
+  /** Paying an invoice, or the business putting money in its own wallet. */
+  purpose: { type: String, enum: COLLECTION_PURPOSES, default: "invoice" },
+  invoiceId: {
+    type: Schema.Types.ObjectId,
+    ref: "Invoice",
+    default: null,
+    validate: {
+      validator(this: { purpose?: string }, v: unknown) {
+        return this.purpose === "top_up" || v != null;
+      },
+      message: "A payment for an invoice names its invoice.",
+    },
+  },
   reference: { type: String, required: true },
   amountKobo: { type: Number, required: true, min: 1 },
   /** What it pays off on the invoice, when the customer also pays Paystack's charge on top. */
@@ -26,7 +42,10 @@ const schema = new Schema({
   authorizationUrl: { type: String, default: "" },
   /** What Paystack kept for taking it, once paid: booked as a bank charge. */
   feeKobo: { type: Number, default: 0 },
+  /** waiting: saved, the payer sent to Paystack; expired: never paid (or Paystack wouldn't start it). */
   status: { type: String, enum: ["waiting", "paid", "expired"], default: "waiting" },
+  /** The business wallet the money goes to, once paid. */
+  walletId: { type: Schema.Types.ObjectId, ref: "Wallet", default: null },
   paidAt: { type: Date, default: null },
   paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
 });

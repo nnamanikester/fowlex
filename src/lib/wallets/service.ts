@@ -26,6 +26,15 @@ export async function businessWallet(
   return openBusinessWallet(businessId, region ?? (await regionOfBusiness(businessId, options.session)), options);
 }
 
+/** A business wallet as its screens show it. */
+export type WalletSummary = { currency: string; mode: WalletMode; balance: number; held: number; available: number };
+
+/** The business's wallet in figures, for its screens (opened at ₦0 the first time). */
+export async function walletSummary(businessId: unknown): Promise<WalletSummary> {
+  const w = await businessWallet(businessId);
+  return { currency: w.currency, mode: w.mode, balance: w.balance, held: w.held, available: available(w) };
+}
+
 /**
  * Fowlex's platform wallet for a country and currency, in this mode (or `mode`): the mirror of its
  * Paystack balance there, made at ₦0 the first time.

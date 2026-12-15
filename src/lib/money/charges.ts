@@ -120,3 +120,31 @@ export function chargesFor({
     ],
   };
 }
+
+/**
+ * The same split with Paystack's real fee in place of the schedule's: once money has moved,
+ * Paystack's own figure is what it kept (a payment) or took (a payout), and the business carries
+ * that. Fowlex's charge stays as worked out (on a payment it still gives way first, so `net` is
+ * never below zero). `fowlex: false` leaves Fowlex's charge out (a business topping up its own
+ * wallet).
+ */
+export function withPaystackFee(charges: Charges, paystackFee: number, { fowlex = true } = {}): Charges {
+  if (!Number.isSafeInteger(paystackFee) || paystackFee < 0)
+    throw new RangeError(`Money must be whole minor units, got ${paystackFee}`);
+  const { kind, amount } = charges;
+  const payment = kind === "payment";
+  const fee = payment ? Math.min(paystackFee, amount) : paystackFee;
+  const wanted = fowlex ? charges.fowlexCharge : 0;
+  const fowlexCharge = payment ? Math.min(wanted, amount - fee) : wanted;
+  const net = payment ? amount - fee - fowlexCharge : amount;
+  const total = payment ? amount : amount + fee + fowlexCharge;
+  const figures: Record<ChargeLine["key"], number> = { amount, paystack: fee, fowlex: fowlexCharge, net, total };
+  return {
+    ...charges,
+    paystackFee: fee,
+    fowlexCharge,
+    net,
+    total,
+    lines: charges.lines.map((l) => ({ ...l, amount: figures[l.key] })),
+  };
+}

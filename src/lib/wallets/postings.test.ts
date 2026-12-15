@@ -11,7 +11,9 @@ import { createHouse } from "@/lib/houses/service";
 import { chargesFor, defaultSchedule } from "@/lib/money/charges";
 import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { quickSale } from "@/lib/sales/quick";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -77,16 +79,14 @@ describe("one split for a payment, everywhere", () => {
     expect(receipt.text).toContain("Fowlex Farms receives: ₦49,150.00");
     expect(receipt.text).not.toContain("Fowlex's charge");
 
-    // Booked by the ledger from that split: the platform and the farm each gain ₦49,150.
-    const [platform, farm] = await postPaymentLanded({
-      businessId: owner.businessId,
-      charges: page.charges,
-      reference: account.reference,
-      purpose: `Payment for ${invoice.number}`,
-    });
-    expect([platform, farm].map((l) => [l.ownerType, l.amount, l.charge, l.balanceAfter])).toEqual([
-      ["platform", N(50_000), N(850), N(49_150)],
-      ["business", N(50_000), N(850), N(49_150)],
+    // Booked by the ledger from that split as it landed: the platform and the farm each gain ₦49,150.
+    const lines = await WalletTransactionModel.find({ reference: account.reference })
+      .setOptions(ALL_BUSINESSES)
+      .sort({ ownerType: -1 })
+      .lean();
+    expect(lines.map((l) => [l.ownerType, l.amount, l.charge, l.balanceAfter, l.purpose])).toEqual([
+      ["platform", N(50_000), N(850), N(49_150), `Payment for ${invoice.number} from The Grill`],
+      ["business", N(50_000), N(850), N(49_150), `Payment for ${invoice.number} from The Grill`],
     ]);
     expect(await position(NG)).toMatchObject({ platform: N(49_150), held: N(49_150), ours: 0 });
   });

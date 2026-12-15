@@ -6,6 +6,7 @@
     { "path": "/api/cron/contracts", "schedule": "30 6 * * *" },
     { "path": "/api/cron/balance", "schedule": "0 4 * * *" },
     { "path": "/api/cron/billing", "schedule": "30 5 * * *" },
+    { "path": "/api/cron/wallets", "schedule": "15 4 * * *" },
     { "path": "/api/cron/forecast", "schedule": "0 1 1 * *" },
     { "path": "/api/cron/reminders", "schedule": "0 8 * * *" },
     { "path": "/api/cron/hatchery", "schedule": "0 15 * * *" },
