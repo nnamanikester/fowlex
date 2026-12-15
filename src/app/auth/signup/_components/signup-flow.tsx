@@ -362,7 +362,7 @@ export function SignupFlow({
         return (
           <Screen
             id={screen}
-            glow
+
             icon={
               <span className="mb-2 block space-y-5">
                 <span aria-hidden className="relative mx-0 grid size-28 place-items-center">
@@ -843,7 +843,12 @@ export function SignupFlow({
   })();
 
   return (
-    <OnboardingShell onBack={back ? () => go(back) : null} screen={screen === "welcome" ? null : screen} order={ORDER}>
+    <OnboardingShell
+      onBack={back ? () => go(back) : null}
+      screen={screen === "welcome" ? null : screen}
+      order={ORDER}
+      glow={screen === "welcome"}
+    >
       {body}
     </OnboardingShell>
   );
