@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bird, Check, Drumstick, Egg, MailCheck, Sparkles } from "lucide-react";
+import { Bird, Check, Clock, Drumstick, Egg, House, Landmark, MapPin } from "lucide-react";
 
 import { Field, PasswordInput } from "@/components/auth";
 import { CodeInput } from "@/components/onboarding/code-input";
-import { bigInput, OnboardingShell, Progress, Screen } from "@/components/onboarding/flow";
+import { bigInput, OnboardingShell, Screen } from "@/components/onboarding/flow";
 import { Choice } from "@/components/simple-flow";
 import { Input } from "@/components/ui/input";
 import { type AuthError, authRequest } from "@/lib/auth/client";
@@ -295,9 +296,36 @@ export function SignupFlow({
         return (
           <Screen
             id={screen}
-            icon={Sparkles}
+            glow
+            icon={
+              <span className="mb-2 block space-y-5">
+                <span aria-hidden className="relative mx-0 grid size-28 place-items-center">
+                  <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgb(var(--comb)/0.16),transparent_70%)]" />
+                  <Image
+                    src="/brand/fowlex-mark-color.svg"
+                    alt=""
+                    width={96}
+                    height={99}
+                    priority
+                    className="relative dark:hidden"
+                  />
+                  <Image
+                    src="/brand/fowlex-mark-reverse.svg"
+                    alt=""
+                    width={96}
+                    height={99}
+                    priority
+                    className="relative hidden dark:block"
+                  />
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[13px] font-semibold text-fg-muted">
+                  <Clock className="size-3.5" aria-hidden />
+                  About 5 minutes
+                </span>
+              </span>
+            }
             title="Let's set up your farm business"
-            hint="About 5 minutes. You can stop and come back any time: we keep your place."
+            hint="Stop any time: we keep your place, on this phone or any other."
             primary={{ label: "Start" }}
             onSubmit={submit}
             below={
@@ -309,19 +337,17 @@ export function SignupFlow({
               </>
             }
           >
-            <div className="space-y-3 rounded-2xl bg-surface-subtle p-5">
-              <p className="text-sm font-semibold text-fg">Have these to hand</p>
-              <ul className="space-y-3 text-[15px] text-fg">
+            <div className="space-y-4">
+              <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">Have these to hand</p>
+              <ul className="divide-y divide-line border-y border-line">
                 {[
-                  "Your farm's name and where it is",
-                  "How many houses (pens) it has, and how many birds each holds",
-                  "Your bank account, if you want customers to pay you online",
-                ].map((line) => (
-                  <li key={line} className="flex items-start gap-3">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-subtle text-brand-fg">
-                      <Check className="size-3.5" strokeWidth={3} aria-hidden />
-                    </span>
-                    {line}
+                  { icon: MapPin, text: "Your farm's name and where it is" },
+                  { icon: House, text: "How many houses (pens) it has, and the birds each holds" },
+                  { icon: Landmark, text: "Your bank account, if customers will pay you online" },
+                ].map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex items-center gap-4 py-3.5 text-[16px] leading-6 text-fg">
+                    <Icon className="size-5 shrink-0 text-brand-fg" strokeWidth={1.75} aria-hidden />
+                    {text}
                   </li>
                 ))}
               </ul>
@@ -534,7 +560,7 @@ export function SignupFlow({
         return (
           <Screen
             id={screen}
-            icon={MailCheck}
+            section="You"
             title="Check your email"
             hint={
               changingEmail ? (
@@ -719,10 +745,7 @@ export function SignupFlow({
   })();
 
   return (
-    <OnboardingShell
-      onBack={back ? () => go(back) : null}
-      progress={screen === "welcome" ? null : <Progress screen={screen} order={ORDER} />}
-    >
+    <OnboardingShell onBack={back ? () => go(back) : null} screen={screen === "welcome" ? null : screen} order={ORDER}>
       {body}
     </OnboardingShell>
   );
