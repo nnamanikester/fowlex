@@ -24,7 +24,18 @@ import { UserModel } from "@/models/user";
  */
 
 export type ChecklistKey =
-  "setup" | "email" | "batch" | "log" | "customer" | "invoice" | "payments" | "farm-bank" | "team" | "stock" | "prices";
+  | "setup"
+  | "email"
+  | "batch"
+  | "log"
+  | "home-screen"
+  | "customer"
+  | "invoice"
+  | "payments"
+  | "farm-bank"
+  | "team"
+  | "stock"
+  | "prices";
 
 export type ChecklistItem = { key: ChecklistKey; title: string; detail: string; href: string; done: boolean };
 export type Checklist = { items: ChecklistItem[]; done: number; total: number };
@@ -40,7 +51,7 @@ export async function checklistFor(user: CurrentUser): Promise<Checklist | null>
   const has = (model: { exists: (f: object) => PromiseLike<unknown> }, filter: object = {}) =>
     Promise.resolve(model.exists({ businessId, ...filter })).then(Boolean);
   const [account, batch, log, customer, invoice, payments, members, invites, stocked, prices] = await Promise.all([
-    AccountModel.findById(user.accountId, { emailConfirmedAt: 1 }).lean(),
+    AccountModel.findById(user.accountId, { emailConfirmedAt: 1, homeScreenAt: 1 }).lean(),
     has(BatchModel),
     has(DailyLogModel),
     has(CustomerModel),
@@ -79,6 +90,15 @@ export async function checklistFor(user: CurrentUser): Promise<Checklist | null>
       done: batch,
     },
     { key: "log", title: "Log a day", detail: "Deaths, feed and water: a minute a day.", href: "/log", done: log },
+    // Ticked the first time they open Fowlex from a phone's home screen (the app reports it). The
+    // card leaves it out on a computer, where there's no home screen to put it on.
+    {
+      key: "home-screen",
+      title: "Add Fowlex to your home screen",
+      detail: "Opens like an app: full screen, one tap from your home screen.",
+      href: "#home-screen",
+      done: !!account?.homeScreenAt,
+    },
     { key: "customer", title: "Add a customer", detail: "Who buys from you.", href: "/customers", done: customer },
     { key: "invoice", title: "Send an invoice", detail: "Get paid for a sale.", href: "/invoices", done: invoice },
   );

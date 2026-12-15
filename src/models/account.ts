@@ -32,6 +32,12 @@ const schema = new Schema(
     failedLogins: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
+    /**
+     * The first time they opened Fowlex from a phone's home screen (added as an app): a fact the
+     * app reports when it finds itself running that way, never a click. Ticks "Add Fowlex to your
+     * home screen" on the getting-started card and stops the nudges. Null until then.
+     */
+    homeScreenAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

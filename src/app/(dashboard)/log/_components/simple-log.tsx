@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { type FeedStock, type SupplyStock } from "./log-form";
 import { Field } from "@/components/auth";
+import { InstallBanner } from "@/components/install/install-banner";
 import { Choice, Count, Question } from "@/components/simple-flow";
 import { EmptyState, Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -503,6 +504,8 @@ export function SimpleLog({
         <Button size="lg" fullWidth onClick={reset}>
           {batches.length > 1 ? "Log another batch" : "Log again"}
         </Button>
+        {/* The calm moment to suggest the home screen: the day's log is in. */}
+        <InstallBanner placement="after-log" />
       </div>
     );
 

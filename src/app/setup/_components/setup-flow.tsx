@@ -20,6 +20,7 @@ import { Field } from "@/components/auth";
 import { bigInput, DoneMark, OnboardingShell, Screen, TickList } from "@/components/onboarding/flow";
 import { CountUp, prefersLessMotion, RollingNumber, Stagger } from "@/components/onboarding/motion";
 import { BankAccountField } from "@/components/bank-account-field";
+import { HomeScreenRow } from "@/components/install/home-screen-row";
 import { CodeInput } from "@/components/onboarding/code-input";
 import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Choice, Count } from "@/components/simple-flow";
@@ -896,6 +897,8 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             error={problem}
           >
             {/* The summary becomes the getting-started card on the Overview: one thing, moving. */}
+            {/* On a phone: the app on the home screen, above the fold, arriving after the title. */}
+            <HomeScreenRow className="mb-5" style={{ "--ob-i": 3 } as React.CSSProperties} />
             <ViewTransition name="farm-ready" share="morph" default="none">
               <ul className="ob-assemble space-y-2.5">
                 <Summary

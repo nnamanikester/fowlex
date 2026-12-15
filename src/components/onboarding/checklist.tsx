@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronRight, X } from "lucide-react";
 
 import { CodeInput } from "./code-input";
-import { LinkButton } from "@/components/ui/button";
+import { useInstallFlow } from "@/components/install/install";
+import { Button, LinkButton } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type InstallEnv, isMobile } from "@/lib/install/detect";
 import type { Checklist as ChecklistData } from "@/lib/onboarding/checklist";
 import { cn } from "@/lib/utils";
 
@@ -17,14 +19,16 @@ import { cn } from "@/lib/utils";
  * Each item opens the screen that does it, and ticks itself once it's done in the books; the card
  * shows how far along they are, can be closed, and is gone when everything is done.
  */
-export function Checklist({ data }: { data: ChecklistData }) {
+export function Checklist({ data: all }: { data: ChecklistData }) {
   const router = useRouter();
+  const install = useInstallFlow();
+  const data = onThisDevice(all, install.install?.env ?? null);
   const [closed, setClosed] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const [code, setCode] = React.useState("");
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  if (closed) return null;
+  if (closed || data.done === data.total) return null;
   const share = data.done / data.total;
   const next = data.items.find((i) => !i.done);
 
@@ -70,7 +74,8 @@ export function Checklist({ data }: { data: ChecklistData }) {
               Get your farm going
             </h2>
             <p className="text-sm text-fg-muted">
-              {data.done} of {data.total} done{next ? `. Next: ${next.title.toLowerCase()}.` : "."}
+              {data.done} of {data.total} done
+              {next ? `. Next: ${next.title[0].toLowerCase()}${next.title.slice(1)}.` : "."}
             </p>
           </div>
           <button
@@ -121,20 +126,44 @@ export function Checklist({ data }: { data: ChecklistData }) {
                     <Row item={item} onClick={startConfirming} />
                   )}
                 </div>
+              ) : item.key === "home-screen" && !item.done ? (
+                <Row item={item} onClick={() => void install.start()} />
               ) : (
                 <Row item={item} />
               )}
             </li>
           ))}
         </ul>
-        {next && next.key !== "email" && (
-          <LinkButton href={next.href} className="mt-4 sm:hidden" fullWidth>
-            {next.title}
-          </LinkButton>
+        {next?.key === "home-screen" ? (
+          <Button onClick={() => void install.start()} className="mt-4 sm:hidden" fullWidth>
+            {install.label}
+          </Button>
+        ) : (
+          next &&
+          next.key !== "email" && (
+            <LinkButton href={next.href} className="mt-4 sm:hidden" fullWidth>
+              {next.title}
+            </LinkButton>
+          )
         )}
+        {install.sheet}
       </section>
     </ViewTransition>
   );
+}
+
+/**
+ * The card as this device shows it: "Add Fowlex to your home screen" only on a phone or tablet
+ * (a computer has no home screen to put it on; unknown until the page is in the browser), and
+ * already done when this very page is running from the home screen (it's being recorded now).
+ */
+export function onThisDevice(data: ChecklistData, env: InstallEnv | null): ChecklistData {
+  const items = data.items.flatMap((item) => {
+    if (item.key !== "home-screen") return [item];
+    if (!env || !isMobile(env)) return [];
+    return [env.installed ? { ...item, done: true } : item];
+  });
+  return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
 
 function Row({ item, onClick }: { item: ChecklistData["items"][number]; onClick?: () => void }) {
