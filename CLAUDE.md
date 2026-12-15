@@ -188,3 +188,33 @@ takes the currency (or the region, `{ countryCode, currency }`; a business's is
   `asPlatform` for totals across businesses, never by a business's query.
 - Wallets aren't in the audit log and are kept when a business's data is deleted
   (`KEPT_ON_DELETION`).
+
+The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
+
+- The only ways a balance changes: `credit`, `debit`, `hold` → `settle` | `release`, `reverse`, and
+  `post` (several legs on different wallets, all or nothing). Each is one guarded `$inc` on the
+  wallet and its `WalletTransaction` line in one Mongo transaction; pass `session` to join the
+  caller's. Never `$set` or `$inc` a wallet's `balance`/`held` anywhere else (`replay({ fix })` is
+  the one repair). Debits and holds need an active wallet with `balance − held ≥ amount + charge`
+  (the platform wallet too: it can't go below Paystack's zero); credits always land.
+- Money on a line: `amount` and `charge` in minor units; a credit adds `amount − charge`, a debit
+  takes `amount + charge`. Every leg names its `currency`, checked against the wallet's.
+- Append-only: the model refuses any update to money fields, deletes, replaces, upserts and saves
+  of a loaded line. Only `status` moves, once (processing → success/failed/cancelled, or
+  success → reversed with `reversedBy`), with Paystack's ids and `failure`. Mistakes are put right
+  by `reverse()` or an adjustment, never an edit.
+- `reference` is unique per wallet: the same movement can't be booked twice; each leg of a posting
+  is on its own wallet under the posting's reference.
+- Multi-leg rule: money landing in Fowlex's Paystack for a business is a platform credit and a
+  business credit (same amount and Paystack fee; the business leg also carries Fowlex's charge);
+  money leaving Paystack (a withdrawal, a payout) is a business debit and a platform debit; paying
+  Fowlex from a wallet (a subscription) is a business debit only, because the money is already in
+  Paystack. Fowlex's subscription income paid by card or transfer is a platform credit only.
+- `replay()` works every wallet's balance and held amount out from its lines and says whether it
+  matches.
+- Billing: each successful subscription `BillingPayment` with money in it (not a ₦0 deal period,
+  not a card check) is posted to the platform wallet at what Paystack keeps (amount less Paystack's
+  reported fee, else the schedule's), and `postedAt` set in the same transaction
+  (`postBillingPayment`, called after `recordVerified` applies it; the daily `runBilling` posts any
+  left behind). Payments from before the ledger were marked posted with no line (migration
+  `2026-12-25-billing-before-ledger`): their money is in the opening balance (5.13).

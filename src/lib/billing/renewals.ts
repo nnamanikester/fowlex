@@ -11,6 +11,7 @@ import { endTrials, sendTrialReminders } from "./trials";
 import { connectDb } from "@/lib/db";
 import { appOrigin } from "@/lib/emails/send";
 import { asPlatform, inBusiness } from "@/lib/tenancy/context";
+import { postBillingPayments } from "@/lib/wallets/billing";
 import { SubscriptionModel } from "@/models/subscription";
 
 /**
@@ -65,6 +66,8 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const expensesBooked = await catchUpExpenses();
   const invoicesSent = await catchUpInvoices(now, origin);
   const deletionsScheduled = await scheduleDeletions(now, origin);
+  // Fowlex's income into the platform wallet: any paid subscription not posted yet.
+  const posted = await postBillingPayments(now);
   return {
     trialsEnded,
     renewed,
@@ -75,5 +78,6 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
     expensesBooked,
     invoicesSent,
     deletionsScheduled,
+    posted,
   };
 }

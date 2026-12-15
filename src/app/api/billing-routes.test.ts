@@ -16,6 +16,7 @@ import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
 import { DealModel } from "@/models/deal";
 import { SubscriptionModel } from "@/models/subscription";
+import { platformWallet } from "@/lib/wallets/service";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -151,7 +152,9 @@ describe("paying Fowlex by card or transfer", () => {
     });
     expect(String((await BusinessModel.findOne({ _id: ada.businessId }).lean())!.planId)).toBe(starter.id);
     const payment = (await BillingPaymentModel.findOne({ reference: started.reference }).lean())!;
-    expect(payment).toMatchObject({ status: "success", feeKobo: 5_000, channel: "card", postedAt: null });
+    expect(payment).toMatchObject({ status: "success", feeKobo: 5_000, channel: "card", postedAt: expect.any(Date) });
+    // Fowlex's income, posted to the platform wallet at what Paystack kept.
+    expect((await platformWallet({ countryCode: "NG", currency: "NGN" })).balance).toBe(payment.amountKobo - 5_000);
     expect(payment.periodEnd!.toISOString()).toBe("2027-02-15T09:00:00.000Z");
 
     // The webhook arriving after changes nothing more.

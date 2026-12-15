@@ -16,6 +16,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { type BillingPayment, BillingPaymentModel } from "@/models/billing-payment";
 import { SubscriptionModel } from "@/models/subscription";
+import { postBillingPayment } from "@/lib/wallets/billing";
 
 export type PaymentDoc = BillingPayment & { _id: Types.ObjectId; createdAt?: Date };
 
@@ -190,7 +191,14 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
     // A card check has done its work once the card is saved: it goes back.
     if (applied && payment.kind === "card_check") await refundCardCheck(payment.reference);
     // A subscription payment's invoice goes to the owners.
-    if (applied && payment.kind === "subscription") await afterPaid(payment._id);
+    if (applied && payment.kind === "subscription") {
+      await afterPaid(payment._id);
+      // Fowlex's income, into the platform wallet (src/lib/wallets/billing.ts). Never in the way of
+      // the payment: one that fails here is posted by the daily billing run.
+      await postBillingPayment(payment._id, now).catch((error) =>
+        console.error("[billing] posting to the platform wallet", payment.reference, error),
+      );
+    }
     return applied ? ("success" as const) : ((await statusOf(payment)) ?? "pending");
   }
   if (verified && FAILED.includes(verified.status)) {
