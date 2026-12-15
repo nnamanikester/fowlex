@@ -21,6 +21,8 @@ const VIEW: TreasuryView = {
   differenceKobo: 45_085_000,
   heldKobo: 4_915_000,
   oursKobo: 0,
+  inFlightKobo: 0,
+  reconcile: null,
   opening: null,
   syncedAt: null,
   funding: null,

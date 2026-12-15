@@ -38,6 +38,7 @@ import { PlanModel } from "./plan";
 import { PlatformSettingsModel } from "./platform-settings";
 import { PlatformUserModel } from "./platform-user";
 import { PaystackAccountModel } from "./paystack-account";
+import { PaystackLedgerRowModel } from "./paystack-ledger-row";
 import { PayoutModel } from "./payout";
 import { PayrollRunModel } from "./payroll-run";
 import { RecurringExpenseModel } from "./recurring-expense";
@@ -102,6 +103,7 @@ export const ALL_MODELS = [
   PlatformSettingsModel,
   PlatformUserModel,
   PaystackAccountModel,
+  PaystackLedgerRowModel,
   PayoutModel,
   PayrollRunModel,
   RecurringExpenseModel,

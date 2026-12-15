@@ -93,3 +93,27 @@ describe("paystack simulator", () => {
     expect(call("GET", "/bank/resolve", {}, { bank_code: "058", account_number: "12" }).httpStatus).toBe(422);
   });
 });
+
+describe("paystack simulator's ledger", () => {
+  it("lands what Paystack keeps of a payment once, takes a refund, and names each record", () => {
+    call("POST", "/transaction/initialize", {
+      reference: "bill_2",
+      amount: 1_000_000,
+      email: "ada@f.com",
+      callback_url: "http://localhost:3000/x",
+    });
+    payCharge("bill_2");
+    payCharge("bill_2");
+    expect(call("GET", "/balance").data).toEqual([{ currency: "NGN", balance: 10_000_000 + 1_000_000 - 25_000 }]);
+    call("POST", "/refund", { transaction: "bill_2", amount: 400_000 });
+    call("POST", "/refund", { transaction: "nothing" });
+    const rows = call("GET", "/balance/ledger", {}, { perPage: "10" }).data as unknown as {
+      model_responsible: string;
+      model_row: number;
+    }[];
+    expect(rows.map((r) => r.model_responsible)).toEqual(["Refund", "Transaction"]);
+    expect(call("GET", `/transaction/${rows[1].model_row}`).data).toMatchObject({ reference: "bill_2" });
+    expect(call("GET", `/refund/${rows[0].model_row}`).data).toMatchObject({ transaction_reference: "bill_2" });
+    expect(call("GET", "/transfer/99").httpStatus).toBe(404);
+  });
+});

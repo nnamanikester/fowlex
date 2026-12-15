@@ -3,6 +3,7 @@
 import * as React from "react";
 import { RefreshCw } from "lucide-react";
 
+import { ReconcilePanel } from "./reconcile-panel";
 import { Field, FormAlert } from "@/components/auth";
 import { PageHeader, Panel } from "@/components/kit";
 import { Button } from "@/components/ui/button";
@@ -84,8 +85,16 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
       value: view.differenceKobo === null ? "–" : money(view.differenceKobo),
       note: view.differenceKobo === 0 ? "They match" : view.differenceKobo === null ? undefined : "They don't match",
     },
-    { label: "Businesses hold", value: money(view.heldKobo) },
-    { label: "Fowlex's own", value: money(view.oursKobo) },
+    {
+      label: "Businesses hold",
+      value: money(view.heldKobo),
+      note: view.inFlightKobo ? `${money(view.inFlightKobo)} of it on its way out` : undefined,
+    },
+    {
+      label: "Fowlex's own",
+      value: money(view.oursKobo),
+      note: view.oursKobo < 0 ? "A loss: platform less held" : "Platform less held",
+    },
   ];
   return (
     <>
@@ -120,6 +129,7 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
         </dl>
       </Panel>
 
+      <ReconcilePanel view={view} money={money} onDone={reload} />
       <Opening view={view} money={money} onOpened={reload} />
       <Waiting view={view} money={money} onChecked={reload} />
       <Funding view={view} onSaved={reload} />
