@@ -13,7 +13,7 @@ import { listOrders } from "@/lib/sales/service";
 import { readSettings } from "@/lib/settings/service";
 import { statementPdf } from "@/lib/statements/service";
 import type { DateRange } from "@/lib/dates";
-import { appNameOf } from "@/lib/settings/rules";
+import { appNameOf, farmBankOf } from "@/lib/settings/rules";
 import { CustomerModel } from "@/models/customer";
 
 /**
@@ -52,14 +52,7 @@ export async function portalHome(user: CurrentUser, today = lagosToday()) {
       name: appNameOf(settings),
       phone: settings.phone,
       email: settings.email,
-      bank:
-        settings.bankName && settings.accountNumber
-          ? {
-              bankName: settings.bankName,
-              accountNumber: settings.accountNumber,
-              accountName: settings.accountName || settings.businessName,
-            }
-          : null,
+      bank: farmBankOf(settings),
     },
     owedKobo: shown.reduce((n, i) => n + i.balanceKobo, 0),
     invoices: shown,

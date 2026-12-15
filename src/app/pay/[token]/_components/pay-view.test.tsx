@@ -27,6 +27,7 @@ const BILL: PayPage = {
   account: null,
   lastPaid: null,
   online: true,
+  bank: null,
   charges: chargesFor({
     kind: "payment",
     amount: 7_000_000,
@@ -56,8 +57,25 @@ describe("the pay page", () => {
     render(<PayView data={{ ...BILL, online: false }} returned={null} simulated={false} />);
     const how = screen.getByRole("region", { name: "How to pay" });
     expect(within(how).getByText("Pay Green Acres directly")).toBeTruthy();
+    expect(within(how).getByText(/Pay the way you usually pay Green Acres/)).toBeTruthy();
     expect(within(how).queryByRole("button")).toBeNull();
     // The bill itself is all there.
     expect(screen.getByText("INV-2026-0001")).toBeTruthy();
+  });
+
+  it("shows the farm's own bank account instead of Pay now, with the invoice as the reference", () => {
+    const bank = { bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "Green Acres Ltd" };
+    render(<PayView data={{ ...BILL, online: false, bank }} returned={null} simulated={false} />);
+    const how = screen.getByRole("region", { name: "How to pay" });
+    expect(within(how).queryByRole("button", { name: /Pay ₦/ })).toBeNull();
+    expect(within(how).getByText("Guaranty Trust Bank")).toBeTruthy();
+    expect(within(how).getByText("0123456789")).toBeTruthy();
+    expect(within(how).getByText("Green Acres Ltd")).toBeTruthy();
+    expect(within(how).getByText(/Transfer ₦70,000 from your bank app/).textContent).toContain(
+      "with INV-2026-0001 as the reference",
+    );
+    expect(within(how).getByRole("button", { name: "Copy the account number" })).toBeTruthy();
+    // No charges to show: the farm gets it all.
+    expect(how.querySelector('dl[aria-label="Charges"]')).toBeNull();
   });
 });

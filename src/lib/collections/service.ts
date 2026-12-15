@@ -14,7 +14,7 @@ import { connectDb } from "@/lib/db";
 import type { Charges } from "@/lib/money/charges";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { startCheckout, startTransferCharge } from "@/lib/paystack/collect";
-import { appNameOf } from "@/lib/settings/rules";
+import { appNameOf, type FarmBank, farmBankOf } from "@/lib/settings/rules";
 import { depositMetadata, letGo, settleDeposit } from "@/lib/wallets/deposits";
 import { CollectionModel } from "@/models/collection";
 import { CustomerModel } from "@/models/customer";
@@ -238,8 +238,13 @@ export type PayPage = {
   account: CollectionView | null;
   /** The last payment that came in, for the receipt. */
   lastPaid: { amountKobo: number; at: string } | null;
-  /** Whether the business's plan takes payments online; if not, the page says to pay the farm directly. */
+  /**
+   * Whether the business takes payments online (its plan includes it); if not, the page shows how
+   * to pay the farm directly: its bank account, when Settings has one.
+   */
   online: boolean;
+  /** The farm's own bank account (Settings), to transfer to directly; null when none is set. */
+  bank: FarmBank | null;
   /** The split of paying what's left: the customer pays it, the farm carries the charges. */
   charges: Charges;
 };
@@ -290,6 +295,7 @@ export async function payPage(token: string, now = new Date()): Promise<PayPage 
     account: open ? view(open as unknown as Doc, invoice.number) : null,
     lastPaid: paid?.paidAt ? { amountKobo: paid.amountKobo, at: paid.paidAt.toISOString() } : null,
     online: planAllows(entitlements, "online_payments"),
+    bank: farmBankOf(settings),
     charges,
   };
 }

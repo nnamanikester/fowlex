@@ -293,6 +293,15 @@ Money out (`src/lib/wallets/payouts.ts`, `src/lib/payouts/service.ts`):
 - Tests fund a wallet with `fundWallet()` (`src/test/money.ts`; `moneyFarm()` starts with
   ₦10,000,000).
 
+Manual payments (a business without `online_payments`, the default for a plan without it):
+
+- It records payments by hand: bank transfer, cash or POS (`PAYMENT_METHODS`; `paystack` is what
+  lands online). Customers see its own bank account (`farmBankOf(settings)`, Settings' bank
+  fields) instead of Pay now: the pay page (`payPage().bank`, `online: false`), the invoice email
+  and overdue reminders (no pay link, "Pay by bank transfer"), the PDF ("How to pay") and the portal
+  (no `PayNow`). Finance shows the quiet `WalletPromo` card (what online payments and the wallet
+  add; owners get a link to `/settings/billing?feature=online_payments`) where the wallet would be.
+
 Seams for 5.8–5.13:
 
 - Withdrawals (5.8): the same as a payout (`holdPayout`/`payoutSent`/`payoutUndone` take any

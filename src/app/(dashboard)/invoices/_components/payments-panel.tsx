@@ -189,7 +189,7 @@ export function PaymentSheet({
           options={[
             { value: "bank-transfer", label: "Transfer" },
             { value: "cash", label: "Cash" },
-            { value: "paystack", label: "Paystack" },
+            { value: "pos", label: "POS" },
           ]}
         />
         <div className="grid gap-3 sm:grid-cols-2">
