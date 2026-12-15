@@ -2,7 +2,7 @@ import "server-only";
 
 import { type ClientSession, Types } from "mongoose";
 
-import type { PaymentDoc } from "./payments";
+import { type PaymentDoc, type Settled, settleBillingPayment } from "./payments";
 import { refundPayment } from "./paystack";
 import { quoteFor } from "./quote";
 import { INTERVALS, type Interval, periodEnd, SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./status";
@@ -315,4 +315,49 @@ export async function refundBillingPayment(businessId: string, paymentId: string
     { $set: { "refunds.$.status": "sent", ...(whole && { status: "refunded" }) } },
   ).setOptions(ALL_BUSINESSES);
   return { reference, amountKobo, status: "sent" as const, already: false };
+}
+
+/** At most this many waiting payments are checked at once, so one click can't hold Paystack up for long. */
+export const CHECK_AT_ONCE = 20;
+
+/**
+ * Asks Paystack about one business's waiting payments to Fowlex (payments.check): one by its id, or
+ * every one still waiting (up to CHECK_AT_ONCE, oldest first). Each is settled as the webhook would
+ * have settled it: paid, didn't go through, or still waiting. Checking again changes nothing that
+ * is already settled. Logged once, with what each came to.
+ */
+export async function checkBillingPayments(businessId: string, input: Record<string, unknown>) {
+  const one = typeof input.paymentId === "string" ? input.paymentId : null;
+  if (!Types.ObjectId.isValid(businessId) || (one != null && !Types.ObjectId.isValid(one)))
+    throw new HttpError(404, "not_found", "That payment isn't this business's.");
+  await connectDb();
+  const waiting = await BillingPaymentModel.find(one ? { _id: one, businessId } : { businessId, status: "pending" }, {
+    reference: 1,
+  })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(CHECK_AT_ONCE)
+    .setOptions(ALL_BUSINESSES)
+    .lean<{ _id: Types.ObjectId; reference: string }[]>();
+  if (one && !waiting.length) throw new HttpError(404, "not_found", "That payment isn't this business's.");
+
+  const checked: { id: string; reference: string; status: Settled | "error" }[] = [];
+  for (const p of waiting) {
+    let status: Settled | "error";
+    try {
+      status = await settleBillingPayment(p.reference);
+    } catch (error) {
+      // Paystack didn't answer for this one: the rest are still checked, and it stays waiting.
+      console.error(error);
+      status = "error";
+    }
+    checked.push({ id: String(p._id), reference: p.reference, status });
+  }
+  return adminAction(
+    {
+      action: "payments.check",
+      target: { businessId, type: "billing_payment", id: one },
+      after: { checked: checked.map(({ reference, status }) => ({ reference, status })) },
+    },
+    async () => ({ checked }),
+  );
 }
