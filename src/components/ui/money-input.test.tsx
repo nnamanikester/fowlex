@@ -3,17 +3,18 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MoneyInput } from "./money-input";
+import { groupTyped, MoneyInput } from "./money-input";
 
 afterEach(cleanup);
 
-function setup(initial: number | null = null) {
+function setup(initial: number | null = null, group = false) {
   const onChange = vi.fn();
   function Harness() {
     const [value, setValue] = React.useState<number | null>(initial);
     return (
       <MoneyInput
         aria-label="Amount"
+        group={group}
         value={value}
         onChange={(kobo) => {
           onChange(kobo);
@@ -60,5 +61,17 @@ describe("MoneyInput", () => {
     expect(input.value).toBe("1,234.56");
     fireEvent.change(input, { target: { value: "" } });
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("groups the thousands as they're typed, when asked to", () => {
+    const { input, onChange } = setup(null, true);
+    type(input, "7500");
+    expect(input.value).toBe("7,500");
+    expect(onChange).toHaveBeenLastCalledWith(750_000);
+    type(input, "0");
+    expect(input.value).toBe("75,000");
+    expect(groupTyped("1234567.5")).toBe("1,234,567.5");
+    expect(groupTyped("007")).toBe("7");
+    expect(groupTyped(".5")).toBe(".5");
   });
 });

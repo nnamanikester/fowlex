@@ -4,41 +4,70 @@ import * as React from "react";
 import Image from "next/image";
 import {
   ArrowLeft,
-  Building2,
   Check,
   CircleAlert,
-  Landmark,
+  Store,
   UserRound,
   Users,
+  Wallet,
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
 
 import { Question } from "@/components/simple-flow";
 import { Button } from "@/components/ui/button";
-import { progressOf, SECTIONS, type Section } from "@/lib/onboarding/rules";
+import { progressOf, SECTION_OF, SECTIONS, type Section } from "@/lib/onboarding/rules";
 import { cn } from "@/lib/utils";
 
 /**
  * The frame of sign-up and setup (phase 6): one question a screen, a back arrow and honest
- * progress at the top, and one button at the bottom in the thumb's reach. Phone first; on a wide
- * screen it's the same column, centred on the canvas.
+ * progress at the top, and one button at the bottom in the thumb's reach. Phone first: one column.
+ * From 1024px, the brand panel on the left walks the five sections, and the question sits on the right.
  */
 
+/** One icon per section, the same on every one of its screens. */
 export const SECTION_ICONS: Record<Section, LucideIcon> = {
   You: UserRound,
-  "Your business": Building2,
+  "Your business": Store,
   "Your farm": Warehouse,
-  "Getting paid": Landmark,
+  "Getting paid": Wallet,
   "Your team": Users,
 };
 
-/** The section's icon in its soft tinted circle: the same on every screen of a section. */
-export function SectionIcon({ section, icon }: { section?: Section; icon?: LucideIcon }) {
-  const Icon = icon ?? SECTION_ICONS[section ?? "You"];
+/** The section's icon in a soft tinted circle, with a quiet halo: the same on every screen of a section. */
+export function SectionIcon({ section }: { section?: Section }) {
+  const Icon = SECTION_ICONS[section ?? "You"];
   return (
-    <span aria-hidden className="mb-3 grid size-12 place-items-center rounded-2xl bg-brand-subtle text-brand-fg">
-      <Icon className="size-6" strokeWidth={1.75} />
+    <span
+      aria-hidden
+      className="mb-4 grid size-14 place-items-center rounded-full bg-brand-subtle text-brand-fg ring-[6px] ring-brand-subtle/40"
+    >
+      <Icon className="size-7" strokeWidth={1.6} />
+    </span>
+  );
+}
+
+/**
+ * Setup's done: a ring and a tick that draw themselves once in the brand's green, in a soft halo.
+ * With reduced motion, the finished tick at once.
+ */
+export function DoneMark() {
+  return (
+    <span
+      aria-hidden
+      className="done-mark mb-4 grid size-20 place-items-center rounded-full bg-success-subtle ring-8 ring-success-subtle/40"
+    >
+      <svg
+        viewBox="0 0 56 56"
+        className="size-14 text-success"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle className="ring" cx="28" cy="28" r="25" strokeWidth="3" />
+        <path className="tick" d="M17 29 l7.5 7.5 L39 21" strokeWidth="4" />
+      </svg>
     </span>
   );
 }
@@ -80,51 +109,157 @@ export function Progress({ screen, order }: { screen: string; order: readonly st
   );
 }
 
-/** The page around every screen: the top bar (back, the mark, progress) and the column. */
+/** Whether the page has scrolled under the top bar: it gets its hairline then. */
+function useScrolled() {
+  const [scrolled, setScrolled] = React.useState(false);
+  React.useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 4);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  return scrolled;
+}
+
+/**
+ * The five sections down the brand panel (wide screens): done ones ticked, the one they're in lit,
+ * the rest waiting. The same honest count as the bar on a phone.
+ */
+function SectionList({ screen, order }: { screen: string | null; order: readonly string[] }) {
+  const { index, share } = screen && SECTION_OF[screen] ? progressOf(screen, order) : { index: 0, share: 0 };
+  const finished = share >= 1;
+  return (
+    <ol className="relative space-y-1" aria-label="Your progress">
+      {SECTIONS.map((s, i) => {
+        const done = finished || i < index;
+        const current = !finished && i === index;
+        const Icon = SECTION_ICONS[s];
+        return (
+          <li
+            key={s}
+            aria-current={current ? "step" : undefined}
+            className={cn(
+              "flex items-center gap-3.5 rounded-xl px-3 py-2.5 transition-colors",
+              current && "bg-white/10",
+            )}
+          >
+            <span
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-full border transition-colors",
+                done
+                  ? "border-transparent bg-white text-charcoal"
+                  : current
+                    ? "border-white/60 bg-white/15 text-white"
+                    : "border-white/20 text-white/45",
+              )}
+            >
+              {done ? <Check className="size-4" strokeWidth={3} /> : <Icon className="size-4" strokeWidth={1.8} />}
+            </span>
+            <span
+              className={cn(
+                "text-[15px]",
+                current ? "font-bold text-white" : done ? "font-medium text-white/80" : "text-white/55",
+              )}
+            >
+              {s}
+              {done && <span className="sr-only">, done</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * The page around every screen. On a phone: the top bar (back, the mark, the progress bar) over
+ * one column. From 1024px: the brand panel on the left with the sections as a list, the question
+ * on the right.
+ */
 export function OnboardingShell({
   children,
-  progress,
+  screen = null,
+  order = [],
   onBack,
   aside,
+  glow = false,
 }: {
   children: React.ReactNode;
-  progress?: React.ReactNode;
+  /** The screen showing, and the order of them all, for the progress; none: no progress (the welcome). */
+  screen?: string | null;
+  order?: readonly string[];
   onBack?: (() => void) | null;
   /** Something quiet at the top right ("Sign out"). */
   aside?: React.ReactNode;
+  /** A soft wash of the brand behind the page (the welcome). */
+  glow?: boolean;
 }) {
+  const scrolled = useScrolled();
+  const showProgress = !!screen && !!SECTION_OF[screen];
   return (
-    <div className="min-h-dvh bg-canvas sm:px-6 sm:py-10">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col bg-surface sm:min-h-[min(52rem,calc(100dvh-5rem))] sm:rounded-2xl sm:border sm:border-line sm:shadow-card">
-        <header className="sticky top-0 z-10 space-y-3 bg-surface/95 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur sm:rounded-t-2xl sm:px-6 sm:pt-5">
-          <div className="grid h-11 grid-cols-[2.75rem_1fr_auto] items-center gap-2">
-            {onBack ? (
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Back"
-                className="focus-ring -ml-1.5 grid size-11 place-items-center rounded-xl text-fg-muted transition-colors hover:bg-surface-subtle hover:text-fg"
-              >
-                <ArrowLeft className="size-5" />
-              </button>
-            ) : (
-              <span />
+    <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+      <aside className="relative hidden h-dvh flex-col justify-between gap-10 overflow-hidden bg-gradient-to-br from-charcoal via-charcoal-mid to-comb p-10 text-white lg:sticky lg:top-0 lg:flex xl:p-12">
+        <Image src="/brand/fowlex-logo-horizontal-reverse.svg" alt="Fowlex" width={136} height={48} />
+        <div className="relative space-y-8">
+          <p className="max-w-[18rem] text-balance text-[1.75rem] font-bold leading-tight tracking-tight">
+            Your farm business, set up in minutes.
+          </p>
+          <SectionList screen={screen} order={order} />
+        </div>
+        <p className="relative max-w-[20rem] text-sm leading-6 text-white/70">
+          Everything saves as you go. Close this page any time and pick up where you left off, on any device.
+        </p>
+        <div className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-white/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -left-20 size-72 rounded-full bg-comb/30 blur-3xl" />
+      </aside>
+
+      <div
+        className={cn(
+          "flex min-h-dvh flex-col",
+          glow &&
+            "bg-[radial-gradient(90%_45%_at_15%_0%,rgb(var(--comb)/0.09),transparent_75%),radial-gradient(70%_40%_at_95%_5%,rgb(var(--brand)/0.08),transparent_75%)]",
+        )}
+      >
+        <div className="mx-auto flex w-full max-w-[34rem] flex-1 flex-col">
+          <header
+            className={cn(
+              "sticky top-0 z-20 space-y-3 border-b px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] transition-colors sm:px-6 lg:px-8 lg:pt-8",
+              scrolled ? "border-line bg-surface" : cn("border-transparent", glow ? "bg-transparent" : "bg-surface"),
             )}
-            <span className="flex justify-center">
-              <Image src="/brand/fowlex-icon-color.svg" alt="Fowlex" width={28} height={28} className="dark:hidden" />
-              <Image
-                src="/brand/fowlex-icon-reverse.svg"
-                alt="Fowlex"
-                width={28}
-                height={28}
-                className="hidden dark:block"
-              />
-            </span>
-            <span className="flex min-w-11 justify-end">{aside}</span>
-          </div>
-          {progress}
-        </header>
-        {children}
+          >
+            <div className="grid h-11 grid-cols-[2.75rem_1fr_auto] items-center gap-2">
+              {onBack ? (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label="Back"
+                  className="focus-ring -ml-1.5 grid size-11 place-items-center rounded-xl text-fg-muted transition-colors hover:bg-surface-subtle hover:text-fg"
+                >
+                  <ArrowLeft className="size-5" />
+                </button>
+              ) : (
+                <span />
+              )}
+              <span className="flex justify-center lg:invisible">
+                <Image src="/brand/fowlex-icon-color.svg" alt="Fowlex" width={28} height={28} className="dark:hidden" />
+                <Image
+                  src="/brand/fowlex-icon-reverse.svg"
+                  alt="Fowlex"
+                  width={28}
+                  height={28}
+                  className="hidden dark:block"
+                />
+              </span>
+              <span className="flex min-w-11 justify-end">{aside}</span>
+            </div>
+            {showProgress && (
+              <div className="lg:hidden">
+                <Progress screen={screen} order={order} />
+              </div>
+            )}
+          </header>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -163,7 +298,8 @@ export function Screen({
   title: string;
   hint?: React.ReactNode;
   section?: Section;
-  icon?: LucideIcon | null;
+  /** In place of the section icon: the welcome's mark, the done screen's tick; null for nothing. */
+  icon?: React.ReactNode;
   children?: React.ReactNode;
   primary: Action;
   onSubmit: () => void;
@@ -195,12 +331,12 @@ export function Screen({
           title={title}
           hint={hint}
           headingRef={heading}
-          icon={icon === null ? null : <SectionIcon section={section} icon={icon} />}
+          icon={icon === undefined ? <SectionIcon section={section} /> : icon}
         >
           {children}
         </Question>
       </main>
-      <div className="sticky bottom-0 z-10 space-y-3 border-t border-line bg-surface/95 px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:rounded-b-2xl sm:px-8 sm:pb-6">
+      <div className="sticky bottom-0 z-10 space-y-3 border-t border-line bg-surface px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 sm:px-8 sm:pb-6">
         {error && (
           <p role="alert" className="flex items-start gap-2 text-sm font-medium text-danger-fg">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

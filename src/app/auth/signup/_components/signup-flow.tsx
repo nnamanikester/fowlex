@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bird, Check, Drumstick, Egg, MailCheck, Sparkles } from "lucide-react";
+import { Bird, Check, Clock, Drumstick, Egg, House, Landmark, MapPin } from "lucide-react";
 
 import { Field, PasswordInput } from "@/components/auth";
 import { CodeInput } from "@/components/onboarding/code-input";
-import { bigInput, OnboardingShell, Progress, Screen } from "@/components/onboarding/flow";
+import { bigInput, OnboardingShell, Screen } from "@/components/onboarding/flow";
 import { Choice } from "@/components/simple-flow";
 import { Input } from "@/components/ui/input";
 import { type AuthError, authRequest } from "@/lib/auth/client";
@@ -16,6 +17,7 @@ import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import {
   FARM_BAND_LABELS,
   FARM_BANDS,
+  FARMS_IN,
   type FarmBand,
   firstName,
   isEmail,
@@ -25,7 +27,7 @@ import {
   type SignupInterval,
 } from "@/lib/onboarding/rules";
 import type { SignupView } from "@/lib/onboarding/signup";
-import { actionFor, bestFor } from "@/lib/onboarding/plans";
+import { actionFor, bestFor, farmsFor } from "@/lib/onboarding/plans";
 import type { PriceSettings } from "@/lib/billing/price";
 import type { PublicPlan } from "@/lib/plans/service";
 import { PlanPicker } from "./plan-picker";
@@ -112,6 +114,8 @@ export function SignupFlow({
   const [businessName, setBusinessName] = React.useState(initial?.answers.businessName ?? "");
   const [keeps, setKeeps] = React.useState<Keep[]>(initial?.answers.keeps ?? []);
   const [farms, setFarms] = React.useState<FarmBand | null>(initial?.answers.farms ?? null);
+  // The farms they run, as plans are priced: the fewest the answer means.
+  const farmCount = farms ? FARMS_IN[farms] : 1;
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [problem, setProblem] = React.useState<React.ReactNode>(null);
   const [busy, setBusy] = React.useState(false);
@@ -284,7 +288,7 @@ export function SignupFlow({
    */
   async function makeIt(picked: PublicPlan | null) {
     const { home } = await authRequest<{ home: string }>("/api/auth/signup/business", "POST");
-    const action = picked && actionFor(picked, paying, vat);
+    const action = picked && actionFor(picked, paying, vat, farmCount);
     if (action?.kind === "card") {
       const { url } = await authRequest<{ url: string }>("/api/billing/card", "POST", { returnTo: home });
       return window.location.assign(url);
@@ -293,7 +297,7 @@ export function SignupFlow({
       const paid = await authRequest<{ url?: string }>("/api/billing/checkout", "POST", {
         plan: picked!.key,
         interval: paying,
-        farms: picked!.farmsIncluded ?? 1,
+        farms: farmsFor(picked!, farmCount),
         returnTo: home,
       });
       if (paid.url) return window.location.assign(paid.url);
@@ -358,9 +362,36 @@ export function SignupFlow({
         return (
           <Screen
             id={screen}
-            icon={Sparkles}
+
+            icon={
+              <span className="mb-2 block space-y-5">
+                <span aria-hidden className="relative mx-0 grid size-28 place-items-center">
+                  <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgb(var(--comb)/0.16),transparent_70%)]" />
+                  <Image
+                    src="/brand/fowlex-mark-color.svg"
+                    alt=""
+                    width={96}
+                    height={99}
+                    priority
+                    className="relative dark:hidden"
+                  />
+                  <Image
+                    src="/brand/fowlex-mark-reverse.svg"
+                    alt=""
+                    width={96}
+                    height={99}
+                    priority
+                    className="relative hidden dark:block"
+                  />
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[13px] font-semibold text-fg-muted">
+                  <Clock className="size-3.5" aria-hidden />
+                  About 5 minutes
+                </span>
+              </span>
+            }
             title="Let's set up your farm business"
-            hint="About 5 minutes. You can stop and come back any time: we keep your place."
+            hint="Stop any time: we keep your place, on this phone or any other."
             primary={{ label: "Start" }}
             onSubmit={submit}
             below={
@@ -372,19 +403,17 @@ export function SignupFlow({
               </>
             }
           >
-            <div className="space-y-3 rounded-2xl bg-surface-subtle p-5">
-              <p className="text-sm font-semibold text-fg">Have these to hand</p>
-              <ul className="space-y-3 text-[15px] text-fg">
+            <div className="space-y-4">
+              <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">Have these to hand</p>
+              <ul className="divide-y divide-line border-y border-line">
                 {[
-                  "Your farm's name and where it is",
-                  "How many houses (pens) it has, and how many birds each holds",
-                  "Your bank account, if you want customers to pay you online",
-                ].map((line) => (
-                  <li key={line} className="flex items-start gap-3">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-subtle text-brand-fg">
-                      <Check className="size-3.5" strokeWidth={3} aria-hidden />
-                    </span>
-                    {line}
+                  { icon: MapPin, text: "Your farm's name and where it is" },
+                  { icon: House, text: "How many houses (pens) it has, and the birds each holds" },
+                  { icon: Landmark, text: "Your bank account, if customers will pay you online" },
+                ].map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex items-center gap-4 py-3.5 text-[16px] leading-6 text-fg">
+                    <Icon className="size-5 shrink-0 text-brand-fg" strokeWidth={1.75} aria-hidden />
+                    {text}
                   </li>
                 ))}
               </ul>
@@ -597,7 +626,7 @@ export function SignupFlow({
         return (
           <Screen
             id={screen}
-            icon={MailCheck}
+            section="You"
             title="Check your email"
             hint={
               changingEmail ? (
@@ -787,7 +816,10 @@ export function SignupFlow({
             section="Your business"
             title="Choose your plan"
             hint="Change it any time as your farm grows. Prices are per business, not per person."
-            primary={{ label: picked ? actionFor(picked, paying, vat).label : "Choose a plan", loading: busy }}
+            primary={{
+              label: picked ? actionFor(picked, paying, vat, farmCount).label : "Choose a plan",
+              loading: busy,
+            }}
             onSubmit={submit}
             error={err("plan") ?? problem}
           >
@@ -802,6 +834,7 @@ export function SignupFlow({
               onInterval={setPaying}
               best={best}
               vat={vat}
+              farms={farmCount}
             />
           </Screen>
         );
@@ -812,7 +845,9 @@ export function SignupFlow({
   return (
     <OnboardingShell
       onBack={back ? () => go(back) : null}
-      progress={screen === "welcome" ? null : <Progress screen={screen} order={ORDER} />}
+      screen={screen === "welcome" ? null : screen}
+      order={ORDER}
+      glow={screen === "welcome"}
     >
       {body}
     </OnboardingShell>

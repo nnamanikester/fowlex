@@ -9,7 +9,10 @@ import { choosePayments, paymentsOverview, takesPaymentsOnline } from "@/lib/pay
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { createPlan } from "@/lib/plans/service";
 import { inBusiness } from "@/lib/tenancy/context";
-import { checkPin, setFirstBank, setFirstPin } from "@/lib/wallets/security";
+import { BANK_WAIT_HOURS, checkPin, sendCode, setFirstBank, setFirstPin } from "@/lib/wallets/security";
+import { requestWithdrawal } from "@/lib/wallets/withdrawals";
+import { fundWallet } from "@/test/money";
+import { randomUUID } from "node:crypto";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -109,6 +112,24 @@ describe("getting paid in setup", () => {
     ).toMatchObject({
       status: 403,
     });
+  });
+
+  it("a bank account set in setup waits its 48 hours, and the first withdrawal still goes to Fowlex's review", async () => {
+    const { owner, step } = await adaAtPayments();
+    await step("payments", { choice: "online", next: "bank" });
+    await step("bank", { accountNumber: "0123456785", bankCode: "999992", next: "pin" });
+    await step("pin", { pin: "482915", again: "482915", next: "charges" });
+    await step("finish");
+    const ask = (at: Date) =>
+      inBusiness(owner.businessId, async () => {
+        await sendCode(owner, "withdraw", at);
+        const code = /\b(\d{6})\b/.exec(outbox().findLast((m) => m.to === "ada@gmail.com")!.text)![1];
+        return requestWithdrawal(owner, { amountKobo: 5_000_000, pin: "482915", code, key: randomUUID() }, DEVICE, at);
+      });
+    expect(await refusal(ask(new Date()))).toMatchObject({ status: 409, code: "bank_wait" });
+    await fundWallet(owner.businessId, 10_000_000);
+    const later = new Date(Date.now() + (BANK_WAIT_HOURS + 1) * 3_600_000);
+    expect(await ask(later)).toMatchObject({ status: "review", reviewReasons: expect.arrayContaining(["first"]) });
   });
 
   it("manual: the farm's own account on its invoices; it finishes setup and shows in Settings → Payments", async () => {
