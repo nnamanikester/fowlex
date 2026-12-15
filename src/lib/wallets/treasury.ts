@@ -111,6 +111,10 @@ export type TreasuryView = {
   differenceKobo: number | null;
   heldKobo: number;
   oursKobo: number;
+  /** What businesses have set aside for money on its way out (inside `heldKobo`). */
+  inFlightKobo: number;
+  /** The last reconcile of Paystack's ledger against the platform wallet (src/lib/wallets/reconcile.ts). */
+  reconcile: Reconciled | null;
   opening: {
     at: string;
     byName: string;
@@ -125,6 +129,26 @@ export type TreasuryView = {
   /** Payments, top-ups and transfers still waiting for Paystack's word, oldest first. */
   waiting: WaitingMoney[];
   can: { open: boolean; change: boolean; testMoney: boolean; check: boolean };
+};
+
+/** The last reconcile, as reconcile.ts keeps it (its type, without importing it here). */
+export type Reconciled = {
+  at: string;
+  mode: WalletMode;
+  paystackKobo: number;
+  platformKobo: number;
+  differenceKobo: number;
+  matched: number;
+  ledgerMatches: boolean;
+  differences: {
+    key: string;
+    label: string;
+    paystackKobo: number;
+    platformKobo: number;
+    differenceKobo: number;
+    paystackRows: { id: string; at: string; differenceKobo: number; reason: string }[];
+    platformLines: { id: string; at: string; netKobo: number; purpose: string; reference: string }[];
+  }[];
 };
 
 const line = (t: WalletTransactionDoc): LedgerLine => ({
@@ -178,6 +202,8 @@ export async function treasuryView(): Promise<TreasuryView> {
     differenceKobo: paystackKobo === null ? null : paystackKobo - pos.platform,
     heldKobo: pos.held,
     oursKobo: pos.ours,
+    inFlightKobo: pos.inFlight,
+    reconcile: (state?.reconcile as Reconciled | null) ?? null,
     opening: state?.opening
       ? {
           at: state.opening.at.toISOString(),
@@ -417,7 +443,12 @@ export async function addTestFunding(amountKobo: unknown) {
  * nothing: the opening reads Paystack's balance after it.
  */
 export async function holdRefund(
-  { reference, amountKobo, purpose }: { reference: string; amountKobo: number; purpose: string },
+  {
+    reference,
+    amountKobo,
+    purpose,
+    paymentReference,
+  }: { reference: string; amountKobo: number; purpose: string; paymentReference?: string },
   session: ClientSession,
 ) {
   const mode = walletMode();
@@ -425,7 +456,14 @@ export async function holdRefund(
   const platform = await platformWallet(PAYSTACK_REGION, { mode, session });
   return hold(
     platform,
-    { currency: PAYSTACK_REGION.currency, amount: amountKobo, category: "subscription", purpose },
+    {
+      currency: PAYSTACK_REGION.currency,
+      amount: amountKobo,
+      category: "subscription",
+      purpose,
+      // Paystack's ledger names a refund by the payment it refunds: reconciling matches them there.
+      paystack: { reference: paymentReference ?? null },
+    },
     { reference, session },
   );
 }

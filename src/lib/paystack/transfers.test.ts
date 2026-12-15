@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getBalance, readLedger, verifyTransfer } from "./transfers";
+import { getBalance, readLedger, referenceOfRow, verifyTransfer } from "./transfers";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 beforeEach(() => vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_test_secret"));
@@ -95,5 +95,29 @@ describe("paystack transfers", () => {
     );
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await expect(readLedger(null)).rejects.toMatchObject({ code: "paystack_key" });
+  });
+
+  it("finds the reference behind a ledger row's transaction, transfer or refund", async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes("/refund/")
+        ? json(200, { status: true, data: { transaction: { reference: "pay-1" } } })
+        : url.includes("/transfer/404")
+          ? json(404, { status: false, message: "Not found" })
+          : url.includes("/transaction/500")
+            ? json(500, { status: false, message: "Oops" })
+            : json(200, { status: true, data: { reference: "ref-9" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    expect(await referenceOfRow("Transaction", "9")).toBe("ref-9");
+    expect(await referenceOfRow("Transfer", "9")).toBe("ref-9");
+    expect(await referenceOfRow("Refund", "3")).toBe("pay-1");
+    expect(await referenceOfRow("Transfer", "404")).toBeNull();
+    expect(await referenceOfRow("Integration", "9")).toBeNull();
+    expect(await referenceOfRow("Transaction", null)).toBeNull();
+    await expect(referenceOfRow("Transaction", "500")).rejects.toMatchObject({ status: 503 });
+    fetch.mockImplementationOnce(async () => json(200, { status: true, data: { transaction_reference: "pay-2" } }));
+    expect(await referenceOfRow("Refund", "4")).toBe("pay-2");
+    fetch.mockImplementationOnce(async () => json(200, { status: true, data: { transaction: 5 } }));
+    expect(await referenceOfRow("Refund", "5")).toBeNull();
   });
 });

@@ -115,3 +115,32 @@ export async function readLedger(from: Date | null): Promise<LedgerRow[]> {
   }
   return rows.sort((a, b) => a.at.getTime() - b.at.getTime() || Number(a.id) - Number(b.id));
 }
+
+/**
+ * The reference behind a balance ledger row's record (its `model` and `model_row`): a transaction's
+ * or transfer's own reference, or for a refund the reference of the payment refunded. Null for a
+ * row of anything else, or one Paystack doesn't know; rejects (503) when Paystack can't say.
+ */
+export async function referenceOfRow(model: string, modelRow: string | null): Promise<string | null> {
+  const kind = /^transaction/i.test(model)
+    ? "transaction"
+    : /^transfer/i.test(model)
+      ? "transfer"
+      : /^refund/i.test(model)
+        ? "refund"
+        : null;
+  if (!kind || !modelRow || !/^\d+$/.test(modelRow)) return null;
+  const res = await paystack<{
+    reference?: string;
+    transaction_reference?: string;
+    transaction?: { reference?: string } | number;
+  }>(`/${kind}/${modelRow}`);
+  if (res.httpStatus === 404) return null;
+  if (!res.status || !res.data || isProviderTrouble(res)) throw paystackTrouble(res, `reading a ${kind}`);
+  const d = res.data;
+  const ref =
+    kind === "refund"
+      ? (d.transaction_reference ?? (typeof d.transaction === "object" ? d.transaction?.reference : undefined))
+      : d.reference;
+  return ref ? String(ref) : null;
+}

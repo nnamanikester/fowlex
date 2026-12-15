@@ -379,15 +379,29 @@ Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the consol
   businesses (`waitingMoney`), with Check (one) and Check all (oldest 20, `CHECK_AT_ONCE`) through
   `checkWaitingMoney` (`payments.check`): the settle pass's own paths (`settleDeposit`,
   `syncPayout`), one admin audit entry per run, a Paystack failure on one leaving it waiting.
+- Three numbers per currency, always together (Treasury's Balances): the platform wallet (must
+  equal Paystack), what businesses hold (every live business wallet; what's on its way out shown
+  within it) and Fowlex's own (`ours` = platform − held, a loss shown as it is).
+- Reconciling (`src/lib/wallets/reconcile.ts`, daily `/api/cron/reconcile` at 04:45 UTC after the
+  funding sync; on Vercel Pro it can run several times a day; and Reconcile now, `payments.check`):
+  every Paystack balance ledger row since the wallets opened is read once into `PaystackLedgerRow`
+  with a key (the reference of its transaction, transfer or refund, asked of Paystack by
+  `referenceOfRow`; `ledger:<id>` for funding; else `row:<id>`), and every platform wallet line that
+  moved its balance has one (`lineKey`: its Paystack reference, a reversal with what it reverses, a
+  correction with the key in `details.reconciles`). Key by key the two must agree; any that doesn't
+  (a Paystack row Fowlex never booked, such as a transfer from the Paystack Dashboard or a Paystack
+  service charge; a line Paystack never moved; different amounts) is a difference kept on
+  `Treasury.reconcile` and raised on the Treasury page with both sides' rows, with whether the
+  platform wallet's own lines replay to its balance. Staff (`wallet.correct`, reason, audited)
+  correct it with an adjustment (`correctDifference`), link Paystack's rows to the line booked under
+  another key (`linkDifference`, kept in `Treasury.links`), or reverse a line booked by mistake
+  (`reverseLine`). Refunds are booked with the refunded payment's Paystack reference, as Paystack's
+  ledger names them. The simulator's ledger moves for payments, transfers and refunds like Paystack's.
 - Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
   `walletKobo`), not a Paystack book.
 
-Seams for 5.10–5.11:
+Seams for 5.11:
 
-- Treasury and reconcile (5.10): build on `treasuryView()` and the Treasury page: `position()`,
-  `replay()`, `reverse()`, and `adjustment` credits or debits as staff corrections
-  (`wallet.correct`). `syncTreasury` books only funding: other Paystack ledger rows made outside
-  Fowlex (Dashboard transfers, service charges) show as a difference to reconcile.
 - Fowlex's own withdrawal (5.11): a platform-wallet debit through `hold`/`settle` with
   `treasury.withdraw`, from `ours`.
 - Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep

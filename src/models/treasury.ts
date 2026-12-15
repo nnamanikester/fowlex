@@ -12,7 +12,8 @@ import { WALLET_MODES } from "./wallet";
  *   wallets), with the opening it got.
  * - how far Paystack's balance ledger has been read for funding (`readUpTo`), the balance Paystack
  *   last said and when;
- * - the top-up account the Paystack Dashboard shows, for funding the balance.
+ * - the top-up account the Paystack Dashboard shows, for funding the balance;
+ * - the last reconcile of Paystack's ledger against the platform wallet, and staff's links.
  *
  * Fowlex's, not a business's: outside the wall between businesses, changed only from the console
  * (audited there).
@@ -36,6 +37,28 @@ const schema = new Schema(
       default: null,
     },
     readUpTo: { type: Date, default: null },
+    /** How far reconciling has read Paystack's ledger (src/lib/wallets/reconcile.ts). */
+    reconciledUpTo: { type: Date, default: null },
+    /**
+     * The last reconcile: Paystack's balance and the platform wallet's, and every difference between
+     * Paystack's ledger and the platform wallet's lines, key by key (shown on Treasury as an alert).
+     */
+    reconcile: { type: Schema.Types.Mixed, default: null },
+    /** Paystack rows staff linked to a line Fowlex booked under another key (wallet.correct, audited). */
+    links: {
+      type: [
+        new Schema(
+          {
+            paystackKey: { type: String, required: true },
+            toKey: { type: String, required: true },
+            byName: { type: String, default: "" },
+            at: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     syncedAt: { type: Date, default: null },
     paystackKobo: { type: Number, default: null },
     funding: {

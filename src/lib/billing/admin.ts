@@ -292,7 +292,10 @@ export async function refundBillingPayment(businessId: string, paymentId: string
       ).setOptions(ALL_BUSINESSES);
       if (!claimed.modifiedCount) throw new HttpError(409, "changed", "It changed a moment ago. Open it again.");
       // The money leaves Fowlex's Paystack: held on the platform wallet (its mirror) until Paystack says.
-      await holdRefund({ reference, amountKobo, purpose: `Refund of ${payment.reference}` }, session);
+      await holdRefund(
+        { reference, amountKobo, purpose: `Refund of ${payment.reference}`, paymentReference: payment.reference },
+        session,
+      );
     },
   );
   try {
