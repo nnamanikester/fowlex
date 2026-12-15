@@ -84,6 +84,10 @@ describe("the email layout", () => {
     expect(html).toContain("#FDF3E1"); // the warning note
     expect(html).toContain("#E9F5EE"); // the success note
     expect(html).toContain("FWX-123");
+    // A code reads white in dark mode: its span has its own colour, so the dark rules name it.
+    expect(html).toMatch(/class="fx-code" style="[^"]*">FWX-123</);
+    const dark = html.slice(html.indexOf("@media (prefers-color-scheme:dark)"));
+    expect(dark).toContain(".fx-card .fx-code{color:#FFFFFF!important;}");
     expect(text).toBe(
       [
         "All of it",
