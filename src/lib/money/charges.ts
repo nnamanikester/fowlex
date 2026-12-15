@@ -122,6 +122,37 @@ export function chargesFor({
 }
 
 /**
+ * Several movements of one kind and currency as one split (a month's pay: one transfer each, each
+ * with its own fee), to show before confirming them together. Each is worked out on its own first.
+ */
+export function sumCharges(list: Charges[], kind: ChargeKind, currency: string): Charges {
+  const sum = (f: (c: Charges) => number) => list.reduce((n, c) => n + f(c), 0);
+  if (list.some((c) => c.kind !== kind || c.currency !== currency))
+    throw new RangeError("Only charges of one kind and currency add up.");
+  const amount = sum((c) => c.amount);
+  const paystackFee = sum((c) => c.paystackFee);
+  const fowlexCharge = sum((c) => c.fowlexCharge);
+  const net = sum((c) => c.net);
+  const total = sum((c) => c.total);
+  const payment = kind === "payment";
+  return {
+    kind,
+    currency,
+    amount,
+    paystackFee,
+    fowlexCharge,
+    net,
+    total,
+    lines: [
+      { key: "amount", label: "Amount", amount },
+      { key: "paystack", label: payment ? "Paystack's fee" : "Paystack's transfer fee", amount: paystackFee },
+      { key: "fowlex", label: "Fowlex's charge", amount: fowlexCharge },
+      payment ? { key: "net", label: "To the wallet", amount: net } : { key: "total", label: "Total", amount: total },
+    ],
+  };
+}
+
+/**
  * The same split with Paystack's real fee in place of the schedule's: once money has moved,
  * Paystack's own figure is what it kept (a payment) or took (a payout), and the business carries
  * that. Fowlex's charge stays as worked out (on a payment it still gives way first, so `net` is

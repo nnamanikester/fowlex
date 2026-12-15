@@ -18,8 +18,12 @@ import { clearBankCache } from "@/lib/paystack/banks";
 import * as client from "@/lib/paystack/client";
 import { configureSimulator, resetSimulator } from "@/lib/paystack/simulator";
 import * as transfers from "@/lib/paystack/transfers";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { debit } from "@/lib/wallets/ledger";
+import { businessWallet } from "@/lib/wallets/service";
 import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { setupTestDb } from "@/test/db";
 import { moneyFarm, TODAY } from "@/test/money";
 
@@ -56,11 +60,13 @@ describe("paying a supplier through Paystack", () => {
       // The one split, as the confirm step shows it: ₦360,000, ₦50 to Paystack, ₦360,050 in all.
       charges: expect.objectContaining({ kind: "payout", amount: 36_000_000, paystackFee: 5_000, total: 36_005_000 }),
     });
-    // Just short of the amount and its fee: not enough.
-    configureSimulator({ balance: 36_004_999 });
-    expect((await payPreview(owner, expense.id)).enough).toBe(false);
-    configureSimulator({ balance: 1_000 });
-    expect((await payPreview(owner, expense.id)).enough).toBe(false);
+    // The wallet just short of the amount and its fee: not enough.
+    await debit(
+      await businessWallet(owner.businessId),
+      { currency: "NGN", amount: 1_000_000_000 - 36_004_999, category: "adjustment" },
+      { reference: "spent" },
+    );
+    expect(await payPreview(owner, expense.id)).toMatchObject({ balanceKobo: 36_004_999, enough: false });
   });
 
   it("sends the money, marks the expense paid, books the fee, and clears what's owed", async () => {
@@ -68,7 +74,7 @@ describe("paying a supplier through Paystack", () => {
     const payout = await payExpense(owner, expense.id);
     expect(payout).toMatchObject({
       status: "success",
-      reference: "fwx-exp-2026-0002-1",
+      reference: `fwx-exp-2026-0002-1-${owner.businessId}`,
       amountKobo: 36_000_000,
       feeKobo: 5_000,
       recipient: { accountName: "CHIOMA EZE", accountNumber: "••••6781" },
@@ -106,17 +112,21 @@ describe("paying a supplier through Paystack", () => {
     });
     expect(await getExpense(owner.businessId, expense.id)).toMatchObject({ paymentStatus: "failed" });
     expect((await supplierBalances(owner.businessId)).get(failing.id)?.owedKobo).toBe(expense.amountKobo);
-    expect((await payExpense(owner, expense.id)).reference).toMatch(/-2$/);
+    expect((await payExpense(owner, expense.id)).reference).toBe(
+      `fwx-${expense.number.toLowerCase()}-2-${owner.businessId}`,
+    );
     expect((await listExpenses(owner.businessId)).some((e) => e.category === "bank-charges")).toBe(false);
   });
 
-  it("explains a refusal: too little balance", async () => {
+  it("explains a refusal: too little in Fowlex's Paystack balance, the money back in the wallet at once", async () => {
     const { owner, expense } = await owed();
     configureSimulator({ balance: 1_000 });
     expect(await payExpense(owner, expense.id)).toMatchObject({
       status: "failed",
-      failure: "Your Paystack balance is too low. Top it up, then try again.",
+      failure:
+        "Paystack can't send it from Fowlex's balance right now. Nothing was sent, and your money is back in the wallet; try again later.",
     });
+    expect(await businessWallet(owner.businessId)).toMatchObject({ balance: 1_000_000_000, held: 0 });
   });
 
   it("puts a refused key or a blocked server in words an owner can act on", () => {
@@ -265,16 +275,28 @@ describe("paying a supplier through Paystack", () => {
     expect(await refusal(submitOtp(owner, held.id, "123456"))).toMatchObject({ field: "otp" });
   });
 
-  it("books no fee when Paystack charged none", async () => {
+  it("charges the business what it was shown, whatever Paystack took; the platform pays Paystack's actual fee", async () => {
     const { owner, expense } = await owed();
     vi.spyOn(transfers, "verifyTransfer").mockResolvedValueOnce({
       status: "success",
       transferCode: "TRF_9",
-      transferId: null,
-      feeKobo: 0,
+      transferId: "77",
+      feeKobo: 3_000,
     });
-    expect((await payExpense(owner, expense.id)).status).toBe("success");
-    expect((await listExpenses(owner.businessId)).some((e) => e.category === "bank-charges")).toBe(false);
+    const payout = await payExpense(owner, expense.id);
+    expect(payout.status).toBe("success");
+    const fees = (await listExpenses(owner.businessId)).filter((e) => e.category === "bank-charges");
+    expect(fees.map((e) => e.amountKobo)).toEqual([5_000]);
+    const lines = await WalletTransactionModel.find({ reference: payout.reference })
+      .setOptions(ALL_BUSINESSES)
+      .sort({ ownerType: -1 })
+      .lean();
+    expect(lines.map((l) => [l.ownerType, l.direction, l.amount, l.charge, l.status])).toEqual([
+      ["platform", "debit", 36_000_000, 3_000, "success"],
+      ["business", "debit", 36_000_000, 5_000, "success"],
+    ]);
+    expect(lines[0].paystack).toMatchObject({ transferCode: "TRF_9", transferId: "77" });
+    expect((await businessWallet(owner.businessId)).balance).toBe(1_000_000_000 - 36_005_000);
   });
 
   it("pays someone who isn't a saved supplier, to the account the bank named", async () => {

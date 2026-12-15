@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { chargesFor, defaultSchedule, type FeeSchedule, NO_CHARGE, rated, withPaystackFee } from "./charges";
+import {
+  chargesFor,
+  defaultSchedule,
+  type FeeSchedule,
+  NO_CHARGE,
+  rated,
+  sumCharges,
+  withPaystackFee,
+} from "./charges";
 
 const NG = { countryCode: "NG", currency: "NGN" };
 const N = (naira: number) => naira * 100;
@@ -124,5 +132,25 @@ describe("the split once Paystack says what it took", () => {
     expect(real).toMatchObject({ paystackFee: N(30), fowlexCharge: N(10), net: N(10_000), total: N(10_040) });
     expect(withPaystackFee(send(N(10_000)), 0, { fowlex: false }).total).toBe(N(10_000));
     expect(() => withPaystackFee(send(N(1)), -1)).toThrow(RangeError);
+  });
+});
+
+describe("several movements as one split", () => {
+  it("adds up a month's transfers, each with its own fee", () => {
+    const all = sumCharges([send(N(4_000)), send(N(60_000))], "payout", "NGN");
+    expect(all).toMatchObject({ amount: N(64_000), paystackFee: N(60), net: N(64_000), total: N(64_060) });
+    expect(all.lines.map((l) => [l.key, l.amount])).toEqual([
+      ["amount", N(64_000)],
+      ["paystack", N(60)],
+      ["fowlex", 0],
+      ["total", N(64_060)],
+    ]);
+    expect(sumCharges([], "payout", "NGN")).toMatchObject({ amount: 0, total: 0 });
+    expect(sumCharges([pay(N(50_000)), pay(N(50_000))], "payment", "NGN").lines.at(-1)).toEqual({
+      key: "net",
+      label: "To the wallet",
+      amount: N(98_300),
+    });
+    expect(() => sumCharges([pay(N(1))], "payout", "NGN")).toThrow(RangeError);
   });
 });

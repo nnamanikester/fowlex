@@ -9,6 +9,7 @@ import {
   getRun,
   listRuns,
   payRun,
+  payRunPreview,
   reopenRun,
   startRun,
 } from "./service";
@@ -25,6 +26,7 @@ import { BatchModel } from "@/models/batch";
 import { ExpenseModel } from "@/models/expense";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { fundWallet } from "@/test/money";
 
 setupTestDb();
 beforeEach(() => {
@@ -43,9 +45,10 @@ const refusal = (p: Promise<unknown>) =>
     (e: { status: number; code: string; field?: string }) => ({ status: e.status, code: e.code, field: e.field }),
   );
 
-async function farm() {
+async function farm({ wallet = 1_000_000_000 } = {}) {
   const owner = actor({ email: "a@f.com" });
   await seatActors();
+  if (wallet) await fundWallet(owner.businessId, wallet);
   const house = await createHouse(owner, { name: "House 1", capacity: 5000 });
   const { batch } = await createBatch(
     owner,
@@ -246,6 +249,38 @@ describe("approving and paying", () => {
     configureSimulator({ otp: false, balance: 0 });
     const { results } = await payRun(owner, other.id);
     expect(results[0]).toMatchObject({ name: "Bola", status: "failed", message: expect.any(String) });
+  });
+
+  it("shows everyone's pay and the charges on it before sending; a wallet that can't cover someone sends them nothing", async () => {
+    const { owner } = await farm({ wallet: 0 });
+    const run = await startRun(owner, {}, TODAY);
+    expect(await refusal(payRunPreview(owner, run.id))).toMatchObject({ code: "draft" });
+    const approved = await approveRun(owner, run.id, run.version, TODAY);
+    const preview = await payRunPreview(owner, run.id);
+    const pay = [line(approved, "Bola").netKobo, line(approved, "Musa").netKobo];
+    expect(preview.people).toEqual([
+      { name: "Bola", amountKobo: pay[0] },
+      { name: "Musa", amountKobo: pay[1] },
+    ]);
+    // One transfer each, each with its own fee, added up.
+    const fee = (n: number) => (n <= 500_000 ? 1_000 : n <= 5_000_000 ? 2_500 : 5_000);
+    expect(preview.charges).toMatchObject({
+      kind: "payout",
+      amount: pay[0] + pay[1],
+      paystackFee: fee(pay[0]) + fee(pay[1]),
+      total: pay[0] + pay[1] + fee(pay[0]) + fee(pay[1]),
+    });
+    expect(preview).toMatchObject({ availableKobo: 0, enough: false });
+    // Enough for Bola alone: Bola is paid, Musa is told why not, and nothing of Musa's leaves.
+    await fundWallet(owner.businessId, pay[0] + fee(pay[0]));
+    const { results } = await payRun(owner, run.id);
+    expect(results[0]).toEqual({ name: "Bola", status: "sent" });
+    expect(results[1]).toMatchObject({
+      name: "Musa",
+      status: "failed",
+      message: expect.stringMatching(/enough in the wallet/),
+    });
+    expect((await payRunPreview(owner, run.id)).people.map((p) => p.name)).toEqual(["Musa"]);
   });
 
   it("reopens approved pay before anyone's paid, putting back advances and attendance", async () => {

@@ -23,7 +23,10 @@ import { monthName } from "@/lib/people/advance-rules";
 import { advanceDeductions } from "@/lib/people/advances";
 import { daysWorked } from "@/lib/people/attendance";
 import { formatDays } from "@/lib/people/attendance-rules";
+import { sumCharges } from "@/lib/money/charges";
+import { chargesForBusiness } from "@/lib/money/schedule";
 import { payExpense } from "@/lib/payouts/service";
+import { available, businessWallet } from "@/lib/wallets/service";
 import { AdvanceModel } from "@/models/advance";
 import { BatchModel } from "@/models/batch";
 import { nextSequence } from "@/models/counter";
@@ -446,6 +449,30 @@ export async function deleteRun(actor: CurrentUser, id: string) {
   await run.softDelete();
 }
 
+/** The lines a pay run would send through Paystack now: approved pay, owed, to someone with a bank account. */
+const sendable = (lines: RunLine[]) =>
+  lines.filter((l) => l.expense && l.hasBank && ["unpaid", "failed"].includes(l.expense.paymentStatus));
+
+/**
+ * What paying everyone would look like, before confirming: who, the charges on all of it (each
+ * transfer worked out on its own, `sumCharges`), and whether the business's wallet covers it.
+ */
+export async function payRunPreview(actor: CurrentUser, id: string) {
+  const run = await load(actor, id);
+  if (run.status !== "approved") throw new HttpError(409, "draft", "Approve this pay first.");
+  const current = await view(actor.businessId, asDoc(run));
+  const lines = sendable(current.lines);
+  const wallet = await businessWallet(actor.businessId);
+  const each = await Promise.all(lines.map((l) => chargesForBusiness(actor.businessId, "payout", l.netKobo)));
+  const charges = sumCharges(each, "payout", wallet.currency);
+  return {
+    people: lines.map((l) => ({ name: l.name, amountKobo: l.netKobo })),
+    charges,
+    availableKobo: available(wallet),
+    enough: available(wallet) >= charges.total,
+  };
+}
+
 /**
  * Sends everyone's pay that's still owed through Paystack, one transfer each. Each result is kept:
  * on its way, waiting for an OTP, or refused (with why). People without a bank account are left to
@@ -456,10 +483,9 @@ export async function payRun(actor: CurrentUser, id: string) {
   if (run.status !== "approved") throw new HttpError(409, "draft", "Approve this pay first.");
   const current = await view(actor.businessId, asDoc(run));
   const results: { name: string; status: "sent" | "otp" | "failed"; message?: string }[] = [];
-  for (const line of current.lines) {
-    if (!line.expense || !line.hasBank || !["unpaid", "failed"].includes(line.expense.paymentStatus)) continue;
+  for (const line of sendable(current.lines)) {
     try {
-      const payout = await payExpense(actor, line.expense.id);
+      const payout = await payExpense(actor, line.expense!.id);
       results.push({
         name: line.name,
         status: payout.status === "otp" ? "otp" : payout.status === "failed" ? "failed" : "sent",
