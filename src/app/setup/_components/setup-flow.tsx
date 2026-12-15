@@ -1,16 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CircleCheck,
   CircleDashed,
-  CreditCard,
   HandCoins,
   Home,
-  KeyRound,
   MapPin,
-  PartyPopper,
   ReceiptText,
   Send,
   Smartphone,
@@ -19,7 +17,8 @@ import {
 } from "lucide-react";
 
 import { Field } from "@/components/auth";
-import { bigInput, OnboardingShell, Progress, Screen, TickList } from "@/components/onboarding/flow";
+import { bigInput, DoneMark, OnboardingShell, Screen, TickList } from "@/components/onboarding/flow";
+import { CountUp, prefersLessMotion, RollingNumber, Stagger } from "@/components/onboarding/motion";
 import { BankAccountField } from "@/components/bank-account-field";
 import { CodeInput } from "@/components/onboarding/code-input";
 import { ChargeSummary } from "@/components/payments/charge-summary";
@@ -33,7 +32,7 @@ import { formatMoney } from "@/lib/money";
 import type { Charges } from "@/lib/money/charges";
 import type { BankAccount } from "@/lib/suppliers/rules";
 import {
-  KEEP_LABELS,
+  farmKind,
   OPTIONAL_SCREENS,
   type SetupScreen,
   setupOrder,
@@ -45,6 +44,9 @@ import { DEFAULT_CAPACITY, houseName, MAX_SETUP_HOUSES } from "@/lib/onboarding/
 import { cn } from "@/lib/utils";
 
 type HouseRow = { id?: string; name: string; capacity: number };
+
+/** A business name longer than this isn't put in the farm's field: it wouldn't fit. */
+const SHORT_NAME = 24;
 
 /** What each optional screen is, for the summary at the end. */
 const SUMMARY: Partial<Record<SetupScreen, { icon: typeof Home; done: string; skipped: string }>> = {
@@ -74,7 +76,9 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
   const [invitee, setInvitee] = React.useState("");
   const [role, setRole] = React.useState<TeamChoice>("staff");
   const [screen, setScreen] = React.useState<SetupScreen>(order.includes(initial.step) ? initial.step : "farm-name");
-  const [farmName, setFarmName] = React.useState(initial.farm?.name ?? initial.businessName);
+  // The business name to start from, when it fits the field; a long one is offered as a suggestion instead.
+  const suggestion = initial.businessName.length > SHORT_NAME ? initial.businessName : null;
+  const [farmName, setFarmName] = React.useState(initial.farm?.name ?? (suggestion ? "" : initial.businessName));
   const [state, setState] = React.useState(initial.farm?.state ?? "");
   const [address, setAddress] = React.useState(initial.farm?.address ?? "");
   const [count, setCount] = React.useState(Math.max(1, initial.houses.length));
@@ -203,7 +207,11 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
         if (!view.emailConfirmed) return confirmEmail();
         if (invitee.trim()) {
           // Sent, and the screen stays for the next person.
-          if (await send("invite", { email: invitee.trim(), role }, "team")) setInvitee("");
+          if (await send("invite", { email: invitee.trim(), role }, "team")) {
+            setInvitee("");
+            // Up to the team row, so they see the person they just invited arrive in it.
+            document.scrollingElement?.scrollTo?.({ top: 0, behavior: prefersLessMotion() ? "auto" : "smooth" });
+          }
           return;
         }
         if (!view.team.invites.length) return setErrors({ email: "Enter their email, or skip this for now." });
@@ -266,7 +274,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
     }
   }
 
-  const keepsText = view.keeps.map((k) => KEEP_LABELS[k].title.toLowerCase()).join(" and ");
+  const keepsText = farmKind(view.keeps);
 
   /** The code from the confirmation email, asked for where something needs a confirmed email. */
   const confirmBlock = (
@@ -314,7 +322,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
       return (
         <Screen
           id="pay"
-          icon={CreditCard}
+          section="Your business"
           title={
             view.pay.kind === "card" ? "Add your card to start the trial" : `Pay for ${view.planName ?? "your plan"}`
           }
@@ -355,6 +363,21 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 />
               )}
             </Field>
+            {suggestion && farmName !== suggestion && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm text-fg-muted">Or use your business name:</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFarmName(suggestion.slice(0, 60));
+                    setErrors({});
+                  }}
+                  className="focus-ring inline-flex max-w-full items-center rounded-2xl border border-line-strong bg-surface px-4 py-2.5 text-left text-[15px] font-semibold text-fg transition-colors hover:bg-brand-subtle"
+                >
+                  <span className="[overflow-wrap:anywhere]">{suggestion}</span>
+                </button>
+              </div>
+            )}
           </Screen>
         );
       case "farm-state":
@@ -362,7 +385,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={MapPin}
             title={`Which state is ${view.farm?.name ?? "the farm"} in?`}
             hint="Tap the box and type a few letters to find it."
             primary={{ label: "Continue", loading: busy }}
@@ -374,13 +396,13 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 <Select
                   {...a11y}
                   value={state}
+                  placeholder="Choose the state"
                   onChange={(e) => {
                     setState(e.target.value);
                     setErrors({});
                   }}
                   className={bigInput}
                 >
-                  <option value="">Choose the state</option>
                   {view.states.map((s) => (
                     <option key={s} value={s}>
                       {s}
@@ -389,6 +411,22 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 </Select>
               )}
             </Field>
+            {/* The pin drops onto the state they chose, gently: their farm has a place. */}
+            <div aria-hidden className="mt-6 flex min-h-16 items-center gap-3">
+              {state && (
+                <>
+                  <span
+                    key={state}
+                    className="ob-drop grid size-12 place-items-center rounded-full bg-comb-subtle text-comb dark:bg-comb/15"
+                  >
+                    <MapPin className="size-6" strokeWidth={1.8} />
+                  </span>
+                  <span key={`${state}-name`} className="ob-item text-lg font-semibold text-fg-heading">
+                    {state}
+                  </span>
+                </>
+              )}
+            </div>
           </Screen>
         );
       case "farm-address":
@@ -396,7 +434,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={MapPin}
             title="Where is it?"
             hint="The address or a landmark near it, so your team and buyers can find it. You can leave this empty."
             primary={{ label: address.trim() ? "Continue" : "Leave it empty", loading: busy }}
@@ -425,7 +462,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Home}
             title="How many houses (pens) are on this farm?"
             hint="A house is one building where birds live. Count the ones you use."
             primary={{ label: "Continue" }}
@@ -440,6 +476,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               min={1}
               max={MAX_SETUP_HOUSES}
             />
+            <HouseYard count={count} />
           </Screen>
         );
       case "houses":
@@ -447,7 +484,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Home}
             title={houses.length === 1 ? "Name your house" : "Name your houses"}
             hint="And how many birds each can hold. A guess is fine: you can change it any time."
             primary={{ label: "Continue", loading: busy }}
@@ -494,7 +530,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Warehouse}
             title="What do you buy for the farm?"
             hint={`We've ticked what most ${keepsText} farms buy. Untick what you don't use; add more later.`}
             primary={{
@@ -505,6 +540,22 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             skip={skip}
             error={problem}
           >
+            {/* The store fills as things are ticked: the count rolls, the shelf icon nods. */}
+            <p
+              aria-hidden
+              className="mb-4 flex items-center gap-3 rounded-2xl bg-brand-subtle/60 px-4 py-3 text-[15px] text-fg"
+            >
+              <span
+                key={items.length}
+                className="ob-pop grid size-9 place-items-center rounded-xl bg-surface text-brand-fg"
+              >
+                <Warehouse className="size-5" strokeWidth={1.7} />
+              </span>
+              <span>
+                <RollingNumber value={items.length} className="font-bold" /> {items.length === 1 ? "item" : "items"}{" "}
+                going into your store
+              </span>
+            </p>
             <TickList
               label="Stock items"
               items={view.items.map((i) => ({
@@ -523,7 +574,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={ReceiptText}
             title="What do you spend money on?"
             hint="These sort your expenses. Untick what you never pay for; add your own later."
             primary={{ label: "Use these", loading: busy }}
@@ -547,7 +597,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Tag}
             title="What do you sell your birds at?"
             hint="Your usual price. Sales and invoices start from it, and you can change it on each sale."
             primary={{ label: "Save prices", loading: busy }}
@@ -557,10 +606,14 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           >
             <div className="space-y-5">
               <Field id="perBird" label="Price for one bird" hint="Leave empty if you only sell by weight.">
-                {(a11y) => <MoneyInput {...a11y} value={perBird} onChange={setPerBird} className={bigInput} />}
+                {(a11y) => (
+                  <MoneyInput {...a11y} group value={perBird} onChange={setPerBird} className={cn(bigInput, "pl-9")} />
+                )}
               </Field>
               <Field id="perKg" label="Price per kg" hint="Leave empty if you only sell by the bird.">
-                {(a11y) => <MoneyInput {...a11y} value={perKg} onChange={setPerKg} className={bigInput} />}
+                {(a11y) => (
+                  <MoneyInput {...a11y} group value={perKg} onChange={setPerKg} className={cn(bigInput, "pl-9")} />
+                )}
               </Field>
             </div>
           </Screen>
@@ -576,7 +629,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             onSubmit={submit}
             error={err("choice") ?? problem}
           >
-            <div className="space-y-3" role="radiogroup" aria-label="How customers pay">
+            <Stagger className="space-y-3" role="radiogroup" aria-label="How customers pay">
               <Choice
                 mark="radio"
                 selected={choice === "online"}
@@ -604,7 +657,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 title="I'll record payments myself for now"
                 detail="Cash, transfer to your own account, or POS. You mark invoices paid."
               />
-            </div>
+            </Stagger>
           </Screen>
         );
       case "bank":
@@ -635,6 +688,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               <Saved title="Withdrawals go to" text={view.payments.bank} />
             ) : view.emailConfirmed ? (
               <BankAccountField
+                own
                 value={bank}
                 onChange={(a) => {
                   setErrors({});
@@ -652,7 +706,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Getting paid"
-            icon={KeyRound}
             title="Make a withdrawal PIN"
             hint="Six numbers you'll type each time money leaves your wallet. Don't use your birthday or 123456."
             primary={{ label: view.payments.pinSet ? "Continue" : "Save my PIN", loading: busy }}
@@ -705,13 +758,13 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Getting paid"
-            icon={ReceiptText}
             title="What it costs"
             hint={chargesHint(view.payments.example)}
             primary={{ label: "Got it" }}
             onSubmit={submit}
           >
             <div className="space-y-3">
+              <MoneyFlow charges={view.payments.example} />
               <p className="text-sm font-semibold text-fg-muted">A customer pays an invoice of ₦100,000</p>
               <ChargeSummary charges={view.payments.example} audience="business" businessName={view.businessName} />
               <p className="text-[15px] leading-6 text-fg-muted">
@@ -733,7 +786,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             skip={skip}
             error={err("accountNumber") ?? problem}
           >
-            <BankAccountField value={farmBank} onChange={setFarmBank} />
+            <BankAccountField own value={farmBank} onChange={setFarmBank} />
           </Screen>
         );
       case "team": {
@@ -751,6 +804,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             primary={{
               label: !view.emailConfirmed ? "Confirm" : sentTo.length && !invitee.trim() ? "Continue" : "Send invite",
               loading: busy,
+              savedLabel: "Invite sent",
             }}
             onSubmit={submit}
             skip={sentTo.length ? null : skip}
@@ -763,7 +817,10 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 {sentTo.length > 0 && (
                   <ul className="space-y-2" aria-label="Invited">
                     {sentTo.map((i) => (
-                      <li key={i.email} className="flex items-center gap-3 rounded-xl bg-success-subtle/60 px-4 py-3">
+                      <li
+                        key={i.email}
+                        className="ob-fly flex items-center gap-3 rounded-xl bg-success-subtle/60 px-4 py-3"
+                      >
                         <Send className="size-4 shrink-0 text-success-fg" aria-hidden />
                         <span className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere]">{i.email}</span>
                         <span className="text-sm text-fg-muted">
@@ -797,28 +854,30 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 </Field>
                 <fieldset className="space-y-2.5">
                   <legend className="mb-2.5 text-sm font-semibold text-fg">What do they do?</legend>
-                  {TEAM_CHOICES.map((c) => (
-                    <label
-                      key={c.role}
-                      className={cn(
-                        "flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand",
-                        role === c.role ? "border-brand bg-brand-subtle/60" : "border-line",
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="role"
-                        value={c.role}
-                        checked={role === c.role}
-                        onChange={() => setRole(c.role)}
-                        className="mt-1 size-5 shrink-0 accent-[rgb(var(--brand))]"
-                      />
-                      <span>
-                        <span className="block text-[16px] font-semibold text-fg">{c.title}</span>
-                        <span className="block text-sm text-fg-muted">{c.detail}</span>
-                      </span>
-                    </label>
-                  ))}
+                  <Stagger className="space-y-2.5" from={5}>
+                    {TEAM_CHOICES.map((c) => (
+                      <label
+                        key={c.role}
+                        className={cn(
+                          "flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand",
+                          role === c.role ? "border-brand bg-brand-subtle/60" : "border-line",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="role"
+                          value={c.role}
+                          checked={role === c.role}
+                          onChange={() => setRole(c.role)}
+                          className="mt-1 size-5 shrink-0 accent-[rgb(var(--brand))]"
+                        />
+                        <span>
+                          <span className="block text-[16px] font-semibold text-fg">{c.title}</span>
+                          <span className="block text-sm text-fg-muted">{c.detail}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </Stagger>
                 </fieldset>
               </div>
             )}
@@ -829,62 +888,65 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
         return (
           <Screen
             id={screen}
-            icon={PartyPopper}
+            icon={<DoneMark />}
             title={`${view.farm?.name ?? "Your farm"} is ready`}
             hint="Here's what's set up. Anything you skipped waits for you on the Overview."
             primary={{ label: "Open my farm", loading: busy }}
             onSubmit={submit}
             error={problem}
           >
-            <ul className="space-y-2.5">
-              <Summary
-                done
-                icon={Warehouse}
-                text={`${view.farm?.name}${view.farm?.state ? `, ${view.farm.state}` : ""}`}
-              />
-              <Summary
-                done
-                icon={Home}
-                text={`${view.houses.length} house${view.houses.length === 1 ? "" : "s"}, ${view.houses
-                  .reduce((n, h) => n + h.capacity, 0)
-                  .toLocaleString("en-NG")} birds in all`}
-              />
-              {order
-                .filter((s) => SUMMARY[s])
-                .map((s) => {
-                  const skipped = view.skipped.includes(s);
-                  return (
-                    <Summary
-                      key={s}
-                      done={!skipped}
-                      icon={SUMMARY[s]!.icon}
-                      text={skipped ? SUMMARY[s]!.skipped : SUMMARY[s]!.done}
-                    />
-                  );
-                })}
-              {choice === "online" ? (
+            {/* The summary becomes the getting-started card on the Overview: one thing, moving. */}
+            <ViewTransition name="farm-ready" share="morph" default="none">
+              <ul className="ob-assemble space-y-2.5">
                 <Summary
-                  done={!!view.payments.bank && view.payments.pinSet}
-                  icon={Smartphone}
+                  done
+                  icon={Warehouse}
+                  text={`${view.farm?.name}${view.farm?.state ? `, ${view.farm.state}` : ""}`}
+                />
+                <Summary
+                  done
+                  icon={Home}
+                  text={`${view.houses.length} house${view.houses.length === 1 ? "" : "s"}, ${view.houses
+                    .reduce((n, h) => n + h.capacity, 0)
+                    .toLocaleString("en-NG")} birds in all`}
+                />
+                {order
+                  .filter((s) => SUMMARY[s])
+                  .map((s) => {
+                    const skipped = view.skipped.includes(s);
+                    return (
+                      <Summary
+                        key={s}
+                        done={!skipped}
+                        icon={SUMMARY[s]!.icon}
+                        text={skipped ? SUMMARY[s]!.skipped : SUMMARY[s]!.done}
+                      />
+                    );
+                  })}
+                {choice === "online" ? (
+                  <Summary
+                    done={!!view.payments.bank && view.payments.pinSet}
+                    icon={Smartphone}
+                    text={
+                      view.payments.bank && view.payments.pinSet
+                        ? "Online payments, into your wallet"
+                        : "Online payments: bank account or PIN still to add"
+                    }
+                  />
+                ) : (
+                  <Summary done icon={HandCoins} text="You record payments yourself" />
+                )}
+                <Summary
+                  done={view.team.invites.length > 0}
+                  icon={Send}
                   text={
-                    view.payments.bank && view.payments.pinSet
-                      ? "Online payments, into your wallet"
-                      : "Online payments: bank account or PIN still to add"
+                    view.team.invites.length
+                      ? `${view.team.invites.length} ${view.team.invites.length === 1 ? "person" : "people"} invited`
+                      : "Your team: skipped"
                   }
                 />
-              ) : (
-                <Summary done icon={HandCoins} text="You record payments yourself" />
-              )}
-              <Summary
-                done={view.team.invites.length > 0}
-                icon={Send}
-                text={
-                  view.team.invites.length
-                    ? `${view.team.invites.length} ${view.team.invites.length === 1 ? "person" : "people"} invited`
-                    : "Your team: skipped"
-                }
-              />
-            </ul>
+              </ul>
+            </ViewTransition>
           </Screen>
         );
     }
@@ -892,11 +954,75 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
 
   return (
     <OnboardingShell
-      onBack={back && !(view.needsPayment && view.pay) ? () => go(back) : null}
-      progress={<Progress screen={view.needsPayment && view.pay ? "plan" : screen} order={order} />}
+      onBack={back && screen !== "done" && !(view.needsPayment && view.pay) ? () => go(back) : null}
+      screen={view.needsPayment && view.pay ? "plan" : screen}
+      order={order}
     >
       {body}
     </OnboardingShell>
+  );
+}
+
+/**
+ * The money moving from the customer to you: what they pay counts up, a line carries it across,
+ * and what you get counts up after it. The figures are the charges' own (chargesFor).
+ */
+function MoneyFlow({ charges }: { charges: Charges }) {
+  const money = (minor: number) => formatMoney(minor, charges.currency).replace(/\.00$/, "");
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl border border-line bg-surface-subtle/60 p-4">
+      <div className="ob-item min-w-0" style={{ "--ob-i": 4 } as React.CSSProperties}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">Customer pays</p>
+        <p className="text-lg font-bold text-fg-heading">
+          <CountUp to={charges.total} format={money} />
+        </p>
+      </div>
+      <span aria-hidden className="relative h-0.5 w-10 overflow-hidden rounded-full bg-line">
+        <span className="ob-flow absolute inset-y-0 left-0 w-full rounded-full bg-brand" />
+      </span>
+      <div className="ob-item min-w-0 text-right" style={{ "--ob-i": 6 } as React.CSSProperties}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">You get</p>
+        <p className="text-lg font-bold text-success-fg">
+          <CountUp to={charges.net} format={money} durationMs={1100} />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Houses drawn on the yard, at most this many; more show as "+N". */
+const YARD = 12;
+
+/**
+ * The farm's houses, built on screen as the count goes up: each new one settles in with a small
+ * spring, the number above rolls. Only paint: the count is the field above.
+ */
+function HouseYard({ count }: { count: number }) {
+  const shown = Math.min(count, YARD);
+  return (
+    <div aria-hidden className="mt-6 rounded-2xl border border-line bg-surface-subtle/60 p-4">
+      <p className="mb-3 text-sm font-semibold text-fg-muted">
+        <RollingNumber value={count} /> {count === 1 ? "house" : "houses"} on your farm
+      </p>
+      <div className="flex min-h-12 flex-wrap items-end gap-2">
+        {Array.from({ length: shown }, (_, i) => (
+          <span
+            key={i}
+            className="ob-pop grid size-11 place-items-center rounded-xl bg-surface text-brand-fg shadow-card"
+          >
+            <Home className="size-6" strokeWidth={1.7} />
+          </span>
+        ))}
+        {count > YARD && (
+          <span
+            key="more"
+            className="ob-pop grid h-11 place-items-center rounded-xl px-3 text-sm font-semibold text-fg-muted"
+          >
+            +{count - YARD}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

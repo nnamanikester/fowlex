@@ -3,6 +3,7 @@
 import * as React from "react";
 import { BellRing, Check, CreditCard, Sparkles } from "lucide-react";
 
+import { Stagger } from "@/components/onboarding/motion";
 import { Segmented } from "@/components/ui/segmented";
 import type { PriceSettings } from "@/lib/billing/price";
 import { actionFor, nairaText, planLines, priceText } from "@/lib/onboarding/plans";
@@ -24,6 +25,7 @@ export function PlanPicker({
   onInterval,
   best,
   vat,
+  farms = 1,
 }: {
   plans: PublicPlan[];
   chosen: string | null;
@@ -32,6 +34,8 @@ export function PlanPicker({
   onInterval: (interval: SignupInterval) => void;
   best: { key: string; why: string } | null;
   vat: PriceSettings;
+  /** The farms they said they run: each plan is priced for them. */
+  farms?: number;
 }) {
   const saving = Math.max(0, ...plans.map((p) => p.yearlySavingPercent));
   const plan = plans.find((p) => p.key === chosen) ?? null;
@@ -47,12 +51,12 @@ export function PlanPicker({
         ]}
         className="w-full [&>button]:flex-1"
       />
-      <div className="space-y-3" role="radiogroup" aria-label="Plans">
+      <Stagger className="space-y-3" role="radiogroup" aria-label="Plans" from={4}>
         {[...plans]
           .sort((a, b) => Number(b.key === best?.key) - Number(a.key === best?.key))
           .map((p) => {
             const selected = p.key === chosen;
-            const price = priceText(p, interval);
+            const price = priceText(p, interval, vat, farms);
             const isBest = best?.key === p.key;
             return (
               <button
@@ -71,7 +75,10 @@ export function PlanPicker({
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xl font-bold text-fg-heading">{p.name}</span>
                       {isBest && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white dark:text-charcoal">
+                        <span
+                          style={{ "--ob-glow": "rgb(var(--brand))" } as React.CSSProperties}
+                          className="ob-glow inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white dark:text-charcoal"
+                        >
                           <Sparkles className="size-3" aria-hidden />
                           Best for you
                         </span>
@@ -79,7 +86,11 @@ export function PlanPicker({
                     </span>
                     <span className="block">
                       <span className="num text-2xl font-extrabold tracking-tight text-fg-heading">{price.amount}</span>{" "}
-                      <span className="text-[15px] text-fg-muted">{price.per}</span>
+                      <span className="text-[15px] text-fg-muted">
+                        {price.per}
+                        {price.farms && `, ${price.farms}`}
+                      </span>
+                      {price.vat && <span className="block text-xs text-fg-subtle">+ VAT</span>}
                     </span>
                   </span>
                   <span
@@ -96,7 +107,7 @@ export function PlanPicker({
                 </span>
                 {isBest && <span className="mt-1.5 block text-[15px] font-medium text-brand-fg">{best.why}</span>}
                 <span className="mt-3 block space-y-2">
-                  {planLines(p, plans).map((line) => (
+                  {planLines(p, plans, interval).map((line) => (
                     <span key={line} className="flex items-start gap-2.5 text-[15px] leading-6 text-fg">
                       <Check className="mt-1 size-4 shrink-0 text-success-fg" strokeWidth={2.5} aria-hidden />
                       {line}
@@ -110,15 +121,25 @@ export function PlanPicker({
               </button>
             );
           })}
-      </div>
-      {plan && <WhatHappens plan={plan} interval={interval} vat={vat} />}
+      </Stagger>
+      {plan && <WhatHappens plan={plan} interval={interval} vat={vat} farms={farms} />}
     </div>
   );
 }
 
 /** What choosing the plan sets going: the trial's days and its first payment, or paying now. */
-function WhatHappens({ plan, interval, vat }: { plan: PublicPlan; interval: SignupInterval; vat: PriceSettings }) {
-  const action = actionFor(plan, interval, vat);
+function WhatHappens({
+  plan,
+  interval,
+  vat,
+  farms,
+}: {
+  plan: PublicPlan;
+  interval: SignupInterval;
+  vat: PriceSettings;
+  farms: number;
+}) {
+  const action = actionFor(plan, interval, vat, farms);
   const per = interval === "yearly" ? "a year" : "a month";
   const steps =
     action.kind === "pay"

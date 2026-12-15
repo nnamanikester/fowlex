@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, X } from "lucide-react";
@@ -57,79 +58,82 @@ export function Checklist({ data }: { data: ChecklistData }) {
   }
 
   return (
-    <section
-      aria-labelledby="getting-started"
-      className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <h2 id="getting-started" className="text-lg font-bold text-fg-heading">
-            Get your farm going
-          </h2>
-          <p className="text-sm text-fg-muted">
-            {data.done} of {data.total} done{next ? `. Next: ${next.title.toLowerCase()}.` : "."}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close getting started"
-          className="focus-ring -mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-xl text-fg-subtle hover:bg-surface-subtle hover:text-fg"
-        >
-          <X className="size-5" />
-        </button>
-      </div>
-      <div
-        role="progressbar"
-        aria-label="Getting started"
-        aria-valuemin={0}
-        aria-valuemax={data.total}
-        aria-valuenow={data.done}
-        className="mt-4 h-2 overflow-hidden rounded-full bg-surface-muted"
+    // Arriving from setup's done screen, its summary becomes this card.
+    <ViewTransition name="farm-ready" share="morph" default="none">
+      <section
+        aria-labelledby="getting-started"
+        className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6"
       >
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <h2 id="getting-started" className="text-lg font-bold text-fg-heading">
+              Get your farm going
+            </h2>
+            <p className="text-sm text-fg-muted">
+              {data.done} of {data.total} done{next ? `. Next: ${next.title.toLowerCase()}.` : "."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close getting started"
+            className="focus-ring -mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-xl text-fg-subtle hover:bg-surface-subtle hover:text-fg"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
         <div
-          className="h-full rounded-full bg-success transition-[width] duration-500"
-          style={{ width: `${share * 100}%` }}
-        />
-      </div>
-      <ul className="mt-4 divide-y divide-line">
-        {data.items.map((item) => (
-          <li key={item.key}>
-            {item.key === "email" && !item.done ? (
-              <div className="py-3">
-                {confirming ? (
-                  <div className="space-y-3">
-                    <p className="text-sm font-semibold text-fg">Type the 6-digit code we emailed you</p>
-                    <CodeInput
-                      id="checklist-code"
-                      value={code}
-                      onChange={setCode}
-                      onComplete={(v) => void confirm(v)}
-                      invalid={!!problem}
-                      disabled={busy}
-                    />
-                    {problem && (
-                      <p role="alert" className="text-sm text-danger-fg">
-                        {problem}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <Row item={item} onClick={startConfirming} />
-                )}
-              </div>
-            ) : (
-              <Row item={item} />
-            )}
-          </li>
-        ))}
-      </ul>
-      {next && next.key !== "email" && (
-        <LinkButton href={next.href} className="mt-4 sm:hidden" fullWidth>
-          {next.title}
-        </LinkButton>
-      )}
-    </section>
+          role="progressbar"
+          aria-label="Getting started"
+          aria-valuemin={0}
+          aria-valuemax={data.total}
+          aria-valuenow={data.done}
+          className="mt-4 h-2 overflow-hidden rounded-full bg-surface-muted"
+        >
+          <div
+            className="h-full rounded-full bg-success transition-[width] duration-500"
+            style={{ width: `${share * 100}%` }}
+          />
+        </div>
+        <ul className="mt-4 divide-y divide-line">
+          {data.items.map((item) => (
+            <li key={item.key}>
+              {item.key === "email" && !item.done ? (
+                <div className="py-3">
+                  {confirming ? (
+                    <div className="space-y-3">
+                      <p className="text-sm font-semibold text-fg">Type the 6-digit code we emailed you</p>
+                      <CodeInput
+                        id="checklist-code"
+                        value={code}
+                        onChange={setCode}
+                        onComplete={(v) => void confirm(v)}
+                        invalid={!!problem}
+                        disabled={busy}
+                      />
+                      {problem && (
+                        <p role="alert" className="text-sm text-danger-fg">
+                          {problem}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <Row item={item} onClick={startConfirming} />
+                  )}
+                </div>
+              ) : (
+                <Row item={item} />
+              )}
+            </li>
+          ))}
+        </ul>
+        {next && next.key !== "email" && (
+          <LinkButton href={next.href} className="mt-4 sm:hidden" fullWidth>
+            {next.title}
+          </LinkButton>
+        )}
+      </section>
+    </ViewTransition>
   );
 }
 

@@ -86,6 +86,12 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
 - Your team (6.5, optional): invites by email with a role in plain words (`TEAM_CHOICES`: farm
   hand, manager, sales, accounts, partner), on every farm, through `inviteUser`, the same invite as
   Settings → Users (so a confirmed email is needed). There's no SMS provider yet, so no phone invites.
+- Motion (`src/lib/onboarding/motion.ts`, `src/components/onboarding/motion.tsx`, "Onboarding motion" in
+  `globals.css`): CSS only, no animation library. Screens slide in the direction of travel
+  (`directionOf`/`enterClass`), the question then the answers 40ms apart (`Stagger`), on ease-out
+  curves under 350ms; only transform and opacity move, nothing waits for an animation, and
+  `prefers-reduced-motion` turns every movement into a short fade. Setup's done summary morphs into
+  the Overview's checklist card with React's `<ViewTransition name="farm-ready">`.
 - Getting started (6.6, `src/lib/onboarding/checklist.ts`, `src/components/onboarding/checklist.tsx`):
   a card on the Overview for an owner of a business that signed up and finished setup: setup itself
   (done), confirm the email (if not), book a batch, log a day, add a customer, send an invoice, finish
