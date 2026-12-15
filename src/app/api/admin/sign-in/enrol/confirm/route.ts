@@ -33,5 +33,6 @@ export const POST = adminRoute(async (request: Request) => {
     NextResponse.json({ home: "/", recoveryCodes: result.recoveryCodes }, { headers: { "Cache-Control": "no-store" } }),
     user,
     "enrolment",
+    { remember: pending.remember },
   );
 });

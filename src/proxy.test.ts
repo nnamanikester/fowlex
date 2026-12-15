@@ -170,6 +170,18 @@ describe("the admin console's host", () => {
     expect((await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${await adminToken(31)}` })).location).toBe("/sign-in");
   });
 
+  it("keeps a remembered session remembered when it moves the clock on", async () => {
+    const then = Date.now() - 2 * 86_400_000;
+    const token = await signAdminSession(
+      { adminId: "p1", sessionVersion: 0, authTime: Math.floor(then / 1000), remember: true },
+      then,
+    );
+    // Two days without a request: still in, and the new cookie lasts 30 days.
+    const refreshed = await onAdmin("/", { cookie: `${ADMIN_COOKIE}=${token}` });
+    expect(refreshed.location).toBeUndefined();
+    expect(refreshed.setCookie).toMatch(/Max-Age=2592000/i);
+  });
+
   it("refuses a change sent from another site", async () => {
     const cookie = `${ADMIN_COOKIE}=${await adminToken()}`;
     expect((await onAdmin("/api/staff", { cookie, method: "POST", origin: "https://evil.example" })).status).toBe(403);
