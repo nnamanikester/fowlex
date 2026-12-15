@@ -4,13 +4,16 @@ import { settleWaitingDeposits } from "./deposits";
 import { settleWaitingPayouts } from "@/lib/payouts/service";
 
 /**
- * The wallets' 10-minute job (/api/cron/wallets): nothing that moved money is left unsettled for
- * long when a webhook is lost. Money in still waiting is verified and settled; money out still held
- * (Paystack timed out, or its webhook never came) is verified and settled or released. Each part
- * never throws; a failure is logged and tried next time.
+ * The wallets' settle pass: nothing that moved money is left unsettled when a webhook is lost.
+ * Money in still waiting is verified and settled; money out still held (Paystack timed out, or its
+ * webhook never came) is verified and settled or released. Safe on any schedule and to run again:
+ * /api/cron/wallets (daily on Vercel Hobby, which allows a cron once a day; every 10 minutes on Pro,
+ * a one-line change in vercel.json), the start of the daily billing job, and (for one business,
+ * `businessId`) when its Finance page opens. Each part never throws; a failure is logged and tried
+ * next time.
  */
-export async function settleWallets(now = new Date()) {
-  const deposits = await settleWaitingDeposits(now);
-  const payouts = await settleWaitingPayouts(now);
+export async function settleWallets(now = new Date(), { businessId }: { businessId?: string } = {}) {
+  const deposits = await settleWaitingDeposits(now, { businessId });
+  const payouts = await settleWaitingPayouts(now, { businessId });
   return { deposits, payouts };
 }

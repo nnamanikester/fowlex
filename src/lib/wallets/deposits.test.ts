@@ -154,6 +154,21 @@ describe("money in", () => {
     expect((await payPage(token))!.balanceKobo).toBe(0);
   });
 
+  it("settles one business's lost payments when its own pass runs, and only its own", async () => {
+    const ours = await bill();
+    const theirs = await bill("Another Farm");
+    const a = await transferByLink(ours.token);
+    const b = await transferByLink(theirs.token);
+    payCharge(a.reference);
+    payCharge(b.reference);
+    const at = later(WEBHOOK_GRACE_MS + 1_000);
+    expect(await settleWallets(at, { businessId: ours.owner.businessId })).toEqual({ deposits: 1, payouts: 0 });
+    expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(49_150));
+    expect((await businessWallet(theirs.owner.businessId)).balance).toBe(0);
+    // The daily pass picks up the rest.
+    expect(await settleWallets(at)).toEqual({ deposits: 1, payouts: 0 });
+  });
+
   it("the cron route answers only Vercel, then runs the job", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     expect((await cron(new Request(`${ORIGIN}/api/cron/wallets`))).status).toBe(401);

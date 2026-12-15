@@ -274,7 +274,7 @@ export async function submitOtp(actor: CurrentUser, payoutId: string, otp: unkno
 /**
  * Asks Paystack where a transfer stands and settles the payout to match. Used after sending, by
  * the Check button, by the webhook (which never trusts its own body for the outcome), and by the
- * 10-minute job for one whose answer never came.
+ * wallets' settle pass for one whose answer never came.
  */
 export async function syncPayout(reference: string, now = new Date()) {
   await connectDb();
@@ -309,15 +309,19 @@ export async function syncPayout(reference: string, now = new Date()) {
 }
 
 /**
- * For the 10-minute job: every transfer still pending or waiting for its OTP, past the webhook's
+ * For the settle pass (src/lib/wallets/jobs.ts): every transfer still pending or waiting for its OTP, past the webhook's
  * grace, is asked of Paystack and settled to match: a hold whose answer never came is settled or
  * released, so no money goes missing. One that fails is logged and tried next time. How many moved.
  */
-export async function settleWaitingPayouts(now = new Date()) {
+export async function settleWaitingPayouts(now = new Date(), { businessId }: { businessId?: string } = {}) {
   await connectDb();
   const waiting = await asPlatform(() =>
     PayoutModel.find(
-      { status: { $in: ["pending", "otp"] }, createdAt: { $lte: new Date(now.getTime() - 2 * 60_000) } },
+      {
+        status: { $in: ["pending", "otp"] },
+        createdAt: { $lte: new Date(now.getTime() - 2 * 60_000) },
+        ...(businessId && { businessId: new Types.ObjectId(businessId) }),
+      },
       { reference: 1, status: 1 },
     )
       .sort({ createdAt: 1 })

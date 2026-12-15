@@ -7,7 +7,7 @@ import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins
  * ("Pay with Transfer") or its checkout (card, bank app, USSD), for paying one invoice or for the
  * business topping up its own wallet. Saved (waiting) before the payer is sent to Paystack, so
  * money can never land with nothing to tell whose it is. When it lands (webhook, a check, or the
- * 10-minute job), it's settled once: the invoice paid and the wallets credited together
+ * settle pass), it's settled once: the invoice paid and the wallets credited together
  * (src/lib/wallets/deposits.ts).
  */
 export const COLLECTION_PURPOSES = ["invoice", "top_up"] as const;
