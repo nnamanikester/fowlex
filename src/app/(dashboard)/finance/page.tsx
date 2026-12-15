@@ -14,6 +14,7 @@ import { moneyScopeOf } from "@/lib/farms/service";
 import { reportFarm } from "@/lib/reports/build";
 import { loadEntitlements, requestToday } from "@/lib/page-data";
 import { allows } from "@/lib/plans/entitlements";
+import { settleWallets } from "@/lib/wallets/jobs";
 import { walletSummary } from "@/lib/wallets/service";
 
 export const metadata: Metadata = { title: "Finance" };
@@ -41,6 +42,9 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
   const widened = period.from !== asked.from || period.to !== asked.to;
   const scope = await moneyScopeOf(user);
   const online = allows(await loadEntitlements(user.businessId), "online_payments");
+  // Anything paid whose webhook never came is settled before the wallet is shown (cheap: only this
+  // business's waiting payments, and nothing to do when there are none).
+  if (online) await settleWallets(new Date(), { businessId: user.businessId }).catch(() => undefined);
   const [data, farm, wallet] = await Promise.all([
     financeAnalytics(scope, period, today),
     reportFarm(scope),

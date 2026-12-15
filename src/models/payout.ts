@@ -7,7 +7,7 @@ export const PAYOUT_STATUSES = ["pending", "otp", "success", "failed", "reversed
 /**
  * One Paystack transfer out of a business's wallet: saved (pending) with the hold on its wallet
  * before the money moves, with a reference Paystack refuses to use twice (its idempotency key),
- * then settled by Paystack's answer, its webhook or the 10-minute job, exactly once.
+ * then settled by Paystack's answer, its webhook or the settle pass, exactly once.
  */
 const schema = new Schema(
   {
