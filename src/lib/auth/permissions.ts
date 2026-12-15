@@ -45,6 +45,10 @@ export const PERMISSIONS = [
   "payroll.read",
   "payroll.run",
   "payout.send",
+  /** The wallet page: its balance, every movement and statements (owners and finance). */
+  "wallet.read",
+  /** Takes money out of the wallet to the business's own bank (finance too, if an owner allows it). */
+  "wallet.withdraw",
   "settings.manage",
   /** Notified of everything anyone does on the farm (pay and money included): owners only. */
   "activity.watch",
@@ -57,6 +61,8 @@ const OWNER_ONLY: Permission[] = [
   "contract.approve",
   "payroll.run",
   "payout.send",
+  "wallet.read",
+  "wallet.withdraw",
   "settings.manage",
   "activity.watch",
 ];

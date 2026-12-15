@@ -3,6 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { settleDeposit } from "./deposits";
+import { syncWithdrawal } from "./withdrawals";
 import { adminAction } from "@/lib/admin/audit";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
@@ -11,10 +12,12 @@ import { asPlatform } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { CollectionModel } from "@/models/collection";
 import { PayoutModel } from "@/models/payout";
+import { WithdrawalModel } from "@/models/withdrawal";
 
 /**
  * Money still waiting for Paystack's word, across every business, for the console's Treasury page:
- * customers' payments and top-ups not yet confirmed, and transfers out not yet settled. Each can be
+ * customers' payments and top-ups not yet confirmed, and transfers out (payouts and withdrawals) not
+ * yet settled. Each can be
  * checked with Paystack (Check, or Check all: the oldest `CHECK_AT_ONCE`), by the same
  * settle-by-reference path as the wallets' settle pass: a payment verified and settled once, a
  * transfer verified and settled, released or reversed once.
@@ -23,7 +26,7 @@ import { PayoutModel } from "@/models/payout";
 /** At most this many in one Check all, oldest first. */
 export const CHECK_AT_ONCE = 20;
 
-export type WaitingKind = "payment" | "top_up" | "payout";
+export type WaitingKind = "payment" | "top_up" | "payout" | "withdrawal";
 
 export type WaitingMoney = {
   kind: WaitingKind;
@@ -44,7 +47,7 @@ type Found = { kind: WaitingKind; id: string; reference: string; businessId: str
 async function waitingDocs(limit: number) {
   await connectDb();
   return asPlatform(async () => {
-    const [collections, payouts] = await Promise.all([
+    const [collections, payouts, withdrawals] = await Promise.all([
       CollectionModel.find({ status: "waiting" }).sort({ createdAt: 1, _id: 1 }).limit(limit).lean<
         {
           _id: Types.ObjectId;
@@ -71,15 +74,30 @@ async function waitingDocs(limit: number) {
             createdAt: Date;
           }[]
         >(),
+      // Withdrawals Paystack was asked to send (not those still waiting for an owner or review).
+      WithdrawalModel.find({ status: { $in: ["pending", "otp"] }, sentAt: { $ne: null } })
+        .sort({ createdAt: 1, _id: 1 })
+        .limit(limit)
+        .lean<
+          {
+            _id: Types.ObjectId;
+            businessId: Types.ObjectId;
+            reference: string;
+            amountKobo: number;
+            status: string;
+            bank: { accountName: string };
+            createdAt: Date;
+          }[]
+        >(),
     ]);
-    return { collections, payouts };
+    return { collections, payouts, withdrawals };
   });
 }
 
 /** Everything still waiting, oldest first, each with its business named. */
 export async function waitingMoney(limit = 100): Promise<WaitingMoney[]> {
-  const { collections, payouts } = await waitingDocs(limit);
-  const ids = [...new Set([...collections, ...payouts].map((d) => String(d.businessId)))];
+  const { collections, payouts, withdrawals } = await waitingDocs(limit);
+  const ids = [...new Set([...collections, ...payouts, ...withdrawals].map((d) => String(d.businessId)))];
   const businesses = await asPlatform(() =>
     BusinessModel.find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, { name: 1 }).lean(),
   );
@@ -110,6 +128,17 @@ export async function waitingMoney(limit = 100): Promise<WaitingMoney[]> {
       status: p.status,
       createdAt: p.createdAt.toISOString(),
     })),
+    ...withdrawals.map((w) => ({
+      kind: "withdrawal" as const,
+      id: String(w._id),
+      reference: w.reference,
+      businessId: String(w.businessId),
+      businessName: name.get(String(w.businessId)) ?? "",
+      amountKobo: w.amountKobo,
+      about: `Withdrawal to ${w.bank.accountName}`,
+      status: w.status,
+      createdAt: w.createdAt.toISOString(),
+    })),
   ];
   return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, limit);
 }
@@ -119,6 +148,7 @@ export type Checked = { kind: WaitingKind; id: string; reference: string; status
 /** Asks Paystack about one and settles it to match; its status after. Throws when Paystack can't say. */
 async function checkOne(f: Found, now: Date): Promise<string> {
   if (f.kind === "payout") return (await syncPayout(f.reference, now))?.status ?? "missing";
+  if (f.kind === "withdrawal") return (await syncWithdrawal(f.reference, now))?.status ?? "missing";
   await settleDeposit(f.reference, now);
   const after = await asPlatform(() => CollectionModel.findOne({ _id: f.id }, { status: 1 }).lean());
   return after?.status ?? "missing";
@@ -134,13 +164,19 @@ export async function checkWaitingMoney(input: Record<string, unknown>, now = ne
   const id = typeof input.id === "string" ? input.id : null;
   let found: Found[];
   if (id) {
-    if (!["payment", "top_up", "payout"].includes(String(kind)) || !Types.ObjectId.isValid(id))
+    if (!["payment", "top_up", "payout", "withdrawal"].includes(String(kind)) || !Types.ObjectId.isValid(id))
       throw new HttpError(404, "not_found", "That payment isn't waiting any more.");
     await connectDb();
     const doc = await asPlatform(() =>
       kind === "payout"
         ? PayoutModel.findOne({ _id: id, status: { $in: ["pending", "otp"] } }).lean<WaitingDoc>()
-        : CollectionModel.findOne({ _id: id, status: "waiting" }).lean<WaitingDoc>(),
+        : kind === "withdrawal"
+          ? WithdrawalModel.findOne({
+              _id: id,
+              status: { $in: ["pending", "otp"] },
+              sentAt: { $ne: null },
+            }).lean<WaitingDoc>()
+          : CollectionModel.findOne({ _id: id, status: "waiting" }).lean<WaitingDoc>(),
     );
     if (!doc) throw new HttpError(404, "not_found", "That payment isn't waiting any more.");
     found = [

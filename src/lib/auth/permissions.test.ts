@@ -38,6 +38,8 @@ const EXPECTED: Record<(typeof PERMISSIONS)[number], string[]> = {
   "payroll.read": [O, M, F],
   "payroll.run": [O],
   "payout.send": [O],
+  "wallet.read": [O, F],
+  "wallet.withdraw": [O],
   "settings.manage": [O],
   "activity.watch": [O],
 };

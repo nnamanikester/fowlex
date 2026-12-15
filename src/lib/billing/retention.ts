@@ -80,13 +80,15 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "subscriptions",
   "suppliers",
   "users",
+  "walletsecurities",
+  "withdrawalpins",
 ] as const);
 
 /**
  * Kept when a business's data is deleted: what it paid Fowlex and Fowlex's invoices for it (Fowlex's
  * own accounts, which tax law keeps), the record of the deletion itself, and its wallet and its
  * ledger (money Fowlex holds for it, and how it got there; the platform's position counts it until
- * it's paid out or written off, and the ledger is append-only).
+ * it's paid out or written off, and the ledger is append-only), and its withdrawals (what left it).
  */
 export const KEPT_ON_DELETION = Object.freeze([
   "billingpayments",
@@ -94,6 +96,7 @@ export const KEPT_ON_DELETION = Object.freeze([
   "datadeletions",
   "wallets",
   "wallettransactions",
+  "withdrawals",
 ] as const);
 
 /** When a subscription started reading only, or null if it doesn't. */

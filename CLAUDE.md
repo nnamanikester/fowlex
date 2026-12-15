@@ -302,6 +302,49 @@ Manual payments (a business without `online_payments`, the default for a plan wi
   (no `PayNow`). Finance shows the quiet `WalletPromo` card (what online payments and the wallet
   add; owners get a link to `/settings/billing?feature=online_payments`) where the wallet would be.
 
+Withdrawals (`src/lib/wallets/withdrawals.ts`, `src/lib/wallets/security.ts`; the wallet page's
+`WithdrawSection`, `src/components/wallet/withdraw-section.tsx`; the console's `/withdrawals`):
+
+- Who: owners (`wallet.withdraw`), and finance only when an owner turns on "Finance may withdraw"
+  (`WalletSecurity.financeMayWithdraw`, `mayWithdraw()`). Every route needs `online_payments`.
+- Where to: only the business's one bank account (`WalletSecurity.bank`), checked with Paystack's
+  resolve (the bank's name for it is kept) and made a transfer recipient. Adding or changing it
+  (owners) takes the password and a two-step code, emails every owner, and blocks withdrawals for
+  48 hours (`bankChangedAt`, 409 `bank_wait`); a withdrawal asked for before a change is cancelled
+  instead of sent.
+- Proof each time: the person's withdrawal PIN (`WithdrawalPin`, per membership, six digits, not a
+  pattern, bcrypt like a password, locked 30 minutes after 5 wrong tries; set or reset with the
+  password and a code) and a two-step code. The code (`VerificationCode`) is six digits by email
+  (the business app has no authenticator), SHA-256 stored, one purpose (`withdraw`, `approve`,
+  `bank`, `pin`, `settings`), 10 minutes, single use, 5 tries, one per 30 seconds and five an hour
+  per person. `secondStep` is the seam for an authenticator (TOTP) later; `notifyOwners` sends on
+  `CHANNELS` (email only: there's no SMS provider, which joins there).
+- Limits per country (`withdrawalRules(region)`: `moneyConfig(region).withdrawal` defaults, ₦1,000
+  least, ₦5M at once, ₦10M in 24 hours, review above ₦2M, review from the 4th in an hour), changed
+  on the console's Withdrawals page (`withdrawals.freeze`, reason, audited as `withdrawal_rules`),
+  saved in `PlatformSettings.withdrawalRules`.
+- Second person: above `WalletSecurity.approvalAboveKobo` (owners set it; null is off) another active
+  owner approves with their own PIN and code (`approval`, never the one who asked, 24 hours then
+  `expired`); with no other owner it goes to Fowlex's review instead.
+- Fowlex's review (`review`, `withdrawal.review`, reason, audited): the business's first withdrawal,
+  above the country's review amount, a device not seen for that person (`WithdrawalPin.devices`, a
+  hash of the browser, added when one of theirs lands), more than `maxPerHour` in an hour.
+- Freezing (`withdrawals.freeze`, reason, audited): one business (`WalletSecurity.frozen`) or every
+  business (`PlatformSettings.withdrawalsFrozen`): 423 `frozen` for new ones; approved ones stay held
+  and unsent until unfrozen (the settle pass sends them then).
+- Safe sending: the screen makes one key per request (`key`, unique per business); the reference
+  (`referenceFor`: `fwx-wd-<businessId>-<hash of key>`, ≤ 50 characters) is Paystack's idempotency
+  key. The same key again returns the same withdrawal (a double tap at once too: the code it spent
+  is accepted for the same request). The total is held (`holdPayout`, category `withdrawal`) in the
+  transaction that saves the `Withdrawal`, whatever it then waits for; `sendWithdrawal` claims it
+  once (`sentAt`) before asking Paystack; `settleWithdrawal` follows Paystack's answer like a payout
+  (`payoutSent`/`payoutUndone`) and books the charges as a bank-charges expense
+  (`withdrawal-fee`). `rejected`, `expired` and `cancelled` release the hold. Every withdrawal and
+  how it ended is emailed to every owner.
+- The settle pass expires old approvals, sends ready ones and verifies sent ones
+  (`settleWaitingWithdrawals`); Treasury's Waiting list and Check include sent withdrawals; the
+  `transfer.*` webhook tries a payout, then a withdrawal (`syncWithdrawal`).
+
 Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the console's `/treasury`):
 
 - Fowlex's Paystack is the platform's: the farm's Balance page, its API, `src/lib/balance/service.ts`
@@ -328,12 +371,8 @@ Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the consol
 - Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
   `walletKobo`), not a Paystack book.
 
-Seams for 5.8–5.11:
+Seams for 5.9–5.11:
 
-- Withdrawals (5.8): the same as a payout (`holdPayout`/`payoutSent`/`payoutUndone` take any
-  reference), with category `withdrawal`; limits come from `moneyConfig(region).withdrawal`, which
-  still holds placeholders. Add the withdrawal's status checks to `settleWallets` and
-  `waitingMoney`/`checkWaitingMoney`.
 - Wallet page (5.9): `walletSummary()`, `available()` and `transactionsOf()`; move the Finance
   `WalletPanel` there and point `/balance` at it.
 - Treasury and reconcile (5.10): build on `treasuryView()` and the Treasury page: `position()`,

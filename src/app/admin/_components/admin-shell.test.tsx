@@ -36,18 +36,18 @@ describe("the admin shell's navigation, by permission", () => {
       "Plans",
       "Deals",
       "Treasury",
-      "Payments",
+      "Withdrawals",
       "Help",
       "Operations",
       "Settings",
       "Staff",
       "Audit",
     ],
-    treasury: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Payments"],
-    billing: ["Dashboard", "Businesses", "Subscriptions", "Plans", "Deals", "Treasury", "Payments"],
+    treasury: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals"],
+    billing: ["Dashboard", "Businesses", "Subscriptions", "Plans", "Deals", "Treasury", "Withdrawals"],
     support: ["Dashboard", "Businesses", "Help"],
     sales: ["Dashboard", "Businesses", "Deals"],
-    read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Payments", "Operations", "Audit"],
+    read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals", "Operations", "Audit"],
   };
 
   it.each(ADMIN_ROLES)("shows %s only the pages it may open", (role) => {
@@ -89,9 +89,17 @@ describe("the admin shell's navigation, by permission", () => {
     expect(
       ADMIN_NAV.filter(
         (i) =>
-          !["/staff", "/audit", "/businesses", "/plans", "/settings", "/deals", "/subscriptions", "/treasury"].includes(
-            i.href,
-          ),
+          ![
+            "/staff",
+            "/audit",
+            "/businesses",
+            "/plans",
+            "/settings",
+            "/deals",
+            "/subscriptions",
+            "/treasury",
+            "/withdrawals",
+          ].includes(i.href),
       ).every((i) => i.phase),
     ).toBe(true);
   });
