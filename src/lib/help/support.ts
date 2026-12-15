@@ -1,0 +1,244 @@
+import "server-only";
+
+import { Types } from "mongoose";
+
+import type { SupportContacts } from "./contact-links";
+import { adminAction } from "@/lib/admin/audit";
+import type { CurrentUser } from "@/lib/auth/current-user";
+import { HttpError } from "@/lib/auth/guard";
+import { ROLE_LABELS } from "@/lib/auth/permissions";
+import { connectDb } from "@/lib/db";
+import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
+import { supportArrived, supportReceived } from "@/lib/emails/templates";
+import { BusinessModel } from "@/models/business";
+import { nextPlatformSequence } from "@/models/counter";
+import { PlanModel } from "@/models/plan";
+import { PlatformSettingsModel } from "@/models/platform-settings";
+import {
+  SUPPORT_TOPIC_KEYS,
+  SUPPORT_TOPICS,
+  type SupportStatus,
+  type SupportTopic,
+  SupportRequestModel,
+} from "@/models/support-request";
+
+/** How many messages one person may send in an hour: plenty to ask, too few to flood the inbox. */
+export const SUPPORT_PER_HOUR = 5;
+export const MESSAGE_MIN = 10;
+export const MESSAGE_MAX = 4000;
+
+/** One message of a conversation, either way. */
+export type ThreadMessage = { id: string; from: "person" | "staff"; byName: string; text: string; at: string };
+
+/** A conversation as the person who started it sees it (Help → Your messages). */
+export type MyThread = {
+  id: string;
+  number: string;
+  topic: SupportTopic;
+  topicLabel: string;
+  status: SupportStatus;
+  page: string;
+  createdAt: string;
+  messages: ThreadMessage[];
+};
+
+type Stored = {
+  _id: Types.ObjectId;
+  number: string;
+  topic: string;
+  status: string;
+  page: string;
+  createdAt: Date;
+  messages: { _id: Types.ObjectId; from: string; byName: string; text: string; at: Date }[];
+};
+
+export const messagesOf = (r: Pick<Stored, "messages">): ThreadMessage[] =>
+  r.messages.map((m) => ({
+    id: String(m._id),
+    from: m.from as ThreadMessage["from"],
+    byName: m.byName,
+    text: m.text,
+    at: m.at.toISOString(),
+  }));
+
+const myThread = (r: Stored): MyThread => ({
+  id: String(r._id),
+  number: r.number,
+  topic: r.topic as SupportTopic,
+  topicLabel: SUPPORT_TOPICS[r.topic as SupportTopic],
+  status: r.status as SupportStatus,
+  page: r.page,
+  createdAt: r.createdAt.toISOString(),
+  messages: messagesOf(r),
+});
+
+/** The console's address, where staff answer (the app's, on its admin host). */
+export const consoleOrigin = () => process.env.ADMIN_URL || appOrigin().replace(/:\/\/(app\.)?/, "://admin.");
+
+/** The deploy's commit, when the platform says (Vercel does), short. */
+export const appVersion = () => (process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7);
+
+/** Fowlex's support WhatsApp and email, as set in the console; empty when not set. */
+export async function supportContacts(): Promise<SupportContacts> {
+  await connectDb();
+  const saved = await PlatformSettingsModel.findOne(
+    { key: "platform" },
+    { supportWhatsapp: 1, supportEmail: 1 },
+  ).lean();
+  return { whatsapp: saved?.supportWhatsapp || "", email: saved?.supportEmail || "" };
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+/** Saves Fowlex's support contacts from the console (support.reply), audited with what they were. */
+export async function saveSupportContacts(input: Record<string, unknown>): Promise<SupportContacts> {
+  const whatsapp = text(input.whatsapp).replace(/[\s()-]/g, "");
+  if (whatsapp && !/^\+?\d{8,15}$/.test(whatsapp))
+    throw new HttpError(
+      400,
+      "invalid",
+      "Enter the WhatsApp number with its country code, like +234 801 234 5678.",
+      "whatsapp",
+    );
+  const email = text(input.email).toLowerCase();
+  if (email && (!EMAIL.test(email) || email.length > 200))
+    throw new HttpError(400, "invalid", "Enter an email address, like support@fowlex.com.", "email");
+  const values = { whatsapp: whatsapp.replace(/^\+/, ""), email };
+  const before = await supportContacts();
+  return adminAction(
+    { action: "support.reply", kind: "contacts", target: { type: "platform_settings" }, before, after: values },
+    async (session) => {
+      await PlatformSettingsModel.updateOne(
+        { key: "platform" },
+        { $set: { supportWhatsapp: values.whatsapp, supportEmail: values.email } },
+        { upsert: true, session },
+      );
+      return values;
+    },
+  );
+}
+
+/** A path in the app, or nothing: never another site. */
+const pageOf = (value: unknown) => {
+  const page = text(value).slice(0, 300);
+  return page.startsWith("/") && !page.startsWith("//") ? page : "";
+};
+
+/** A screenshot the person uploaded with the business's uploads (/api/uploads/<id>), or none. */
+function screenshotOf(value: unknown) {
+  if (value == null || value === "") return null;
+  const v = value as { url?: unknown; name?: unknown };
+  const id = /^\/api\/uploads\/([0-9a-f-]{36})$/.exec(text(v.url))?.[1];
+  if (!id) throw new HttpError(400, "invalid", "Attach the screenshot again.", "screenshot");
+  return { id, name: text(v.name).slice(0, 80) };
+}
+
+/** Everyone in a business but its customers (who have the portal) may ask Fowlex for help. */
+function asker(user: Pick<CurrentUser, "role">) {
+  if (user.role === "customer") throw new HttpError(403, "forbidden", "Your role can't do this.");
+}
+
+/**
+ * Sends a question to Fowlex's support inbox (the console's Support page), with the account, the
+ * business, the role, the plan, the page they were on, the app's version and their browser
+ * attached. The person gets an email receipt; the support email set in the console hears of it
+ * too. Five an hour per person at most. Open to a read-only business.
+ */
+export async function sendSupportRequest(
+  user: CurrentUser,
+  input: Record<string, unknown>,
+  { userAgent }: { userAgent?: string | null } = {},
+): Promise<MyThread> {
+  asker(user);
+  const topic = text(input.topic) as SupportTopic;
+  if (!SUPPORT_TOPIC_KEYS.includes(topic)) throw new HttpError(400, "invalid", "Choose what it's about.", "topic");
+  const message = text(input.message);
+  if (message.length < MESSAGE_MIN)
+    throw new HttpError(400, "invalid", "Tell us a little more, so we can help: a sentence or two.", "message");
+  if (message.length > MESSAGE_MAX)
+    throw new HttpError(400, "invalid", "That's a long message: keep it under 4,000 characters.", "message");
+  const screenshot = screenshotOf(input.screenshot);
+  const page = pageOf(input.page);
+
+  await connectDb();
+  const accountId = new Types.ObjectId(user.accountId);
+  const recent = await SupportRequestModel.countDocuments({
+    businessId: user.businessId,
+    accountId,
+    createdAt: { $gte: new Date(Date.now() - 60 * 60_000) },
+  });
+  if (recent >= SUPPORT_PER_HOUR)
+    throw new HttpError(
+      429,
+      "too_many",
+      "You've sent us a few messages in the last hour. We have them all and will answer soon; try again in a little while.",
+    );
+
+  const business = await BusinessModel.findOne({ _id: user.businessId }, { name: 1, planId: 1 }).lean();
+  const plan = business?.planId ? await PlanModel.findById(business.planId, { key: 1, name: 1 }).lean() : null;
+  const number = `SUP-${String(await nextPlatformSequence("support")).padStart(6, "0")}`;
+  const made = await SupportRequestModel.create({
+    businessId: user.businessId,
+    number,
+    accountId,
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    businessName: business?.name ?? "",
+    plan: { key: plan?.key ?? "", name: plan?.name ?? "" },
+    page,
+    topic,
+    screenshot,
+    appVersion: appVersion(),
+    userAgent: text(userAgent).slice(0, 300),
+    messages: [{ from: "person", byName: user.name, text: message }],
+  });
+
+  // The receipt and the inbox's note never stop the message itself: it's saved, and the console has it.
+  const contacts = await supportContacts();
+  const topicLabel = SUPPORT_TOPICS[topic];
+  await Promise.allSettled([
+    sendFowlexTemplate(
+      user.email,
+      supportReceived({ name: user.name, number, topic: topicLabel, message, link: `${appOrigin()}/help/messages` }),
+    ),
+    contacts.email &&
+      sendFowlexTemplate(
+        contacts.email,
+        supportArrived({
+          number,
+          business: business?.name ?? "",
+          name: user.name,
+          email: user.email,
+          role: ROLE_LABELS[user.role],
+          plan: plan?.name ?? "",
+          page,
+          topic: topicLabel,
+          message,
+          link: `${consoleOrigin()}/support/${String(made._id)}`,
+        }),
+      ),
+  ]);
+  return myThread(made.toObject() as unknown as Stored);
+}
+
+/** Keeps a screenshot for a message, with the business's uploads (pictures only). */
+export function isScreenshot(file: unknown) {
+  return file instanceof File && ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+}
+
+/** This person's own conversations with Fowlex in this business, newest first. */
+export async function myThreads(user: CurrentUser): Promise<MyThread[]> {
+  asker(user);
+  await connectDb();
+  const rows = await SupportRequestModel.find(
+    { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) },
+    { number: 1, topic: 1, status: 1, page: 1, createdAt: 1, messages: 1 },
+  )
+    .sort({ lastMessageAt: -1 })
+    .limit(50)
+    .lean<Stored[]>();
+  return rows.map(myThread);
+}

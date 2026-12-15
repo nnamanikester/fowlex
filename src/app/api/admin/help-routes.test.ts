@@ -132,6 +132,7 @@ describe("the console's help centre", () => {
     [{ title: "  " }, "title"],
     [{ title: "x".repeat(121) }, "title"],
     [{ slug: "!!!" }, "slug"],
+    [{ slug: "contact" }, "slug"],
     [{ summary: "x".repeat(201) }, "summary"],
     [{ category: "cooking" }, "category"],
     [{ body: "x".repeat(20_001) }, "body"],

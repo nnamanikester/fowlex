@@ -6,6 +6,7 @@ import {
   Handshake,
   Landmark,
   LayoutList,
+  LifeBuoy,
   type LucideIcon,
   Repeat,
   ScrollText,
@@ -74,6 +75,13 @@ export const ADMIN_NAV: AdminNavItem[] = [
     about: "Businesses' withdrawals waiting for review, freezes, and the limits per country.",
   },
   {
+    href: "/support",
+    label: "Support",
+    icon: LifeBuoy,
+    anyOf: ["support.reply"],
+    about: "Messages businesses send from the app's Help, and Fowlex's answers.",
+  },
+  {
     href: "/help",
     label: "Help",
     icon: CircleHelp,
@@ -92,8 +100,8 @@ export const ADMIN_NAV: AdminNavItem[] = [
     href: "/settings",
     label: "Settings",
     icon: Settings,
-    anyOf: ["plans.edit"],
-    about: "VAT on subscriptions, Fowlex's details on invoices, and the grace days.",
+    anyOf: ["plans.edit", "support.reply"],
+    about: "VAT on subscriptions, Fowlex's details on invoices, the grace days, and how businesses reach support.",
   },
   { href: "/staff", label: "Staff", icon: UsersRound, anyOf: ["staff.manage"], about: "Fowlex's own staff." },
   {

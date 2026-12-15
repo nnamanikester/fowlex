@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { PageSkeleton } from "../_components/require-permission";
 import { HelpHome } from "@/components/help/help-home";
+import { StillStuck } from "@/components/help/my-messages";
 import { requireUser } from "@/lib/auth/current-user";
 import { publishedGuides } from "@/lib/help/service";
 
@@ -23,5 +24,11 @@ export default function HelpPage({ searchParams }: PageProps<"/help">) {
 async function Help({ searchParams }: Pick<PageProps<"/help">, "searchParams">) {
   const [{ q }, user] = await Promise.all([searchParams, requireUser()]);
   const guides = await publishedGuides(user);
-  return <HelpHome guides={guides} initialQuery={typeof q === "string" ? q.slice(0, 100) : ""} />;
+  return (
+    <HelpHome
+      guides={guides}
+      initialQuery={typeof q === "string" ? q.slice(0, 100) : ""}
+      contact={<StillStuck from="/help" />}
+    />
+  );
 }

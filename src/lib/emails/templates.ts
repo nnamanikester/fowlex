@@ -1112,3 +1112,89 @@ export function withdrawalBankChanged(p: {
     reason: "You get this as an owner: changes to where money is withdrawn are told to every owner.",
   };
 }
+
+// ——— Help and support ———
+
+/** The receipt for a message sent to Fowlex from the app's Help: we have it, and how it's answered. */
+export function supportReceived(p: {
+  name: string;
+  number: string;
+  topic: string;
+  message: string;
+  link: string;
+}): Built {
+  return {
+    subject: `We got your message (${p.number})`,
+    preheader: "Someone at Fowlex will answer you by email, usually within a working day.",
+    title: "We got your message",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Thanks for writing. Someone at Fowlex will read it and answer you by email, usually within a working day.",
+      },
+      {
+        kind: "summary",
+        rows: [
+          { label: "Reference", value: p.number },
+          { label: "About", value: p.topic },
+        ],
+      },
+      { kind: "note", tone: "info", title: "You wrote", text: p.message },
+      { kind: "button", label: "See your messages", href: p.link },
+    ],
+    reason: "You get this because you sent Fowlex a message from the app.",
+  };
+}
+
+/** Fowlex's staff answered a message: the answer, and where the whole conversation is. */
+export function supportReplied(p: { name: string; number: string; by: string; reply: string; link: string }): Built {
+  return {
+    subject: `Fowlex answered your message (${p.number})`,
+    preheader: p.reply.slice(0, 120),
+    title: "We answered your message",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: `**${p.by}** from Fowlex answered:` },
+      { kind: "note", tone: "info", text: p.reply },
+      { kind: "button", label: "See the conversation", href: p.link },
+      { kind: "text", text: "Need more help? Send another message from Help in the app." },
+    ],
+    reason: `You get this because you sent Fowlex a message (${p.number}).`,
+  };
+}
+
+/** To Fowlex's support inbox: a business asked for help, with everything attached. */
+export function supportArrived(p: {
+  number: string;
+  business: string;
+  name: string;
+  email: string;
+  role: string;
+  plan: string;
+  page: string;
+  topic: string;
+  message: string;
+  link: string;
+}): Built {
+  return {
+    subject: `${p.number}: ${p.topic} from ${p.business}`,
+    preheader: p.message.slice(0, 120),
+    title: `A message from ${p.business}`,
+    blocks: [
+      {
+        kind: "summary",
+        rows: [
+          { label: "From", value: `${p.name} (${p.role})` },
+          { label: "Email", value: p.email },
+          { label: "Plan", value: p.plan || "None" },
+          { label: "Page", value: p.page || "Not known" },
+          { label: "About", value: p.topic },
+        ],
+      },
+      { kind: "note", tone: "info", text: p.message },
+      { kind: "button", label: "Answer it in the console", href: p.link },
+    ],
+    reason: "You get this as Fowlex's support inbox.",
+  };
+}

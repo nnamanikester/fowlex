@@ -70,6 +70,8 @@ describe("nav", () => {
     expect(pageFor("/help")).toEqual({ item: expect.objectContaining({ label: "Help" }), child: undefined });
     expect(pageFor("/help/book-a-batch").child).toBe("Guide");
     expect(pageFor("/help/topics/stock").child).toBe("Topic");
+    expect(pageFor("/help/contact").child).toBe("Contact");
+    expect(pageFor("/help/messages").child).toBe("Your messages");
     expect(pageFor("/expenses/check").child).toBe("Money check");
     expect(pageFor("/batches/houses")).toEqual({
       item: expect.objectContaining({ label: "Batches" }),

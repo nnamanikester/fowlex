@@ -50,6 +50,8 @@ const NOT_AUDITED = [
   "HelpArticle",
   // A person's "Was this helpful?" answer: a vote, not a record of the business (counted on the guide).
   "HelpVote",
+  // A person's private message to Fowlex: not the business's books; what staff do with it is in the admin audit log.
+  "SupportRequest",
 ];
 
 const audited = isAudited;
