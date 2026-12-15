@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OnboardingShell, Screen } from "./flow";
@@ -38,6 +38,23 @@ describe("onboarding motion", () => {
     expect(main().className).toContain("ob-enter-forward");
     rerender(<Flow at="phone" />);
     expect(main().className).toContain("ob-enter-back");
+  });
+
+  it("shows the small mark at the top, except on the welcome, which shows it big", () => {
+    const { container, rerender } = render(
+      <OnboardingShell screen="name" order={ORDER}>
+        <p>Question</p>
+      </OnboardingShell>,
+    );
+    const mark = () => within(container.querySelector("header")!).getAllByText("Fowlex")[0].parentElement!;
+    expect(mark().className).not.toMatch(/(^| )invisible/);
+    rerender(
+      <OnboardingShell glow>
+        <p>Welcome</p>
+      </OnboardingShell>,
+    );
+    expect(mark().className).toMatch(/(^| )invisible/);
+    expect(mark().getAttribute("aria-hidden")).toBe("true");
   });
 
   it("brings the answers in one after another, after the question", () => {
