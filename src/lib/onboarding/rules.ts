@@ -47,7 +47,39 @@ export const SIGNUP_SCREENS = [
 ] as const;
 export type SignupScreen = (typeof SIGNUP_SCREENS)[number];
 
+/**
+ * Setting the business up, once it's made (6.3–6.5). The farm and its houses are required, the
+ * rest can wait ("Skip for now"); the prices screen is only for a farm that sells birds.
+ */
+export const SETUP_SCREENS = [
+  "farm-name",
+  "farm-state",
+  "farm-address",
+  "houses-count",
+  "houses",
+  "stock",
+  "categories",
+  "prices",
+  "done",
+] as const;
+export type SetupScreen = (typeof SETUP_SCREENS)[number];
+/** Screens that can wait: skipped ones come back on the getting-started checklist. */
+export const OPTIONAL_SCREENS: SetupScreen[] = ["stock", "categories", "prices"];
+
+/** The setup screens for a farm that keeps these, in order. */
+export const setupOrder = (keeps: readonly Keep[]): SetupScreen[] =>
+  SETUP_SCREENS.filter((s) => s !== "prices" || keeps.includes("broilers"));
+
 export const SECTION_OF: Record<string, Section> = {
+  "farm-name": "Your farm",
+  "farm-state": "Your farm",
+  "farm-address": "Your farm",
+  "houses-count": "Your farm",
+  houses: "Your farm",
+  stock: "Your farm",
+  categories: "Your farm",
+  prices: "Your farm",
+  done: "Your team",
   welcome: "You",
   name: "You",
   phone: "You",
@@ -76,6 +108,7 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 export function progressOf(screen: string, order: readonly string[]) {
   const section = SECTION_OF[screen];
   const index = SECTIONS.indexOf(section);
+  if (screen === "done") return { section, index, share: 1 };
   if (index < 0) return { section: SECTIONS[0], index: 0, share: 0.04 };
   const inSection = order.filter((s) => SECTION_OF[s] === section);
   const at = Math.max(0, inSection.indexOf(screen));

@@ -5,6 +5,7 @@ import Image from "next/image";
 import {
   ArrowLeft,
   Building2,
+  Check,
   CircleAlert,
   Landmark,
   UserRound,
@@ -233,6 +234,92 @@ export function Screen({
         {below && <div className="text-center text-sm text-fg-muted">{below}</div>}
       </div>
     </form>
+  );
+}
+
+/**
+ * A list to tick, ticked for you: one row each, the whole row the target, "Tick all" when some are
+ * off. For longer lists than big answer cards suit (stock items, categories).
+ */
+export function TickList({
+  label,
+  items,
+  ticked,
+  onChange,
+}: {
+  label: string;
+  items: { key: string; title: string; detail?: string; locked?: string }[];
+  ticked: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const open = items.filter((i) => !i.locked);
+  const all = open.every((i) => ticked.includes(i.key));
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold text-fg-muted">
+          {ticked.length} of {items.length} ticked
+        </span>
+        <button
+          type="button"
+          onClick={() => onChange(all ? items.filter((i) => i.locked).map((i) => i.key) : items.map((i) => i.key))}
+          className="focus-ring min-h-11 rounded-lg px-1 font-semibold text-brand-fg"
+        >
+          {all ? "Untick all" : "Tick all"}
+        </button>
+      </div>
+      <ul
+        role="group"
+        aria-label={label}
+        className="divide-y divide-line overflow-hidden rounded-2xl border border-line"
+      >
+        {items.map((item) => {
+          const on = ticked.includes(item.key);
+          return (
+            <li key={item.key}>
+              <label
+                className={cn(
+                  "flex min-h-14 cursor-pointer items-center gap-3.5 px-4 py-3 transition-colors has-[:focus-visible]:bg-brand-subtle",
+                  on ? "bg-surface" : "bg-surface-subtle/60",
+                  item.locked && "cursor-default",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={!!item.locked}
+                  onChange={() =>
+                    onChange(
+                      on
+                        ? ticked.filter((k) => k !== item.key)
+                        : items.map((i) => i.key).filter((k) => k === item.key || ticked.includes(k)),
+                    )
+                  }
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors",
+                    on ? "border-brand bg-brand text-white dark:text-charcoal" : "border-line-strong bg-surface",
+                  )}
+                >
+                  {on && <Check className="size-4" strokeWidth={3} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block text-[16px] font-semibold", on ? "text-fg" : "text-fg-muted")}>
+                    {item.title}
+                  </span>
+                  {(item.locked || item.detail) && (
+                    <span className="block text-[13px] text-fg-subtle">{item.locked ?? item.detail}</span>
+                  )}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

@@ -68,6 +68,13 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
   (billing started, wallet opened), the owner on every farm, and Settings' phone and email from the
   account. `Business.setupDoneAt` is null while it's being set up; every other business (made by
   Fowlex, a script, a test, or before sign-up: migration `2026-12-27-set-up`) is set up.
+- Setup (`/setup`, `src/lib/onboarding/setup.ts`, `POST /api/setup/[step]`, owners): the first farm
+  (name, state from `statesOf`, address), its houses, starter stock (`src/lib/onboarding/starter.ts`,
+  made with no reorder alert), expense categories (unticked ones archived), prices (the price list,
+  broilers only), each through the real services and saved as answered (`Onboarding.step`, `farmId`,
+  `skipped`). The farm and a house are required; the rest can be skipped. `finish` sets
+  `setupDoneAt`. Until then the dashboard layout sends owners to `/setup` (`setupPending`); staff
+  never see it. A business waiting for its first payment or card is asked for it there first.
 
 ## Plans and features
 
