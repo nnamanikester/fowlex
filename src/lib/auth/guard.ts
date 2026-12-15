@@ -44,10 +44,17 @@ const requests = new AsyncLocalStorage<{ method: string; path: string }>();
 
 /**
  * What a read-only business may still change: paying (billing), the farm in view, what it has
- * seen, and its customers' own portal (a customer paying the farm). Signing in and out, and the
+ * seen, that someone opened it from their home screen, and its customers' own portal (a customer
+ * paying the farm). Signing in and out, and the
  * account, are under /api/auth, which never asks for a business; exports are reads.
  */
-export const READ_ONLY_ALLOWED = ["/api/billing", "/api/farms/current", "/api/activity/seen", "/api/portal"];
+export const READ_ONLY_ALLOWED = [
+  "/api/billing",
+  "/api/farms/current",
+  "/api/activity/seen",
+  "/api/home-screen",
+  "/api/portal",
+];
 
 /** A business that didn't pay (src/lib/billing/status.ts isReadOnly) sees everything and changes nothing. */
 export const readOnlyRefusal = () =>

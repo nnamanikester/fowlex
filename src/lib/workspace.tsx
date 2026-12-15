@@ -8,7 +8,14 @@ import { FEATURE_KEYS, type FeatureKey } from "@/lib/plans/features";
 import type { FarmOption } from "@/lib/farms/view";
 import { useStored } from "@/lib/use-stored";
 
-export type Me = { id: string; name: string; email: string; role: Role };
+export type Me = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** They've opened Fowlex from a phone's home screen before: no more nudges to add it. */
+  onHomeScreen?: boolean;
+};
 
 /** What the shell needs to know about a batch: enough for the switcher and the breadcrumb. */
 export type BatchSummary = {

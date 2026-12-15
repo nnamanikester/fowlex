@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SetupFlow } from "./setup-flow";
 import type { SetupView } from "@/lib/onboarding/setup";
+import { browseAs, browseAsComputer, UA } from "@/test/user-agents";
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -98,10 +99,14 @@ function serve(start: SetupView = VIEW) {
 }
 
 Element.prototype.scrollIntoView = () => undefined;
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   replace.mockReset();
+  browseAsComputer();
 });
 
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
@@ -109,6 +114,32 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 const sent = (step: string) => calls.filter((c) => c.url === `/api/setup/${step}`).map((c) => c.body);
 
 describe("setting up the farm on a phone", () => {
+  const DONE: SetupView = {
+    ...VIEW,
+    step: "done",
+    payments: { ...VIEW.payments, choice: "manual" },
+    farm: { id: "f1", name: "Ikorodu", state: "", address: "" },
+    houses: [{ id: "h1", name: "House 1", capacity: 1000 }],
+  };
+
+  it("offers the home screen on the done screen, on a phone, with the steps for it", async () => {
+    browseAs(UA.iphone26);
+    serve(DONE);
+    render(<SetupFlow view={DONE} />);
+    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    press(/Put Fowlex on your home screen/);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.textContent === "Tap ••• then Share")).toBeTruthy();
+    expect(screen.getByText("Keep Open as Web App switched on.")).toBeTruthy();
+  });
+
+  it("doesn't on a computer", async () => {
+    serve(DONE);
+    render(<SetupFlow view={DONE} />);
+    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    expect(screen.queryByRole("button", { name: /home screen/ })).toBeNull();
+  });
+
   it("finishing setup gives a farm with houses, stock items, categories and a price list, and the Overview opens on it", async () => {
     window.innerWidth = 390;
     serve();

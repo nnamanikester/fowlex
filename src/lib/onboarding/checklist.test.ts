@@ -15,6 +15,7 @@ import { quickSale } from "@/lib/sales/quick";
 import { inBusiness } from "@/lib/tenancy/context";
 import { inviteUser } from "@/lib/users/service";
 import { createItem } from "@/lib/inventory/items";
+import { recordHomeScreen } from "@/lib/install/service";
 import { updateShop } from "@/lib/shop/service";
 import { SettingsModel } from "@/models/settings";
 import { setupTestDb } from "@/test/db";
@@ -75,6 +76,7 @@ describe("the getting-started checklist", () => {
       "setup ✓",
       "batch",
       "log",
+      "home-screen",
       "customer",
       "invoice",
       "farm-bank",
@@ -82,7 +84,7 @@ describe("the getting-started checklist", () => {
       "stock",
       "prices",
     ]);
-    expect(await list()).toMatchObject({ done: 1, total: 9 });
+    expect(await list()).toMatchObject({ done: 1, total: 10 });
 
     const house = (await inBusiness(owner.businessId, () => saveSetup(owner, "step", {}))).view.houses[0];
     const { batch } = await inBusiness(owner.businessId, () =>
@@ -102,7 +104,7 @@ describe("the getting-started checklist", () => {
       ),
     );
     expect((await list())!.items.find((i) => i.key === "batch")).toMatchObject({ done: true });
-    expect(await list()).toMatchObject({ done: 2, total: 9 });
+    expect(await list()).toMatchObject({ done: 2, total: 10 });
 
     // The rest, each through the app's own services.
     await inBusiness(owner.businessId, async () => {
@@ -122,6 +124,7 @@ describe("the getting-started checklist", () => {
       "setup ✓",
       "batch ✓",
       "log ✓",
+      "home-screen",
       "customer ✓",
       "invoice ✓",
       "farm-bank",
@@ -129,6 +132,12 @@ describe("the getting-started checklist", () => {
       "stock ✓",
       "prices ✓",
     ]);
+    // Opened from the home screen: the app reports it, and the item ticks.
+    await recordHomeScreen(owner);
+    expect((await list())!.items.find((i) => i.key === "home-screen")).toMatchObject({
+      title: "Add Fowlex to your home screen",
+      done: true,
+    });
     // The bank account, as Settings saves it.
     await SettingsModel.updateOne(
       { businessId: owner.businessId },
@@ -144,6 +153,7 @@ describe("the getting-started checklist", () => {
       "email",
       "batch",
       "log",
+      "home-screen",
       "customer",
       "invoice",
       "payments",

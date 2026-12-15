@@ -5,14 +5,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Checklist } from "./checklist";
 import type { Checklist as ChecklistData } from "@/lib/onboarding/checklist";
+import { browseAs, browseAsComputer, UA } from "@/test/user-agents";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn() }) }));
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   refresh.mockReset();
+  browseAsComputer();
 });
 
 const DATA: ChecklistData = {
@@ -96,5 +102,60 @@ describe("the getting-started card", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close getting started" }));
     expect(screen.queryByText("Get your farm going")).toBeNull();
     await waitFor(() => expect(calls).toEqual([{ url: "/api/setup/checklist", method: "DELETE", body: undefined }]));
+  });
+
+  describe("Add Fowlex to your home screen", () => {
+    const HOME = {
+      key: "home-screen" as const,
+      title: "Add Fowlex to your home screen",
+      detail: "Opens like an app: full screen, one tap from your home screen.",
+      href: "#home-screen",
+      done: false,
+    };
+    const withHome = (done: boolean, rest = DATA.items.slice(1, 2)): ChecklistData => {
+      const items = [...rest, { ...HOME, done }];
+      return { items, done: items.filter((i) => i.done).length, total: items.length };
+    };
+
+    it("isn't on a computer, which has no home screen: the count leaves it out", () => {
+      render(<Checklist data={withHome(false, DATA.items.slice(1))} />);
+      expect(screen.queryByText("Add Fowlex to your home screen")).toBeNull();
+      expect(screen.getByText("1 of 3 done. Next: log a day.")).toBeTruthy();
+    });
+
+    it("with only it left, the card is done on a computer", () => {
+      render(<Checklist data={withHome(false)} />);
+      expect(screen.queryByText("Get your farm going")).toBeNull();
+    });
+
+    it("on a phone, opens the steps for that phone", () => {
+      browseAs(UA.iphone17);
+      render(<Checklist data={withHome(false)} />);
+      expect(screen.getByText("1 of 2 done. Next: add Fowlex to your home screen.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Add Fowlex to your home screen/ }));
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(screen.getByText("In the bar at the bottom of the screen.")).toBeTruthy();
+    });
+
+    it("the next thing within thumb reach, on a phone", () => {
+      browseAs(UA.iphone26);
+      render(<Checklist data={withHome(false)} />);
+      fireEvent.click(screen.getByRole("button", { name: "Put Fowlex on your home screen" }));
+      expect(screen.getByText((_, el) => el?.textContent === "Tap ••• then Share")).toBeTruthy();
+    });
+
+    it("ticks itself from the recorded fact (opened from a home screen)", () => {
+      browseAs(UA.iphone26);
+      render(<Checklist data={withHome(true, DATA.items.slice(1, 3))} />);
+      expect(screen.getByText("2 of 3 done. Next: log a day.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Add Fowlex to your home screen/ })).toBeNull();
+      expect(screen.getByText("Add Fowlex to your home screen")).toBeTruthy();
+    });
+
+    it("is done already on the phone it's open from the home screen of (being recorded now)", () => {
+      browseAs(UA.homeScreenIos, { standalone: true });
+      render(<Checklist data={withHome(false, DATA.items.slice(1, 3))} />);
+      expect(screen.getByText("2 of 3 done. Next: log a day.")).toBeTruthy();
+    });
   });
 });

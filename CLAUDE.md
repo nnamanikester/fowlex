@@ -126,7 +126,8 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
   its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
   403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
-  what it has seen, the customer portal). The shell shows the calm `ReadOnlyBanner`.
+  what it has seen, opened from the home screen, the customer portal). The shell shows the calm
+  `ReadOnlyBanner`.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
 - One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a
