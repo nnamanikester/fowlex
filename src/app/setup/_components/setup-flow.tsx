@@ -2,23 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import {
-  CircleCheck,
-  CircleDashed,
-  CreditCard,
-  HandCoins,
-  Home,
-  KeyRound,
-  MapPin,
-  PartyPopper,
-  ReceiptText,
-  Smartphone,
-  Tag,
-  Warehouse,
-} from "lucide-react";
+import { CircleCheck, CircleDashed, HandCoins, Home, ReceiptText, Smartphone, Tag, Warehouse } from "lucide-react";
 
 import { Field } from "@/components/auth";
-import { bigInput, OnboardingShell, Progress, Screen, TickList } from "@/components/onboarding/flow";
+import { bigInput, DoneMark, OnboardingShell, Screen, TickList } from "@/components/onboarding/flow";
 import { BankAccountField } from "@/components/bank-account-field";
 import { CodeInput } from "@/components/onboarding/code-input";
 import { ChargeSummary } from "@/components/payments/charge-summary";
@@ -31,12 +18,15 @@ import { unitsOf } from "@/lib/inventory/rules";
 import { formatMoney } from "@/lib/money";
 import type { Charges } from "@/lib/money/charges";
 import type { BankAccount } from "@/lib/suppliers/rules";
-import { KEEP_LABELS, OPTIONAL_SCREENS, type SetupScreen, setupOrder } from "@/lib/onboarding/rules";
+import { farmKind, OPTIONAL_SCREENS, type SetupScreen, setupOrder } from "@/lib/onboarding/rules";
 import type { SetupView } from "@/lib/onboarding/setup";
 import { DEFAULT_CAPACITY, houseName, MAX_SETUP_HOUSES } from "@/lib/onboarding/starter";
 import { cn } from "@/lib/utils";
 
 type HouseRow = { id?: string; name: string; capacity: number };
+
+/** A business name longer than this isn't put in the farm's field: it wouldn't fit. */
+const SHORT_NAME = 24;
 
 /** What each optional screen is, for the summary at the end. */
 const SUMMARY: Partial<Record<SetupScreen, { icon: typeof Home; done: string; skipped: string }>> = {
@@ -57,16 +47,16 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
   const order = setupOrder(view.keeps, choice);
   const [bank, setBank] = React.useState<BankAccount | null>(null);
   const [farmBank, setFarmBank] = React.useState<BankAccount | null>(
-    initial.payments.farmBank.accountNumber
-      ? { bankCode: "", ...initial.payments.farmBank }
-      : null,
+    initial.payments.farmBank.accountNumber ? { bankCode: "", ...initial.payments.farmBank } : null,
   );
   const [pin, setPin] = React.useState("");
   const [again, setAgain] = React.useState("");
   const [code, setCode] = React.useState("");
   const [sent, setSent] = React.useState(false);
   const [screen, setScreen] = React.useState<SetupScreen>(order.includes(initial.step) ? initial.step : "farm-name");
-  const [farmName, setFarmName] = React.useState(initial.farm?.name ?? initial.businessName);
+  // The business name to start from, when it fits the field; a long one is offered as a suggestion instead.
+  const suggestion = initial.businessName.length > SHORT_NAME ? initial.businessName : null;
+  const [farmName, setFarmName] = React.useState(initial.farm?.name ?? (suggestion ? "" : initial.businessName));
   const [state, setState] = React.useState(initial.farm?.state ?? "");
   const [address, setAddress] = React.useState(initial.farm?.address ?? "");
   const [count, setCount] = React.useState(Math.max(1, initial.houses.length));
@@ -247,7 +237,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
     }
   }
 
-  const keepsText = view.keeps.map((k) => KEEP_LABELS[k].title.toLowerCase()).join(" and ");
+  const keepsText = farmKind(view.keeps);
   const err = (k: string) => errors[k];
 
   const body = (() => {
@@ -255,7 +245,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
       return (
         <Screen
           id="pay"
-          icon={CreditCard}
+          section="Your business"
           title={
             view.pay.kind === "card" ? "Add your card to start the trial" : `Pay for ${view.planName ?? "your plan"}`
           }
@@ -296,6 +286,21 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 />
               )}
             </Field>
+            {suggestion && farmName !== suggestion && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm text-fg-muted">Or use your business name:</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFarmName(suggestion.slice(0, 60));
+                    setErrors({});
+                  }}
+                  className="focus-ring inline-flex max-w-full items-center rounded-2xl border border-line-strong bg-surface px-4 py-2.5 text-left text-[15px] font-semibold text-fg transition-colors hover:bg-brand-subtle"
+                >
+                  <span className="[overflow-wrap:anywhere]">{suggestion}</span>
+                </button>
+              </div>
+            )}
           </Screen>
         );
       case "farm-state":
@@ -303,7 +308,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={MapPin}
             title={`Which state is ${view.farm?.name ?? "the farm"} in?`}
             hint="Tap the box and type a few letters to find it."
             primary={{ label: "Continue", loading: busy }}
@@ -315,13 +319,13 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
                 <Select
                   {...a11y}
                   value={state}
+                  placeholder="Choose the state"
                   onChange={(e) => {
                     setState(e.target.value);
                     setErrors({});
                   }}
                   className={bigInput}
                 >
-                  <option value="">Choose the state</option>
                   {view.states.map((s) => (
                     <option key={s} value={s}>
                       {s}
@@ -337,7 +341,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={MapPin}
             title="Where is it?"
             hint="The address or a landmark near it, so your team and buyers can find it. You can leave this empty."
             primary={{ label: address.trim() ? "Continue" : "Leave it empty", loading: busy }}
@@ -366,7 +369,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Home}
             title="How many houses (pens) are on this farm?"
             hint="A house is one building where birds live. Count the ones you use."
             primary={{ label: "Continue" }}
@@ -388,7 +390,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Home}
             title={houses.length === 1 ? "Name your house" : "Name your houses"}
             hint="And how many birds each can hold. A guess is fine: you can change it any time."
             primary={{ label: "Continue", loading: busy }}
@@ -435,7 +436,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Warehouse}
             title="What do you buy for the farm?"
             hint={`We've ticked what most ${keepsText} farms buy. Untick what you don't use; add more later.`}
             primary={{
@@ -464,7 +464,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={ReceiptText}
             title="What do you spend money on?"
             hint="These sort your expenses. Untick what you never pay for; add your own later."
             primary={{ label: "Use these", loading: busy }}
@@ -488,7 +487,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Your farm"
-            icon={Tag}
             title="What do you sell your birds at?"
             hint="Your usual price. Sales and invoices start from it, and you can change it on each sale."
             primary={{ label: "Save prices", loading: busy }}
@@ -498,10 +496,14 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           >
             <div className="space-y-5">
               <Field id="perBird" label="Price for one bird" hint="Leave empty if you only sell by weight.">
-                {(a11y) => <MoneyInput {...a11y} value={perBird} onChange={setPerBird} className={bigInput} />}
+                {(a11y) => (
+                  <MoneyInput {...a11y} group value={perBird} onChange={setPerBird} className={cn(bigInput, "pl-9")} />
+                )}
               </Field>
               <Field id="perKg" label="Price per kg" hint="Leave empty if you only sell by the bird.">
-                {(a11y) => <MoneyInput {...a11y} value={perKg} onChange={setPerKg} className={bigInput} />}
+                {(a11y) => (
+                  <MoneyInput {...a11y} group value={perKg} onChange={setPerKg} className={cn(bigInput, "pl-9")} />
+                )}
               </Field>
             </div>
           </Screen>
@@ -576,6 +578,7 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               <Saved title="Withdrawals go to" text={view.payments.bank} />
             ) : view.emailConfirmed ? (
               <BankAccountField
+                own
                 value={bank}
                 onChange={(a) => {
                   setErrors({});
@@ -622,7 +625,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Getting paid"
-            icon={KeyRound}
             title="Make a withdrawal PIN"
             hint="Six numbers you'll type each time money leaves your wallet. Don't use your birthday or 123456."
             primary={{ label: view.payments.pinSet ? "Continue" : "Save my PIN", loading: busy }}
@@ -675,7 +677,6 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
           <Screen
             id={screen}
             section="Getting paid"
-            icon={ReceiptText}
             title="What it costs"
             hint={chargesHint(view.payments.example)}
             primary={{ label: "Got it" }}
@@ -685,7 +686,8 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
               <p className="text-sm font-semibold text-fg-muted">A customer pays an invoice of ₦100,000</p>
               <ChargeSummary charges={view.payments.example} audience="business" businessName={view.businessName} />
               <p className="text-[15px] leading-6 text-fg-muted">
-                Withdrawing to your bank has a small transfer fee. Every charge is shown before you confirm, never after.
+                Withdrawing to your bank has a small transfer fee. Every charge is shown before you confirm, never
+                after.
               </p>
             </div>
           </Screen>
@@ -702,14 +704,14 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
             skip={skip}
             error={err("accountNumber") ?? problem}
           >
-            <BankAccountField value={farmBank} onChange={setFarmBank} />
+            <BankAccountField own value={farmBank} onChange={setFarmBank} />
           </Screen>
         );
       case "done":
         return (
           <Screen
             id={screen}
-            icon={PartyPopper}
+            icon={<DoneMark />}
             title={`${view.farm?.name ?? "Your farm"} is ready`}
             hint="Here's what's set up. Anything you skipped waits for you on the Overview."
             primary={{ label: "Open my farm", loading: busy }}
@@ -763,8 +765,9 @@ export function SetupFlow({ view: initial }: { view: SetupView }) {
 
   return (
     <OnboardingShell
-      onBack={back && !(view.needsPayment && view.pay) ? () => go(back) : null}
-      progress={<Progress screen={view.needsPayment && view.pay ? "plan" : screen} order={order} />}
+      onBack={back && screen !== "done" && !(view.needsPayment && view.pay) ? () => go(back) : null}
+      screen={view.needsPayment && view.pay ? "plan" : screen}
+      order={order}
     >
       {body}
     </OnboardingShell>

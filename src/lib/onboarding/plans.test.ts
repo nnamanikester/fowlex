@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actionFor, bestFor, needsOf, planLines, priceText, signupPrice } from "./plans";
+import { actionFor, bestFor, farmsFor, needsOf, planLines, priceText, signupPrice } from "./plans";
 import { CORE_FEATURES, type FeatureKey } from "@/lib/plans/features";
 import type { PublicPlan } from "@/lib/plans/service";
 
@@ -25,11 +25,14 @@ const STARTER = plan("starter", 15_000);
 const GROWTH = plan("growth", 35_000, {
   features: with_("online_payments", "layers", "payroll", "analytics"),
   limits: { farms: 3, team: 10, houses: 20, active_batches: 20 },
+  farmsIncluded: 2,
+  extraFarmKobo: N(20_000),
 });
 const PRO = plan("pro", 75_000, {
   features: with_("online_payments", "layers", "payroll", "analytics", "hatchery", "audit_log"),
   limits: { farms: null, team: null, houses: null, active_batches: null },
-  farmsIncluded: null,
+  farmsIncluded: 5,
+  extraFarmKobo: N(15_000),
 });
 const PLANS = [PRO, STARTER, GROWTH];
 const VAT = { vatOn: true, vatRate: 7.5 };
@@ -70,12 +73,12 @@ describe("a plan's card", () => {
       "Batches, daily log, stock, sales, invoices and expenses",
     ]);
     expect(planLines(GROWTH, PLANS)).toEqual([
-      "Up to 3 farms",
+      "2 farms included, then ₦20,000 a month for each one more",
       "Up to 10 people on your team",
       "Everything in Starter, plus Online payments, Layers and eggs, Payroll",
     ]);
     expect(planLines(PRO, PLANS)).toEqual([
-      "As many farms as you run",
+      "5 farms included, then ₦15,000 a month for each one more",
       "Your whole team",
       "Everything in Growth, plus Hatchery, Audit log",
     ]);
@@ -84,10 +87,26 @@ describe("a plan's card", () => {
     );
   });
 
-  it("prices a month or a year", () => {
-    expect(priceText(STARTER, "monthly")).toEqual({ amount: "₦15,000", per: "a month" });
-    expect(priceText(STARTER, "yearly")).toEqual({ amount: "₦150,000", per: "a year" });
+  it("says what each farm more costs, for the interval, from the plan's own prices", () => {
+    expect(planLines(GROWTH, PLANS, "yearly")[0]).toBe("2 farms included, then ₦200,000 a year for each one more");
+    expect(planLines(plan("big", 90_000, { farmsIncluded: null }), PLANS)[0]).toBe("As many farms as you run");
+    expect(planLines(plan("pair", 20_000, { farmsIncluded: 2 }), PLANS)[0]).toBe("Up to 2 farms");
+  });
+
+  it("prices a month or a year, before VAT as billing shows it, for the farms they run", () => {
+    expect(priceText(STARTER, "monthly", VAT)).toEqual({ amount: "₦15,000", per: "a month", farms: null, vat: true });
+    expect(priceText(STARTER, "yearly", { vatOn: false, vatRate: 0 })).toMatchObject({
+      amount: "₦150,000",
+      vat: false,
+    });
+    // Three farms on Growth: two included and one more.
+    expect(priceText(GROWTH, "monthly", VAT, 3)).toMatchObject({ amount: "₦55,000", farms: "for 3 farms" });
+    // Starter can't hold more than its one: priced for that one.
+    expect(priceText(STARTER, "monthly", VAT, 3)).toMatchObject({ amount: "₦15,000", farms: null });
     expect(signupPrice(STARTER, "monthly", VAT).total).toBe(N(16_125));
+    expect(actionFor(GROWTH, "monthly", VAT, 3).total).toBe(N(59_125));
+    expect(farmsFor(PRO, 2)).toBe(5);
+    expect(farmsFor(plan("any", 1, { farmsIncluded: null }), 9)).toBe(1);
   });
 
   it("starts a free trial, a trial once the card is checked, or pays now when the plan has no trial", () => {

@@ -68,7 +68,12 @@ function serve(start: SetupView = VIEW) {
         return new Response(JSON.stringify([{ code: "058", name: "Guaranty Trust Bank" }]), { status: 200 });
       if (url.startsWith("/api/banks/resolve"))
         return new Response(
-          JSON.stringify({ bankCode: "058", bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "ADA OBI" }),
+          JSON.stringify({
+            bankCode: "058",
+            bankName: "Guaranty Trust Bank",
+            accountNumber: "0123456789",
+            accountName: "ADA OBI",
+          }),
           { status: 200 },
         );
       calls.push({ url, body });
@@ -110,6 +115,9 @@ describe("setting up the farm on a phone", () => {
     press("Continue");
     expect(screen.getByText("Choose the state.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("State"));
+    // The placeholder says what to do; it is not a choice.
+    expect(screen.getByText("Choose the state")).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Choose the state" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Lagos" }));
     press("Continue");
     await waitFor(() => expect(heading()).toBe("Where is it?"));
@@ -202,14 +210,37 @@ describe("setting up the farm on a phone", () => {
     };
     serve(start);
     render(<SetupFlow view={start} />);
-    press("Use these");
-    await waitFor(() => expect(heading()).toBe("How do customers pay you?"));
     press("Back");
-    expect(heading()).toBe("What do you spend money on?");
-    press("Back");
+    expect(heading()).toBe("What do you buy for the farm?");
+    // Named for what it keeps.
+    expect(screen.getByText(/what most layer farms buy/)).toBeTruthy();
     press("Back");
     expect(heading()).toBe("Name your house");
     expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("What do you buy for the farm?"));
+    press("Skip for now");
+    await waitFor(() => expect(heading()).toBe("What do you spend money on?"));
+    press("Use these");
+    // Straight on to getting paid: no prices for a farm that doesn't sell birds.
+    await waitFor(() => expect(heading()).toBe("How do customers pay you?"));
+    fireEvent.click(screen.getByRole("button", { name: /I'll record payments myself/ }));
+    press("Continue");
+    await waitFor(() => expect(heading()).toBe("Where should customers send money?"));
+    press("Skip for now");
+    // Setup is finished: no way back.
+    await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
+  it("offers a long business name as a suggestion rather than cutting it off in the field", async () => {
+    serve();
+    const long = "Sunrise Poultry and Livestock Farms Limited";
+    render(<SetupFlow view={{ ...VIEW, businessName: long }} />);
+    expect((screen.getByLabelText("Farm name") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: long }));
+    expect((screen.getByLabelText("Farm name") as HTMLInputElement).value).toBe(long);
+    expect(screen.queryByRole("button", { name: long })).toBeNull();
   });
 
   it("takes payments online: confirms the email first, the bank account named by the bank, a PIN typed twice, then the charges", async () => {

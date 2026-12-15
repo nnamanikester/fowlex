@@ -9,7 +9,10 @@ import { choosePayments, paymentsOverview, takesPaymentsOnline } from "@/lib/pay
 import { resetSimulator } from "@/lib/paystack/simulator";
 import { createPlan } from "@/lib/plans/service";
 import { inBusiness } from "@/lib/tenancy/context";
-import { checkPin, setFirstBank, setFirstPin } from "@/lib/wallets/security";
+import { BANK_WAIT_HOURS, checkPin, sendCode, setFirstBank, setFirstPin } from "@/lib/wallets/security";
+import { requestWithdrawal } from "@/lib/wallets/withdrawals";
+import { fundWallet } from "@/test/money";
+import { randomUUID } from "node:crypto";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -41,7 +44,13 @@ async function adaAtPayments({ online = true, confirm = true } = {}) {
     isDefault: true,
   });
   if (!online)
-    await createPlan({ name: "Growth", monthlyKobo: 500, yearlyKobo: 5000, farmsIncluded: 1, features: ["online_payments"] });
+    await createPlan({
+      name: "Growth",
+      monthlyKobo: 500,
+      yearlyKobo: 5000,
+      farmsIncluded: 1,
+      features: ["online_payments"],
+    });
   const account = await signUp(
     { name: "Ada Obi", phone: "08031234567", email: "ada@gmail.com", password: "sunrise-poultry-1", terms: true },
     { origin: "https://app.fowlex.com" },
@@ -98,9 +107,29 @@ describe("getting paid in setup", () => {
     });
     expect(await takesPaymentsOnline(owner.businessId)).toBe(true);
     // After setup, the first-time way is closed.
-    expect(await refusal(inBusiness(owner.businessId, () => setFirstPin(owner, { pin: "591827" }, DEVICE)))).toMatchObject({
+    expect(
+      await refusal(inBusiness(owner.businessId, () => setFirstPin(owner, { pin: "591827" }, DEVICE))),
+    ).toMatchObject({
       status: 403,
     });
+  });
+
+  it("a bank account set in setup waits its 48 hours, and the first withdrawal still goes to Fowlex's review", async () => {
+    const { owner, step } = await adaAtPayments();
+    await step("payments", { choice: "online", next: "bank" });
+    await step("bank", { accountNumber: "0123456785", bankCode: "999992", next: "pin" });
+    await step("pin", { pin: "482915", again: "482915", next: "charges" });
+    await step("finish");
+    const ask = (at: Date) =>
+      inBusiness(owner.businessId, async () => {
+        await sendCode(owner, "withdraw", at);
+        const code = /\b(\d{6})\b/.exec(outbox().findLast((m) => m.to === "ada@gmail.com")!.text)![1];
+        return requestWithdrawal(owner, { amountKobo: 5_000_000, pin: "482915", code, key: randomUUID() }, DEVICE, at);
+      });
+    expect(await refusal(ask(new Date()))).toMatchObject({ status: 409, code: "bank_wait" });
+    await fundWallet(owner.businessId, 10_000_000);
+    const later = new Date(Date.now() + (BANK_WAIT_HOURS + 1) * 3_600_000);
+    expect(await ask(later)).toMatchObject({ status: "review", reviewReasons: expect.arrayContaining(["first"]) });
   });
 
   it("manual: the farm's own account on its invoices; it finishes setup and shows in Settings → Payments", async () => {
@@ -132,7 +161,10 @@ describe("getting paid in setup", () => {
     const { owner, step } = await adaAtPayments({ online: false });
     const { payments } = await inBusiness(owner.businessId, () => setupView(owner));
     expect(payments).toMatchObject({ onlineAllowed: false, onlineIn: "Growth" });
-    expect(await refusal(step("payments", { choice: "online" }))).toMatchObject({ status: 403, code: "feature_locked" });
+    expect(await refusal(step("payments", { choice: "online" }))).toMatchObject({
+      status: 403,
+      code: "feature_locked",
+    });
     expect(await refusal(step("payments", { choice: "cheque" }))).toMatchObject({ field: "choice" });
     expect(await inBusiness(owner.businessId, () => paymentsOverview(owner))).toMatchObject({ choice: "manual" });
   });
@@ -143,7 +175,9 @@ describe("getting paid in setup", () => {
     expect(await refusal(step("bank", { accountNumber: "0123456785", bankCode: "999992" }))).toMatchObject({
       code: "email_unconfirmed",
     });
-    expect(await refusal(inBusiness(owner.businessId, () => setFirstBank({ ...owner, role: "manager" }, {})))).toMatchObject({
+    expect(
+      await refusal(inBusiness(owner.businessId, () => setFirstBank({ ...owner, role: "manager" }, {}))),
+    ).toMatchObject({
       status: 403,
     });
   });
