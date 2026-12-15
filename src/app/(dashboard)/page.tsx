@@ -7,6 +7,8 @@ import { PickupCard } from "./_components/pickup-card";
 import { OverviewBoard } from "./_components/overview-board";
 import { PageSkeleton } from "./_components/require-permission";
 import { BatchAlerts } from "@/components/batch-alerts";
+import { Checklist } from "@/components/onboarding/checklist";
+import { checklistFor } from "@/lib/onboarding/checklist";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can, homeFor } from "@/lib/auth/permissions";
@@ -33,10 +35,11 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
   const asked = readRange(await searchParams, now, "month");
   // One farm's stock and batches, or every farm's when all are in view.
   const farmIds = await farmIdsOf(user);
-  const [itemLists, batchLists, data] = await Promise.all([
+  const [itemLists, batchLists, data, gettingStarted] = await Promise.all([
     Promise.all(farmIds.map((f) => loadItems(f))),
     Promise.all(farmIds.map((f) => loadBatches(f))),
     moneyScopeOf(user).then((scope) => overview(scope, now, asked)),
+    checklistFor(user),
   ]);
   const items = itemLists.flat();
   const batches = batchLists.flat();
@@ -56,6 +59,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
         }
       />
       <div className="space-y-4">
+        {gettingStarted && <Checklist data={gettingStarted} />}
         <BatchAlerts alerts={alerts} />
         <UsedNotBought items={items} linked={can(user.role, "expense.write")} />
         <PickupCard batches={toPickUp} today={now} />
