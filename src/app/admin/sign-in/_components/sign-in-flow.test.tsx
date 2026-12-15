@@ -58,9 +58,23 @@ describe("signing in to the console", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/audit"));
     expect(refresh).toHaveBeenCalled();
     expect(sent).toEqual([
-      { path: "/api/sign-in", body: { email: "ada@fowlex.com", password: "a-long-staff-password" } },
+      { path: "/api/sign-in", body: { email: "ada@fowlex.com", password: "a-long-staff-password", remember: false } },
       { path: "/api/sign-in/code", body: { code: "123 456" } },
     ]);
+  });
+
+  it("asks to keep them signed in for 30 days when they tick it", async () => {
+    const sent = server({ "/api/sign-in": [{ body: { next: "code" } }] });
+    render(<SignInFlow />);
+    const keep = screen.getByRole("checkbox", { name: /Keep me signed in for 30 days/ });
+    expect((keep as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(keep);
+    await givePassword();
+    await screen.findByRole("heading", { name: "Enter your code" });
+    expect(sent[0]).toEqual({
+      path: "/api/sign-in",
+      body: { email: "ada@fowlex.com", password: "a-long-staff-password", remember: true },
+    });
   });
 
   it("says why a wrong code was refused, and keeps them on the code", async () => {

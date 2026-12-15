@@ -29,5 +29,10 @@ export const POST = adminRoute(async (request: Request) => {
         : "That code isn't right. Use the one your app shows now.",
     );
   }
-  return startSession(NextResponse.json({ home: "/", recoveryCodesLeft: result.recoveryCodesLeft }), result.user, kind);
+  return startSession(
+    NextResponse.json({ home: "/", recoveryCodesLeft: result.recoveryCodesLeft }),
+    result.user,
+    kind,
+    { remember: pending.remember },
+  );
 });
