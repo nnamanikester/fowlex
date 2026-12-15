@@ -28,10 +28,11 @@ const BILL: PayPage = {
   lastPaid: null,
   online: true,
   bank: null,
+  // The farm carrying Paystack's fee (the setting turned that way); the customer paying it, below.
   charges: chargesFor({
     kind: "payment",
     amount: 7_000_000,
-    schedule: defaultSchedule({ countryCode: "NG", currency: "NGN" }),
+    schedule: { ...defaultSchedule({ countryCode: "NG", currency: "NGN" }), feePaidBy: "business" },
   }),
 };
 
@@ -51,6 +52,24 @@ describe("the pay page", () => {
     expect(text).toContain("Paystack's fee, paid by Green Acres−₦1,150.00");
     expect(text).toContain("You pay₦70,000.00");
     expect(text).toContain("Green Acres receives₦68,850.00");
+  });
+
+  it("says plainly the customer pays Paystack's fee on top, and asks that total at checkout", () => {
+    const charges = chargesFor({
+      kind: "payment",
+      amount: 7_000_000,
+      schedule: defaultSchedule({ countryCode: "NG", currency: "NGN" }),
+    });
+    render(<PayView data={{ ...BILL, charges }} returned={null} simulated={false} />);
+    const how = screen.getByRole("region", { name: "How to pay" });
+    expect(
+      within(how).getByText("Paystack's fee is added on top of the bill: you pay it, not Green Acres."),
+    ).toBeTruthy();
+    const text = how.querySelector('dl[aria-label="Charges"]')?.textContent ?? "";
+    expect(text).toContain("Amount₦70,000.00");
+    expect(text).toContain("Paystack's fee, added on top+₦1,167.52");
+    expect(text).toContain("You pay₦71,167.52");
+    expect(within(how).getByRole("button", { name: "Pay ₦71,167.52" })).toBeTruthy();
   });
 
   it("says to pay the farm directly, calmly, when its plan doesn't take payments online", () => {

@@ -26,8 +26,12 @@ type Common = {
 
 /**
  * A customer's payment landed in Fowlex's Paystack for a business: the platform wallet gains what
- * Paystack kept (amount less its fee), the business's wallet gains that less Fowlex's charge (the
- * charges' net). Fowlex's charge is the difference between the two: Fowlex's own.
+ * Paystack kept of what was paid (the charges' total less Paystack's fee), the business's wallet
+ * its net. When the customer paid Paystack's fee on top, the business's line is the bill (its
+ * amount) less Fowlex's charge, so its statement reads as the bill; when the business pays the
+ * fee, its line is what was paid less both charges. What's left between the two legs (Fowlex's
+ * charge, and any difference between Paystack's real fee and the one the customer was asked for)
+ * is Fowlex's own.
  */
 export async function postPaymentLanded({
   businessId,
@@ -43,20 +47,17 @@ export async function postPaymentLanded({
   // One after the other: a transaction's session takes one operation at a time.
   const platform = await platformWallet(region, { session });
   const wallet = await businessWallet(businessId, { region, session });
-  const leg = {
-    currency: charges.currency,
-    direction: "credit" as const,
-    amount: charges.amount,
-    category,
-    ...about,
-  };
+  const leg = { currency: charges.currency, direction: "credit" as const, category, ...about };
+  const customer = charges.feePaidBy === "customer";
   return post({
     reference,
     actor,
     session,
     legs: [
-      { ...leg, wallet: platform, charge: charges.paystackFee },
-      { ...leg, wallet, charge: charges.paystackFee + charges.fowlexCharge },
+      { ...leg, wallet: platform, amount: charges.total, charge: charges.paystackFee },
+      customer
+        ? { ...leg, wallet, amount: charges.amount, charge: charges.fowlexCharge }
+        : { ...leg, wallet, amount: charges.amount, charge: charges.paystackFee + charges.fowlexCharge },
     ],
   });
 }

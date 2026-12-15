@@ -21,6 +21,8 @@ import { subscriptionOf, toSubscriptionView } from "./subscriptions";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
+import { regionOfBusiness } from "@/lib/money/region";
+import { feeSchedule } from "@/lib/money/schedule";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { workOutEntitlements } from "@/lib/plans/entitlements";
@@ -210,7 +212,18 @@ export async function billingOverview(businessId: string, now = new Date()) {
     pending,
     invoices,
     usage,
+    paystackFee: await passedOnFee(businessId),
   };
+}
+
+/**
+ * Paystack's fee on paying, when Fowlex's Paystack passes it on to the payer (the fee schedule's
+ * `feePaidBy`, as the Paystack Dashboard is set): its checkout adds it to the price. Null when not.
+ */
+async function passedOnFee(businessId: string) {
+  const region = await regionOfBusiness(businessId);
+  const schedule = await feeSchedule(region);
+  return schedule.feePaidBy === "customer" ? { region, schedule: schedule.payment } : null;
 }
 
 /** How much of each limit its plan sets the business uses now (the billing page's meters). */

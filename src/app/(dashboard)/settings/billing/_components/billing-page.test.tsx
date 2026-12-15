@@ -521,6 +521,34 @@ describe("the billing page", () => {
       expect(screen.getByRole("heading", { name: "Pay for Starter" })).toBeTruthy();
     });
 
+    it("says Paystack's fee is added when Fowlex's Paystack passes it on, with what's paid in all", async () => {
+      const paystackFee = {
+        region: { countryCode: "NG", currency: "NGN" },
+        schedule: { percentBps: 150, flatMinor: 10_000, flatFromMinor: 250_000, capMinor: 200_000 },
+      };
+      server(() => ({ paid: true }));
+      render(<BillingPage data={{ ...DATA, subscription: null, plan: null, deal: null, paystackFee }} />);
+      fireEvent.click(within(card("Starter")).getByRole("button", { name: "Choose Starter" }));
+      const confirm = screen.getByRole("region", { name: "Confirm the change" });
+      expect(
+        within(confirm).getByText("Paystack's fee of ₦510.79 is added when you pay: ₦27,385.79 in all."),
+      ).toBeTruthy();
+      expect(within(confirm).getByRole("button", { name: "Pay ₦26,875" })).toBeTruthy();
+      cleanup();
+      // A running subscription's change: added when it's paid at Paystack's checkout.
+      server((_path, body) => (body.preview ? { preview: UP } : {}));
+      render(<BillingPage data={{ ...ACTIVE, paystackFee }} />);
+      fireEvent.click(within(card("Growth")).getByRole("button", { name: "Upgrade to Growth" }));
+      expect(
+        await screen.findByText("Paid at Paystack's checkout, Paystack's fee of ₦388.01 is added: ₦19,200.51 in all."),
+      ).toBeTruthy();
+      cleanup();
+      // Not passed on: nothing said.
+      render(<BillingPage data={{ ...DATA, subscription: null, plan: null, deal: null, paystackFee: null }} />);
+      fireEvent.click(within(card("Starter")).getByRole("button", { name: "Choose Starter" }));
+      expect(screen.queryByText(/Paystack's fee/)).toBeNull();
+    });
+
     it("their own plan's farms can be changed where it sells them", async () => {
       server((_path, body) => (body.preview ? { preview: UP } : {}));
       const growthData = {

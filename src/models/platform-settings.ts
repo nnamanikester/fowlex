@@ -54,6 +54,11 @@ const schema = new Schema(
               flatFromMinor: { type: Number, min: 0 },
               capMinor: { type: Number, min: 0, default: null },
             },
+            /**
+             * Who pays Paystack's fee on money in: the customer, on top (Paystack's "pass charges
+             * to customer" preference), or the business. Must match the Paystack Dashboard.
+             */
+            feePaidBy: { type: String, enum: ["customer", "business"], default: "customer" },
             transfer: {
               type: [{ _id: false, upToMinor: { type: Number, default: null }, feeMinor: Number }],
               default: [],

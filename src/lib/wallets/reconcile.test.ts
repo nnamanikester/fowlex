@@ -26,6 +26,7 @@ import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { feesPaidBy } from "@/test/money";
 
 setupTestDb();
 beforeEach(() => {
@@ -105,6 +106,26 @@ describe("reconciling Paystack with the platform wallet", () => {
     expect(view.oursKobo).toBe(view.platformKobo - view.heldKobo);
     // Read once: a second run reads nothing new and says the same.
     expect((await reconcileTreasury())!.differences).toEqual([]);
+  });
+
+  it("still matches to the kobo when customers pay Paystack's fee on top, by checkout or transfer, or the business does", async () => {
+    const owner = await moneyMoved();
+    // By card: Paystack's checkout adds its own fee; by transfer: the account asked the fee on top
+    // and Paystack's real fee on it differs from the estimate by a kobo.
+    const card = await startTopUp(owner, { amountKobo: N(30_000), method: "card" }, ORIGIN);
+    const transfer = await startTopUp(owner, { amountKobo: N(10_000), method: "transfer" }, ORIGIN);
+    await feesPaidBy("business");
+    const theirs = await startTopUp(owner, { amountKobo: N(5_000), method: "transfer" }, ORIGIN);
+    for (const t of [card, transfer, theirs]) {
+      payCharge(t.reference);
+      await settleDeposit(t.reference);
+    }
+    await syncTreasury();
+    const r = (await reconcileTreasury())!;
+    expect(r.differences).toEqual([]);
+    expect(r.platformKobo).toBe(await transfers.getBalance());
+    const pos = await position(PAYSTACK_REGION);
+    expect(pos.ours).toBe(pos.platform - pos.held);
   });
 
   it("a Paystack row Fowlex never booked shows as a difference on the next sync, and staff put it right", async () => {

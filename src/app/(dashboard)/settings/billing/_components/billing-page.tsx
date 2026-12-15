@@ -15,6 +15,7 @@ import { dealText, type Price, type PriceDeal } from "@/lib/billing/price";
 import type { Usage } from "@/lib/billing/recommend";
 import { type Interval, STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
+import type { MoneyRegion, PaymentFeeSchedule } from "@/lib/money/countries";
 import { FEATURES, type FeatureKey, type Limits } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +78,11 @@ export type BillingPageData = {
   /** What it may use now, and what Fowlex added for it on top of its plan. */
   features?: FeatureKey[];
   extras?: FeatureKey[];
+  /**
+   * Paystack's fee on a payment, when Fowlex's Paystack passes it on to the payer (the fee
+   * schedule's `feePaidBy`): its checkout adds it to what's due. Null when it doesn't.
+   */
+  paystackFee?: { region: MoneyRegion; schedule: PaymentFeeSchedule } | null;
 };
 
 /** What a change would do (src/lib/billing/changes.ts previewChange), as the page shows it before it's confirmed. */

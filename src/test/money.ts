@@ -1,10 +1,12 @@
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
+import type { FeePayer } from "@/lib/money/charges";
 import { regionOfBusiness } from "@/lib/money/region";
 import { createSupplier } from "@/lib/suppliers/service";
 import { post } from "@/lib/wallets/ledger";
 import { businessWallet, platformWallet } from "@/lib/wallets/service";
+import { PlatformSettingsModel } from "@/models/platform-settings";
 import { actor, seatActors } from "@/test/actors";
 
 export const TODAY = "2026-11-26";
@@ -57,6 +59,18 @@ export async function moneyFarm() {
   // Money in the wallet to pay from: as much as the simulator's Paystack balance starts with.
   await fundWallet(owner.businessId, 1_000_000_000);
   return { owner, manager, feed, drug, batch, mill, failing, cashOnly, purchase };
+}
+
+/**
+ * Who pays Paystack's fee on money in, in Nigeria, for a test: the customer on top (the default,
+ * as Fowlex's Paystack is set) or the business, as if the console saved it.
+ */
+export async function feesPaidBy(feePaidBy: FeePayer) {
+  await PlatformSettingsModel.updateOne(
+    { key: "platform" },
+    { $set: { feeSchedules: [{ countryCode: "NG", currency: "NGN", feePaidBy, transfer: [], fowlex: [] }] } },
+    { upsert: true },
+  );
 }
 
 /**

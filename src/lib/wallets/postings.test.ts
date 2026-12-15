@@ -9,13 +9,14 @@ import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { chargesFor, defaultSchedule } from "@/lib/money/charges";
-import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
+import { chargeFee, payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { quickSale } from "@/lib/sales/quick";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { feesPaidBy } from "@/test/money";
 
 setupTestDb();
 beforeEach(() => {
@@ -60,8 +61,51 @@ async function bill() {
 }
 
 describe("one split for a payment, everywhere", () => {
-  it("a ₦50,000 payment shows the same split on the pay page, the receipt and in its ledger posting", async () => {
+  it("a ₦50,000 payment, the customer paying Paystack's fee on top: the same split on the pay page, the receipt and the ledger", async () => {
     const { owner, invoice } = await bill();
+    const token = await payLinkToken(owner.businessId, invoice.id);
+
+    // The pay page, before paying: ₦50,000 and Paystack's ₦862.95 on top; the farm gets ₦50,000.
+    const page = (await payPage(token))!;
+    expect(page.charges).toMatchObject({
+      feePaidBy: "customer",
+      amount: N(50_000),
+      paystackFee: 86_295,
+      total: 5_086_295,
+      fowlexCharge: 0,
+      net: N(50_000),
+    });
+
+    // Paid by transfer: the account asks that total, and the receipt lists the same split.
+    const account = await transferByLink(token);
+    expect(account.charges).toEqual(page.charges);
+    expect(account.amountKobo).toBe(page.charges.total);
+    payCharge(account.reference);
+    expect((await checkByLink(token, account.id)).status).toBe("paid");
+    const receipt = outbox().find((m) => m.to === "pay@grill.ng" && /Payment received/.test(m.subject))!;
+    expect(receipt.text).toContain("Paid: ₦50,000.00");
+    expect(receipt.text).toContain("Paystack's fee, paid by you on top: ₦862.95");
+    expect(receipt.text).toContain("You paid in all: ₦50,862.95");
+    expect(receipt.text).toContain("Fowlex Farms receives: ₦50,000.00");
+    expect(receipt.text).not.toContain("Fowlex's charge");
+
+    // Booked from that split as it landed: the farm's line is the bill, the platform's what
+    // Paystack kept of the total (its real fee on it).
+    const real = chargeFee(5_086_295);
+    const lines = await WalletTransactionModel.find({ reference: account.reference })
+      .setOptions(ALL_BUSINESSES)
+      .sort({ ownerType: -1 })
+      .lean();
+    expect(lines.map((l) => [l.ownerType, l.amount, l.charge, l.balanceAfter])).toEqual([
+      ["platform", 5_086_295, real, 5_086_295 - real],
+      ["business", N(50_000), 0, N(50_000)],
+    ]);
+    expect(await position(NG)).toMatchObject({ platform: 5_086_295 - real, held: N(50_000) });
+  });
+
+  it("a ₦50,000 payment, the business paying Paystack's fee: the same split on the pay page, the receipt and the ledger", async () => {
+    const { owner, invoice } = await bill();
+    await feesPaidBy("business");
     const token = await payLinkToken(owner.businessId, invoice.id);
 
     // The pay page, before paying.
@@ -98,11 +142,22 @@ describe("one split for a payment, everywhere", () => {
       ...defaultSchedule(NG),
       fowlex: { growth: { payment: { percentBps: 100, flatMinor: 0 }, payout: { percentBps: 0, flatMinor: 0 } } },
     };
+    // The customer paying Paystack's fee: the platform keeps the bill, the farm the bill less 1%.
     const charges = chargesFor({ kind: "payment", amount: N(50_000), schedule, planKey: "growth" });
     const [platform, farm] = await postPaymentLanded({ businessId: owner.businessId, charges, reference: "pay_1" });
-    expect([platform.balanceAfter, farm.balanceAfter]).toEqual([N(49_150), N(48_650)]);
-    expect((await businessWallet(owner.businessId)).balance).toBe(N(48_650));
+    expect([platform.balanceAfter, farm.balanceAfter]).toEqual([N(50_000), N(49_500)]);
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(49_500));
     expect((await position(NG)).ours).toBe(N(500));
+    // The business paying it: both lose Paystack's ₦850; Fowlex still keeps its ₦500.
+    const theirs = chargesFor({
+      kind: "payment",
+      amount: N(50_000),
+      schedule: { ...schedule, feePaidBy: "business" },
+      planKey: "growth",
+    });
+    await postPaymentLanded({ businessId: owner.businessId, charges: theirs, reference: "pay_3" });
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(49_500) + N(48_650));
+    expect((await position(NG)).ours).toBe(N(1_000));
     // A payout's split can't be booked as money landing.
     await expect(
       postPaymentLanded({

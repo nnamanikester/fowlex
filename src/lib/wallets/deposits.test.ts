@@ -12,7 +12,8 @@ import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { voidInvoice } from "@/lib/invoices/service";
 import { createPlan } from "@/lib/plans/service";
-import { chargeFee, payCharge, resetSimulator } from "@/lib/paystack/simulator";
+import { withFee } from "@/lib/paystack/fees";
+import { chargeFee, configureSimulator, payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { quickSale } from "@/lib/sales/quick";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
@@ -24,6 +25,7 @@ import { PaymentModel } from "@/models/payment";
 import { PlatformSettingsModel } from "@/models/platform-settings";
 import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { actor, seatActors } from "@/test/actors";
+import { feesPaidBy } from "@/test/money";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -48,6 +50,8 @@ const refusal = (p: Promise<unknown>) =>
     () => null,
     (e: { status: number; code: string }) => ({ status: e.status, code: e.code }),
   );
+/** ₦50,000 with Paystack's fee on top, as its formula asks: ₦50,862.95. */
+const ASKED = withFee(N(50_000), NG);
 const linesOf = (reference: string) =>
   WalletTransactionModel.find({ reference }).setOptions(ALL_BUSINESSES).sort({ ownerType: -1 }).lean();
 
@@ -85,23 +89,32 @@ describe("money in", () => {
     const ours = await bill();
     const theirs = await bill("Another Farm");
     const account = await transferByLink(ours.token);
+    // The customer pays Paystack's fee on top (Fowlex's Paystack passes it on): the account asks
+    // the bill and the fee, as Paystack's own formula works it out.
+    expect(ASKED).toBe(5_086_295);
+    expect(account).toMatchObject({ amountKobo: ASKED, invoiceKobo: N(50_000), chargeKobo: ASKED - N(50_000) });
+    expect(account.charges).toMatchObject({ feePaidBy: "customer", total: ASKED, net: N(50_000) });
     // Saved with the business and its wallet before the customer saw the account.
     const saved = (await CollectionModel.findById(account.id).lean())!;
     expect(String(saved.walletId)).toBe(String((await businessWallet(ours.owner.businessId))._id));
+    expect(saved.feePaidBy).toBe("customer");
 
     payCharge(account.reference);
     expect(
       await handleWebhook({ event: "charge.success", data: { reference: account.reference, status: "success" } }),
     ).toBe("handled");
 
-    // Paystack kept ₦850; Fowlex charges nothing by default: ₦49,150 to the farm's wallet.
-    expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(49_150));
+    // The farm's wallet gets the bill; the platform what Paystack kept of what was paid (its fee on
+    // a transfer of ₦50,862.95 is ₦862.94, a kobo short of the estimate: that kobo is Fowlex's).
+    const fee = chargeFee(ASKED);
+    expect(fee).toBe(86_294);
+    expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(50_000));
     expect((await businessWallet(theirs.owner.businessId)).balance).toBe(0);
-    expect(await position(NG)).toMatchObject({ platform: N(49_150), held: N(49_150), ours: 0 });
+    expect(await position(NG)).toMatchObject({ platform: ASKED - fee, held: N(50_000), ours: 1 });
     const lines = await linesOf(account.reference);
     expect(lines.map((l) => [l.ownerType, l.category, l.amount, l.charge, l.status])).toEqual([
-      ["platform", "payment", N(50_000), N(850), "success"],
-      ["business", "payment", N(50_000), N(850), "success"],
+      ["platform", "payment", ASKED, fee, "success"],
+      ["business", "payment", N(50_000), 0, "success"],
     ]);
     expect(lines[1]).toMatchObject({
       purpose: `Payment for ${ours.invoice.number} from The Grill`,
@@ -113,12 +126,56 @@ describe("money in", () => {
     const payment = (await PaymentModel.findOne({ invoiceId: ours.invoice.id }).lean())!;
     expect(lines[1].details).toMatchObject({ paymentId: String(payment._id) });
     expect((await CollectionModel.findById(account.id).lean())!.paymentId).toEqual(payment._id);
-    // The receipt went once the money was in.
-    expect(outbox().filter((m) => m.to === "pay@grill.ng" && /Payment received/.test(m.subject))).toHaveLength(1);
+    // The receipt went once the money was in, saying the customer paid Paystack's fee on top.
+    const receipts = outbox().filter((m) => m.to === "pay@grill.ng" && /Payment received/.test(m.subject));
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].text).toContain("Paid: ₦50,000.00");
+    expect(receipts[0].text).toContain("Paystack's fee, paid by you on top: ₦862.95");
+    expect(receipts[0].text).toContain("You paid in all: ₦50,862.95");
+    expect(receipts[0].text).toContain("Fowlex Farms receives: ₦50,000.00");
+    // Nothing for the farm to carry: no bank charge.
+    expect(
+      await ExpenseModel.countDocuments({ businessId: ours.owner.businessId, "source.kind": "collection-fee" }),
+    ).toBe(0);
+  });
+
+  it("by checkout, Paystack adds its fee itself: the invoice and the wallet get the bill, the platform what Paystack kept", async () => {
+    const { owner, token, invoice } = await bill();
+    await checkoutByLink(token, ORIGIN);
+    const checkout = (await CollectionModel.findOne({ invoiceId: invoice.id, kind: "checkout" }).lean())!;
+    // Paystack is asked the bill: its checkout adds the fee.
+    expect(checkout).toMatchObject({ amountKobo: N(50_000), invoiceKobo: N(50_000), feePaidBy: "customer" });
+    payCharge(checkout.reference);
+    await settleDeposit(checkout.reference);
+    expect((await CollectionModel.findById(checkout._id).lean())!).toMatchObject({
+      status: "paid",
+      paidKobo: ASKED,
+      feeKobo: ASKED - N(50_000),
+    });
+    expect((await InvoiceModel.findById(invoice.id).lean())!.paidKobo).toBe(N(50_000));
+    expect((await PaymentModel.findOne({ invoiceId: invoice.id }).lean())!.amountKobo).toBe(N(50_000));
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(50_000));
+    expect(await position(NG)).toMatchObject({ platform: N(50_000), held: N(50_000), ours: 0 });
+  });
+
+  it("settles by who was asked to pay the fee then, whatever the setting is when the money comes", async () => {
+    const { owner, token, invoice } = await bill();
+    const account = await transferByLink(token);
+    await feesPaidBy("business");
+    // A new account asks only the bill now…
+    await CollectionModel.updateOne({ _id: account.id }, { $set: { expiresAt: new Date(Date.now() - 1) } });
+    expect((await transferByLink(token)).amountKobo).toBe(N(50_000));
+    // …but the first, asked with the fee on top, still settles that way.
+    payCharge(account.reference);
+    await settleDeposit(account.reference);
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(50_000));
+    expect((await InvoiceModel.findById(invoice.id).lean())!.paidKobo).toBe(N(50_000));
   });
 
   it("the same webhook twice, and a check racing it, credit once", async () => {
     const { owner, token } = await bill();
+    // The business carrying Paystack's fee (the setting turned that way): it's its bank charge.
+    await feesPaidBy("business");
     const account = await transferByLink(token);
     payCharge(account.reference);
     const event = { event: "charge.success", data: { reference: account.reference, status: "success" } };
@@ -150,7 +207,7 @@ describe("money in", () => {
     // …after it, it asks Paystack itself and settles it once.
     expect(await settleWallets(later(WEBHOOK_GRACE_MS + 1_000))).toEqual({ deposits: 1, payouts: 0, withdrawals: 0 });
     expect(await settleWallets(later(WEBHOOK_GRACE_MS + 2_000))).toEqual({ deposits: 0, payouts: 0, withdrawals: 0 });
-    expect((await businessWallet(owner.businessId)).balance).toBe(N(49_150));
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(50_000));
     expect((await payPage(token))!.balanceKobo).toBe(0);
   });
 
@@ -167,7 +224,7 @@ describe("money in", () => {
       payouts: 0,
       withdrawals: 0,
     });
-    expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(49_150));
+    expect((await businessWallet(ours.owner.businessId)).balance).toBe(N(50_000));
     expect((await businessWallet(theirs.owner.businessId)).balance).toBe(0);
     // The daily pass picks up the rest.
     expect(await settleWallets(at)).toEqual({ deposits: 1, payouts: 0, withdrawals: 0 });
@@ -205,6 +262,7 @@ describe("money in", () => {
           countryCode: "NG",
           currency: "NGN",
           payment: { percentBps: 200, flatMinor: 0, flatFromMinor: 0, capMinor: null },
+          feePaidBy: "business",
           fowlex: [{ planKey: "growth", payment: { percentBps: 100, flatMinor: 0 } }],
         },
       ],
@@ -222,7 +280,72 @@ describe("money in", () => {
     // Both are the business's bank charge, booked once.
     const [expense] = await ExpenseModel.find({ businessId: owner.businessId, "source.kind": "collection-fee" }).lean();
     expect(expense).toMatchObject({ amountKobo: N(1_350), category: "bank-charges" });
-    expect(expense.description).toContain("Fowlex's charge");
+    expect(expense.description).toBe(
+      `Paystack fee and Fowlex's charge for taking ${(await InvoiceModel.findOne({ businessId: owner.businessId }).lean())!.number} (₦50,000.00)`,
+    );
+  });
+
+  it("the customer paying the fee: the business gets the bill less Fowlex's charge, a real fee unlike the estimate lands on Fowlex's side", async () => {
+    const plan = await createPlan({
+      name: "Growth",
+      description: "More farms.",
+      monthlyKobo: N(30_000),
+      yearlyKobo: N(300_000),
+      farmsIncluded: 3,
+      extraFarmKobo: null,
+      limits: { team: 10, houses: 30, active_batches: 30 },
+      features: ["online_payments"],
+      trial: { on: false, days: 0, cardNeeded: false },
+      public: true,
+      sortOrder: 2,
+      isDefault: false,
+    });
+    const { owner, token, invoice } = await bill();
+    await BusinessModel.updateOne({ _id: owner.businessId }, { $set: { planId: plan.id } });
+    // The console's schedule says Paystack takes 2% (it really takes 1.5% + ₦100), and Fowlex 1%.
+    await PlatformSettingsModel.create({
+      key: "platform",
+      feeSchedules: [
+        {
+          countryCode: "NG",
+          currency: "NGN",
+          payment: { percentBps: 200, flatMinor: 0, flatFromMinor: 0, capMinor: null },
+          fowlex: [{ planKey: "growth", payment: { percentBps: 100, flatMinor: 0 } }],
+        },
+      ],
+    });
+    const page = (await payPage(token))!;
+    // ₦50,000 ÷ 98%: the customer is asked ₦51,020.41; the farm will get ₦49,500.
+    expect(page.charges).toMatchObject({
+      paystackFee: 102_041,
+      total: 5_102_041,
+      fowlexCharge: N(500),
+      net: N(49_500),
+    });
+    const account = await transferByLink(token);
+    expect(account.amountKobo).toBe(5_102_041);
+    payCharge(account.reference);
+    await settleDeposit(account.reference);
+    // Paystack really kept 1.5% + ₦100 of what came in: more stays with Fowlex than the estimate.
+    const real = chargeFee(5_102_041);
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(49_500));
+    expect(await position(NG)).toMatchObject({
+      platform: 5_102_041 - real,
+      held: N(49_500),
+      ours: 5_102_041 - real - N(49_500),
+    });
+    const lines = await linesOf(account.reference);
+    expect(lines.map((l) => [l.ownerType, l.amount, l.charge])).toEqual([
+      ["platform", 5_102_041, real],
+      ["business", N(50_000), N(500)],
+    ]);
+    // The invoice is paid by the bill, never the fee; only Fowlex's charge is the farm's bank charge.
+    expect((await InvoiceModel.findById(invoice.id).lean())!.paidKobo).toBe(N(50_000));
+    const [expense] = await ExpenseModel.find({ businessId: owner.businessId, "source.kind": "collection-fee" }).lean();
+    expect(expense).toMatchObject({
+      amountKobo: N(500),
+      description: expect.stringMatching(/^Fowlex's charge for taking INV-/),
+    });
   });
 
   it("is saved before Paystack is asked: a refusal lets it go, no answer leaves it for the job", async () => {
@@ -262,6 +385,7 @@ describe("money in", () => {
 
   it("money that comes after the account ran out, or after the invoice was voided, is still the business's", async () => {
     const { owner, invoice, token } = await bill();
+    await feesPaidBy("business");
     const account = await transferByLink(token);
     // Nothing came in time: the job lets it go.
     await settleWaitingDeposits(later(2 * 60 * 60_000));
@@ -281,9 +405,37 @@ describe("money in", () => {
 });
 
 describe("topping up the wallet", () => {
-  it("by transfer: a one-off account, Paystack's fee off it, booked as a deposit", async () => {
+  it("by transfer: a one-off account asking Paystack's fee on top, the whole amount to the wallet", async () => {
     const owner = actor({ email: "ada@farm.ng" });
     await seatActors();
+    const top = await startTopUp(owner, { amountKobo: N(20_000), method: "transfer" }, ORIGIN);
+    const asked = withFee(N(20_000), NG);
+    expect(top).toMatchObject({
+      amountKobo: N(20_000),
+      charges: { feePaidBy: "customer", paystackFee: asked - N(20_000), total: asked, net: N(20_000) },
+    });
+    expect((await CollectionModel.findById(top.id).lean())!).toMatchObject({
+      amountKobo: asked,
+      invoiceKobo: N(20_000),
+    });
+    payCharge(top.reference);
+    const done = await checkTopUp(owner, top.id);
+    expect(done).toMatchObject({
+      status: "paid",
+      charges: { total: asked, net: N(20_000), paystackFee: chargeFee(asked) },
+    });
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(20_000));
+    expect(await position(NG)).toMatchObject({ platform: asked - chargeFee(asked), held: N(20_000) });
+    // Nothing for the business to carry: no bank charge.
+    expect(await ExpenseModel.countDocuments({ businessId: owner.businessId, "source.kind": "collection-fee" })).toBe(
+      0,
+    );
+  });
+
+  it("by transfer, the business carrying the fee: a one-off account, Paystack's fee off it, booked as a deposit", async () => {
+    const owner = actor({ email: "ada@farm.ng" });
+    await seatActors();
+    await feesPaidBy("business");
     const top = await startTopUp(owner, { amountKobo: N(20_000), method: "transfer" }, ORIGIN);
     expect(top).toMatchObject({
       method: "transfer",
@@ -322,7 +474,22 @@ describe("topping up the wallet", () => {
     expect(saved.email).toBe(`wallet+${owner.businessId}@fowlex.com`);
     payCharge(top.reference);
     await handleWebhook({ event: "charge.success", data: { reference: top.reference, status: "success" } });
+    // Paystack's checkout added its fee on top: the whole ₦5,000 is in the wallet.
+    expect((await businessWallet(owner.businessId)).balance).toBe(N(5_000));
+    expect((await CollectionModel.findById(top.id).lean())!.paidKobo).toBe(withFee(N(5_000), NG));
+  });
+
+  it("by card with Paystack not passing its fee on (the Dashboard set otherwise): the business carries it", async () => {
+    const owner = actor({ email: "ada@farm.ng" });
+    await seatActors();
+    await feesPaidBy("business");
+    configureSimulator({ passFees: false });
+    const top = await startTopUp(owner, { amountKobo: N(5_000), method: "card" }, ORIGIN);
+    payCharge(top.reference);
+    await handleWebhook({ event: "charge.success", data: { reference: top.reference, status: "success" } });
     expect((await businessWallet(owner.businessId)).balance).toBe(N(5_000) - chargeFee(N(5_000)));
+    const done = await checkTopUp(owner, top.id);
+    expect(done.charges).toMatchObject({ feePaidBy: "business", net: N(5_000) - chargeFee(N(5_000)) });
   });
 
   it("is for owners and finance, within the limits, by card or transfer", async () => {
