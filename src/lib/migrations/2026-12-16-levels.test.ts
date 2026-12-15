@@ -44,7 +44,8 @@ describe("the levels migration", () => {
       // their accounts (2026-12-19-accounts). Forecast snapshots were the business's then, and may be
       // one farm's since (2026-12-20-farm-forecasts).
       // Feature overrides came with plans (phase 3), and subscriptions, deals, billing payments and
-      // Fowlex's invoices with billing (phase 4), and wallets and withdrawals (phase 5): never on a farm.
+      // Fowlex's invoices with billing (phase 4), wallets and withdrawals (phase 5), and messages to
+      // Fowlex's support (phase 6): never on a farm.
       .filter(
         (name) =>
           ![
@@ -62,6 +63,7 @@ describe("the levels migration", () => {
             "walletsecurities",
             "withdrawalpins",
             "withdrawals",
+            "supportrequests",
           ].includes(name),
       );
     now.push("forecastsnapshots");

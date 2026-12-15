@@ -52,6 +52,7 @@ import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
 import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
+import { SupportRequestModel } from "./support-request";
 import { TreasuryModel } from "./treasury";
 import { UserModel } from "./user";
 import { VerificationCodeModel } from "./verification-code";
@@ -125,6 +126,7 @@ export const ALL_MODELS = [
   StockMovementModel,
   SubscriptionModel,
   SupplierModel,
+  SupportRequestModel,
   TermsAcceptanceModel,
   TreasuryModel,
   UserModel,

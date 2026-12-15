@@ -9,13 +9,11 @@ import { LinkButton } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/auth/client";
+import { contactHref } from "@/lib/help/contact-links";
 import type { HelpScreen } from "@/lib/help/catalog";
 import type { ScreenGuide, ScreenGuides } from "@/lib/help/screens";
 import { screenOfPath } from "@/lib/help/screens";
 import { cn } from "@/lib/utils";
-
-/** Where "Contact us" in a guide leads. */
-export const CONTACT_HREF = "/help";
 
 /** Each screen's guide, asked for once and kept for a few minutes (a fix in the console shows soon). */
 const KEEP_MS = 5 * 60_000;
@@ -77,7 +75,11 @@ export function HelpLink({ screen, className }: { screen: HelpScreen; className?
         subtitle={guide.summary}
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <LinkButton href={CONTACT_HREF} variant="ghost" size="sm">
+            <LinkButton
+              href={contactHref(typeof window === "undefined" ? null : window.location.pathname)}
+              variant="ghost"
+              size="sm"
+            >
               <MessageCircle className="size-4" aria-hidden />
               Contact us
             </LinkButton>

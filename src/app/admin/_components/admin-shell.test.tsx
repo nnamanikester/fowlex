@@ -37,6 +37,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Deals",
       "Treasury",
       "Withdrawals",
+      "Support",
       "Help",
       "Operations",
       "Settings",
@@ -45,7 +46,7 @@ describe("the admin shell's navigation, by permission", () => {
     ],
     treasury: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals"],
     billing: ["Dashboard", "Businesses", "Subscriptions", "Plans", "Deals", "Treasury", "Withdrawals"],
-    support: ["Dashboard", "Businesses", "Help"],
+    support: ["Dashboard", "Businesses", "Support", "Help", "Settings"],
     sales: ["Dashboard", "Businesses", "Deals"],
     read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals", "Operations", "Audit"],
   };
@@ -100,6 +101,7 @@ describe("the admin shell's navigation, by permission", () => {
             "/treasury",
             "/withdrawals",
             "/help",
+            "/support",
           ].includes(i.href),
       ).every((i) => i.phase),
     ).toBe(true);

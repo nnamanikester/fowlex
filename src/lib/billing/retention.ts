@@ -80,6 +80,7 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "stockmovements",
   "subscriptions",
   "suppliers",
+  "supportrequests",
   "users",
   "walletsecurities",
   "withdrawalpins",

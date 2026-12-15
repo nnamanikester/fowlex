@@ -3,9 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleHelp, Menu as MenuIcon, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu as MenuIcon, Search, X } from "lucide-react";
 
 import { CommandPalette } from "./command-palette";
+import { HelpMenu } from "@/components/help/help-menu";
 import { isActive, navFor, pageFor } from "./nav";
 import { ActivityBell } from "./activity-bell";
 import { OutboxIndicator } from "./outbox-indicator";
@@ -253,14 +254,7 @@ function Header({
           <Search className="size-5" aria-hidden />
         </button>
         <OutboxIndicator />
-        <Link
-          href="/help"
-          aria-label="Help"
-          title="Help"
-          className="focus-ring grid size-10 place-items-center rounded-xl text-fg-muted hover:bg-surface-subtle hover:text-fg"
-        >
-          <CircleHelp className="size-5" aria-hidden />
-        </Link>
+        <HelpMenu />
         <ActivityBell />
         {actions}
       </div>

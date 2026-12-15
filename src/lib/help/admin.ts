@@ -104,6 +104,9 @@ export const slugify = (title: string) =>
     .slice(0, 80)
     .replace(/-+$/, "");
 
+/** The help centre's own pages (/help/contact, …): no guide may take their address. */
+export const RESERVED_SLUGS = ["contact", "messages", "topics"];
+
 /** Checks a guide from the console; a 400 on the first field that's wrong. */
 export function validateArticle(input: Record<string, unknown>): GuideInput {
   const title = text(input.title);
@@ -111,6 +114,8 @@ export function validateArticle(input: Record<string, unknown>): GuideInput {
   if (title.length > 120) throw new HttpError(400, "invalid", "Keep the title under 120 characters.", "title");
   const slug = text(input.slug) ? slugify(text(input.slug)) : slugify(title);
   if (!slug) throw new HttpError(400, "invalid", "Give the guide an address of letters and numbers.", "slug");
+  if (RESERVED_SLUGS.includes(slug))
+    throw new HttpError(400, "invalid", "That address is one of the help centre's own pages. Choose another.", "slug");
   const summary = text(input.summary);
   if (summary.length > 200) throw new HttpError(400, "invalid", "Keep the summary to one line.", "summary");
   const category = text(input.category) as HelpCategory;

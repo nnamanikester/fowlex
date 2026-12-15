@@ -22,6 +22,7 @@ export const ADMIN_CHANGES = [
   "data.delete",
   "staff.manage",
   "help.edit",
+  "support.reply",
 ] as const;
 export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
 export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;
@@ -32,7 +33,7 @@ export type AdminAction = (typeof ADMIN_ACTIONS)[number];
  * job and reads what that job needs:
  * - treasury: the money (wallets, withdrawals, freezes, Fowlex's own withdrawal);
  * - billing: subscriptions, deals and refunds;
- * - support: helps businesses (looks as one, read-only, and keeps the help centre);
+ * - support: helps businesses (looks as one, read-only, answers their messages and keeps the help centre);
  * - sales: trials and deals for the businesses it brings in;
  * - read_only: sees everything there is to read, changes nothing.
  */
@@ -48,7 +49,7 @@ const TABLE: Record<AdminRole, readonly AdminAction[]> = {
     "payments.read",
   ],
   billing: ["subscription.change", "deal.create", "refund.issue", "payments.check", "businesses.read", "payments.read"],
-  support: ["impersonate", "help.edit", "businesses.read"],
+  support: ["impersonate", "help.edit", "support.reply", "businesses.read"],
   sales: ["deal.create", "businesses.read"],
   read_only: ADMIN_READS,
 };

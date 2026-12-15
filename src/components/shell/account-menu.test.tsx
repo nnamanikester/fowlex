@@ -10,7 +10,7 @@ import { WorkspaceProvider } from "@/lib/workspace";
 const replace = vi.fn();
 const refresh = vi.fn();
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push }), usePathname: () => "/inventory" }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError, loading: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
@@ -91,5 +91,9 @@ describe("help", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account: Tunde" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Help/ }));
     expect(push).toHaveBeenCalledWith("/help");
+    // And a way to ask Fowlex, from the page they're on.
+    fireEvent.click(screen.getByRole("button", { name: "Account: Tunde" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Contact Fowlex/ }));
+    expect(push).toHaveBeenCalledWith("/help/contact?from=%2Finventory");
   });
 });

@@ -115,6 +115,12 @@ const schema = new Schema(
       ),
       default: null,
     },
+    /**
+     * Where businesses reach Fowlex from the app's Help menu: a WhatsApp number (digits, with the
+     * country code) and an email. Empty hides that way. Set on the console's Settings page.
+     */
+    supportWhatsapp: { type: String, trim: true, default: "", maxlength: 20 },
+    supportEmail: { type: String, trim: true, lowercase: true, default: "", maxlength: 200 },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },
