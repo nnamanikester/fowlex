@@ -17,8 +17,7 @@ beforeEach(() => {
   session.user = null;
 });
 
-const call = (method: "GET" | "DELETE") =>
-  (method === "GET" ? GET : DELETE)(new Request("https://app.fowlex.com/api/setup/checklist", { method }));
+const call = (method: "GET" | "DELETE") => (method === "GET" ? GET() : DELETE());
 
 describe("/api/setup/checklist", () => {
   it("has nothing for a business that didn't sign up, and closes for an owner", async () => {
