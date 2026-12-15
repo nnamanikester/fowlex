@@ -363,7 +363,7 @@ Candling, moving and hatch days also show on the [Daily log](/log) when they're 
       "fertility",
     ],
     pages: ["/hatchery"],
-    roles: ["owner", "manager", "staff"],
+    roles: [],
     order: 4,
   },
 
@@ -437,7 +437,7 @@ You get an email for each order.
       "book",
     ],
     pages: ["/sales", "sheet:order"],
-    roles: ["owner", "manager", "sales"],
+    roles: ["owner", "manager", "finance", "sales"],
     order: 2,
   },
   {
@@ -482,7 +482,7 @@ While it runs, the customer's orders use its price.
       "credit",
     ],
     pages: ["/customers", "/contracts"],
-    roles: ["owner", "manager", "sales"],
+    roles: ["owner", "manager", "finance", "sales"],
     order: 3,
   },
 
