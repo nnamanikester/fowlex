@@ -20,6 +20,8 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/payments/rules";
 import { payLinkToken } from "@/lib/collections/service";
 import { portalInvoice } from "@/lib/portal/service";
 import { paystackMode } from "@/lib/paystack/client";
+import { hasFeature } from "@/lib/plans/guard";
+import { farmBankOf } from "@/lib/settings/rules";
 import { readSettings } from "@/lib/settings/service";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -47,9 +49,11 @@ async function Invoice({ params }: Pick<PageProps<"/portal/invoices/[id]">, "par
   if (!found) notFound();
   const { invoice: i, payments } = found;
   const settings = await readSettings(user.businessId);
+  const bank = farmBankOf(settings);
   const owed = i.balanceKobo > 0;
-  // Card, bank app or USSD: the invoice's own pay link.
-  const payUrl = owed && i.state !== "void" ? `/pay/${await payLinkToken(user.businessId, i.id)}` : null;
+  // Card, bank app or USSD: the invoice's own pay link, for a business that takes payments online.
+  const online = await hasFeature(user.businessId, "online_payments");
+  const payUrl = online && owed && i.state !== "void" ? `/pay/${await payLinkToken(user.businessId, i.id)}` : null;
   return (
     <>
       <Link
@@ -83,13 +87,20 @@ async function Invoice({ params }: Pick<PageProps<"/portal/invoices/[id]">, "par
         </p>
         {owed && (
           <>
-            <PayNow invoiceId={i.id} payUrl={payUrl} simulated={paystackMode() === "simulated"} />
-            {settings.bankName && settings.accountNumber && (
+            {online && <PayNow invoiceId={i.id} payUrl={payUrl} simulated={paystackMode() === "simulated"} />}
+            {bank ? (
               <p className="text-sm text-fg">
-                Or transfer to <strong>{settings.accountName || settings.businessName}</strong>, {settings.bankName}{" "}
-                <strong className="num">{settings.accountNumber}</strong>, with <strong>{i.number}</strong> as the
+                {online ? "Or transfer" : "Transfer"} to <strong>{bank.accountName}</strong>, {bank.bankName}{" "}
+                <strong className="num">{bank.accountNumber}</strong>, with <strong>{i.number}</strong> as the
                 reference.
               </p>
+            ) : (
+              !online && (
+                <p className="text-sm text-fg-muted">
+                  Pay {settings.businessName || "the farm"} the way you usually do. This shows Paid once they&apos;ve
+                  recorded it.
+                </p>
+              )
             )}
           </>
         )}

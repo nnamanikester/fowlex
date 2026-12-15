@@ -33,6 +33,7 @@ describe("paymentMix", () => {
     expect(await paymentMix(String(businessId), "2026-11-01", "2026-11-28")).toEqual({
       "bank-transfer": 0,
       cash: 150_000,
+      pos: 0,
       paystack: 70_000,
     });
   });

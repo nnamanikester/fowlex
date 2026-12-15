@@ -7,6 +7,8 @@ import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { invoiceOverdue } from "@/lib/emails/templates";
+import { hasFeature } from "@/lib/plans/guard";
+import { farmBankOf } from "@/lib/settings/rules";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { SettingsModel } from "@/models/settings";
@@ -48,6 +50,9 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
       const customer = await CustomerModel.findById(invoice.customerId, { name: 1, email: 1, contactName: 1 }).lean();
       if (!customer?.email) continue;
       const brand = await farmBrand(businessId, origin);
+      // Pay now for a business that takes payments online; its own bank account either way, when set.
+      const online = await hasFeature(businessId, "online_payments");
+      const bank = farmBankOf((await SettingsModel.findOne({ businessId }).lean()) ?? {});
       await sendTemplate(
         businessId,
         customer.email,
@@ -58,7 +63,12 @@ export async function sendOverdueReminders(origin: string, today = lagosToday())
           dueDate: invoice.dueDate,
           daysLate,
           balanceKobo: invoice.totalKobo - invoice.paidKobo,
-          payLink: `${origin}/pay/${await payLinkToken(businessId, String(invoice._id))}`,
+          payLink: online ? `${origin}/pay/${await payLinkToken(businessId, String(invoice._id))}` : "",
+          bank: bank && {
+            name: bank.bankName,
+            account: bank.accountNumber,
+            accountName: bank.accountName || brand.name,
+          },
         }),
         { origin },
       ).then(

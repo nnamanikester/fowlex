@@ -5,7 +5,9 @@ import { FinanceBoard } from "./_components/finance-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { WalletPanel } from "@/components/wallet/wallet-panel";
+import { WalletPromo } from "@/components/wallet/wallet-promo";
 import { requireUser } from "@/lib/auth/current-user";
+import { can } from "@/lib/auth/permissions";
 import { readRange, wholeMonths } from "@/lib/analytics/period";
 import { financeAnalytics } from "@/lib/finance/analytics";
 import { moneyScopeOf } from "@/lib/farms/service";
@@ -47,12 +49,14 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
   const topup = (await searchParams).topup;
   return (
     <div className="space-y-6">
-      {wallet && (
+      {wallet ? (
         <WalletPanel
           wallet={wallet}
           canTopUp={user.role === "owner" || user.role === "finance"}
           returned={typeof topup === "string" ? topup : null}
         />
+      ) : (
+        <WalletPromo canChangePlan={can(user.role, "settings.manage")} />
       )}
       <FinanceBoard data={data} asked={widened ? asked : null} farmName={scope.farmId ? farm : null} />
     </div>

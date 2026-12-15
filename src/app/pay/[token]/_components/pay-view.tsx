@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, CircleCheck, CreditCard, FileDown, Landmark, LockKeyhole, Phone } from "lucide-react";
 
+import { CopyButton } from "@/components/kit/copy-button";
 import { ChargeSummary } from "@/components/payments/charge-summary";
 import { TransferAccount } from "@/components/payments/transfer-account";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -148,12 +149,43 @@ export function PayView({
         {!paid && data.state !== "void" && !data.online && (
           <section
             aria-label="How to pay"
-            className="space-y-1 rounded-xl border border-line bg-surface p-5 text-center shadow-card"
+            className="space-y-3 rounded-xl border border-line bg-surface p-5 shadow-card"
           >
-            <p className="font-semibold text-fg-heading">Pay {data.farm.name} directly</p>
-            <p className="text-sm text-fg-muted">
-              Pay the way you usually pay {data.farm.name}. This page shows Paid once they&apos;ve recorded it.
-            </p>
+            <p className="text-center font-semibold text-fg-heading">Pay {data.farm.name} directly</p>
+            {data.bank ? (
+              <>
+                <p className="text-center text-sm text-fg-muted">
+                  Transfer {naira(data.balanceKobo)} from your bank app to {data.farm.name}&apos;s account, with{" "}
+                  <strong className="text-fg">{data.number}</strong> as the reference.
+                </p>
+                <dl className="space-y-3 rounded-xl border border-line bg-surface-subtle p-4">
+                  <div>
+                    <dt className="text-xs font-semibold text-fg-muted">Bank</dt>
+                    <dd className="font-semibold text-fg">{data.bank.bankName}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <dt className="text-xs font-semibold text-fg-muted">Account number</dt>
+                      <dd className="num text-2xl font-bold tracking-wider text-fg-heading">
+                        {data.bank.accountNumber}
+                      </dd>
+                    </div>
+                    <CopyButton value={data.bank.accountNumber} label="Copy the account number" />
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-fg-muted">Account name</dt>
+                    <dd className="text-fg">{data.bank.accountName}</dd>
+                  </div>
+                </dl>
+                <p className="text-center text-sm text-fg-muted">
+                  This page shows Paid once {data.farm.name} has recorded it.
+                </p>
+              </>
+            ) : (
+              <p className="text-center text-sm text-fg-muted">
+                Pay the way you usually pay {data.farm.name}. This page shows Paid once they&apos;ve recorded it.
+              </p>
+            )}
           </section>
         )}
 
