@@ -18,14 +18,16 @@ describe("nav", () => {
       "Sales",
       "Invoices",
       "Finance",
+      "Wallet",
       "Expenses",
-      "Paystack balance",
       "Reports",
       "Forecasts",
       "People",
       "Payroll",
       "Settings",
     ]);
+    // Fowlex's Paystack balance is the console's (Treasury), no farm's.
+    expect(ALL_ITEMS.some((i) => i.href === "/balance")).toBe(false);
     expect(new Set(ALL_ITEMS.map((i) => i.key)).size).toBe(ALL_ITEMS.length);
     expect(new Set(ALL_ITEMS.map((i) => i.href)).size).toBe(ALL_ITEMS.length);
   });
@@ -35,8 +37,11 @@ describe("nav", () => {
     expect(navFor("owner")).toHaveLength(NAV.length);
   });
 
-  it("shows managers everything but Settings", () => {
-    expect(labels("manager")).toEqual(ALL_ITEMS.map((i) => i.label).filter((l) => l !== "Settings"));
+  it("shows managers everything but Settings and the wallet", () => {
+    expect(labels("manager")).toEqual(ALL_ITEMS.map((i) => i.label).filter((l) => l !== "Settings" && l !== "Wallet"));
+    // The wallet is for owners and finance.
+    expect(labels("finance")).toContain("Wallet");
+    expect(labels("sales")).not.toContain("Wallet");
   });
 
   it("shows staff the farm and no money", () => {
@@ -56,6 +61,8 @@ describe("nav", () => {
       item: expect.objectContaining({ label: "Settings" }),
       child: "Users",
     });
+    expect(pageFor("/settings/billing").child).toBe("Billing");
+    expect(pageFor("/settings/plan").child).toBe("Billing");
     expect(pageFor("/people/attendance").child).toBe("Attendance");
     expect(pageFor("/inventory/equipment").child).toBe("Equipment");
     expect(pageFor("/forecasts/what-if").child).toBe("What if");

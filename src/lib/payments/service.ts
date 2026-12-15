@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Types } from "mongoose";
+import { type ClientSession, Types } from "mongoose";
 
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -10,6 +10,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { paymentReceipt, paymentReceivedTeam } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
+import { chargesForBusiness } from "@/lib/money/schedule";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
@@ -78,16 +79,23 @@ export async function listPayments(
  * Records money a customer paid on an invoice, in part or in full. In one transaction: the
  * payment is written and the invoice's paid amount goes up, guarded so two payments recorded at
  * once can't together pay more than it's for. Paying what's left makes it paid.
+ *
+ * With `session`, it joins the caller's transaction instead (money landing in a wallet is booked
+ * with it, src/lib/wallets/deposits.ts), and the receipt waits for the caller: it calls
+ * `announcePayment` once its transaction has committed.
  */
 export async function recordPayment(
   actor: CurrentUser,
   invoiceId: string,
   input: Record<string, unknown>,
   today = lagosToday(),
+  { session }: { session?: ClientSession } = {},
 ) {
   await connectDb();
   const invoice = Types.ObjectId.isValid(invoiceId)
-    ? await InvoiceModel.findOne({ _id: invoiceId, businessId: actor.businessId }).lean()
+    ? await InvoiceModel.findOne({ _id: invoiceId, businessId: actor.businessId })
+        .session(session ?? null)
+        .lean()
     : null;
   if (!invoice) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   if (invoice.state === "void")
@@ -111,7 +119,7 @@ export async function recordPayment(
     throw new HttpError(400, "invalid_payment", "Choose the day they paid: today or before.", "date");
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-  const payment = await withTransaction(async (session) => {
+  const write = async (session: ClientSession) => {
     const moved = await InvoiceModel.updateOne(
       {
         _id: invoice._id,
@@ -140,16 +148,18 @@ export async function recordPayment(
       { session },
     );
     return p;
-  });
-  await tellAboutPayment(
-    actor,
-    String(invoice._id),
-    payment.amountKobo,
-    payment.method as PaymentMethod,
-    payment.date,
-    payment.reference,
-  ).catch((error) => console.error("[payments] email", error));
-  return (await views(actor.businessId, [payment.toObject() as unknown as Doc]))[0];
+  };
+  const payment = session ? await write(session) : await withTransaction(write);
+  const made = (await views(actor.businessId, [payment.toObject() as unknown as Doc]))[0];
+  if (!session) await announcePayment(actor, made);
+  return made;
+}
+
+/** The receipt and the team's news for a payment just recorded; never throws. */
+export async function announcePayment(actor: CurrentUser, p: PaymentView) {
+  await tellAboutPayment(actor, p.invoiceId, p.amountKobo, p.method, p.date, p.reference).catch((error) =>
+    console.error("[payments] email", error),
+  );
 }
 
 /**
@@ -193,6 +203,8 @@ async function tellAboutPayment(
         date,
         reference,
         balanceKobo,
+        // Paid through Paystack: the charges the farm carries on it, as the pay page showed them.
+        charges: method === "paystack" ? await chargesForBusiness(actor.businessId, "payment", amountKobo) : null,
         // Only a customer with a portal login has a page to see it on.
         link: customer.userId ? `${origin}/portal/invoices/${invoiceId}` : "",
       }),

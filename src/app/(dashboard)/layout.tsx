@@ -2,14 +2,15 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
-import { TestModeBanner } from "@/components/kit";
+import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner } from "@/components/kit";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
+import { paymentDueNow, readOnlyNow } from "@/lib/billing/subscriptions";
 import { can } from "@/lib/auth/permissions";
 import { paletteFor } from "@/lib/brand/palette";
-import { loadBatchSummaries, loadItems, loadSettings } from "@/lib/page-data";
+import { loadBatchSummaries, loadEntitlements, loadItems, loadSettings } from "@/lib/page-data";
 import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
@@ -52,29 +53,38 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses] = await Promise.all([
-    can(role, "batch.read") ? batchesInView() : [],
-    can(role, "inventory.read") ? each(loadItems) : [],
-    can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
-    loadSettings(businessId),
-    // Store counts waiting for someone who can put the stock right.
-    can(role, "inventory.write")
-      ? Promise.all(inView.map(waitingCountTotal)).then((n) => n.reduce((a, b) => a + b, 0))
-      : 0,
-    farmOptions(businessId),
-    membershipsOf(accountId),
-  ]);
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due] = await Promise.all(
+    [
+      can(role, "batch.read") ? batchesInView() : [],
+      can(role, "inventory.read") ? each(loadItems) : [],
+      can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
+      loadSettings(businessId),
+      // Store counts waiting for someone who can put the stock right.
+      can(role, "inventory.write")
+        ? Promise.all(inView.map(waitingCountTotal)).then((n) => n.reduce((a, b) => a + b, 0))
+        : 0,
+      farmOptions(businessId),
+      membershipsOf(accountId),
+      loadEntitlements(businessId),
+      readOnlyNow(businessId),
+      paymentDueNow(businessId),
+    ],
+  );
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
   const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length + counts;
   const badges =
     low || waiting ? { ...(low && { "/inventory": low }), ...(waiting && { "/expenses": waiting }) } : undefined;
-  // Anyone who sees money is told when it isn't real.
+  // Anyone who sees money is told when it isn't real. A business that only reads (its subscription
+  // isn't paid) is told that first: it's the one thing to do.
   const mode = paystackMode();
-  const banner =
-    can(role, "expense.read") && (mode === "test" || mode === "simulated") ? (
-      <TestModeBanner simulated={mode === "simulated"} />
-    ) : undefined;
+  const banner = readOnly ? (
+    <ReadOnlyBanner canPay={can(role, "settings.manage")} />
+  ) : due ? (
+    <PaymentDueBanner canPay={can(role, "settings.manage")} due={due} />
+  ) : can(role, "expense.read") && (mode === "test" || mode === "simulated") ? (
+    <TestModeBanner simulated={mode === "simulated"} />
+  ) : undefined;
   return (
     <WorkspaceProvider
       me={{ id, name, email, role }}
@@ -86,8 +96,9 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       businesses={businesses}
       batches={batches}
       badges={badges}
+      features={entitlements.features}
     >
-      <BrandStyle palette={paletteFor(settings)} />
+      <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>

@@ -4,9 +4,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { paystackMode } from "./client";
 import { connectDb } from "@/lib/db";
-import { syncAllBalances } from "@/lib/balance/service";
+import { syncTreasury } from "@/lib/wallets/treasury";
+import { settleBillingPayment } from "@/lib/billing/payments";
 import { settleByReference } from "@/lib/collections/service";
 import { syncPayout } from "@/lib/payouts/service";
+import { syncOwnWithdrawal } from "@/lib/wallets/own-withdrawal";
+import { syncWithdrawal } from "@/lib/wallets/withdrawals";
 import { WebhookEventModel } from "@/models/webhook-event";
 
 /** Paystack signs each webhook with HMAC-SHA512 of the raw body, keyed with the secret key. */
@@ -40,12 +43,21 @@ export async function handleWebhook(payload: Event) {
     } else throw error;
   }
   try {
-    if (event.startsWith("transfer.") && reference) await syncPayout(reference);
-    // Money into an invoice's transfer account: confirmed with Paystack, then recorded once.
-    if (event === "charge.success" && reference) await settleByReference(reference);
+    // A transfer is a payout, else a withdrawal from a wallet.
+    if (
+      event.startsWith("transfer.") &&
+      reference &&
+      !(await syncPayout(reference)) &&
+      !(await syncWithdrawal(reference))
+    )
+      await syncOwnWithdrawal(reference);
+    // A business paying Fowlex (src/lib/billing), else money into an invoice's transfer account:
+    // either way confirmed with Paystack, then recorded once.
+    if (event === "charge.success" && reference && (await settleBillingPayment(reference)) === "not_billing")
+      await settleByReference(reference);
     await WebhookEventModel.updateOne({ key }, { $set: { handledAt: new Date(), error: "" } });
-    // Anything Paystack tells us may have moved the balance: bring the book up to date.
-    await syncAllBalances().catch((error) => console.error("[balance] after webhook", error));
+    // Anything Paystack tells us may have moved its balance: funding is booked on the platform wallet.
+    await syncTreasury().catch((error) => console.error("[treasury] after webhook", error));
     return "handled";
   } catch (error) {
     await WebhookEventModel.updateOne({ key }, { $set: { error: (error as Error).message } });

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
+import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -22,8 +23,11 @@ import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
+import type { Charges } from "@/lib/money/charges";
 import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { useFarms, useFeature } from "@/lib/workspace";
+import { SubscriptionFiling } from "./subscription-filing";
 
 export const PAYMENT_TONE: Record<PaymentStatus, BadgeTone> = {
   unpaid: "warning",
@@ -39,6 +43,8 @@ type Preview = {
   balanceKobo: number;
   enough: boolean;
   feeKobo: number;
+  /** The amount, each charge and the total that leaves the balance. */
+  charges: Charges;
 };
 
 /**
@@ -77,6 +83,7 @@ export function ExpenseSheet({
   const [deleting, setDeleting] = React.useState(false);
   const [rejecting, setRejecting] = React.useState(false);
   const [notes, setNotes] = React.useState(expense.notes);
+  const farms = useFarms();
   const [historyProblem, setHistoryProblem] = React.useState<string | null>(null);
   const action = useAction();
   const supplier = suppliers.find((s) => s.id === current.supplierId);
@@ -116,6 +123,8 @@ export function ExpenseSheet({
     };
   }, [expense.id, historyAttempt]);
 
+  // Sending money through Paystack is online payments.
+  const online = useFeature("online_payments");
   // Waiting for approval: it can be approved, rejected or paid in cash, but not sent through Paystack.
   const approved = current.approval === "approved";
   const owed =
@@ -158,7 +167,7 @@ export function ExpenseSheet({
                   </Button>
                 </div>
               )}
-              {canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
+              {online && canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
                 <Button size="lg" fullWidth onClick={() => setPaying(true)}>
                   <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
                 </Button>
@@ -204,7 +213,7 @@ export function ExpenseSheet({
                   Save notes
                 </Button>
               )}
-              {canWrite && !current.automatic && current.method !== "paystack" && (
+              {canWrite && !current.automatic && !current.fromSubscription && current.method !== "paystack" && (
                 <Button variant="ghost" className="text-danger-fg" fullWidth onClick={() => setDeleting(true)}>
                   <Trash2 /> Delete
                 </Button>
@@ -308,6 +317,18 @@ export function ExpenseSheet({
                 </a>
               ) : (
                 <p className="text-sm text-fg-subtle">No receipt</p>
+              )}
+
+              {canWrite && current.fromSubscription && (
+                <SubscriptionFiling
+                  expense={current}
+                  categories={categories}
+                  farms={farms}
+                  onSaved={(saved) => {
+                    setCurrent(saved);
+                    router.refresh();
+                  }}
+                />
               )}
 
               {canWrite && !current.automatic ? (
@@ -432,7 +453,7 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
   if (!preview)
     return (
       <p className="flex items-center gap-2 text-sm text-fg-muted">
-        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Checking the account and your Paystack balance…
+        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Checking the account and your wallet…
       </p>
     );
   return (
@@ -444,19 +465,16 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
           {preview.recipient.bankName} {preview.recipient.accountNumber}
         </p>
       </div>
+      <ChargeSummary charges={preview.charges} />
       <dl className="num grid grid-cols-2 gap-y-2 text-sm">
-        <dt className="text-fg-muted">Amount</dt>
-        <dd className="text-right font-semibold text-fg">{formatNaira(preview.amountKobo)}</dd>
-        <dt className="text-fg-muted">Paystack fee</dt>
-        <dd className="text-right text-fg">{formatNaira(preview.feeKobo)}</dd>
-        <dt className="text-fg-muted">Paystack balance</dt>
+        <dt className="text-fg-muted">In your wallet to spend</dt>
         <dd className={preview.enough ? "text-right text-fg" : "text-right font-semibold text-danger-fg"}>
           {formatNaira(preview.balanceKobo)}
         </dd>
       </dl>
       {!preview.enough && (
-        <FormAlert title="Your Paystack balance doesn't cover this.">
-          <p>Top up the balance on Paystack, then pay. It stays owed until then.</p>
+        <FormAlert title="Your wallet doesn't cover this.">
+          <p>Top up the wallet from Finance, then pay. It stays owed until then.</p>
         </FormAlert>
       )}
       {problem && <FormAlert title={problem.message} />}
@@ -480,7 +498,7 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
           disabled={!confirmed || !preview.enough}
           reason={
             !preview.enough
-              ? "Your Paystack balance doesn't cover this. Top it up first."
+              ? "Your wallet doesn't cover this. Top it up first."
               : "Tick the box to say you've checked who you're paying."
           }
           onClick={() => void send()}

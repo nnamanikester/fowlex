@@ -6,6 +6,8 @@ import { type InvoiceLine, type InvoiceState, type InvoiceStatus, invoiceStatus,
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
+import { hasFeature } from "@/lib/plans/guard";
 import { PER_UNIT } from "@/lib/contracts/rules";
 import { addDays, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
@@ -406,7 +408,9 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
   const settings = await readSettings(actor.businessId);
   const v = (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
   const { payLinkToken } = await import("@/lib/collections/service");
-  const payLink = v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.businessId, id)}` : "";
+  // Pay now only for a business that takes payments online; otherwise its bank account says how.
+  const online = await hasFeature(actor.businessId, "online_payments");
+  const payLink = online && v.balanceKobo > 0 ? `${origin}/pay/${await payLinkToken(actor.businessId, id)}` : "";
   const brand = await farmBrand(actor.businessId, origin);
   await sendTemplate(
     actor.businessId,
@@ -492,7 +496,7 @@ export async function invoicePdf(businessId: string, id: string, today = lagosTo
       address: settings.address,
       phone: settings.phone,
       email: settings.email,
-      colours: paletteFor(settings),
+      colours: paletteFor(settings, await entitlementsOf(businessId)),
     },
     ...(status && { status }),
   });

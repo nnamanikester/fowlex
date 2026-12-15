@@ -3,6 +3,7 @@ import "server-only";
 import { type Brand, renderEmail } from "./layout";
 import type { Built } from "./templates";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
 import { connectDb } from "@/lib/db";
 import { type Email, sendEmail } from "@/lib/email";
 import { appNameOf } from "@/lib/settings/rules";
@@ -38,8 +39,22 @@ export async function farmBrand(businessId: string, origin = appOrigin()): Promi
     phone: s?.phone || undefined,
     email: s?.email || undefined,
     // Its own colours on the band, buttons and links, when it has them and its plan includes them.
-    colours: paletteFor(s, business),
+    colours: paletteFor(s, await entitlementsOf(id)),
   };
+}
+
+/**
+ * Sends a template from Fowlex itself, in Fowlex's own brand (never a business's): what Fowlex
+ * bills a business, its invoices and receipts.
+ */
+export async function sendFowlexTemplate(
+  to: string,
+  built: Built,
+  { origin = appOrigin(), attachments }: { origin?: string; attachments?: Email["attachments"] } = {},
+) {
+  const { subject, ...content } = built;
+  const { html, text } = renderEmail(content, { name: "Fowlex", logoUrl: null, origin });
+  await sendEmail({ to, subject, text, html, ...(attachments && { attachments }) });
 }
 
 /** Sends a template, in the business's brand (see farmBrand), as HTML with its plain-text version. */

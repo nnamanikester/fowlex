@@ -95,11 +95,12 @@ describe("selling to anyone, in one go", () => {
   it("gives a transfer buyer an account that turns paid by itself when the money lands", async () => {
     const { owner, sale } = await farm();
     const { invoice, collection } = await quickSale(owner, sale({ paidBy: "transfer", name: "Mama Nkechi" }), TODAY);
-    // ₦14,000 owed, and Paystack's ₦314.72 charge on top: the farm gets the whole ₦14,000.
+    // ₦14,000 owed and paid; the farm carries Paystack's ₦310 and gets ₦13,690.
     expect(collection).toMatchObject({
-      amountKobo: 1_431_472,
+      amountKobo: 1_400_000,
       invoiceKobo: 1_400_000,
-      chargeKobo: 31_472,
+      chargeKobo: 0,
+      charges: { paystackFee: 31_000, fowlexCharge: 0, net: 1_369_000 },
       status: "waiting",
       bankName: "Paystack-Titan",
       invoiceNumber: invoice.number,

@@ -7,6 +7,8 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { type BrandSetting } from "@/lib/brand/palette";
 import { validateBrand } from "@/lib/brand/rules";
 import { planAllows } from "@/lib/plans/features";
+import { entitlementsOf } from "@/lib/plans/entitlements";
+import { featureLocked } from "@/lib/plans/guard";
 import { HttpError } from "@/lib/auth/guard";
 import { today } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -100,9 +102,7 @@ export async function readBrand(businessId: string) {
  * colour, and when the business's plan doesn't include its own colours.
  */
 export async function updateBrand(actor: CurrentUser, input: Record<string, unknown>) {
-  const business = await BusinessModel.findOne({ _id: actor.businessId }).lean();
-  if (!planAllows(business, "brandColours"))
-    throw new HttpError(403, "not_in_plan", "Your plan doesn't include your own colours.");
+  if (!planAllows(await entitlementsOf(actor.businessId), "branding")) throw featureLocked("branding");
   const { values, errors } = validateBrand(input);
   const [field] = Object.keys(errors) as (keyof BrandSetting)[];
   if (field) throw new HttpError(400, "invalid_brand", errors[field]!, field);

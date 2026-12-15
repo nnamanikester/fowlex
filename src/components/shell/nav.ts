@@ -21,12 +21,15 @@ import {
 } from "lucide-react";
 
 import { can, type Permission, type Role } from "@/lib/auth/permissions";
+import type { FeatureKey } from "@/lib/plans/features";
 
 export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
   permission?: Permission;
+  /** The plan feature the page belongs to: shown with a lock when the plan doesn't include it. */
+  feature?: FeatureKey;
   /** "G" then this key goes here (shown in the sidebar and the command palette). */
   key: string;
   /** Other words people search for it by, in the command palette. */
@@ -81,6 +84,7 @@ export const NAV: NavGroup[] = [
         label: "Hatchery",
         icon: Egg,
         permission: "batch.read",
+        feature: "hatchery",
         key: "o",
         keywords: "incubators hatching eggs setting candling chicks breeders",
       },
@@ -110,6 +114,7 @@ export const NAV: NavGroup[] = [
         label: "Contracts",
         icon: FileSignature,
         permission: "contract.read",
+        feature: "contracts",
         key: "t",
         keywords: "terms agreements price per kg per bird",
       },
@@ -143,20 +148,21 @@ export const NAV: NavGroup[] = [
         keywords: "money profit loss cash in out owed owing receivables payables cash flow projection",
       },
       {
+        href: "/wallet",
+        label: "Wallet",
+        icon: Landmark,
+        permission: "wallet.read",
+        feature: "online_payments",
+        key: "w",
+        keywords: "balance money top up withdraw bank statement transactions paystack",
+      },
+      {
         href: "/expenses",
         label: "Expenses",
         icon: Wallet,
         permission: "expense.read",
         key: "e",
         keywords: "spend costs receipts transport fuel approvals budget",
-      },
-      {
-        href: "/balance",
-        label: "Paystack balance",
-        icon: Landmark,
-        permission: "finance.read",
-        key: "k",
-        keywords: "paystack balance fund top up ledger transfers fees reconcile",
       },
       {
         href: "/reports",
@@ -171,6 +177,7 @@ export const NAV: NavGroup[] = [
         label: "Forecasts",
         icon: TrendingUp,
         permission: "finance.read",
+        feature: "analytics",
         key: "f",
         keywords: "predictions projection trend what if break even",
       },
@@ -192,6 +199,7 @@ export const NAV: NavGroup[] = [
         label: "Payroll",
         icon: HandCoins,
         permission: "payroll.read",
+        feature: "payroll",
         key: "y",
         keywords: "salary wages payslips advances pay staff",
       },
@@ -236,6 +244,10 @@ const CHILD_NAMES: Record<string, string> = {
   "/batches/houses": "Houses",
   "/settings/users": "Users",
   "/settings/audit": "Audit log",
+  "/settings/plan": "Billing",
+  "/settings/billing": "Billing",
+  "/settings/brand": "Brand",
+  "/settings/farms": "Farms",
   "/batches/compare": "How they are doing",
   "/inventory/count": "Count the store",
   "/inventory/equipment": "Equipment",

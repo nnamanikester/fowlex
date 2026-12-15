@@ -1,5 +1,7 @@
 import "server-only";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
@@ -9,6 +11,7 @@ import { setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/conte
 import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
+import { readOnlyNow } from "@/lib/billing/subscriptions";
 
 /** A refusal an API route turns into a JSON error. */
 export class HttpError extends Error {
@@ -32,7 +35,36 @@ export async function requireSession(): Promise<CurrentUser> {
   // Every change for the rest of this request is logged as theirs, and held to their business.
   setActor({ id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" });
   setBusiness(user.businessId);
+  await refuseWhenReadOnly(user);
   return actOn(user, await namedFarm());
+}
+
+/** The method and path of the API request being handled (set by apiRoute). */
+const requests = new AsyncLocalStorage<{ method: string; path: string }>();
+
+/**
+ * What a read-only business may still change: paying (billing), the farm in view, what it has
+ * seen, and its customers' own portal (a customer paying the farm). Signing in and out, and the
+ * account, are under /api/auth, which never asks for a business; exports are reads.
+ */
+export const READ_ONLY_ALLOWED = ["/api/billing", "/api/farms/current", "/api/activity/seen", "/api/portal"];
+
+/** A business that didn't pay (src/lib/billing/status.ts isReadOnly) sees everything and changes nothing. */
+export const readOnlyRefusal = () =>
+  new HttpError(
+    403,
+    "read_only",
+    "Fowlex is read-only for your business until the subscription is paid. Everything you recorded is here, and comes back to life as soon as it's paid.",
+    undefined,
+    { billing: "/settings/billing" },
+  );
+
+/** A change (anything but a read) to an API outside READ_ONLY_ALLOWED, from a read-only business: a 403. */
+async function refuseWhenReadOnly(user: CurrentUser) {
+  const request = requests.getStore();
+  if (!request || ["GET", "HEAD", "OPTIONS"].includes(request.method)) return;
+  if (READ_ONLY_ALLOWED.some((p) => request.path === p || request.path.startsWith(`${p}/`))) return;
+  if (await readOnlyNow(user.businessId)) throw readOnlyRefusal();
 }
 
 /** The farm a request says it's for (a record's farm, or the one chosen in a form), if any. */
@@ -84,29 +116,37 @@ export async function requireAnyPermission(...permissions: Permission[]): Promis
 /**
  * Wraps a route handler so a guard's refusal becomes `{ error: { code, message } }` with its
  * status, and so changes it makes are logged as the signed-in person's and held to their business.
- * Every handler starts with requireSession(), requireRole() or requirePermission().
+ * Every handler starts with requireSession(), requireRole() or requirePermission(), which also
+ * refuses a change from a business that only reads (it didn't pay): a 403 `read_only`.
  *
  * A query that reached for another business's records is a bug in Fowlex, never the caller's doing:
  * it's logged and answered as "not found", so it reveals nothing.
  */
 export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>) {
-  return (...args: Args): Promise<Response> =>
-    withAuditContext(() =>
-      withTenantContext(async () => {
-        try {
-          return await handler(...args);
-        } catch (error) {
-          if (error instanceof HttpError)
-            return NextResponse.json(
-              { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-              { status: error.status },
-            );
-          if (error instanceof TenantError) {
-            console.error(error);
-            return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
-          }
-          throw error;
+  return (...args: Args): Promise<Response> => {
+    const request = args[0] instanceof Request ? args[0] : null;
+    const handle = () => handled(handler, args);
+    return request ? requests.run({ method: request.method, path: new URL(request.url).pathname }, handle) : handle();
+  };
+}
+
+function handled<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>, args: Args) {
+  return withAuditContext(() =>
+    withTenantContext(async () => {
+      try {
+        return await handler(...args);
+      } catch (error) {
+        if (error instanceof HttpError)
+          return NextResponse.json(
+            { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+            { status: error.status },
+          );
+        if (error instanceof TenantError) {
+          console.error(error);
+          return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
         }
-      }),
-    );
+        throw error;
+      }
+    }),
+  );
 }

@@ -97,6 +97,17 @@ the charcoal sidebar with the cream logo and the badge, the pages the person's r
 who's signed in with their role at the bottom. Below lg it's a drawer behind a menu button. Pages
 not built yet show their title, what they're for and "Coming in phase N" (`ComingSoon`).
 
+Changes in the console always ask **Why** (at least 10 characters, kept in the audit log) in the
+dialog that makes them. **Plans** shows each plan as a panel (prices, farms, limits, trial, how
+many businesses are on it, its features) with up, down, hide or show and Edit; saving a change to a
+plan businesses are on first lists who it affects and, when it makes a new version, asks when they
+move (Now, At renewal, Never). A **business's page** is a column of panels, one per part of it
+staff look after; Billing shows where its subscription stands, the price it pays now line by line
+(the same `priceOf` lines as the owner's billing page) and its deal, with New deal and End deal;
+Features and limits lists each feature and limit with who switched it, why and until when.
+**Deals** lists every deal in force, soonest to end first, each linking to its business.
+**Settings** holds Fowlex's own billing settings (VAT, the company's details, grace days).
+
 ## Type
 
 The Pickriders pair: Urbanist for the interface, Geist Mono for codes (invoice numbers, batch
@@ -164,6 +175,25 @@ number with its change and a `Sparkline`; `invert` when down is good, like feed 
 `ConfirmDialog` (`typeToConfirm` for the most destructive actions, such as deleting a batch),
 `IdText` and `CopyButton` (invoice numbers, batch codes, Paystack references), `TestModeBanner`
 (Paystack test keys), `Kbd`, `ThemeToggle`.
+
+**Plans** (phase 3): a feature the business's plan doesn't include is never an error. Its page
+shows `UpgradeSheet` (kit) in place of its content (through `RequireFeature`): a lock on a brand
+tile, "Payroll isn't in your plan", the feature's one line from the catalog, that anything recorded
+before is kept, and **See plans** (Settings → Billing) for owners, or "ask an owner" for everyone else.
+In the sidebar the page stays, with a small lock after its name ("Payroll, not in your plan" to a
+screen reader). Inside a page, actions a feature owns (a transfer account, a pay link, paying
+through Paystack, a monthly repeat) simply aren't offered, and a page's Analytics tab gives way to
+its list. Customers see the same calm: a pay link says to pay the farm directly, and the portal says
+it's closed for now.
+
+**Billing** (phase 4): Settings → Billing is the owner's. First where the subscription stands (plan,
+status badge, renewal or trial end, next charge with its amount, card on file, the deal and its end,
+what they pay now line by line); then Choose and pay: plans as radio cards ("Yours" on theirs),
+Monthly or Yearly, farms when the plan can add them, what the plan includes, and the price worked
+out as they choose (the same `priceOf` lines checkout charges), with one button, "Pay ₦688,000".
+Back from Paystack, one calm line says paid, waiting for a transfer, or didn't go through. A
+read-only business sees `ReadOnlyBanner` across every page (info blue, never red: nothing is
+lost), with "Pay now" for owners.
 
 **Shell** (`components/shell`, step 1.4): the frame every signed-in page sits in, under
 `src/app/(dashboard)`.

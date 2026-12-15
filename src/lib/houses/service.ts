@@ -3,6 +3,7 @@ import "server-only";
 import { type HouseInput, nameKey, tidyName, validateHouse } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { requireLimit } from "@/lib/plans/guard";
 import { liveBirds } from "@/lib/batches/bird-count";
 import { placedCount } from "@/lib/batches/rules";
 import { connectDb } from "@/lib/db";
@@ -78,6 +79,7 @@ const duplicate = (name: string) =>
 export async function createHouse(actor: CurrentUser, input: Record<string, unknown>): Promise<HouseView> {
   const values = clean(input);
   await connectDb();
+  await requireLimit("houses", actor.businessId);
   try {
     const house = await HouseModel.create({
       ...values,

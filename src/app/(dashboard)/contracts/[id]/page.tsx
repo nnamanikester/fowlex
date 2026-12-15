@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { ContractDashboardView } from "./_components/contract-dashboard";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
+import { RequireFeature } from "../../_components/require-feature";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { contractDashboard } from "@/lib/contracts/dashboard";
@@ -16,9 +17,11 @@ export const metadata: Metadata = { title: "Contract" };
 export default function ContractPage({ params }: PageProps<"/contracts/[id]">) {
   return (
     <RequirePermission permission="contract.read">
-      <Suspense fallback={<PageSkeleton />}>
-        <Contract params={params} />
-      </Suspense>
+      <RequireFeature feature="contracts">
+        <Suspense fallback={<PageSkeleton />}>
+          <Contract params={params} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { AttendanceSheet } from "../_components/attendance-sheet";
 import { PeopleTabs } from "../_components/people-tabs";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
+import { RequireFeature } from "../../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -15,11 +16,13 @@ export const metadata: Metadata = { title: "Attendance" };
 export default function AttendancePage({ searchParams }: PageProps<"/people/attendance">) {
   return (
     <RequirePermission permission="people.read">
-      <PageHeader title="People" description="Who came to work each day, for those paid by the day." />
-      <PeopleTabs current="attendance" />
-      <Suspense fallback={<PageSkeleton />}>
-        <Sheet searchParams={searchParams} />
-      </Suspense>
+      <RequireFeature feature="payroll">
+        <PageHeader title="People" description="Who came to work each day, for those paid by the day." />
+        <PeopleTabs current="attendance" />
+        <Suspense fallback={<PageSkeleton />}>
+          <Sheet searchParams={searchParams} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

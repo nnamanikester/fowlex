@@ -43,3 +43,379 @@ assets). Query business records by `businessId`, farm records by `farmId`. The t
 (`src/models/plugins/business.ts`) holds every query to one business: inside a request or
 `inBusiness`, queries are narrowed automatically; outside, a filter must pin exact ids. In tests,
 sign people in with `actor()` (`src/test/actors.ts`).
+
+## Plans and features
+
+What a business may use comes from its plan. `src/lib/plans/features.ts` is the one catalog of
+switchable features (core ones are in every plan) and limits (`farms`, `team`, `houses`,
+`active_batches`; null is unlimited); a test fails if code names a key it doesn't have. A business
+points to one plan version (`Business.planId`, versioned in `src/lib/plans/service.ts`), and
+`entitlementsOf()` (`src/lib/plans/entitlements.ts`) adds Fowlex's per-business overrides on top.
+
+- An API route a non-core feature owns calls `requireFeature("key")` after its permission check
+  (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
+  (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
+  when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- With no plans in the database (a fresh one, and every test that doesn't make plans), everything
+  is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
+
+## Billing
+
+A business pays Fowlex through its `Subscription` (`src/models/subscription.ts`, one per business).
+Its `planId` is the source of truth for the plan; `Business.planId` is a copy written with it in the
+same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one field.
+
+- Status moves only by the table in `src/lib/billing/status.ts` (trialing → active → past_due →
+  grace → read_only, or cancelled; paying moves any of them to active; nothing goes back to
+  trialing). Change it with `moveSubscription()`, never a bare update.
+- A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
+  its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
+  403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
+  what it has seen, the customer portal). The shell shows the calm `ReadOnlyBanner`.
+- A business with no subscription (none made yet; every test that doesn't make one) is never
+  read-only.
+- One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a
+  subscription's price is worked out (plan, interval, farms, deal, VAT from `PlatformSettings`);
+  checkout, renewals, the billing page, invoices and the console all call it. Kobo throughout,
+  each rated amount rounded to the nearest kobo, halves up.
+- Deals (`src/models/deal.ts`, `src/lib/billing/deals.ts`): one open per business, agreed or ended
+  in the console with a reason (`deal.create`). `dealAt(businessId, at)` is the deal in force at a
+  moment; `quoteFor()` (`src/lib/billing/quote.ts`) prices a business at a moment (its plan
+  version, that deal, VAT now) through `priceOf`. Businesses on Fowlex before billing got a 100%
+  deal until changed (migration `2026-12-22-subscriptions`).
+- Paying: every payment a business makes to Fowlex is a `BillingPayment` (unique Paystack
+  `reference`, the price's parts as charged, status, fee, `paidAt`), on Fowlex's own Paystack account
+  (`src/lib/billing/paystack.ts`). Checkout (`src/lib/billing/checkout.ts`, the owner's
+  Settings → Billing) opens Paystack for card or transfer; the return (`/api/billing/verify`) and
+  the `charge.success` webhook both call `settleBillingPayment()`, which claims the payment and
+  applies it (`applyPaid`: active, the period, the plan, a reusable card saved) in one transaction,
+  once. Each successful payment is posted to the platform wallet and its `postedAt` set (see Wallets and ledger).
+- Trials: sign-up calls `createBusiness({ ..., plan })`, which starts billing
+  (`src/lib/billing/start.ts`): trialing for the plan's days; a trial that needs a card waits
+  (read-only) for a ₦50 card check (`/api/billing/card`, refunded once the card is saved); a plan
+  with no trial reads only until its first payment. `createBusiness` without `plan` starts nothing.
+  Staff extend a trial with `subscription.change` and a reason. The daily job reminds owners 7, 3
+  and 1 days before the end, and at the end charges the saved card (`chargeDue`) or goes read-only.
+- Renewals: `/api/cron/billing` (daily, 05:30 UTC = 06:30 Lagos) runs `runBilling()`
+  (`src/lib/billing/renewals.ts`): trials ending, renewals due, then trial and deal-ending
+  reminders. A period is charged by `chargeDue()` with the reference
+  `sub_<businessId>_<yyyymmdd of the period's start, Lagos>`, kept unique by Fowlex and refused
+  twice by Paystack, so re-running never charges twice; it prices with `quoteFor` at that moment
+  and applies `Business.pendingPlanId` (a plan change "at renewal"). Nothing to pay renews without
+  Paystack; no card, or a refusal, goes to `onChargeFailed()`.
+- Failed payments (`src/lib/billing/dunning.ts`): a refused charge (or no card) makes the
+  subscription past_due; the daily job retries it after 1, 3 and 5 days (from the failure's Lagos
+  day, `retryReference`: `sub_<id>_<yyyymmdd>_r<n>`, each charged once), then grace for
+  `PlatformSettings.graceDays`, then read_only. Owners are emailed each step with the billing link,
+  and the shell shows `PaymentDueBanner` while it's due. Paying (a retry, or checkout) is active at
+  once: `applyPaid` clears `pastDueSince`, `retriesDone`, `nextRetryAt`, `graceEndsAt`.
+- Scheduled jobs that make records pass `everyBusiness(job, { writes: true })` (recurring expenses,
+  forecast snapshots) and skip read-only businesses; reminders, emails and the wallets' settle pass
+  sync (money that really moved) still run for them.
+- Changing plan, farms or interval (`src/lib/billing/changes.ts`, `/api/billing/change`, previewed
+  first): costing more before any deal starts now and charges the days left (`prorate()` in
+  `price.ts`: new price for those days less the old, VAT on the difference; a `chg_<id>_<hex>`
+  reference, saved card else checkout, `method: "change"`); monthly → yearly starts a new year now,
+  less the month's unused days; costing the same or less, or yearly → monthly, waits for the renewal
+  (`Business.pendingPlanId`, `Subscription.pendingInterval`/`pendingFarms`, applied by `chargeDue`,
+  cleared by `applyPaid`). A change that allows fewer open farms (`farmsAllowed`) closes the ones the
+  owner picks (`closeFarm`) first. Nothing is ever refunded for a downgrade. Checkout or a change
+  that changes nothing (same plan version, interval and farms, active or trialing) is refused 409
+  `nothing_to_change`; checkout for an active subscription goes through `changePlan`, so it never
+  starts a period again.
+- The billing page sells, calmly: usage meters against the plan's limits, plan cards with the one
+  `recommend()` picks (`src/lib/billing/recommend.ts`: a limit hit or near, then a locked feature
+  opened via `?feature=` from the `UpgradeSheet`, then the next plan up), what each adds over the
+  current plan, one action each, and a confirm step with what's due today. It is the one place for the
+  plan (Settings → Plan redirects to it): what it includes, extras "included by Fowlex", usage, paying.
+- Invoices (`src/models/billing-invoice.ts`, `src/lib/billing/invoices.ts`, PDF in
+  `src/lib/pdf/billing-invoice.ts`): `applyPaid` issues one per successful subscription payment in
+  its own transaction, numbered `FWX-<year>-<000001>` from `nextPlatformSequence` (Fowlex-wide, no
+  gaps or repeats), copying the payment's stored price parts and Fowlex's seller details then (never
+  priced again). A ₦0 period under a deal gets a ₦0 invoice showing the deal; a card check gets
+  none. It's emailed to the owners from Fowlex (`sendFowlexTemplate`, Fowlex's brand, PDF attached)
+  once (`emailedAt`); the daily job sends any left behind. Owners download it from the billing page
+  (`/api/billing/invoices/[id]/pdf`).
+- The business's own expense (`src/lib/billing/expense.ts`): after a successful payment with something
+  to pay, `afterPaid` books it once as a shared (no farm), paid expense in "Software subscription"
+  (made if missing), incl. VAT, with Fowlex's receipt kept in uploads and `source: { kind:
+"subscription", id: paymentId }` (unique). ₦0 periods book nothing. The owner can change its
+  category and farm (`updateExpense`, `SubscriptionFiling` in the expense sheet) and notes; it
+  can't be deleted. The daily job books any left behind.
+- Cancelling (`src/lib/billing/cancel.ts`, `/api/billing/cancel`): `cancelAtPeriodEnd`, undoable until
+  the end; full use until then (a trial ends uncharged), then cancelled and read-only, every record
+  kept and every export (GETs) open.
+- Retention (`src/lib/billing/retention.ts`): after `PlatformSettings.retentionDays` (365, the
+  privacy policy's year) of reading only, the daily job schedules a `DataDeletion` for 30 days on
+  and emails the owners; on its day it's `due` and waits. Nothing is deleted until staff confirm in
+  the console (data.delete, a reason, the business's name typed). Staff stop it (data.delete) or
+  pause and resume it (business.suspend); paying stops it. `deleteBusinessData` hard-deletes from
+  the frozen `DELETED_COLLECTIONS` (a test fails when a model with `businessId` is on neither it
+  nor `KEPT_ON_DELETION`: Fowlex's payments, invoices and the deletion record are kept) and marks
+  the business closed. Uploaded files are left to the store's own clean-up.
+- Console (`src/lib/billing/admin.ts`; Subscriptions page, the business page's Manage subscription):
+  the list with monthly revenue (before VAT, yearly ÷ 12; active, past_due and grace, not paused),
+  and staff changes, each with a reason, audited (subscription.change): plan/interval/farms (set,
+  no charge now), trial end or next charge, free months, pause (`pausedAt`: renewals skipped, full
+  use kept, paused time free) and resume, cancel now or at the period's end. Refunds (refund.issue)
+  go through Paystack once per console key (`rf_<payment>_<key>`), part or all, never more than
+  paid (`refunds`, `refundedKobo` on the `BillingPayment`); the owner's billing page shows them.
+  Credit to spend later is Phase 5's wallet.
+- Seams for what's next: plan changes, cancelling and proration go through `moveSubscription` and
+  `setSubscriptionPlan` and price with `quoteFor`; the console's Subscriptions page reads
+  `businessBilling()`. Phase 5's wallets post each successful `BillingPayment` (where `postedAt` is
+  null) to the ledger as Fowlex's income and set `postedAt`; "pay from wallet" becomes another way
+  to settle a pending `BillingPayment` through `recordVerified`/`applyPaid`.
+
+## Wallets and ledger
+
+Money Fowlex holds sits in wallets (`src/models/wallet.ts`, `src/lib/wallets/`), in minor units
+(kobo), each for one country, currency and Paystack mode. Money rules (fees, limits, banks) come
+from `src/lib/money/countries.ts` by country and currency, never assumed; every money function
+takes the currency (or the region, `{ countryCode, currency }`; a business's is
+`regionOfBusiness()`).
+
+- A business wallet (`ownerType: "business"`) is what Fowlex owes that business: one per business,
+  country, currency and mode (unique index), opened at ₦0 by `createBusiness` (same transaction)
+  and by migration `2026-12-24-wallets` for older businesses. The platform wallet
+  (`ownerType: "platform"`, no `businessId`) mirrors Fowlex's Paystack balance in that country and
+  currency. Get them with `businessWallet()` / `platformWallet()` (`src/lib/wallets/service.ts`;
+  both open the wallet when it's missing, safe under races).
+- Test vs live: `walletMode()` is `live` only with an `sk_live_` key; test keys, the simulator and
+  no key are `test`. Each mode has its own wallets, and a test wallet never counts in a live total.
+- Tenancy: wallets carry `tenantGuard`. Inside a business only its own wallet is found. The
+  platform wallet is reached on purpose, either with `ALL_BUSINESSES` and its exact keys or with
+  `asPlatform` for totals across businesses, never by a business's query.
+- Wallets aren't in the audit log and are kept when a business's data is deleted
+  (`KEPT_ON_DELETION`).
+
+The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
+
+- The only ways a balance changes: `credit`, `debit`, `hold` → `settle` | `release`, `reverse`, and
+  `post` (several legs on different wallets, all or nothing). Each is one guarded `$inc` on the
+  wallet and its `WalletTransaction` line in one Mongo transaction; pass `session` to join the
+  caller's. Never `$set` or `$inc` a wallet's `balance`/`held` anywhere else (`replay({ fix })` is
+  the one repair). Debits and holds need an active wallet with `balance − held ≥ amount + charge`
+  (the platform wallet too: it can't go below Paystack's zero); credits always land.
+- Money on a line: `amount` and `charge` in minor units; a credit adds `amount − charge`, a debit
+  takes `amount + charge`. Every leg names its `currency`, checked against the wallet's.
+- Append-only: the model refuses any update to money fields, deletes, replaces, upserts and saves
+  of a loaded line. Only `status` moves, once (processing → success/failed/cancelled, or
+  success → reversed with `reversedBy`), with Paystack's ids and `failure`. Mistakes are put right
+  by `reverse()` or an adjustment, never an edit.
+- `reference` is unique per wallet: the same movement can't be booked twice; each leg of a posting
+  is on its own wallet under the posting's reference.
+- Multi-leg rule: money landing in Fowlex's Paystack for a business is a platform credit and a
+  business credit (same amount and Paystack fee; the business leg also carries Fowlex's charge);
+  money leaving Paystack (a withdrawal, a payout) is a business debit and a platform debit; paying
+  Fowlex from a wallet (a subscription) is a business debit only, because the money is already in
+  Paystack. Fowlex's subscription income paid by card or transfer is a platform credit only.
+- Fowlex's position (`position(region, mode)`, `src/lib/wallets/platform.ts`): `platform` (the
+  platform wallet, i.e. Paystack's balance), `held` (every business wallet in that mode, which is
+  money owed) and `ours = platform − held` (subscriptions and Fowlex's charges, less Paystack fees
+  not passed on). A negative `ours` is a loss and is shown as it is.
+- `replay()` works every wallet's balance and held amount out from its lines and says whether it
+  matches.
+- Billing: each successful subscription `BillingPayment` with money in it (not a ₦0 deal period,
+  not a card check) is posted to the platform wallet at what Paystack keeps (amount less Paystack's
+  reported fee, else the schedule's), and `postedAt` set in the same transaction
+  (`postBillingPayment`, called after `recordVerified` applies it; the daily `runBilling` posts any
+  left behind). Payments from before the ledger were marked posted with no line (migration
+  `2026-12-25-billing-before-ledger`): their money is in the opening balance (5.13).
+
+Charges (`src/lib/money/charges.ts`, `src/lib/money/schedule.ts`, `src/lib/paystack/fees.ts`):
+
+- `chargesFor({ kind, amount, schedule, planKey })` gives the one split of a movement's money, and
+  screens, receipts and the ledger all use it so they always agree. For a payment: amount,
+  Paystack's fee, Fowlex's charge, and `net` (amount less both) to the business. For a payout:
+  amount, Paystack's transfer fee, Fowlex's charge, and `total` (amount plus both) out of the
+  wallet. Businesses carry the charges: a customer pays the invoice amount, never a fee on top. On
+  the server, `chargesForBusiness(businessId, kind, amount)` uses the business's region, its plan's
+  key and the schedule in force.
+- The fee schedule is per country and currency: Paystack's published fees (`countries.ts`) unless
+  the console changed them, plus Fowlex's charge per plan key (percent and/or flat; none for an
+  unlisted plan). It's saved in `PlatformSettings.feeSchedules` and edited on the console's
+  Settings page (plans.edit, with a reason, audited as `fee_schedule`). A change applies to charges
+  worked out from then on.
+- `src/components/payments/charge-summary.tsx` shows the split before anyone confirms: on the pay
+  page (`payPage().charges`, to the payer), the farm's transfer account in Sell now and the invoice
+  sheet (`showCharges`), and the payout confirm step (`payPreview().charges`). The payment receipt
+  email lists the same charges.
+- `postPaymentLanded({ businessId, charges, reference })` (`src/lib/wallets/postings.ts`) books a
+  landed payment from that split: a platform credit (charge = Paystack's fee) and a business credit
+  (charge = Paystack's fee + Fowlex's charge).
+
+Money in (`src/lib/wallets/deposits.ts`):
+
+- Everything paid into Fowlex's Paystack for a business is a `Collection` (purpose `invoice`: the
+  pay link's checkout and transfer account, the order link's invoice, Sell now, the portal; or
+  `top_up`: the business filling its own wallet), saved waiting with its `walletId` before Paystack
+  is asked, with `businessId` and `wallet` in Paystack's metadata. Paystack refusing to start it
+  expires it; Paystack not answering leaves it waiting for the job.
+- `settleDeposit(reference)` (= `settleByReference`; the `charge.success` webhook, the page's
+  check, the job) verifies with Paystack, then in one transaction claims the collection (waiting
+  or expired: late money still counts), records the invoice payment (`recordPayment(..., {
+session })`, receipt sent after commit with `announcePayment`) and posts the landing
+  (`postPaymentLanded`, category `payment`, or `deposit` for a top-up). The business carries
+  Paystack's real fee (the verify's `fees`, via `withPaystackFee`); the pay page shows the
+  schedule's estimate. Fowlex's charge is the schedule's (none on a top-up). Paystack's fee and
+  Fowlex's charge are then booked once as the business's bank-charges expense.
+- The settle pass (`settleWallets` in `src/lib/wallets/jobs.ts`) settles collections still waiting
+  2 minutes after they were made, and expires unpaid ones (a transfer account at its expiry, a
+  checkout after a day). It's safe on any schedule and runs from `/api/cron/wallets` (daily at
+  04:15 UTC: Vercel Hobby allows a cron only once a day; on Pro, set it back to every 10 minutes,
+  `*/10 * * * *`, a one-line change in `vercel.json`), at the start of the daily billing cron, and
+  for one business when its Finance page opens.
+- Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
+  card or transfer; a card returns to `/wallet?topup=`) and `GET /api/wallet/top-up/[id]`; the
+  wallet page's `TopUp` (`src/components/wallet/wallet-panel.tsx`) starts one.
+
+The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
+`online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after
+charges) and out (with them) this month (`walletOverview`), Top up, the withdraw section, and every
+movement with its charges in the data table (`walletLines`, `GET /api/wallet/transactions?from&to`,
+filters by kind and direction). Lines that moved the balance are ordered by `settledAt`, so the last
+one's `balanceAfter` is the wallet's balance; held ones show with no balance after. The statement
+(`walletStatement`: the balance before the first day, each movement, the balance at the end; to today
+the closing is the wallet's) downloads as a PDF in the business's brand or CSV
+(`GET /api/wallet/statement?from&to[&format=csv]`). Finance shows `WalletPanel`, a summary card
+linking here; `/balance` redirects here.
+
+Money out (`src/lib/wallets/payouts.ts`, `src/lib/payouts/service.ts`):
+
+- Paying an expense, a supplier or a month's pay (`payExpense`, `payRun`) comes out of the business
+  wallet. In the transaction that saves the `Payout` (reference
+  `fwx-<expense number>-<attempt>-<businessId>`, Fowlex-wide and Paystack's idempotency key),
+  `holdPayout` holds `chargesForBusiness(..., "payout")`'s total on the wallet as a processing
+  `payout` line (`Payout.walletTxId`, `Payout.charges`); not enough available is a 409
+  `insufficient_funds` and nothing is saved or sent. Only then is Paystack asked.
+- The payout's `settle()` moves the wallets in its own transaction: success → `payoutSent` (the hold
+  settles; the platform wallet is debited the amount plus Paystack's actual fee, the schedule's when
+  Paystack says none); failed (or refused at once) → `payoutUndone` releases the hold; reversed
+  after it landed → both lines reversed (the business gets back all it paid). The business pays the
+  charges it was shown; the difference from Paystack's actual fee is Fowlex's. A payout from before
+  wallets (`walletTxId` null) moves nothing.
+- Paystack not answering leaves the payout pending and held; the settle pass
+  (`settleWaitingPayouts`) verifies every pending or OTP payout past 2 minutes and settles or
+  releases it.
+- Confirm steps: the expense sheet (`payPreview`: wallet `balanceKobo`, `enough`) and payroll's
+  `PayRunSheet` (`GET /api/payroll/[id]/pay`, `payRunPreview`: each person, `sumCharges` of every
+  transfer, the wallet). Paying payroll needs `payroll` and `online_payments`.
+- Tests fund a wallet with `fundWallet()` (`src/test/money.ts`; `moneyFarm()` starts with
+  ₦10,000,000).
+
+Manual payments (a business without `online_payments`, the default for a plan without it):
+
+- It records payments by hand: bank transfer, cash or POS (`PAYMENT_METHODS`; `paystack` is what
+  lands online). Customers see its own bank account (`farmBankOf(settings)`, Settings' bank
+  fields) instead of Pay now: the pay page (`payPage().bank`, `online: false`), the invoice email
+  and overdue reminders (no pay link, "Pay by bank transfer"), the PDF ("How to pay") and the portal
+  (no `PayNow`). Finance shows the quiet `WalletPromo` card (what online payments and the wallet
+  add; owners get a link to `/settings/billing?feature=online_payments`) where the wallet would be.
+
+Withdrawals (`src/lib/wallets/withdrawals.ts`, `src/lib/wallets/security.ts`; the wallet page's
+`WithdrawSection`, `src/components/wallet/withdraw-section.tsx`; the console's `/withdrawals`):
+
+- Who: owners (`wallet.withdraw`), and finance only when an owner turns on "Finance may withdraw"
+  (`WalletSecurity.financeMayWithdraw`, `mayWithdraw()`). Every route needs `online_payments`.
+- Where to: only the business's one bank account (`WalletSecurity.bank`), checked with Paystack's
+  resolve (the bank's name for it is kept) and made a transfer recipient. Adding or changing it
+  (owners) takes the password and a two-step code, emails every owner, and blocks withdrawals for
+  48 hours (`bankChangedAt`, 409 `bank_wait`); a withdrawal asked for before a change is cancelled
+  instead of sent.
+- Proof each time: the person's withdrawal PIN (`WithdrawalPin`, per membership, six digits, not a
+  pattern, bcrypt like a password, locked 30 minutes after 5 wrong tries; set or reset with the
+  password and a code) and a two-step code. The code (`VerificationCode`) is six digits by email
+  (the business app has no authenticator), SHA-256 stored, one purpose (`withdraw`, `approve`,
+  `bank`, `pin`, `settings`), 10 minutes, single use, 5 tries, one per 30 seconds and five an hour
+  per person. `secondStep` is the seam for an authenticator (TOTP) later; `notifyOwners` sends on
+  `CHANNELS` (email only: there's no SMS provider, which joins there).
+- Limits per country (`withdrawalRules(region)`: `moneyConfig(region).withdrawal` defaults, ₦1,000
+  least, ₦5M at once, ₦10M in 24 hours, review above ₦2M, review from the 4th in an hour), changed
+  on the console's Withdrawals page (`withdrawals.freeze`, reason, audited as `withdrawal_rules`),
+  saved in `PlatformSettings.withdrawalRules`.
+- Second person: above `WalletSecurity.approvalAboveKobo` (owners set it; null is off) another active
+  owner approves with their own PIN and code (`approval`, never the one who asked, 24 hours then
+  `expired`); with no other owner it goes to Fowlex's review instead.
+- Fowlex's review (`review`, `withdrawal.review`, reason, audited): the business's first withdrawal,
+  above the country's review amount, a device not seen for that person (`WithdrawalPin.devices`, a
+  hash of the browser, added when one of theirs lands), more than `maxPerHour` in an hour.
+- Freezing (`withdrawals.freeze`, reason, audited): one business (`WalletSecurity.frozen`) or every
+  business (`PlatformSettings.withdrawalsFrozen`): 423 `frozen` for new ones; approved ones stay held
+  and unsent until unfrozen (the settle pass sends them then).
+- Safe sending: the screen makes one key per request (`key`, unique per business); the reference
+  (`referenceFor`: `fwx-wd-<businessId>-<hash of key>`, ≤ 50 characters) is Paystack's idempotency
+  key. The same key again returns the same withdrawal (a double tap at once too: the code it spent
+  is accepted for the same request). The total is held (`holdPayout`, category `withdrawal`) in the
+  transaction that saves the `Withdrawal`, whatever it then waits for; `sendWithdrawal` claims it
+  once (`sentAt`) before asking Paystack; `settleWithdrawal` follows Paystack's answer like a payout
+  (`payoutSent`/`payoutUndone`) and books the charges as a bank-charges expense
+  (`withdrawal-fee`). `rejected`, `expired` and `cancelled` release the hold. Every withdrawal and
+  how it ended is emailed to every owner.
+- The settle pass expires old approvals, sends ready ones and verifies sent ones
+  (`settleWaitingWithdrawals`); Treasury's Waiting list and Check include sent withdrawals; the
+  `transfer.*` webhook tries a payout, then a withdrawal (`syncWithdrawal`).
+
+Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the console's `/treasury`):
+
+- Fowlex's Paystack is the platform's: the farm's Balance page, its API, `src/lib/balance/service.ts`
+  and `/api/cron/balance` are gone (`/balance` redirects to the wallet page; `BalanceEntry` and
+  `PaystackAccount` stay, read-only, for history). Treasury (read with `payments.read`) shows
+  Paystack's live balance beside the platform wallet (NG/NGN, `PAYSTACK_REGION`), the difference
+  (₦0 when the mirror holds), what businesses hold and Fowlex's own, both ledgers, and the funding
+  (top-up) account (`Treasury` model, one per wallet mode; saved with `wallet.correct` and a reason).
+- Open the wallets (`openWallets`, super admin, reason, audited as `wallet.correct`/`opening`, once
+  per mode): reads Paystack's live balance, sets the platform wallet to it with an `adjustment`, and
+  opens the wallet of the business that kept the Balance book (`bookOwner`: its PaystackAccount or
+  BalanceEntry rows, never its name; refused if several) at that balance less what business wallets
+  hold, so `ours` starts at ₦0. Migration `2026-12-26-balance-history` copies the old book to the
+  platform wallet as `imported` lines (original dates; status `imported` never moves a balance).
+  The order is in `docs/migration.md`.
+- Funding: once open, `syncTreasury` (daily `/api/cron/treasury`, every webhook, Check Paystack now)
+  books top-ups on Paystack's ledger as `funding` credits on the platform wallet (`ledger:<id>`,
+  once). Subscription refunds (`refund.issue`) are held on the platform wallet (`holdRefund`) and
+  settled or released with Paystack's answer, once the wallets are open.
+- Waiting for Paystack: Treasury lists collections, top-ups and payouts still waiting, across
+  businesses (`waitingMoney`), with Check (one) and Check all (oldest 20, `CHECK_AT_ONCE`) through
+  `checkWaitingMoney` (`payments.check`): the settle pass's own paths (`settleDeposit`,
+  `syncPayout`), one admin audit entry per run, a Paystack failure on one leaving it waiting.
+- Three numbers per currency, always together (Treasury's Balances): the platform wallet (must
+  equal Paystack), what businesses hold (every live business wallet; what's on its way out shown
+  within it) and Fowlex's own (`ours` = platform − held, a loss shown as it is).
+- Reconciling (`src/lib/wallets/reconcile.ts`, daily `/api/cron/reconcile` at 04:45 UTC after the
+  funding sync; on Vercel Pro it can run several times a day; and Reconcile now, `payments.check`):
+  every Paystack balance ledger row since the wallets opened is read once into `PaystackLedgerRow`
+  with a key (the reference of its transaction, transfer or refund, asked of Paystack by
+  `referenceOfRow`; `ledger:<id>` for funding; else `row:<id>`), and every platform wallet line that
+  moved its balance has one (`lineKey`: its Paystack reference, a reversal with what it reverses, a
+  correction with the key in `details.reconciles`). Key by key the two must agree; any that doesn't
+  (a Paystack row Fowlex never booked, such as a transfer from the Paystack Dashboard or a Paystack
+  service charge; a line Paystack never moved; different amounts) is a difference kept on
+  `Treasury.reconcile` and raised on the Treasury page with both sides' rows, with whether the
+  platform wallet's own lines replay to its balance. Staff (`wallet.correct`, reason, audited)
+  correct it with an adjustment (`correctDifference`), link Paystack's rows to the line booked under
+  another key (`linkDifference`, kept in `Treasury.links`), or reverse a line booked by mistake
+  (`reverseLine`). Refunds are booked with the refunded payment's Paystack reference, as Paystack's
+  ledger names them. The simulator's ledger moves for payments, transfers and refunds like Paystack's.
+- Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
+  `walletKobo`), not a Paystack book.
+
+Fowlex's own withdrawal (`src/lib/wallets/own-withdrawal.ts`, `PlatformWithdrawal`; Treasury's
+"Fowlex's own withdrawal" panel):
+
+- `treasury.withdraw` (the treasury role, super admins) with the staff member's withdrawal PIN
+  (`PlatformUser.withdrawalPinHash`, set with their password and authenticator code; locked 30
+  minutes after 5 wrong tries), an authenticator code each time (`confirmWithAuthenticator`: the
+  console's TOTP, a code used once) and a reason; audited as `treasury.withdraw`/`withdraw`.
+- Only to the company bank account (`Treasury.companyBank`, checked with the bank, a Paystack
+  recipient; set with an authenticator code and a reason, audited as `company_bank`), and nothing for
+  48 hours after it changes.
+- Never more than `ours` less what the platform wallet already holds (refunds and own withdrawals on
+  their way), with Paystack's transfer fee on top (`largestWithdrawal`): held money can't leave.
+- Held on the platform wallet (amount + the schedule's fee, reference `fwx-own-<hash of key>`, the
+  console's key per request), then sent; `settleOwn` settles (a different actual fee is booked as a
+  `fee` line under the same Paystack reference, so reconciling matches), releases or reverses it.
+  The webhook, `syncOwnWithdrawal` and the settle pass (whole pass only) follow Paystack's answer.
+
+Fowlex's charges are only collected once money flows through wallets (5.6–5.8). Until then, keep
+them at ₦0. Screens already show them.

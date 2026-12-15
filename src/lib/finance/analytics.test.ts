@@ -6,10 +6,10 @@ import { monthPnl } from "./pnl";
 import { wholeBusiness } from "./scope";
 import { periodRange } from "@/lib/analytics/period";
 import { buildReport } from "@/lib/reports/build";
-import { BalanceEntryModel } from "@/models/balance-entry";
 import { ExpenseModel } from "@/models/expense";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { oid, setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -59,18 +59,26 @@ async function farm() {
       date,
       deletedAt: null,
     });
-  const entry = (occurredAt: string, direction: "credit" | "debit", amountKobo: number, mode = "simulated") =>
-    BalanceEntryModel.collection.insertOne({
+  const entry = (
+    createdAt: string,
+    direction: "credit" | "debit",
+    amount: number,
+    { mode = "test", status = "success", charge = 0 } = {},
+  ) =>
+    WalletTransactionModel.collection.insertOne({
+      walletId: new Types.ObjectId(),
+      ownerType: "business",
       businessId,
+      countryCode: "NG",
+      currency: "NGN",
       mode,
-      key: `k-${Math.random()}`,
       direction,
-      category: direction === "credit" ? "collection" : "transfer",
-      amountKobo,
-      occurredAt: new Date(occurredAt),
-      channel: "simulator",
-      status: "confirmed",
-      deletedAt: null,
+      amount,
+      charge,
+      category: direction === "credit" ? "payment" : "payout",
+      status,
+      reference: `r-${Math.random()}`,
+      createdAt: new Date(createdAt),
     });
   // October: ₦500,000 invoiced, ₦300,000 paid in, ₦100,000 of rent paid. November: ₦800,000
   // invoiced (₦200,000 long overdue), ₦600,000 in, ₦150,000 out, ₦50,000 still owed.
@@ -82,22 +90,22 @@ async function farm() {
   await expense("2026-10-05", 10_000_000);
   await expense("2026-11-05", 15_000_000);
   await expense("2026-09-01", 5_000_000, "unpaid", null);
-  // The Paystack book: ₦1,000,000 in September; October +₦300,000 −₦100,000; November +₦600,000
-  // −₦150,000 (the last at 11pm on the 27th, Lagos time).
+  // The wallet: ₦1,000,000 in September; October +₦300,000 (₦300,850 less ₦850 of fees) −₦100,000;
+  // November +₦600,000 −₦150,000 (the last at 11pm on the 27th, Lagos time).
   await entry("2026-09-15T10:00:00Z", "credit", 100_000_000);
-  await entry("2026-10-12T10:00:00Z", "credit", 30_000_000);
-  await entry("2026-10-20T10:00:00Z", "debit", 10_000_000);
+  await entry("2026-10-12T10:00:00Z", "credit", 30_085_000, { charge: 85_000 });
+  await entry("2026-10-20T10:00:00Z", "debit", 9_997_500, { charge: 2_500 });
   await entry("2026-11-12T10:00:00Z", "credit", 60_000_000);
   await entry("2026-11-27T22:00:00Z", "debit", 15_000_000);
-  // Another mode's book is its own.
-  await entry("2026-11-12T10:00:00Z", "credit", 99_000_000, "test");
+  // Another mode's wallet is its own; history from before wallets and money still held don't move it.
+  await entry("2026-11-12T10:00:00Z", "credit", 99_000_000, { mode: "live" });
+  await entry("2026-11-13T10:00:00Z", "credit", 99_000_000, { status: "imported" });
+  await entry("2026-11-14T10:00:00Z", "debit", 99_000, { status: "processing" });
   return String(businessId);
 }
 
-describe("the Paystack book by month", () => {
+describe("the wallet by month", () => {
   it("is in less out each month: the change in the balance (the plan's check)", async () => {
-    vi.stubEnv("PAYSTACK_SECRET_KEY", "");
-    vi.stubEnv("PAYSTACK_SIMULATE", "1");
     const businessId = await farm();
     const book = (await bookByMonth(businessId, ["2026-10", "2026-11"]))!;
     expect(book).toEqual([
@@ -109,9 +117,8 @@ describe("the Paystack book by month", () => {
       expect(m.inKobo - m.outKobo).toBe(m.balanceKobo - before);
       before = m.balanceKobo;
     }
-    // Without Paystack, there's no book.
-    vi.stubEnv("PAYSTACK_SIMULATE", "");
-    expect(await bookByMonth(businessId, ["2026-11"])).toBeNull();
+    // No months, nothing to show.
+    expect(await bookByMonth(businessId, [])).toBeNull();
   });
 });
 
@@ -150,7 +157,8 @@ describe("financeAnalytics", () => {
       bands: { "0-30": 0, "31-60": 0, "61-90": 5_000_000, "90+": 0 },
       totalKobo: 5_000_000,
     });
-    expect(a.book).toBeNull();
+    // The wallet in the month: November's in and out, and what it held at its end.
+    expect(a.book).toEqual([{ month: "2026-11", inKobo: 60_000_000, outKobo: 15_000_000, balanceKobo: 165_000_000 }]);
 
     // Net cash carried on from October, the first month money moved.
     expect(a.cashAhead.method).toBe("line");

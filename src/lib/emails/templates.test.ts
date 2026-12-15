@@ -304,4 +304,20 @@ describe("the emails", () => {
     expect(t.monthlySummary({ ...month, profitKobo: -5_000_000 }).subject).toBe("October 2026: loss of ₦50,000.00");
     expect(text(t.monthlySummary({ ...month, profitKobo: -5_000_000 }))).toContain("Loss: -₦50,000.00");
   });
+
+  it("a failed subscription payment: the next try, the last day, or just the way to pay", () => {
+    const base = { name: "Ada Obi", amountKobo: 6_450_000, reason: "Declined.", link: LINK };
+    const retry = t.paymentFailed({ ...base, nextTry: "2027-03-16", readOnlyOn: null });
+    expect(retry.subject).toBe("Your Fowlex payment didn't go through");
+    expect(text(retry)).toContain(
+      "₦64,500.00 for your Fowlex subscription (Declined). We'll try your card again on 16 March 2027",
+    );
+    const last = t.paymentFailed({ ...base, reason: "", nextTry: null, readOnlyOn: "2027-03-27" });
+    expect(last.subject).toBe("Your Fowlex subscription is overdue");
+    expect(text(last)).toContain("subscription. That was the last try. Pay by 27 March 2027");
+    const bare = t.paymentFailed({ ...base, nextTry: null, readOnlyOn: null });
+    expect(text(bare)).toContain("That was the last try. Pay by card or transfer to keep everything running.");
+    const readOnly = t.subscriptionReadOnly({ name: "Ada Obi", link: LINK });
+    expect(text(readOnly)).toContain(`Pay now: ${LINK}`);
+  });
 });

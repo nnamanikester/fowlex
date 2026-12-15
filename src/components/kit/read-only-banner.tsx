@@ -1,0 +1,84 @@
+import Link from "next/link";
+import { Eye } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+
+/** Where a read-only business pays: its billing page (owners only). */
+export const BILLING_PAGE = "/settings/billing";
+
+/**
+ * Across the top of every page while the business only reads (its subscription isn't paid): calm,
+ * not an alarm. Nothing is lost; owners get the way to pay, everyone else is told who can.
+ */
+export function ReadOnlyBanner({ canPay, className }: { canPay: boolean; className?: string }) {
+  return (
+    <div
+      role="status"
+      aria-label="Read-only"
+      className={cn(
+        "flex h-8 items-center justify-center gap-2.5 border-b border-info-line bg-info-subtle px-4 text-xs font-medium text-info-fg",
+        className,
+      )}
+    >
+      <Eye className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">
+        Read-only until the subscription is paid.
+        <span className="hidden sm:inline"> Everything you recorded is here.</span>
+        {!canPay && <span className="hidden sm:inline"> An owner can pay.</span>}
+      </span>
+      {canPay && (
+        <Link href={BILLING_PAGE} className="focus-ring shrink-0 rounded font-bold underline underline-offset-2">
+          Pay now
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const lagosDay = (iso: string) =>
+  new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }).format(new Date(iso));
+
+/**
+ * Across the top while a subscription payment is due (a refused charge being retried, or its grace
+ * days): when the card is tried again, or the day it turns read-only, and, for owners, the way to
+ * pay now. Shown every day until it's paid.
+ */
+export function PaymentDueBanner({
+  canPay,
+  due,
+  className,
+}: {
+  canPay: boolean;
+  due: { status: "past_due" | "grace"; nextRetryAt: string | null; graceEndsAt: string | null };
+  className?: string;
+}) {
+  const next =
+    due.status === "grace"
+      ? due.graceEndsAt
+        ? ` Read-only from ${lagosDay(due.graceEndsAt)} unless it's paid.`
+        : " Read-only soon unless it's paid."
+      : due.nextRetryAt
+        ? ` We'll try the card again on ${lagosDay(due.nextRetryAt)}.`
+        : "";
+  return (
+    <div
+      role="status"
+      aria-label="Payment due"
+      className={cn(
+        "flex h-8 items-center justify-center gap-2.5 border-b border-warning-line bg-warning-subtle px-4 text-xs font-medium text-warning-fg",
+        className,
+      )}
+    >
+      <span className="truncate">
+        The subscription payment didn&apos;t go through.
+        <span className="hidden sm:inline">{next}</span>
+        {!canPay && <span className="hidden sm:inline"> An owner can pay.</span>}
+      </span>
+      {canPay && (
+        <Link href={BILLING_PAGE} className="focus-ring shrink-0 rounded font-bold underline underline-offset-2">
+          Pay now
+        </Link>
+      )}
+    </div>
+  );
+}

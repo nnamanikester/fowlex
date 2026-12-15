@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, Copy, FlaskConical, RotateCw, Share2 } from "lucide-react";
 
+import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
 import type { CollectionView } from "@/lib/collections/service";
@@ -23,7 +24,8 @@ const naira = (kobo: number) => (kobo % 100 ? formatNaira(kobo) : formatNaira(ko
  * A bank account to pay one bill into, laid out like a transfer slip to read across a counter: the
  * amount on top, then the bank, the account number (tap it to copy) and the name. It watches for
  * the money and turns into "Paid" by itself. `checkUrl` is where to ask; `onNew` gets a fresh
- * account when this one runs out.
+ * account when this one runs out. `showCharges` (the farm's own screens) adds the split of the
+ * money: Paystack's fee and Fowlex's charge the farm carries, and what reaches it.
  */
 export function TransferAccount({
   collection: initial,
@@ -31,6 +33,7 @@ export function TransferAccount({
   onPaid,
   onNew,
   simulated = false,
+  showCharges = false,
 }: {
   collection: CollectionView;
   checkUrl: (id: string) => string;
@@ -38,6 +41,7 @@ export function TransferAccount({
   onNew?: () => void;
   /** Paystack is simulated: offer a button that pays it, to try the flow. */
   simulated?: boolean;
+  showCharges?: boolean;
 }) {
   const [c, setC] = React.useState(initial);
   const [now, setNow] = React.useState(() => Date.now());
@@ -136,6 +140,9 @@ export function TransferAccount({
               : `For ${c.invoiceNumber}, and nothing else`}
           </p>
         </div>
+        {showCharges && initial.charges && (
+          <ChargeSummary charges={initial.charges} className="border-b border-line px-5 py-4" />
+        )}
         <dl className="divide-y divide-line">
           <div className="flex items-center justify-between gap-3 px-5 py-3">
             <dt className="text-sm text-fg-muted">Bank</dt>

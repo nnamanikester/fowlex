@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { WhatIf } from "./_components/what-if";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
+import { RequireFeature } from "../../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { LinkButton } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/current-user";
@@ -18,18 +19,20 @@ export const metadata: Metadata = { title: "What if" };
 export default function WhatIfPage() {
   return (
     <RequirePermission permission="finance.read">
-      <PageHeader
-        title="What if"
-        description="Try other chick and feed prices, death rates, selling prices and batches a month, and see what the farm in view (or every farm) would make."
-        actions={
-          <LinkButton href="/forecasts" variant="secondary">
-            Forecasts
-          </LinkButton>
-        }
-      />
-      <Suspense fallback={<PageSkeleton />}>
-        <Planner />
-      </Suspense>
+      <RequireFeature feature="what_if">
+        <PageHeader
+          title="What if"
+          description="Try other chick and feed prices, death rates, selling prices and batches a month, and see what the farm in view (or every farm) would make."
+          actions={
+            <LinkButton href="/forecasts" variant="secondary">
+              Forecasts
+            </LinkButton>
+          }
+        />
+        <Suspense fallback={<PageSkeleton />}>
+          <Planner />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

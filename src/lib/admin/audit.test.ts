@@ -111,7 +111,15 @@ describe("adminAction", () => {
   });
 
   it("knows which changes are risky", () => {
-    for (const action of ["refund.issue", "data.delete", "wallet.correct", "business.suspend", "treasury.withdraw"])
+    for (const action of [
+      "refund.issue",
+      "data.delete",
+      "wallet.correct",
+      "business.suspend",
+      "treasury.withdraw",
+      "withdrawal.review",
+      "withdrawals.freeze",
+    ])
       expect(isRisky(action)).toBe(true);
     expect(isRisky("plans.edit", "price")).toBe(true);
     expect(isRisky("plans.edit", "name")).toBe(false);

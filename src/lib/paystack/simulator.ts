@@ -1,7 +1,7 @@
-import { chargeFee } from "./fees";
 import "server-only";
 
 import type { PaystackResponse } from "./client";
+import { paymentFee } from "./fees";
 
 /**
  * A stand-in for Paystack's API, for development and the e2e suite (PAYSTACK_SIMULATE=1, never in
@@ -14,7 +14,10 @@ import type { PaystackResponse } from "./client";
  * - at the test bank (001), any number is "TEST ACCOUNT", as with Paystack's test keys.
  *
  * Transfers settle at once (success or failure), and the balance starts at ₦10,000,000. Every
- * change to the balance is written to its ledger, as Paystack's /balance/ledger lists them.
+ * change to the balance is written to its ledger, as Paystack's /balance/ledger lists them: a paid
+ * charge adds what Paystack keeps of it (the amount less its fee), a transfer takes the amount and
+ * its fee, a refund takes the refund, each naming its transaction, transfer or refund (`model_row`),
+ * which /transaction/:id, /transfer/:id and /refund/:id give the reference of.
  */
 export const SIMULATED_BANKS = [
   { code: "001", name: "Test Bank" },
@@ -62,6 +65,8 @@ export type LedgerRow = {
 };
 /** A one-off transfer account for a payment, and whether the money has come in. */
 type Charge = {
+  /** Paystack's id for the transaction. */
+  id: number;
   reference: string;
   amount: number;
   email: string;
@@ -77,6 +82,18 @@ type State = {
   transfers: Map<string, Transfer>;
   otp: boolean;
   ledger: LedgerRow[];
+  refunds: { id: number; reference: string; amount: number }[];
+};
+/** Paystack's test card, as an authorization it can charge again. */
+const SIMULATED_CARD = {
+  authorization_code: "AUTH_simulated",
+  reusable: true,
+  last4: "4081",
+  card_type: "visa",
+  exp_month: "12",
+  exp_year: "2030",
+  bank: "TEST BANK",
+  channel: "card",
 };
 const g = globalThis as typeof globalThis & { __fowlexPaystack?: State };
 const fresh = (balance: number, otp: boolean): State => ({
@@ -86,6 +103,7 @@ const fresh = (balance: number, otp: boolean): State => ({
   transfers: new Map(),
   otp,
   ledger: [],
+  refunds: [],
 });
 const state = () => (g.__fowlexPaystack ??= fresh(1_000_000_000, false));
 
@@ -111,7 +129,8 @@ export function simulateLedger(difference: number, reason: string, model: string
   move(difference, reason, model, state().ledger.length + 1);
 }
 
-export { chargeFee };
+/** The simulator stands for a Nigerian Paystack account: its fee on a payment, in kobo. */
+export const chargeFee = (amount: number) => paymentFee(amount, { countryCode: "NG", currency: "NGN" });
 
 /** A charge the simulator holds: for its checkout page. */
 export function simulatedCharge(reference: string) {
@@ -119,11 +138,18 @@ export function simulatedCharge(reference: string) {
   return c ? { reference: c.reference, amount: c.amount, paid: c.paid, callback: c.callback ?? "" } : null;
 }
 
+/** A charge is paid: what Paystack keeps of it (the amount less its fee) lands in the balance, once. */
+function land(c: Charge) {
+  if (c.paid) return;
+  c.paid = true;
+  move(c.amount - chargeFee(c.amount), `Payment ${c.reference}`, "Transaction", c.id);
+}
+
 /** The customer pays into a one-off transfer account (in the simulator, at once). */
 export function payCharge(reference: string) {
   const c = state().charges.get(reference);
   if (!c) return false;
-  c.paid = true;
+  land(c);
   return true;
 }
 
@@ -235,7 +261,14 @@ export function simulate<T>(
       const expiresAt = String(
         (b.bank_transfer as { account_expires_at?: string } | undefined)?.account_expires_at ?? "",
       );
-      s.charges.set(reference, { reference, amount, email: String(b.email), paid: false, expiresAt });
+      s.charges.set(reference, {
+        id: s.charges.size + 1,
+        reference,
+        amount,
+        email: String(b.email),
+        paid: false,
+        expiresAt,
+      });
       return ok(
         {
           status: "pending_bank_transfer",
@@ -256,7 +289,15 @@ export function simulate<T>(
       const callback = String(b.callback_url ?? "");
       if (!reference || !(amount > 0) || !b.email || !callback) return no(400, "Invalid transaction");
       if (s.charges.has(reference)) return no(400, "Duplicate Transaction Reference");
-      s.charges.set(reference, { reference, amount, email: String(b.email), paid: false, expiresAt: "", callback });
+      s.charges.set(reference, {
+        id: s.charges.size + 1,
+        reference,
+        amount,
+        email: String(b.email),
+        paid: false,
+        expiresAt: "",
+        callback,
+      });
       // The simulator's own checkout page, on the app's address.
       const url = `${new URL(callback).origin}/dev/paystack/checkout?reference=${encodeURIComponent(reference)}`;
       return ok(
@@ -269,12 +310,67 @@ export function simulate<T>(
       const c = s.charges.get(decodeURIComponent(charge[1]));
       if (!c) return no(404, "Transaction reference not found");
       return ok({
+        id: c.id,
         status: c.paid ? "success" : "ongoing",
         amount: c.amount,
         fees: c.paid ? chargeFee(c.amount) : null,
         paid_at: c.paid ? new Date().toISOString() : null,
         reference: c.reference,
+        // A checkout (Fowlex's billing) is paid with the test card, which can be charged again.
+        ...(c.paid && c.callback && { channel: "card", customer: { email: c.email }, authorization: SIMULATED_CARD }),
       });
+    }
+    // A saved card charged again (Fowlex's renewals): always paid, once per reference.
+    if (method === "POST" && path === "/transaction/charge_authorization") {
+      const reference = String(b.reference ?? "");
+      const amount = Number(b.amount);
+      if (s.charges.has(reference)) return no(400, "Duplicate Transaction Reference");
+      const c: Charge = {
+        id: s.charges.size + 1,
+        reference,
+        amount,
+        email: String(b.email),
+        paid: false,
+        expiresAt: "",
+      };
+      s.charges.set(reference, c);
+      land(c);
+      return ok(
+        {
+          status: "success",
+          amount,
+          fees: chargeFee(amount),
+          paid_at: new Date().toISOString(),
+          reference,
+          channel: "card",
+          authorization: SIMULATED_CARD,
+        },
+        "Charge attempted",
+      );
+    }
+    if (method === "POST" && path === "/refund") {
+      const c = s.charges.get(String(b.transaction ?? ""));
+      const amount = Number(b.amount ?? c?.amount ?? 0);
+      if (c && amount > 0) {
+        const refund = { id: s.refunds.length + 1, reference: c.reference, amount };
+        s.refunds.push(refund);
+        move(-amount, `Refund of ${c.reference}`, "Refund", refund.id);
+      }
+      return ok({ status: "pending" }, "Refund has been queued");
+    }
+    const fetched = /^\/(transaction|transfer|refund)\/(\d+)$/.exec(path);
+    if (method === "GET" && fetched) {
+      const id = Number(fetched[2]);
+      const found =
+        fetched[1] === "transaction"
+          ? [...s.charges.values()].find((c) => c.id === id)
+          : fetched[1] === "transfer"
+            ? [...s.transfers.values()].find((t) => t.id === id)
+            : s.refunds.find((r) => r.id === id);
+      if (!found) return no(404, `${fetched[1]} not found`);
+      return ok(
+        fetched[1] === "refund" ? { id, transaction_reference: found.reference } : { id, reference: found.reference },
+      );
     }
     if (method === "GET" && path === "/balance/ledger") {
       // Newest first, like Paystack; `from` keeps rows at or after it.

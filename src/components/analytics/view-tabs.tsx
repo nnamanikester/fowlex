@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { useFeature } from "@/lib/workspace";
 
 export const VIEWS = ["analytics", "list"] as const;
 export type View = (typeof VIEWS)[number];
@@ -26,6 +27,8 @@ export function ViewTabs({
   /** The rest of the address to keep (period, filters). */
   query?: Record<string, string | string[] | undefined>;
 }) {
+  // Without analytics in the plan there's only the list: no tabs to choose between.
+  const analytics = useFeature("analytics");
   const href = (v: View) => {
     const params = new URLSearchParams();
     for (const [k, value] of Object.entries(query)) if (k !== "view" && typeof value === "string") params.set(k, value);
@@ -33,6 +36,7 @@ export function ViewTabs({
     const s = params.toString();
     return s ? `${path}?${s}` : path;
   };
+  if (!analytics) return null;
   return (
     <nav aria-label="Views" className="border-b border-line">
       <ul className="-mb-px flex gap-6">

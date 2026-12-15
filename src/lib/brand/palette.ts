@@ -117,10 +117,10 @@ export function brandPalette(brand: Partial<BrandSetting> | null | undefined): P
 
 /**
  * The palette a business's pages, emails and PDFs are drawn with: its colours when its plan
- * includes them (brandColours), else null for Fowlex's own look.
+ * includes them (branding), else null for Fowlex's own look.
  */
 export function paletteFor(settings: { brand?: Partial<BrandSetting> | null } | null | undefined, business?: PlanHolder) {
-  return planAllows(business, "brandColours") ? brandPalette(settings?.brand) : null;
+  return planAllows(business, "branding") ? brandPalette(settings?.brand) : null;
 }
 
 /** A colour reading on the charcoal sidebar: the selected page, in the business's colour. */

@@ -4,7 +4,8 @@
  * Each template's main link is its first: the plain-text version lists it first too.
  */
 import type { Block, EmailContent } from "./layout";
-import { formatNaira } from "@/lib/money";
+import { formatMoney, formatNaira } from "@/lib/money";
+import type { Charges } from "@/lib/money/charges";
 
 export type Built = { subject: string } & EmailContent;
 
@@ -143,6 +144,8 @@ export function invoiceOverdue(p: {
   daysLate: number;
   balanceKobo: number;
   payLink: string;
+  /** The farm's own account, for a farm customers pay directly. */
+  bank?: { name: string; account: string; accountName: string } | null;
 }): Built {
   return {
     subject: `Reminder: invoice ${p.number} is ${p.daysLate} day${p.daysLate === 1 ? "" : "s"} past due`,
@@ -166,6 +169,16 @@ export function invoiceOverdue(p: {
       ...(p.payLink
         ? [{ kind: "button", label: `Pay ${formatNaira(p.balanceKobo)} now`, href: p.payLink } as const]
         : []),
+      ...(p.bank
+        ? [
+            {
+              kind: "note",
+              tone: "info",
+              title: p.payLink ? "Or pay by bank transfer" : "Pay by bank transfer",
+              text: `${p.bank.accountName}, ${p.bank.name} **${p.bank.account}**, with ${p.number} as the reference.`,
+            } as const,
+          ]
+        : []),
       {
         kind: "text",
         text: "If you've paid already, thank you: please ignore this. Reply to us if anything looks wrong.",
@@ -185,8 +198,15 @@ export function paymentReceipt(p: {
   reference: string;
   balanceKobo: number;
   link: string;
+  /**
+   * The split of a payment made through Paystack (chargesFor): the charges the farm carries on it,
+   * listed so the receipt shows what the pay page showed. The customer paid the amount either way.
+   */
+  charges?: Pick<Charges, "paystackFee" | "fowlexCharge" | "net"> | null;
 }): Built {
   const paidOff = p.balanceKobo <= 0;
+  const carried = (label: string, minor: number) =>
+    minor > 0 ? [{ label: `${label}, paid by ${p.farm}`, value: formatNaira(minor) }] : [];
   return {
     subject: `Payment received: ${formatNaira(p.amountKobo)} for ${p.number}`,
     preheader: paidOff
@@ -204,6 +224,13 @@ export function paymentReceipt(p: {
           { label: "On", value: longDay(p.date) },
           { label: "By", value: p.method },
           ...(p.reference ? [{ label: "Reference", value: p.reference }] : []),
+          ...(p.charges
+            ? [
+                ...carried("Paystack's fee", p.charges.paystackFee),
+                ...carried("Fowlex's charge", p.charges.fowlexCharge),
+                { label: `${p.farm} receives`, value: formatNaira(p.charges.net) },
+              ]
+            : []),
           { label: "Left to pay", value: paidOff ? "Nothing: paid in full" : formatNaira(p.balanceKobo) },
         ],
       },
@@ -746,5 +773,298 @@ export function monthlySummary(p: {
       { kind: "button", label: "Open the month in Fowlex", href: p.link },
     ],
     reason: "You get this as an owner, on the first of each month.",
+  };
+}
+
+// ——— Fowlex billing: the business's own subscription ———
+
+export function dealEnding(p: { name: string; deal: string; endDate: string; link: string }): Built {
+  return {
+    subject: `Your Fowlex deal ends on ${longDay(p.endDate)}`,
+    preheader: `${p.deal}, until ${longDay(p.endDate)}. After that, your plan's usual price.`,
+    title: "Your deal ends soon",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `The deal agreed with Fowlex (${p.deal}) ends on **${longDay(p.endDate)}**. Renewals after that are at your plan's usual price. Nothing else changes, and everything you recorded stays as it is.`,
+      },
+      { kind: "button", label: "See your billing", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+export function trialEnding(p: { name: string; days: number; endDate: string; hasCard: boolean; link: string }): Built {
+  const when = p.days === 1 ? "tomorrow" : `in ${p.days} days`;
+  return {
+    subject: `Your Fowlex trial ends ${when}`,
+    preheader: p.hasCard
+      ? `On ${longDay(p.endDate)} your card is charged, and everything carries on.`
+      : `On ${longDay(p.endDate)}. Choose a plan to keep everything running.`,
+    title: `Your trial ends ${when}`,
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.hasCard
+          ? `Your free trial ends on **${longDay(p.endDate)}**. Your card on file is charged then for your plan, and everything carries on as it is.`
+          : `Your free trial ends on **${longDay(p.endDate)}**. Choose a plan and pay by card or transfer to keep everything running. If not, Fowlex turns read-only: everything you recorded stays, ready for when you pay.`,
+      },
+      { kind: "button", label: p.hasCard ? "See your billing" : "Choose a plan", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+/** Its data has been kept a while, read-only: it's to be deleted on a day, unless the business pays. */
+export function dataDeletionScheduled(p: { name: string; business: string; date: string; link: string }): Built {
+  return {
+    subject: `${p.business}'s data on Fowlex is to be deleted on ${longDay(p.date)}`,
+    preheader: "Pay to keep everything, or export what you need before then.",
+    title: "Your data is to be deleted",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `${p.business} has been read-only on Fowlex for a while, so its records are to be deleted on **${longDay(p.date)}**. Pay for a plan before then and everything stays, as you left it. Until then you can still open and export all of it.`,
+      },
+      { kind: "button", label: "Keep my data", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+export function trialEnded(p: { name: string; link: string }): Built {
+  return {
+    subject: "Your Fowlex trial has ended",
+    preheader: "Everything you recorded is kept. Pay to carry on where you left off.",
+    title: "Your trial has ended",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Your free trial has ended, so Fowlex is read-only for now: you and your team can see everything, and change nothing. Nothing is lost. Pay for a plan, by card or transfer, and everything comes back as you left it.",
+      },
+      { kind: "button", label: "Choose a plan and pay", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+/**
+ * A charge for the subscription didn't go through: the first try, or a retry. Says what happens
+ * next (the next try, or the day it turns read-only) and gives the way to pay now.
+ */
+export function paymentFailed(p: {
+  name: string;
+  amountKobo: number;
+  reason: string;
+  /** The day of the next try; null when the tries are over. */
+  nextTry: string | null;
+  /** The day Fowlex turns read-only, once the tries are over. */
+  readOnlyOn: string | null;
+  link: string;
+}): Built {
+  const why = p.reason ? ` (${p.reason.replace(/\.$/, "")})` : "";
+  const next = p.nextTry
+    ? `We'll try your card again on **${longDay(p.nextTry)}**. You can pay now instead, by card or transfer, and nothing changes.`
+    : p.readOnlyOn
+      ? `That was the last try. Pay by **${longDay(p.readOnlyOn)}**, by card or transfer, to keep everything running. After that Fowlex turns read-only until it's paid: everything you recorded stays.`
+      : "That was the last try. Pay by card or transfer to keep everything running.";
+  return {
+    subject: p.nextTry ? "Your Fowlex payment didn't go through" : "Your Fowlex subscription is overdue",
+    preheader: p.nextTry
+      ? `We'll try again on ${longDay(p.nextTry)}, or pay now.`
+      : `Pay ${formatNaira(p.amountKobo)} to keep everything running.`,
+    title: p.nextTry ? "Your payment didn't go through" : "Your subscription is overdue",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `We couldn't take **${formatNaira(p.amountKobo)}** for your Fowlex subscription${why}. ${next}`,
+      },
+      { kind: "button", label: "Pay now", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+/** Fowlex's invoice and receipt for a subscription payment, the PDF attached. */
+export function subscriptionReceipt(p: {
+  name: string;
+  number: string;
+  amountKobo: number;
+  plan: string;
+  period: { from: string; to: string } | null;
+  link: string;
+}): Built {
+  const period = p.period ? `, for ${longDay(p.period.from)} to ${longDay(p.period.to)}` : "";
+  return {
+    subject: `Your Fowlex receipt ${p.number}`,
+    preheader: `${formatNaira(p.amountKobo)} for Fowlex ${p.plan}. The invoice and receipt is attached.`,
+    title: "Thank you for your payment",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text:
+          p.amountKobo === 0
+            ? `Your deal with Fowlex covers Fowlex ${p.plan}${period}, so there was nothing to pay. The invoice ${p.number} is attached for your records.`
+            : `We received **${formatNaira(p.amountKobo)}** for Fowlex ${p.plan}${period}. Your invoice and receipt ${p.number} is attached, and on your billing page. It's in your expenses too, under Software subscription.`,
+      },
+      { kind: "button", label: "See your billing", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+/** The grace days ran out: Fowlex is read-only for the business until it pays. */
+export function subscriptionReadOnly(p: { name: string; link: string }): Built {
+  return {
+    subject: "Fowlex is read-only until your subscription is paid",
+    preheader: "Everything you recorded is kept. Pay to carry on where you left off.",
+    title: "Fowlex is read-only for now",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Your subscription wasn't paid, so Fowlex is read-only for now: you and your team can see and export everything, and change nothing. Nothing is lost. Pay by card or transfer, and everything comes back at once, as you left it.",
+      },
+      { kind: "button", label: "Pay now", href: p.link },
+    ],
+    reason: "You get this as an owner: the business's Fowlex subscription is yours.",
+  };
+}
+
+// ——— The wallet: two-step codes, withdrawals and the bank account ———
+
+const CODE_FOR: Record<string, string> = {
+  withdraw: "withdraw from the wallet",
+  approve: "approve a withdrawal",
+  bank: "change the bank account for withdrawals",
+  pin: "set your withdrawal PIN",
+  settings: "change who may withdraw",
+};
+
+/** A two-step code: six digits, for one thing, for a few minutes. */
+export function verificationCode(p: { name: string; code: string; purpose: string; minutes: number }): Built {
+  const what = CODE_FOR[p.purpose] ?? "confirm what you're doing";
+  return {
+    subject: `Your Fowlex code: ${p.code}`,
+    preheader: `To ${what}. It works for ${p.minutes} minutes.`,
+    title: "Your code",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: `Enter this code in Fowlex to ${what}.` },
+      { kind: "code", label: "Code", value: p.code },
+      {
+        kind: "note",
+        tone: "warning",
+        text: `It works once, for ${p.minutes} minutes. Fowlex never asks for it by phone or chat. If you didn't ask for it, someone may have your password: change it now.`,
+      },
+    ],
+    reason: "You get this because a code was asked for on your account.",
+  };
+}
+
+/** What a withdrawal is waiting for, in words. */
+const NEXT: Record<string, string> = {
+  approval: "It waits for another owner to approve it, for 24 hours.",
+  review: "Fowlex checks it first, usually within a working day.",
+  pending: "It's on its way to the bank.",
+};
+
+/** A withdrawal was asked for: every owner hears of it. */
+export function withdrawalAsked(p: {
+  name: string;
+  by: string;
+  amount: number;
+  currency: string;
+  account: string;
+  status: string;
+  link: string;
+}): Built {
+  const money = formatMoney(p.amount, p.currency);
+  return {
+    subject: `Withdrawal of ${money} by ${p.by}`,
+    preheader: `To ${p.account}. ${NEXT[p.status] ?? ""}`.trim(),
+    title: "Money is leaving the wallet",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: `**${p.by}** asked to withdraw **${money}** from the wallet to ${p.account}.` },
+      ...(NEXT[p.status] ? [{ kind: "text", text: NEXT[p.status] } as const] : []),
+      { kind: "button", label: "See the wallet", href: p.link },
+      {
+        kind: "note",
+        tone: "warning",
+        text: "Not expected? Tell Fowlex at once (reply to this email), and change your password.",
+      },
+    ],
+    reason: "You get this as an owner: every withdrawal is told to every owner.",
+  };
+}
+
+const OUTCOME: Record<string, { title: string; text: string }> = {
+  success: { title: "Withdrawal sent", text: "reached the bank" },
+  failed: { title: "Withdrawal didn't go through", text: "didn't go through; the money is back in the wallet" },
+  reversed: { title: "Withdrawal came back", text: "was returned by the bank; the money is back in the wallet" },
+  rejected: { title: "Withdrawal stopped", text: "was stopped; the money is back in the wallet" },
+  expired: {
+    title: "Withdrawal not approved in time",
+    text: "wasn't approved by another owner within 24 hours; the money is back in the wallet",
+  },
+  cancelled: { title: "Withdrawal cancelled", text: "was cancelled; the money is back in the wallet" },
+};
+
+/** Where a withdrawal ended up. */
+export function withdrawalOutcome(p: {
+  name: string;
+  amount: number;
+  currency: string;
+  account: string;
+  status: string;
+  reason: string;
+  link: string;
+}): Built {
+  const o = OUTCOME[p.status] ?? OUTCOME.cancelled;
+  const money = formatMoney(p.amount, p.currency);
+  return {
+    subject: `${o.title}: ${money}`,
+    preheader: `The withdrawal to ${p.account} ${o.text}.`,
+    title: o.title,
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: `The withdrawal of **${money}** to ${p.account} ${o.text}.` },
+      ...(p.reason ? [{ kind: "note", tone: "info", title: "Why", text: p.reason } as const] : []),
+      { kind: "button", label: "See the wallet", href: p.link },
+    ],
+    reason: "You get this as an owner: every withdrawal is told to every owner.",
+  };
+}
+
+/** The bank account for withdrawals was added or changed: every owner hears of it. */
+export function withdrawalBankChanged(p: {
+  name: string;
+  by: string;
+  account: string;
+  hours: number;
+  link: string;
+}): Built {
+  return {
+    subject: "The bank account for withdrawals changed",
+    preheader: `${p.by} set it to ${p.account}. Withdrawals wait ${p.hours} hours.`,
+    title: "New bank account for withdrawals",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: `**${p.by}** set the business's bank account for withdrawals to **${p.account}**.` },
+      {
+        kind: "note",
+        tone: "warning",
+        text: `For safety, nothing can be withdrawn for the next ${p.hours} hours. Not expected? Tell Fowlex at once (reply to this email): staff can freeze withdrawals.`,
+      },
+      { kind: "button", label: "See the wallet", href: p.link },
+    ],
+    reason: "You get this as an owner: changes to where money is withdrawn are told to every owner.",
   };
 }

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 
 import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
 import { paletteFor } from "@/lib/brand/palette";
+import { entitlementsOf } from "@/lib/plans/entitlements";
 import { today } from "@/lib/dates";
 import { moneyScopeOf } from "@/lib/farms/service";
 import { buildReport, readOptions, REPORTS, type ReportKind } from "@/lib/reports/build";
@@ -26,7 +27,7 @@ export const GET = apiRoute(async (request: Request, context: RouteContext<"/api
           address: settings.address,
           phone: settings.phone,
           email: settings.email,
-          colours: paletteFor(settings),
+          colours: paletteFor(settings, await entitlementsOf(actor.businessId)),
         }),
       ),
       {

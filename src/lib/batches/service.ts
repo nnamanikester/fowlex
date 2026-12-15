@@ -19,6 +19,7 @@ import {
 import { liveBirds, removedBirds } from "./bird-count";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { requireFeature, requireLimit } from "@/lib/plans/guard";
 import { addDays, isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import {
@@ -313,6 +314,8 @@ export async function createBatch(
   { confirm = false, requestId }: { confirm?: boolean; requestId?: string } = {},
   today = lagosToday(),
 ): Promise<{ batch: BatchView; created: boolean }> {
+  // Layer flocks are their own feature in the plan.
+  if (input.type === "layer") await requireFeature("layers", actor.businessId);
   const values = clean(input, today);
   await connectDb();
   const id = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
@@ -322,6 +325,8 @@ export async function createBatch(
   };
   const retried = await existing();
   if (retried) return retried;
+  // Any batch counts towards the plan's active batches.
+  await requireLimit("active_batches", actor.businessId);
 
   const warnings = await placementWarnings(actor.farmId, values, today);
   if (warnings.length && !confirm) throw needsConfirmation(warnings);
@@ -582,6 +587,7 @@ export async function closeBatch(
 export async function reopenBatch(actor: CurrentUser, id: string, today = lagosToday()) {
   const batch = await load(actor, id);
   if (batch.status !== "closed") throw new HttpError(409, "not_closed", `${batch.code} isn't closed.`);
+  await requireLimit("active_batches", actor.businessId);
   batch.set({ status: "selling", closedOn: null });
   await batch.save();
   return (await getBatch(actor.farmId, id, today))!;

@@ -19,6 +19,7 @@ import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { formatNaira } from "@/lib/money";
 import type { RecurringView } from "@/lib/recurring/service";
 import { ordinal } from "@/lib/recurring/rules";
+import { useFeature } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
@@ -32,8 +33,10 @@ export function RepeatsPanel({
   categories: CategoryView[];
   canWrite: boolean;
 }) {
+  // Monthly repeats are recurring expenses: without them in the plan, there's nothing to show.
+  const included = useFeature("recurring");
   const [editing, setEditing] = React.useState<RecurringView | null>(null);
-  if (!recurring.length) return null;
+  if (!included || !recurring.length) return null;
   const monthly = recurring.filter((r) => r.active).reduce((n, r) => n + r.amountKobo, 0);
   return (
     <>

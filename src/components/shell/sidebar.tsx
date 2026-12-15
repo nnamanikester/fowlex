@@ -4,7 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Search } from "lucide-react";
+import { LockKeyhole, Search } from "lucide-react";
 
 import { AccountMenu } from "./account-menu";
 import { BatchSwitcher } from "./batch-switcher";
@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
  */
 export function Sidebar({ rail = false }: { rail?: boolean }) {
   const pathname = usePathname();
-  const { me, badges } = useWorkspace();
+  const { me, badges, allows } = useWorkspace();
   const { openPalette } = useShell();
   const mod = useModKey();
   const groups = navFor(me.role);
@@ -122,14 +122,16 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
               </p>
             )}
             <ul className="space-y-0.5">
-              {group.items.map(({ href, label, icon: Icon, key }) => {
+              {group.items.map(({ href, label, icon: Icon, key, feature }) => {
                 const active = isActive(pathname, href);
+                // A page the plan doesn't include stays in the nav, with a small lock: it opens to say so.
+                const locked = !!feature && !allows(feature);
                 return (
                   <li key={href}>
                     <Link
                       href={href}
                       aria-current={active ? "page" : undefined}
-                      aria-label={badgeLabel(label, badges[href])}
+                      aria-label={locked ? `${label}, not in your plan` : badgeLabel(label, badges[href])}
                       aria-keyshortcuts={`G ${key.toUpperCase()}`}
                       className={cn(
                         "focus-ring group relative flex h-10 items-center gap-3 rounded-xl text-sm font-semibold transition-colors duration-150",
@@ -146,6 +148,7 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
                       ) : (
                         <>
                           <span className="flex-1 truncate">{label}</span>
+                          {locked && <LockKeyhole className="size-3.5 shrink-0 text-nav-subtle" aria-hidden />}
                           {badges[href] ? <NavBadge count={badges[href]} /> : null}
                           <span
                             aria-hidden

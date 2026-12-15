@@ -56,6 +56,7 @@ describe.each(["production", "development"])("page data in %s", (env) => {
       loadSupplierBalances,
       loadSuppliers,
       loadTeam,
+      loadEntitlements,
     } = await import("./page-data");
     const actor = await owner();
     await AuditLogModel.create({ farmId: actor.farmId, action: "create", model: "User", docId: actor.id });
@@ -79,7 +80,8 @@ describe.each(["production", "development"])("page data in %s", (env) => {
     expect(await loadRecurring(actor.businessId)).toEqual([]);
     expect((await loadBatchCosts(actor.businessId, actor.farmId, actor.id)).totalKobo).toBe(0);
     expect(await loadEmployees(actor.businessId)).toEqual([]);
-    expect(cacheLife.mock.calls.length).toBe(env === "production" ? 19 : 0);
+    expect((await loadEntitlements(actor.businessId)).everything).toBe(true);
+    expect(cacheLife.mock.calls.length).toBe(env === "production" ? 20 : 0);
     if (env === "production") expect(cacheLife).toHaveBeenCalledWith("session");
     cacheLife.mockClear();
   });

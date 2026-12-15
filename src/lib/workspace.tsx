@@ -4,6 +4,7 @@ import * as React from "react";
 
 import type { MembershipChoice } from "@/lib/auth/memberships";
 import { can as roleCan, type Permission, type Role } from "@/lib/auth/permissions";
+import { FEATURE_KEYS, type FeatureKey } from "@/lib/plans/features";
 import type { FarmOption } from "@/lib/farms/view";
 import { useStored } from "@/lib/use-stored";
 
@@ -35,6 +36,8 @@ type Workspace = {
   /** Every business they work in (the one open is `membershipId`), for the business switcher. */
   businesses: MembershipChoice[];
   can: (permission: Permission) => boolean;
+  /** Whether the business's plan (with anything switched for it) includes a feature. */
+  allows: (feature: FeatureKey) => boolean;
   /** Batches on the farm now (active or selling), newest first. */
   batches: BatchSummary[];
   /** The batch the farm pages focus on; null when there are none. */
@@ -48,6 +51,7 @@ const WorkspaceContext = React.createContext<Workspace | null>(null);
 const NO_BADGES: Record<string, number> = {};
 const NO_FARMS: FarmOption[] = [];
 const NO_BUSINESSES: MembershipChoice[] = [];
+const EVERY_FEATURE: FeatureKey[] = FEATURE_KEYS;
 
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
@@ -60,6 +64,7 @@ export function WorkspaceProvider({
   businesses = NO_BUSINESSES,
   batches,
   badges = NO_BADGES,
+  features = EVERY_FEATURE,
   children,
 }: {
   me: Me;
@@ -71,6 +76,8 @@ export function WorkspaceProvider({
   businesses?: MembershipChoice[];
   batches: BatchSummary[];
   badges?: Record<string, number>;
+  /** What the business's plan includes; everything when not given. */
+  features?: FeatureKey[];
   children: React.ReactNode;
 }) {
   const [chosen, setChosen] = useStored("fowlex_batch", "");
@@ -85,12 +92,13 @@ export function WorkspaceProvider({
       canSeeAll,
       businesses,
       can: (permission) => roleCan(me.role, permission),
+      allows: (feature) => features.includes(feature),
       batches,
       batch,
       setBatch: setChosen,
       badges,
     }),
-    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges],
+    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges, features],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
@@ -98,6 +106,16 @@ export function WorkspaceProvider({
 /** The name the business goes by (its app name, else its business name); empty outside the dashboard. */
 export function useBusinessName() {
   return React.useContext(WorkspaceContext)?.farmName ?? "";
+}
+
+/** The person's farms of the business; none outside the dashboard (no workspace). */
+export function useFarms(): FarmOption[] {
+  return React.useContext(WorkspaceContext)?.farms ?? [];
+}
+
+/** Whether the business's plan includes a feature; everything outside the dashboard (no workspace). */
+export function useFeature(feature: FeatureKey) {
+  return React.useContext(WorkspaceContext)?.allows(feature) ?? true;
 }
 
 export function useWorkspace() {

@@ -130,6 +130,22 @@ export async function checkAdminCode(
   return { ok: true, user, recoveryCodesLeft: null };
 }
 
+/**
+ * A signed-in staff member's authenticator code again, for a change that needs it (Fowlex's own
+ * withdrawal): right, unused and newer than the last one accepted (kept, so it can't be used again).
+ */
+export async function confirmWithAuthenticator(adminId: string, code: unknown, now = new Date()) {
+  await connectDb();
+  const user = await PlatformUserModel.findById(adminId).select("+totpSecret");
+  if (!user?.totpEnabledAt || !user.totpSecret) return false;
+  const step = matchStep(base32Decode(decryptSecret(user.totpSecret)), code, now, user.totpLastStep);
+  return (
+    step !== null &&
+    (await PlatformUserModel.updateOne({ _id: user._id, totpLastStep: { $lt: step } }, { totpLastStep: step }))
+      .modifiedCount === 1
+  );
+}
+
 export type Enrolment = { secret: string; uri: string; email: string; mustChangePassword: boolean };
 
 /**

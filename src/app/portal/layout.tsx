@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { BrandStyle } from "@/components/brand-style";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { paletteFor } from "@/lib/brand/palette";
-import { loadSettings } from "@/lib/page-data";
+import { loadEntitlements, loadSettings } from "@/lib/page-data";
+import { allows } from "@/lib/plans/entitlements";
 import { appNameOf } from "@/lib/settings/rules";
 
 /** The portal's tabs carry the business's name ("Customer portal · Green Acres"), not Fowlex's. */
@@ -24,8 +25,30 @@ export default function PortalLayout({ children }: LayoutProps<"/portal">) {
         <PortalBrand />
       </Suspense>
       <main id="main" className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8 sm:py-12">
-        {children}
+        <Suspense>
+          <PortalOpen>{children}</PortalOpen>
+        </Suspense>
       </main>
+    </div>
+  );
+}
+
+/**
+ * The portal is part of contracts: when the business's plan doesn't include them, its customers
+ * are told calmly to ask the farm, instead of an error. Their invoices and payments are kept.
+ */
+export async function PortalOpen({ children }: { children: React.ReactNode }) {
+  await connection();
+  const user = await getCurrentUser();
+  if (user?.role !== "customer" || allows(await loadEntitlements(user.businessId), "contracts")) return children;
+  const name = appNameOf(await loadSettings(user.businessId));
+  return (
+    <div className="mx-auto max-w-md space-y-2 py-16 text-center">
+      <h1 className="text-2xl font-bold text-fg-heading">The customer portal is closed for now</h1>
+      <p className="text-fg-muted">
+        {name || "The farm"} isn&apos;t using the customer portal at the moment. Ask them for your invoices and
+        statement; nothing you had here is lost.
+      </p>
     </div>
   );
 }
@@ -35,5 +58,9 @@ export async function PortalBrand() {
   await connection();
   const user = await getCurrentUser();
   if (user?.role !== "customer") return null;
-  return <BrandStyle palette={paletteFor(await loadSettings(user.businessId))} publicPage />;
+  const [settings, entitlements] = await Promise.all([
+    loadSettings(user.businessId),
+    loadEntitlements(user.businessId),
+  ]);
+  return <BrandStyle palette={paletteFor(settings, entitlements)} publicPage />;
 }

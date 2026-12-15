@@ -8,6 +8,7 @@ import { logEvent } from "@/lib/audit/events";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
+import { requireLimit } from "@/lib/plans/guard";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { checkPassword, normaliseEmail } from "@/lib/auth/service";
@@ -121,6 +122,8 @@ export async function inviteUser(
   const access = await farmAccessFrom(actor.businessId, input);
   if (await UserModel.exists({ businessId: actor.businessId, email }))
     throw new HttpError(409, "already_member", `${email} is already in this business.`);
+  // One more person, unless this replaces their earlier invite.
+  await requireLimit("team", actor.businessId, { email });
 
   const now = new Date();
   await InviteModel.updateMany(

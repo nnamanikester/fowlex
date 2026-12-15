@@ -47,9 +47,7 @@ describe("Finance with a farm in view", () => {
   it("says profit is the farm's and money in, out and owed is the whole business's", () => {
     render(<FinanceBoard data={data("f2")} farmName="South site" />);
     expect(screen.getByText(/Profit, costs and where the money goes are South site's/)).toBeTruthy();
-    expect(
-      screen.getByText(/Money in and out, the Paystack balance and money owed are the whole business's\./),
-    ).toBeTruthy();
+    expect(screen.getByText(/Money in and out, the wallet and money owed are the whole business's\./)).toBeTruthy();
     expect(screen.getByText("Whole business: what customers paid")).toBeTruthy();
     expect(screen.getByText("Whole business: ₦0.00 unpaid on invoices, by days past due.")).toBeTruthy();
   });

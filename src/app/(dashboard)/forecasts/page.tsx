@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { ForecastsBoard } from "./_components/forecasts-board";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
+import { RequireFeature } from "../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { LinkButton } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/current-user";
@@ -21,18 +22,20 @@ export const metadata: Metadata = { title: "Forecasts" };
 export default function ForecastsPage({ searchParams }: PageProps<"/forecasts">) {
   return (
     <RequirePermission permission="finance.read">
-      <PageHeader
-        title="Forecasts"
-        description="What the farm in view (or every farm) is likely to earn: from the batches growing now, and from the trend so far."
-        actions={
-          <LinkButton href="/forecasts/what-if" variant="secondary">
-            What if…
-          </LinkButton>
-        }
-      />
-      <Suspense fallback={<PageSkeleton />}>
-        <Forecasts searchParams={searchParams} />
-      </Suspense>
+      <RequireFeature feature="analytics">
+        <PageHeader
+          title="Forecasts"
+          description="What the farm in view (or every farm) is likely to earn: from the batches growing now, and from the trend so far."
+          actions={
+            <LinkButton href="/forecasts/what-if" variant="secondary">
+              What if…
+            </LinkButton>
+          }
+        />
+        <Suspense fallback={<PageSkeleton />}>
+          <Forecasts searchParams={searchParams} />
+        </Suspense>
+      </RequireFeature>
     </RequirePermission>
   );
 }

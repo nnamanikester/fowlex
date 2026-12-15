@@ -25,6 +25,7 @@ import { type PriceOption, priceLabel } from "@/lib/shop/prices";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { decimalText } from "@/lib/numbers";
+import { useFeature } from "@/lib/workspace";
 
 type PaidBy = "cash" | "transfer" | "later";
 type Goods = "birds" | "eggs" | "both";
@@ -86,6 +87,8 @@ export function SellNowSheet({
   const [kg, setKg] = React.useState("");
   const [who, setWho] = React.useState({ open: false, name: "", phone: "" });
   const [paidBy, setPaidBy] = React.useState<PaidBy>("cash");
+  // A transfer account is online payments: without them, it's cash now or pay later.
+  const online = useFeature("online_payments");
   const [collection, setCollection] = React.useState<CollectionView | null>(null);
   const [sold, setSold] = React.useState<QuickSale | null>(null);
   const action = useAction();
@@ -238,6 +241,7 @@ export function SellNowSheet({
           collection={collection}
           checkUrl={(id) => `/api/collections/${id}`}
           simulated={simulated}
+          showCharges
           onPaid={(c) => onDone(`Paid by transfer: ${naira(c.invoiceKobo)} for ${c.invoiceNumber}.`)}
           onNew={() =>
             void action.run(() => apiRequest<CollectionView>(`/api/invoices/${sold.invoice.id}/collect`, "POST"), {
@@ -506,8 +510,12 @@ export function SellNowSheet({
           <h3 id="paid-by" className="text-sm font-semibold text-fg">
             How do they pay?
           </h3>
-          <div role="radiogroup" aria-labelledby="paid-by" className="grid grid-cols-3 gap-2 sm:gap-3">
-            {PAYS.map((p) => {
+          <div
+            role="radiogroup"
+            aria-labelledby="paid-by"
+            className={online ? "grid grid-cols-3 gap-2 sm:gap-3" : "grid grid-cols-2 gap-2 sm:gap-3"}
+          >
+            {PAYS.filter((p) => online || p.value !== "transfer").map((p) => {
               const on = paidBy === p.value;
               return (
                 <button

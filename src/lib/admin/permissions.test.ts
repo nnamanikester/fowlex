@@ -26,6 +26,7 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "withdrawals.freeze": /*          */ [Y, Y, n, n, n, n],
   "treasury.withdraw": /*           */ [Y, Y, n, n, n, n],
   "refund.issue": /*                */ [Y, n, Y, n, n, n],
+  "payments.check": /*              */ [Y, Y, Y, n, n, n],
   "business.suspend": /*            */ [Y, n, n, n, n, n],
   impersonate: /*                   */ [Y, n, n, Y, n, n],
   "data.delete": /*                 */ [Y, n, n, n, n, n],

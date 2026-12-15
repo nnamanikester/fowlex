@@ -1,11 +1,40 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { resetSimulator, simulate } from "./simulator";
+import { payCharge, resetSimulator, simulate } from "./simulator";
 
 const call = (method: string, path: string, body: unknown = {}, query: Record<string, string> = {}) =>
   simulate<Record<string, unknown>>(method, path, query, body);
 
 beforeEach(() => resetSimulator({ balance: 10_000_000 }));
+
+describe("paystack simulator, for Fowlex's own billing", () => {
+  it("pays a checkout with the test card it can charge again, then charges that card once per reference", () => {
+    call("POST", "/transaction/initialize", {
+      reference: "bill_1",
+      amount: 2_687_500,
+      email: "ada@f.com",
+      callback_url: "http://localhost:3000/settings/billing",
+    });
+    expect(call("GET", "/transaction/verify/bill_1").data).toMatchObject({ status: "ongoing" });
+    payCharge("bill_1");
+    expect(call("GET", "/transaction/verify/bill_1").data).toMatchObject({
+      status: "success",
+      channel: "card",
+      customer: { email: "ada@f.com" },
+      authorization: { authorization_code: "AUTH_simulated", reusable: true, last4: "4081" },
+    });
+    const charge = { authorization_code: "AUTH_simulated", email: "ada@f.com", amount: 2_687_500, reference: "sub_1" };
+    expect(call("POST", "/transaction/charge_authorization", charge).data).toMatchObject({
+      status: "success",
+      amount: 2_687_500,
+    });
+    expect(call("POST", "/transaction/charge_authorization", charge)).toMatchObject({
+      httpStatus: 400,
+      message: "Duplicate Transaction Reference",
+    });
+    expect(call("POST", "/refund", { transaction: "bill_1" })).toMatchObject({ status: true });
+  });
+});
 
 describe("paystack simulator", () => {
   it("pays a recipient, takes the amount and fee off the balance, and settles at once", () => {
@@ -62,5 +91,29 @@ describe("paystack simulator", () => {
     expect(call("GET", "/transfer/verify/nope").httpStatus).toBe(404);
     expect(call("DELETE", "/customer").httpStatus).toBe(404);
     expect(call("GET", "/bank/resolve", {}, { bank_code: "058", account_number: "12" }).httpStatus).toBe(422);
+  });
+});
+
+describe("paystack simulator's ledger", () => {
+  it("lands what Paystack keeps of a payment once, takes a refund, and names each record", () => {
+    call("POST", "/transaction/initialize", {
+      reference: "bill_2",
+      amount: 1_000_000,
+      email: "ada@f.com",
+      callback_url: "http://localhost:3000/x",
+    });
+    payCharge("bill_2");
+    payCharge("bill_2");
+    expect(call("GET", "/balance").data).toEqual([{ currency: "NGN", balance: 10_000_000 + 1_000_000 - 25_000 }]);
+    call("POST", "/refund", { transaction: "bill_2", amount: 400_000 });
+    call("POST", "/refund", { transaction: "nothing" });
+    const rows = call("GET", "/balance/ledger", {}, { perPage: "10" }).data as unknown as {
+      model_responsible: string;
+      model_row: number;
+    }[];
+    expect(rows.map((r) => r.model_responsible)).toEqual(["Refund", "Transaction"]);
+    expect(call("GET", `/transaction/${rows[1].model_row}`).data).toMatchObject({ reference: "bill_2" });
+    expect(call("GET", `/refund/${rows[0].model_row}`).data).toMatchObject({ transaction_reference: "bill_2" });
+    expect(call("GET", "/transfer/99").httpStatus).toBe(404);
   });
 });

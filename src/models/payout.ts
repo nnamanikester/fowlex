@@ -5,8 +5,9 @@ import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins
 export const PAYOUT_STATUSES = ["pending", "otp", "success", "failed", "reversed"] as const;
 
 /**
- * One Paystack transfer: saved (pending) before the money moves, with a reference Paystack
- * refuses to use twice, then settled by Paystack's answer or its webhook, exactly once.
+ * One Paystack transfer out of a business's wallet: saved (pending) with the hold on its wallet
+ * before the money moves, with a reference Paystack refuses to use twice (its idempotency key),
+ * then settled by Paystack's answer, its webhook or the settle pass, exactly once.
  */
 const schema = new Schema(
   {
@@ -19,7 +20,16 @@ const schema = new Schema(
     /** Paystack's id for the transfer: its balance ledger names transfers by it. */
     transferId: { type: String, default: null },
     status: { type: String, enum: PAYOUT_STATUSES, default: "pending" },
+    /** Paystack's actual transfer fee, once it's sent. */
     feeKobo: { type: Number, default: 0 },
+    /** What the business was shown and is held for: Paystack's fee and Fowlex's charge, and their total with the amount. */
+    charges: {
+      paystackFee: { type: Number, default: 0 },
+      fowlexCharge: { type: Number, default: 0 },
+      total: { type: Number, default: 0 },
+    },
+    /** The hold on the business's wallet (src/lib/wallets/payouts.ts); null for payouts from before wallets. */
+    walletTxId: { type: Schema.Types.ObjectId, ref: "WalletTransaction", default: null },
     /** Who it went to, as it was when sent. */
     recipient: {
       code: { type: String, required: true },

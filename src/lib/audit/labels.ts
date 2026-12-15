@@ -7,9 +7,11 @@ export const EVENT_LABELS: Record<string, string> = {
   password_reset_requested: "Reset link sent",
   password_reset: "Password reset",
   joined: "Joined",
+  withdrawal_pin_set: "Withdrawal PIN set",
+  withdrawal_pin_locked: "Withdrawal PIN locked",
 };
 
 /** Events worth a second look: someone may be trying a password that isn't theirs. */
-export const WARNING_EVENTS = ["sign_in_failed", "sign_in_locked"];
+export const WARNING_EVENTS = ["sign_in_failed", "sign_in_locked", "withdrawal_pin_locked"];
 
 export const eventLabel = (event: string | null | undefined) => (event && EVENT_LABELS[event]) || "Event";

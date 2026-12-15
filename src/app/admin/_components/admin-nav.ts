@@ -1,14 +1,16 @@
 import {
+  ArrowUpFromLine,
   Building2,
   CircleHelp,
-  CreditCard,
   Gauge,
   Handshake,
+  Landmark,
   LayoutList,
   type LucideIcon,
   Repeat,
   ScrollText,
   ServerCog,
+  Settings,
   UsersRound,
 } from "lucide-react";
 
@@ -34,7 +36,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Businesses",
     icon: Building2,
     anyOf: ["businesses.read"],
-    phase: 7,
     about: "Every business on Fowlex: its farms, plan, wallet and people.",
   },
   {
@@ -42,7 +43,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Subscriptions",
     icon: Repeat,
     anyOf: ["subscription.change", "payments.read"],
-    phase: 4,
     about: "Who pays for what, when they renew, and changes to their plan.",
   },
   {
@@ -50,7 +50,6 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Plans",
     icon: LayoutList,
     anyOf: ["plans.edit", "subscription.change"],
-    phase: 3,
     about: "The plans businesses choose from: prices, limits and features.",
   },
   {
@@ -58,16 +57,21 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: "Deals",
     icon: Handshake,
     anyOf: ["deal.create"],
-    phase: 4,
     about: "Prices and trials agreed with one business.",
   },
   {
-    href: "/payments",
-    label: "Payments",
-    icon: CreditCard,
+    href: "/treasury",
+    label: "Treasury",
+    icon: Landmark,
     anyOf: ["payments.read", "wallet.correct", "treasury.withdraw"],
-    phase: 5,
-    about: "Money in and out: wallets, withdrawals and the treasury.",
+    about: "Fowlex's Paystack beside the platform wallet, money waiting for Paystack, and funding.",
+  },
+  {
+    href: "/withdrawals",
+    label: "Withdrawals",
+    icon: ArrowUpFromLine,
+    anyOf: ["payments.read", "withdrawal.review", "withdrawals.freeze"],
+    about: "Businesses' withdrawals waiting for review, freezes, and the limits per country.",
   },
   {
     href: "/help",
@@ -84,6 +88,13 @@ export const ADMIN_NAV: AdminNavItem[] = [
     anyOf: ["operations.read"],
     phase: 7,
     about: "Scheduled jobs, webhooks and anything that needs a look.",
+  },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: Settings,
+    anyOf: ["plans.edit"],
+    about: "VAT on subscriptions, Fowlex's details on invoices, and the grace days.",
   },
   { href: "/staff", label: "Staff", icon: UsersRound, anyOf: ["staff.manage"], about: "Fowlex's own staff." },
   {

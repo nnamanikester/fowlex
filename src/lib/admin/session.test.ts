@@ -97,9 +97,9 @@ describe("pending sign-ins", () => {
 });
 
 describe("cookies", () => {
-  it("are httpOnly, host-only and same-site strict, with their own names", () => {
+  it("are httpOnly, host-only and same-site lax (so a link from elsewhere stays signed in), with their own names", () => {
     const cookie = adminCookie("t");
-    expect(cookie).toMatchObject({ name: ADMIN_COOKIE, httpOnly: true, sameSite: "strict", path: "/" });
+    expect(cookie).toMatchObject({ name: ADMIN_COOKIE, httpOnly: true, sameSite: "lax", path: "/" });
     expect(cookie).not.toHaveProperty("domain");
     expect(cookie.name).not.toBe("fowlex_session");
     expect(pendingCookie("t")).toMatchObject({ name: "fowlex_admin_pending", maxAge: 600 });

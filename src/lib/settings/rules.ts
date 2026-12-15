@@ -45,6 +45,25 @@ export const businessNameOf = (s: Names, fallback = "") => s.businessName?.trim(
 /** The name the business goes by day to day: its app name, else its business name (see businessNameOf). */
 export const appNameOf = (s: Names, fallback = "") => s.appName?.trim() || businessNameOf(s, fallback);
 
+/** The farm's own bank account, for customers paying it directly. */
+export type FarmBank = { bankName: string; accountNumber: string; accountName: string };
+
+/**
+ * The bank account customers pay the farm directly into, from Settings: shown on its invoices, pay
+ * page and portal. Null until the bank and account number are both set; the account name falls
+ * back to the business's name.
+ */
+export function farmBankOf(
+  s: Names & { bankName?: string | null; accountNumber?: string | null; accountName?: string | null },
+): FarmBank | null {
+  if (!s.bankName?.trim() || !s.accountNumber?.trim()) return null;
+  return {
+    bankName: s.bankName.trim(),
+    accountNumber: s.accountNumber.trim(),
+    accountName: s.accountName?.trim() || businessNameOf(s),
+  };
+}
+
 /** Checks a full settings form. Returns field → message for anything wrong; empty when fine. */
 export function validateSettings(input: Partial<Record<keyof SettingsInput, unknown>>) {
   const errors: Partial<Record<keyof SettingsInput, string>> = {};

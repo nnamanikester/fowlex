@@ -31,6 +31,7 @@ import { type PeriodRange } from "@/lib/analytics/period";
 import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useWorkspace } from "@/lib/workspace";
+import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
@@ -125,6 +126,8 @@ export function ExpensesBoard({
   period: PeriodRange;
   view: View;
 }) {
+  // Without analytics in the plan, the list is the page.
+  view = useAnalyticsView(view);
   const { categories } = props;
   const { spend, show, sheets } = useSpending(props, {
     open: expenses.find((e) => e.id === openId) ?? null,

@@ -6,20 +6,25 @@ import { AttendanceModel } from "./attendance";
 import { AuditLogModel } from "./audit-log";
 import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
+import { BillingInvoiceModel } from "./billing-invoice";
+import { BillingPaymentModel } from "./billing-payment";
 import { BusinessModel } from "./business";
 import { CheckedRecordModel } from "./checked-record";
-import { CounterModel } from "./counter";
+import { CounterModel, PlatformCounterModel } from "./counter";
 import { CollectionModel } from "./collection";
 import { ContractModel, ContractTemplateModel } from "./contract";
 import { ContractChangeModel } from "./contract-change";
 import { CustomerModel } from "./customer";
 import { DailyLogModel } from "./daily-log";
+import { DataDeletionModel } from "./data-deletion";
+import { DealModel } from "./deal";
 import { EggSettingModel } from "./egg-setting";
 import { EmployeeModel } from "./employee";
 import { ExpenseModel } from "./expense";
 import { ExpenseCategoryModel } from "./expense-category";
 import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
+import { FeatureOverrideModel } from "./feature-override";
 import { HealthEventModel } from "./health-event";
 import { HouseModel } from "./house";
 import { IncubatorModel } from "./incubator";
@@ -29,8 +34,12 @@ import { InvoiceModel } from "./invoice";
 import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
+import { PlanModel } from "./plan";
+import { PlatformSettingsModel } from "./platform-settings";
 import { PlatformUserModel } from "./platform-user";
+import { PlatformWithdrawalModel } from "./platform-withdrawal";
 import { PaystackAccountModel } from "./paystack-account";
+import { PaystackLedgerRowModel } from "./paystack-ledger-row";
 import { PayoutModel } from "./payout";
 import { PayrollRunModel } from "./payroll-run";
 import { RecurringExpenseModel } from "./recurring-expense";
@@ -39,9 +48,17 @@ import { SalesOrderModel } from "./sales-order";
 import { SettingsModel } from "./settings";
 import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
+import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
+import { TreasuryModel } from "./treasury";
 import { UserModel } from "./user";
+import { VerificationCodeModel } from "./verification-code";
+import { WalletModel } from "./wallet";
+import { WalletSecurityModel } from "./wallet-security";
+import { WalletTransactionModel } from "./wallet-transaction";
 import { WebhookEventModel } from "./webhook-event";
+import { WithdrawalModel } from "./withdrawal";
+import { WithdrawalPinModel } from "./withdrawal-pin";
 
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
 export const ALL_MODELS = [
@@ -53,6 +70,8 @@ export const ALL_MODELS = [
   AuditLogModel,
   BalanceEntryModel,
   BatchModel,
+  BillingInvoiceModel,
+  BillingPaymentModel,
   BusinessModel,
   CheckedRecordModel,
   CounterModel,
@@ -62,11 +81,14 @@ export const ALL_MODELS = [
   ContractTemplateModel,
   CustomerModel,
   DailyLogModel,
+  DataDeletionModel,
+  DealModel,
   EggSettingModel,
   EmployeeModel,
   ExpenseCategoryModel,
   ExpenseModel,
   FarmModel,
+  FeatureOverrideModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HouseModel,
@@ -77,8 +99,13 @@ export const ALL_MODELS = [
   MigrationRunModel,
   PasswordResetModel,
   PaymentModel,
+  PlanModel,
+  PlatformCounterModel,
+  PlatformSettingsModel,
   PlatformUserModel,
+  PlatformWithdrawalModel,
   PaystackAccountModel,
+  PaystackLedgerRowModel,
   PayoutModel,
   PayrollRunModel,
   RecurringExpenseModel,
@@ -87,9 +114,17 @@ export const ALL_MODELS = [
   SettingsModel,
   StockCountModel,
   StockMovementModel,
+  SubscriptionModel,
   SupplierModel,
+  TreasuryModel,
   UserModel,
+  VerificationCodeModel,
+  WalletModel,
+  WalletSecurityModel,
+  WalletTransactionModel,
   WebhookEventModel,
+  WithdrawalModel,
+  WithdrawalPinModel,
 ];
 
 /**

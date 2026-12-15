@@ -18,6 +18,8 @@ import { newOnlineOrder, orderConfirmed } from "@/lib/emails/templates";
 import { syncOrderInvoice } from "@/lib/invoices/service";
 import { orderTotal } from "@/lib/sales/rules";
 import { brandOf, readSettings, withOwnName } from "@/lib/settings/service";
+import { entitlementsOf } from "@/lib/plans/entitlements";
+import { planAllows } from "@/lib/plans/features";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { appNameOf } from "@/lib/settings/rules";
 import { BusinessModel } from "@/models/business";
@@ -219,7 +221,7 @@ export async function shopOffer(slug: string, today = lagosToday()): Promise<Off
   const weightGrams = total ? Math.round(batches.reduce((sum, b) => sum + b.weightGrams * b.free, 0) / total) : 0;
   return {
     farm: { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address },
-    brand: brandOf(doc),
+    brand: brandOf(planAllows(await entitlementsOf(businessId), "branding") ? doc : null),
     slug: doc.shopSlug!,
     prices: doc.priceList,
     delivers: doc.shopDelivers,

@@ -10,17 +10,36 @@ import { isAudited } from "./plugins/audit";
  * data migrations run (the platform's own bookkeeping; what they change is counted in it), and sign-in
  * accounts (no business owns one: what happens to it is logged as events in each of its businesses,
  * and its name is copied onto each membership, which is audited), and Fowlex's own staff (no
- * business owns them: what they do is in the admin audit log, itself append-only).
+ * business owns them: what they do is in the admin audit log, itself append-only), and the plans
+ * businesses choose from and Fowlex's billing settings (Fowlex's own; every change to either is in
+ * the admin audit log too), and Fowlex's own invoice numbers (bookkeeping, like the counters), and the record of a business's
+ * data deletion (Fowlex's own; every change to it is in the admin audit log), and wallets and their
+ * ledger (every change to a wallet is a line in the ledger, which is itself append-only).
  */
 const NOT_AUDITED = [
   "AuditLog",
   "Counter",
+  "PlatformCounter",
+  "DataDeletion",
   "WebhookEvent",
   "PasswordReset",
   "MigrationRun",
   "Account",
   "PlatformUser",
   "AdminAudit",
+  "Plan",
+  "PlatformSettings",
+  "Wallet",
+  "WalletTransaction",
+  // Fowlex's own Paystack state: changed only in the console, where each change is in the admin audit log.
+  "Treasury",
+  // Paystack's own ledger rows, as reconciling read them: Paystack's record, not people's.
+  "PaystackLedgerRow",
+  // Fowlex's own withdrawals: each one is in the admin audit log with its reason.
+  "PlatformWithdrawal",
+  // Secrets: a withdrawal PIN's hash (set and reset are logged as events) and two-step codes.
+  "WithdrawalPin",
+  "VerificationCode",
 ];
 
 const audited = isAudited;

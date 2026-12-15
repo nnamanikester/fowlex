@@ -43,7 +43,27 @@ describe("the levels migration", () => {
       // A farm is the business's too, but was never on one; people and invites moved later, with
       // their accounts (2026-12-19-accounts). Forecast snapshots were the business's then, and may be
       // one farm's since (2026-12-20-farm-forecasts).
-      .filter((name) => !["farms", "users", "invites"].includes(name));
+      // Feature overrides came with plans (phase 3), and subscriptions, deals, billing payments and
+      // Fowlex's invoices with billing (phase 4), and wallets and withdrawals (phase 5): never on a farm.
+      .filter(
+        (name) =>
+          ![
+            "farms",
+            "users",
+            "invites",
+            "featureoverrides",
+            "subscriptions",
+            "deals",
+            "billingpayments",
+            "billinginvoices",
+            "datadeletions",
+            "wallets",
+            "wallettransactions",
+            "walletsecurities",
+            "withdrawalpins",
+            "withdrawals",
+          ].includes(name),
+      );
     now.push("forecastsnapshots");
     expect([...BUSINESS_COLLECTIONS].sort()).toEqual(now.sort());
   });

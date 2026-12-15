@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatNaira, formatNairaPlain, isTypingNaira, nairaToKobo } from "./money";
+import { formatMoney, formatNaira, formatNairaPlain, isTypingNaira, nairaToKobo } from "./money";
 
 describe("formatNaira", () => {
   it("shows kobo as naira with the sign, commas and two decimals", () => {
@@ -78,5 +78,15 @@ describe("isTypingNaira", () => {
       // A point already there: commas are thousands.
       expect(nairaToKobo("1,234.5")).toBe(123_450);
     });
+  });
+});
+
+describe("formatMoney", () => {
+  it("formats minor units in the currency given", () => {
+    expect(formatMoney(123456, "NGN")).toBe("₦1,234.56");
+    expect(formatMoney(5, "NGN", "en-NG")).toBe("₦0.05");
+    expect(formatMoney(7, "NGN")).toBe("₦0.07");
+    expect(() => formatMoney(1, "XYZ")).toThrow("doesn't know the currency XYZ");
+    expect(() => formatMoney(1.5, "NGN")).toThrow("whole kobo");
   });
 });
