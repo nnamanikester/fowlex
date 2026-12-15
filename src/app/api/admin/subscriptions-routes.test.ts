@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as refund } from "./businesses/[id]/payments/[paymentId]/refund/route";
+import { POST as checkPayments } from "./businesses/[id]/payments/check/route";
 import { POST as manage } from "./businesses/[id]/subscription/route";
 import { GET as list } from "./subscriptions/route";
 import type { AdminRole } from "@/lib/admin/permissions";
@@ -281,5 +282,81 @@ describe("subscriptions in the console", () => {
       ).status,
     ).toBe(400);
     expect((await send({ key: "k-000007" }, String(new Types.ObjectId()))).status).toBe(404);
+  });
+
+  it("checks waiting payments with Paystack, one or all, and settles each once", async () => {
+    const answers: Record<string, Record<string, unknown>> = {
+      bill_paid: { amount: 2_687_500 },
+      bill_failed: { status: "failed", amount: 2_687_500 },
+      bill_waiting: { status: "ongoing", amount: 2_687_500 },
+    };
+    const calls = mockPaystack({ verify: (reference) => answers[reference] ?? {} });
+    const ada = await business("Harbour Birds");
+    const starter = (await currentPlan("starter"))!;
+    const waiting = (reference: string, businessId = ada.businessId) =>
+      BillingPaymentModel.create({
+        businessId,
+        reference,
+        kind: "subscription",
+        method: "checkout",
+        status: "pending",
+        planId: starter.id,
+        interval: "monthly",
+        farms: 1,
+        amountKobo: 2_687_500,
+      });
+    const paid = await waiting("bill_paid");
+    await waiting("bill_failed");
+    await waiting("bill_waiting");
+    const send = (body: Record<string, unknown>, id = ada.businessId) =>
+      checkPayments(post(body), { params: Promise.resolve({ id }) });
+    const verifies = () => calls.filter((c) => c.url.includes("/transaction/verify/"));
+
+    await signInAs("support");
+    expect((await send({})).status).toBe(403);
+    await signInAs("treasury");
+
+    // One: only that payment is asked about.
+    const one = await send({ paymentId: String(paid._id) });
+    expect(one.status).toBe(200);
+    expect(await one.json()).toEqual({
+      checked: [{ id: String(paid._id), reference: "bill_paid", status: "success" }],
+    });
+    expect(verifies()).toHaveLength(1);
+    expect((await BillingPaymentModel.findById(paid._id).lean())!.status).toBe("success");
+
+    // All: every one still waiting, settled as the webhook would; the paid one isn't asked again.
+    const all = await (await send({})).json();
+    expect(all.checked.map((c: { reference: string; status: string }) => [c.reference, c.status])).toEqual([
+      ["bill_failed", "failed"],
+      ["bill_waiting", "pending"],
+    ]);
+    expect(verifies()).toHaveLength(3);
+    // Checking a settled one again asks Paystack nothing and changes nothing.
+    expect(await (await send({ paymentId: String(paid._id) })).json()).toMatchObject({
+      checked: [{ status: "success" }],
+    });
+    expect(verifies()).toHaveLength(3);
+    expect(await AdminAuditModel.countDocuments({ action: "payments.check" })).toBe(3);
+
+    // Paystack not answering for one: it stays waiting, and the rest are still checked.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("Paystack is down");
+      }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await (await send({})).json()).toMatchObject({ checked: [{ reference: "bill_waiting", status: "error" }] });
+
+    // Another business's payment, or no such payment: not found.
+    const other = await business("Other Birds");
+    const theirs = await waiting("bill_theirs", other.businessId);
+    expect((await send({ paymentId: String(theirs._id) })).status).toBe(404);
+    expect((await send({ paymentId: "not-an-id" })).status).toBe(404);
+    expect((await send({}, "not-an-id")).status).toBe(404);
+    // Nothing waiting: nothing to check.
+    const settled = await business("Settled Birds");
+    expect(await (await send({}, settled.businessId)).json()).toEqual({ checked: [] });
   });
 });

@@ -26,6 +26,7 @@ export function BusinessPage({
   canDelete = false,
   canSuspend = false,
   canRefund = false,
+  canCheck = false,
 }: {
   businessId: string;
   canOverride: boolean;
@@ -36,6 +37,8 @@ export function BusinessPage({
   canSuspend?: boolean;
   /** refund.issue: give back part or all of a payment, through Paystack. */
   canRefund?: boolean;
+  /** payments.check: ask Paystack about payments still waiting. */
+  canCheck?: boolean;
 }) {
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
@@ -92,6 +95,7 @@ export function BusinessPage({
               payments={billing.payments ?? []}
               canChange={canChange}
               canRefund={canRefund}
+              canCheck={canCheck}
               onChange={async () => setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"))}
             />
           )}

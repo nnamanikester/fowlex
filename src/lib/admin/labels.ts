@@ -25,6 +25,7 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   "withdrawals.freeze": "Froze withdrawals",
   "treasury.withdraw": "Withdrew Fowlex's money",
   "refund.issue": "Refunded a payment",
+  "payments.check": "Checked payments with Paystack",
   "business.suspend": "Suspended a business",
   impersonate: "Looked as a business",
   "data.delete": "Deleted data",

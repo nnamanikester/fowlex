@@ -173,4 +173,72 @@ describe("managing a subscription in the console", () => {
     );
     expect(container.innerHTML).toBe("");
   });
+
+  it("checks a waiting payment with Paystack, or all of them, and says what each came to", async () => {
+    let reply = { checked: [{ id: "w1", reference: "bill_w1", status: "success" }] };
+    const sent = server(() => new Response(JSON.stringify(reply)));
+    const onChange = vi.fn(async () => {});
+    const WAITING = { ...PAID, id: "w1", reference: "bill_w1", status: "pending", paidAt: null };
+    render(
+      <SubscriptionAdmin
+        path="/api/businesses/b1"
+        subscription={null}
+        plans={PLANS}
+        payments={[WAITING, { ...WAITING, id: "w2", reference: "bill_w2" }, PAID]}
+        canChange={false}
+        canRefund={false}
+        canCheck
+        onChange={onChange}
+      />,
+    );
+    // Paid payments aren't listed to someone who can't refund; the waiting ones are, to check.
+    expect(screen.queryByRole("list", { name: "Payments" })).toBeNull();
+    const waiting = screen.getByRole("list", { name: "Waiting payments" });
+    expect(within(waiting).getAllByRole("listitem")).toHaveLength(2);
+
+    fireEvent.click(within(waiting).getByRole("button", { name: "Check bill_w1" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("bill_w1: paid"));
+    expect(sent[0]).toEqual({ path: "/api/businesses/b1/payments/check", body: { paymentId: "w1" } });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    reply = {
+      checked: [
+        { id: "w2", reference: "bill_w2", status: "pending" },
+        { id: "w3", reference: "bill_w3", status: "error" },
+      ],
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("bill_w2: still waiting · bill_w3: Paystack didn't answer"),
+    );
+    expect(sent[1].body).toEqual({});
+
+    reply = { checked: [] };
+    fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Nothing was waiting."));
+  });
+
+  it("says why when checking fails", async () => {
+    server(
+      () =>
+        new Response(JSON.stringify({ error: { code: "forbidden", message: "Your role can't do this." } }), {
+          status: 403,
+        }),
+    );
+    render(
+      <SubscriptionAdmin
+        path="/api/businesses/b1"
+        subscription={null}
+        plans={PLANS}
+        payments={[{ ...PAID, status: "pending" }]}
+        canChange={false}
+        canRefund={false}
+        canCheck
+        onChange={async () => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Your role can't do this."));
+    expect((screen.getByRole("button", { name: "Check all" }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });
