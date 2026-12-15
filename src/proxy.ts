@@ -48,8 +48,8 @@ const notFound = (pathname: string, request: NextRequest) =>
  * served from /admin/x and `/api/x` from /api/admin/x, so nothing of the business app answers here.
  * Only the admin cookie counts (a business session never does). Signed out, pages go to sign in
  * and APIs answer 401; signed in, each request moves the idle clock on (30 minutes, or 30 days when
- * remembered). A change sent
- * from another site is refused (and the cookie, SameSite lax, isn't sent with it).
+ * remembered). A change sent from another site is refused (and the cookie, SameSite lax, isn't sent
+ * with it).
  */
 async function adminProxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
