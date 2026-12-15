@@ -7,6 +7,7 @@ import { Field } from "@/components/auth";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { cn } from "@/lib/utils";
 import { type BankAccount, isPopular, sortBanks, TEST_BANK } from "@/lib/suppliers/rules";
 
 type Bank = { code: string; name: string; test?: true };
@@ -208,15 +209,23 @@ export function BankAccountField({
           </button>
         )}
         {state === "checking" && (
-          <p className="flex items-center gap-2 text-sm text-fg-muted">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden /> Checking with the bank…
+          <p className={cn("flex items-center gap-2 text-sm text-fg-muted", own && "ob-fade")}>
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />{" "}
+            {own ? "Checking with your bank…" : "Checking with the bank…"}
           </p>
         )}
         {state === "found" && (
-          <p className="flex items-start gap-2 rounded-xl border border-success-line bg-success-subtle px-3 py-2.5 text-sm">
-            <CircleCheck className="mt-0.5 size-4 shrink-0 text-success-fg" aria-hidden />
+          <p
+            className={cn(
+              "flex items-start gap-2 rounded-xl border border-success-line bg-success-subtle px-3 py-2.5 text-sm",
+              own && "ob-fade",
+            )}
+          >
+            <CircleCheck className={cn("mt-0.5 size-4 shrink-0 text-success-fg", own && "ob-pop")} aria-hidden />
             <span>
-              <span className="block font-semibold text-fg">{name || value?.accountName}</span>
+              <span className={cn("block font-semibold text-fg", own && "text-lg tracking-wide")}>
+                {name || value?.accountName}
+              </span>
               <span className="text-fg-muted">
                 {own
                   ? "The bank's name for this account. Check this is your account."

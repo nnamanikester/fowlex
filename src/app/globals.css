@@ -198,6 +198,219 @@
   }
 }
 
+/*
+ * Onboarding motion (src/lib/onboarding/motion.ts): sign-up and setup move calmly and in one
+ * direction. Only transform and opacity animate, so nothing reflows; curves ease out (Material 3's
+ * emphasized-decelerate family, Emil Kowalski's "ease-out for entrances"), durations stay under
+ * 350ms for anything people trigger, and a spring with a whisper of overshoot is kept for things
+ * that "land" (a house built, a pin dropped). With reduced motion, every one of these is a short fade.
+ */
+:root {
+  --ob-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ob-spring: linear(0, 0.06 2.3%, 0.22 5%, 0.5 9.5%, 0.79 15%, 0.95 20%, 1.03 26%, 1.045 32%, 1.03 42%, 1.005 55%, 1);
+}
+@keyframes ob-in-forward {
+  from {
+    opacity: 0.35;
+    transform: translate3d(18px, 0, 0);
+  }
+}
+@keyframes ob-in-back {
+  from {
+    opacity: 0.35;
+    transform: translate3d(-18px, 0, 0);
+  }
+}
+@keyframes ob-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+}
+@keyframes ob-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ob-item {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+@keyframes ob-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes ob-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0);
+  }
+}
+@keyframes ob-roll {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 55%, 0);
+  }
+}
+@keyframes ob-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+@keyframes ob-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20%,
+  60% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  40%,
+  80% {
+    transform: translate3d(5px, 0, 0);
+  }
+}
+@keyframes ob-fly {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.92);
+  }
+}
+.ob-enter-forward {
+  animation: ob-in-forward 320ms var(--ob-ease) both;
+}
+.ob-enter-back {
+  animation: ob-in-back 320ms var(--ob-ease) both;
+}
+.ob-enter-rise {
+  animation: ob-rise 440ms var(--ob-ease) both;
+}
+.ob-fade {
+  animation: ob-fade 200ms ease-out both;
+}
+/* What arrives on a screen, one after another: the question, then each answer (--ob-i is its turn). */
+.ob-item {
+  animation: ob-item 380ms var(--ob-ease) both;
+  animation-delay: calc(var(--ob-i, 0) * 40ms);
+}
+.ob-press {
+  transition: transform 160ms var(--ob-ease);
+}
+.ob-press:active {
+  transform: scale(0.97);
+}
+.ob-pop {
+  animation: ob-pop 460ms var(--ob-spring) both;
+}
+.ob-drop {
+  animation: ob-drop 560ms var(--ob-spring) both;
+}
+.ob-roll {
+  display: inline-block;
+  animation: ob-roll 280ms var(--ob-ease) both;
+}
+.ob-fly {
+  animation: ob-fly 420ms var(--ob-spring) both;
+}
+.ob-shake {
+  animation: ob-shake 360ms var(--ob-ease) 1;
+}
+/* Done: what they set up assembles into the farm's summary, one piece after another, a beat slower. */
+@keyframes ob-assemble {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+}
+.ob-assemble > li {
+  animation: ob-assemble 520ms var(--ob-ease) both;
+}
+.ob-assemble > li:nth-child(1) {
+  animation-delay: 160ms;
+}
+.ob-assemble > li:nth-child(2) {
+  animation-delay: 220ms;
+}
+.ob-assemble > li:nth-child(3) {
+  animation-delay: 280ms;
+}
+.ob-assemble > li:nth-child(4) {
+  animation-delay: 340ms;
+}
+.ob-assemble > li:nth-child(5) {
+  animation-delay: 400ms;
+}
+.ob-assemble > li:nth-child(6) {
+  animation-delay: 460ms;
+}
+.ob-assemble > li:nth-child(n + 7) {
+  animation-delay: 520ms;
+}
+/*
+ * Setup's summary becoming the Overview's getting-started card (React's <ViewTransition>, the
+ * View Transitions API): a 420ms morph, softened mid-flight. Browsers without it simply open the page.
+ */
+::view-transition-group(.morph) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ob-ease);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: ob-via-blur;
+}
+@keyframes ob-via-blur {
+  30% {
+    filter: blur(2px);
+  }
+}
+/* Money travelling along a line, once: from the customer to you. */
+@keyframes ob-flow {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+.ob-flow {
+  animation: ob-flow 700ms var(--ob-ease) 300ms both;
+}
+/* A ring that breathes out once behind something that just arrived (a confirmed code, the plan that fits). */
+.ob-glow {
+  position: relative;
+  isolation: isolate;
+}
+.ob-glow::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: inherit;
+  border: 2px solid var(--ob-glow, currentColor);
+  opacity: 0;
+  animation: ob-pulse 900ms var(--ob-ease) 360ms 1;
+}
+.ob-glow-now::after {
+  animation-duration: 520ms;
+  animation-delay: 0ms;
+}
+/* A field's own problem, said once: it shakes as it appears, and only then. */
+.ob-scope [role="alert"] {
+  animation: ob-shake 360ms var(--ob-ease) 1;
+}
+/* A tick that draws itself: the path's length is about 24. */
+.ob-tick {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: draw 260ms var(--ob-ease) forwards;
+}
+
 /* Setup's done: a ring and a tick drawing themselves once, then a soft pulse of the halo. */
 @keyframes draw {
   to {
@@ -228,7 +441,7 @@
 .done-mark .tick {
   stroke-dasharray: 40;
   stroke-dashoffset: 40;
-  animation: draw 360ms 620ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  animation: draw 320ms 480ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
 }
 
 /* Motion is a nicety: people who ask for less get none. */
@@ -239,6 +452,33 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  /* Onboarding: every movement becomes a short cross-fade in place; nothing slides, drops or shakes. */
+  .ob-enter-forward,
+  .ob-enter-back,
+  .ob-enter-rise,
+  .ob-item,
+  .ob-pop,
+  .ob-drop,
+  .ob-roll,
+  .ob-fly,
+  .ob-assemble > li {
+    animation: ob-fade 180ms ease-out both !important;
+    animation-delay: 0s !important;
+  }
+  .ob-shake,
+  .ob-flow,
+  .ob-scope [role="alert"],
+  .ob-glow::after {
+    animation: none !important;
+  }
+  .ob-press:active {
+    transform: none;
   }
   /* Drawn at once: the finished tick, no wait. */
   .done-mark,

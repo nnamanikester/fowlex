@@ -14,9 +14,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { DirectionContext, DrawnTick, useDirection } from "./motion";
 import { Question } from "@/components/simple-flow";
 import { Button } from "@/components/ui/button";
 import { progressOf, SECTION_OF, SECTIONS, type Section } from "@/lib/onboarding/rules";
+import { enterClass } from "@/lib/onboarding/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -92,21 +94,46 @@ export function Progress({ screen, order }: { screen: string; order: readonly st
       >
         {SECTIONS.map((s, i) => (
           <span key={s} className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-muted">
+            {/* Filled by scale, not width: the browser only composites it, so it glides even on a slow phone. */}
             <span
-              className="block h-full rounded-full bg-brand transition-[width] duration-300 ease-out"
-              style={{ width: `${Math.round(Math.min(1, Math.max(0, filled - i)) * 100)}%` }}
+              className="block h-full origin-left rounded-full bg-brand transition-transform duration-500 ease-[var(--ob-ease)] motion-reduce:transition-none"
+              style={{ transform: `scaleX(${Math.min(1, Math.max(0, filled - i))})` }}
             />
           </span>
         ))}
       </div>
       <p className="flex items-center justify-between text-[13px] font-semibold text-fg-muted" aria-live="polite">
-        <span>{section}</span>
+        <span key={section} className="ob-fade">
+          {section}
+        </span>
         <span className="font-medium text-fg-subtle">
           {index + 1} of {SECTIONS.length}
         </span>
       </p>
     </div>
   );
+}
+
+/**
+ * Whether the screen's button just saved and stayed (sending an invite, say: the screen doesn't
+ * change, so the button says so): its spinner turns into a drawn tick for a moment. Moving on to
+ * another screen is its own answer, so that shows no tick.
+ */
+function useSaved(id: string, loading: boolean | undefined, error: React.ReactNode, label: string) {
+  const [saved, setSaved] = React.useState(false);
+  const [was, setWas] = React.useState({ id, loading: !!loading, label });
+  if (was.id !== id || was.loading !== !!loading || was.label !== label) {
+    setWas({ id, loading: !!loading, label });
+    if (was.id === id && was.loading && !loading && !error) setSaved(true);
+    // Working again, another screen, or the button now means something else (they typed): the tick goes.
+    else if (loading || was.id !== id || (!was.loading && was.label !== label)) setSaved(false);
+  }
+  React.useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 1400);
+    return () => clearTimeout(t);
+  }, [saved]);
+  return saved;
 }
 
 /** Whether the page has scrolled under the top bar: it gets its hairline then. */
@@ -153,7 +180,7 @@ function SectionList({ screen, order }: { screen: string | null; order: readonly
                     : "border-white/20 text-white/45",
               )}
             >
-              {done ? <Check className="size-4" strokeWidth={3} /> : <Icon className="size-4" strokeWidth={1.8} />}
+              {done ? <DrawnTick className="size-4" /> : <Icon className="size-4" strokeWidth={1.8} />}
             </span>
             <span
               className={cn(
@@ -195,9 +222,10 @@ export function OnboardingShell({
   glow?: boolean;
 }) {
   const scrolled = useScrolled();
+  const direction = useDirection(screen, order);
   const showProgress = !!screen && !!SECTION_OF[screen];
   return (
-    <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+    <div className="ob-scope min-h-dvh overflow-x-clip bg-surface lg:grid lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
       <aside className="relative hidden h-dvh flex-col justify-between gap-10 overflow-hidden bg-gradient-to-br from-charcoal via-charcoal-mid to-comb p-10 text-white lg:sticky lg:top-0 lg:flex xl:p-12">
         <Image src="/brand/fowlex-logo-horizontal-reverse.svg" alt="Fowlex" width={136} height={48} />
         <div className="relative space-y-8">
@@ -258,7 +286,7 @@ export function OnboardingShell({
               </div>
             )}
           </header>
-          {children}
+          <DirectionContext.Provider value={direction}>{children}</DirectionContext.Provider>
         </div>
       </div>
     </div>
@@ -267,6 +295,8 @@ export function OnboardingShell({
 
 export type Action = {
   label: string;
+  /** What it says, with a tick, just after a save that keeps the screen ("Invite sent"); the label by default. */
+  savedLabel?: string;
   /** While it works: the button keeps its size and shows a spinner. */
   loading?: boolean;
   disabled?: boolean;
@@ -310,12 +340,15 @@ export function Screen({
   below?: React.ReactNode;
 }) {
   const heading = React.useRef<HTMLHeadingElement>(null);
+  const direction = React.useContext(DirectionContext);
   React.useEffect(() => {
+    // Focus moves at once, not after the entrance: the screen answers while it slides in.
     (focus?.current ?? heading.current)?.focus({ preventScroll: true });
     document.scrollingElement?.scrollTo?.({ top: 0 });
     // Only when the screen changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  const saved = useSaved(id, primary.loading, error, primary.label);
   return (
     <form
       noValidate
@@ -325,12 +358,13 @@ export function Screen({
       }}
       className="flex flex-1 flex-col"
     >
-      <main key={id} className="flex-1 animate-slide-up px-5 pb-8 pt-5 sm:px-8 sm:pt-7">
+      <main key={id} className={cn("flex-1 px-5 pb-8 pt-5 sm:px-8 sm:pt-7", enterClass(direction, false))}>
         <Question
           as="h1"
           title={title}
           hint={hint}
           headingRef={heading}
+          staggered
           icon={icon === undefined ? <SectionIcon section={section} /> : icon}
         >
           {children}
@@ -338,7 +372,12 @@ export function Screen({
       </main>
       <div className="sticky bottom-0 z-10 space-y-3 border-t border-line bg-surface px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 sm:px-8 sm:pb-6">
         {error && (
-          <p role="alert" className="flex items-start gap-2 text-sm font-medium text-danger-fg">
+          // Keyed by its words: a new problem shakes once; the same one again doesn't nag.
+          <p
+            key={typeof error === "string" ? error : undefined}
+            role="alert"
+            className="ob-shake flex items-start gap-2 text-sm font-medium text-danger-fg"
+          >
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>{error}</span>
           </p>
@@ -350,9 +389,16 @@ export function Screen({
             fullWidth
             loading={primary.loading}
             disabled={primary.disabled}
-            className={cn("min-h-14 text-[17px]", skip && "flex-1")}
+            className={cn("ob-press min-h-14 text-[17px]", skip && "flex-1")}
           >
-            {primary.label}
+            {saved ? (
+              <span className="inline-flex items-center gap-2">
+                <DrawnTick className="size-5" />
+                {primary.savedLabel ?? primary.label}
+              </span>
+            ) : (
+              primary.label
+            )}
           </Button>
           {skip && (
             <Button

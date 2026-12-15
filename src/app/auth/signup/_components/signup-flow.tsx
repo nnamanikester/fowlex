@@ -8,6 +8,7 @@ import { Bird, Check, Clock, Drumstick, Egg, House, Landmark, MapPin } from "luc
 
 import { Field, PasswordInput } from "@/components/auth";
 import { CodeInput } from "@/components/onboarding/code-input";
+import { Stagger, useReducedMotion } from "@/components/onboarding/motion";
 import { bigInput, OnboardingShell, Screen } from "@/components/onboarding/flow";
 import { Choice } from "@/components/simple-flow";
 import { Input } from "@/components/ui/input";
@@ -111,6 +112,8 @@ export function SignupFlow({
   const [password, setPassword] = React.useState("");
   const [terms, setTerms] = React.useState(false);
   const [code, setCode] = React.useState("");
+  const [codeOk, setCodeOk] = React.useState(false);
+  const reduced = useReducedMotion();
   const [businessName, setBusinessName] = React.useState(initial?.answers.businessName ?? "");
   const [keeps, setKeeps] = React.useState<Keep[]>(initial?.answers.keeps ?? []);
   const [farms, setFarms] = React.useState<FarmBand | null>(initial?.answers.farms ?? null);
@@ -311,9 +314,18 @@ export function SignupFlow({
     setBusy(true);
     try {
       await authRequest("/api/auth/signup/confirm", "POST", { code: value });
-      setView((v) => v && { ...v, emailConfirmed: true });
-      setCode("");
-      go("business");
+      // The boxes turn green and breathe out once, then on: there's nothing left to type here.
+      setCodeOk(true);
+      setTimeout(
+        () => {
+          setView((v) => v && { ...v, emailConfirmed: true });
+          setCode("");
+          setCodeOk(false);
+          go("business");
+        },
+        // Within half a second of the last digit: the move belongs to their typing, so nothing "jumps".
+        reduced ? 0 : 420,
+      );
     } catch (e) {
       setCode("");
       fail(e);
@@ -446,6 +458,14 @@ export function SignupFlow({
                 />
               )}
             </Field>
+            {/* Their name, in the greeting, as they type it: the first hello. */}
+            <p aria-hidden className="mt-6 min-h-8 text-2xl font-semibold tracking-tight text-fg-heading">
+              {firstName(name) && (
+                <span key="hello" className="ob-item inline-block">
+                  Nice to meet you, <span className="text-brand-fg [overflow-wrap:anywhere]">{firstName(name)}</span>.
+                </span>
+              )}
+            </p>
           </Screen>
         );
       case "phone":
@@ -693,7 +713,8 @@ export function SignupFlow({
                       onComplete={(v) => void confirm(v)}
                       invalid={!!err("code")}
                       describedBy={a11y["aria-describedby"]}
-                      disabled={busy}
+                      disabled={busy || codeOk}
+                      success={codeOk}
                     />
                   )}
                 </Field>
@@ -760,7 +781,7 @@ export function SignupFlow({
             onSubmit={submit}
             error={err("keeps") ?? problem}
           >
-            <div className="space-y-3" role="group" aria-label="What you keep">
+            <Stagger className="space-y-3" role="group" aria-label="What you keep">
               {KEEPS.map((k) => (
                 <Choice
                   key={k}
@@ -777,7 +798,7 @@ export function SignupFlow({
                   detail={KEEP_LABELS[k].detail}
                 />
               ))}
-            </div>
+            </Stagger>
           </Screen>
         );
       case "farms":
@@ -791,7 +812,7 @@ export function SignupFlow({
             onSubmit={submit}
             error={err("farms") ?? problem}
           >
-            <div className="space-y-3" role="radiogroup" aria-label="How many farms">
+            <Stagger className="space-y-3" role="radiogroup" aria-label="How many farms">
               {FARM_BANDS.map((b) => (
                 <Choice
                   key={b}
@@ -804,7 +825,7 @@ export function SignupFlow({
                   title={FARM_BAND_LABELS[b]}
                 />
               ))}
-            </div>
+            </Stagger>
           </Screen>
         );
       case "plan": {

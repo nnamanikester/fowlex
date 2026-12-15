@@ -3,6 +3,7 @@
 import * as React from "react";
 import { BellRing, Check, CreditCard, Sparkles } from "lucide-react";
 
+import { Stagger } from "@/components/onboarding/motion";
 import { Segmented } from "@/components/ui/segmented";
 import type { PriceSettings } from "@/lib/billing/price";
 import { actionFor, nairaText, planLines, priceText } from "@/lib/onboarding/plans";
@@ -50,7 +51,7 @@ export function PlanPicker({
         ]}
         className="w-full [&>button]:flex-1"
       />
-      <div className="space-y-3" role="radiogroup" aria-label="Plans">
+      <Stagger className="space-y-3" role="radiogroup" aria-label="Plans" from={4}>
         {[...plans]
           .sort((a, b) => Number(b.key === best?.key) - Number(a.key === best?.key))
           .map((p) => {
@@ -74,7 +75,10 @@ export function PlanPicker({
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xl font-bold text-fg-heading">{p.name}</span>
                       {isBest && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white dark:text-charcoal">
+                        <span
+                          style={{ "--ob-glow": "rgb(var(--brand))" } as React.CSSProperties}
+                          className="ob-glow inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white dark:text-charcoal"
+                        >
                           <Sparkles className="size-3" aria-hidden />
                           Best for you
                         </span>
@@ -117,7 +121,7 @@ export function PlanPicker({
               </button>
             );
           })}
-      </div>
+      </Stagger>
       {plan && <WhatHappens plan={plan} interval={interval} vat={vat} farms={farms} />}
     </div>
   );

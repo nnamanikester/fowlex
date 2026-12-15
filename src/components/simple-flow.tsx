@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check } from "lucide-react";
+import { DrawnTick } from "@/components/onboarding/motion";
 
 import { Field } from "@/components/auth";
 import { Stepper } from "@/components/ui/stepper";
@@ -24,6 +24,7 @@ export function Question({
   as: Heading = "h2",
   headingRef,
   icon,
+  staggered = false,
 }: {
   title: string;
   hint?: React.ReactNode;
@@ -31,25 +32,38 @@ export function Question({
   as?: "h1" | "h2";
   headingRef?: React.Ref<HTMLHeadingElement>;
   icon?: React.ReactNode;
+  /** Its parts arrive one after another: the icon, the question, the hint, then the answers (sign-up and setup). */
+  staggered?: boolean;
 }) {
   const own = Heading === "h1";
+  const turn = (i: number) =>
+    staggered ? { className: "ob-item", style: { "--ob-i": i } as React.CSSProperties } : {};
   return (
     <section className={own ? "space-y-7" : "space-y-5"}>
       <div className={own ? "space-y-2.5" : "space-y-1"}>
-        {icon}
+        {icon && <div {...turn(0)}>{icon}</div>}
         <Heading
           ref={headingRef}
           tabIndex={headingRef ? -1 : undefined}
+          style={turn(1).style}
           className={cn(
             "font-display font-bold text-fg-heading outline-none",
             own ? "text-balance text-[1.75rem] leading-tight tracking-tight sm:text-3xl" : "text-2xl",
+            turn(1).className,
           )}
         >
           {title}
         </Heading>
-        {hint && <p className={cn("text-fg-muted", own ? "text-[17px] leading-7" : "text-base")}>{hint}</p>}
+        {hint && (
+          <p
+            style={turn(2).style}
+            className={cn("text-fg-muted", own ? "text-[17px] leading-7" : "text-base", turn(2).className)}
+          >
+            {hint}
+          </p>
+        )}
       </div>
-      {children}
+      {staggered ? <div {...turn(3)}>{children}</div> : children}
     </section>
   );
 }
@@ -87,7 +101,7 @@ export function Choice({
       aria-label={label}
       onClick={() => !off && onSelect()}
       className={cn(
-        "focus-ring flex min-h-20 w-full items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left transition-colors [&_svg]:size-7 [&_svg]:shrink-0",
+        "focus-ring flex min-h-20 w-full items-center gap-4 rounded-2xl border-2 px-5 py-4 text-left transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.98] motion-reduce:active:scale-100 [&_svg]:size-7 [&_svg]:shrink-0",
         off
           ? "cursor-not-allowed border-line bg-surface-muted text-fg-subtle"
           : selected
@@ -112,8 +126,7 @@ export function Choice({
             selected ? "border-brand bg-brand text-white dark:text-charcoal" : "border-line-strong bg-surface",
           )}
         >
-          {selected &&
-            (mark === "check" ? <Check strokeWidth={3} /> : <span className="size-2 rounded-full bg-current" />)}
+          {selected && (mark === "check" ? <DrawnTick /> : <span className="ob-pop size-2 rounded-full bg-current" />)}
         </span>
       )}
     </button>

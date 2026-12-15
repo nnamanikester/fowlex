@@ -330,7 +330,9 @@ describe("setting up the farm on a phone", () => {
     fireEvent.change(screen.getByLabelText("Invite someone else"), { target: { value: "bisi@gmail.com" } });
     press("Send invite");
     await waitFor(() => expect(screen.getByRole("list", { name: "Invited" }).textContent).toContain("bisi@gmail.com"));
-    press("Continue");
+    // The button says so, with a tick, for a moment; then it's Continue again.
+    expect(screen.getByRole("button", { name: "Invite sent" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }, { timeout: 3000 }));
     await waitFor(() => expect(heading()).toBe("Ikorodu is ready"));
     expect(screen.getByText("2 people invited")).toBeTruthy();
     expect(sent("invite")).toEqual([
