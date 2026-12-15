@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as checkTopUp } from "./wallet/top-up/[id]/route";
+import { GET as statement } from "./wallet/statement/route";
 import { POST as topUp } from "./wallet/top-up/route";
+import { GET as transactions } from "./wallet/transactions/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { businessWallet } from "@/lib/wallets/service";
 import { makeFarm } from "@/test/farm";
+import { fundWallet } from "@/test/money";
 import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -65,5 +68,25 @@ describe("topping up the wallet", () => {
     await signIn("staff");
     expect((await topUp(req("POST", { amountKobo: 1_000_000, method: "card" }))).status).toBe(403);
     expect((await checkTopUp(req("GET"), ctx("x"))).status).toBe(403);
+  });
+});
+
+describe("the wallet page's API", () => {
+  it("lists movements and gives the statement as PDF or CSV, to owners and finance only", async () => {
+    const owner = await signIn("finance");
+    await fundWallet(owner.businessId, 5_000_000);
+    const at = (q: string) => new Request(`${BASE}/api/wallet/x${q}`);
+    const lines = await (await transactions(at(""))).json();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ net: 5_000_000, balanceAfter: 5_000_000 });
+    expect((await transactions(at("?from=nope"))).status).toBe(400);
+    const pdf = await statement(at(""));
+    expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
+    const csv = await statement(at("?format=csv"));
+    expect(csv.headers.get("Content-Type")).toContain("text/csv");
+    expect(await csv.text()).toContain("Balance at the end");
+    await signIn("manager");
+    expect((await transactions(at(""))).status).toBe(403);
+    expect((await statement(at(""))).status).toBe(403);
   });
 });

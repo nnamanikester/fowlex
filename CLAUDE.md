@@ -267,8 +267,19 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
   `*/10 * * * *`, a one-line change in `vercel.json`), at the start of the daily billing cron, and
   for one business when its Finance page opens.
 - Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
-  card or transfer) and `GET /api/wallet/top-up/[id]`; the Finance page's `WalletPanel`
-  (`src/components/wallet/wallet-panel.tsx`) shows the wallet and Top up.
+  card or transfer; a card returns to `/wallet?topup=`) and `GET /api/wallet/top-up/[id]`; the
+  wallet page's `TopUp` (`src/components/wallet/wallet-panel.tsx`) starts one.
+
+The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
+`online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after
+charges) and out (with them) this month (`walletOverview`), Top up, the withdraw section, and every
+movement with its charges in the data table (`walletLines`, `GET /api/wallet/transactions?from&to`,
+filters by kind and direction). Lines that moved the balance are ordered by `settledAt`, so the last
+one's `balanceAfter` is the wallet's balance; held ones show with no balance after. The statement
+(`walletStatement`: the balance before the first day, each movement, the balance at the end; to today
+the closing is the wallet's) downloads as a PDF in the business's brand or CSV
+(`GET /api/wallet/statement?from&to[&format=csv]`). Finance shows `WalletPanel`, a summary card
+linking here; `/balance` redirects here.
 
 Money out (`src/lib/wallets/payouts.ts`, `src/lib/payouts/service.ts`):
 
@@ -348,7 +359,7 @@ Withdrawals (`src/lib/wallets/withdrawals.ts`, `src/lib/wallets/security.ts`; th
 Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the console's `/treasury`):
 
 - Fowlex's Paystack is the platform's: the farm's Balance page, its API, `src/lib/balance/service.ts`
-  and `/api/cron/balance` are gone (`/balance` redirects to Finance; `BalanceEntry` and
+  and `/api/cron/balance` are gone (`/balance` redirects to the wallet page; `BalanceEntry` and
   `PaystackAccount` stay, read-only, for history). Treasury (read with `payments.read`) shows
   Paystack's live balance beside the platform wallet (NG/NGN, `PAYSTACK_REGION`), the difference
   (₦0 when the mirror holds), what businesses hold and Fowlex's own, both ledgers, and the funding
@@ -371,10 +382,8 @@ Treasury (`src/lib/wallets/treasury.ts`, `src/lib/wallets/checks.ts`; the consol
 - Finance and the overview show the business's wallet (`bookByMonth` from its ledger lines,
   `walletKobo`), not a Paystack book.
 
-Seams for 5.9–5.11:
+Seams for 5.10–5.11:
 
-- Wallet page (5.9): `walletSummary()`, `available()` and `transactionsOf()`; move the Finance
-  `WalletPanel` there and point `/balance` at it.
 - Treasury and reconcile (5.10): build on `treasuryView()` and the Treasury page: `position()`,
   `replay()`, `reverse()`, and `adjustment` credits or debits as staff corrections
   (`wallet.correct`). `syncTreasury` books only funding: other Paystack ledger rows made outside

@@ -7,6 +7,7 @@ import {
   FileSignature,
   HandCoins,
   House,
+  Landmark,
   ReceiptText,
   Settings,
   ShoppingCart,
@@ -145,6 +146,15 @@ export const NAV: NavGroup[] = [
         permission: "finance.read",
         key: "m",
         keywords: "money profit loss cash in out owed owing receivables payables cash flow projection",
+      },
+      {
+        href: "/wallet",
+        label: "Wallet",
+        icon: Landmark,
+        permission: "wallet.read",
+        feature: "online_payments",
+        key: "w",
+        keywords: "balance money top up withdraw bank statement transactions paystack",
       },
       {
         href: "/expenses",
