@@ -210,6 +210,10 @@ The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
   money leaving Paystack (a withdrawal, a payout) is a business debit and a platform debit; paying
   Fowlex from a wallet (a subscription) is a business debit only, because the money is already in
   Paystack. Fowlex's subscription income paid by card or transfer is a platform credit only.
+- Fowlex's position (`position(region, mode)`, `src/lib/wallets/platform.ts`): `platform` (the
+  platform wallet, i.e. Paystack's balance), `held` (every business wallet in that mode, which is
+  money owed) and `ours = platform − held` (subscriptions and Fowlex's charges, less Paystack fees
+  not passed on). A negative `ours` is a loss and is shown as it is.
 - `replay()` works every wallet's balance and held amount out from its lines and says whether it
   matches.
 - Billing: each successful subscription `BillingPayment` with money in it (not a ₦0 deal period,
