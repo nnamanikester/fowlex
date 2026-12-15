@@ -15,7 +15,7 @@ import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { getInvoice, sendInvoice, voidInvoice } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
-import { chargeFee, payCharge, resetSimulator, simulatedCharge } from "@/lib/paystack/simulator";
+import { chargeFee, configureSimulator, payCharge, resetSimulator, simulatedCharge } from "@/lib/paystack/simulator";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { quickSale } from "@/lib/sales/quick";
 import { CollectionModel } from "@/models/collection";
@@ -23,6 +23,7 @@ import { ExpenseModel } from "@/models/expense";
 import { BusinessModel } from "@/models/business";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { feesPaidBy } from "@/test/money";
 
 setupTestDb();
 beforeEach(() => {
@@ -74,6 +75,9 @@ describe("an invoice's pay link", () => {
   it("is made once, shows the bill, and pays it through Paystack's checkout, fee booked once", async () => {
     const { owner, invoice } = await bill();
     const token = await payLinkToken(owner.businessId, invoice.id);
+    // The business carrying Paystack's fee, as the Paystack Dashboard would then be set too.
+    await feesPaidBy("business");
+    configureSimulator({ passFees: false });
     expect(await payLinkToken(owner.businessId, invoice.id)).toBe(token);
     expect(await payPage(token)).toMatchObject({
       number: invoice.number,
@@ -137,6 +141,8 @@ describe("an invoice's pay link", () => {
   it("gives a transfer account from the link, checked only for that invoice", async () => {
     const { owner, invoice } = await bill();
     const token = await payLinkToken(owner.businessId, invoice.id);
+    // The business carrying Paystack's fee (the setting turned that way): the account asks the bill.
+    await feesPaidBy("business");
     const account = await transferByLink(token);
     // ₦70,000 owed: the customer transfers ₦70,000, and the farm carries Paystack's ₦1,150.
     expect(account).toMatchObject({

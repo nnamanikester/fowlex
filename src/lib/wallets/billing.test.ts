@@ -9,8 +9,12 @@ import { settleBillingPayment } from "@/lib/billing/payments";
 import { runBilling } from "@/lib/billing/renewals";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { withFee } from "@/lib/paystack/fees";
+import { BillingInvoiceModel } from "@/models/billing-invoice";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
+import { ExpenseModel } from "@/models/expense";
+import { SubscriptionModel } from "@/models/subscription";
 import { WalletModel } from "@/models/wallet";
 import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { actor, seatMember } from "@/test/actors";
@@ -80,6 +84,51 @@ describe("posting Fowlex's subscription income to the platform wallet", () => {
     // Only the platform wallet moved: the business paid by card, not from its wallet.
     expect((await WalletModel.findOne({ businessId: owner.businessId }).lean())?.balance ?? 0).toBe(0);
     expect(await postBillingPayment(payment._id)).toBe(false);
+  });
+
+  it("a checkout with Paystack's fee passed on to the owner: settled, invoiced at the price, the platform gains the price", async () => {
+    let price = 0;
+    // Paystack's "pass charges to customer": it charges the price plus its fee, and says so.
+    mockPaystack({
+      paidAt: NOW.toISOString(),
+      verify: () => ({ amount: withFee(price, NG), requested_amount: price, fees: withFee(price, NG) - price }),
+    });
+    const owner = actor({ email: "new@f.com" });
+    await seatMember(owner);
+    const { reference } = await startCheckout(owner, { plan: "starter", interval: "monthly", farms: 1 }, APP);
+    const pending = (await BillingPaymentModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean())!;
+    price = pending.amountKobo;
+    expect(price).toBeGreaterThan(0);
+    const gross = withFee(price, NG);
+    // More than the price came in: it's Paystack's fee, never an overpayment or a payment left waiting.
+    expect(await settleBillingPayment(reference!, NOW)).toBe("success");
+    const payment = (await BillingPaymentModel.findOne({ reference }).setOptions(ALL_BUSINESSES).lean())!;
+    expect(payment).toMatchObject({ status: "success", amountKobo: price, paidKobo: gross, feeKobo: gross - price });
+    expect((await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!.status).toBe("active");
+    // The invoice is the subscription's price.
+    const invoice = (await BillingInvoiceModel.findOne({ paymentId: payment._id }).setOptions(ALL_BUSINESSES).lean())!;
+    expect(invoice.totalKobo).toBe(price);
+    // The platform wallet gains what Paystack kept of what it charged: the price, to the kobo.
+    const [line] = await WalletTransactionModel.find({ reference }).setOptions(ALL_BUSINESSES).lean();
+    expect(line).toMatchObject({
+      amount: gross,
+      charge: gross - price,
+      balanceAfter: price,
+      details: { feeFrom: "paystack" },
+    });
+    // The owner's books: what left its bank, the price and Paystack's fee.
+    const expense = (await ExpenseModel.findOne({
+      businessId: owner.businessId,
+      "source.kind": "subscription",
+    }).lean())!;
+    expect(expense.amountKobo).toBe(gross);
+    expect(expense.description).toContain("with Paystack's fee of");
+  });
+
+  it("works out a passed-on fee Paystack didn't report from what was paid beyond the price", async () => {
+    const p = await paid({ amountKobo: 2_500_000, paidKobo: 2_548_224, feeKobo: null });
+    expect(await postBillingPayment(p._id, NOW)).toBe(true);
+    expect(await platformBalance()).toBe(2_500_000);
   });
 
   it("works Paystack's fee out by its schedule when Paystack didn't say", async () => {

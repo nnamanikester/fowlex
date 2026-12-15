@@ -7,6 +7,7 @@ import type { PaymentDoc } from "./payments";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { appOrigin } from "@/lib/emails/send";
+import { formatNaira } from "@/lib/money";
 import { asPlatform, inBusiness } from "@/lib/tenancy/context";
 import { storeUpload } from "@/lib/uploads";
 import { BillingPaymentModel } from "@/models/billing-payment";
@@ -67,6 +68,7 @@ export async function bookSubscriptionExpense(paymentId: unknown) {
     ).lean();
     if (booked) return String(booked._id);
     const day = lagosToday(payment.paidAt ?? new Date());
+    const passedOn = Math.max(0, (payment.paidKobo ?? 0) - payment.amountKobo);
     const year = day.slice(0, 4);
     const [category, receipt] = await Promise.all([subscriptionCategory(businessId), receiptOf(businessId, payment)]);
     try {
@@ -78,9 +80,12 @@ export async function bookSubscriptionExpense(paymentId: unknown) {
           number: `EXP-${year}-${String(await nextSequence(businessId, `expense:${year}`)).padStart(4, "0")}`,
           date: day,
           category,
-          description: `Fowlex subscription${receipt.number ? `, ${receipt.number}` : ""}`,
+          description: `Fowlex subscription${receipt.number ? `, ${receipt.number}` : ""}${
+            passedOn > 0 ? `, with Paystack's fee of ${formatNaira(passedOn)}` : ""
+          }`,
           payeeName: "Fowlex",
-          amountKobo: payment.amountKobo,
+          // What left the business: the price, and Paystack's fee when it was passed on to the owner.
+          amountKobo: payment.amountKobo + passedOn,
           // Paid by card (a card machine's kind of payment), or by bank transfer.
           method: payment.channel === "card" ? "pos" : "transfer",
           paymentStatus: "paid",

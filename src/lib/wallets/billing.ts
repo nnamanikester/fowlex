@@ -24,8 +24,9 @@ const POSTABLE = {
 
 /**
  * Posts one of Fowlex's own payments (a business paying its subscription through Paystack) to the
- * platform wallet, once: a credit of what Paystack keeps of it (the amount less Paystack's fee:
- * the fee Paystack reported, else worked out by its schedule), claimed by setting `postedAt` in the
+ * platform wallet, once: a credit of what Paystack keeps of it (what was paid, with Paystack's fee
+ * when it was passed on to the owner, less Paystack's fee: the fee Paystack reported, else what was
+ * paid beyond the price, else worked out by its schedule), claimed by setting `postedAt` in the
  * same transaction. Only the platform wallet moves: the business paid from its card or bank, not
  * from its wallet, so the whole of it is Fowlex's. True when this call posted it.
  */
@@ -37,7 +38,9 @@ export async function postBillingPayment(paymentId: unknown, now = new Date()) {
   if (!payment) return false;
   const region = await regionOfBusiness(payment.businessId);
   const platform = await platformWallet(region);
-  const fee = Math.min(payment.feeKobo ?? paymentFee(payment.amountKobo, region), payment.amountKobo);
+  const paid = Math.max(payment.paidKobo ?? 0, payment.amountKobo);
+  const passedOn = paid - payment.amountKobo;
+  const fee = Math.min(payment.feeKobo ?? (passedOn || paymentFee(payment.amountKobo, region)), paid);
   const business = await BusinessModel.findOne({ _id: payment.businessId }, { name: 1 }).lean();
   return withTransaction(async (session) => {
     const claimed = await BillingPaymentModel.updateOne(
@@ -50,7 +53,7 @@ export async function postBillingPayment(paymentId: unknown, now = new Date()) {
       platform,
       {
         currency: region.currency,
-        amount: payment.amountKobo,
+        amount: paid,
         charge: fee,
         category: "subscription",
         purpose: `Subscription from ${business?.name ?? "a business"}`,

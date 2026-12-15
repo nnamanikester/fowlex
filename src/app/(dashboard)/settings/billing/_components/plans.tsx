@@ -16,6 +16,7 @@ import { type Price, priceOf } from "@/lib/billing/price";
 import { addsOver, planUnlocking, recommend, unitsOf, type Usage, usageLevel } from "@/lib/billing/recommend";
 import type { Interval } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
+import { withFee } from "@/lib/paystack/fees";
 import { FEATURES, type FeatureKey, LIMITS, type LimitKey } from "@/lib/plans/features";
 import { cn } from "@/lib/utils";
 
@@ -408,6 +409,11 @@ function Confirm({
   const problem = failed ?? fresh?.error ?? null;
 
   const dueToday = changing ? (preview?.charge?.total ?? 0) : price.total;
+  // Paystack's fee, added at its checkout when Fowlex's Paystack passes it on to the payer.
+  const fee =
+    data.paystackFee && dueToday > 0
+      ? withFee(dueToday, data.paystackFee.region, data.paystackFee.schedule) - dueToday
+      : 0;
   const covered = price.base > 0 && price.total === 0;
   const mustClose = preview?.mustClose ?? 0;
   const lost = preview && (preview.lose.features.length > 0 || preview.lose.limits.length > 0);
@@ -480,6 +486,13 @@ function Confirm({
           {loading ? "…" : covered && dueToday === 0 ? "Covered by your deal — ₦0" : money(dueToday)}
         </span>
       </div>
+      {fee > 0 && !loading && (
+        <p className="text-sm text-fg-muted">
+          {changing
+            ? `Paid at Paystack's checkout, Paystack's fee of ${money(fee)} is added: ${money(dueToday + fee)} in all.`
+            : `Paystack's fee of ${money(fee)} is added when you pay: ${money(dueToday + fee)} in all.`}
+        </p>
+      )}
       <WhatChanges data={data} plan={plan} interval={interval} preview={preview} changing={changing} />
       {preview?.charge && preview.charge.total > 0 && <PriceLines price={preview.charge} caption="Due today" />}
       {lost && (

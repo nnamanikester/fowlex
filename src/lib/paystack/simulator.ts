@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { PaystackResponse } from "./client";
-import { paymentFee } from "./fees";
+import { paymentFee, withFee } from "./fees";
 
 /**
  * A stand-in for Paystack's API, for development and the e2e suite (PAYSTACK_SIMULATE=1, never in
@@ -12,6 +12,12 @@ import { paymentFee } from "./fees";
  * - 1111111111: the bank lookup is down (Paystack trouble).
  * - any number ending 0002: the transfer fails at the bank.
  * - at the test bank (001), any number is "TEST ACCOUNT", as with Paystack's test keys.
+ *
+ * Like Fowlex's own Paystack, it passes its fee on to the customer at checkout ("pass charges to
+ * customer", `passFees`, on unless turned off): a checkout for X charges X plus the fee, and verify
+ * says `amount` (that), `requested_amount` (X) and `fees` (the difference), as Paystack does. A
+ * transfer account (/charge) and a saved card (/transaction/charge_authorization) charge what they
+ * were asked, Paystack's fee kept from it.
  *
  * Transfers settle at once (success or failure), and the balance starts at ₦10,000,000. Every
  * change to the balance is written to its ledger, as Paystack's /balance/ledger lists them: a paid
@@ -68,7 +74,10 @@ type Charge = {
   /** Paystack's id for the transaction. */
   id: number;
   reference: string;
+  /** What's charged: with Paystack's fee on top when it was passed on. */
   amount: number;
+  /** What was asked for, when Paystack's fee was passed on to the customer. */
+  requested?: number;
   email: string;
   paid: boolean;
   expiresAt: string;
@@ -81,6 +90,8 @@ type State = {
   recipients: Map<string, string>;
   transfers: Map<string, Transfer>;
   otp: boolean;
+  /** Paystack's fee passed on to the customer at checkout (the Dashboard's preference). */
+  passFees: boolean;
   ledger: LedgerRow[];
   refunds: { id: number; reference: string; amount: number }[];
 };
@@ -102,6 +113,7 @@ const fresh = (balance: number, otp: boolean): State => ({
   recipients: new Map(),
   transfers: new Map(),
   otp,
+  passFees: true,
   ledger: [],
   refunds: [],
 });
@@ -138,11 +150,14 @@ export function simulatedCharge(reference: string) {
   return c ? { reference: c.reference, amount: c.amount, paid: c.paid, callback: c.callback ?? "" } : null;
 }
 
+/** Paystack's fee on a charge: what was added on top when passed on, else its fee on the amount. */
+const feeOf = (c: Charge) => (c.requested != null ? c.amount - c.requested : chargeFee(c.amount));
+
 /** A charge is paid: what Paystack keeps of it (the amount less its fee) lands in the balance, once. */
 function land(c: Charge) {
   if (c.paid) return;
   c.paid = true;
-  move(c.amount - chargeFee(c.amount), `Payment ${c.reference}`, "Transaction", c.id);
+  move(c.amount - feeOf(c), `Payment ${c.reference}`, "Transaction", c.id);
 }
 
 /** The customer pays into a one-off transfer account (in the simulator, at once). */
@@ -158,10 +173,22 @@ export function topUpSimulator(amountKobo: number) {
   move(amountKobo, "Balance top-up", "Topup", state().ledger.length + 1);
 }
 
-/** Changes the balance or OTP setting, keeping recipients and transfers (as Paystack would). */
-export function configureSimulator({ otp, balance }: { otp?: boolean; balance?: number }) {
+/**
+ * Changes the balance, the OTP setting or whether Paystack's fee is passed on to the customer at
+ * checkout, keeping recipients and transfers (as Paystack would).
+ */
+export function configureSimulator({
+  otp,
+  balance,
+  passFees,
+}: {
+  otp?: boolean;
+  balance?: number;
+  passFees?: boolean;
+}) {
   const s = state();
   if (otp !== undefined) s.otp = otp;
+  if (passFees !== undefined) s.passFees = passFees;
   if (balance !== undefined) s.balance = balance;
 }
 
@@ -289,10 +316,13 @@ export function simulate<T>(
       const callback = String(b.callback_url ?? "");
       if (!reference || !(amount > 0) || !b.email || !callback) return no(400, "Invalid transaction");
       if (s.charges.has(reference)) return no(400, "Duplicate Transaction Reference");
+      // Paystack's fee passed on: the customer is charged what leaves the amount once it's kept.
+      const passed = s.passFees ? withFee(amount, { countryCode: "NG", currency: "NGN" }) : amount;
       s.charges.set(reference, {
         id: s.charges.size + 1,
         reference,
-        amount,
+        amount: passed,
+        ...(s.passFees && { requested: amount }),
         email: String(b.email),
         paid: false,
         expiresAt: "",
@@ -313,7 +343,8 @@ export function simulate<T>(
         id: c.id,
         status: c.paid ? "success" : "ongoing",
         amount: c.amount,
-        fees: c.paid ? chargeFee(c.amount) : null,
+        requested_amount: c.requested ?? c.amount,
+        fees: c.paid ? feeOf(c) : null,
         paid_at: c.paid ? new Date().toISOString() : null,
         reference: c.reference,
         // A checkout (Fowlex's billing) is paid with the test card, which can be charged again.

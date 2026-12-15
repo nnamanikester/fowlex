@@ -42,6 +42,7 @@ describe("Fowlex's own Paystack calls", () => {
         data: {
           status: "success",
           amount: 100,
+          requested_amount: 98,
           fees: 2,
           paid_at: "2027-01-15T09:00:00Z",
           channel: "card",
@@ -53,6 +54,7 @@ describe("Fowlex's own Paystack calls", () => {
     expect(await verifyPayment("bill_1")).toEqual({
       status: "success",
       amountKobo: 100,
+      requestedKobo: 98,
       feeKobo: 2,
       paidAt: new Date("2027-01-15T09:00:00Z"),
       channel: "card",

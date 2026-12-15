@@ -14,6 +14,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { formatMoney } from "@/lib/money";
+import type { FeePayer } from "@/lib/money/charges";
 import { useAction } from "@/lib/use-action";
 import type { TopUpView } from "@/lib/wallets/deposits";
 import type { WalletSummary } from "@/lib/wallets/service";
@@ -60,7 +61,15 @@ export function WalletPanel({ wallet }: { wallet: WalletSummary }) {
  * Top up, for the wallet page: the button and its sheet. `returned` is a card top-up Paystack just
  * sent the owner back from (`?topup=`), checked once on arrival.
  */
-export function TopUp({ currency, returned = null }: { currency: string; returned?: string | null }) {
+export function TopUp({
+  currency,
+  feePaidBy = "customer",
+  returned = null,
+}: {
+  currency: string;
+  feePaidBy?: FeePayer;
+  returned?: string | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [back, setBack] = React.useState<TopUpView["status"] | null>(null);
@@ -96,6 +105,7 @@ export function TopUp({ currency, returned = null }: { currency: string; returne
       {open && (
         <TopUpSheet
           currency={currency}
+          feePaidBy={feePaidBy}
           onClose={() => setOpen(false)}
           onPaid={() => {
             setOpen(false);
@@ -109,14 +119,18 @@ export function TopUp({ currency, returned = null }: { currency: string; returne
 
 /**
  * Topping up: how much, and by card (off to Paystack's checkout) or by transfer (a one-off account
- * to copy into a bank app, then watched until the money lands). Paystack's fee comes off it.
+ * to copy into a bank app, then watched until the money lands). As Fowlex's Paystack is set
+ * (`feePaidBy`): the business pays Paystack's fee on top and the wallet gets the whole amount, or
+ * the fee comes off it.
  */
 export function TopUpSheet({
   currency,
+  feePaidBy = "customer",
   onClose,
   onPaid,
 }: {
   currency: string;
+  feePaidBy?: FeePayer;
   onClose: () => void;
   onPaid: () => void;
 }) {
@@ -200,8 +214,8 @@ export function TopUpSheet({
       {top ? (
         <section className="space-y-4">
           <p className="text-sm text-fg-muted">
-            Transfer exactly {formatMoney(top.amountKobo, currency)} from your bank app to this account. It works for an
-            hour, for this top-up only.
+            Transfer exactly {formatMoney(top.charges.total, currency)} from your bank app to this account. It works for
+            an hour, for this top-up only.
           </p>
           <div className="space-y-3 rounded-xl border border-line bg-surface-subtle p-4">
             <div>
@@ -220,7 +234,7 @@ export function TopUpSheet({
               <p className="text-fg">{top.accountName}</p>
             </div>
           </div>
-          <ChargeSummary charges={top.charges} />
+          <ChargeSummary charges={top.charges} topUp />
           {watching !== null && (
             <p role="status" className="flex items-center gap-2 text-sm text-fg-muted">
               <LoaderCircle className="size-4 animate-spin" aria-hidden /> Watching for your money. You can close this:
@@ -251,8 +265,10 @@ export function TopUpSheet({
             />
           </div>
           <p className="flex items-start gap-2 text-sm text-fg-muted">
-            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> Paystack&apos;s fee comes off what you put
-            in; Fowlex charges nothing for a top-up.
+            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />{" "}
+            {feePaidBy === "customer"
+              ? "You pay Paystack's fee on top, and the whole amount goes into the wallet. Fowlex charges nothing for a top-up."
+              : "Paystack's fee comes off what you put in; Fowlex charges nothing for a top-up."}
           </p>
         </div>
       )}

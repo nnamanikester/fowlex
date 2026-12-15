@@ -19,14 +19,23 @@ describe("Paystack's charge on a payment", () => {
     expect(paymentFee(100_000_000, NG, schedule)).toBe(1_005_000);
   });
 
-  it("passed on, leaves the farm exactly what's owed, asking no more than it must", () => {
+  it("passed on, asks what Paystack's own formula asks, leaving the farm what's owed", () => {
     for (const owed of [1, 100_000, 244_000, 246_000, 1_400_000, 7_000_000, 12_000_000, 50_000_000]) {
       const asked = withFee(owed, NG);
       expect(asked - paymentFee(asked, NG)).toBeGreaterThanOrEqual(owed);
-      expect(asked - 1 - paymentFee(asked - 1, NG)).toBeLessThan(owed);
+      // Never more than a kobo over what Paystack's fee on it would leave.
+      expect(asked - 2 - paymentFee(asked - 2, NG)).toBeLessThan(owed);
     }
-    // ₦70,000: ₦71,167.51, of which Paystack keeps ₦1,167.51.
-    expect(withFee(7_000_000, NG)).toBe(7_116_751);
+    // Real payments with Paystack's fee passed on, to the kobo: ₦2,000 (no ₦100 under ₦2,500),
+    // ₦10,000, ₦17,000, ₦27,835 and ₦80,000.
+    expect([200_000, 1_000_000, 1_700_000, 2_783_500, 8_000_000].map((a) => withFee(a, NG))).toEqual([
+      203_046, 1_025_381, 1_736_041, 2_836_041, 8_131_980,
+    ]);
+    // ₦70,000: ₦71,167.52, of which Paystack keeps ₦1,167.52.
+    expect(withFee(7_000_000, NG)).toBe(7_116_752);
+    expect(() => withFee(100, NG, { percentBps: 10_000, flatMinor: 0, flatFromMinor: 0, capMinor: null })).toThrow(
+      RangeError,
+    );
     // Past ₦2,000 of charge, it's ₦2,000 on top.
     expect(withFee(50_000_000, NG)).toBe(50_200_000);
     expect(withFee(0, NG)).toBe(0);

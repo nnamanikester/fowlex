@@ -90,6 +90,15 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   the `charge.success` webhook both call `settleBillingPayment()`, which claims the payment and
   applies it (`applyPaid`: active, the period, the plan, a reusable card saved) in one transaction,
   once. Each successful payment is posted to the platform wallet and its `postedAt` set (see Wallets and ledger).
+- Paystack's fee on paying Fowlex: Fowlex's Paystack passes its fee on to the payer ("pass charges
+  to customer", the fee schedule's `feePaidBy: "customer"`), so Paystack's checkout charges the
+  owner the price plus its fee (`withFee`). The billing page's confirm step says so ("Paystack's fee
+  of ₦x is added when you pay", `billingOverview().paystackFee`). Verify then reports `amount` =
+  price + fee and `requested_amount` = the price: more than the price is the fee, never an
+  overpayment (less still waits for staff). `BillingPayment.paidKobo` keeps what was charged in
+  all; `amountKobo`, the invoice and the price stay the subscription's price; the owner's expense is
+  what left its bank (price and fee). Whether Paystack also adds it to a saved card's renewal
+  (`charge_authorization`) isn't documented: either way settles correctly.
 - Trials: sign-up calls `createBusiness({ ..., plan })`, which starts billing
   (`src/lib/billing/start.ts`): trialing for the plan's days; a trial that needs a card waits
   (read-only) for a ₦50 card check (`/api/billing/card`, refunded once the card is saved); a plan
@@ -206,7 +215,9 @@ The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 - `reference` is unique per wallet: the same movement can't be booked twice; each leg of a posting
   is on its own wallet under the posting's reference.
 - Multi-leg rule: money landing in Fowlex's Paystack for a business is a platform credit and a
-  business credit (same amount and Paystack fee; the business leg also carries Fowlex's charge);
+  business credit (the platform leg: what was paid, charge = Paystack's real fee; the business leg:
+  the bill, charge = Fowlex's charge, when the customer paid Paystack's fee on top, else what was
+  paid, charge = Paystack's fee + Fowlex's charge);
   money leaving Paystack (a withdrawal, a payout) is a business debit and a platform debit; paying
   Fowlex from a wallet (a subscription) is a business debit only, because the money is already in
   Paystack. Fowlex's subscription income paid by card or transfer is a platform credit only.
@@ -217,33 +228,48 @@ The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 - `replay()` works every wallet's balance and held amount out from its lines and says whether it
   matches.
 - Billing: each successful subscription `BillingPayment` with money in it (not a ₦0 deal period,
-  not a card check) is posted to the platform wallet at what Paystack keeps (amount less Paystack's
-  reported fee, else the schedule's), and `postedAt` set in the same transaction
+  not a card check) is posted to the platform wallet at what Paystack keeps (what it charged,
+  `paidKobo`, else the amount, less Paystack's reported fee, else what was paid beyond the price,
+  else the schedule's), and `postedAt` set in the same transaction
   (`postBillingPayment`, called after `recordVerified` applies it; the daily `runBilling` posts any
   left behind). Payments from before the ledger were marked posted with no line (migration
   `2026-12-25-billing-before-ledger`): their money is in the opening balance (5.13).
 
 Charges (`src/lib/money/charges.ts`, `src/lib/money/schedule.ts`, `src/lib/paystack/fees.ts`):
 
-- `chargesFor({ kind, amount, schedule, planKey })` gives the one split of a movement's money, and
-  screens, receipts and the ledger all use it so they always agree. For a payment: amount,
-  Paystack's fee, Fowlex's charge, and `net` (amount less both) to the business. For a payout:
-  amount, Paystack's transfer fee, Fowlex's charge, and `total` (amount plus both) out of the
-  wallet. Businesses carry the charges: a customer pays the invoice amount, never a fee on top. On
-  the server, `chargesForBusiness(businessId, kind, amount)` uses the business's region, its plan's
-  key and the schedule in force.
+- Who pays Paystack's fee on money in is a setting per country and currency, `feePaidBy` on the fee
+  schedule: `customer` (the default) or `business`. It must match the Paystack Dashboard (Settings →
+  Preferences → "Pass fees to customers"), which is on for Fowlex's Paystack: its checkout then
+  adds the fee to what the payer pays. Payouts and withdrawals don't change: the sender always pays
+  a transfer's fee.
+- `chargesFor({ kind, amount, schedule, planKey, feePaidBy? })` gives the one split of a
+  movement's money (`feePaidBy` on it), and screens, receipts and the ledger all use it so they
+  always agree. For a payment of the bill `amount`, the customer paying Paystack's fee: `total` =
+  the bill + Paystack's fee (`withFee`, Paystack's own formula: `(bill + flat) / (1 − percent)`
+  rounded up, `bill + cap` above the cap), Fowlex's charge, and `net` = the bill less Fowlex's charge
+  to the business. The business paying it: `total` = the bill, `net` = the bill less both. For a
+  payout: amount, Paystack's transfer fee, Fowlex's charge, and `total` (amount plus both) out of
+  the wallet. On the server, `chargesForBusiness(businessId, kind, amount, session?, feePaidBy?)`
+  uses the business's region, its plan's key and the schedule in force; `feePayerOf(businessId)`
+  is the setting alone.
 - The fee schedule is per country and currency: Paystack's published fees (`countries.ts`) unless
-  the console changed them, plus Fowlex's charge per plan key (percent and/or flat; none for an
-  unlisted plan). It's saved in `PlatformSettings.feeSchedules` and edited on the console's
-  Settings page (plans.edit, with a reason, audited as `fee_schedule`). A change applies to charges
-  worked out from then on.
+  the console changed them, who pays Paystack's fee on money in, plus Fowlex's charge per plan key
+  (percent and/or flat; none for an unlisted plan). It's saved in `PlatformSettings.feeSchedules`
+  and edited on the console's Settings page (plans.edit, with a reason, audited as
+  `fee_schedule`). A change applies to charges worked out from then on; a collection already asked
+  for settles by its own `feePaidBy`.
 - `src/components/payments/charge-summary.tsx` shows the split before anyone confirms: on the pay
-  page (`payPage().charges`, to the payer), the farm's transfer account in Sell now and the invoice
-  sheet (`showCharges`), and the payout confirm step (`payPreview().charges`). The payment receipt
-  email lists the same charges.
+  page (`payPage().charges`, to the payer; its Pay button is the total), the farm's transfer account
+  in Sell now and the invoice sheet (`showCharges`), the top-up sheet (`topUp`), and the payout
+  confirm step (`payPreview().charges`). When the customer pays Paystack's fee it says so plainly,
+  with the total they pay and what the business receives. The payment receipt email lists the same
+  split ("Paystack's fee, paid by you on top", "You paid in all").
 - `postPaymentLanded({ businessId, charges, reference })` (`src/lib/wallets/postings.ts`) books a
-  landed payment from that split: a platform credit (charge = Paystack's fee) and a business credit
-  (charge = Paystack's fee + Fowlex's charge).
+  landed payment from that split: a platform credit of what was paid (`total`, charge = Paystack's
+  real fee) and a business credit: the customer paying the fee, the bill (charge = Fowlex's
+  charge), so its statement reads as the bill; the business paying it, what was paid (charge =
+  Paystack's fee + Fowlex's charge). Whatever is left between them (Fowlex's charge, and Paystack's
+  real fee differing from the estimate) is Fowlex's own, so reconciling still matches to the kobo.
 
 Money in (`src/lib/wallets/deposits.ts`):
 
@@ -256,10 +282,16 @@ Money in (`src/lib/wallets/deposits.ts`):
   check, the job) verifies with Paystack, then in one transaction claims the collection (waiting
   or expired: late money still counts), records the invoice payment (`recordPayment(..., {
 session })`, receipt sent after commit with `announcePayment`) and posts the landing
-  (`postPaymentLanded`, category `payment`, or `deposit` for a top-up). The business carries
-  Paystack's real fee (the verify's `fees`, via `withPaystackFee`); the pay page shows the
-  schedule's estimate. Fowlex's charge is the schedule's (none on a top-up). Paystack's fee and
-  Fowlex's charge are then booked once as the business's bank-charges expense.
+  (`postPaymentLanded`, category `payment`, or `deposit` for a top-up), by the collection's own
+  `feePaidBy` (null, from before the setting: the business). The customer paying the fee: a
+  checkout asks Paystack for the bill (its checkout adds the fee; verify's `amount` is bill + fee,
+  `requested_amount` the bill), a transfer account (`/charge` with `bank_transfer`, which Paystack
+  doesn't add the fee to) asks bill + fee (`amountKobo`, the bill in `invoiceKobo`); the invoice is
+  paid by the bill, never the fee; the wallet gets the bill (a top-up: the whole top-up); paid less
+  than the bill, the business carries the fee on what came. The business paying it: it carries
+  Paystack's real fee (verify's `fees`, via `withPaystackFee`). Fowlex's charge is the schedule's
+  (none on a top-up). What the business carried (Fowlex's charge, and Paystack's fee when it pays
+  it) is then booked once as its bank-charges expense. `paidKobo` keeps what was really paid.
 - The settle pass (`settleWallets` in `src/lib/wallets/jobs.ts`) settles collections still waiting
   2 minutes after they were made, and expires unpaid ones (a transfer account at its expiry, a
   checkout after a day). It's safe on any schedule and runs from `/api/cron/wallets` (daily at
@@ -268,7 +300,9 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
   for one business when its Finance page opens.
 - Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
   card or transfer; a card returns to `/wallet?topup=`) and `GET /api/wallet/top-up/[id]`; the
-  wallet page's `TopUp` (`src/components/wallet/wallet-panel.tsx`) starts one.
+  wallet page's `TopUp` (`src/components/wallet/wallet-panel.tsx`) starts one. With the customer
+  paying Paystack's fee, the business pays it on top (a transfer account asks top-up + fee) and the
+  wallet gets the whole top-up.
 
 The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
 `online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after

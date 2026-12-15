@@ -24,6 +24,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 const WALLET = { currency: "NGN", mode: "test" as const, balance: 4_915_000, held: 1_000_000, available: 3_915_000 };
 const CHARGES = {
   kind: "payment" as const,
+  feePaidBy: "business" as const,
   currency: "NGN",
   amount: 2_000_000,
   paystackFee: 40_000,
@@ -74,11 +75,40 @@ describe("the wallet on Finance, and topping it up", () => {
     expect(screen.queryByRole("button", { name: "Top up" })).toBeNull();
   });
 
-  it("tops up by transfer: the account to send to, the fee off it, and watches until it lands", async () => {
-    const sent = server([() => TOP, () => ({ ...TOP, status: "paid" })]);
+  it("tops up by transfer, paying Paystack's fee on top: the account, the total to send, the whole amount in", async () => {
+    const onTop = {
+      ...CHARGES,
+      feePaidBy: "customer" as const,
+      paystackFee: 40_610,
+      total: 2_040_610,
+      net: 2_000_000,
+    };
+    server([() => ({ ...TOP, charges: onTop })]);
     render(<TopUp currency="NGN" />);
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
+    expect(
+      within(sheet).getByText(/You pay Paystack's fee on top, and the whole amount goes into the wallet/),
+    ).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "20000" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Get the account" }));
+    await waitFor(() => expect(within(sheet).getByText("9900000001")).toBeTruthy());
+    expect(within(sheet).getByText(/Transfer exactly ₦20,406.10 from your bank app/)).toBeTruthy();
+    expect(
+      within(sheet).getByText("You pay Paystack's fee on top, so the whole top-up goes into the wallet."),
+    ).toBeTruthy();
+    const charges = within(sheet).getByLabelText("Charges");
+    expect(within(charges).getByText("+₦406.10")).toBeTruthy();
+    expect(within(charges).getByText("Into the wallet")).toBeTruthy();
+  });
+
+  it("tops up by transfer: the account to send to, the fee off it, and watches until it lands", async () => {
+    const sent = server([() => TOP, () => ({ ...TOP, status: "paid" })]);
+    // The business carrying Paystack's fee (the setting turned that way).
+    render(<TopUp currency="NGN" feePaidBy="business" />);
+    fireEvent.click(screen.getByRole("button", { name: "Top up" }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText(/Paystack's fee comes off what you put in/)).toBeTruthy();
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "20000" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "Get the account" }));
     await waitFor(() => expect(within(sheet).getByText("9900000001")).toBeTruthy());

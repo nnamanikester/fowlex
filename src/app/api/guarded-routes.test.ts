@@ -1808,7 +1808,8 @@ describe("pay links", () => {
     const reference = new URL(checkout.url).searchParams.get("reference")!;
     expect(await (await devCharge(req("GET", `/api/dev/paystack/charge?reference=${reference}`))).json()).toMatchObject(
       {
-        amount: 700_000,
+        // ₦7,000 with Paystack's fee on top: its checkout passes it on to the customer.
+        amount: 720_813,
         paid: false,
       },
     );
