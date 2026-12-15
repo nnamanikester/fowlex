@@ -94,7 +94,7 @@ describe("signing up through the API", () => {
 
     const business = await action("business");
     expect(business.status).toBe(201);
-    expect(await business.json()).toEqual({ home: "/" });
+    expect(await business.json()).toEqual({ home: "/setup" });
     const session = await verifySession(cookieOf(business, SESSION_COOKIE));
     expect(session).toMatchObject({ role: "owner" });
     expect(cookieOf(business, SIGNUP_COOKIE)).toBe("");

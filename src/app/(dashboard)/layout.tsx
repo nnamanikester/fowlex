@@ -21,6 +21,8 @@ import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
 import { membershipsOf } from "@/lib/auth/memberships";
 import { farmIdsOf } from "@/lib/farms/service";
 import { OnFarm } from "@/components/on-farm";
+import { redirect } from "next/navigation";
+import { setupPending } from "@/lib/onboarding/setup";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -37,6 +39,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 async function SignedIn({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const { id, accountId, name, email, role, businessId, access, allFarms = false } = user;
+  // A business that just signed up: its owners set it up first (staff who join never see setup).
+  if (role === "owner" && (await setupPending(businessId))) redirect("/setup");
   // Every farm in view: the batches and the stock of each of them.
   const inView = await farmIdsOf(user);
   const each = <T,>(load: (farmId: string) => Promise<T[]>) =>

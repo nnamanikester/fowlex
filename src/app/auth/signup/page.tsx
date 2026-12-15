@@ -33,7 +33,7 @@ async function Signup({ searchParams }: Pick<PageProps<"/auth/signup">, "searchP
   await connection();
   const jar = await cookies();
   // Signed in already (the business is made): on with setting it up.
-  if (await verifySession(jar.get(SESSION_COOKIE)?.value)) redirect("/");
+  if (await verifySession(jar.get(SESSION_COOKIE)?.value)) redirect("/setup");
   const account = await signupAccount(await verifySignup(jar.get(SIGNUP_COOKIE)?.value));
   const view = account ? await signupView(account._id) : null;
   const [{ plan, interval }, plans, settings] = await Promise.all([searchParams, publicPlans(), platformSettings()]);

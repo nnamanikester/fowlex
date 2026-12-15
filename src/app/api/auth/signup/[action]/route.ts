@@ -44,7 +44,7 @@ export const POST = apiRoute(async (request: Request, { params }: { params: Prom
     case "business": {
       const signingUp = await requireSignup();
       const { member, account } = await makeBusiness(String(signingUp._id));
-      return startSession(NextResponse.json({ home: "/" }, { status: 201 }), member, account);
+      return startSession(NextResponse.json({ home: "/setup" }, { status: 201 }), member, account);
     }
   }
   throw new HttpError(404, "not_found", "Not found.");
