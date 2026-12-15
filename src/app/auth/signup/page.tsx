@@ -9,6 +9,8 @@ import { OnboardingShell } from "@/components/onboarding/flow";
 import { SESSION_COOKIE, SIGNUP_COOKIE, verifySession, verifySignup } from "@/lib/auth/jwt";
 import { INTERVALS, type SignupInterval } from "@/lib/onboarding/rules";
 import { signupAccount, signupView } from "@/lib/onboarding/signup";
+import { platformSettings } from "@/lib/billing/platform";
+import { publicPlans } from "@/lib/plans/service";
 
 export const metadata: Metadata = { title: "Sign up", description: "Set up your farm business on Fowlex." };
 
@@ -34,12 +36,14 @@ async function Signup({ searchParams }: Pick<PageProps<"/auth/signup">, "searchP
   if (await verifySession(jar.get(SESSION_COOKIE)?.value)) redirect("/");
   const account = await signupAccount(await verifySignup(jar.get(SIGNUP_COOKIE)?.value));
   const view = account ? await signupView(account._id) : null;
-  const { plan, interval } = await searchParams;
+  const [{ plan, interval }, plans, settings] = await Promise.all([searchParams, publicPlans(), platformSettings()]);
   return (
     <SignupFlow
       view={view}
       plan={typeof plan === "string" ? plan : null}
       interval={INTERVALS.includes(interval as SignupInterval) ? (interval as SignupInterval) : null}
+      plans={plans}
+      vat={{ vatOn: settings.vatOn, vatRate: settings.vatRate }}
     />
   );
 }

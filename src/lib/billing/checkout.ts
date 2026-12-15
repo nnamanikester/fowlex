@@ -9,6 +9,7 @@ import {
   type PaymentDoc,
   paymentsOf,
   pricedFields,
+  returnPath,
   settleBillingPayment,
 } from "./payments";
 import { afterPaid } from "./expense";
@@ -148,7 +149,7 @@ export async function startCheckout(actor: CurrentUser, input: Record<string, un
     email: actor.email,
     amountKobo: price.total,
     reference,
-    callbackUrl: `${origin}/settings/billing`,
+    callbackUrl: `${origin}${returnPath(input.returnTo)}`,
     channels: CHECKOUT_CHANNELS,
     metadata: {
       purpose: "fowlex_subscription",

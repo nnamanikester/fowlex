@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SignupFlow } from "./signup-flow";
 import type { SignupView } from "@/lib/onboarding/signup";
+import { CORE_FEATURES } from "@/lib/plans/features";
+import type { PublicPlan } from "@/lib/plans/service";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn(), push: vi.fn() }) }));
@@ -217,5 +219,129 @@ describe("signing up", () => {
       ["PATCH", "/api/auth/signup", { farms: "2" }],
       ["POST", "/api/auth/signup/business", undefined],
     ]);
+  });
+});
+
+const N = (naira: number) => naira * 100;
+const PLAN = (key: string, monthly: number, extra: Partial<PublicPlan> = {}): PublicPlan => ({
+  key,
+  name: key[0].toUpperCase() + key.slice(1),
+  description: "",
+  monthlyKobo: N(monthly),
+  yearlyKobo: N(monthly * 10),
+  yearlySavingPercent: 17,
+  farmsIncluded: 1,
+  extraFarmKobo: null,
+  limits: { farms: 1, team: 5, houses: 4, active_batches: 4 },
+  features: [...CORE_FEATURES],
+  isDefault: false,
+  trial: { days: 14, cardNeeded: false },
+  ...extra,
+});
+const STARTER = PLAN("starter", 25_000);
+const GROWTH = PLAN("growth", 60_000, {
+  features: [...CORE_FEATURES, "layers", "online_payments"],
+  limits: { farms: 3, team: 10, houses: 20, active_batches: 20 },
+});
+const VAT = { vatOn: true, vatRate: 7.5 };
+const AT_PLAN: SignupView = {
+  ...VIEW,
+  emailConfirmed: true,
+  step: "plan",
+  answers: {
+    businessName: "Sunrise Poultry",
+    keeps: ["broilers", "layers"],
+    farms: "1",
+    plan: null,
+    interval: "monthly",
+  },
+};
+
+describe("choosing a plan", () => {
+  it("offers the plans with the one that fits first, marked and chosen, and starts its free trial", async () => {
+    serve((url) => (url === "/api/auth/signup/business" ? { status: 201, body: { home: "/" } } : undefined));
+    render(<SignupFlow view={AT_PLAN} plans={[STARTER, GROWTH]} vat={VAT} />);
+    expect(heading()).toBe("Choose your plan");
+    // Layers need Growth: it's first, marked, and chosen.
+    const cards = within(screen.getByRole("radiogroup", { name: "Plans" })).getAllByRole("radio");
+    expect(cards[0].textContent).toContain("Best for you");
+    expect(cards[0].getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Has everything for your layers.")).toBeTruthy();
+    // Yearly shows the year's price.
+    fireEvent.click(screen.getByRole("radio", { name: "Yearly, save 17%" }));
+    expect(screen.getByText("₦600,000")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start my 14-day free trial" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
+      ["PATCH", "/api/auth/signup", { plan: "growth", interval: "yearly" }],
+      ["POST", "/api/auth/signup/business", undefined],
+    ]);
+  });
+
+  it("shows Pay instead of Start free trial when a plan's trial is off, and goes to Paystack for it", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    serve((url) =>
+      url === "/api/auth/signup/business"
+        ? { status: 201, body: { home: "/" } }
+        : url === "/api/billing/checkout"
+          ? { body: { url: "https://checkout.paystack.com/x" } }
+          : undefined,
+    );
+    render(
+      <SignupFlow
+        view={{ ...AT_PLAN, answers: { ...AT_PLAN.answers, keeps: ["broilers"], plan: "starter" } }}
+        plans={[{ ...STARTER, trial: null }, GROWTH]}
+        vat={VAT}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /free trial/ })).toBeNull();
+    expect(screen.getByText("Pay to start: no free trial")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₦26,875" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/x"));
+    expect(calls.at(-1)).toEqual({
+      url: "/api/billing/checkout",
+      method: "POST",
+      body: { plan: "starter", interval: "monthly", farms: 1, returnTo: "/" },
+    });
+  });
+
+  it("checks the card first for a trial that needs one", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    serve((url) =>
+      url === "/api/auth/signup/business"
+        ? { status: 201, body: { home: "/" } }
+        : url === "/api/billing/card"
+          ? { body: { url: "https://checkout.paystack.com/card" } }
+          : undefined,
+    );
+    render(
+      <SignupFlow
+        view={{ ...AT_PLAN, answers: { ...AT_PLAN.answers, plan: "growth" } }}
+        plans={[STARTER, { ...GROWTH, trial: { days: 7, cardNeeded: true } }]}
+        vat={VAT}
+      />,
+    );
+    expect(screen.getByText(/We check your card with ₦50/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add my card and start 7 days free" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/card"));
+  });
+
+  it("goes from how many farms to the plans, and makes the business at once when there are none", async () => {
+    serve((url, body) =>
+      url === "/api/auth/signup/business"
+        ? { status: 201, body: { home: "/" } }
+        : { body: { ...AT_PLAN, ...(body as object) } },
+    );
+    const { unmount } = render(<SignupFlow view={{ ...AT_PLAN, step: "farms" }} plans={[STARTER, GROWTH]} vat={VAT} />);
+    fireEvent.click(screen.getByRole("button", { name: /One farm/ }));
+    next();
+    await waitFor(() => expect(heading()).toBe("Choose your plan"));
+    unmount();
+    render(<SignupFlow view={{ ...AT_PLAN, step: "farms" }} />);
+    fireEvent.click(screen.getByRole("button", { name: /One farm/ }));
+    next();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
   });
 });

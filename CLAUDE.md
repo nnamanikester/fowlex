@@ -59,6 +59,11 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
   `EmailConfirmation`). `Account.emailConfirmedAt` is null until then; missing on accounts from an
   invite or before sign-up (they're confirmed: `emailConfirmed()`). Until it's confirmed,
   `requireConfirmedEmail` refuses invites (403 `email_unconfirmed`) and money features.
+- Choosing the plan (`src/lib/onboarding/plans.ts`): the public plans as the database has them
+  (`publicPlans`), monthly or yearly, the one `bestFor` picks first and marked (the cheapest with the
+  parts for what they keep and room for their farms), each in plain lines (`planLines`). `actionFor`
+  says what its button does: a free trial, a card check first (`/api/billing/card`), or paying now
+  (`/api/billing/checkout`) for a plan without a trial; both take `returnTo` (`RETURN_PATHS`).
 - `makeBusiness` makes the business with `createBusiness({ name, plan, interval, setup: true })`
   (billing started, wallet opened), the owner on every farm, and Settings' phone and email from the
   account. `Business.setupDoneAt` is null while it's being set up; every other business (made by

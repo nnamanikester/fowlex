@@ -25,11 +25,26 @@ import {
   type SignupInterval,
 } from "@/lib/onboarding/rules";
 import type { SignupView } from "@/lib/onboarding/signup";
+import { actionFor, bestFor } from "@/lib/onboarding/plans";
+import type { PriceSettings } from "@/lib/billing/price";
+import type { PublicPlan } from "@/lib/plans/service";
+import { PlanPicker } from "./plan-picker";
 import { COUNTRIES, DEFAULT_COUNTRY, phoneOf } from "@/lib/regions";
 import { cn } from "@/lib/utils";
 
 /** The screens of sign-up, in order. Until the password, nothing is sent: it's kept on the phone. */
-export const ORDER = ["welcome", "name", "phone", "email", "password", "code", "business", "keeps", "farms"] as const;
+export const ORDER = [
+  "welcome",
+  "name",
+  "phone",
+  "email",
+  "password",
+  "code",
+  "business",
+  "keeps",
+  "farms",
+  "plan",
+] as const;
 type Screen = (typeof ORDER)[number];
 const BEFORE_ACCOUNT: Screen[] = ["welcome", "name", "phone", "email", "password"];
 
@@ -68,15 +83,23 @@ export function SignupFlow({
   view: initial,
   plan,
   interval,
+  plans = [],
+  vat = { vatOn: false, vatRate: 0 },
 }: {
   /** Where someone who already signed up stopped; null for someone new. */
   view: SignupView | null;
   /** The plan and interval the marketing site's button chose. */
   plan?: string | null;
   interval?: SignupInterval | null;
+  /** The plans to choose from, as the database has them now (none: no plan screen). */
+  plans?: PublicPlan[];
+  /** VAT as Fowlex charges it, for what "Pay" will take. */
+  vat?: PriceSettings;
 }) {
   const router = useRouter();
   const [view, setView] = React.useState<SignupView | null>(initial);
+  const [chosen, setChosen] = React.useState<string | null>(initial?.answers.plan ?? plan ?? null);
+  const [paying, setPaying] = React.useState<SignupInterval>(initial?.answers.interval ?? interval ?? "monthly");
   const [screen, setScreen] = React.useState<Screen>(() =>
     initial ? ((ORDER as readonly string[]).includes(initial.step) ? (initial.step as Screen) : "code") : "welcome",
   );
@@ -224,12 +247,28 @@ export function SignupFlow({
         return save({ keeps }, "farms");
       case "farms": {
         if (!farms) return setErrors({ farms: "Choose one." });
+        // With plans to choose from, that's next; with none (a new Fowlex), the business is made now.
+        if (plans.length) {
+          if (!plans.some((p) => p.key === chosen)) setChosen(bestFor(plans, { keeps, farms })?.key ?? null);
+          return save({ farms }, "plan");
+        }
         setBusy(true);
         try {
           await authRequest("/api/auth/signup", "PATCH", { farms });
-          const { home } = await authRequest<{ home: string }>("/api/auth/signup/business", "POST");
-          router.replace(home);
-          router.refresh();
+          await makeIt(null);
+        } catch (e) {
+          fail(e);
+          setBusy(false);
+        }
+        return;
+      }
+      case "plan": {
+        const picked = plans.find((p) => p.key === (chosen ?? bestFor(plans, { keeps, farms })?.key));
+        if (!picked) return setErrors({ plan: "Choose a plan." });
+        setBusy(true);
+        try {
+          await authRequest("/api/auth/signup", "PATCH", { plan: picked.key, interval: paying });
+          await makeIt(picked);
         } catch (e) {
           fail(e);
           setBusy(false);
@@ -237,6 +276,30 @@ export function SignupFlow({
         return;
       }
     }
+  }
+
+  /**
+   * Makes the business and signs in to it, then: a free trial goes straight on; a trial that needs
+   * a card, or a plan with no trial, goes to Paystack first (and comes back after).
+   */
+  async function makeIt(picked: PublicPlan | null) {
+    const { home } = await authRequest<{ home: string }>("/api/auth/signup/business", "POST");
+    const action = picked && actionFor(picked, paying, vat);
+    if (action?.kind === "card") {
+      const { url } = await authRequest<{ url: string }>("/api/billing/card", "POST", { returnTo: home });
+      return window.location.assign(url);
+    }
+    if (action?.kind === "pay") {
+      const paid = await authRequest<{ url?: string }>("/api/billing/checkout", "POST", {
+        plan: picked!.key,
+        interval: paying,
+        farms: picked!.farmsIncluded ?? 1,
+        returnTo: home,
+      });
+      if (paid.url) return window.location.assign(paid.url);
+    }
+    router.replace(home);
+    router.refresh();
   }
 
   async function confirm(value: string) {
@@ -715,6 +778,34 @@ export function SignupFlow({
             </div>
           </Screen>
         );
+      case "plan": {
+        const picked = plans.find((p) => p.key === (chosen ?? bestFor(plans, { keeps, farms })?.key));
+        const best = bestFor(plans, { keeps, farms });
+        return (
+          <Screen
+            id={screen}
+            section="Your business"
+            title="Choose your plan"
+            hint="Change it any time as your farm grows. Prices are per business, not per person."
+            primary={{ label: picked ? actionFor(picked, paying, vat).label : "Choose a plan", loading: busy }}
+            onSubmit={submit}
+            error={err("plan") ?? problem}
+          >
+            <PlanPicker
+              plans={plans}
+              chosen={picked?.key ?? null}
+              onChoose={(key) => {
+                setErrors({});
+                setChosen(key);
+              }}
+              interval={paying}
+              onInterval={setPaying}
+              best={best}
+              vat={vat}
+            />
+          </Screen>
+        );
+      }
     }
   })();
 

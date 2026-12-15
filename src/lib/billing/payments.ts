@@ -60,6 +60,12 @@ export const toPaymentView = (p: PaymentDoc): BillingPaymentView => ({
   refundedKobo: p.refundedKobo ?? 0,
 });
 
+/** Where Paystack may send an owner back to: the billing page, or setting up after sign-up. */
+export const RETURN_PATHS = ["/settings/billing", "/setup"] as const;
+/** The page Paystack sends the owner back to (with the reference): one of RETURN_PATHS, else billing. */
+export const returnPath = (asked: unknown) =>
+  RETURN_PATHS.includes(asked as (typeof RETURN_PATHS)[number]) ? (asked as string) : "/settings/billing";
+
 /** A checkout's reference: whose it is, and random, so it's never guessed or reused. */
 export const checkoutReference = (businessId: unknown) =>
   `bill_${String(businessId)}_${randomBytes(5).toString("hex")}`;
