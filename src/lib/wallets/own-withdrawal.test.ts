@@ -136,6 +136,24 @@ describe("Fowlex's own withdrawal", () => {
     expect(audit).toMatchObject([{ reason: REASON }]);
   });
 
+  it("two staff withdrawing at once never take more than ours between them", async () => {
+    await treasury();
+    const user = await makePlatformUser({ role: "treasury", email: "ada@fowlex.com", name: "Ada" });
+    const ada: AdminUser = { id: user.id, name: "Ada", email: "ada@fowlex.com", role: "treasury" };
+    await asAdmin(() => setOwnPin({ pin: "739204", password: ADMIN_PASSWORD, code: code() }, clock), ada);
+    // ₦100,000 each: both fit ours (₦125,000) alone, not together.
+    const tola = { amountKobo: N(100_000), pin: "482915", code: code(), key: randomUUID(), reason: REASON };
+    const hers = { amountKobo: N(100_000), pin: "739204", code: code(), key: randomUUID(), reason: REASON };
+    const results = await Promise.all([
+      refusal(asAdmin(() => withdrawOwn(tola, clock))),
+      refusal(asAdmin(() => withdrawOwn(hers, clock), ada)),
+    ]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.find((r) => r !== null)).toMatchObject({ status: 409, code: "above_ours" });
+    expect(await PlatformWithdrawalModel.countDocuments()).toBe(1);
+    expect(await position(PAYSTACK_REGION)).toMatchObject({ held: N(200_000), ours: N(24_950) });
+  });
+
   it("nothing when ours is negative: held money never leaves", async () => {
     await treasury();
     const owner = actor();

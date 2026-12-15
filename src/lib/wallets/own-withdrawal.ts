@@ -6,7 +6,7 @@ import type { ClientSession } from "mongoose";
 
 import { credit, debit, hold, release, reverse, settle } from "./ledger";
 import { position } from "./platform";
-import { platformWallet, walletMode } from "./service";
+import { businessWalletsTotal, platformWallet, walletMode } from "./service";
 import { PAYSTACK_REGION } from "./treasury";
 import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
@@ -269,8 +269,8 @@ export async function withdrawOwn(input: Record<string, unknown>, now = new Date
     throw new HttpError(400, "invalid_amount", "Enter how much to withdraw.", "amountKobo");
   const schedule = await feeSchedule(PAYSTACK_REGION);
   const fee = feeFor(amount, schedule);
-  const { limit } = await room(mode);
-  if (amount + fee > limit) {
+  const aboveOurs = (limit: number) => {
+    if (amount + fee <= limit) return;
     const most = largestWithdrawal(limit, schedule);
     throw new HttpError(
       409,
@@ -280,7 +280,8 @@ export async function withdrawOwn(input: Record<string, unknown>, now = new Date
         : "Fowlex has nothing of its own to withdraw now: everything in Paystack is held for businesses.",
       "amountKobo",
     );
-  }
+  };
+  aboveOurs((await room(mode)).limit);
   await checkOwnPin(admin.id, input.pin, now);
   await needCode(admin.id, input.code, now);
   const reference = ownReference(key);
@@ -296,6 +297,10 @@ export async function withdrawOwn(input: Record<string, unknown>, now = new Date
       },
       async (session) => {
         const platform = await platformWallet(PAYSTACK_REGION, { mode, session });
+        // Again inside the transaction: two withdrawals at once both hold on the platform wallet, so
+        // one is retried and finds the other's hold here, and together they never pass `ours`.
+        const businesses = await businessWalletsTotal(PAYSTACK_REGION, mode);
+        aboveOurs(platform.balance - businesses.balance - platform.held);
         const line = await hold(
           platform,
           {
