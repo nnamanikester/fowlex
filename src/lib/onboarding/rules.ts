@@ -1,0 +1,84 @@
+// Safe for the browser: no model or database imports here.
+
+/**
+ * Signing up and setting up a business (phase 6), as rules both the screens and the server read:
+ * what a farm keeps, how many farms, and every screen in order, in the sections the progress bar
+ * shows.
+ */
+
+export const KEEPS = ["broilers", "layers", "hatchery"] as const;
+export type Keep = (typeof KEEPS)[number];
+export const KEEP_LABELS: Record<Keep, { title: string; detail: string }> = {
+  broilers: { title: "Broilers", detail: "Meat birds, sold live or by weight" },
+  layers: { title: "Layers", detail: "Hens for eggs" },
+  hatchery: { title: "Hatchery", detail: "Hatching chicks from eggs" },
+};
+
+/** How many farms someone runs, as they'd answer it, and the fewest that answer means. */
+export const FARM_BANDS = ["1", "2", "3-5", "6+"] as const;
+export type FarmBand = (typeof FARM_BANDS)[number];
+export const FARM_BAND_LABELS: Record<FarmBand, string> = {
+  "1": "One farm",
+  "2": "Two farms",
+  "3-5": "Three to five",
+  "6+": "More than five",
+};
+export const FARMS_IN: Record<FarmBand, number> = { "1": 1, "2": 2, "3-5": 3, "6+": 6 };
+
+export const INTERVALS = ["monthly", "yearly"] as const;
+export type SignupInterval = (typeof INTERVALS)[number];
+
+/** The parts of the progress bar, in order. */
+export const SECTIONS = ["You", "Your business", "Your farm", "Getting paid", "Your team"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** Every screen, in order, with its section. Sign-up's are before the business exists; setup's after. */
+export const SIGNUP_SCREENS = [
+  "welcome",
+  "name",
+  "phone",
+  "email",
+  "password",
+  "code",
+  "business",
+  "keeps",
+  "farms",
+  "plan",
+] as const;
+export type SignupScreen = (typeof SIGNUP_SCREENS)[number];
+
+export const SECTION_OF: Record<string, Section> = {
+  welcome: "You",
+  name: "You",
+  phone: "You",
+  email: "You",
+  password: "You",
+  code: "You",
+  business: "Your business",
+  keeps: "Your business",
+  farms: "Your business",
+  plan: "Your business",
+};
+
+export const NAME_MAX = 80;
+export const BUSINESS_NAME_MAX = 120;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const isEmail = (value: string) => EMAIL.test(value.trim());
+
+/** "Ada Obi" → "Ada". */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+/**
+ * How far along someone is, for the progress bar: each section counts the same, and within the
+ * one they're in, the screens they've passed. Starts above zero (the welcome counts as begun), so
+ * it's honest about the road and never empty.
+ */
+export function progressOf(screen: string, order: readonly string[]) {
+  const section = SECTION_OF[screen];
+  const index = SECTIONS.indexOf(section);
+  if (index < 0) return { section: SECTIONS[0], index: 0, share: 0.04 };
+  const inSection = order.filter((s) => SECTION_OF[s] === section);
+  const at = Math.max(0, inSection.indexOf(screen));
+  const within = inSection.length ? at / inSection.length : 0;
+  return { section, index, share: Math.max(0.04, (index + within) / SECTIONS.length) };
+}

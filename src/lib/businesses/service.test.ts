@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createBusiness, createFarm, uniqueSlug } from "./service";
 import { BusinessModel } from "@/models/business";
 import { AuditLogModel } from "@/models/audit-log";
+import { SubscriptionModel } from "@/models/subscription";
+import { createPlan } from "@/lib/plans/service";
 import { setupTestDb } from "@/test/db";
 
 setupTestDb();
@@ -22,6 +24,23 @@ describe("createBusiness", () => {
     // Logged as the business's own record.
     const row = await AuditLogModel.findOne({ businessId: business._id, model: "Business" }).lean();
     expect(row).toMatchObject({ action: "create", businessId: business._id, farmId: null, label: "Green Acres" });
+  });
+
+  it("is set up already unless it signed up, and pays for its plan the way it chose", async () => {
+    expect((await createBusiness({ name: "Made by Fowlex" })).setupDoneAt).toBeInstanceOf(Date);
+    await createPlan({
+      name: "Starter",
+      monthlyKobo: 100,
+      yearlyKobo: 1000,
+      farmsIncluded: 1,
+      trial: { on: true, days: 14 },
+    });
+    const signedUp = await createBusiness({ name: "Signed Up", plan: "starter", interval: "yearly", setup: true });
+    expect(signedUp.setupDoneAt).toBeNull();
+    expect(await SubscriptionModel.findOne({ businessId: signedUp._id }).lean()).toMatchObject({
+      interval: "yearly",
+      status: "trialing",
+    });
   });
 
   it("can take its slug from something else, like an order link it already has", async () => {

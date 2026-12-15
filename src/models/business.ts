@@ -35,6 +35,12 @@ const schema = new Schema({
    * renewal" (src/lib/plans/admin.ts). Billing (phase 4) applies it when the business renews.
    */
   pendingPlanId: { type: Schema.Types.ObjectId, ref: "Plan", default: null },
+  /**
+   * When its owner finished setting it up (src/lib/onboarding). Null while a business that signed
+   * up is still being set up: its owners are sent to /setup until then. Every other business (made
+   * by Fowlex, a script, a test, or before sign-up; the setup migration) is set up already.
+   */
+  setupDoneAt: { type: Date },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (b) => String(b.name) } });
 // A business sees only itself; finding one by its slug or for the admin is a deliberate act.

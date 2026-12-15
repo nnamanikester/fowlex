@@ -12,6 +12,7 @@ import { sendTemplate } from "@/lib/emails/send";
 import { passwordReset } from "@/lib/emails/templates";
 import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { type AccountDocument, AccountModel } from "@/models/account";
+import { OnboardingModel } from "@/models/onboarding";
 import { PasswordResetModel } from "@/models/password-reset";
 import { UserModel } from "@/models/user";
 
@@ -21,7 +22,7 @@ export const LOCK_MINUTES = 15;
 export const RESET_MINUTES = 60;
 
 export type LoginResult =
-  | { ok: true; account: AccountDocument }
+  | { ok: true; account: AccountDocument; signup?: boolean }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "locked"; minutes: number }
   | { ok: false; reason: "disabled" };
@@ -92,7 +93,14 @@ export async function login(email: string, password: string, now = new Date()): 
   const checked = await checkPassword(email, password, now);
   if (!checked.ok) return checked;
   const { account } = checked;
-  if (!(await membershipsOf(account._id)).length) return { ok: false, reason: "disabled" };
+  if (!(await membershipsOf(account._id)).length) {
+    // Someone who signed up and stopped before choosing a plan: back to where they were.
+    const signingUp = await OnboardingModel.exists({ accountId: account._id, businessId: null });
+    if (!signingUp) return { ok: false, reason: "disabled" };
+    account.lastLoginAt = now;
+    await account.save();
+    return { ok: true, account, signup: true };
+  }
   account.lastLoginAt = now;
   await account.save();
   return checked;

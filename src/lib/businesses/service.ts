@@ -22,6 +22,13 @@ export type NewBusiness = {
    * the default plan with no subscription yet (a business made by a migration or a test).
    */
   plan?: string;
+  /** How it pays for that plan, monthly unless it says. */
+  interval?: "monthly" | "yearly";
+  /**
+   * It signed up and its owner sets it up next (src/lib/onboarding): not set up yet, so the
+   * dashboard sends its owners to /setup. Left out, it's set up already.
+   */
+  setup?: boolean;
 };
 export type NewFarm = { name: string; address?: string; state?: string };
 
@@ -72,6 +79,7 @@ export async function createBusiness(input: NewBusiness, session?: ClientSession
         slug: await uniqueSlug(input.slugFrom || name, session),
         ...regionOf(input.countryCode ?? DEFAULT_COUNTRY),
         planId: plan?._id ?? null,
+        setupDoneAt: input.setup ? null : new Date(),
       },
     ],
     { session },
@@ -90,7 +98,7 @@ export async function createBusiness(input: NewBusiness, session?: ClientSession
         farmsIncluded: plan.farmsIncluded ?? null,
         trial: { on: !!plan.trial?.on, days: plan.trial?.days ?? 0, cardNeeded: !!plan.trial?.cardNeeded },
       },
-      { session },
+      { session, interval: input.interval },
     );
   return business;
 }
