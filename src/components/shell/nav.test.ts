@@ -66,6 +66,10 @@ describe("nav", () => {
     expect(pageFor("/people/attendance").child).toBe("Attendance");
     expect(pageFor("/inventory/equipment").child).toBe("Equipment");
     expect(pageFor("/forecasts/what-if").child).toBe("What if");
+    // The help centre isn't in the sidebar, but says where you are.
+    expect(pageFor("/help")).toEqual({ item: expect.objectContaining({ label: "Help" }), child: undefined });
+    expect(pageFor("/help/book-a-batch").child).toBe("Guide");
+    expect(pageFor("/help/topics/stock").child).toBe("Topic");
     expect(pageFor("/expenses/check").child).toBe("Money check");
     expect(pageFor("/batches/houses")).toEqual({
       item: expect.objectContaining({ label: "Batches" }),

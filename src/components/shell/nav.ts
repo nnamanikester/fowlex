@@ -1,6 +1,7 @@
 import {
   Bird,
   ChartColumn,
+  CircleHelp,
   PiggyBank,
   ClipboardPen,
   Egg,
@@ -227,8 +228,16 @@ export function navFor(role: Role): NavGroup[] {
 export const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
+/** The help centre (src/app/(dashboard)/help): every role's, reached from the header and the account menu, not the sidebar. */
+export const HELP_ITEM: NavItem = { href: "/help", label: "Help", icon: CircleHelp, key: "?" };
+
 /** The page you're on, for the breadcrumb: the nav item, plus a deeper page's own name. */
 export function pageFor(pathname: string): { item?: NavItem; child?: string } {
+  if (isActive(pathname, HELP_ITEM.href))
+    return {
+      item: HELP_ITEM,
+      child: pathname === HELP_ITEM.href ? undefined : pathname.startsWith("/help/topics/") ? "Topic" : "Guide",
+    };
   const item = [...ALL_ITEMS].sort((a, b) => b.href.length - a.href.length).find((i) => isActive(pathname, i.href));
   const child =
     item && pathname !== item.href && item.href !== "/"

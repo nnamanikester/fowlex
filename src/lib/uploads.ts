@@ -56,3 +56,44 @@ export async function readUpload(businessId: string, id: string) {
   }
   return null;
 }
+
+/** What a help guide's picture may be: a screenshot or photo the browser shows as it is. */
+export const HELP_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Help pictures sit in their own folder, not a business's. */
+const HELP_FOLDER = "help";
+
+/**
+ * Keeps a picture for a help guide (uploaded by Fowlex's staff in the console), privately in
+ * Vercel Blob under `help/`, and returns the address guides show it from (/api/help/images/<id>).
+ * Without a Blob store it's kept in memory, like receipts.
+ */
+export async function storeHelpImage(file: unknown) {
+  if (!(file instanceof File) || file.size === 0)
+    throw new HttpError(400, "invalid_upload", "Choose a picture.", "file");
+  if (!HELP_IMAGE_TYPES.includes(file.type))
+    throw new HttpError(400, "invalid_upload", "Attach a picture (JPEG, PNG or WebP).", "file");
+  if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(400, "invalid_upload", "Keep it under 5 MB.", "file");
+  const id = randomUUID();
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    await put(`${HELP_FOLDER}/${id}`, file, { access: "private", contentType: file.type });
+    return { url: `/api/help/images/${id}` };
+  }
+  if (!local()) throw new HttpError(503, "uploads_off", "Uploads aren't set up yet: add the Blob store.");
+  localUploads().set(id, {
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    type: file.type,
+    name: "",
+    businessId: HELP_FOLDER,
+  });
+  return { url: `/api/help/images/${id}` };
+}
+
+/** A help guide's picture, or null when it isn't there. */
+export async function readHelpImage(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const kept = localUploads().get(id);
+  if (kept) return kept.businessId === HELP_FOLDER ? { body: kept.bytes, type: kept.type } : null;
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
+  const blob = await get(`${HELP_FOLDER}/${id}`, { access: "private" });
+  return blob?.statusCode === 200 ? { body: blob.stream, type: blob.blob.contentType } : null;
+}

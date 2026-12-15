@@ -99,6 +99,7 @@ describe("the admin shell's navigation, by permission", () => {
             "/subscriptions",
             "/treasury",
             "/withdrawals",
+            "/help",
           ].includes(i.href),
       ).every((i) => i.phase),
     ).toBe(true);

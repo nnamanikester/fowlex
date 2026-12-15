@@ -46,6 +46,10 @@ const NOT_AUDITED = [
   "TermsAcceptance",
   // A sign-up's answers while it's set up: what setup makes with them is audited where it's made.
   "Onboarding",
+  // The help centre's guides: Fowlex's own, every change to one is in the admin audit log.
+  "HelpArticle",
+  // A person's "Was this helpful?" answer: a vote, not a record of the business (counted on the guide).
+  "HelpVote",
 ];
 
 const audited = isAudited;
