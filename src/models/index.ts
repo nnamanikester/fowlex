@@ -50,9 +50,13 @@ import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
 import { TreasuryModel } from "./treasury";
 import { UserModel } from "./user";
+import { VerificationCodeModel } from "./verification-code";
 import { WalletModel } from "./wallet";
+import { WalletSecurityModel } from "./wallet-security";
 import { WalletTransactionModel } from "./wallet-transaction";
 import { WebhookEventModel } from "./webhook-event";
+import { WithdrawalModel } from "./withdrawal";
+import { WithdrawalPinModel } from "./withdrawal-pin";
 
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
 export const ALL_MODELS = [
@@ -110,9 +114,13 @@ export const ALL_MODELS = [
   SupplierModel,
   TreasuryModel,
   UserModel,
+  VerificationCodeModel,
   WalletModel,
+  WalletSecurityModel,
   WalletTransactionModel,
   WebhookEventModel,
+  WithdrawalModel,
+  WithdrawalPinModel,
 ];
 
 /**

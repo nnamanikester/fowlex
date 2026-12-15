@@ -24,7 +24,13 @@ const ZED: MoneyConfig = {
     { upToMinor: 100_000, feeMinor: 300 },
     { upToMinor: null, feeMinor: 700 },
   ],
-  withdrawal: { minMinor: 5_000, maxPerWithdrawalMinor: 2_000_000, maxPerDayMinor: 3_000_000 },
+  withdrawal: {
+    minMinor: 5_000,
+    maxPerWithdrawalMinor: 2_000_000,
+    maxPerDayMinor: 3_000_000,
+    reviewAboveMinor: 1_000_000,
+    maxPerHour: 3,
+  },
   banks: { provider: "paystack", country: "zedland", currency: "ZZD" },
 };
 
@@ -107,5 +113,7 @@ describe("money rules by country and currency", () => {
     ).toThrow("Only the last");
     expect(bad((c) => (c.withdrawal.minMinor = 9_000_000))).toThrow("Withdrawal limits");
     expect(bad((c) => (c.withdrawal.maxPerDayMinor = -1))).toThrow("Withdrawal limits");
+    expect(bad((c) => (c.withdrawal.maxPerDayMinor = 1_000_000))).toThrow("Withdrawal limits");
+    expect(bad((c) => (c.withdrawal.maxPerHour = 0))).toThrow("At least one");
   });
 });

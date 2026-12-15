@@ -17,6 +17,8 @@ export const EVENTS = [
   "password_reset_requested",
   "password_reset",
   "joined",
+  "withdrawal_pin_set",
+  "withdrawal_pin_locked",
 ] as const;
 export type AuditEvent = (typeof EVENTS)[number];
 

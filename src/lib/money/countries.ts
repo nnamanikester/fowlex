@@ -24,10 +24,18 @@ export type PaymentFeeSchedule = {
 export type TransferFeeBand = { upToMinor: number | null; feeMinor: number };
 
 /**
- * What a business may take out of its wallet. Placeholders until withdrawals (Phase 5.8) settle
- * the real figures with the owner; every check reads them from here.
+ * What a business may take out of its wallet, by default: at least `minMinor`, at most
+ * `maxPerWithdrawalMinor` at once and `maxPerDayMinor` in 24 hours; above `reviewAboveMinor`
+ * Fowlex reviews it first, and more than `maxPerHour` in an hour pause for review. Fowlex's console
+ * may change each per country (src/lib/wallets/withdrawals.ts `withdrawalRules`).
  */
-export type WithdrawalLimits = { minMinor: number; maxPerWithdrawalMinor: number; maxPerDayMinor: number };
+export type WithdrawalLimits = {
+  minMinor: number;
+  maxPerWithdrawalMinor: number;
+  maxPerDayMinor: number;
+  reviewAboveMinor: number;
+  maxPerHour: number;
+};
 
 /** Where the list of banks to pay comes from: Paystack's `/bank?country=` for that country. */
 export type BankListSource = { provider: "paystack"; country: string; currency: string };
@@ -61,8 +69,15 @@ const NIGERIA: MoneyConfig = {
     { upToMinor: 5_000_000, feeMinor: 2_500 },
     { upToMinor: null, feeMinor: 5_000 },
   ],
-  // Placeholders (see WithdrawalLimits): ₦1,000 at least, ₦5,000,000 a time, ₦10,000,000 a day.
-  withdrawal: { minMinor: 100_000, maxPerWithdrawalMinor: 500_000_000, maxPerDayMinor: 1_000_000_000 },
+  // ₦1,000 at least, ₦5,000,000 a time, ₦10,000,000 a day; Fowlex looks first above ₦2,000,000,
+  // and at a fourth in an hour.
+  withdrawal: {
+    minMinor: 100_000,
+    maxPerWithdrawalMinor: 500_000_000,
+    maxPerDayMinor: 1_000_000_000,
+    reviewAboveMinor: 200_000_000,
+    maxPerHour: 3,
+  },
   banks: { provider: "paystack", country: "nigeria", currency: "NGN" },
 };
 
@@ -121,8 +136,13 @@ export function validateMoneyConfig(config: MoneyConfig) {
       throw new Error("Transfer bands go up.");
     if (i < bands.length - 1 && bands[i].upToMinor === null) throw new Error("Only the last transfer band is open.");
   }
-  if (![w.minMinor, w.maxPerWithdrawalMinor, w.maxPerDayMinor].every(whole) || w.minMinor > w.maxPerWithdrawalMinor)
-    throw new Error("Withdrawal limits are whole minor units, the least below the most.");
+  if (
+    ![w.minMinor, w.maxPerWithdrawalMinor, w.maxPerDayMinor, w.reviewAboveMinor].every(whole) ||
+    w.minMinor > w.maxPerWithdrawalMinor ||
+    w.maxPerWithdrawalMinor > w.maxPerDayMinor
+  )
+    throw new Error("Withdrawal limits are whole minor units: the least, then at once, then in a day.");
+  if (!Number.isSafeInteger(w.maxPerHour) || w.maxPerHour < 1) throw new Error("At least one withdrawal an hour.");
 }
 
 /** A supported country's own region (its currency from lib/regions). */

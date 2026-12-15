@@ -14,9 +14,9 @@ export const REASON_MIN = 10;
 
 /**
  * Changes that can't be taken back lightly: money out (refunds, wallet corrections, Fowlex's own
- * withdrawal), a business switched off or its data deleted, and a plan's price. Each refuses to
- * run without a reason of at least REASON_MIN characters. `action:kind` names one kind of an
- * action (a plan's price, not its name).
+ * withdrawal, reviewing or freezing businesses' withdrawals), a business switched off or its data
+ * deleted, and a plan's price. Each refuses to run without a reason of at least REASON_MIN
+ * characters. `action:kind` names one kind of an action (a plan's price, not its name).
  */
 export const RISKY = [
   "refund.issue",
@@ -24,6 +24,8 @@ export const RISKY = [
   "wallet.correct",
   "business.suspend",
   "treasury.withdraw",
+  "withdrawal.review",
+  "withdrawals.freeze",
   "plans.edit:price",
 ] as const;
 

@@ -190,12 +190,12 @@ describe("paying from the wallet", () => {
     expect((await businessWallet(owner.businessId)).held).toBe(N(10_025) + N(5_010));
 
     // Within the webhook's grace the job waits; after it, it asks Paystack about each.
-    expect(await settleWallets()).toEqual({ deposits: 0, payouts: 0 });
-    expect(await settleWallets(later(3 * 60_000))).toEqual({ deposits: 0, payouts: 2 });
+    expect(await settleWallets()).toEqual({ deposits: 0, payouts: 0, withdrawals: 0 });
+    expect(await settleWallets(later(3 * 60_000))).toEqual({ deposits: 0, payouts: 2, withdrawals: 0 });
     expect((await PayoutModel.findById(went.id).lean())!.status).toBe("success");
     expect((await PayoutModel.findById(lost.id).lean())!.status).toBe("failed");
     expect(await businessWallet(owner.businessId)).toMatchObject({ balance: N(100_000 - 10_025), held: 0 });
-    expect(await settleWallets(later(4 * 60_000))).toEqual({ deposits: 0, payouts: 0 });
+    expect(await settleWallets(later(4 * 60_000))).toEqual({ deposits: 0, payouts: 0, withdrawals: 0 });
   });
 
   it("the job logs a transfer it can't check and carries on", async () => {
@@ -204,7 +204,7 @@ describe("paying from the wallet", () => {
     const payout = await payExpense(owner, expense.id);
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(transfers, "verifyTransfer").mockRejectedValueOnce(client.unavailable());
-    expect(await settleWallets(later(3 * 60_000))).toEqual({ deposits: 0, payouts: 0 });
+    expect(await settleWallets(later(3 * 60_000))).toEqual({ deposits: 0, payouts: 0, withdrawals: 0 });
     expect(errors).toHaveBeenCalledWith("[payouts] checking", payout.reference, expect.anything());
     expect((await businessWallet(owner.businessId)).held).toBe(N(10_025));
     expect(await syncPayout(payout.reference, later(3 * 60_000))).toMatchObject({ status: "failed" });

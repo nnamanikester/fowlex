@@ -1,7 +1,7 @@
 import {
+  ArrowUpFromLine,
   Building2,
   CircleHelp,
-  CreditCard,
   Gauge,
   Handshake,
   Landmark,
@@ -67,12 +67,11 @@ export const ADMIN_NAV: AdminNavItem[] = [
     about: "Fowlex's Paystack beside the platform wallet, money waiting for Paystack, and funding.",
   },
   {
-    href: "/payments",
-    label: "Payments",
-    icon: CreditCard,
-    anyOf: ["payments.read", "wallet.correct", "treasury.withdraw"],
-    phase: 5,
-    about: "Money in and out: wallets, withdrawals and the treasury.",
+    href: "/withdrawals",
+    label: "Withdrawals",
+    icon: ArrowUpFromLine,
+    anyOf: ["payments.read", "withdrawal.review", "withdrawals.freeze"],
+    about: "Businesses' withdrawals waiting for review, freezes, and the limits per country.",
   },
   {
     href: "/help",

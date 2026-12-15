@@ -75,6 +75,41 @@ const schema = new Schema(
       ],
       default: [],
     },
+    /**
+     * What a business may withdraw, per country and currency (src/lib/wallets/withdrawals.ts): at
+     * least, at most at once and in a day, the amount above which Fowlex reviews it, and how many in
+     * an hour before the rest pause for review. Unset fields take the country's defaults
+     * (src/lib/money/countries.ts). Changed on the console's Withdrawals page, audited.
+     */
+    withdrawalRules: {
+      type: [
+        new Schema(
+          {
+            countryCode: { type: String, required: true },
+            currency: { type: String, required: true },
+            minMinor: { type: Number, min: 0 },
+            maxPerWithdrawalMinor: { type: Number, min: 0 },
+            maxPerDayMinor: { type: Number, min: 0 },
+            reviewAboveMinor: { type: Number, min: 0 },
+            maxPerHour: { type: Number, min: 1 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    /** Every business's withdrawals stopped by Fowlex's staff (withdrawals.freeze), and why; null when not. */
+    withdrawalsFrozen: {
+      type: new Schema(
+        {
+          at: { type: Date, required: true },
+          byName: { type: String, default: "" },
+          reason: { type: String, default: "" },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },
