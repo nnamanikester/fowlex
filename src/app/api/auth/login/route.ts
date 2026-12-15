@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { signInto } from "@/lib/auth/memberships";
+import { carryOnSigningUp, signInto } from "@/lib/auth/memberships";
 import { LOCK_AFTER, login } from "@/lib/auth/service";
 
 /**
@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     );
   }
 
+  if (result.signup) return carryOnSigningUp(result.account);
   return signInto(result.account);
 }
 

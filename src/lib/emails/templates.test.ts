@@ -27,6 +27,14 @@ describe("the emails", () => {
     expect(text(portal)).toContain(`Set your password: ${LINK}`);
   });
 
+  it("confirming an email: the code first, a button that does the same, and how long both work", () => {
+    const confirm = t.confirmEmail({ name: "Ada Obi", code: "042917", link: LINK, minutes: 30 });
+    expect(confirm).toMatchObject({ subject: "042917 is your Fowlex code", greeting: "Hello Ada," });
+    expect(text(confirm)).toContain("042917");
+    expect(text(confirm)).toContain(`Confirm my email: ${LINK}`);
+    expect(text(confirm)).toContain("for 30 minutes");
+  });
+
   it("an invoice: what to pay, the button, the lines, and the bank", () => {
     const base = {
       customer: "The Grill",

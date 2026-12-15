@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SignupFlow } from "./signup-flow";
+import type { SignupView } from "@/lib/onboarding/signup";
+
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/image", () => ({ default: (p: { alt: string }) => <span>{p.alt}</span> }));
+
+type Call = { url: string; method: string; body: unknown };
+let calls: Call[] = [];
+/** Answers each request with what `reply` says for its path (200 with `{}` when it says nothing). */
+function serve(
+  reply: (url: string, body: unknown) => { status?: number; body?: unknown } | undefined = () => undefined,
+) {
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method: init?.method ?? "GET", body });
+      const r = reply(url, body) ?? {};
+      return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
+    }),
+  );
+}
+
+const VIEW: SignupView = {
+  name: "Ada Obi",
+  phone: "+2348031234567",
+  email: "ada@gmail.com",
+  emailConfirmed: false,
+  answers: { businessName: "", keeps: [], farms: null, plan: "growth", interval: "monthly" },
+  step: "code",
+  businessMade: false,
+};
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  replace.mockReset();
+});
+
+const next = (name = /^(Continue|Start)$/) => fireEvent.click(screen.getByRole("button", { name }));
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+
+describe("signing up", () => {
+  it("asks one thing a screen, checks it in words, and makes the account with the plan the link chose", async () => {
+    serve((url) => (url === "/api/auth/signup" ? { status: 201, body: { ...VIEW } } : undefined));
+    render(<SignupFlow view={null} plan="growth" interval="yearly" />);
+    expect(heading()).toBe("Let's set up your farm business");
+    next();
+    expect(heading()).toBe("What's your name?");
+    // Nothing typed: it says what to do, and stays.
+    next();
+    expect(screen.getByText("Enter your full name, like Ada Obi.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada Obi" } });
+    next();
+    expect(heading()).toBe("What's your phone number, Ada?");
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "0803 123" } });
+    next();
+    expect(screen.getByText(/Enter a phone number with 11 digits/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "0803 123 4567" } });
+    next();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: " ada@gmail.com " } });
+    next();
+    await waitFor(() => expect(heading()).toBe("Make a password"));
+    expect(calls).toEqual([{ url: "/api/auth/signup/email", method: "POST", body: { email: "ada@gmail.com" } }]);
+    // Back keeps what was typed.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("ada@gmail.com");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(heading()).toBe("Make a password"));
+
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
+    next(/Create my account/);
+    expect(screen.getByText("Use at least 8 characters.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "sunrise-poultry-1" } });
+    next(/Create my account/);
+    expect(screen.getByText("Tick the box to agree, then carry on.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    next(/Create my account/);
+    await waitFor(() => expect(heading()).toBe("Check your email"));
+    expect(calls.at(-1)).toEqual({
+      url: "/api/auth/signup",
+      method: "POST",
+      body: {
+        name: "Ada Obi",
+        phone: "0803 123 4567",
+        email: "ada@gmail.com",
+        password: "sunrise-poultry-1",
+        terms: true,
+        plan: "growth",
+        interval: "yearly",
+      },
+    });
+    // The account exists: there's no going back to its screens.
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    // And the phone forgets what it kept.
+    expect(localStorage.getItem("fowlex.signup")).toBeNull();
+  });
+
+  it("says when the email already has an account, with the way to sign in", async () => {
+    serve(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "email_taken",
+          field: "email",
+          message: "There's already a Fowlex account with this email. Sign in instead.",
+        },
+      },
+    }));
+    render(<SignupFlow view={null} />);
+    next();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada Obi" } });
+    next();
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "08031234567" } });
+    next();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@gmail.com" } });
+    next();
+    expect(await screen.findByRole("link", { name: "Go to sign in" })).toHaveProperty(
+      "href",
+      expect.stringContaining("/auth/login?email=ada%40gmail.com"),
+    );
+  });
+
+  it("picks up what was typed on this phone after a reload", () => {
+    serve();
+    localStorage.setItem(
+      "fowlex.signup",
+      JSON.stringify({ name: "Ada Obi", phone: "0803", email: "", screen: "phone" }),
+    );
+    render(<SignupFlow view={null} />);
+    expect(heading()).toBe("What's your phone number, Ada?");
+    expect((screen.getByLabelText("Phone number") as HTMLInputElement).value).toBe("0803");
+  });
+
+  it("confirms the code as soon as six digits are in, sends again after the wait, or leaves it for later", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    serve((url) =>
+      url === "/api/auth/signup/confirm"
+        ? { status: 400, body: { error: { code: "wrong_code", field: "code", message: "That code isn't right." } } }
+        : url === "/api/auth/signup"
+          ? { body: { ...VIEW, step: "business" } }
+          : undefined,
+    );
+    render(<SignupFlow view={VIEW} />);
+    expect(heading()).toBe("Check your email");
+    expect(screen.getByText("ada@gmail.com")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("The 6-digit code"), { target: { value: "12 34 56" } });
+    expect(await screen.findByText("That code isn't right.")).toBeTruthy();
+    expect(calls).toContainEqual({ url: "/api/auth/signup/confirm", method: "POST", body: { code: "123456" } });
+
+    // Back another day: a new code can go at once, then not again for 30 seconds.
+    fireEvent.click(screen.getByRole("button", { name: "Send the code again" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/auth/signup/code")).toBe(true));
+    const again = await screen.findByRole("button", { name: /Send again in/ });
+    expect((again as HTMLButtonElement).disabled).toBe(true);
+    for (let s = 0; s < 31; s++)
+      await act(async () => {
+        vi.advanceTimersByTime(1_000);
+      });
+    expect(screen.getByRole("button", { name: "Send the code again" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Do this later" }));
+    expect(heading()).toBe("What's your business called?");
+    expect(calls.at(-1)).toEqual({ url: "/api/auth/signup", method: "PATCH", body: { step: "business" } });
+  });
+
+  it("fixes a wrong email and sends the code there", async () => {
+    serve((url) => (url === "/api/auth/signup/change-email" ? { body: { sentTo: "ada.obi@gmail.com" } } : undefined));
+    render(<SignupFlow view={VIEW} />);
+    fireEvent.click(screen.getByRole("button", { name: "Wrong email?" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada.obi@gmail.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send the code" }));
+    expect(await screen.findByText("ada.obi@gmail.com")).toBeTruthy();
+    expect(calls).toEqual([
+      { url: "/api/auth/signup/change-email", method: "POST", body: { email: "ada.obi@gmail.com" } },
+    ]);
+  });
+
+  it("names the business, says what it keeps and how many farms, then makes it and opens it", async () => {
+    serve((url, body) =>
+      url === "/api/auth/signup/business"
+        ? { status: 201, body: { home: "/" } }
+        : url === "/api/auth/signup"
+          ? { body: { ...VIEW, emailConfirmed: true, ...(body as object) } }
+          : undefined,
+    );
+    render(<SignupFlow view={{ ...VIEW, emailConfirmed: true, step: "business" }} />);
+    // A confirmed email: nothing to go back to.
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Business name"), { target: { value: "Sunrise Poultry" } });
+    next();
+    await waitFor(() => expect(heading()).toBe("What do you keep?"));
+    next();
+    expect(screen.getByText("Choose at least one.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Layers/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Broilers/ }));
+    expect(screen.getByRole("button", { name: /Broilers/ }).getAttribute("aria-pressed")).toBe("true");
+    next();
+    await waitFor(() => expect(heading()).toBe("How many farms do you run?"));
+    next();
+    expect(screen.getByText("Choose one.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Two farms/ }));
+    next();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
+      ["PATCH", "/api/auth/signup", { businessName: "Sunrise Poultry", step: "keeps" }],
+      ["PATCH", "/api/auth/signup", { keeps: ["broilers", "layers"], step: "farms" }],
+      ["PATCH", "/api/auth/signup", { farms: "2" }],
+      ["POST", "/api/auth/signup/business", undefined],
+    ]);
+  });
+});

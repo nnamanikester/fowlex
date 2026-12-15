@@ -23,7 +23,11 @@ export type StartingPlan = {
 export async function startSubscription(
   businessId: unknown,
   plan: StartingPlan,
-  { now = new Date(), session }: { now?: Date; session?: ClientSession } = {},
+  {
+    now = new Date(),
+    session,
+    interval = "monthly",
+  }: { now?: Date; session?: ClientSession; interval?: "monthly" | "yearly" } = {},
 ) {
   const trial = plan.trial.on && plan.trial.days > 0;
   const endsAt = trial && !plan.trial.cardNeeded ? new Date(now.getTime() + plan.trial.days * DAY) : null;
@@ -32,7 +36,8 @@ export async function startSubscription(
       {
         businessId: new Types.ObjectId(String(businessId)),
         planId: new Types.ObjectId(plan.id),
-        interval: "monthly" as const,
+        // How it chose to pay: what the trial's end (or the first checkout) charges.
+        interval,
         farmsPaidFor: plan.farmsIncluded ?? 1,
         status: trial ? ("trialing" as const) : ("read_only" as const),
         statusChangedAt: now,

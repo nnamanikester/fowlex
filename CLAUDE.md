@@ -44,6 +44,26 @@ assets). Query business records by `businessId`, farm records by `farmId`. The t
 `inBusiness`, queries are narrowed automatically; outside, a filter must pin exact ids. In tests,
 sign people in with `actor()` (`src/test/actors.ts`).
 
+## Sign-up and setup
+
+A new business signs itself up at `/auth/signup` (`src/lib/onboarding`, screens in
+`src/app/auth/signup`, the frame in `src/components/onboarding/flow.tsx`): one question a screen,
+progress by section (`SECTIONS` in `rules.ts`), every answer saved as it's given (`Onboarding`, one
+per account) so it resumes on any device. The marketing site links to `/auth/signup?plan=<key>&interval=`.
+
+- The account comes first (`signUp`: name, phone as `+234…` via `phoneOf`, email, password, the terms
+  agreed to saved in `TermsAcceptance` with `TERMS_VERSION`/`PRIVACY_VERSION` from `src/lib/legal.ts`),
+  with a sign-up cookie (`fowlex_signup`) until the business exists. Signing in with no business but an
+  unfinished sign-up goes back to it (`carryOnSigningUp`).
+- Its email is confirmed by a 6-digit code or the email's button (`src/lib/onboarding/email.ts`,
+  `EmailConfirmation`). `Account.emailConfirmedAt` is null until then; missing on accounts from an
+  invite or before sign-up (they're confirmed: `emailConfirmed()`). Until it's confirmed,
+  `requireConfirmedEmail` refuses invites (403 `email_unconfirmed`) and money features.
+- `makeBusiness` makes the business with `createBusiness({ name, plan, interval, setup: true })`
+  (billing started, wallet opened), the owner on every farm, and Settings' phone and email from the
+  account. `Business.setupDoneAt` is null while it's being set up; every other business (made by
+  Fowlex, a script, a test, or before sign-up: migration `2026-12-27-set-up`) is set up.
+
 ## Plans and features
 
 What a business may use comes from its plan. `src/lib/plans/features.ts` is the one catalog of

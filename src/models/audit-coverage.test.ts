@@ -40,6 +40,12 @@ const NOT_AUDITED = [
   // Secrets: a withdrawal PIN's hash (set and reset are logged as events) and two-step codes.
   "WithdrawalPin",
   "VerificationCode",
+  // A secret too: the code and link that confirm an email (confirming is logged as an event).
+  "EmailConfirmation",
+  // The record of agreeing to the terms: itself the evidence, written once and never changed.
+  "TermsAcceptance",
+  // A sign-up's answers while it's set up: what setup makes with them is audited where it's made.
+  "Onboarding",
 ];
 
 const audited = isAudited;

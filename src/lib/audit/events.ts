@@ -17,6 +17,8 @@ export const EVENTS = [
   "password_reset_requested",
   "password_reset",
   "joined",
+  "signed_up",
+  "email_confirmed",
   "withdrawal_pin_set",
   "withdrawal_pin_locked",
 ] as const;

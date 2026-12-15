@@ -59,6 +59,9 @@ import { WalletTransactionModel } from "./wallet-transaction";
 import { WebhookEventModel } from "./webhook-event";
 import { WithdrawalModel } from "./withdrawal";
 import { WithdrawalPinModel } from "./withdrawal-pin";
+import { EmailConfirmationModel } from "./email-confirmation";
+import { OnboardingModel } from "./onboarding";
+import { TermsAcceptanceModel } from "./terms-acceptance";
 
 /** Every model. A new model joins this list so its indexes are built at deploy time. */
 export const ALL_MODELS = [
@@ -84,6 +87,7 @@ export const ALL_MODELS = [
   DataDeletionModel,
   DealModel,
   EggSettingModel,
+  EmailConfirmationModel,
   EmployeeModel,
   ExpenseCategoryModel,
   ExpenseModel,
@@ -97,6 +101,7 @@ export const ALL_MODELS = [
   InviteModel,
   InvoiceModel,
   MigrationRunModel,
+  OnboardingModel,
   PasswordResetModel,
   PaymentModel,
   PlanModel,
@@ -116,6 +121,7 @@ export const ALL_MODELS = [
   StockMovementModel,
   SubscriptionModel,
   SupplierModel,
+  TermsAcceptanceModel,
   TreasuryModel,
   UserModel,
   VerificationCodeModel,

@@ -32,13 +32,16 @@ export function LoginForm() {
     onSubmit: async (values) => {
       setFailure(null);
       try {
-        const { choose } = await authRequest<{ choose?: boolean }>("/api/auth/login", "POST", {
-          email: values.email.trim(),
-          password: values.password,
-        });
+        const { choose, signup } = await authRequest<{ choose?: boolean; signup?: boolean }>(
+          "/api/auth/login",
+          "POST",
+          { email: values.email.trim(), password: values.password },
+        );
         const next = safeRedirect(params.get("redirect"));
+        // Someone who signed up and stopped before choosing a plan carries on there.
+        if (signup) router.replace("/auth/signup");
         // Someone in several businesses chooses which to open first.
-        if (choose) router.replace(`/auth/choose${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}`);
+        else if (choose) router.replace(`/auth/choose${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}`);
         // Server components render afresh for the new session.
         else router.replace(next);
         router.refresh();
@@ -118,6 +121,12 @@ export function LoginForm() {
           {form.isSubmitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <p className="mt-6 text-center text-sm text-fg-muted">
+        New to Fowlex?{" "}
+        <Link href="/auth/signup" className="focus-ring rounded-sm font-semibold text-brand-fg hover:underline">
+          Set up your farm business
+        </Link>
+      </p>
     </>
   );
 }
