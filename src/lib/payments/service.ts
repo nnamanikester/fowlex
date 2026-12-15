@@ -10,6 +10,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { paymentReceipt, paymentReceivedTeam } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
+import { chargesForBusiness } from "@/lib/money/schedule";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
@@ -193,6 +194,8 @@ async function tellAboutPayment(
         date,
         reference,
         balanceKobo,
+        // Paid through Paystack: the charges the farm carries on it, as the pay page showed them.
+        charges: method === "paystack" ? await chargesForBusiness(actor.businessId, "payment", amountKobo) : null,
         // Only a customer with a portal login has a page to see it on.
         link: customer.userId ? `${origin}/portal/invoices/${invoiceId}` : "",
       }),

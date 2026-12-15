@@ -5,6 +5,7 @@
  */
 import type { Block, EmailContent } from "./layout";
 import { formatNaira } from "@/lib/money";
+import type { Charges } from "@/lib/money/charges";
 
 export type Built = { subject: string } & EmailContent;
 
@@ -185,8 +186,15 @@ export function paymentReceipt(p: {
   reference: string;
   balanceKobo: number;
   link: string;
+  /**
+   * The split of a payment made through Paystack (chargesFor): the charges the farm carries on it,
+   * listed so the receipt shows what the pay page showed. The customer paid the amount either way.
+   */
+  charges?: Pick<Charges, "paystackFee" | "fowlexCharge" | "net"> | null;
 }): Built {
   const paidOff = p.balanceKobo <= 0;
+  const carried = (label: string, minor: number) =>
+    minor > 0 ? [{ label: `${label}, paid by ${p.farm}`, value: formatNaira(minor) }] : [];
   return {
     subject: `Payment received: ${formatNaira(p.amountKobo)} for ${p.number}`,
     preheader: paidOff
@@ -204,6 +212,13 @@ export function paymentReceipt(p: {
           { label: "On", value: longDay(p.date) },
           { label: "By", value: p.method },
           ...(p.reference ? [{ label: "Reference", value: p.reference }] : []),
+          ...(p.charges
+            ? [
+                ...carried("Paystack's fee", p.charges.paystackFee),
+                ...carried("Fowlex's charge", p.charges.fowlexCharge),
+                { label: `${p.farm} receives`, value: formatNaira(p.charges.net) },
+              ]
+            : []),
           { label: "Left to pay", value: paidOff ? "Nothing: paid in full" : formatNaira(p.balanceKobo) },
         ],
       },

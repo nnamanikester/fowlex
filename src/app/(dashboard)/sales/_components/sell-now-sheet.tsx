@@ -241,6 +241,7 @@ export function SellNowSheet({
           collection={collection}
           checkUrl={(id) => `/api/collections/${id}`}
           simulated={simulated}
+          showCharges
           onPaid={(c) => onDone(`Paid by transfer: ${naira(c.invoiceKobo)} for ${c.invoiceNumber}.`)}
           onNew={() =>
             void action.run(() => apiRequest<CollectionView>(`/api/invoices/${sold.invoice.id}/collect`, "POST"), {

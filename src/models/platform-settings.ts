@@ -37,6 +37,44 @@ const schema = new Schema(
       max: 3650,
       validate: { validator: Number.isInteger, message: "Retention is whole days." },
     },
+    /**
+     * What's charged on money, per country and currency (src/lib/money/schedule.ts): Paystack's fees
+     * where Fowlex set its own (else the country's published ones, src/lib/money/countries.ts), and
+     * Fowlex's own charge per plan key (none for a plan not listed). Minor units and basis points.
+     */
+    feeSchedules: {
+      type: [
+        new Schema(
+          {
+            countryCode: { type: String, required: true },
+            currency: { type: String, required: true },
+            payment: {
+              percentBps: { type: Number, min: 0, max: 10_000 },
+              flatMinor: { type: Number, min: 0 },
+              flatFromMinor: { type: Number, min: 0 },
+              capMinor: { type: Number, min: 0, default: null },
+            },
+            transfer: {
+              type: [{ _id: false, upToMinor: { type: Number, default: null }, feeMinor: Number }],
+              default: [],
+            },
+            fowlex: {
+              type: [
+                {
+                  _id: false,
+                  planKey: { type: String, required: true },
+                  payment: { percentBps: { type: Number, min: 0, max: 10_000 }, flatMinor: { type: Number, min: 0 } },
+                  payout: { percentBps: { type: Number, min: 0, max: 10_000 }, flatMinor: { type: Number, min: 0 } },
+                },
+              ],
+              default: [],
+            },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },

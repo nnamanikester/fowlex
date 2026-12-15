@@ -7,11 +7,10 @@ import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { regionOfBusiness } from "@/lib/money/region";
+import { chargesForBusiness } from "@/lib/money/schedule";
 import { isProviderTrouble, paystackMode } from "@/lib/paystack/client";
 import { finalizeTransfer, getBalance, initiateTransfer, verifyTransfer } from "@/lib/paystack/transfers";
 import { createRecipient } from "@/lib/paystack/banks";
-import { transferFee } from "@/lib/paystack/fees";
 import { payableRecipient } from "@/lib/suppliers/service";
 import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
@@ -75,12 +74,15 @@ export async function listPayouts(businessId: string, expenseId: string) {
   return docs.map((d) => view(d as unknown as Doc));
 }
 
-/** What paying an expense would look like: who gets it, and whether the balance covers it. */
+/**
+ * What paying an expense would look like: who gets it, the charges on it and their total
+ * (`charges`, the one split from src/lib/money/charges.ts), and whether the balance covers it.
+ */
 export async function payPreview(actor: CurrentUser, expenseId: string) {
   const expense = await payable(actor, expenseId);
   const { bank } = await recipientFor(actor, expense);
   const balanceKobo = await getBalance();
-  const feeKobo = transferFee(expense.amountKobo, await regionOfBusiness(actor.businessId));
+  const charges = await chargesForBusiness(actor.businessId, "payout", expense.amountKobo);
   return {
     amountKobo: expense.amountKobo,
     recipient: {
@@ -89,8 +91,9 @@ export async function payPreview(actor: CurrentUser, expenseId: string) {
       accountNumber: `••••${bank.accountNumber.slice(-4)}`,
     },
     balanceKobo,
-    enough: balanceKobo >= expense.amountKobo + feeKobo,
-    feeKobo,
+    enough: balanceKobo >= charges.total,
+    feeKobo: charges.paystackFee,
+    charges,
   };
 }
 

@@ -284,6 +284,7 @@ export function InvoiceSheet({
               collection={account}
               checkUrl={(id) => `/api/collections/${id}`}
               simulated={simulated}
+              showCharges
               onPaid={(c) => onSaved(`Paid by transfer: ${formatNaira(c.invoiceKobo)} for ${c.invoiceNumber}.`)}
               onNew={() =>
                 void action.run(() => apiRequest<CollectionView>(`/api/invoices/${i.id}/collect`, "POST"), {

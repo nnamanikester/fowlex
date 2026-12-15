@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
+import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
+import type { Charges } from "@/lib/money/charges";
 import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useFarms, useFeature } from "@/lib/workspace";
@@ -41,6 +43,8 @@ type Preview = {
   balanceKobo: number;
   enough: boolean;
   feeKobo: number;
+  /** The amount, each charge and the total that leaves the balance. */
+  charges: Charges;
 };
 
 /**
@@ -461,11 +465,8 @@ function PayStep({ expense, onCancel, onDone }: { expense: ExpenseView; onCancel
           {preview.recipient.bankName} {preview.recipient.accountNumber}
         </p>
       </div>
+      <ChargeSummary charges={preview.charges} />
       <dl className="num grid grid-cols-2 gap-y-2 text-sm">
-        <dt className="text-fg-muted">Amount</dt>
-        <dd className="text-right font-semibold text-fg">{formatNaira(preview.amountKobo)}</dd>
-        <dt className="text-fg-muted">Paystack fee</dt>
-        <dd className="text-right text-fg">{formatNaira(preview.feeKobo)}</dd>
         <dt className="text-fg-muted">Paystack balance</dt>
         <dd className={preview.enough ? "text-right text-fg" : "text-right font-semibold text-danger-fg"}>
           {formatNaira(preview.balanceKobo)}

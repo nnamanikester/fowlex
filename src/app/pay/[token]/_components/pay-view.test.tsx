@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PayView } from "./pay-view";
 import type { PayPage } from "@/lib/collections/service";
+import { chargesFor, defaultSchedule } from "@/lib/money/charges";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -26,6 +27,11 @@ const BILL: PayPage = {
   account: null,
   lastPaid: null,
   online: true,
+  charges: chargesFor({
+    kind: "payment",
+    amount: 7_000_000,
+    schedule: defaultSchedule({ countryCode: "NG", currency: "NGN" }),
+  }),
 };
 
 describe("the pay page", () => {
@@ -34,6 +40,16 @@ describe("the pay page", () => {
     const how = screen.getByRole("region", { name: "How to pay" });
     expect(within(how).getByRole("button", { name: "Pay ₦70,000" })).toBeTruthy();
     expect(within(how).getByRole("button", { name: "Get an account number" })).toBeTruthy();
+  });
+
+  it("shows what the customer pays and the charges the farm carries on it, before paying", () => {
+    render(<PayView data={BILL} returned={null} simulated={false} />);
+    const how = screen.getByRole("region", { name: "How to pay" });
+    const text = how.querySelector('dl[aria-label="Charges"]')?.textContent ?? "";
+    expect(text).toContain("Amount₦70,000.00");
+    expect(text).toContain("Paystack's fee, paid by Green Acres−₦1,150.00");
+    expect(text).toContain("You pay₦70,000.00");
+    expect(text).toContain("Green Acres receives₦68,850.00");
   });
 
   it("says to pay the farm directly, calmly, when its plan doesn't take payments online", () => {
