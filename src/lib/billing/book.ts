@@ -26,12 +26,17 @@ export type BookEntry = {
   plan: PlanView;
   /** The version it moves to at renewal, if one is set. */
   pendingPlan: PlanView | null;
+  /** The interval and farms it changes to at renewal, if set (src/lib/billing/changes.ts). */
+  pendingInterval: Interval | null;
+  pendingFarms: number | null;
   status: SubscriptionStatus;
   interval: Interval;
   farms: number;
   paused: boolean;
   cancelAtPeriodEnd: boolean;
   trialEndsAt: Date | null;
+  /** A trial waiting for its card check: it reads only until the card is saved. */
+  trialAwaitingCard: boolean;
   nextChargeAt: Date | null;
   currentPeriodEnd: Date | null;
   hasCard: boolean;
@@ -98,12 +103,15 @@ export async function subscriptionBook(now = new Date()): Promise<BookEntry[]> {
         businessStatus: b?.status ?? "active",
         plan,
         pendingPlan: b?.pendingPlanId ? (plans.get(String(b.pendingPlanId)) ?? null) : null,
+        pendingInterval: (s.pendingInterval as Interval | null) ?? null,
+        pendingFarms: s.pendingFarms ?? null,
         status,
         interval,
         farms,
         paused,
         cancelAtPeriodEnd: !!s.cancelAtPeriodEnd,
         trialEndsAt: s.trialEndsAt ?? null,
+        trialAwaitingCard: !!s.trialAwaitingCard,
         nextChargeAt: s.nextChargeAt ?? null,
         currentPeriodEnd: s.currentPeriodEnd ?? null,
         hasCard: !!s.authorizationCode,

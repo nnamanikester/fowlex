@@ -6,9 +6,9 @@ import { POST as preview } from "./plans/[key]/preview/route";
 import { GET as one, PATCH as edit } from "./plans/[key]/route";
 import { GET as catalog } from "./plans/route";
 import { POST as manage } from "./businesses/[id]/subscription/route";
-import { GET as subscriptions } from "./subscriptions/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
+import { listSubscriptions } from "@/lib/billing/admin";
 import { subscriptionBook } from "@/lib/billing/book";
 import { planChoices } from "@/lib/billing/checkout";
 import { quoteFor } from "@/lib/billing/quote";
@@ -99,7 +99,12 @@ describe("the plans catalog (the plans redo)", () => {
     const res = await catalog();
     const { plans, totals, vat } = await res.json();
     const growth = plans.find((p: { key: string }) => p.key === "growth");
-    expect(growth).toMatchObject({ subscribers: 3, trialing: 1, paying: 2, byVersion: [{ version: 1, subscribers: 3 }] });
+    expect(growth).toMatchObject({
+      subscribers: 3,
+      trialing: 1,
+      paying: 2,
+      byVersion: [{ version: 1, subscribers: 3 }],
+    });
     // Each one priced as quoteFor prices it: the trial brings nothing yet.
     const expected = async (businessName: string) => {
       const sub = (await SubscriptionModel.findOne({
@@ -115,7 +120,7 @@ describe("the plans catalog (the plans redo)", () => {
     expect(growth.mrrKobo).toBe((await expected("Harbour Birds")) + (await expected("Sunrise Poultry")));
     expect(plans.find((p: { key: string }) => p.key === "pro").mrrKobo).toBe(await expected("Old Friends"));
     // The totals agree with the subscriptions list's monthly revenue.
-    const list = await (await subscriptions(new Request("https://admin.fowlex.com/api/subscriptions"))).json();
+    const list = await listSubscriptions();
     expect(totals).toMatchObject({ subscribers: 5, paying: 4, mrrKobo: list.mrrKobo });
     expect(vat).toEqual({ vatOn: true, vatRate: 7.5 });
   });

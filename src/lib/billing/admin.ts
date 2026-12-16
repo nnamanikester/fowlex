@@ -2,9 +2,9 @@ import "server-only";
 
 import { type ClientSession, Types } from "mongoose";
 
+import { subscriptionBook } from "./book";
 import { type PaymentDoc, type Settled, settleBillingPayment } from "./payments";
 import { refundPayment } from "./paystack";
-import { quoteFor } from "./quote";
 import {
   INTERVALS,
   type Interval,
@@ -19,10 +19,9 @@ import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { currentPlan } from "@/lib/plans/service";
-import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { holdRefund, releaseRefund, settleRefund } from "@/lib/wallets/treasury";
 import { BillingPaymentModel } from "@/models/billing-payment";
-import { BusinessModel } from "@/models/business";
 import { type Subscription, SubscriptionModel } from "@/models/subscription";
 
 /**
@@ -47,8 +46,6 @@ import { type Subscription, SubscriptionModel } from "@/models/subscription";
 export const monthlyKobo = (afterDeal: number, interval: Interval) =>
   interval === "yearly" ? Math.round(afterDeal / 12) : afterDeal;
 
-/** Statuses whose price counts in the monthly revenue: paying, or being chased to pay. */
-const EARNING: SubscriptionStatus[] = ["active", "past_due", "grace"];
 
 export type SubscriptionRow = {
   businessId: string;
@@ -65,60 +62,43 @@ export type SubscriptionRow = {
 };
 
 /**
- * Every subscription, newest business first, narrowed to a `status` (or "paused") and a search on
- * the business's name; with the monthly revenue of those earning (not paused), and a count by
- * status.
+ * Every subscription, narrowed to a `status` (or "paused") and a search on the business's name; with
+ * the monthly revenue of those earning (not paused), and a count by status. Read from the
+ * subscription book (./book.ts), the one place subscriptions are priced for the console: the
+ * dashboard, the Businesses list and the Subscriptions desk all agree.
  */
 export async function listSubscriptions({ status = "", q = "" }: { status?: string; q?: string } = {}) {
-  return asPlatform(async () => {
-    await connectDb();
-    const subs = await SubscriptionModel.find({}).sort({ createdAt: -1 }).lean();
-    const names = new Map(
-      (await BusinessModel.find({ _id: { $in: subs.map((s) => s.businessId) } }, { name: 1 }).lean()).map((b) => [
-        String(b._id),
-        b.name,
-      ]),
-    );
-    const counts: Record<string, number> = { paused: 0 };
-    for (const s of SUBSCRIPTION_STATUSES) counts[s] = 0;
-    let mrrKobo = 0;
-    const rows: SubscriptionRow[] = [];
-    const words = q.trim().toLowerCase();
-    for (const sub of subs) {
-      const st = sub.status as SubscriptionStatus;
-      const paused = !!sub.pausedAt;
-      counts[st]++;
-      // Past due counts grace too (isPastDue), as the dashboard and the Businesses view do.
-      if (st === "grace") counts.past_due++;
-      if (paused) counts.paused++;
-      const interval = sub.interval as Interval;
-      const quote = await quoteFor(sub.businessId, {
-        planId: sub.planId,
-        interval,
-        farms: sub.farmsPaidFor ?? 1,
-      }).catch(() => null);
-      const monthly = quote ? monthlyKobo(quote.price.afterDeal, interval) : 0;
-      const earning = EARNING.includes(st) && !paused;
-      if (earning) mrrKobo += monthly;
-      const name = names.get(String(sub.businessId)) ?? "";
-      if (status && (status === "paused" ? !paused : status === "past_due" ? !isPastDue(st) : st !== status)) continue;
-      if (words && !name.toLowerCase().includes(words)) continue;
-      rows.push({
-        businessId: String(sub.businessId),
-        business: name,
-        plan: quote?.plan.name ?? "",
-        status: st,
-        interval,
-        farms: sub.farmsPaidFor ?? 1,
-        mrrKobo: earning ? monthly : 0,
-        nextChargeAt: sub.nextChargeAt ? sub.nextChargeAt.toISOString() : null,
-        currentPeriodEnd: sub.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
-        paused,
-        cancelAtPeriodEnd: !!sub.cancelAtPeriodEnd,
-      });
-    }
-    return { rows, mrrKobo, counts };
-  });
+  const book = await subscriptionBook();
+  const counts: Record<string, number> = { paused: 0 };
+  for (const s of SUBSCRIPTION_STATUSES) counts[s] = 0;
+  const words = q.trim().toLowerCase();
+  const rows: SubscriptionRow[] = [];
+  for (const e of book) {
+    counts[e.status]++;
+    // Past due counts grace too (isPastDue), as the dashboard and the Businesses view do.
+    if (e.status === "grace") counts.past_due++;
+    if (e.paused) counts.paused++;
+    if (
+      status &&
+      (status === "paused" ? !e.paused : status === "past_due" ? !isPastDue(e.status) : e.status !== status)
+    )
+      continue;
+    if (words && !e.business.toLowerCase().includes(words)) continue;
+    rows.push({
+      businessId: e.businessId,
+      business: e.business,
+      plan: e.plan.name,
+      status: e.status,
+      interval: e.interval,
+      farms: e.farms,
+      mrrKobo: e.monthlyKobo,
+      nextChargeAt: e.nextChargeAt?.toISOString() ?? null,
+      currentPeriodEnd: e.currentPeriodEnd?.toISOString() ?? null,
+      paused: e.paused,
+      cancelAtPeriodEnd: e.cancelAtPeriodEnd,
+    });
+  }
+  return { rows, mrrKobo: book.reduce((n, e) => n + e.monthlyKobo, 0), counts };
 }
 
 const reasonOf = (input: Record<string, unknown>) => {
