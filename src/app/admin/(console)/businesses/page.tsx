@@ -10,7 +10,10 @@ export const metadata: Metadata = { title: "Businesses" };
 export default function BusinessesPage() {
   return (
     <Allowed href="/businesses">
-      <PageHeader title="Businesses" description="Every business on Fowlex: who owns it, what it pays, how it's doing. Open one to see everything." />
+      <PageHeader
+        title="Businesses"
+        description="Every business on Fowlex: who owns it, what it pays, how it's doing. Open one to see everything."
+      />
       <BusinessList />
     </Allowed>
   );

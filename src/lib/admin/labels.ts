@@ -32,6 +32,7 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   "staff.manage": "Changed the staff",
   "help.edit": "Edited the help centre",
   "support.reply": "Answered a support message",
+  "notes.write": "Wrote a private note on a business",
   "businesses.read": "Read businesses",
   "payments.read": "Read payments",
   "audit.read": "Read the audit log",

@@ -23,6 +23,7 @@ export const ADMIN_CHANGES = [
   "staff.manage",
   "help.edit",
   "support.reply",
+  "notes.write",
 ] as const;
 export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
 export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;
@@ -45,12 +46,21 @@ const TABLE: Record<AdminRole, readonly AdminAction[]> = {
     "withdrawals.freeze",
     "treasury.withdraw",
     "payments.check",
+    "notes.write",
     "businesses.read",
     "payments.read",
   ],
-  billing: ["subscription.change", "deal.create", "refund.issue", "payments.check", "businesses.read", "payments.read"],
-  support: ["impersonate", "help.edit", "support.reply", "businesses.read"],
-  sales: ["deal.create", "businesses.read"],
+  billing: [
+    "subscription.change",
+    "deal.create",
+    "refund.issue",
+    "payments.check",
+    "notes.write",
+    "businesses.read",
+    "payments.read",
+  ],
+  support: ["impersonate", "help.edit", "support.reply", "notes.write", "businesses.read"],
+  sales: ["deal.create", "notes.write", "businesses.read"],
   read_only: ADMIN_READS,
 };
 
