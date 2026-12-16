@@ -9,6 +9,7 @@ import { type PeriodRange, monthIn, shiftDay } from "@/lib/analytics/period";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { type PlanView, toPlanView } from "@/lib/plans/service";
+import { type AdminRole, canAdmin } from "@/lib/admin/permissions";
 import { asPlatform } from "@/lib/tenancy/context";
 import { walletMode } from "@/lib/wallets/mode";
 import { position } from "@/lib/wallets/platform";
@@ -16,6 +17,7 @@ import { PAYSTACK_REGION } from "@/lib/wallets/treasury";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
 import { DealModel } from "@/models/deal";
+import { type MetricSnapshot, MetricSnapshotModel } from "@/models/metric-snapshot";
 import { PlanModel } from "@/models/plan";
 import { SubscriptionModel } from "@/models/subscription";
 import { WalletTransactionModel } from "@/models/wallet-transaction";
@@ -48,7 +50,8 @@ import { WalletTransactionModel } from "@/models/wallet-transaction";
  * - **Trial to paid:** of the trials that ended in the period, the share that paid Fowlex (a
  *   successful subscription payment of more than ₦0, by now).
  * - **Churn:** businesses that had paid and stopped in the period: cancelled, or read-only after
- *   their payments failed. Its rate is against the paying businesses at the period's start.
+ *   their payments failed. A trial that ends or is cancelled without ever paying isn't churn (trial
+ *   to paid counts it). Its rate is against the paying businesses at the period's start.
  * - **Failed payments:** subscription charges that didn't go through in the period.
  * - **New sign-ups:** businesses made in the period.
  * - **VAT collected:** the VAT on successful subscription payments in the period (refunded ones
@@ -57,6 +60,8 @@ import { WalletTransactionModel } from "@/models/wallet-transaction";
  *   Fowlex owes businesses.
  * - **Fowlex's own money (profit or loss):** the platform wallet (Fowlex's Paystack balance) less
  *   what's held for businesses (src/lib/wallets/platform.ts). Negative is a loss, shown as it is.
+ * - **History:** a day the daily billing job snapshotted (MetricSnapshot) reads from its snapshot;
+ *   any other day before now is rebuilt from the records, as above.
  * - **Fowlex's charges earned:** on money that moved through wallets (payments in, deposits, payouts,
  *   withdrawals), what the platform wallet kept beyond what businesses got: Fowlex's charge, net of
  *   any difference in Paystack's fee.
@@ -69,6 +74,37 @@ export type MetricKey = (typeof AT_MOMENT)[number] | (typeof OVER_PERIOD)[number
 /** Whether an address names one of the dashboard's numbers (`?metric=`). */
 export const isMetricKey = (raw: unknown): raw is MetricKey =>
   (AT_MOMENT as readonly unknown[]).includes(raw) || (OVER_PERIOD as readonly unknown[]).includes(raw);
+
+/** The numbers about Fowlex's revenue and money: only for roles that read billing or treasury. */
+export const MONEY_METRICS: MetricKey[] = ["mrr", "arr", "paying", "vat", "failedPayments", "held", "ours", "charges"];
+
+/**
+ * Whether a staff role may see Fowlex's revenue and money on the dashboard: those that read
+ * payments or change subscriptions (billing), or mind wallets and treasury.
+ */
+export const seesMoney = (role: AdminRole) =>
+  (["payments.read", "subscription.change", "wallet.correct", "treasury.withdraw"] as const).some((a) =>
+    canAdmin(role, a),
+  );
+
+/**
+ * The dashboard's numbers as `role` may see them: without revenue and money (the figures, and
+ * revenue by plan) for a role that doesn't read billing or treasury. Done on the server, so those
+ * figures never reach that browser.
+ */
+export function metricsFor(role: AdminRole, data: CompanyMetrics): VisibleMetrics {
+  if (seesMoney(role)) return { ...data, money: true };
+  const metrics: Partial<Record<MetricKey, Metric>> = {};
+  for (const [key, m] of Object.entries(data.metrics) as [MetricKey, Metric][])
+    if (!MONEY_METRICS.includes(key)) metrics[key] = m;
+  return { ...data, metrics, byPlan: [], money: false };
+}
+
+export type VisibleMetrics = Omit<CompanyMetrics, "metrics"> & {
+  metrics: Partial<Record<MetricKey, Metric>>;
+  /** Whether revenue and money are in it. */
+  money: boolean;
+};
 
 /** A point on a trend: its days, a label, and the figure. */
 export type Point = { from: string; to: string; value: number };
@@ -260,7 +296,7 @@ function earningAt(book: Book, sub: SubRow, at: Date): { monthly: number; plan: 
   return { monthly: monthlyKobo(price.afterDeal, terms.interval), plan: plan.name };
 }
 
-type Standing = { mrr: number; paying: number; trials: number; byPlan: PlanShare[] };
+type Standing = { mrr: number; paying: number; trials: number; byPlan: PlanShare[] | null };
 
 const sharesOf = (rows: { plan: string; monthly: number }[]): PlanShare[] => {
   const by = new Map<string, PlanShare>();
@@ -293,7 +329,7 @@ function standingAt(book: Book, at: Date): Standing {
 }
 
 /** How subscriptions stand now: the Subscriptions list's own figures. */
-async function standingNow(): Promise<Standing & { pastDue: number; grace: number }> {
+export async function standingNow(): Promise<Standing & { pastDue: number; grace: number }> {
   const { rows, mrrKobo, counts } = await listSubscriptions();
   return {
     mrr: mrrKobo,
@@ -437,18 +473,29 @@ export async function companyMetrics(period: PeriodRange, now: Date = new Date()
   return asPlatform(async () => {
     const mode = walletMode();
     const today = lagosToday(now);
-    const [book, live, days, wallets] = await Promise.all([
+    const [book, live, days, wallets, snapshots] = await Promise.all([
       readBook(),
       standingNow(),
       walletDays(mode),
       position(PAYSTACK_REGION, mode),
+      MetricSnapshotModel.find({ mode, day: { $gte: shiftDay(period.previous.from, -1), $lte: period.to } }).lean<
+        MetricSnapshot[]
+      >(),
     ]);
     const { step, buckets } = bucketsOf(period);
+    const snap = new Map(snapshots.map((s) => [s.day, s]));
 
-    // A moment's standing: live for today (or later), from the records before.
-    const standing = (day: string) => (day >= today ? live : standingAt(book, endOfDay(day)));
-    const money = (day: string) =>
-      day >= today ? { platform: wallets.platform, held: wallets.held, ours: wallets.ours } : walletsAt(days, day);
+    // A moment's standing: live for today (or later), the day's snapshot, or rebuilt from the records.
+    const standing = (day: string): Standing => {
+      if (day >= today) return live;
+      const s = snap.get(day);
+      return s ? { mrr: s.mrrKobo, paying: s.paying, trials: s.trials, byPlan: null } : standingAt(book, endOfDay(day));
+    };
+    const money = (day: string) => {
+      if (day >= today) return { platform: wallets.platform, held: wallets.held, ours: wallets.ours };
+      const s = snap.get(day);
+      return s ? { platform: s.platformKobo, held: s.heldKobo, ours: s.oursKobo } : walletsAt(days, day);
+    };
 
     const atEnd = standing(period.to);
     const atPrevEnd = standing(period.previous.to);
@@ -517,7 +564,8 @@ export async function companyMetrics(period: PeriodRange, now: Date = new Date()
       previous: { from: period.previous.from, to: period.previous.to },
       step,
       metrics,
-      byPlan: atEnd.byPlan,
+      // A snapshot keeps the totals only: the plans are worked out from the records.
+      byPlan: atEnd.byPlan ?? standingAt(book, endOfDay(period.to)).byPlan!,
       attention: {
         pastDue: live.pastDue,
         grace: live.grace,

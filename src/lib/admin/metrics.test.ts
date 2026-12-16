@@ -1,7 +1,19 @@
 import { Types } from "mongoose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { bucketsOf, companyMetrics, dealIn, endOfDay, isMetricKey, startOfDay } from "./metrics";
+import {
+  bucketsOf,
+  companyMetrics,
+  dealIn,
+  endOfDay,
+  isMetricKey,
+  MONEY_METRICS,
+  metricsFor,
+  seesMoney,
+  startOfDay,
+} from "./metrics";
+import { takeMetricSnapshot } from "./snapshots";
+import { defaultMetricOf } from "./dashboard-keys";
 import { customRange, periodRange } from "@/lib/analytics/period";
 import { listSubscriptions, monthlyKobo } from "@/lib/billing/admin";
 import { priceOf } from "@/lib/billing/price";
@@ -11,6 +23,7 @@ import { credit } from "@/lib/wallets/ledger";
 import { businessWallet, platformWallet } from "@/lib/wallets/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { DealModel } from "@/models/deal";
+import { MetricSnapshotModel } from "@/models/metric-snapshot";
 import { SubscriptionModel } from "@/models/subscription";
 import { setupTestDb } from "@/test/db";
 
@@ -321,6 +334,78 @@ describe("the company's numbers over a period", () => {
     expect(data.byPlan).toEqual([{ plan: "Starter", mrrKobo: 4_500_000, businesses: 2 }]);
   });
 
+  it("prefers the day's snapshot where the daily job took one, and rebuilds the rest", async () => {
+    await autumn();
+    const snapshot = (day: string, mrrKobo: number, heldKobo: number) =>
+      MetricSnapshotModel.create({
+        day,
+        mode: "test",
+        mrrKobo,
+        paying: 7,
+        trials: 4,
+        heldKobo,
+        platformKobo: heldKobo + 1_000,
+        oursKobo: 1_000,
+        takenAt: at(`${day}T05:30:00Z`),
+      });
+    await snapshot("2026-11-25", 1_234_500, 5_000_000);
+    await snapshot("2026-11-30", 2_000_000, 6_000_000);
+    // A live snapshot doesn't count in test money.
+    await MetricSnapshotModel.create({
+      day: "2026-11-26",
+      mode: "live",
+      mrrKobo: 99,
+      paying: 1,
+      trials: 0,
+      heldKobo: 0,
+      platformKobo: 0,
+      oursKobo: 0,
+      takenAt: at("2026-11-26T05:30:00Z"),
+    });
+    const last30 = await on(NOW, () => companyMetrics(periodRange("last-30", "2026-12-16"), at(NOW)));
+    expect(point(last30.metrics.mrr.series, "2026-11-25")).toBe(1_234_500);
+    expect(point(last30.metrics.paying.series, "2026-11-25")).toBe(7);
+    expect(point(last30.metrics.trials.series, "2026-11-25")).toBe(4);
+    expect(point(last30.metrics.held.series, "2026-11-25")).toBe(5_000_000);
+    expect(point(last30.metrics.ours.series, "2026-11-25")).toBe(1_000);
+    // The days around it are rebuilt from the records.
+    expect(point(last30.metrics.mrr.series, "2026-11-24")).toBe(4_500_000);
+    expect(point(last30.metrics.mrr.series, "2026-11-26")).toBe(4_500_000);
+
+    // A period ending on a snapshotted day: its totals from the snapshot, its plans from the records.
+    const november = await on(NOW, () => companyMetrics(periodRange("last-month", "2026-12-16"), at(NOW)));
+    expect(november.metrics.mrr.value).toBe(2_000_000);
+    expect(november.metrics.ours.detail).toEqual({ platform: 6_001_000 });
+    expect(november.byPlan).toEqual([{ plan: "Starter", mrrKobo: 4_500_000, businesses: 2 }]);
+  });
+
+  it("never counts a trial that ended or was cancelled without paying as churn", async () => {
+    const { starter } = await plans();
+    // Never paid: a trial cancelled, and a trial that lapsed to read-only.
+    await on("2026-11-01T09:00:00Z", () =>
+      subscribed("Tried", starter, {
+        status: "cancelled",
+        trialEndsAt: at("2026-11-15T09:00:00Z"),
+        cancelledAt: at("2026-11-20T09:00:00Z"),
+      }),
+    );
+    await on("2026-11-01T09:00:00Z", () =>
+      subscribed("Lapsed", starter, {
+        status: "read_only",
+        trialEndsAt: at("2026-11-21T09:00:00Z"),
+        statusChangedAt: at("2026-11-21T09:00:00Z"),
+      }),
+    );
+    // Paid, then cancelled: churn.
+    const paid = await on("2026-10-01T09:00:00Z", () =>
+      subscribed("Paid", starter, { status: "cancelled", cancelledAt: at("2026-11-28T09:00:00Z") }),
+    );
+    await payment(paid, starter, "2026-10-28T00:00:00Z", "2026-11-28T00:00:00Z");
+    const { metrics } = await on(NOW, () => companyMetrics(periodRange("last-30", "2026-12-16"), at(NOW)));
+    expect(metrics.churn.value).toBe(1);
+    expect(metrics.trialToPaid.detail).toMatchObject({ ended: 1, converted: 0 });
+  });
+
   it("reads the records it's given, whatever their gaps", async () => {
     const { starter, growth } = await plans();
     const old = (name: string, plan: PlanView, fields: SubFields & { planId?: Types.ObjectId } = {}) =>
@@ -379,6 +464,53 @@ describe("the company's numbers over a period", () => {
     expect(data.metrics.churn.detail).toEqual({ rate: 0, payingAtStart: 0 });
     expect(data.metrics.trialToPaid.value).toBe(0);
     expect(data.byPlan).toEqual([]);
+  });
+});
+
+describe("who sees Fowlex's revenue and money", () => {
+  it("is billing and treasury, and the super admin; never support or sales, checked on the server", async () => {
+    expect(seesMoney("super_admin")).toBe(true);
+    expect(seesMoney("billing")).toBe(true);
+    expect(seesMoney("treasury")).toBe(true);
+    expect(seesMoney("read_only")).toBe(true);
+    expect(seesMoney("support")).toBe(false);
+    expect(seesMoney("sales")).toBe(false);
+
+    const { starter } = await plans();
+    await subscribed("Harbour Birds", starter);
+    const data = await companyMetrics(periodRange("last-30", new Date().toISOString().slice(0, 10)));
+    const support = metricsFor("support", data);
+    // Support never receives a revenue figure: not in the numbers, not by plan.
+    expect(support.money).toBe(false);
+    for (const key of MONEY_METRICS) expect(support.metrics[key]).toBeUndefined();
+    expect(support.byPlan).toEqual([]);
+    expect(JSON.stringify(support)).not.toContain("2500000");
+    expect(Object.keys(support.metrics).sort()).toEqual(["churn", "signUps", "trialToPaid", "trials"]);
+    expect(support.attention).toEqual(data.attention);
+
+    const billing = metricsFor("billing", data);
+    expect(billing.money).toBe(true);
+    expect(billing.metrics.mrr?.value).toBe(2_500_000);
+    expect(billing.byPlan).toHaveLength(1);
+    // Each opens on a number it may see.
+    expect(defaultMetricOf(billing)).toBe("mrr");
+    expect(defaultMetricOf(support)).toBe("signUps");
+  });
+});
+
+describe("the daily snapshot", () => {
+  it("keeps how Fowlex stands today, once per Lagos day and mode, replaced when run again", async () => {
+    const { starter } = await plans();
+    await subscribed("Harbour Birds", starter);
+    const first = await takeMetricSnapshot(at("2026-12-16T05:30:00Z"));
+    expect(first).toMatchObject({ day: "2026-12-16", mode: "test", mrrKobo: 2_500_000, paying: 1, trials: 0 });
+    await subscribed("Sunrise Poultry", starter);
+    await takeMetricSnapshot(at("2026-12-16T22:00:00Z"));
+    const rows = await MetricSnapshotModel.find({}).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ day: "2026-12-16", mrrKobo: 5_000_000, paying: 2, heldKobo: 0, oursKobo: 0 });
+    await takeMetricSnapshot(at("2026-12-16T23:30:00Z"));
+    expect((await MetricSnapshotModel.find({}).lean()).map((r) => r.day).sort()).toEqual(["2026-12-16", "2026-12-17"]);
   });
 });
 

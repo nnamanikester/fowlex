@@ -1,6 +1,7 @@
 import "server-only";
 
 import { chargeDue } from "./charge";
+import { takeMetricSnapshot } from "@/lib/admin/snapshots";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
 import { catchUpExpenses } from "./expense";
@@ -68,6 +69,8 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const deletionsScheduled = await scheduleDeletions(now, origin);
   // Fowlex's income into the platform wallet: any paid subscription not posted yet.
   const posted = await postBillingPayments(now);
+  // How Fowlex stands today, for the console's dashboard (after the day's charges).
+  const snapshot = await takeMetricSnapshot(now);
   return {
     trialsEnded,
     renewed,
@@ -79,5 +82,6 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
     invoicesSent,
     deletionsScheduled,
     posted,
+    snapshot: snapshot.day,
   };
 }

@@ -33,6 +33,7 @@ import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
+import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
@@ -105,6 +106,7 @@ export const ALL_MODELS = [
   InventoryItemModel,
   InviteModel,
   InvoiceModel,
+  MetricSnapshotModel,
   MigrationRunModel,
   OnboardingModel,
   PasswordResetModel,

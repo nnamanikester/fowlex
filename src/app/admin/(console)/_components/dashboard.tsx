@@ -25,7 +25,7 @@ import { useConsole } from "../../_components/console-context";
 import { BreakdownBar, TrendChart } from "@/components/charts";
 import { MetricCard, Panel } from "@/components/kit";
 import { Stagger } from "@/components/onboarding/motion";
-import type { CompanyMetrics, Metric, MetricKey } from "@/lib/admin/metrics";
+import { defaultMetricOf, type Metric, type MetricKey, type VisibleMetrics } from "@/lib/admin/dashboard-keys";
 import { formatNaira } from "@/lib/money";
 
 type Kind = "money" | "count" | "percent";
@@ -74,7 +74,7 @@ export const DASHBOARD_METRICS: Record<
     kind: "count",
     invert: true,
     about:
-      "Businesses that had paid and stopped in the period: cancelled, or read-only after failing to pay. The rate is against those paying at its start.",
+      "Businesses that had paid and stopped in the period: cancelled, or read-only after failing to pay. A trial that ends or is cancelled without paying isn't churn (Trial to paid counts it). The rate is against those paying at its start.",
   },
   failedPayments: {
     label: "Failed payments",
@@ -146,11 +146,12 @@ const dayWords = (day: string, step: "day" | "month") =>
  */
 export function Dashboard({
   data,
-  metric,
+  metric: asked,
   query,
   comparedTo,
 }: {
-  data: CompanyMetrics;
+  /** As the signed-in role may see them (metricsFor): revenue and money only for billing and treasury. */
+  data: VisibleMetrics;
   metric: MetricKey;
   /** The address's other choices (the period), kept when a card is chosen. */
   query: Record<string, string>;
@@ -160,12 +161,13 @@ export function Dashboard({
   const { can } = useConsole();
   const hrefFor = (key: MetricKey) => {
     const params = new URLSearchParams(query);
-    if (key === "mrr") params.delete("metric");
+    if (key === defaultMetricOf(data)) params.delete("metric");
     else params.set("metric", key);
     const s = params.toString();
     return s ? `/?${s}` : "/";
   };
-  const chosen = data.metrics[metric];
+  const chosen = data.metrics[asked] ?? data.metrics[defaultMetricOf(data)]!;
+  const metric = chosen.key;
   const about = DASHBOARD_METRICS[metric];
   const chartUnit = about.kind === "money" ? "kobo" : about.kind === "percent" ? "percent" : "count";
   const rows = chosen.series.map((p) => ({ label: dayWords(p.to, data.step), value: p.value }));
@@ -208,37 +210,43 @@ export function Dashboard({
         </section>
       )}
 
-      {SECTIONS.map((section, si) => (
-        <section key={section.title} aria-label={section.title} className="space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-fg-subtle">{section.title}</h2>
-          <Stagger from={si * 4} className="grid gap-4 sm:grid-cols-2 min-[1360px]:grid-cols-4">
-            {section.keys.map((key) => {
-              const m = data.metrics[key];
-              const d = DASHBOARD_METRICS[key];
-              return (
-                <MetricCard
-                  key={key}
-                  label={d.label}
-                  icon={<d.icon />}
-                  value={formatMetric(m.value, d.kind, true)}
-                  valueText={formatMetric(m.value, d.kind)}
-                  delta={changeOf(m, d.kind)}
-                  invert={d.invert}
-                  comparedTo={comparedTo}
-                  hint={hintOf(key, m)}
-                  spark={m.series.length > 1 ? m.series.map((p) => p.value) : undefined}
-                  href={hrefFor(key)}
-                  action="Show its trend"
-                  selected={key === metric}
-                  scroll={false}
-                />
-              );
-            })}
-          </Stagger>
-        </section>
-      ))}
+      {SECTIONS.map((section, si) => {
+        // Only the numbers this role may see; a section with none is left out.
+        const keys = section.keys.filter((k) => data.metrics[k]);
+        if (!keys.length) return null;
+        return (
+          <section key={section.title} aria-label={section.title} className="space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-fg-subtle">{section.title}</h2>
+            <Stagger from={si * 4} className="grid grid-cols-2 gap-3 sm:gap-4 min-[1360px]:grid-cols-4">
+              {keys.map((key) => {
+                const m = data.metrics[key]!;
+                const d = DASHBOARD_METRICS[key];
+                return (
+                  <MetricCard
+                    key={key}
+                    label={d.label}
+                    icon={<d.icon />}
+                    value={formatMetric(m.value, d.kind, true)}
+                    valueText={formatMetric(m.value, d.kind)}
+                    delta={changeOf(m, d.kind)}
+                    invert={d.invert}
+                    comparedTo={comparedTo}
+                    hint={hintOf(key, m)}
+                    spark={m.series.length > 1 ? m.series.map((p) => p.value) : undefined}
+                    href={hrefFor(key)}
+                    action="Show its trend"
+                    selected={key === metric}
+                    scroll={false}
+                    dense
+                  />
+                );
+              })}
+            </Stagger>
+          </section>
+        );
+      })}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="space-y-6">
         <Panel
           label={`${about.label}, ${data.step === "day" ? "by day" : "by month"}`}
           title={
@@ -269,26 +277,28 @@ export function Dashboard({
           />
         </Panel>
 
-        <Panel
-          label="Monthly revenue by plan"
-          title="Monthly revenue by plan"
-          description="At the end of the period, after deals, before VAT."
-        >
-          {data.byPlan.length ? (
-            <BreakdownBar
-              title="Monthly revenue by plan"
-              columns={1}
-              // By name, so each plan keeps its colour as the figures move.
-              parts={[...data.byPlan]
-                .sort((a, b) => a.plan.localeCompare(b.plan))
-                .map((p) => ({ label: `${p.plan} (${p.businesses})`, value: p.mrrKobo }))}
-            />
-          ) : (
-            <p className="text-sm text-fg-muted">
-              No paying subscriptions yet. They show here, by plan, once businesses pay.
-            </p>
-          )}
-        </Panel>
+        {data.money && (
+          <Panel
+            label="Monthly revenue by plan"
+            title="Monthly revenue by plan"
+            description="At the end of the period, after deals, before VAT."
+          >
+            {data.byPlan.length ? (
+              <BreakdownBar
+                title="Monthly revenue by plan"
+                columns={3}
+                // By name, so each plan keeps its colour as the figures move.
+                parts={[...data.byPlan]
+                  .sort((a, b) => a.plan.localeCompare(b.plan))
+                  .map((p) => ({ label: `${p.plan} (${p.businesses})`, value: p.mrrKobo }))}
+              />
+            ) : (
+              <p className="text-sm text-fg-muted">
+                No paying subscriptions yet. They show here, by plan, once businesses pay.
+              </p>
+            )}
+          </Panel>
+        )}
       </div>
 
       <details className="group rounded-xl border border-line bg-surface p-5 shadow-card">
@@ -300,12 +310,14 @@ export function Dashboard({
           </span>
         </summary>
         <dl className="mt-4 grid gap-x-8 gap-y-3 text-sm md:grid-cols-2">
-          {(Object.keys(DASHBOARD_METRICS) as MetricKey[]).map((key) => (
-            <div key={key}>
-              <dt className="font-semibold text-fg">{DASHBOARD_METRICS[key].label}</dt>
-              <dd className="text-fg-muted">{DASHBOARD_METRICS[key].about}</dd>
-            </div>
-          ))}
+          {(Object.keys(DASHBOARD_METRICS) as MetricKey[])
+            .filter((key) => data.metrics[key])
+            .map((key) => (
+              <div key={key}>
+                <dt className="font-semibold text-fg">{DASHBOARD_METRICS[key].label}</dt>
+                <dd className="text-fg-muted">{DASHBOARD_METRICS[key].about}</dd>
+              </div>
+            ))}
         </dl>
       </details>
     </div>

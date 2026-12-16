@@ -25,8 +25,8 @@ export function BreakdownBar({
   title: string;
   parts: Part[];
   unit?: Unit;
-  /** The legend in one column, for a narrow panel beside a chart. */
-  columns?: 1 | 2;
+  /** The legend in one column (a narrow panel), two, or three (a full-width panel). */
+  columns?: 1 | 2 | 3;
 }) {
   const theme = useChartTheme();
   const [hover, setHover] = React.useState<number | null>(null);
@@ -69,7 +69,7 @@ export function BreakdownBar({
           </div>
         )}
       </div>
-      <ul className={cn("grid gap-x-6 gap-y-2", columns === 2 && "sm:grid-cols-2")}>
+      <ul className={cn("grid gap-x-10 gap-y-2", columns > 1 && "sm:grid-cols-2", columns === 3 && "lg:grid-cols-3")}>
         {shown.map((p, i) => (
           <li key={p.label} className="flex items-center gap-2 text-sm">
             <span

@@ -6,7 +6,8 @@ import { PeriodPicker } from "@/components/analytics/period-picker";
 import { PageHeader } from "@/components/kit/page-header";
 import { PageSkeleton } from "@/components/kit/skeletons";
 import { requireAdminPage } from "@/lib/admin/guard";
-import { companyMetrics, isMetricKey } from "@/lib/admin/metrics";
+import { defaultMetricOf } from "@/lib/admin/dashboard-keys";
+import { companyMetrics, isMetricKey, metricsFor } from "@/lib/admin/metrics";
 import { periodWords, readRange } from "@/lib/analytics/period";
 import { today } from "@/lib/dates";
 
@@ -37,8 +38,9 @@ async function Home({ searchParams }: Pick<PageProps<"/admin">, "searchParams">)
   const now = new Date();
   const day = today(now);
   const period = readRange(query, day, "last-30");
-  const data = await companyMetrics(period, now);
-  const metric = isMetricKey(query.metric) ? query.metric : "mrr";
+  // Only what this role may see leaves the server: no revenue or money for support or sales.
+  const data = metricsFor(admin.role, await companyMetrics(period, now));
+  const metric = isMetricKey(query.metric) && data.metrics[query.metric] ? query.metric : defaultMetricOf(data);
   const keep: Record<string, string> = {};
   for (const k of ["period", "from", "to"]) if (typeof query[k] === "string") keep[k] = query[k] as string;
 

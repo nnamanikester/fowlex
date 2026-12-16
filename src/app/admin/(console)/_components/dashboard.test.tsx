@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { changeOf, Dashboard, formatMetric } from "./dashboard";
 import { ConsoleProvider } from "../../_components/console-context";
-import type { CompanyMetrics, Metric, MetricKey } from "@/lib/admin/metrics";
+import type { Metric, MetricKey, VisibleMetrics } from "@/lib/admin/metrics";
 import type { AdminRole } from "@/lib/admin/permissions";
 
 vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
@@ -25,7 +25,8 @@ const metric = (key: MetricKey, value: number, previous: number, detail?: Record
   detail,
 });
 
-const DATA: CompanyMetrics = {
+const DATA: VisibleMetrics = {
+  money: true,
   from: "2026-11-17",
   to: "2026-12-16",
   previous: { from: "2026-10-18", to: "2026-11-16" },
@@ -144,6 +145,43 @@ describe("the console's dashboard (plan step 7.1)", () => {
     cleanup();
     show("super_admin", "mrr", { ...DATA, mode: "live" });
     expect(screen.getByText(/this console shows live money/)).toBeTruthy();
+  });
+});
+
+describe("the dashboard for a role that can't see money", () => {
+  /** What the server sends support: no revenue or money (metricsFor). */
+  const SUPPORT: VisibleMetrics = {
+    ...DATA,
+    money: false,
+    byPlan: [],
+    metrics: {
+      trials: DATA.metrics.trials,
+      trialToPaid: DATA.metrics.trialToPaid,
+      churn: DATA.metrics.churn,
+      signUps: DATA.metrics.signUps,
+    },
+  };
+
+  it("shows growth and what needs a look, opens on sign-ups, and has no money anywhere", () => {
+    show("support", "mrr", SUPPORT);
+    expect(screen.getByRole("region", { name: "Growth" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Revenue" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Money" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Monthly revenue by plan/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "Needs a look" })).toBeTruthy();
+    // Asked for monthly revenue, it shows sign-ups: the first number it may see.
+    expect(screen.getByRole("region", { name: "New sign-ups, by day" })).toBeTruthy();
+    expect(card(/^New sign-ups/).getAttribute("href")).toBe("/?period=last-30");
+    expect(screen.queryByText(/₦/)).toBeNull();
+    fireEvent.click(screen.getByText("How these numbers are worked out"));
+    expect(screen.queryByText("Monthly revenue")).toBeNull();
+  });
+
+  it("lays the cards out two to a row on a phone, in their compact form", () => {
+    show();
+    const grid = screen.getByRole("region", { name: "Growth" }).querySelector(".grid")!;
+    expect(grid.className).toMatch(/grid-cols-2/);
+    expect(card(/^Churn/).className).toMatch(/max-sm:p-3\.5/);
   });
 });
 
