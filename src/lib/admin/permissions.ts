@@ -86,6 +86,35 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, { label: string; about: string
   read_only: { label: "Read only", about: "Sees everything, changes nothing." },
 };
 
+/** What each permission lets someone do, in their words: the Roles tab and a person's page. */
+export const PERMISSION_LABELS: Record<AdminAction, string> = {
+  "plans.edit": "Edit plans, VAT and fees",
+  "features.override": "Switch a feature or limit for a business",
+  "subscription.change": "Change a subscription",
+  "deal.create": "Make or end a deal",
+  "wallet.correct": "Correct a wallet",
+  "withdrawal.review": "Review withdrawals",
+  "withdrawals.freeze": "Freeze withdrawals",
+  "treasury.withdraw": "Withdraw Fowlex's own money",
+  "refund.issue": "Refund a payment",
+  "payments.check": "Check waiting payments with Paystack",
+  "business.suspend": "Suspend or restore a business",
+  impersonate: "Look as a business, read-only",
+  "impersonate.write": "Look as a business, able to change things",
+  "data.delete": "Delete a business's data",
+  "staff.manage": "Manage the staff",
+  "help.edit": "Edit the help centre",
+  "support.reply": "Answer support messages",
+  "notes.write": "Write private notes on a business",
+  "operations.run": "Run jobs, replay webhooks, the notice and rollouts",
+  "messages.send": "Write messages to businesses",
+  "data.export": "Export a business's data for it",
+  "businesses.read": "See businesses",
+  "payments.read": "See money and payments",
+  "audit.read": "See the audit log",
+  "operations.read": "See operations",
+};
+
 /**
  * Why a role can't do `action`, for a locked button's tip: who can, so staff know whom to ask
  * ("Billing and Super admin can do this. You're Support."). Null when the role can.

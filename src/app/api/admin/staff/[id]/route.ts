@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
-import { changeRole, setStatus } from "@/lib/admin/staff";
+import { changeRole, setStatus, staffDetail } from "@/lib/admin/staff";
 import { HttpError } from "@/lib/auth/guard";
+
+/** One member of staff: who, what their role lets them do, and their latest actions (staff.manage). */
+export const GET = adminRoute(async (_request: Request, { params }: RouteContext<"/api/admin/staff/[id]">) => {
+  await requireAdminPermission("staff.manage");
+  return NextResponse.json({ member: await staffDetail((await params).id) });
+});
 
 /** Changes one member of staff: `{ role }`, or `{ status: "active" | "disabled" }`. */
 export const PATCH = adminRoute(async (request: Request, { params }: RouteContext<"/api/admin/staff/[id]">) => {

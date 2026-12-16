@@ -4,11 +4,15 @@ import type { ClientSession } from "mongoose";
 
 import { adminAction } from "./audit";
 import { currentAdmin } from "./context";
-import { ADMIN_ROLES, type AdminRole } from "./permissions";
+import { actionLabel } from "./labels";
+import { ADMIN_ROLES, type AdminAction, adminActionsOf, type AdminRole, PERMISSION_LABELS } from "./permissions";
 import { normaliseEmail, oneTimePassword } from "./service";
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { AdminAuditModel } from "@/models/admin-audit";
+import { BusinessModel } from "@/models/business";
 import { PlatformUserModel } from "@/models/platform-user";
 
 /** One member of Fowlex's staff, as the Staff page lists them. */
@@ -185,4 +189,57 @@ export async function resetAuthenticator(id: string) {
       );
     },
   );
+}
+
+/** One member of staff in full: who, what their role lets them do, and what they did lately. */
+export type StaffDetail = StaffMember & {
+  can: { action: AdminAction; label: string }[];
+  recent: {
+    at: string;
+    action: string;
+    label: string;
+    kind: string | null;
+    businessId: string | null;
+    businessName: string | null;
+    reason: string;
+  }[];
+};
+
+/** A member of staff, with what they may do and their latest 50 actions, sign-ins included. */
+export async function staffDetail(id: string): Promise<StaffDetail> {
+  const member = await staffMember(id);
+  const role = member.role as AdminRole;
+  const rows = await AdminAuditModel.find({ adminId: member._id }).sort({ at: -1 }).limit(50).lean();
+  const ids = [...new Set(rows.flatMap((r) => (r.target?.businessId ? [String(r.target.businessId)] : [])))];
+  const names = new Map(
+    (
+      await BusinessModel.find({ _id: { $in: ids } }, { name: 1 })
+        .setOptions(ALL_BUSINESSES)
+        .lean()
+    ).map((b) => [String(b._id), b.name]),
+  );
+  return {
+    id: String(member._id),
+    name: member.name,
+    email: member.email,
+    role,
+    status: member.status as StaffMember["status"],
+    enrolled: !!member.totpEnabledAt,
+    invited: member.mustChangePassword,
+    lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
+    isYou: String(member._id) === currentAdmin()?.id,
+    can: adminActionsOf(role).map((action) => ({ action, label: PERMISSION_LABELS[action] })),
+    recent: rows.map((r) => {
+      const businessId = r.target?.businessId ? String(r.target.businessId) : null;
+      return {
+        at: r.at.toISOString(),
+        action: r.action,
+        label: actionLabel(r.action),
+        kind: r.kind ?? null,
+        businessId,
+        businessName: businessId ? (names.get(businessId) ?? null) : null,
+        reason: r.reason,
+      };
+    }),
+  };
 }
