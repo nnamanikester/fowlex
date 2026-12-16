@@ -1,7 +1,9 @@
+import { strFromU8, unzipSync } from "fflate";
 import mongoose, { Types } from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as list, POST as handle } from "./data-requests/route";
+import { fileNameOf, lagosTime } from "@/lib/admin/data-export";
 import { EXPORTED_COLLECTIONS, NOT_EXPORTED } from "@/lib/admin/data-requests";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
@@ -34,6 +36,27 @@ const post = (body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const db = () => mongoose.connection.db!;
+
+/** The rows of a CSV as src/lib/csv.ts writes it (quoted fields, a byte-order mark, CRLF). */
+function parseCsv(text: string) {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  const src = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') ((field += '"'), i++);
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") (row.push(field), (field = ""));
+    else if (ch === "\n") (row.push(field.replace(/\r$/, "")), rows.push(row), (row = []), (field = ""));
+    else field += ch;
+  }
+  return rows;
+}
 
 async function signInAs(role: AdminRole) {
   const user = await makePlatformUser({
@@ -102,10 +125,12 @@ describe("data requests (plan step 7.9)", () => {
       post({ kind: "export", businessId: harbour.businessId, requestedBy: "Ada, owner, by email" }),
     );
     expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/zip");
     expect(res.headers.get("content-disposition")).toMatch(
-      /^attachment; filename="fowlex-harbour-birds-\d{4}-\d\d-\d\d\.json"$/,
+      /^attachment; filename="fowlex-harbour-birds-\d{4}-\d\d-\d\d\.zip"$/,
     );
-    const raw = await res.text();
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const raw = strFromU8(zip["everything.json"]);
     const file = JSON.parse(raw) as {
       business: { _id: string; name: string };
       collections: Record<string, { businessId: string }[]>;
@@ -130,6 +155,33 @@ describe("data requests (plan step 7.9)", () => {
     expect(raw).not.toContain("tokenHash");
     expect(file.collections.houses).toHaveLength(1);
     expect(file.collections.invoices).toHaveLength(1);
+
+    // The spreadsheets owners open: one per kind of record, every row Harbour's, nothing of Sunrise's.
+    const names = Object.keys(zip).sort();
+    expect(names).toEqual(
+      ["README.txt", "business.csv", "everything.json", ...Object.keys(file.collections).map(fileNameOf)].sort(),
+    );
+    for (const [name, bytes] of Object.entries(zip)) {
+      const text = strFromU8(bytes);
+      expect(text, name).not.toContain(sunrise.businessId);
+      expect(text, name).not.toContain("secret");
+      if (!name.endsWith(".csv")) continue;
+      const [head, ...rows] = parseCsv(text);
+      const column = head.indexOf(name === "business.csv" ? "ID" : "Business ID");
+      expect(column, name).toBeGreaterThanOrEqual(0);
+      expect(rows.length, name).toBeGreaterThan(0);
+      for (const row of rows) expect(row[column], name).toBe(harbour.businessId);
+    }
+    // Plain headings, naira as naira, Lagos dates.
+    const [invoiceHead, invoice] = parseCsv(strFromU8(zip["invoices.csv"]));
+    const total = invoiceHead.indexOf("Total (₦)");
+    expect(total).toBeGreaterThanOrEqual(0);
+    expect(Number(invoice[total])).toBe(70_000);
+    const created = invoice[invoiceHead.indexOf("Created at")];
+    expect(created).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    const doc = file.collections.invoices[0] as unknown as { createdAt: string };
+    expect(created).toBe(lagosTime(doc.createdAt));
+    expect(strFromU8(zip["README.txt"])).toContain("invoices.csv: 1 record");
 
     // Recorded, with who asked and how many records, and audited.
     const { requests } = await (await list()).json();

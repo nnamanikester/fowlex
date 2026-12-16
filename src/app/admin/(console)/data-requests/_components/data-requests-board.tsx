@@ -34,18 +34,28 @@ const day = (iso: string) =>
     timeZone: "Africa/Lagos",
   });
 
-/** Saves the export as a file on this computer, to send to the business. */
-function save(file: unknown, name: string) {
-  const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `fowlex-${
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "business"
-  }-${new Date().toISOString().slice(0, 10)}.json`;
+/**
+ * Asks for the export and saves the .zip it answers with (a CSV per kind of record, and the JSON),
+ * under the name the server gives it, to send to the business. A refusal is thrown as any other.
+ */
+async function exportZip(body: Record<string, unknown>) {
+  const response = await fetch("/api/data-requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw {
+      status: response.status,
+      code: data?.error?.code ?? "unknown",
+      message: data?.error?.message ?? "Fowlex couldn't make the export. Try again.",
+      field: data?.error?.field,
+    } satisfies AuthError;
+  }
+  const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "fowlex-export.zip";
+  const url = URL.createObjectURL(await response.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -151,14 +161,8 @@ function NewRequest({ canExport, canDelete, onDone }: { canExport: boolean; canD
     setProblem(null);
     try {
       if (kind === "export") {
-        const file = await authRequest("/api/data-requests", "POST", {
-          kind,
-          businessId: business.id,
-          requestedBy,
-          note,
-        });
-        save(file, business.name);
-        done("Exported: the file is in your downloads");
+        await exportZip({ kind, businessId: business.id, requestedBy, note });
+        done("Exported: the .zip is in your downloads");
       } else {
         await authRequest("/api/data-requests", "POST", {
           kind,
@@ -226,7 +230,16 @@ function NewRequest({ canExport, canDelete, onDone }: { canExport: boolean; canD
             <ul aria-label="Businesses found" className="flex flex-wrap gap-2">
               {found.map((f) => (
                 <li key={f.id}>
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setBusiness(f)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setBusiness(f);
+                      // The button goes once chosen: keep the place on the field.
+                      document.getElementById("request-business")?.focus();
+                    }}
+                  >
                     {f.name}
                   </Button>
                 </li>

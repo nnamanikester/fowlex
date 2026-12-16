@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdmin, requireAdminPermission } from "@/lib/admin/guard";
 import { canAdmin } from "@/lib/admin/permissions";
+import { exportZip } from "@/lib/admin/data-export";
 import { deletionForBusiness, exportForBusiness, listDataRequests } from "@/lib/admin/data-requests";
 import { HttpError } from "@/lib/auth/guard";
 
@@ -21,7 +22,7 @@ const slug = (name: string) =>
 
 /**
  * A business's request, handled and recorded: `{ kind: "export", businessId, requestedBy, note? }`
- * answers with the file to send them (data.export); `{ kind: "deletion", businessId, requestedBy,
+ * answers with the .zip to send them (a CSV per kind of record, and the full JSON; data.export); `{ kind: "deletion", businessId, requestedBy,
  * reason, confirmName }` schedules its deletion as any is, 30 days on (data.delete).
  */
 export const POST = adminRoute(async (request: Request) => {
@@ -31,10 +32,10 @@ export const POST = adminRoute(async (request: Request) => {
     await requireAdminPermission("data.export");
     const out = await exportForBusiness(businessId, body);
     const day = out.file.exportedAt.slice(0, 10);
-    return new Response(JSON.stringify(out.file, null, 2), {
+    return new Response(exportZip(out.file, out.name) as BodyInit, {
       headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="fowlex-${slug(out.name)}-${day}.json"`,
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="fowlex-${slug(out.name)}-${day}.zip"`,
         "Cache-Control": "no-store",
       },
     });
