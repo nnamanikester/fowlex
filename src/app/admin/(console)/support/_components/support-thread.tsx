@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ExternalLink, Send } from "lucide-react";
 
 import { STATUS_TONES } from "./support-inbox";
+import { useCrumb } from "../../../_components/crumb";
 import { Field, FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,7 @@ export function SupportThread({ id }: { id: string }) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
+  useCrumb(thread?.businessName);
 
   React.useEffect(() => {
     let live = true;

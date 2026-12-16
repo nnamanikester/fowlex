@@ -91,11 +91,13 @@ every console screen with a stripe along the top and an **Admin** badge beside t
 never take the console for a business's dashboard. `admin-fg` on `admin-subtle` is for violet text
 on a tint. Nothing else changes colour.
 
-Its shell (`src/app/admin/_components/admin-shell.tsx`) is a plainer cousin of the dashboard's:
-the charcoal sidebar with the cream logo and the badge, the pages the person's role may open
-(`admin-nav.ts`, from `src/lib/admin/permissions.ts`), a violet edge on the page you're on, and
-who's signed in with their role at the bottom. Below lg it's a drawer behind a menu button. Pages
-not built yet show their title, what they're for and "Coming in phase N" (`ComingSoon`).
+Its shell (`src/app/admin/_components/admin-shell.tsx`) is the dashboard's cousin: the charcoal
+sidebar with the cream logo and the badge, the pages the role may open grouped by job (Overview,
+Customers, Money, Platform, Team; `admin-nav.ts`), a violet edge sliding to the page you're on,
+folding to a rail with `[`; a top bar with the breadcrumb, search (⌘K), Test mode or Live, and
+you. Below lg the sidebar is a drawer. The design study, the page templates, the components and the
+copy and permission rules are in **`docs/admin-console.md`**. Pages not built yet show their
+title, what they're for and "Coming in phase N" (`ComingSoon`).
 
 Changes in the console always ask **Why** (at least 10 characters, kept in the audit log) in the
 dialog that makes them. **Plans** shows each plan as a panel (prices, farms, limits, trial, how
