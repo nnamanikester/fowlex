@@ -4,8 +4,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TreasuryBoard } from "./treasury-board";
+import type { OwnWithdrawalView } from "@/lib/wallets/own-withdrawal";
 import type { TreasuryView } from "@/lib/wallets/treasury";
 
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -64,69 +71,165 @@ const VIEW: TreasuryView = {
   can: { open: true, change: true, testMoney: true, check: true },
 };
 
-/** Fowlex's own withdrawal, as its panel loads it. */
-const OWN = {
+const OWN: OwnWithdrawalView = {
   currency: "NGN",
   oursKobo: 12_500_000,
   setAsideKobo: 0,
   largestKobo: 12_495_000,
-  bank: null,
+  bank: { bankName: "GTBank", accountNumber: "••••6785", accountName: "FOWLEX LTD", setByName: "Tola" },
   bankReadyAt: null,
-  pinSet: false,
-  can: false,
-  withdrawals: [],
+  pinSet: true,
+  can: true,
+  withdrawals: [
+    {
+      id: "w1",
+      amountKobo: 5_000_000,
+      feeKobo: 2_500,
+      status: "success",
+      byName: "Tola",
+      reason: "November earnings",
+      failure: "",
+      createdAt: "2026-12-01T09:00:00Z",
+    },
+  ],
 };
 
-function server(answers: Record<string, unknown>) {
-  const sent: { path: string; method: string; body: Record<string, unknown> }[] = [];
+type Sent = { path: string; method: string; body: Record<string, unknown> };
+function server(answers: Record<string, unknown> = {}, refusals: Record<string, unknown> = {}) {
+  const sent: Sent[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
-      sent.push({ path, method: init?.method ?? "GET", body: JSON.parse(String(init?.body ?? "{}")) });
-      return new Response(JSON.stringify(answers[path] ?? (path === "/api/treasury/own" ? OWN : VIEW)), {
-        status: 200,
-      });
+      const method = init?.method ?? "GET";
+      sent.push({ path, method, body: JSON.parse(String(init?.body ?? "{}")) });
+      if (method !== "GET" && refusals[path]) return Response.json({ error: refusals[path] }, { status: 409 });
+      return Response.json(answers[path] ?? (path === "/api/treasury/own" ? OWN : VIEW));
     }),
   );
   return sent;
 }
+const sheet = (name: string) => screen.getByRole("dialog", { name });
+const fill = (where: HTMLElement, label: string, value: string) =>
+  fireEvent.change(within(where).getByLabelText(label), { target: { value } });
 
-describe("the console's treasury page", () => {
-  it("shows Paystack beside the platform wallet, both ledgers, and what's waiting", async () => {
-    server({});
+describe("the treasury overview (plan step 7.6)", () => {
+  it("shows the balances, the difference in amber with Reconcile, what needs a look, and both ledgers", async () => {
+    server({
+      "/api/treasury": {
+        ...VIEW,
+        reconcile: {
+          at: "2026-12-15T04:45:00Z",
+          mode: "test",
+          paystackKobo: 1,
+          platformKobo: 1,
+          differenceKobo: 0,
+          matched: 3,
+          ledgerMatches: true,
+          differences: [],
+        },
+      },
+    });
     render(<TreasuryBoard />);
     const balances = await screen.findByRole("region", { name: "Balances" });
     expect(within(balances).getByText("₦500,000.00")).toBeTruthy();
-    expect(within(balances).getByText("They don't match")).toBeTruthy();
+    expect(within(balances).getByText(/They don't match: Paystack has ₦450,850.00 more/)).toBeTruthy();
+    const look = screen.getByRole("region", { name: "Needs a look" });
+    expect(look.textContent).toContain("1 payment waiting for Paystack · ₦5,000.00");
+    expect(look.textContent).toContain("everything matches");
     expect(screen.getByRole("region", { name: "Paystack's ledger" }).textContent).toContain("Balance top-up");
     expect(screen.getByRole("region", { name: "Platform wallet's ledger" }).textContent).toContain("₦49,150.00");
-    expect(screen.getByRole("region", { name: "Waiting for Paystack" }).textContent).toContain("Green Acres");
+
+    // Reconcile opens its sheet.
+    fireEvent.click(within(balances).getByRole("button", { name: "Reconcile" }));
+    expect(within(sheet("Reconcile")).getByText("Matches")).toBeTruthy();
   });
 
-  it("checks one, or all, and says what each came to", async () => {
+  it("checks what's waiting, one or all, in its sheet, and says what each came to", async () => {
     const sent = server({
       "/api/treasury/check": { checked: [{ kind: "top_up", id: "c1", reference: "fwx-top-1", status: "paid" }] },
     });
     render(<TreasuryBoard />);
-    fireEvent.click(await screen.findByRole("button", { name: "Check fwx-top-1" }));
-    expect(await screen.findByText(/Paid: settled/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /^Review: 1 payment waiting/ }));
+    const waiting = sheet("Waiting for Paystack");
+    expect(waiting.textContent).toContain("Green Acres");
+    fireEvent.click(within(waiting).getByRole("button", { name: "Check fwx-top-1" }));
+    expect(await within(waiting).findByText(/Paid: settled/)).toBeTruthy();
     expect(sent.find((s) => s.path === "/api/treasury/check")?.body).toEqual({ kind: "top_up", id: "c1" });
-    fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+    fireEvent.click(within(waiting).getByRole("button", { name: "Check all" }));
     await waitFor(() => expect(sent.filter((s) => s.path === "/api/treasury/check").at(-1)?.body).toEqual({}));
   });
 
-  it("opens the wallets with a reason, and saves the funding account", async () => {
-    const sent = server({ "/api/treasury/open": { mode: "test" }, "/api/treasury/funding": { funding: {} } });
+  it("withdraws Fowlex's own money from its sheet, with the PIN, an authenticator code and a reason", async () => {
+    const sent = server();
     render(<TreasuryBoard />);
-    const opening = await screen.findByRole("region", { name: "Open the wallets" });
-    fireEvent.change(within(opening).getByLabelText("Why"), { target: { value: "Go-live of wallets" } });
-    fireEvent.click(within(opening).getByRole("button", { name: "Open the wallets" }));
-    await waitFor(() =>
-      expect(sent.find((s) => s.path === "/api/treasury/open")?.body).toEqual({ reason: "Go-live of wallets" }),
+    const card = await screen.findByRole("region", { name: "Fowlex's own money" });
+    expect(await within(card).findByText("₦124,950.00")).toBeTruthy();
+    expect(card.textContent).toContain("Goes to FOWLEX LTD, GTBank ••••6785.");
+    expect(within(card).getByRole("list", { name: "Fowlex's withdrawals" }).textContent).toContain("November earnings");
+    fireEvent.click(within(card).getByRole("button", { name: "Withdraw" }));
+    const s = sheet("Withdraw Fowlex's money");
+    fill(s, "Amount", "100000");
+    fill(s, "Your withdrawal PIN", "482915");
+    fill(s, "Authenticator code", "123 456");
+    fill(s, "Why", "December earnings");
+    fireEvent.click(within(s).getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(sent.find((x) => x.path === "/api/treasury/own" && x.method === "POST")).toBeTruthy());
+    const body = sent.find((x) => x.path === "/api/treasury/own" && x.method === "POST")!.body;
+    expect(body).toMatchObject({ amountKobo: 10_000_000, pin: "482915", code: "123456", reason: "December earnings" });
+    expect(String(body.key)).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+  });
+
+  it("changes the accounts in their sheets, and says what's wrong", async () => {
+    const sent = server(
+      { "/api/treasury/funding": { funding: {} } },
+      {
+        "/api/treasury/own/bank": {
+          code: "wrong_code",
+          message: "That authenticator code isn't right.",
+          field: "code",
+        },
+      },
     );
-    const funding = screen.getByRole("region", { name: "Funding account" });
-    fireEvent.change(within(funding).getByLabelText("Bank"), { target: { value: "Wema Bank" } });
-    fireEvent.change(within(funding).getByLabelText("Why"), { target: { value: "From the Dashboard" } });
+    render(<TreasuryBoard />);
+    const accounts = await screen.findByRole("region", { name: "Accounts" });
+    await within(accounts).findByText("FOWLEX LTD, GTBank ••••6785");
+
+    fireEvent.click(within(accounts).getByRole("button", { name: "Change the company bank account" }));
+    const bank = sheet("Change the company bank account");
+    fill(bank, "Bank code", "058");
+    fill(bank, "Account number", "0123456785");
+    fill(bank, "Authenticator code", "111222");
+    fill(bank, "Why", "Fowlex's new account");
+    fireEvent.click(within(bank).getByRole("button", { name: "Save the account" }));
+    expect(await within(bank).findByText("That authenticator code isn't right.")).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/treasury/own/bank")?.body).toMatchObject({
+      bankCode: "058",
+      accountNumber: "0123456785",
+      code: "111222",
+      reason: "Fowlex's new account",
+    });
+    fireEvent.click(within(bank).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(within(accounts).getByRole("button", { name: "Change your withdrawal PIN" }));
+    const pin = sheet("Reset your withdrawal PIN");
+    fill(pin, "New PIN", "482915");
+    fill(pin, "Your password", "a-long-staff-password");
+    fill(pin, "Authenticator code", "333444");
+    fireEvent.click(within(pin).getByRole("button", { name: "Save the PIN" }));
+    await waitFor(() =>
+      expect(sent.find((s) => s.path === "/api/treasury/own/pin")?.body).toEqual({
+        pin: "482915",
+        password: "a-long-staff-password",
+        code: "333444",
+      }),
+    );
+
+    fireEvent.click(within(accounts).getByRole("button", { name: "Change the funding account" }));
+    const funding = sheet("Set the funding account");
+    fill(funding, "Bank", "Wema Bank");
+    fill(funding, "Account number", "0123456789");
+    fill(funding, "Account name", "Fowlex");
+    fill(funding, "Why", "From the Dashboard");
     fireEvent.click(within(funding).getByRole("button", { name: "Save the account" }));
     await waitFor(() =>
       expect(sent.find((s) => s.path === "/api/treasury/funding")?.body).toMatchObject({
@@ -134,15 +237,45 @@ describe("the console's treasury page", () => {
         reason: "From the Dashboard",
       }),
     );
+  });
+
+  it("opens the wallets once, adds test money in test mode, and checks Paystack", async () => {
+    const sent = server({ "/api/treasury/open": { mode: "test" } });
+    render(<TreasuryBoard />);
+    const accounts = await screen.findByRole("region", { name: "Accounts" });
+    fireEvent.click(within(accounts).getByRole("button", { name: "Open the wallets" }));
+    const opening = sheet("Open the wallets");
+    fill(opening, "Why", "Go-live of wallets");
+    fireEvent.click(within(opening).getByRole("button", { name: "Open the wallets" }));
+    await waitFor(() =>
+      expect(sent.find((s) => s.path === "/api/treasury/open")?.body).toEqual({ reason: "Go-live of wallets" }),
+    );
+    fireEvent.click(within(accounts).getByRole("button", { name: "Add test money" }));
+    fireEvent.click(within(sheet("Add test money")).getByRole("button", { name: "Add test money" }));
+    await waitFor(() =>
+      expect(sent.find((s) => s.path === "/api/treasury/test-money")?.body).toEqual({ amountKobo: 5_000_000 }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Check Paystack now" }));
     await waitFor(() => expect(sent.some((s) => s.path === "/api/treasury/sync")).toBe(true));
   });
 
-  it("after opening, says so; without the right role, shows no actions", async () => {
+  it("after opening, and without the right roles, shows what is and no actions", async () => {
     server({
       "/api/treasury": {
         ...VIEW,
+        mode: "live",
         differenceKobo: 0,
+        waiting: [],
+        reconcile: {
+          at: "2026-12-15T04:45:00Z",
+          mode: "live",
+          paystackKobo: 1,
+          platformKobo: 1,
+          differenceKobo: 0,
+          matched: 0,
+          ledgerMatches: false,
+          differences: [],
+        },
         opening: {
           at: "2026-12-01T09:00:00Z",
           byName: "Ada",
@@ -153,12 +286,64 @@ describe("the console's treasury page", () => {
         funding: { bankName: "Wema Bank", accountNumber: "0123456789", accountName: "Fowlex" },
         can: { open: false, change: false, testMoney: false, check: false },
       },
+      "/api/treasury/own": { ...OWN, can: false, bank: null, pinSet: false, withdrawals: [], oursKobo: -150_000 },
     });
     render(<TreasuryBoard />);
-    expect(await screen.findByText(/opened .* by Ada/)).toBeTruthy();
+    const accounts = await screen.findByRole("region", { name: "Accounts" });
+    expect(await within(accounts).findByText(/Opened .* by Ada/)).toBeTruthy();
+    expect(within(accounts).getByText("0123456789")).toBeTruthy();
     expect(screen.getByText("They match")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Check all" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check fwx-top-1" })).toBeNull();
-    expect(screen.getByText("0123456789")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Needs a look" }).textContent).toContain(
+      "Nothing is waiting for Paystack",
+    );
+    expect(screen.getByRole("region", { name: "Needs a look" }).textContent).toContain("don't add up");
+    const card = screen.getByRole("region", { name: "Fowlex's own money" });
+    expect(await within(card).findByText("A loss, shown as it is.")).toBeTruthy();
+    expect(card.textContent).toContain("No company bank account yet.");
+    expect(within(card).queryByRole("button", { name: "Withdraw" })).toBeNull();
+    for (const name of [
+      "Change the company bank account",
+      "Change the funding account",
+      "Open the wallets",
+      "Add test money",
+    ])
+      expect(within(accounts).queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reconcile" })).toBeNull();
+  });
+
+  it("explains why Withdraw waits, says when Paystack or the page can't answer", async () => {
+    server({
+      "/api/treasury": { ...VIEW, paystackKobo: null, differenceKobo: null, paystackError: "Paystack didn't answer." },
+      "/api/treasury/own": { ...OWN, bankReadyAt: "2026-12-18T09:00:00Z" },
+    });
+    render(<TreasuryBoard />);
+    const card = await screen.findByRole("region", { name: "Fowlex's own money" });
+    await within(card).findByText("₦124,950.00");
+    const withdraw = within(card).getByRole("button", { name: /Withdraw/ });
+    expect(withdraw.getAttribute("aria-disabled")).toBe("true");
+    expect(card.textContent).toContain("withdrawals start");
+    expect(screen.getByRole("region", { name: "Balances" }).textContent).toContain("Paystack didn't answer");
+    expect(screen.getByRole("region", { name: "Accounts" }).textContent).toMatch(/Withdrawals start/);
+    cleanup();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path === "/api/treasury/own"
+          ? Response.json({ error: { code: "forbidden", message: "Your role can't do this." } }, { status: 403 })
+          : Response.json({ ...VIEW, differenceKobo: -500 }),
+      ),
+    );
+    render(<TreasuryBoard />);
+    expect(await screen.findByText("Your role can't do this.")).toBeTruthy();
+    expect(screen.getByText(/Paystack has ₦5.00 less/)).toBeTruthy();
+    cleanup();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: { code: "x", message: "Down." } }, { status: 500 })),
+    );
+    render(<TreasuryBoard />);
+    expect((await screen.findAllByText("Down.")).length).toBeGreaterThan(0);
   });
 });
