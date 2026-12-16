@@ -52,6 +52,8 @@ const NOT_AUDITED = [
   "HelpVote",
   // A person's private message to Fowlex: not the business's books; what staff do with it is in the admin audit log.
   "SupportRequest",
+  // Fowlex's own daily figures for its dashboard: worked out from records that are audited, never edited by anyone.
+  "MetricSnapshot",
 ];
 
 const audited = isAudited;

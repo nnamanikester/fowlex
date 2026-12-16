@@ -25,6 +25,7 @@ export function MetricCard({
   valueText,
   selected,
   scroll,
+  dense,
 }: {
   /** The value in words for screen readers, when `value` isn't plain text (a compact figure). */
   valueText?: string;
@@ -44,16 +45,26 @@ export function MetricCard({
   selected?: boolean;
   /** False keeps the page where it is when the card's link only changes what's shown. */
   scroll?: boolean;
+  /** Two to a row on phones: the label, the number, its change and a small trend; no icon or context. */
+  dense?: boolean;
 }) {
   const good = delta && delta.direction !== "flat" && (delta.direction === "up") !== !!invert;
   const Arrow = !delta || delta.direction === "flat" ? Minus : delta.direction === "up" ? ArrowUpRight : ArrowDownRight;
   const body = (
     <>
       <div className="flex items-center justify-between gap-3">
-        <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg-muted">
+        <p
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-sm font-semibold text-fg-muted",
+            dense && "max-sm:text-xs",
+          )}
+        >
           <span
             aria-hidden
-            className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand-fg [&_svg]:size-4"
+            className={cn(
+              "grid size-8 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand-fg [&_svg]:size-4",
+              dense && "max-sm:hidden",
+            )}
           >
             {icon}
           </span>
@@ -66,7 +77,12 @@ export function MetricCard({
           />
         )}
       </div>
-      <p className="mt-3 truncate text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums text-fg-heading">
+      <p
+        className={cn(
+          "mt-3 truncate text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums text-fg-heading",
+          dense && "max-sm:mt-1.5 max-sm:text-xl",
+        )}
+      >
         {value}
       </p>
       <p className="mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5 text-xs text-fg-subtle">
@@ -81,18 +97,26 @@ export function MetricCard({
             {delta.value}
           </span>
         )}
-        {delta && comparedTo && <span>{comparedTo}</span>}
+        {delta && comparedTo && <span className={cn(dense && "max-sm:hidden")}>{comparedTo}</span>}
         {hint && (
-          <span className="min-w-0 truncate">
+          <span className={cn("min-w-0 truncate", dense && "max-sm:hidden")}>
             {delta ? "· " : ""}
             {hint}
           </span>
         )}
       </p>
-      {spark && <Sparkline values={spark} className="mt-3" />}
+      {spark && (
+        <div className={cn("mt-auto pt-3", dense && "max-sm:pt-2")}>
+          <Sparkline values={spark} className={cn(dense && "max-sm:h-7")} />
+        </div>
+      )}
     </>
   );
-  const frame = "relative flex min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card";
+  // As tall as the tallest card in its row, so a row reads as one.
+  const frame = cn(
+    "relative flex h-full min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card",
+    dense && "max-sm:p-3.5",
+  );
   if (!href) return <div className={cn(frame, "border-line")}>{body}</div>;
   return (
     <Link
