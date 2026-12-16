@@ -81,7 +81,7 @@ describe("GET /api/me", () => {
       name: "Ada Obi",
       email: "sales@fowlex.com",
       role: "sales",
-      actions: ["deal.create", "businesses.read"],
+      actions: ["deal.create", "notes.write", "businesses.read"],
     });
   });
 });
