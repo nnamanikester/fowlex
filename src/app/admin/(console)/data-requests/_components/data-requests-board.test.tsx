@@ -92,7 +92,11 @@ describe("data requests in the console (plan step 7.9)", () => {
     const calls = api((c) => {
       if (c.path.startsWith("/api/businesses")) return { businesses: [{ id: "b1", name: "Harbour Birds" }] };
       if (c.method === "POST")
-        return c.body!.requestedBy ? { business: { name: "Harbour Birds" } } : refuse("Say who asked.", "requestedBy");
+        return c.body!.requestedBy
+          ? new Response(new Uint8Array([80, 75, 3, 4]), {
+              headers: { "content-disposition": 'attachment; filename="fowlex-harbour-birds-2026-12-16.zip"' },
+            })
+          : refuse("Say who asked.", "requestedBy");
       return { requests: [] };
     });
     render(<DataRequestsBoard canExport canDelete />);
@@ -102,13 +106,15 @@ describe("data requests in the console (plan step 7.9)", () => {
     expect(await form.findByText("Choose the business first.")).toBeTruthy();
     fireEvent.change(form.getByLabelText("Business"), { target: { value: "harb" } });
     fireEvent.click(await form.findByRole("button", { name: "Harbour Birds" }));
+    // Choosing keeps the place on the field.
+    expect(document.activeElement).toBe(form.getByLabelText("Business"));
     fireEvent.click(form.getByRole("button", { name: "Export their data" }));
     expect(await form.findByText("Say who asked.")).toBeTruthy();
     fireEvent.change(form.getByLabelText("Who asked, and how"), { target: { value: "Ada, owner, by email" } });
     fireEvent.change(form.getByLabelText("Note (optional)"), { target: { value: "For her accountant" } });
     fireEvent.click(form.getByRole("button", { name: "Export their data" }));
     await waitFor(() => expect(saved.names).toHaveLength(1));
-    expect(saved.names[0]).toMatch(/^fowlex-harbour-birds-\d{4}-\d\d-\d\d\.json$/);
+    expect(saved.names[0]).toBe("fowlex-harbour-birds-2026-12-16.zip");
     expect(calls.filter((c) => c.method === "POST").at(-1)!.body).toEqual({
       kind: "export",
       businessId: "b1",

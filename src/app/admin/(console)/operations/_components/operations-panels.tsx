@@ -518,7 +518,15 @@ export function RolloutPanel({ canRun }: { canRun: boolean }) {
                   .filter((f) => !chosen.some((c) => c.id === f.id))
                   .map((f) => (
                     <li key={f.id}>
-                      <Button variant="secondary" size="sm" onClick={() => setChosen((c) => [...c, f])}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setChosen((c) => [...c, f]);
+                          // The button goes once chosen: keep the place on the search.
+                          document.getElementById("rollout-find")?.focus();
+                        }}
+                      >
                         + {f.name}
                       </Button>
                     </li>
