@@ -488,3 +488,46 @@ the best consoles.
 - **Paystack** Plans: subscribers per plan, with the amount each pays.
 - **Linear**: a diff view between versions, and keyboard reordering.
 - **Ramp**: consequences shown in figures before confirming.
+
+### Subscriptions
+
+**Jobs.**
+- **Daily (billing):** see who's past due, in grace or read-only, and whose trial ends this week. Open each one, and nudge, extend or move a charge.
+- **Weekly:** check what renewals will bring in, and which have no card.
+- **Monthly:** read MRR by plan, interval or deal, and export it.
+
+**Audit of the old page.**
+- **Few filters.** Status chips (half without counts) and a name search; nothing by plan, version, interval, dates, amount, deal or card.
+- **Not a real table.** Rows couldn't be sorted, columns couldn't be chosen, and there was no CSV.
+- **A dead end.** "Change one on its business's page": nothing could be done from the list.
+- **Missing details.** A row showed no plan version, card or deal, and nothing priced the upcoming charge.
+- **Nothing in bulk.** No bulk changes, and no view of the renewals coming.
+
+**Layout.**
+- **`/subscriptions`, tabs Subscriptions | Renewals, next 30 days.**
+- **Subscriptions tab.**
+  - A strip that follows the filters: subscriptions, paying, monthly revenue, a month per paying business, on trial.
+  - Views with counts (themselves narrowed by the filters): All, Active, Trialing, Trials ending in 7 days, Past due (past due and grace, as the dashboard counts), Grace, Read-only, Paused, Cancelling, Cancelled, Deal ending soon (14 days).
+  - Filters in the address: plan, version (once a plan is chosen), status, interval, and under More: next charge from and to, monthly amount at least and at most, deal, card. The filters on show as removable chips.
+  - **The table:** business, plan and version (with any change waiting for renewal), status, interval and farms, a month (with its deal), each period, next charge (or the trial's end), card. Columns, density, CSV, 50 a page.
+  - **Bulk:** tick rows (j/k to move, x to tick, Enter to open, / to search), then Export, Extend trials or Move next charge. Each one is audited with the reason, and the ones that can't change are named with why.
+- **The panel** (`?open=<business>`, beside the list):
+  - status, plan, interval and farms;
+  - the **next charge priced as it'll be charged** (`quoteFor` at that moment, with any change waiting for renewal), with its parts;
+  - the facts (a month, period end, trial end, card, deal, cancelling);
+  - every 4.12 action (`SubscriptionAdmin`: plan, dates, free months, pause or resume, cancel, refunds, checking waiting payments);
+  - payments, invoices, and its history.
+- **Renewals tab.** What the next 30 days will charge (VAT included), how many renewals, and how many have no card; a bar per day; each day's renewals priced as `chargeDue` will price them (the plan, interval and farms waiting for that renewal, a deal still in force then). Each one opens its panel.
+
+**States.** Skeleton strip and table rows while loading. While filters change, the old rows stay dimmed rather than jumping. Empty states teach, and errors say what happened.
+
+**Permissions.**
+- `subscription.change` or `payments.read` reads everything.
+- Changes, single or bulk, need `subscription.change`.
+- Refunds need `refund.issue`; checking waiting payments needs `payments.check`.
+
+**Taken from.**
+- **Stripe** Subscriptions: filters by plan, status and dates, and a side panel with the upcoming invoice.
+- **Chargebee and Stripe Billing:** renewals by day.
+- **Linear:** j/k, x and bulk bars.
+- **Ramp:** bulk actions that name the rows they skipped, and why.

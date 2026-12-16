@@ -10,14 +10,15 @@ import {
   LayoutList,
   LifeBuoy,
   LogOut,
-  type LucideIcon,
   Monitor,
   Moon,
   PenLine,
   RefreshCw,
+  Repeat,
   Sun,
   UserPlus,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -37,6 +38,30 @@ const RECENT_MAX = 5;
 /** The things staff do most, each where it's done; only those the role may do are offered. */
 const ACTIONS: { id: string; label: string; href: string; icon: LucideIcon; needs: AdminAction; keywords: string }[] = [
   { id: "deal", label: "Agree a deal", href: "/deals", icon: Handshake, needs: "deal.create", keywords: "price" },
+  {
+    id: "trials-ending",
+    label: "Trials ending this week",
+    href: "/subscriptions?view=trial_ending",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions trial extend",
+  },
+  {
+    id: "past-due",
+    label: "Past due subscriptions",
+    href: "/subscriptions?view=past_due",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions dunning unpaid grace",
+  },
+  {
+    id: "renewals",
+    label: "Renewals in the next 30 days",
+    href: "/subscriptions?tab=forecast",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions forecast charges",
+  },
   {
     id: "check",
     label: "Check waiting payments",
