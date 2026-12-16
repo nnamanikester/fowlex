@@ -38,7 +38,7 @@ const STATUS: Record<string, string> = {
  * still waiting for Paystack's word (Check, Check all), Open the wallets (once), the funding account,
  * and both ledgers side by side.
  */
-export function TreasuryBoard() {
+export function TreasuryBoard({ header }: { header?: React.ReactNode } = {}) {
   const [view, setView] = React.useState<TreasuryView | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const load = React.useCallback(async () => {
@@ -61,10 +61,12 @@ export function TreasuryBoard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Treasury"
-        description="Fowlex's Paystack balance beside the platform wallet that mirrors it. The difference should be nothing."
-      />
+      {header ?? (
+        <PageHeader
+          title="Treasury"
+          description="Fowlex's Paystack balance beside the platform wallet that mirrors it. The difference should be nothing."
+        />
+      )}
       {failure && <FormAlert title={failure.message} />}
       {view ? <Board view={view} reload={load} /> : !failure && <p className="text-sm text-fg-muted">Loading…</p>}
     </div>
