@@ -1,3 +1,4 @@
+import { businessIsOpen, requireOpen } from "@/lib/businesses/standing";
 import "server-only";
 
 import { Types } from "mongoose";
@@ -205,6 +206,12 @@ async function shopFarm(slug: string) {
   return { ...(await withOwnName(String(doc.businessId), doc)), priceList: pricesOf(doc) };
 }
 
+/** The business's name while it's suspended (its order page says it's unavailable); null otherwise. */
+export async function shopUnavailable(slug: string): Promise<string | null> {
+  const doc = await shopFarm(slug);
+  return doc && !(await businessIsOpen(doc.businessId)) ? appNameOf(doc) : null;
+}
+
 /** What the public order page shows, or null when there's no such page or it's off. */
 export async function shopOffer(slug: string, today = lagosToday()): Promise<Offer | null> {
   const doc = await shopFarm(slug);
@@ -267,6 +274,7 @@ export async function placeOnlineOrder(
 ): Promise<Placed> {
   const doc = await shopFarm(slug);
   if (!doc) throw new HttpError(404, "not_found", "This order page isn't taking orders right now.");
+  await requireOpen(doc.businessId);
   // A field people never see: only scripts fill it in.
   if (typeof input.website === "string" && input.website)
     throw new HttpError(400, "invalid_order", "Something's off with this form. Reload the page.");

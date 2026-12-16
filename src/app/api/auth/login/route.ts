@@ -21,6 +21,12 @@ export async function POST(request: Request) {
         "locked",
         `Too many wrong passwords. Try again in ${result.minutes} minute${result.minutes === 1 ? "" : "s"}, or reset your password.`,
       );
+    if (result.reason === "suspended")
+      return error(
+        403,
+        "suspended",
+        "Fowlex has paused this business for now, so nobody can sign in to it. Nothing in it is lost. Write to support@fowlex.com to find out more.",
+      );
     if (result.reason === "disabled")
       return error(403, "disabled", "This account is turned off. Ask a partner at your farm to turn it back on.");
     return error(

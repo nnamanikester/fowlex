@@ -2,6 +2,7 @@ import "server-only";
 
 import { chargeDue } from "./charge";
 import { takeMetricSnapshot } from "@/lib/admin/snapshots";
+import { withoutSuspended } from "@/lib/businesses/standing";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
 import { catchUpExpenses } from "./expense";
@@ -32,7 +33,7 @@ export async function renewDue(now = new Date(), origin = appOrigin()) {
     ).lean();
   });
   let renewed = 0;
-  for (const sub of due)
+  for (const sub of await withoutSuspended(due))
     await inBusiness(sub.businessId, async () => {
       if (sub.cancelAtPeriodEnd) {
         await moveSubscription(sub.businessId, "cancelled", { cancelledAt: now, nextChargeAt: null }, { now });

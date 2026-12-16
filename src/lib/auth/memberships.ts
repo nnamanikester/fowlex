@@ -40,7 +40,11 @@ export async function membershipsOf(accountId: Types.ObjectId | string): Promise
     .setOptions(ALL_BUSINESSES)
     .lean();
   if (!members.length) return [];
-  const businesses = await BusinessModel.find({ _id: { $in: members.map((m) => m.businessId) } }, { name: 1 })
+  // A business Fowlex suspended (or closed) isn't one to open.
+  const businesses = await BusinessModel.find(
+    { _id: { $in: members.map((m) => m.businessId) }, status: "active" },
+    { name: 1 },
+  )
     .setOptions(ALL_BUSINESSES)
     .lean();
   const names = new Map(businesses.map((b) => [String(b._id), b.name]));
@@ -65,7 +69,9 @@ export async function membershipFor(accountId: Types.ObjectId | string, membersh
     UserModel.findOne({ _id: String(membershipId), accountId, status: "active" }).setOptions(ALL_BUSINESSES),
     AccountModel.findOne({ _id: accountId, status: "active" }, { sessionVersion: 1 }).lean(),
   ]);
-  return member && account ? { member, account } : null;
+  if (!member || !account) return null;
+  const open = await BusinessModel.exists({ _id: member.businessId, status: "active" }).setOptions(ALL_BUSINESSES);
+  return open ? { member, account } : null;
 }
 
 /** The account, if it's active and the token's session version is still its own. */
