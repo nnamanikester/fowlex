@@ -18,6 +18,7 @@ import { shopUnavailable } from "@/lib/shop/service";
 import { everyBusiness } from "@/lib/tenancy/jobs";
 import { ALL_BUSINESSES, currentBusiness } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
+import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
 import { CustomerModel } from "@/models/customer";
 import { DataDeletionModel } from "@/models/data-deletion";
@@ -194,6 +195,74 @@ describe("suspending and restoring a business (plan step 7.5)", () => {
     await renewDue(new Date());
     expect((await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!.status).toBe("active");
     expect(await withoutSuspended([])).toEqual([]);
+  });
+
+  it("doesn't charge for the time suspended: its period and dates move on by exactly that time", async () => {
+    const owner = await harbour();
+    const plan = await createPlan({ name: "Starter", monthlyKobo: 2_500_000, yearlyKobo: 25_000_000, limits: {} });
+    const end = new Date(Date.now() + 5 * 86_400_000);
+    const retry = new Date(Date.now() + 1 * 86_400_000);
+    await SubscriptionModel.create({
+      businessId: owner.businessId,
+      planId: plan.id,
+      status: "past_due",
+      currentPeriodEnd: end,
+      nextChargeAt: end,
+      nextRetryAt: retry,
+    });
+    await signInAs("super_admin");
+    await act(owner.businessId, { action: "suspend", reason: REASON });
+    // Suspended ten days ago.
+    const tenDays = 10 * 86_400_000;
+    await BusinessModel.updateOne(
+      { _id: owner.businessId },
+      { "suspension.at": new Date(Date.now() - tenDays) },
+    ).setOptions(ALL_BUSINESSES);
+    await act(owner.businessId, { action: "restore", reason: "Paystack cleared the account" });
+
+    const sub = (await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!;
+    const movedBy = (after: Date | null | undefined, before: Date) => after!.getTime() - before.getTime();
+    expect(Math.abs(movedBy(sub.currentPeriodEnd, end) - tenDays)).toBeLessThan(60_000);
+    expect(Math.abs(movedBy(sub.nextChargeAt, end) - tenDays)).toBeLessThan(60_000);
+    expect(Math.abs(movedBy(sub.nextRetryAt, retry) - tenDays)).toBeLessThan(60_000);
+    // Dates it didn't have stay unset.
+    expect(sub.trialEndsAt ?? null).toBeNull();
+    expect(sub.graceEndsAt ?? null).toBeNull();
+    // Nothing was charged for it.
+    expect(await BillingPaymentModel.countDocuments({ businessId: owner.businessId })).toBe(0);
+  });
+
+  it("moves nothing for a subscription with no dates, or a suspension that hadn't begun", async () => {
+    const owner = await harbour();
+    const plan = await createPlan({ name: "Starter", monthlyKobo: 2_500_000, yearlyKobo: 25_000_000, limits: {} });
+    await SubscriptionModel.create({ businessId: owner.businessId, planId: plan.id, status: "active" });
+    await signInAs("super_admin");
+    await act(owner.businessId, { action: "suspend", reason: REASON });
+    await act(owner.businessId, { action: "restore", reason: "Paystack cleared the account" });
+    expect(
+      (await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!.currentPeriodEnd ?? null,
+    ).toBeNull();
+    // A suspension stamped in the future (a clock out of step): nothing moves back.
+    await act(owner.businessId, { action: "suspend", reason: REASON });
+    await BusinessModel.updateOne(
+      { _id: owner.businessId },
+      { "suspension.at": new Date(Date.now() + 86_400_000) },
+    ).setOptions(ALL_BUSINESSES);
+    await SubscriptionModel.updateOne({ businessId: owner.businessId }, { nextChargeAt: new Date("2027-01-01") });
+    await act(owner.businessId, { action: "restore", reason: "Paystack cleared the account" });
+    expect((await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!.nextChargeAt).toEqual(
+      new Date("2027-01-01"),
+    );
+    // Suspended before the reason was kept (no suspension recorded): restored, nothing moves.
+    await BusinessModel.updateOne({ _id: owner.businessId }, { status: "suspended", suspension: null }).setOptions(
+      ALL_BUSINESSES,
+    );
+    expect((await act(owner.businessId, { action: "restore", reason: "Paystack cleared the account" })).status).toBe(
+      200,
+    );
+    expect((await SubscriptionModel.findOne({ businessId: owner.businessId }).lean())!.nextChargeAt).toEqual(
+      new Date("2027-01-01"),
+    );
   });
 
   it("asks why, refuses twice, needs the permission, and knows no such business", async () => {
