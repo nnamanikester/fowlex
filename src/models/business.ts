@@ -20,6 +20,21 @@ const schema = new Schema({
   /** Its short, unique name in links (`green-acres`); see uniqueSlug(). */
   slug: { type: String, required: true, lowercase: true, trim: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
   status: { type: String, enum: BUSINESS_STATUSES, default: "active" },
+  /**
+   * Why and when Fowlex suspended it (src/lib/admin/suspension.ts), while `status` is suspended;
+   * null otherwise. Older businesses simply don't have it: nothing to move.
+   */
+  suspension: {
+    type: new Schema(
+      {
+        at: { type: Date, required: true },
+        byName: { type: String, default: "" },
+        reason: { type: String, default: "" },
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
   countryCode: { type: String, enum: COUNTRY_CODES, default: DEFAULT_COUNTRY, required: true, immutable: true },
   /** Every amount it records is in this currency, in minor units (kobo for NGN). */
   currency: { type: String, enum: CURRENCY_CODES, required: true, immutable: true },

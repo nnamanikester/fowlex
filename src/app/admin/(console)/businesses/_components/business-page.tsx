@@ -8,6 +8,7 @@ import { Building2, CircleDollarSign, Lock, NotebookPen, Receipt, Users, Wallet 
 import { type BillingData, BillingSection } from "./billing-section";
 import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
+import { StandingSection } from "./standing-section";
 import { SubscriptionAdmin } from "./subscription-admin";
 import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
@@ -175,7 +176,10 @@ export function BusinessPage({
           {data.business.status !== "active" && (
             <Badge tone="danger">{data.business.status === "suspended" ? "Suspended" : "Closed"}</Badge>
           )}
-          {sub && <Badge tone={SUB_TONES[sub.status]}>{STATUS_LABELS[sub.status]}</Badge>}
+          {/* Suspended says it all: the subscription's own status waits on the Billing tab. */}
+          {sub && data.business.status === "active" && (
+            <Badge tone={SUB_TONES[sub.status]}>{STATUS_LABELS[sub.status]}</Badge>
+          )}
         </>
       }
       meta={[
@@ -197,7 +201,27 @@ export function BusinessPage({
       facts={facts}
     >
       {tab === "overview" && (
-        <OverviewTab profile={profile} billing={billing} events={events} businessId={businessId} />
+        <>
+          <OverviewTab profile={profile} billing={billing} events={events} businessId={businessId} />
+          {profile && (
+            <StandingSection
+              base={base}
+              businessName={data.business.name}
+              status={profile.business.status}
+              suspension={profile.business.suspension}
+              deletionOpen={!!billing?.deletion && ["scheduled", "due", "paused"].includes(billing.deletion.status)}
+              onChange={() =>
+                void after(async () => {
+                  await Promise.all([
+                    reloadProfile(),
+                    reloadBilling(),
+                    authRequest<BusinessData>(featuresPath, "GET").then(setData),
+                  ]);
+                })()
+              }
+            />
+          )}
+        </>
       )}
       {tab === "billing" &&
         (billing ? (

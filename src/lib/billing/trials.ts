@@ -1,3 +1,4 @@
+import { withoutSuspended } from "@/lib/businesses/standing";
 import "server-only";
 
 import { Types } from "mongoose";
@@ -117,7 +118,7 @@ export async function sendTrialReminders(now = new Date(), origin = appOrigin())
     ).lean();
   });
   let told = 0;
-  for (const sub of running) {
+  for (const sub of await withoutSuspended(running)) {
     const left = Math.ceil((sub.trialEndsAt!.getTime() - now.getTime()) / DAY);
     if (!TRIAL_REMINDER_DAYS.includes(left) || (sub.trialRemindersSent ?? []).includes(left)) continue;
     await inBusiness(sub.businessId, async () => {
@@ -159,7 +160,7 @@ export async function endTrials(now = new Date(), origin = appOrigin()) {
       { businessId: 1, authorizationCode: 1, cancelAtPeriodEnd: 1 },
     ).lean();
   });
-  for (const sub of ended)
+  for (const sub of await withoutSuspended(ended))
     await inBusiness(sub.businessId, async () => {
       // Cancelled during the trial: it ends there, nothing charged.
       if (sub.cancelAtPeriodEnd)

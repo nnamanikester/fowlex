@@ -14,6 +14,7 @@ import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { type AccountDocument, AccountModel } from "@/models/account";
 import { OnboardingModel } from "@/models/onboarding";
 import { PasswordResetModel } from "@/models/password-reset";
+import { BusinessModel } from "@/models/business";
 import { UserModel } from "@/models/user";
 
 /** Five wrong passwords in a row lock the account for fifteen minutes. */
@@ -25,7 +26,9 @@ export type LoginResult =
   | { ok: true; account: AccountDocument; signup?: boolean }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "locked"; minutes: number }
-  | { ok: false; reason: "disabled" };
+  | { ok: false; reason: "disabled" }
+  /** Every business they work in was suspended by Fowlex. */
+  | { ok: false; reason: "suspended" };
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
@@ -84,6 +87,19 @@ export async function checkPassword(email: string, password: string, now = new D
   return { ok: true, account };
 }
 
+/** Whether every business the account works in (by its active memberships) is suspended by Fowlex. */
+async function onlySuspended(accountId: Types.ObjectId) {
+  const members = await UserModel.find({ accountId, status: "active" }, { businessId: 1 })
+    .setOptions(ALL_BUSINESSES)
+    .lean();
+  if (!members.length) return false;
+  const suspended = await BusinessModel.countDocuments({
+    _id: { $in: members.map((m) => m.businessId) },
+    status: "suspended",
+  }).setOptions(ALL_BUSINESSES);
+  return suspended > 0;
+}
+
 /**
  * Signs in with an email and password: the account, if the password is right and it works in at
  * least one business ("disabled" when every membership is turned off). Which business to open is
@@ -96,7 +112,7 @@ export async function login(email: string, password: string, now = new Date()): 
   if (!(await membershipsOf(account._id)).length) {
     // Someone who signed up and stopped before choosing a plan: back to where they were.
     const signingUp = await OnboardingModel.exists({ accountId: account._id, businessId: null });
-    if (!signingUp) return { ok: false, reason: "disabled" };
+    if (!signingUp) return { ok: false, reason: (await onlySuspended(account._id)) ? "suspended" : "disabled" };
     account.lastLoginAt = now;
     await account.save();
     return { ok: true, account, signup: true };

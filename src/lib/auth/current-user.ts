@@ -12,6 +12,7 @@ import { farmOptions } from "@/lib/farms/options";
 import { FARM_COOKIE, type FarmAccess, resolveFarm } from "@/lib/farms/view";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AccountModel } from "@/models/account";
+import { BusinessModel } from "@/models/business";
 import { SupportVisitModel } from "@/models/support-visit";
 import { UserModel } from "@/models/user";
 
@@ -83,6 +84,13 @@ async function lookUpUser(): Promise<CurrentUser | null> {
       ).lean()
     : null;
   if (claims.visit && !visit) return null;
+  // A business Fowlex suspended is closed to its people; Fowlex's support may still look.
+  if (!visit) {
+    const business = await BusinessModel.findOne({ _id: user.businessId }, { status: 1 })
+      .setOptions(ALL_BUSINESSES)
+      .lean();
+    if (business?.status !== "active") return null;
+  }
 
   const role = user.role as Role;
   const access: FarmAccess = { allFarms: !!user.allFarms, farmIds: (user.farmIds ?? []).map(String) };

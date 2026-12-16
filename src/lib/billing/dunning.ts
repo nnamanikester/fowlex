@@ -1,3 +1,4 @@
+import { withoutSuspended } from "@/lib/businesses/standing";
 import "server-only";
 
 import { platformSettings } from "./platform";
@@ -145,12 +146,12 @@ export async function runDunning(
   });
   let retried = 0;
   let readOnly = 0;
-  for (const sub of due)
+  for (const sub of await withoutSuspended(due))
     await inBusiness(sub.businessId, async () => {
       await retry(sub.businessId, (sub.retriesDone ?? 0) + 1);
       retried++;
     }).catch((error) => console.error("[billing] retrying", String(sub.businessId), error));
-  for (const sub of overdue)
+  for (const sub of await withoutSuspended(overdue))
     await inBusiness(sub.businessId, async () => {
       if (await endGrace(sub.businessId, now, origin)) readOnly++;
     }).catch((error) => console.error("[billing] ending grace", String(sub.businessId), error));

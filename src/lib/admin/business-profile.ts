@@ -37,7 +37,7 @@ async function businessOrNotFound(id: string) {
   const business = Types.ObjectId.isValid(id)
     ? await BusinessModel.findOne(
         { _id: id },
-        { name: 1, slug: 1, status: 1, createdAt: 1, countryCode: 1, currency: 1 },
+        { name: 1, slug: 1, status: 1, createdAt: 1, countryCode: 1, currency: 1, suspension: 1 },
       ).lean()
     : null;
   if (!business) throw new HttpError(404, "not_found", "That business doesn't exist.");
@@ -94,6 +94,13 @@ export async function businessProfile(id: string) {
         createdAt: iso(business.createdAt),
         countryCode: business.countryCode,
         currency: business.currency,
+        suspension: business.suspension
+          ? {
+              at: business.suspension.at.toISOString(),
+              byName: business.suspension.byName,
+              reason: business.suspension.reason,
+            }
+          : null,
       },
       people: people.map((p) => ({
         id: String(p._id),
