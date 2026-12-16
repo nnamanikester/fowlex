@@ -197,6 +197,7 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
       if (call.method === "GET" && path.endsWith("/billing")) return new Response(JSON.stringify(BILLING));
       if (call.method === "GET" && path.endsWith("/profile")) return new Response(JSON.stringify(PROFILE));
       if (call.method === "GET" && path.endsWith("/timeline")) return new Response(JSON.stringify({ events: EVENTS }));
+      if (call.method === "GET" && path.endsWith("/visit")) return new Response(JSON.stringify({ visits: [] }));
       if (call.method === "GET") return new Response(JSON.stringify(business()));
       return reply(call);
     }),

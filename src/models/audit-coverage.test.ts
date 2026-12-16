@@ -56,6 +56,8 @@ const NOT_AUDITED = [
   "MetricSnapshot",
   // Staff's private notes on a business: Fowlex's, not the business's; each is in the admin audit log.
   "BusinessNote",
+  // Staff looking as a business: each visit is in the admin audit log and the business's activity log as events.
+  "SupportVisit",
 ];
 
 const audited = isAudited;

@@ -21,6 +21,8 @@ export const EVENTS = [
   "email_confirmed",
   "withdrawal_pin_set",
   "withdrawal_pin_locked",
+  "support_visit_started",
+  "support_visit_ended",
 ] as const;
 export type AuditEvent = (typeof EVENTS)[number];
 
