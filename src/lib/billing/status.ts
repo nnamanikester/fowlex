@@ -53,6 +53,15 @@ export function assertMove(from: SubscriptionStatus, to: SubscriptionStatus) {
   if (!canMove(from, to)) throw new IllegalMove(from, to);
 }
 
+/**
+ * Past due, the one way the console counts it (the dashboard, the Businesses view, the
+ * Subscriptions filter): a charge didn't go through and the business is being chased to pay, in
+ * its retries (past_due) or its grace days after them (grace).
+ */
+export const PAST_DUE_STATUSES: readonly SubscriptionStatus[] = ["past_due", "grace"];
+export const isPastDue = (status: string | null | undefined) =>
+  (PAST_DUE_STATUSES as readonly string[]).includes(status ?? "");
+
 /** What each status is called on screen. */
 export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
   trialing: "On trial",

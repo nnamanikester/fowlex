@@ -1,10 +1,21 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DELETE as endFromConsole, GET as visits, POST as startVisit } from "./businesses/[id]/visit/route";
 import { POST as endFromApp } from "../auth/visit/end/route";
 import { GET as openVisit } from "../auth/visit/route";
 import { GET as activityFeed } from "../activity/route";
+import { GET as listAssets } from "../assets/route";
+import { GET as listContracts } from "../contracts/route";
+import { GET as listEmployees } from "../employees/route";
+import { GET as listExpenses } from "../expenses/route";
+import { GET as listItems } from "../inventory/items/route";
+import { GET as listInvoices } from "../invoices/route";
+import { GET as listLogs } from "../logs/route";
+import { GET as listPayroll } from "../payroll/route";
+import { GET as listRecurring } from "../recurring/route";
+import { GET as listSales } from "../sales/route";
+import { GET as listSuppliers } from "../suppliers/route";
 import { GET as listCustomers, POST as addCustomer } from "../customers/route";
 import { endVisit, VISIT_MINUTES } from "@/lib/admin/impersonate";
 import type { AdminRole } from "@/lib/admin/permissions";
@@ -116,6 +127,40 @@ describe("looking as a business (plan step 7.4)", () => {
       reason: REASON,
       adminName: "Ada Obi",
     });
+  });
+
+  it("a read-only visit across the main pages writes nothing at all", async () => {
+    const owner = await harbour();
+    await signInAs("support");
+    await visit(owner.businessId);
+    host.value = "app.fowlex.com";
+
+    /** Every document in every collection, as it stands. */
+    const snapshot = async () => {
+      const db = mongoose.connection.db!;
+      const out: Record<string, string> = {};
+      for (const { name } of await db.listCollections().toArray())
+        out[name] = JSON.stringify(await db.collection(name).find({}).sort({ _id: 1 }).toArray());
+      return out;
+    };
+    const before = await snapshot();
+    const pages: [string, () => Promise<Response>][] = [
+      ["customers", () => listCustomers()],
+      ["activity", () => activityFeed(app("/api/activity"))],
+      ["expenses", () => listExpenses(app("/api/expenses"))],
+      ["invoices", () => listInvoices(app("/api/invoices"))],
+      ["inventory", () => listItems()],
+      ["employees", () => listEmployees()],
+      ["sales", () => listSales(app("/api/sales"))],
+      ["suppliers", () => listSuppliers()],
+      ["contracts", () => listContracts(app("/api/contracts"))],
+      ["recurring", () => listRecurring()],
+      ["payroll", () => listPayroll()],
+      ["assets", () => listAssets()],
+      ["logs", () => listLogs(app("/api/logs"))],
+    ];
+    for (const [name, read] of pages) expect([name, (await read()).status]).toEqual([name, 200]);
+    expect(await snapshot()).toEqual(before);
   });
 
   it("needs a reason, and a second permission to change things", async () => {

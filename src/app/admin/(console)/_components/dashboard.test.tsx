@@ -49,7 +49,7 @@ const DATA: VisibleMetrics = {
     { plan: "Growth", mrrKobo: 5_000_000, businesses: 1 },
     { plan: "Starter", mrrKobo: 4_500_000, businesses: 2 },
   ],
-  attention: { pastDue: 1, grace: 0, trialsEnding: 2 },
+  attention: { pastDue: 1, trialsEnding: 2 },
   mode: "test",
   asOf: "2026-12-16T10:00:00Z",
 };
@@ -117,22 +117,26 @@ describe("the console's dashboard (plan step 7.1)", () => {
     expect(screen.getByText(/No paying subscriptions yet/)).toBeTruthy();
   });
 
-  it("points at what needs a look, as links for a role that can open subscriptions", () => {
+  it("points at what needs a look, each a link to the list it counts, for a role that can open it", () => {
     show("billing");
     const strip = within(screen.getByRole("region", { name: "Needs a look" }));
-    expect(strip.getByRole("link", { name: "1 past due" }).getAttribute("href")).toBe("/subscriptions?status=past_due");
-    expect(strip.getByRole("link", { name: "2 trials ending this week" })).toBeTruthy();
-    expect(strip.queryByText(/in grace/)).toBeNull();
+    // Past due opens the Businesses view of the same past due (grace included).
+    expect(strip.getByRole("link", { name: "1 past due" }).getAttribute("href")).toBe("/businesses?view=past_due");
+    expect(strip.getByRole("link", { name: "2 trials ending this week" }).getAttribute("href")).toBe(
+      "/subscriptions?status=trialing",
+    );
     cleanup();
+    // Support reads businesses (a link) but not subscriptions (plain words).
     show("support");
     const plain = within(screen.getByRole("region", { name: "Needs a look" }));
-    expect(plain.queryByRole("link")).toBeNull();
-    expect(plain.getByText("1 past due")).toBeTruthy();
+    expect(plain.getByRole("link", { name: "1 past due" })).toBeTruthy();
+    expect(plain.queryByRole("link", { name: /trials/ })).toBeNull();
+    expect(plain.getByText("2 trials ending this week")).toBeTruthy();
     cleanup();
-    show("support", "mrr", { ...DATA, attention: { pastDue: 0, grace: 0, trialsEnding: 1 } });
+    show("support", "mrr", { ...DATA, attention: { pastDue: 0, trialsEnding: 1 } });
     expect(screen.getByText("1 trial ending this week")).toBeTruthy();
     cleanup();
-    show("support", "mrr", { ...DATA, attention: { pastDue: 0, grace: 0, trialsEnding: 0 } });
+    show("support", "mrr", { ...DATA, attention: { pastDue: 0, trialsEnding: 0 } });
     expect(screen.queryByRole("region", { name: "Needs a look" })).toBeNull();
   });
 

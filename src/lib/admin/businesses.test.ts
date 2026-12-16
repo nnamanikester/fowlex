@@ -2,6 +2,9 @@ import mongoose, { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { businessDirectory, inView } from "./businesses";
+import { companyMetrics } from "./metrics";
+import { periodRange } from "@/lib/analytics/period";
+import { listSubscriptions } from "@/lib/billing/admin";
 import { createBusiness, createFarm } from "@/lib/businesses/service";
 import { createPlan } from "@/lib/plans/service";
 import { BusinessModel } from "@/models/business";
@@ -94,22 +97,34 @@ const activity = (
     );
 
 describe("the console's businesses list (plan step 7.2)", () => {
-  it("filtering past due shows exactly the businesses whose last charge failed", async () => {
+  it("counts past due one way: the dashboard's number is the Businesses view's and the Subscriptions filter's", async () => {
     await plan();
-    const failed = await business("Failed Last", { charges: ["success", "success", "failed"] });
-    const failedOnce = await business("Failed Once", { charges: ["success", "failed"] });
-    // Failed before, then paid: not past due.
-    await business("Recovered", { charges: ["failed", "success"] });
+    // Being chased to pay: in its retries, or its grace days after them.
+    const due = await business("In Retries", { charges: ["success", "failed"], subscription: { status: "past_due" } });
+    const grace = await business("In Grace", { charges: ["failed"], subscription: { status: "grace" } });
+    // Its last charge failed but it's active (paid by transfer since): a health flag, not past due.
+    const flagged = await business("Failed Last", { charges: ["success", "failed"] });
     await business("Always Paid", { charges: ["success", "success"] });
     await business("Never Charged");
-    // Past due by status, but its last charge paid (a refund came later): not in the filter.
-    await business("Refunded", { charges: ["failed", "refunded"], subscription: { status: "past_due" } });
 
-    const { rows, counts } = await businessDirectory({ view: "past_due" }, NOW);
-    expect(rows.map((r) => r.id).sort()).toEqual([String(failed), String(failedOnce)].sort());
-    expect(rows.every((r) => r.lastCharge === "failed")).toBe(true);
-    expect(counts.past_due).toBe(2);
-    expect(counts.all).toBe(6);
+    const view = await businessDirectory({ view: "past_due" }, NOW);
+    expect(view.rows.map((r) => r.id).sort()).toEqual([String(due), String(grace)].sort());
+    expect(view.counts).toMatchObject({ past_due: 2, all: 5 });
+
+    const subscriptions = await listSubscriptions({ status: "past_due" });
+    expect(subscriptions.rows.map((r) => r.businessId).sort()).toEqual([String(due), String(grace)].sort());
+    expect(subscriptions.counts.past_due).toBe(2);
+    // Grace on its own still filters to grace alone.
+    expect((await listSubscriptions({ status: "grace" })).rows.map((r) => r.businessId)).toEqual([String(grace)]);
+
+    const { attention } = await companyMetrics(periodRange("last-30", "2026-12-16"), NOW);
+    expect(attention.pastDue).toBe(view.counts.past_due);
+
+    const all = (await businessDirectory({}, NOW)).rows;
+    expect(all.find((r) => r.id === String(flagged))).toMatchObject({
+      lastCharge: "failed",
+      health: ["payment_failing"],
+    });
   });
 
   it("lists each with its owner, plan, subscription, farms, people, activity, monthly amount and health", async () => {
@@ -176,12 +191,44 @@ describe("the console's businesses list (plan step 7.2)", () => {
     // In grace: its payments are failing, so it's at risk.
     expect(await names({ view: "at_risk" })).toEqual(["Late Payers"]);
     expect(await names({ status: "grace" })).toEqual(["Late Payers"]);
+    expect(await names({ view: "past_due" })).toEqual(["Late Payers"]);
     expect(await names({ plan: "Growth" })).toHaveLength(4);
     expect(await names({ plan: "Starter" })).toEqual([]);
     expect(await names({ view: "nonsense" })).toHaveLength(4);
     const { counts, plans } = await businessDirectory({}, NOW);
-    expect(counts).toEqual({ all: 4, past_due: 0, trialing: 1, at_risk: 1, suspended: 1 });
+    expect(counts).toEqual({ all: 4, past_due: 1, trialing: 1, at_risk: 1, suspended: 1 });
     expect(plans).toEqual(["Growth"]);
+  });
+
+  it("knows a business is in use from its people's sign-ins as well as what they do", async () => {
+    await plan();
+    const signedIn = await business("Signs In");
+    const accountId = new Types.ObjectId();
+    await db()
+      .collection("accounts")
+      .insertOne({ _id: accountId, email: "ada@farm.ng", name: "Ada", lastLoginAt: ago(2) });
+    await db()
+      .collection("users")
+      .insertOne({
+        businessId: signedIn,
+        accountId,
+        name: "Ada",
+        email: "ada@farm.ng",
+        role: "owner",
+        status: "active",
+        createdAt: ago(30),
+        deletedAt: null,
+      });
+    // Something done a week ago; the sign-in two days ago is later.
+    await activity(signedIn, 7, 1);
+    const both = await business("Both");
+    await activity(both, 1, 1);
+    await business("Unused");
+
+    const rows = (await businessDirectory({}, NOW)).rows;
+    expect(rows.find((r) => r.name === "Signs In")!.lastActiveAt).toBe(ago(2).toISOString());
+    expect(rows.find((r) => r.name === "Both")!.lastActiveAt).toBe(ago(1).toISOString());
+    expect(rows.find((r) => r.name === "Unused")!.lastActiveAt).toBeNull();
   });
 
   it("lists a business with no plan or subscription yet", async () => {

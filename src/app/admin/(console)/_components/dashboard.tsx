@@ -27,6 +27,7 @@ import { MetricCard, Panel } from "@/components/kit";
 import { Stagger } from "@/components/onboarding/motion";
 import { defaultMetricOf, type Metric, type MetricKey, type VisibleMetrics } from "@/lib/admin/dashboard-keys";
 import { formatNaira } from "@/lib/money";
+import { counted } from "@/lib/words";
 
 type Kind = "money" | "count" | "percent";
 
@@ -172,12 +173,22 @@ export function Dashboard({
   const chartUnit = about.kind === "money" ? "kobo" : about.kind === "percent" ? "percent" : "count";
   const rows = chosen.series.map((p) => ({ label: dayWords(p.to, data.step), value: p.value }));
 
-  const attention = [
-    { n: data.attention.pastDue, text: "past due", href: "/subscriptions?status=past_due" },
-    { n: data.attention.grace, text: "in grace", href: "/subscriptions?status=grace" },
-    { n: data.attention.trialsEnding, text: "trials ending this week", href: "/subscriptions?status=trialing" },
-  ].filter((a) => a.n > 0);
   const subscriptions = can("subscription.change") || can("payments.read");
+  const attention = [
+    // The same list on every page: past due here, in Businesses' view, and in Subscriptions' filter.
+    {
+      n: data.attention.pastDue,
+      label: `${data.attention.pastDue} past due`,
+      href: "/businesses?view=past_due",
+      may: can("businesses.read"),
+    },
+    {
+      n: data.attention.trialsEnding,
+      label: `${counted(data.attention.trialsEnding, "trial")} ending this week`,
+      href: "/subscriptions?status=trialing",
+      may: subscriptions,
+    },
+  ].filter((a) => a.n > 0);
 
   return (
     <div className="space-y-8">
@@ -188,10 +199,10 @@ export function Dashboard({
             Needs a look
           </span>
           {attention.map((a) => {
-            const label = `${a.n} ${a.n === 1 ? a.text.replace("trials", "trial") : a.text}`;
-            return subscriptions ? (
+            const { label } = a;
+            return a.may ? (
               <Link
-                key={a.text}
+                key={a.href}
                 href={a.href}
                 className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border border-warning-line bg-warning-subtle px-3 text-sm font-semibold text-warning-fg transition-colors hover:border-warning"
               >
@@ -200,7 +211,7 @@ export function Dashboard({
               </Link>
             ) : (
               <span
-                key={a.text}
+                key={a.href}
                 className="inline-flex h-8 items-center rounded-full bg-warning-subtle px-3 text-sm font-semibold text-warning-fg"
               >
                 {label}
@@ -328,7 +339,7 @@ export function Dashboard({
 function hintOf(key: MetricKey, m: Metric): string | undefined {
   const d = m.detail ?? {};
   if (key === "churn") return `${d.rate ?? 0}% of paying`;
-  if (key === "trialToPaid") return `${d.converted ?? 0} of ${d.ended ?? 0} trials`;
+  if (key === "trialToPaid") return `${d.converted ?? 0} of ${counted(d.ended ?? 0, "trial")}`;
   if (key === "failedPayments" && d.amountKobo) return formatNaira(d.amountKobo, { compact: true });
   if (key === "ours" && d.platform !== undefined) return `Paystack ${formatNaira(d.platform, { compact: true })}`;
   return undefined;

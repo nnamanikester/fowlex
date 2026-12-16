@@ -30,6 +30,7 @@ import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { STATUS_LABELS } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { counted } from "@/lib/words";
 
 type BusinessData = FeaturesData & { business: { id: string; name: string; slug: string; status: string } };
 
@@ -42,9 +43,6 @@ export const BUSINESS_TABS = [
   { id: "support", label: "Support and notes" },
   { id: "timeline", label: "Timeline" },
 ];
-
-/** "1 farm", "3 farms", "1 person", "6 people". */
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -320,7 +318,7 @@ function OverviewTab({
     {
       label: "Farms and people",
       value: profile
-        ? `${count(profile.farms.filter((f) => f.status === "active").length, "farm")} · ${count(profile.people.length, "person", "people")}`
+        ? `${counted(profile.farms.filter((f) => f.status === "active").length, "farm")} · ${counted(profile.people.length, "person", "people")}`
         : "…",
       icon: <Users />,
       href: `/businesses/${businessId}?tab=people`,
@@ -422,7 +420,7 @@ function PeopleTab({ profile }: { profile: BusinessProfile }) {
               <li key={f.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                 <span className="font-semibold text-fg">{f.name}</span>
                 <span className="flex items-center gap-2 text-fg-muted">
-                  {f.houses} {f.houses === 1 ? "house" : "houses"}
+                  {counted(f.houses, "house")}
                   {f.status !== "active" && <Badge>Closed</Badge>}
                 </span>
               </li>

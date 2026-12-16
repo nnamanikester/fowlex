@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus } from "lucide-react";
+import { counted } from "@/lib/words";
 
 import { Field, FormAlert } from "@/components/auth";
 import { PageHeader, Panel } from "@/components/kit";
@@ -199,7 +200,7 @@ export function PlansManager({ canEdit }: { canEdit: boolean }) {
                 <dt className="text-xs text-fg-subtle">Trial</dt>
                 <dd className="text-fg">
                   {plan.trial.on
-                    ? `${plan.trial.days} days, ${plan.trial.cardNeeded ? "card needed" : "no card"}`
+                    ? `${counted(plan.trial.days, "day")}, ${plan.trial.cardNeeded ? "card needed" : "no card"}`
                     : "None"}
                 </dd>
                 <dd className="text-xs text-fg-muted">
