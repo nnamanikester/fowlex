@@ -38,6 +38,7 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "notes.write": /*                 */ [Y, Y, Y, Y, Y, n],
   "operations.run": /*              */ [Y, n, n, n, n, n],
   "messages.send": /*               */ [Y, n, n, Y, n, n],
+  "data.export": /*                 */ [Y, n, n, n, n, n],
   "businesses.read": /*             */ [Y, Y, Y, Y, Y, Y],
   "payments.read": /*               */ [Y, Y, Y, n, n, Y],
   "audit.read": /*                  */ [Y, n, n, n, n, Y],

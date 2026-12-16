@@ -289,6 +289,7 @@ describe("trying a feature with some businesses first", () => {
     fireEvent.change(panel.getByLabelText("Add businesses"), { target: { value: "sun" } });
     fireEvent.click(await panel.findByRole("button", { name: "+ Sunrise Farms" }));
     expect(panel.getByText(/Adding: Sunrise Farms/)).toBeTruthy();
+    expect(document.activeElement).toBe(panel.getByLabelText("Add businesses"));
     expect(panel.queryByRole("button", { name: "+ Sunrise Farms" })).toBeNull();
     fireEvent.change(panel.getByLabelText("Why"), { target: { value: "short" } });
     fireEvent.click(panel.getByRole("button", { name: "Switch it on for 1 business" }));

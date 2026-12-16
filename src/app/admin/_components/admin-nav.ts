@@ -2,6 +2,7 @@ import {
   ArrowUpFromLine,
   Building2,
   CircleHelp,
+  FileArchive,
   Gauge,
   Handshake,
   Landmark,
@@ -150,6 +151,16 @@ export const ADMIN_GROUPS: AdminNavGroup[] = [
   {
     title: "Platform",
     items: [
+      {
+        href: "/data-requests",
+        label: "Data requests",
+        icon: FileArchive,
+        anyOf: ["data.export", "data.delete"],
+        key: "r",
+        keywords: "export download privacy deletion delete gdpr ndpr",
+        about:
+          "A business's requests about its data: a copy of everything it keeps, or its data deleted, each recorded.",
+      },
       {
         href: "/operations",
         label: "Operations",

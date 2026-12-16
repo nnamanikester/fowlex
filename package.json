@@ -28,6 +28,7 @@
     "@vercel/functions": "^3.11.4",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.4",
     "formik": "^2.4.9",
     "jose": "^6.2.18",
     "lucide-react": "^1.80.0",
