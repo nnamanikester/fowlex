@@ -64,6 +64,8 @@ describe("the levels migration", () => {
             "withdrawalpins",
             "withdrawals",
             "supportrequests",
+            // And Fowlex's private notes on a business (phase 7): never on a farm.
+            "businessnotes",
           ].includes(name),
       );
     now.push("forecastsnapshots");

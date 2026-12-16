@@ -45,6 +45,7 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "auditlogs",
   "balanceentries",
   "batches",
+  "businessnotes",
   "checkedrecords",
   "collections",
   "contractchanges",

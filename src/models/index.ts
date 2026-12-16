@@ -8,6 +8,7 @@ import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
 import { BillingInvoiceModel } from "./billing-invoice";
 import { BillingPaymentModel } from "./billing-payment";
+import { BusinessNoteModel } from "./business-note";
 import { BusinessModel } from "./business";
 import { CheckedRecordModel } from "./checked-record";
 import { CounterModel, PlatformCounterModel } from "./counter";
@@ -79,6 +80,7 @@ export const ALL_MODELS = [
   BatchModel,
   BillingInvoiceModel,
   BillingPaymentModel,
+  BusinessNoteModel,
   BusinessModel,
   CheckedRecordModel,
   CounterModel,
