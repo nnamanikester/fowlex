@@ -154,11 +154,13 @@ describe("looking as a business (plan step 7.4)", () => {
     // The link opened it; a second click opens nothing.
     const again = await openVisit(new Request(link));
     expect(again.headers.get("location")).toBe("https://app.fowlex.com/auth/login?reason=visit_expired");
-    expect((await openVisit(app("/api/auth/visit?token=nonsense"))).headers.get("location")).toMatch(/reason=visit_expired/);
+    expect((await openVisit(app("/api/auth/visit?token=nonsense"))).headers.get("location")).toMatch(
+      /reason=visit_expired/,
+    );
     expect((await openVisit(app("/api/auth/visit"))).headers.get("location")).toMatch(/reason=visit_expired/);
     // A session token isn't a visit link.
     expect((await openVisit(app(`/api/auth/visit?token=${jar.get(SESSION_COOKIE)}`))).headers.get("location")).toMatch(
-      /visit=expired/,
+      /reason=visit_expired/,
     );
     expect((await openVisit(app(`/api/auth/visit?token=${await signVisitLink("not-an-id")}`))).status).toBe(303);
 
