@@ -6,6 +6,7 @@ import { LoaderCircle, Send } from "lucide-react";
 import { FormAlert } from "@/components/auth";
 import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Button } from "@/components/ui/button";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { formatMoney } from "@/lib/money";
@@ -53,6 +54,7 @@ export function PayRunSheet({
       open
       onClose={onClose}
       title={`Pay ${month}`}
+      help={<HelpLink screen="sheet:pay-run" />}
       subtitle="From the wallet, through Paystack: one transfer each."
       footer={
         preview && (

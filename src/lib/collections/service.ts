@@ -1,3 +1,4 @@
+import { businessIsOpen, requireOpen } from "@/lib/businesses/standing";
 import "server-only";
 
 import { randomBytes } from "node:crypto";
@@ -268,6 +269,17 @@ async function byToken(token: string) {
   return invoice;
 }
 
+/**
+ * The name of a pay link's business while it's suspended (its page says it's unavailable); null
+ * for a business that's open, or an unknown link.
+ */
+export async function payLinkUnavailable(token: string): Promise<string | null> {
+  const invoice = await byToken(token);
+  if (!invoice || (await businessIsOpen(invoice.businessId))) return null;
+  const { readSettings } = await import("@/lib/settings/service");
+  return appNameOf(await readSettings(String(invoice.businessId)));
+}
+
 /** What the public pay page shows: the bill, what's left, and how it can be paid. Null for an unknown link. */
 export async function payPage(token: string, now = new Date()): Promise<PayPage | null> {
   const invoice = await byToken(token);
@@ -314,6 +326,7 @@ async function payable(token: string) {
   const invoice = await byToken(token);
   if (!invoice)
     throw new HttpError(404, "not_found", "This pay link doesn't work any more. Ask the farm for a new one.");
+  await requireOpen(invoice.businessId);
   // Paying online is part of the business's plan; without it, the page says to pay the farm directly.
   await requireFeature("online_payments", invoice.businessId);
   // Whoever opened the farm's pay link is paying for the customer on it.

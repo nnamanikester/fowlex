@@ -16,7 +16,18 @@ export type Part = { label: string; value: number };
  * A stacked bar rather than the plan's donut: lengths along one line are easier to compare than
  * angles round a ring.
  */
-export function BreakdownBar({ title, parts, unit = "kobo" }: { title: string; parts: Part[]; unit?: Unit }) {
+export function BreakdownBar({
+  title,
+  parts,
+  unit = "kobo",
+  columns = 2,
+}: {
+  title: string;
+  parts: Part[];
+  unit?: Unit;
+  /** The legend in one column (a narrow panel), two, or three (a full-width panel). */
+  columns?: 1 | 2 | 3;
+}) {
   const theme = useChartTheme();
   const [hover, setHover] = React.useState<number | null>(null);
   const shown = fold(parts.filter((p) => p.value > 0));
@@ -58,7 +69,7 @@ export function BreakdownBar({ title, parts, unit = "kobo" }: { title: string; p
           </div>
         )}
       </div>
-      <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <ul className={cn("grid gap-x-10 gap-y-2", columns > 1 && "sm:grid-cols-2", columns === 3 && "lg:grid-cols-3")}>
         {shown.map((p, i) => (
           <li key={p.label} className="flex items-center gap-2 text-sm">
             <span

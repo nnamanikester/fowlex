@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Menu as MenuIcon, Search, X } from "lucide-react";
 
 import { CommandPalette } from "./command-palette";
+import { HelpMenu } from "@/components/help/help-menu";
 import { isActive, navFor, pageFor } from "./nav";
 import { ActivityBell } from "./activity-bell";
 import { OutboxIndicator } from "./outbox-indicator";
@@ -253,6 +254,7 @@ function Header({
           <Search className="size-5" aria-hidden />
         </button>
         <OutboxIndicator />
+        <HelpMenu />
         <ActivityBell />
         {actions}
       </div>

@@ -28,6 +28,7 @@ export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
   return (
     <RequirePermission permission="expense.read">
       <PageHeader
+        help="/expenses"
         title="Expenses"
         description="What the farm spends and on what, against budgets and the period before: then every expense."
         actions={

@@ -1,0 +1,246 @@
+import "server-only";
+
+import { Types } from "mongoose";
+
+import { MESSAGE_MAX, messagesOf, type ThreadMessage } from "./support";
+import { adminAction } from "@/lib/admin/audit";
+import { currentAdmin } from "@/lib/admin/context";
+import { HttpError } from "@/lib/auth/guard";
+import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
+import { connectDb } from "@/lib/db";
+import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
+import { supportReplied } from "@/lib/emails/templates";
+import { readUpload } from "@/lib/uploads";
+import {
+  SUPPORT_STATUSES,
+  SUPPORT_TOPICS,
+  type SupportStatus,
+  type SupportTopic,
+  SupportRequestModel,
+} from "@/models/support-request";
+
+/** A message in the console's Support inbox. */
+export type InboxRow = {
+  id: string;
+  number: string;
+  businessId: string;
+  businessName: string;
+  name: string;
+  email: string;
+  role: string;
+  plan: string;
+  topic: string;
+  status: SupportStatus;
+  page: string;
+  assignee: string;
+  /** The last message, short, and who wrote it. */
+  preview: string;
+  lastFrom: "person" | "staff";
+  lastMessageAt: string;
+  createdAt: string;
+};
+
+/** One conversation, in full, for staff. */
+export type InboxThread = InboxRow & {
+  messages: ThreadMessage[];
+  notes: { byName: string; text: string; at: string }[];
+  screenshot: { url: string; name: string } | null;
+  appVersion: string;
+  userAgent: string;
+  assigneeId: string | null;
+};
+
+type Doc = {
+  _id: Types.ObjectId;
+  businessId: Types.ObjectId;
+  number: string;
+  businessName: string;
+  name: string;
+  email: string;
+  role: string;
+  plan: { key: string; name: string };
+  topic: string;
+  status: string;
+  page: string;
+  assignee: { id: Types.ObjectId; name: string } | null;
+  messages: { _id: Types.ObjectId; from: string; byName: string; text: string; at: Date }[];
+  notes: { byName: string; text: string; at: Date }[];
+  screenshot: { id: string; name: string } | null;
+  appVersion: string;
+  userAgent: string;
+  lastMessageAt: Date;
+  createdAt: Date;
+};
+
+const ORDER: Record<SupportStatus, number> = { open: 0, waiting: 1, resolved: 2 };
+
+const rowOf = (r: Doc): InboxRow => {
+  const last = r.messages[r.messages.length - 1];
+  return {
+    id: String(r._id),
+    number: r.number,
+    businessId: String(r.businessId),
+    businessName: r.businessName,
+    name: r.name,
+    email: r.email,
+    role: ROLE_LABELS[r.role as Role] ?? r.role,
+    plan: r.plan.name,
+    topic: SUPPORT_TOPICS[r.topic as SupportTopic],
+    status: r.status as SupportStatus,
+    page: r.page,
+    assignee: r.assignee?.name ?? "",
+    preview: last.text.slice(0, 160),
+    lastFrom: last.from as InboxRow["lastFrom"],
+    lastMessageAt: r.lastMessageAt.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+  };
+};
+
+const threadOf = (r: Doc): InboxThread => ({
+  ...rowOf(r),
+  messages: messagesOf(r),
+  notes: r.notes.map((n) => ({ byName: n.byName, text: n.text, at: n.at.toISOString() })),
+  screenshot: r.screenshot ? { url: `/api/support/${String(r._id)}/screenshot`, name: r.screenshot.name } : null,
+  appVersion: r.appVersion,
+  userAgent: r.userAgent,
+  assigneeId: r.assignee ? String(r.assignee.id) : null,
+});
+
+/**
+ * The Support inbox: open first, then waiting for the person, then resolved, each newest first.
+ * `status` narrows it to one; `q` finds by number, business, person or words.
+ */
+export async function listSupport({ status, q }: { status?: string | null; q?: string | null } = {}) {
+  await connectDb();
+  const filter: Record<string, unknown> = {};
+  if (status && (SUPPORT_STATUSES as readonly string[]).includes(status)) filter.status = status;
+  const words = (q ?? "").trim();
+  if (words) {
+    const like = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [{ number: like }, { businessName: like }, { name: like }, { email: like }, { "messages.text": like }];
+  }
+  const rows = await SupportRequestModel.find(filter).sort({ lastMessageAt: -1 }).limit(200).lean<Doc[]>();
+  return rows
+    .map(rowOf)
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.lastMessageAt.localeCompare(a.lastMessageAt));
+}
+
+async function find(id: string) {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, "not_found", "That message isn't here.");
+  await connectDb();
+  const doc = await SupportRequestModel.findOne({ _id: new Types.ObjectId(id) }).lean<Doc>();
+  if (!doc) throw new HttpError(404, "not_found", "That message isn't here.");
+  return doc;
+}
+
+export const supportThread = async (id: string) => threadOf(await find(id));
+
+/** The person's screenshot, from the business's uploads. */
+export async function supportScreenshot(id: string) {
+  const doc = await find(id);
+  const file = doc.screenshot ? await readUpload(String(doc.businessId), doc.screenshot.id) : null;
+  if (!file) throw new HttpError(404, "not_found", "That screenshot isn't here.");
+  return file;
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+/**
+ * Answers a message (support.reply): the reply is kept in the conversation and emailed to the
+ * person from Fowlex. It then waits for them, unless staff mark it resolved with the reply.
+ * Audited, with the business.
+ */
+export async function replyToSupport(id: string, input: Record<string, unknown>) {
+  const reply = text(input.text);
+  if (!reply) throw new HttpError(400, "invalid", "Write the reply.", "text");
+  if (reply.length > MESSAGE_MAX) throw new HttpError(400, "invalid", "Keep the reply under 4,000 characters.", "text");
+  const status: SupportStatus = input.resolve === true ? "resolved" : "waiting";
+  const before = await find(id);
+  const admin = currentAdmin()!;
+  const at = new Date();
+  const updated = await adminAction(
+    {
+      action: "support.reply",
+      kind: "reply",
+      target: { businessId: before.businessId, type: "support_request", id },
+      before: { status: before.status },
+      after: { status, reply },
+    },
+    async (session) =>
+      SupportRequestModel.findOneAndUpdate(
+        { _id: before._id },
+        {
+          $push: { messages: { from: "staff", byName: admin.name, text: reply, at } },
+          $set: {
+            status,
+            lastMessageAt: at,
+            resolvedAt: status === "resolved" ? at : null,
+            // Whoever answers is on it, unless someone already is.
+            ...(!before.assignee && { assignee: { id: new Types.ObjectId(admin.id), name: admin.name } }),
+          },
+        },
+        { session, returnDocument: "after" },
+      ).lean<Doc>(),
+  );
+  // Sent after it's kept: a failed email never loses the reply (the person sees it in the app).
+  await sendFowlexTemplate(
+    before.email,
+    supportReplied({
+      name: before.name,
+      number: before.number,
+      by: admin.name,
+      reply,
+      link: `${appOrigin()}/help/messages`,
+    }),
+  ).catch((error) => console.error(error));
+  return threadOf(updated!);
+}
+
+/**
+ * Staff's other changes to a message (support.reply), each audited: its status, who's on it
+ * (`assign: "me"` or `null`), or a note only staff see.
+ */
+export async function updateSupport(id: string, input: Record<string, unknown>) {
+  const before = await find(id);
+  const admin = currentAdmin()!;
+  const set: Record<string, unknown> = {};
+  const push: Record<string, unknown> = {};
+  const kinds: string[] = [];
+  if (input.status !== undefined) {
+    if (!(SUPPORT_STATUSES as readonly unknown[]).includes(input.status))
+      throw new HttpError(400, "invalid", "Choose open, waiting or resolved.", "status");
+    set.status = input.status;
+    set.resolvedAt = input.status === "resolved" ? new Date() : null;
+    kinds.push("status");
+  }
+  if (input.assign !== undefined) {
+    if (input.assign !== "me" && input.assign !== null)
+      throw new HttpError(400, "invalid", "Take it, or let it go.", "assign");
+    set.assignee = input.assign === "me" ? { id: new Types.ObjectId(admin.id), name: admin.name } : null;
+    kinds.push("assign");
+  }
+  if (input.note !== undefined) {
+    const note = text(input.note);
+    if (!note || note.length > 2000)
+      throw new HttpError(400, "invalid", "Write the note, under 2,000 characters.", "note");
+    push.notes = { byName: admin.name, text: note, at: new Date() };
+    kinds.push("note");
+  }
+  if (!kinds.length) throw new HttpError(400, "invalid", "Nothing to change.");
+  const updated = await adminAction(
+    {
+      action: "support.reply",
+      kind: kinds.join("+"),
+      target: { businessId: before.businessId, type: "support_request", id },
+      before: { status: before.status, assignee: before.assignee?.name ?? null },
+      after: { ...set, ...(push.notes ? { note: true } : {}) },
+    },
+    async (session) =>
+      SupportRequestModel.findOneAndUpdate(
+        { _id: before._id },
+        { $set: set, ...(push.notes ? { $push: push } : {}) },
+        { session, returnDocument: "after" },
+      ).lean<Doc>(),
+  );
+  return threadOf(updated!);
+}

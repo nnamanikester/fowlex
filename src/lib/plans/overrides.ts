@@ -12,39 +12,6 @@ import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { FeatureOverrideModel } from "@/models/feature-override";
-import { PlanModel } from "@/models/plan";
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Businesses for the console's list, by name (`q` searches names), each with its plan. */
-export async function listBusinesses({ q = "", limit = 100 }: { q?: string; limit?: number } = {}) {
-  await connectDb();
-  const search = q.trim();
-  const rows = await BusinessModel.find(search ? { name: { $regex: escape(search), $options: "i" } } : {}, {
-    name: 1,
-    slug: 1,
-    status: 1,
-    planId: 1,
-    createdAt: 1,
-  })
-    .setOptions(ALL_BUSINESSES)
-    .sort({ name: 1 })
-    .limit(limit)
-    .lean();
-  const plans = await PlanModel.find(
-    { _id: { $in: rows.map((r) => r.planId).filter(Boolean) } },
-    { name: 1, version: 1 },
-  ).lean();
-  const planName = new Map(plans.map((p) => [String(p._id), { name: p.name, version: p.version }]));
-  return rows.map((b) => ({
-    id: String(b._id),
-    name: b.name,
-    slug: b.slug,
-    status: b.status,
-    plan: b.planId ? (planName.get(String(b.planId)) ?? null) : null,
-    createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : null,
-  }));
-}
 
 async function businessOrNotFound(id: string) {
   await connectDb();

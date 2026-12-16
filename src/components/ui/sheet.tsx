@@ -15,6 +15,7 @@ export function Sheet({
   title,
   subtitle,
   footer,
+  help,
   fit = false,
   children,
 }: {
@@ -23,6 +24,8 @@ export function Sheet({
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
+  /** A "How this works" link (src/components/help/help-link.tsx) under the title. */
+  help?: React.ReactNode;
   /** On phones, only as tall as what's in it (up to the usual height), for a short sheet. */
   fit?: boolean;
   children: React.ReactNode;
@@ -63,6 +66,7 @@ export function Sheet({
                 {title}
               </h2>
               {subtitle && <div className="mt-0.5 text-sm text-fg-muted">{subtitle}</div>}
+              {help && <div className="mt-1.5 empty:hidden">{help}</div>}
             </div>
             <button
               type="button"

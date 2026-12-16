@@ -3,16 +3,21 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BusinessList } from "./business-list";
 import { BusinessPage } from "./business-page";
+import { ConsoleProvider } from "../../../_components/console-context";
 import { CORE_FEATURES } from "@/lib/plans/features";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const nav = vi.hoisted(() => ({ query: "tab=usage" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.query = "tab=usage";
 });
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -55,6 +60,129 @@ function business(overrides = true) {
   };
 }
 
+const BILLING = {
+  subscription: {
+    status: "active",
+    interval: "monthly",
+    farmsPaidFor: 1,
+    trialEndsAt: null,
+    nextChargeAt: "2027-01-15T00:00:00.000Z",
+    currentPeriodEnd: "2027-01-15T00:00:00.000Z",
+    pausedAt: null,
+    cancelAtPeriodEnd: false,
+    card: null,
+  },
+  plan: { name: "Starter", version: 1 },
+  price: null,
+  deal: null,
+  deals: [],
+  plans: [{ key: "starter", name: "Starter" }],
+  payments: [
+    {
+      id: "p1",
+      reference: "bill_abc",
+      kind: "subscription",
+      status: "success",
+      amountKobo: 2_687_500,
+      refundedKobo: 0,
+      paidAt: "2026-12-15T09:00:00.000Z",
+      createdAt: "2026-12-15T09:00:00.000Z",
+    },
+  ],
+};
+const PROFILE = {
+  business: {
+    id: "b1",
+    name: "Harbour Birds",
+    slug: "harbour-birds",
+    status: "active",
+    createdAt: "2026-03-03T09:00:00.000Z",
+    countryCode: "NG",
+    currency: "NGN",
+  },
+  people: [
+    { id: "u1", name: "Chika Eze", email: "chika@harbour.ng", role: "owner", status: "active", since: null },
+    { id: "u2", name: "Bola Staff", email: "bola@harbour.ng", role: "staff", status: "disabled", since: null },
+  ],
+  farms: [
+    { id: "f1", name: "North Farm", status: "active", houses: 2 },
+    { id: "f2", name: "Old Farm", status: "closed", houses: 1 },
+  ],
+  usage: [
+    { key: "farms", label: "Farms", used: 1, limit: 1 },
+    { key: "team", label: "Team", used: 4, limit: 5 },
+    { key: "houses", label: "Houses", used: 2, limit: 10 },
+    { key: "active_batches", label: "Active batches", used: 3, limit: null },
+  ],
+  plan: { name: "Starter", version: 1 },
+  wallet: {
+    currency: "NGN",
+    mode: "test",
+    balance: 9_800_000,
+    held: 200_000,
+    available: 9_600_000,
+    lines: [
+      {
+        id: "l1",
+        at: "2026-12-10T09:00:00.000Z",
+        direction: "credit",
+        amount: 10_000_000,
+        charge: 200_000,
+        category: "payment",
+        status: "success",
+        reference: "pay_1",
+        purpose: "",
+      },
+    ],
+  },
+  withdrawals: {
+    frozen: { at: "2026-12-12T09:00:00.000Z", byName: "Bola", reason: "Checking a disputed payment" },
+    financeMayWithdraw: false,
+    approvalAboveKobo: 50_000_000,
+    bank: "GTBank ••••••4081",
+  },
+  support: [
+    {
+      id: "s1",
+      number: "S-0001",
+      topic: "Money, payments or the wallet",
+      status: "open",
+      from: "Chika Eze",
+      lastMessageAt: "2026-12-13T09:00:00.000Z",
+    },
+  ],
+  notes: [{ id: "n1", text: "Owner prefers WhatsApp", byName: "Ada Obi", at: "2026-12-14T09:00:00.000Z" }],
+  invoices: [
+    {
+      id: "i1",
+      number: "FWX-2026-000001",
+      totalKobo: 2_687_500,
+      issuedAt: "2026-12-15T09:00:00.000Z",
+      planName: "Starter",
+    },
+  ],
+};
+const EVENTS = [
+  {
+    id: "e1",
+    at: "2026-12-14T09:00:00.000Z",
+    title: "Renewals paused",
+    detail: "Asked by the owner",
+    actor: "Ada Obi (Fowlex)",
+    tone: "info",
+    kind: "console",
+  },
+  {
+    id: "e2",
+    at: "2026-12-13T09:00:00.000Z",
+    title: "Paid ₦26,875.00",
+    detail: "bill_abc",
+    actor: "Paystack",
+    tone: "success",
+    kind: "payment",
+  },
+];
+
 function server(reply: (call: Call) => Response = () => new Response("{}")) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -66,45 +194,16 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       };
       calls.push(call);
-      if (call.method === "GET" && path.startsWith("/api/businesses?"))
-        return new Response(
-          JSON.stringify({
-            businesses: [
-              {
-                id: "b1",
-                name: "Harbour Birds",
-                slug: "harbour-birds",
-                status: "active",
-                plan: { name: "Starter", version: 1 },
-              },
-              { id: "b2", name: "Green Acres", slug: "green-acres", status: "suspended", plan: null },
-            ],
-          }),
-        );
-      if (call.method === "GET" && path.endsWith("/billing"))
-        return new Response(JSON.stringify({ subscription: null, plan: null, price: null, deal: null, deals: [] }));
+      if (call.method === "GET" && path.endsWith("/billing")) return new Response(JSON.stringify(BILLING));
+      if (call.method === "GET" && path.endsWith("/profile")) return new Response(JSON.stringify(PROFILE));
+      if (call.method === "GET" && path.endsWith("/timeline")) return new Response(JSON.stringify({ events: EVENTS }));
+      if (call.method === "GET" && path.endsWith("/visit")) return new Response(JSON.stringify({ visits: [] }));
       if (call.method === "GET") return new Response(JSON.stringify(business()));
       return reply(call);
     }),
   );
   return calls;
 }
-
-describe("the businesses list", () => {
-  it("shows each business with its plan, searches by name on the server, and opens one", async () => {
-    const calls = server();
-    render(<BusinessList />);
-    const table = await screen.findByRole("table", { name: "Businesses" });
-    expect(within(table).getByText("Starter (v1)")).toBeTruthy();
-    expect(within(table).getByText("Default plan")).toBeTruthy();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search businesses by name" }), {
-      target: { value: "harb" },
-    });
-    await waitFor(() => expect(calls.some((c) => c.path === "/api/businesses?q=harb")).toBe(true));
-    fireEvent.click(within(table).getAllByRole("row", { name: "Open Green Acres" })[0]);
-    expect(push).toHaveBeenCalledWith("/businesses/b2");
-  });
-});
 
 describe("a business's features and limits", () => {
   it("shows what's on, who switched what and why, and the limits", async () => {
@@ -187,5 +286,137 @@ describe("a business's features and limits", () => {
     render(<BusinessPage businessId="b1" canOverride={false} />);
     const panel = await screen.findByRole("region", { name: "Features and limits" });
     expect(within(panel).queryByRole("button", { name: /Change/ })).toBeNull();
+  });
+});
+
+describe("a business's page (plan step 7.3)", () => {
+  it("says who it is and where it stands, with tabs in the address and a facts rail", async () => {
+    nav.query = "";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Harbour Birds" })).toBeTruthy();
+    expect(await screen.findByText("chika@harbour.ng")).toBeTruthy();
+    const tabs = within(screen.getByRole("navigation", { name: "Sections" }));
+    expect(tabs.getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBe("page");
+    expect(tabs.getByRole("link", { name: "Timeline" }).getAttribute("href")).toBe("/businesses/b1?tab=timeline");
+    const rail = within(screen.getByRole("complementary", { name: "Facts" }));
+    expect(rail.getByText("Chika Eze (chika@harbour.ng)")).toBeTruthy();
+    expect(rail.getByText("NG · NGN")).toBeTruthy();
+    expect(rail.getByText("Frozen")).toBeTruthy();
+    // The overview: where each part stands, the freeze, and what happened lately.
+    expect(await screen.findByText(/Withdrawals are frozen by Bola: Checking a disputed payment/)).toBeTruthy();
+    expect(screen.getByText("1 farm · 2 people")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Lately" })).getByText("Renewals paused")).toBeTruthy();
+  });
+
+  it("offers every subscription action on its billing tab, and its invoices", async () => {
+    nav.query = "tab=billing";
+    server();
+    render(<BusinessPage businessId="b1" canOverride canDeal canChange canRefund />);
+    for (const name of [
+      "Change plan, interval or farms",
+      "Move a date",
+      "Give free months",
+      "Pause renewals",
+      "Cancel the subscription",
+      "New deal",
+    ])
+      expect(await screen.findByRole("button", { name })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Refund/ }).length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("region", { name: "Invoices" })).getByText("FWX-2026-000001")).toBeTruthy();
+  });
+
+  it("shows farms and houses, and people with their roles", async () => {
+    nav.query = "tab=people";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const farms = within(await screen.findByRole("region", { name: "Farms" }));
+    expect(farms.getByText("2 houses")).toBeTruthy();
+    expect(farms.getByText("1 house")).toBeTruthy();
+    expect(farms.getByText("Closed")).toBeTruthy();
+    const people = within(screen.getByRole("region", { name: "People" }));
+    expect(people.getByText("Owner")).toBeTruthy();
+    expect(people.getByText("Off")).toBeTruthy();
+  });
+
+  it("measures usage against the plan's limits", async () => {
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const usage = within(await screen.findByRole("region", { name: "Usage" }));
+    expect(usage.getByRole("meter", { name: "Farms: 1 of 1" })).toBeTruthy();
+    expect(usage.getByRole("meter", { name: "Active batches: 3 of unlimited" })).toBeTruthy();
+  });
+
+  it("shows the wallet, its latest movements and how withdrawals work", async () => {
+    nav.query = "tab=wallet";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByText("₦96,000.00")).toBeTruthy();
+    const withdrawals = within(screen.getByRole("region", { name: "Withdrawals" }));
+    expect(withdrawals.getByText("GTBank ••••••4081")).toBeTruthy();
+    expect(withdrawals.getByText("No, owners only")).toBeTruthy();
+    expect(withdrawals.getByText(/Frozen .* by Bola: Checking a disputed payment/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Wallet lines" })).getByText("+₦100,000.00")).toBeTruthy();
+  });
+
+  it("lists support messages and adds a private note, then reads the timeline again", async () => {
+    nav.query = "tab=support";
+    const calls = server(() => new Response(JSON.stringify({ note: {} }), { status: 201 }));
+    render(
+      <ConsoleProvider role="support">
+        <BusinessPage businessId="b1" canOverride />
+      </ConsoleProvider>,
+    );
+    const support = within(await screen.findByRole("region", { name: "Support messages" }));
+    expect(support.getByRole("link", { name: /Money, payments or the wallet/ }).getAttribute("href")).toBe(
+      "/support/s1",
+    );
+    const notes = within(screen.getByRole("region", { name: "Private notes" }));
+    expect(notes.getByText("Owner prefers WhatsApp")).toBeTruthy();
+    fireEvent.change(notes.getByLabelText("A private note"), { target: { value: "Called about the freeze" } });
+    fireEvent.click(notes.getByRole("button", { name: "Add note" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")).toEqual({
+        method: "POST",
+        path: "/api/businesses/b1/notes",
+        body: { text: "Called about the freeze" },
+      }),
+    );
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/timeline")).length).toBe(2));
+  });
+
+  it("locks the note for a role that can't write one, and says who can", async () => {
+    nav.query = "tab=support";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const notes = within(await screen.findByRole("region", { name: "Private notes" }));
+    fireEvent.change(notes.getByLabelText("A private note"), { target: { value: "Hello" } });
+    expect(notes.getByRole("button", { name: "Add note" }).getAttribute("aria-disabled")).toBe("true");
+    expect(notes.getByRole("tooltip", { hidden: true }).textContent).toMatch(/can do this\. You're Read only\./);
+  });
+
+  it("shows everything that happened on its timeline", async () => {
+    nav.query = "tab=timeline";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const panel = within(await screen.findByRole("region", { name: "Timeline" }));
+    expect(await panel.findByText("Renewals paused")).toBeTruthy();
+    expect(panel.getByText("Ada Obi (Fowlex)")).toBeTruthy();
+    expect(panel.getByText("Asked by the owner")).toBeTruthy();
+    expect(panel.getByText("Paid ₦26,875.00")).toBeTruthy();
+  });
+
+  it("says what went wrong when the business can't be read", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "not_found", message: "That business doesn't exist." } }), {
+            status: 404,
+          }),
+      ),
+    );
+    render(<BusinessPage businessId="nope" canOverride />);
+    expect(await screen.findByText("That business doesn't exist.")).toBeTruthy();
   });
 });

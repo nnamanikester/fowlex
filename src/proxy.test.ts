@@ -92,6 +92,9 @@ describe("proxy", () => {
     expect(runs("/_next/static/chunk.js")).toBe(false);
     expect(runs("/brand/fowlex-icon-color.svg")).toBe(false);
     expect(runs("/icon.png")).toBe(false);
+    expect(runs("/help/shots/batches.webp")).toBe(false);
+    expect(runs("/help")).toBe(true);
+    expect(runs("/help/book-a-batch")).toBe(true);
     expect(runs("/batches")).toBe(true);
     expect(runs("/api/auth/login")).toBe(true);
   });

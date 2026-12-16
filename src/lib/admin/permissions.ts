@@ -19,9 +19,15 @@ export const ADMIN_CHANGES = [
   "payments.check",
   "business.suspend",
   "impersonate",
+  "impersonate.write",
   "data.delete",
   "staff.manage",
   "help.edit",
+  "support.reply",
+  "notes.write",
+  "operations.run",
+  "messages.send",
+  "data.export",
 ] as const;
 export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
 export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;
@@ -32,7 +38,7 @@ export type AdminAction = (typeof ADMIN_ACTIONS)[number];
  * job and reads what that job needs:
  * - treasury: the money (wallets, withdrawals, freezes, Fowlex's own withdrawal);
  * - billing: subscriptions, deals and refunds;
- * - support: helps businesses (looks as one, read-only, and keeps the help centre);
+ * - support: helps businesses (looks as one, read-only, answers their messages and keeps the help centre);
  * - sales: trials and deals for the businesses it brings in;
  * - read_only: sees everything there is to read, changes nothing.
  */
@@ -44,12 +50,21 @@ const TABLE: Record<AdminRole, readonly AdminAction[]> = {
     "withdrawals.freeze",
     "treasury.withdraw",
     "payments.check",
+    "notes.write",
     "businesses.read",
     "payments.read",
   ],
-  billing: ["subscription.change", "deal.create", "refund.issue", "payments.check", "businesses.read", "payments.read"],
-  support: ["impersonate", "help.edit", "businesses.read"],
-  sales: ["deal.create", "businesses.read"],
+  billing: [
+    "subscription.change",
+    "deal.create",
+    "refund.issue",
+    "payments.check",
+    "notes.write",
+    "businesses.read",
+    "payments.read",
+  ],
+  support: ["impersonate", "help.edit", "support.reply", "messages.send", "notes.write", "businesses.read"],
+  sales: ["deal.create", "notes.write", "businesses.read"],
   read_only: ADMIN_READS,
 };
 
@@ -70,3 +85,43 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, { label: string; about: string
   sales: { label: "Sales", about: "Trials and deals for new businesses." },
   read_only: { label: "Read only", about: "Sees everything, changes nothing." },
 };
+
+/** What each permission lets someone do, in their words: the Roles tab and a person's page. */
+export const PERMISSION_LABELS: Record<AdminAction, string> = {
+  "plans.edit": "Edit plans, VAT and fees",
+  "features.override": "Switch a feature or limit for a business",
+  "subscription.change": "Change a subscription",
+  "deal.create": "Make or end a deal",
+  "wallet.correct": "Correct a wallet",
+  "withdrawal.review": "Review withdrawals",
+  "withdrawals.freeze": "Freeze withdrawals",
+  "treasury.withdraw": "Withdraw Fowlex's own money",
+  "refund.issue": "Refund a payment",
+  "payments.check": "Check waiting payments with Paystack",
+  "business.suspend": "Suspend or restore a business",
+  impersonate: "Look as a business, read-only",
+  "impersonate.write": "Look as a business, able to change things",
+  "data.delete": "Delete a business's data",
+  "staff.manage": "Manage the staff",
+  "help.edit": "Edit the help centre",
+  "support.reply": "Answer support messages",
+  "notes.write": "Write private notes on a business",
+  "operations.run": "Run jobs, replay webhooks, the notice and rollouts",
+  "messages.send": "Write messages to businesses",
+  "data.export": "Export a business's data for it",
+  "businesses.read": "See businesses",
+  "payments.read": "See money and payments",
+  "audit.read": "See the audit log",
+  "operations.read": "See operations",
+};
+
+/**
+ * Why a role can't do `action`, for a locked button's tip: who can, so staff know whom to ask
+ * ("Billing and Super admin can do this. You're Support."). Null when the role can.
+ */
+export function lockedReason(role: AdminRole, action: AdminAction): string | null {
+  if (canAdmin(role, action)) return null;
+  const who = ADMIN_ROLES.filter((r) => canAdmin(r, action)).map((r) => ADMIN_ROLE_LABELS[r].label);
+  const list = who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0];
+  return `${list} can do this. You're ${ADMIN_ROLE_LABELS[role].label}.`;
+}

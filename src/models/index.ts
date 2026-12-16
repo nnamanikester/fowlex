@@ -8,6 +8,7 @@ import { BalanceEntryModel } from "./balance-entry";
 import { BatchModel } from "./batch";
 import { BillingInvoiceModel } from "./billing-invoice";
 import { BillingPaymentModel } from "./billing-payment";
+import { BusinessNoteModel } from "./business-note";
 import { BusinessModel } from "./business";
 import { CheckedRecordModel } from "./checked-record";
 import { CounterModel, PlatformCounterModel } from "./counter";
@@ -26,11 +27,18 @@ import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { FeatureOverrideModel } from "./feature-override";
 import { HealthEventModel } from "./health-event";
+import { HelpArticleModel } from "./help-article";
+import { HelpVoteModel } from "./help-vote";
 import { HouseModel } from "./house";
 import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
+import { AnnouncementDismissalModel, AnnouncementModel } from "./announcement";
+import { DataRequestModel } from "./data-request";
+import { EmailLogModel } from "./email-log";
+import { JobRunModel } from "./job-run";
+import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
@@ -50,6 +58,8 @@ import { StockCountModel } from "./stock-count";
 import { StockMovementModel } from "./stock-movement";
 import { SubscriptionModel } from "./subscription";
 import { SupplierModel } from "./supplier";
+import { SupportRequestModel } from "./support-request";
+import { SupportVisitModel } from "./support-visit";
 import { TreasuryModel } from "./treasury";
 import { UserModel } from "./user";
 import { VerificationCodeModel } from "./verification-code";
@@ -75,6 +85,7 @@ export const ALL_MODELS = [
   BatchModel,
   BillingInvoiceModel,
   BillingPaymentModel,
+  BusinessNoteModel,
   BusinessModel,
   CheckedRecordModel,
   CounterModel,
@@ -95,11 +106,19 @@ export const ALL_MODELS = [
   FeatureOverrideModel,
   ForecastSnapshotModel,
   HealthEventModel,
+  HelpArticleModel,
+  HelpVoteModel,
   HouseModel,
   IncubatorModel,
   InventoryItemModel,
   InviteModel,
   InvoiceModel,
+  MetricSnapshotModel,
+  EmailLogModel,
+  DataRequestModel,
+  AnnouncementModel,
+  AnnouncementDismissalModel,
+  JobRunModel,
   MigrationRunModel,
   OnboardingModel,
   PasswordResetModel,
@@ -121,6 +140,8 @@ export const ALL_MODELS = [
   StockMovementModel,
   SubscriptionModel,
   SupplierModel,
+  SupportRequestModel,
+  SupportVisitModel,
   TermsAcceptanceModel,
   TreasuryModel,
   UserModel,

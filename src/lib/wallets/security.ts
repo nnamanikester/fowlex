@@ -393,7 +393,8 @@ export async function setFirstBank(user: CurrentUser, input: Record<string, unkn
 }
 
 export async function setFirstPin(user: CurrentUser, input: Record<string, unknown>, device: Device, now = new Date()) {
-  if (!mayWithdraw(user, await securityOf(user.businessId))) throw new HttpError(403, "forbidden", "Your role can't withdraw.");
+  if (!mayWithdraw(user, await securityOf(user.businessId)))
+    throw new HttpError(403, "forbidden", "Your role can't withdraw.");
   await firstTime(user);
   const pin = cleanPin(input.pin);
   if (await pinOf(user)) throw new HttpError(409, "pin_set", "Your PIN is set. Change it from the wallet.", "pin");

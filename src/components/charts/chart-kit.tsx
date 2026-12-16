@@ -43,10 +43,11 @@ export function useChartTheme() {
 }
 
 /** What the numbers are: kobo shows as naira, counts as plain numbers. */
-export type Unit = "kobo" | "count";
+export type Unit = "kobo" | "count" | "percent";
 
 export function formatValue(value: number, unit: Unit, compact = false) {
   if (unit === "kobo") return formatNaira(Math.round(value), { compact });
+  if (unit === "percent") return `${new Intl.NumberFormat("en-NG", { maximumFractionDigits: 1 }).format(value)}%`;
   // Compact only shortens thousands ("12.5K"); smaller numbers keep two decimals, so an axis at
   // 0.65 kg never reads as 0.7.
   const short = compact && Math.abs(value) >= 1000;

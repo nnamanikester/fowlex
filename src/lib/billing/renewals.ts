@@ -1,6 +1,8 @@
 import "server-only";
 
 import { chargeDue } from "./charge";
+import { takeMetricSnapshot } from "@/lib/admin/snapshots";
+import { withoutSuspended } from "@/lib/businesses/standing";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
 import { catchUpExpenses } from "./expense";
@@ -31,7 +33,7 @@ export async function renewDue(now = new Date(), origin = appOrigin()) {
     ).lean();
   });
   let renewed = 0;
-  for (const sub of due)
+  for (const sub of await withoutSuspended(due))
     await inBusiness(sub.businessId, async () => {
       if (sub.cancelAtPeriodEnd) {
         await moveSubscription(sub.businessId, "cancelled", { cancelledAt: now, nextChargeAt: null }, { now });
@@ -68,6 +70,8 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const deletionsScheduled = await scheduleDeletions(now, origin);
   // Fowlex's income into the platform wallet: any paid subscription not posted yet.
   const posted = await postBillingPayments(now);
+  // How Fowlex stands today, for the console's dashboard (after the day's charges).
+  const snapshot = await takeMetricSnapshot(now);
   return {
     trialsEnded,
     renewed,
@@ -79,5 +83,6 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
     invoicesSent,
     deletionsScheduled,
     posted,
+    snapshot: snapshot.day,
   };
 }

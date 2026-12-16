@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Building2, Check, ChevronsUpDown, Keyboard, LogOut, Settings } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Building2, Check, ChevronsUpDown, CircleHelp, Keyboard, LogOut, Send, Settings } from "lucide-react";
 import { toast } from "sonner";
 
 import { RailTip } from "./rail-tip";
@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/kit/theme-toggle";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { authRequest } from "@/lib/auth/client";
+import { contactHref } from "@/lib/help/contact-links";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
   const { me, can, businesses } = useWorkspace();
   const { openPalette } = useShell();
   const router = useRouter();
+  const pathname = usePathname();
   const signOut = useSignOut();
 
   const openBusiness = async (id: string) => {
@@ -99,6 +101,12 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
       )}
       <MenuItem icon={<Keyboard />} hint="⌘K" onSelect={openPalette}>
         Search and shortcuts
+      </MenuItem>
+      <MenuItem icon={<CircleHelp />} onSelect={() => router.push("/help")}>
+        Help
+      </MenuItem>
+      <MenuItem icon={<Send />} onSelect={() => router.push(contactHref(pathname))}>
+        Contact Fowlex
       </MenuItem>
       <MenuSeparator />
       <MenuItem icon={<LogOut />} onSelect={() => void signOut()}>

@@ -27,6 +27,7 @@ export default function InventoryPage({ searchParams }: PageProps<"/inventory">)
   return (
     <RequirePermission permission="inventory.read">
       <PageHeader
+        help="/inventory"
         title="Inventory"
         description="How long the feed lasts, what to reorder and what stock is worth: then every item in the store."
       />

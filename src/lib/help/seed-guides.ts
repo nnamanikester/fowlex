@@ -1,0 +1,899 @@
+/**
+ * The help centre's first guides, written from the app's own screens. The help-guides migration
+ * seeds them once; after that they belong to staff, who edit them in the admin console.
+ */
+import type { GuideInput } from "./catalog";
+
+export const SEED_GUIDES: GuideInput[] = [
+  // ——— Getting started ———
+  {
+    slug: "set-up-your-farm",
+    title: "Set up your farm",
+    summary:
+      "The first few questions after you sign up: your farm, its houses, what you buy and sell, and how you get paid.",
+    category: "getting-started",
+    body: `When you sign up, Fowlex asks a few short questions, one screen at a time. Most take a tap. Anything you skip waits for you on the Overview.
+
+1. Type your **Farm name**, or tap your business name to use it. Tap **Continue**.
+2. Choose the **State** the farm is in, then add an **Address or landmark** so your team and buyers can find it (or tap **Leave it empty**).
+3. Say how many **Houses** (pens) are on the farm, then name each one and how many **Birds it holds**. A guess is fine.
+4. Untick what you don't buy for the farm, like feed or drugs. Tap **Add** to put them in your store.
+5. Check the expense categories and tap **Use these**.
+6. Enter your usual **Price for one bird** or **Price per kg**, and tap **Save prices**.
+7. Choose how customers pay you: **Online, through Fowlex** or **I'll record payments myself for now** (cash, transfer or POS).
+8. Invite the people who work with you by email, and say **What do they do?**
+9. Check the summary and tap **Open my farm**.
+
+> **Tip:** Everything here can be changed later in [Settings](/settings). Don't worry about getting it perfect today.`,
+    keywords: ["setup", "start", "new farm", "sign up", "houses", "pens", "first time", "onboarding", "begin"],
+    pages: [],
+    roles: ["owner"],
+    order: 1,
+  },
+  {
+    slug: "book-a-batch",
+    title: "Book a new batch of chicks",
+    summary: "Book chicks from the hatchery, then put them in a house when you pick them up.",
+    category: "getting-started",
+    body: `A batch is one group of chicks, from booking them to selling the birds. You book chicks first, then mark them picked up when they arrive.
+
+1. Open [Batches](/batches) and tap **Book chicks**.
+2. Under **What they're for**, choose **Broilers: meat** or **Layers: eggs**.
+3. Choose the **Hatchery**, or pick **Someone else…** and type its name.
+4. Enter **How many chicks** and the **Price per chick**.
+5. Set **Pick up on** (tap **Tomorrow**, **In 2 days** or **In 3 days**) and choose the house under **Into house**.
+6. Under **Paying for them**, choose **Paid already** (transfer, cash or POS), **Pay now with Paystack** or **Pay later**.
+7. Tap **Book chicks**.
+
+![The Book chicks sheet, with the hatchery, number of chicks, price per chick and pick-up day](/help/shots/book-chicks.webp)
+
+## When the chicks arrive
+
+1. On [Batches](/batches), find the booked batch and tap **Chicks picked up**.
+2. Enter **How many came**, **Dead on arrival** and any **Free extras**.
+3. Check the house and the day, then tap **Put … in the house**.
+
+Fewer chicks than you paid for shows as the hatchery owing you the rest.
+
+> **Tip:** Chicks already on the farm? Tap **Chicks already here** instead of Book chicks.`,
+    keywords: ["chicks", "doc", "day old", "birds", "flock", "batch", "hatchery", "placement", "book", "new batch"],
+    pages: ["sheet:book-batch"],
+    roles: ["owner", "manager"],
+    order: 2,
+    popular: true,
+  },
+  {
+    slug: "follow-a-batch",
+    title: "See how a batch is doing",
+    summary: "Each batch's birds, age, deaths, feed, health and costs, from the Batches page.",
+    category: "getting-started",
+    body: `[Batches](/batches) shows every group of chicks on the farm, youngest first, with how many birds are left.
+
+![The Batches page, with two broiler batches in House 1 and House 2](/help/shots/batches.webp)
+
+1. Open [Batches](/batches). Use **Show** to switch between **In the houses** and **Closed**.
+2. Tap a batch to open it. The top shows **Live birds**, **Age** and **Mortality**.
+3. Use the tabs along the top to see more (listed below).
+4. Tap **Houses** to see how full each house is, or **How they're doing** to compare batches side by side.
+
+## The tabs on a batch
+
+- **Overview**: growth against the standard and how close it is to its target.
+- **Daily logs**: every day logged.
+- **Health**: vaccines, drugs and vet visits.
+- **Costs** and **Sales**: what it cost and what it sold for (if your role can see money).
+
+Owners and managers can tap the **…** button on a batch for **Edit batch**, **Start selling** or **Close batch** when the birds are gone.
+
+> **Tip:** Searching? Type a batch code, house or breed in **Search batches**.`,
+    keywords: ["batch", "birds", "flock", "chicks", "mortality", "age", "fcr", "growth", "house", "broilers"],
+    pages: ["/batches"],
+    roles: [],
+    order: 3,
+  },
+  {
+    slug: "read-the-overview",
+    title: "Read your Overview",
+    summary: "Money at a glance, the birds on the farm and what needs attention, on one page.",
+    category: "getting-started",
+    body: `The Overview is the first page owners, managers and finance see. It answers "how is the farm doing?" in one look.
+
+![The Overview page, with income, costs, live birds and what customers owe](/help/shots/overview.webp)
+
+1. Open [Overview](/). The top cards show **Income**, **Costs**, **Net profit** and **Margin** for the period you choose.
+2. **Live birds** shows how many birds are on the farm and about what they're worth today.
+3. **Customers owe** and **We owe suppliers** show money still to come in and go out.
+4. **In the wallet** shows money paid online, if you take payments through Fowlex.
+5. **Heading to sale** lists each batch and when it should be ready to sell.
+6. Tap any card's link, like **Open reports**, to see the detail.
+
+## Get your farm going
+
+While you're new, a **Get your farm going** card shows what to do next: book your first batch, log a day, add a customer, send an invoice and more. Each item opens the screen that does it, and ticks itself once it's done.
+
+> **Tip:** Running more than one farm? Switch farms at the top to see one farm, or every farm together.`,
+    keywords: ["overview", "home", "dashboard", "summary", "profit", "money", "today", "checklist", "getting started"],
+    pages: ["/"],
+    roles: ["owner", "manager", "finance"],
+    order: 4,
+  },
+  {
+    slug: "add-to-home-screen",
+    title: "Add Fowlex to your home screen",
+    summary: "Open Fowlex like an app: full screen, one tap from your phone's home screen.",
+    category: "getting-started",
+    body: `Fowlex works in your phone's browser, but it's quicker from your home screen. It opens full screen, like an app.
+
+## On an Android phone
+
+1. Open Fowlex in Chrome.
+2. Tap the menu **⋮** at the top right.
+3. Tap **Install app** (it may say **Add to Home screen**), then **Install**.
+
+If Fowlex shows **Install Fowlex**, just tap it and confirm.
+
+## On an iPhone
+
+1. Open Fowlex in Safari.
+2. Tap **Share** in the bar at the bottom of the screen.
+3. Scroll down and tap **Add to Home Screen**, then **Add**.
+
+## Opened Fowlex from WhatsApp?
+
+The browser inside WhatsApp, Instagram or Facebook can't add to the home screen. Tap **•••** or **Share**, then **Open in Chrome** (or **Open in Safari**), and follow the steps above.
+
+> **Tip:** After you save a daily log, Fowlex may offer **Show me how**. Tap it for pictures of each step on your phone.`,
+    keywords: ["install", "app", "home screen", "icon", "shortcut", "phone", "android", "iphone", "download"],
+    pages: [],
+    roles: [],
+    order: 5,
+  },
+
+  // ——— Daily log ———
+  {
+    slug: "log-the-day",
+    title: "Log the day with the simple log",
+    summary: "One question at a time: deaths, feed, medicine and weight, in about a minute a day.",
+    category: "daily-log",
+    body: `The simple log asks one question at a time, so anyone on the farm can fill it in. Farm hands see it first.
+
+![The simple daily log asking which batch you are logging](/help/shots/simple-log.webp)
+
+1. Open [Daily log](/log). If you see the detailed form, tap **Use the simple log**.
+2. **Which batch?** Tap the batch you're logging.
+3. **Which days are you logging?** Tap **Today**, **Yesterday**, **Last week** or **Last month**.
+4. **Was everything normal?** Tap **Yes, all fine**, or **No, something happened** and enter **How many fell sick?** and **How many died?**
+5. **Feed**: show how full the open bag was when you started and how much is left now. Add any new bags opened.
+6. Say whether each vaccine that was due was given, and whether the birds got any medicine.
+7. Say if you used anything else from the store, and if you weighed any birds.
+8. Check **Is this right?** and tap **Save**.
+
+Tap **Log another batch** to do the next house.
+
+> **Tip:** No network? Keep going. The log is **Saved on this phone** and sends by itself when the signal is back.`,
+    keywords: ["daily log", "record", "deaths", "mortality", "dead birds", "feed", "bags", "today", "sick", "culls"],
+    pages: ["/log"],
+    roles: ["owner", "manager", "staff"],
+    order: 1,
+    popular: true,
+  },
+  {
+    slug: "detailed-daily-log",
+    title: "Use the detailed daily log",
+    summary: "Every number on one form: deaths, culls, feed in kg or bags, water, weight, drugs and stock used.",
+    category: "daily-log",
+    body: `The detailed log puts everything on one form. Owners and managers see it first. It suits anyone logging several numbers at once, or a whole week.
+
+![The detailed daily log form with deaths, feed and water](/help/shots/detailed-log.webp)
+
+1. Open [Daily log](/log). If you see one question at a time, tap **Use the detailed log**.
+2. Choose the **Batch**.
+3. Under **How long is this log for?**, choose **A day**, **A week** or **A month**. For a day, pick **Today**, **Yesterday** or **Other**.
+4. Enter **Deaths**, **Fell sick** and **Culls**.
+5. For feed, choose **In kg** or **In bags** under **Feed counted in**, pick the **Feed**, and enter how much was used.
+6. Add **Water (litres)** and **Average weight (kg)** if you have them.
+7. Under **Vaccines and medicine**, tick the doses given, or tap **Add a vaccine or medicine given**.
+8. Under **Other things used**, tap **Add something used** for disinfectant, litter or fuel. It comes off stock and is charged to the batch.
+9. Tap **Save log for today**.
+
+> **Tip:** Feed and drugs you choose come off the store by themselves, so your stock stays right.`,
+    keywords: ["detailed log", "full log", "feed", "kg", "bags", "water", "weight", "culls", "week", "record"],
+    pages: ["/log"],
+    roles: ["owner", "manager", "staff"],
+    order: 2,
+  },
+  {
+    slug: "vaccines-and-medicine",
+    title: "Record vaccines and medicine",
+    summary: "Follow the vaccination programme and record every drug, vaccine and vet visit on a batch.",
+    category: "daily-log",
+    body: `Each batch has a vaccination programme for Newcastle and Gumboro, on the days most Nigerian broiler farms use. Fowlex shows what's due, given or overdue.
+
+![A batch's Health tab, with the vaccination programme and health record](/help/shots/health-tab.webp)
+
+1. Open [Batches](/batches) and tap the batch.
+2. Tap the **Health** tab.
+3. Under **Vaccination programme**, find a dose marked due or **Overdue** and tap **Record**.
+4. To record a drug or a vet visit, tap **Add** on **Health record**.
+5. In **Record health**, choose **What happened**: **Vaccination**, **Medication** or **Vet visit**.
+6. Under **Where it came from**, choose **From your stock** (it comes off the store) or **Bought for this**.
+7. Fill in the **Method** (drinking water, eye drop, injection…), **Dose** and **Date**.
+8. If the label has one, enter **Withdrawal (days)**. Fowlex warns until birds can be sold for meat again.
+9. Tap **Save**.
+
+You can also tick vaccines and medicine given in the daily log.
+
+> **Tip:** Set the withdrawal days once on the drug in [Inventory](/inventory), and every dose given warns you by itself.`,
+    keywords: [
+      "vaccine",
+      "vaccination",
+      "drugs",
+      "medicine",
+      "treatment",
+      "gumboro",
+      "newcastle",
+      "lasota",
+      "vet",
+      "antibiotics",
+    ],
+    pages: ["sheet:health"],
+    roles: ["owner", "manager", "staff"],
+    order: 3,
+  },
+
+  // ——— Feed and stock ———
+  {
+    slug: "feed-and-stock",
+    title: "Keep track of feed and stock",
+    summary: "See what's in the store, how long the feed lasts and what to reorder, and add what you buy.",
+    category: "stock",
+    body: `[Inventory](/inventory) is your store: feed, drugs, vaccines, litter and fuel. Daily logs take feed and drugs off by themselves.
+
+![The Inventory stock list with feed bags and what's low](/help/shots/inventory.webp)
+
+1. Open [Inventory](/inventory). **Analytics** shows how long the feed lasts, what to reorder and what stock is worth.
+2. Tap **Stock** to see every item. Items marked **Low** are below your reorder level.
+3. To add something you already keep, tap **Add an item**. Enter its **Name** (like Starter feed), **Kind** and **Counted in** (bags, kg, bottles…).
+4. For feed in bags, fill in **Kg per bag** so daily feed in kg comes off stock.
+5. Set **Reorder below** to be warned when it runs low. Tap **Add item**.
+
+## When you buy more
+
+Tap **Buy stock**. Choose the supplier, the item, how many and the price, then how it was paid. The stock goes up and the cost is recorded as an expense in one step.
+
+> **Tip:** Tap an item to see every bag that came in and went out, and which batch used it.`,
+    keywords: [
+      "feed",
+      "bags",
+      "sacks",
+      "starter",
+      "grower",
+      "finisher",
+      "stock",
+      "store",
+      "inventory",
+      "drugs",
+      "reorder",
+    ],
+    pages: ["/inventory"],
+    roles: [],
+    order: 1,
+    popular: true,
+  },
+  {
+    slug: "count-the-store",
+    title: "Count the store",
+    summary: "Count what's really on the shelves, one thing at a time, so the stock in Fowlex is right.",
+    category: "stock",
+    body: `Now and then, count what's really in the store. Fowlex asks about one thing at a time.
+
+![Count the store, asking how many bags of feed are on the shelf](/help/shots/store-count.webp)
+
+1. Open [Inventory](/inventory) and tap **Count the store**, or go to [Count the store](/inventory/count).
+2. Tap **Start counting**.
+3. For feed in bags, enter the **Full bags**, then show how full the open bag is (or **No open bag**).
+4. For anything else, enter how many there are.
+5. Can't reach something? Tap **I can't count it now**.
+6. Check **Is this right?** and tap **Send the count**.
+
+## Putting the stock right
+
+An owner or manager then opens [Inventory](/inventory), where the count waits under **Check the count**. They see each difference and tap **Put the stock right**. Extra stock can be marked **Bought, not recorded** (with what it cost) or **Miscounted before**.
+
+> **Tip:** No signal in the store? The count is saved on the phone and sends by itself.`,
+    keywords: ["count", "stock take", "stocktake", "bags", "sacks", "feed", "store", "shelves", "check", "missing"],
+    pages: ["/inventory/count"],
+    roles: ["owner", "manager", "staff"],
+    order: 2,
+  },
+  {
+    slug: "suppliers",
+    title: "Add suppliers and pay them",
+    summary: "Keep your hatcheries, feed mills and vets in one list, see what you owe and pay them.",
+    category: "stock",
+    body: `[Suppliers](/suppliers) are the people you buy from: hatcheries, feed mills, vets, transport. Each has a page with what you bought and what you owe.
+
+1. Open [Suppliers](/suppliers) and tap **Add a supplier**.
+2. Enter the **Name** and tick what they supply, like **Day-old chicks**, **Feed** or **Drugs and vaccines**.
+3. Add a **Contact person** and **Phone** if you like.
+4. Under **Bank account for payments**, choose their bank and type the account number. The bank fills in the name.
+5. Tap **Add supplier**.
+
+## Buying and paying
+
+1. Open the supplier and tap **Buy from …**.
+2. Add what you bought, then choose how it's paid: **Already paid** (cash, your own transfer or POS), **Pay later** (shows as owed) or **Pay now with Paystack**.
+3. Tap **Save**, or **Save as owed**.
+
+The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and how prices are moving.
+
+> **Tip:** Only owners send money through Paystack. Anyone else can record a purchase as owed for an owner to pay.`,
+    keywords: ["suppliers", "vendors", "feed mill", "hatchery", "vet", "owe", "pay", "money", "transfer", "cash"],
+    pages: ["/suppliers"],
+    roles: ["owner", "manager", "finance"],
+    order: 3,
+  },
+  {
+    slug: "hatchery",
+    title: "Run your hatchery",
+    summary: "Set eggs in incubators, candle them, move them to the hatcher and record the chicks hatched.",
+    category: "stock",
+    body: `The [Hatchery](/hatchery) follows a breeder flock's eggs from the incubator to day-old chicks, and works out what each chick cost.
+
+1. Open [Hatchery](/hatchery). Add each incubator first: tap **Add incubator**, give it a **Name** and how many eggs it **Holds (eggs)**, then tap **Add incubator**.
+2. Tap **Set eggs**. Choose the **From breeder flock**, the day they were **Collected on**, **Eggs to set** and the incubator. Tap **Set … eggs**.
+3. On candling day, tap **Candle**. Enter the **Clear eggs** and **Early dead**, and say what happens to the clears.
+4. Three days before hatch, tap **Move to hatcher**.
+5. On hatch day, tap **Hatch**. Enter how many **Hatched**, **Culled** and **Dead in shell**.
+6. Choose where **The good chicks** go: **Into a new batch** in a house, or **Day-old chicks to sell**.
+
+Candling, moving and hatch days also show on the [Daily log](/log) when they're due.
+
+> **Tip:** Only a breeder flock's eggs can be set: a layer batch kept with cocks for hatching.`,
+    keywords: [
+      "hatchery",
+      "incubator",
+      "eggs",
+      "setting",
+      "candling",
+      "hatch",
+      "chicks",
+      "doc",
+      "breeders",
+      "fertility",
+    ],
+    pages: ["/hatchery"],
+    roles: [],
+    order: 4,
+  },
+
+  // ——— Selling ———
+  {
+    slug: "sell-now",
+    title: "Sell birds on the spot with Sell now",
+    summary: "Someone buying at the farm gate? Sell to anyone in one step: cash, transfer or pay later.",
+    category: "selling",
+    body: `Sell now is for walk-in buyers. No customer details are needed.
+
+![The Sell now sheet with number of birds, price and how they pay](/help/shots/sell-now.webp)
+
+1. Open [Sales](/sales) and tap **Sell now**.
+2. Enter how many **Birds** (or tap a quick amount). Change the batch if you need to.
+3. Under **Price**, tap one of your prices, or choose **Per bird** or **Per kg** and type it. If you weighed them, enter **They weigh (kg)**.
+4. Under **How do they pay?**, choose **Cash now**, **Transfer now** or **Pay later** (see below).
+5. If you like, tap **Add their name or phone (optional)** so you find them next time.
+6. Tap the big button, like **Sold: ₦70,000 cash**.
+
+The birds come off the batch and the sale is recorded with its invoice.
+
+## How they pay
+
+- **Cash now**: marked paid at once.
+- **Transfer now**: Fowlex gives an account for this sale. Show them the screen or send the details. It's marked paid when the money lands.
+- **Pay later**: the invoice waits until they pay.
+
+> **Tip:** Fowlex shows the batch's **Break-even** price, so you know if a price is too low before you sell.`,
+    keywords: ["sell", "sell now", "walk in", "buyer", "birds", "cash", "transfer", "pos", "money", "gate"],
+    pages: ["sheet:sell-now"],
+    roles: ["owner", "manager", "sales"],
+    order: 1,
+    popular: true,
+  },
+  {
+    slug: "take-orders",
+    title: "Take orders and share your order link",
+    summary: "Book what a customer is buying, mark it delivered, and let buyers order from a link.",
+    category: "selling",
+    body: `An order is what a customer is buying: which batch, how many birds and the day. When it's delivered, the birds come off the batch.
+
+![The New order sheet with customer, delivery day and birds](/help/shots/new-order.webp)
+
+1. Open [Sales](/sales) and tap **New order**.
+2. Choose the **Customer** and the **Delivery day**.
+3. Under **Birds**, choose **From batch** and how many **Birds**. Pick **Per kg** or **Per bird** and the price. A customer's contract fills the price in.
+4. Add any **Delivery charge** and **Notes**. Tap **Book order**.
+5. On the day, open the order and tap **Delivered**, enter the **Total weight (kg)** if you weighed them, then **Mark delivered**.
+
+## Your order link
+
+Under the orders list, **Let customers order online** gives you a link to share on WhatsApp. Buyers see the birds you have ready and order without an account.
+
+1. Set your prices (like Live bird, ₦7,000 a bird) and tap **Turn on my order page**.
+2. Tap **Share**, **WhatsApp** or **Copy the order link**.
+
+You get an email for each order.
+
+> **Tip:** Tap **See it as customers do** to check the page before you share it.`,
+    keywords: [
+      "order",
+      "orders",
+      "delivery",
+      "customer",
+      "price list",
+      "order link",
+      "whatsapp",
+      "birds",
+      "sell",
+      "book",
+    ],
+    pages: ["/sales", "sheet:order"],
+    roles: ["owner", "manager", "finance", "sales"],
+    order: 2,
+  },
+  {
+    slug: "customers-and-contracts",
+    title: "Add customers and agree contracts",
+    summary: "Keep your regular buyers, their payment terms and what you agreed with them.",
+    category: "selling",
+    body: `Customers are the restaurants, lounges, hotels and people who buy from you. A contract writes down what you agreed.
+
+![A customer's page, with their terms, contact details and statement](/help/shots/customer.webp)
+
+## Add a customer
+
+1. Open [Customers](/customers) and tap **Add a customer**.
+2. Enter the **Name** and choose the **Kind of customer**.
+3. Under **Paying**, tap **On delivery** or the days they have to pay, like 14 days.
+4. Set **Most they may owe** if you want a warning before an order takes them over it.
+5. Add their **Phone** and **Email** (for invoices and statements). Tap **Add customer**.
+
+On their page, the **Statement** shows what they owed, were billed and paid. Tap **PDF** or **Email it**.
+
+## Write a contract
+
+1. Open [Contracts](/contracts) and tap **Write a contract**.
+2. Choose the **Customer**, how it's **Priced** (per kg or per bird) and the price.
+3. Set when it **Starts** and **Ends**, the fewest birds they take and the deliveries.
+4. Attach the signed copy if you have one. Tap **Make it active**, or **Save as draft**.
+
+While it runs, the customer's orders use its price.
+
+> **Tip:** Changes to an active contract go to an owner to approve first.`,
+    keywords: [
+      "customers",
+      "clients",
+      "buyers",
+      "restaurant",
+      "lounge",
+      "hotel",
+      "contract",
+      "agreement",
+      "price per kg",
+      "credit",
+    ],
+    pages: ["/customers", "/contracts"],
+    roles: ["owner", "manager", "finance", "sales"],
+    order: 3,
+  },
+
+  // ——— Invoices ———
+  {
+    slug: "send-an-invoice",
+    title: "Send an invoice and get paid",
+    summary: "Bill a customer for delivered orders, send it, and record the money when it comes in.",
+    category: "invoices",
+    body: `An invoice bills a customer for orders you've delivered. Sell now makes its own invoice for you.
+
+![The New invoice sheet with delivered orders ticked](/help/shots/new-invoice.webp)
+
+## Send an invoice
+
+1. Open [Invoices](/invoices) and tap **New invoice**.
+2. Choose the **Customer**. Their delivered orders show under **Delivered orders to bill**.
+3. Tick the orders to bill. Add a **Discount** or a **Note on the invoice** if you like.
+4. Tap **Create and send**. It's emailed to the customer with a PDF. Or tap **Save as draft** to check it first.
+
+## When they pay
+
+1. Open the invoice and tap **Record a payment**.
+2. Enter the **Amount paid** (tap **Pays it in full** for all of it).
+3. Choose **Paid by**: **Transfer**, **Cash** or **POS**, and the day. Add the bank's **Reference** if you have it.
+4. Save. The invoice shows what's left to pay.
+
+If you take payments online, tap **Pay by transfer** for an account just for this invoice, or **Send pay link** so they pay by card, bank app or USSD. It's marked paid by itself.
+
+> **Tip:** No email on the customer yet? Add it on their page, then tap **Send**.`,
+    keywords: ["invoice", "bill", "receipt", "send", "paid", "payment", "money", "cash", "transfer", "pos"],
+    pages: ["/invoices", "sheet:new-invoice"],
+    roles: ["owner", "manager", "finance", "sales"],
+    order: 1,
+    popular: true,
+  },
+  {
+    slug: "customer-portal",
+    title: "Invite customers to the portal",
+    summary: "Customers sign in to see their invoices, orders and statements, and pay what they owe.",
+    category: "invoices",
+    body: `The customer portal lets your regular buyers see their own account. They see their invoices, orders, contracts and statement, and can pay from there. They never see anything else on your farm.
+
+1. Open [Customers](/customers) and tap the customer.
+2. Make sure they have an **Email**. If not, tap **Edit details** and add it.
+3. Tap **Invite to the portal**.
+4. They get an email with a link to set a password.
+
+## What your customer sees
+
+- What they owe, and **Nothing to pay. Thank you.** when they're up to date.
+- Each invoice, with **Pay by card, bank app or USSD** or **Pay now by transfer** if you take payments online.
+- Your bank account to transfer to, if it's on your invoices.
+- Their **Statement** for any period, as a PDF.
+
+The customer's page shows **Invited to the portal**, then **Uses the portal** once they've signed in.
+
+> **Tip:** Invite expired or lost? Tap **Send the invite again** on their page.`,
+    keywords: ["portal", "customer login", "invite", "statement", "invoices", "pay online", "account", "buyers"],
+    pages: [],
+    roles: ["owner", "manager", "sales"],
+    order: 2,
+  },
+
+  // ——— Payments and wallet ———
+  {
+    slug: "online-payments-and-wallet",
+    title: "Take payments online and use your wallet",
+    summary: "Customers pay by card or transfer; the money lands in your Fowlex wallet, less the charges.",
+    category: "payments",
+    body: `With online payments on, customers pay invoices by card, bank app, USSD or transfer through Paystack. The money lands in your Fowlex wallet. You pay suppliers and staff from it, or withdraw it to your bank.
+
+![The Wallet page with what's in the wallet, what can be spent and the transactions](/help/shots/wallet.webp)
+
+## Turn it on
+
+1. Go to [Settings](/settings) and tap **Payments**.
+2. Under **How customers pay you**, choose **Online, through Fowlex**.
+3. Add the bank account withdrawals go to and set a withdrawal PIN in the wallet.
+
+## Read your wallet
+
+1. Open [Wallet](/wallet).
+2. **In the wallet** is everything there. **Held** is money on its way out. **Can be spent** is what's free to use.
+3. **In this month** is after charges; **Out this month** is with charges.
+4. **Transactions** lists every movement with its charges and the balance after it. Choose **Days**, **Kind** or **In or out** to narrow it.
+
+To add money, tap **Top up**, enter the **Amount** and choose card or **Bank transfer**.
+
+> **Tip:** Before anyone pays, Fowlex shows the split: the amount, Paystack's fee, any Fowlex charge, and what you get.`,
+    keywords: [
+      "wallet",
+      "online payments",
+      "paystack",
+      "card",
+      "transfer",
+      "money",
+      "balance",
+      "top up",
+      "charges",
+      "pos",
+    ],
+    pages: ["/wallet"],
+    roles: ["owner", "finance"],
+    order: 1,
+  },
+  {
+    slug: "withdraw-money",
+    title: "Withdraw money to your bank",
+    summary: "Move money from your Fowlex wallet to the business's own bank account, with your PIN and a code.",
+    category: "payments",
+    body: `Withdrawals go only to the business's own bank account, checked with the bank.
+
+## Before your first withdrawal
+
+1. Open [Wallet](/wallet). Under **Withdraw**, tap **Add the account** and add the business's bank account. You confirm with your password and a code from your email.
+2. Tap **Set a PIN** and choose six numbers. Don't use your birthday or 123456.
+
+## Withdraw
+
+1. On [Wallet](/wallet), tap **Withdraw**.
+2. Enter the **Amount**. The hint shows how much can be withdrawn now.
+3. Check the charges shown under it.
+4. Type your **Withdrawal PIN**.
+5. Tap **Email me a code** and type the **Code from your email**.
+6. Tap **Withdraw ₦…**.
+
+It shows under **Withdrawals** as **On its way** until the bank confirms. If it doesn't go, the money comes back to the wallet.
+
+Owners can tap **Change** to let finance withdraw, or to need another owner's approval above an amount.
+
+> **Tip:** Changed the bank account? For safety, withdrawals wait a little while before they start.`,
+    keywords: ["withdraw", "withdrawal", "cash out", "bank", "transfer", "money", "pin", "payout", "wallet"],
+    pages: ["sheet:withdraw"],
+    roles: ["owner", "finance"],
+    order: 2,
+  },
+
+  // ——— Payroll ———
+  {
+    slug: "run-payroll",
+    title: "Pay your staff each month",
+    summary: "Work out everyone's pay from salary, attendance, batches and advances, approve it and pay.",
+    category: "payroll",
+    body: `Payroll works out each month's pay for you, from what each person earns, the days they came and any advances.
+
+![The Payroll page with the button to work out this month's pay](/help/shots/payroll.webp)
+
+1. Open [Payroll](/payroll) and tap **Work out December's pay** (or the month you need).
+2. Check each line: **Pay earned**, **Advances taken back** and **To pay**.
+3. Tap a person to add a **Bonus** or a **Deduction** (with **What for**), or to leave them out this month.
+4. An owner taps **Approve ₦…**.
+5. Tap **Pay everyone through Paystack**. Check who gets paid and the charges, then tap **Send ₦…**. Each person gets one transfer from the wallet.
+
+Anyone with **No bank account: pay in cash** is paid by hand. Payslips are emailed when paid.
+
+## Advances
+
+1. Open [People](/people) and tap the person.
+2. Tap **Give an advance**. Enter **How much** and choose how they got it: **Cash**, **Transfer** or **Paystack**.
+3. Choose how many months it's **Paid back over**, then **Save**.
+
+Payroll takes it back from their pay by itself.
+
+> **Tip:** If the wallet doesn't cover everyone, top it up first. Everyone stays owed until then.`,
+    keywords: ["payroll", "salary", "wages", "pay staff", "payslip", "advance", "loan", "money", "transfer", "workers"],
+    pages: ["/payroll", "sheet:pay-run"],
+    roles: ["owner", "manager", "finance"],
+    order: 1,
+  },
+  {
+    slug: "people-and-attendance",
+    title: "Add your workers and mark attendance",
+    summary: "Keep who works on the farm, how they're paid and their bank account, and tick who came each day.",
+    category: "payroll",
+    body: `[People](/people) is everyone who works on the farm, whether or not they use Fowlex. Payroll pays them from here.
+
+1. Open [People](/people) and tap **Add someone**.
+2. Enter their **Name** and **Job**, like Farm hand.
+3. Under **Paid**, choose **Monthly**, **By the day** or **Per batch**, and enter the pay.
+4. Under **Looks after**, tick the batches they care for.
+5. Add their **Bank account for their pay**, so payroll can pay them by transfer.
+6. Add a **Phone**, **Email** (for payslips) and **Started on**. Tap **Add**.
+
+## Attendance
+
+For people paid by the day:
+
+1. Open [People](/people) and tap **Attendance**.
+2. Choose the day. Tap who came, or **Everyone came**.
+3. Tap **Save attendance**.
+
+Payroll counts the days ticked. Farm hands who sent the daily log are ticked as came.
+
+> **Tip:** Someone left? Open them, tap **Edit details**, then **Left the farm**. Their history stays.`,
+    keywords: [
+      "people",
+      "staff",
+      "workers",
+      "employees",
+      "attendance",
+      "register",
+      "daily pay",
+      "salary",
+      "bank",
+      "farm hand",
+    ],
+    pages: ["/people"],
+    roles: ["owner", "manager", "finance"],
+    order: 2,
+  },
+
+  // ——— Money and reports ———
+  {
+    slug: "record-an-expense",
+    title: "Record money you spend",
+    summary: "Record stock you buy and every other cost, paid or owed, with a receipt if you have one.",
+    category: "reports",
+    body: `Every naira the farm spends goes in [Expenses](/expenses): feed, drugs, fuel, transport, repairs. Then your profit is right.
+
+![The Spend money sheet with what kind of spending, amount and how it's paid](/help/shots/spend-money.webp)
+
+1. Open [Expenses](/expenses) and tap **Spend money**.
+2. Under **What kind of spending**, choose **Buy stock** (it goes into the store) or **Other expense**.
+3. For stock, add each item, **How many** and the price. For anything else, tap a category under **What for**, then enter the **Amount** and **For** (like Feed from Ibadan).
+4. Choose who was paid, and a batch under **For batch** if it's for one batch only.
+5. Under **How is it paid?**, choose **Already paid** (cash, your own transfer or POS), **Pay later** or **Pay now with Paystack**.
+6. Add a photo of the **Receipt** if you have one. Tap **Save**.
+
+Tick **Repeats every month** for rent or salaries that come every month.
+
+## Approvals
+
+Expenses above your approval limit wait under **Waiting for your approval** until an owner taps **Approve**.
+
+> **Tip:** **Categories and budgets** lets you set a monthly budget for each category and see how you're doing against it.`,
+    keywords: ["expense", "spend", "cost", "receipt", "money", "cash", "transfer", "pos", "fuel", "transport"],
+    pages: ["/expenses", "sheet:expense"],
+    roles: ["owner", "manager", "finance"],
+    order: 1,
+  },
+  {
+    slug: "finance-and-reports",
+    title: "See your profit and download reports",
+    summary: "Profit and loss, money in and out, who owes what, and reports you can download as PDF or CSV.",
+    category: "reports",
+    body: `[Finance](/finance) shows how the money is doing. [Reports](/reports) turns it into tables you can download.
+
+![The Reports page with profit and loss by month](/help/shots/reports.webp)
+
+## Finance
+
+1. Open [Finance](/finance). The top shows **Income**, **Costs**, **Net profit**, **Money in**, **Money out** and **Margin**.
+2. Scroll for **Profit and loss** by month, **Where the money goes**, and **Cash ahead**.
+3. **Who owes the farm** and **What the farm owes** show money by how late it is.
+4. Change the period at the top to look at any months.
+
+## Reports
+
+1. Open [Reports](/reports).
+2. Choose a report: **Profit and loss**, **Cash flow**, **Expenses by category**, **Sales by customer**, **Who owes what** or **Payroll summary**.
+3. For profit, choose **By month**, **By quarter** or **By batch**, and count income as **Invoiced** or **Cash received**.
+4. Tap **CSV** for a spreadsheet or **PDF** to print or send.
+
+> **Tip:** **By batch** shows what each batch cost a bird and a kg, so you can see which batches made money.`,
+    keywords: ["profit", "loss", "p&l", "report", "finance", "money", "cash flow", "export", "pdf", "excel"],
+    pages: ["/finance", "/reports"],
+    roles: ["owner", "manager", "finance"],
+    order: 2,
+  },
+  {
+    slug: "forecasts",
+    title: "See what the coming months may bring",
+    summary: "What the farm is likely to earn, from the batches growing now and the trend so far.",
+    category: "reports",
+    body: `[Forecasts](/forecasts) looks ahead: what the growing batches should sell for, and where income and profit are heading.
+
+1. Open [Forecasts](/forecasts).
+2. The top cards show **Income, next 3 months**, **Profit, next 3 months**, **Paid back** (when everything spent is earned back) and **Growing batches**.
+3. **Profit added up** shows each month's profit added to the ones before, so far and ahead.
+4. **Batches heading to sale** shows each growing batch, when it sells and what it should bring in.
+5. **How the forecast did** checks each month's forecast against what really happened.
+6. Tap **What if…** to try a plan before you commit, like a bigger batch or a higher feed price.
+
+The forecast starts after your first whole month. Until there are six months behind it, it's marked **Low confidence**: a rough guide.
+
+> **Tip:** Add your prices on [Sales](/sales) so Fowlex can work out what your growing batches will sell for.`,
+    keywords: [
+      "forecast",
+      "prediction",
+      "future",
+      "projection",
+      "what if",
+      "plan",
+      "profit",
+      "income",
+      "trend",
+      "break even",
+    ],
+    pages: ["/forecasts"],
+    roles: ["owner", "manager", "finance"],
+    order: 3,
+  },
+
+  // ——— Billing ———
+  {
+    slug: "plan-and-billing",
+    title: "Manage your Fowlex plan and billing",
+    summary: "See your plan and what you use, change plan, add a card and download your Fowlex invoices.",
+    category: "billing",
+    body: `Everything about what you pay Fowlex is in one place: Settings, then Billing. Only owners see it.
+
+1. Go to [Settings](/settings) and tap **Billing**, or open [Billing](/settings/billing).
+2. **Your subscription** shows your plan, its **Status**, when it renews or the trial ends, and the **Next charge**.
+3. Under **Included**, see what your plan includes. The meters show how much of its limits you use: farms, team, houses and batches.
+4. To change plan, go to **Plans** and choose **Monthly** or **Yearly** under **How often you pay**. On a plan, tap **Upgrade to …**, **Downgrade** or **Choose …**. Check **Due today** and tap **Confirm the change** (or **Pay ₦…**).
+5. Tap **Add a card** so renewals are paid by themselves. Paystack checks it with ₦50 and gives it straight back.
+6. **Payments** lists every payment to Fowlex. Download each invoice from there.
+
+A smaller plan starts at your next renewal. A bigger one starts now, and you pay only for the days left.
+
+> **Tip:** If a payment fails, Fowlex tries your card again. Everything you recorded is kept, even if the account becomes read-only.`,
+    keywords: [
+      "billing",
+      "plan",
+      "subscription",
+      "pay fowlex",
+      "card",
+      "upgrade",
+      "downgrade",
+      "trial",
+      "invoice",
+      "price",
+    ],
+    pages: ["/settings/billing"],
+    roles: ["owner"],
+    order: 1,
+  },
+
+  // ——— Team ———
+  {
+    slug: "invite-your-team",
+    title: "Invite your team and choose their roles",
+    summary: "Bring in managers, finance, sales and farm hands. Each sees only what their work needs.",
+    category: "team",
+    body: `Each person signs in with their own email and password. Their role decides what they see and do.
+
+![The Users page in Settings with the team and the Invite someone button](/help/shots/team.webp)
+
+1. Go to [Settings](/settings) and tap **Users**.
+2. Tap **Invite someone**.
+3. Type their **Email**.
+4. Choose their **Role** (see below).
+5. Under **Farms**, choose **All farms** or **Chosen farms**.
+6. Tap **Send invite**. The link works once, for seven days.
+
+## What each role can do
+
+- **Owner**: everything, including payouts, approvals, payroll runs and settings.
+- **Manager**: runs the farm day to day: batches, stock, sales, expenses and payroll drafts.
+- **Finance**: keeps the books and sees everything about money.
+- **Sales**: customers, contracts, sales and invoices.
+- **Staff**: logs the daily numbers and sees batches and stock. No money.
+
+To change someone later, tap the **…** next to them for **Make manager** (or another role), **Change farms** or **Turn off account**. Invites not yet used show under **Waiting to join**, where you can **Resend invite**.
+
+> **Tip:** Farm hands without email can still be added to [People](/people) for payroll and attendance.`,
+    keywords: ["team", "invite", "users", "staff", "manager", "roles", "access", "permissions", "workers", "login"],
+    pages: ["/settings/users"],
+    roles: ["owner"],
+    order: 1,
+    popular: true,
+  },
+
+  // ——— Settings ———
+  {
+    slug: "business-settings",
+    title: "Change your business details",
+    summary: "Your business name, invoice numbering, VAT, bank account, approval limit and houses.",
+    category: "settings",
+    body: `[Settings](/settings) holds the details that appear across Fowlex: on invoices, receipts, payslips and reports. Only owners can change them.
+
+1. Open [Settings](/settings). You land on **General**.
+2. Under **Business**, check the **Business name** (the registered name on invoices) and **App name**, plus **Address**, **Phone** and **Email**.
+3. Under **Invoices**, set the **Number prefix**, **Payment terms (days)**, whether to **Charge VAT on invoices**, and payment reminders.
+4. Add your **Bank**, **Account number** and **Account name**, so customers know where to pay.
+5. Under **Approvals and pricing**, set the **Expense approval limit** and **Default price per kg**.
+6. Tap **Save changes**.
+
+## Other settings
+
+- **Farms** and **Houses**: add a farm or a house, with how many birds it holds.
+- **Brand**: your colours and logo on invoices and your order page.
+- **Payments**: how customers pay you.
+- **Users** and **Billing**: your team and your Fowlex plan.
+
+> **Tip:** **Audit log** shows who changed what and when, record by record.`,
+    keywords: [
+      "settings",
+      "business name",
+      "invoice number",
+      "vat",
+      "bank account",
+      "houses",
+      "farms",
+      "logo",
+      "brand",
+      "details",
+    ],
+    pages: ["/settings"],
+    roles: ["owner"],
+    order: 1,
+  },
+];

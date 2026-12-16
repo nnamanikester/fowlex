@@ -7,6 +7,7 @@ import {
   adminActionsOf,
   type AdminAction,
   canAdmin,
+  lockedReason,
 } from "./permissions";
 
 /**
@@ -29,9 +30,15 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "payments.check": /*              */ [Y, Y, Y, n, n, n],
   "business.suspend": /*            */ [Y, n, n, n, n, n],
   impersonate: /*                   */ [Y, n, n, Y, n, n],
+  "impersonate.write": /*           */ [Y, n, n, n, n, n],
   "data.delete": /*                 */ [Y, n, n, n, n, n],
   "staff.manage": /*                */ [Y, n, n, n, n, n],
   "help.edit": /*                   */ [Y, n, n, Y, n, n],
+  "support.reply": /*               */ [Y, n, n, Y, n, n],
+  "notes.write": /*                 */ [Y, Y, Y, Y, Y, n],
+  "operations.run": /*              */ [Y, n, n, n, n, n],
+  "messages.send": /*               */ [Y, n, n, Y, n, n],
+  "data.export": /*                 */ [Y, n, n, n, n, n],
   "businesses.read": /*             */ [Y, Y, Y, Y, Y, Y],
   "payments.read": /*               */ [Y, Y, Y, n, n, Y],
   "audit.read": /*                  */ [Y, n, n, n, n, Y],
@@ -65,5 +72,17 @@ describe("admin permissions", () => {
 
   it("names every role on screen", () => {
     for (const role of ADMIN_ROLES) expect(ADMIN_ROLE_LABELS[role].label).toBeTruthy();
+  });
+});
+
+describe("a locked action, explained", () => {
+  it("says who can, and what you are; nothing when you can", () => {
+    expect(lockedReason("support", "refund.issue")).toBe("Super admin and Billing can do this. You're Support.");
+    expect(lockedReason("read_only", "staff.manage")).toBe("Super admin can do this. You're Read only.");
+    expect(lockedReason("sales", "wallet.correct")).toBe("Super admin and Treasury can do this. You're Sales.");
+    expect(lockedReason("support", "payments.check")).toBe(
+      "Super admin, Treasury and Billing can do this. You're Support.",
+    );
+    expect(lockedReason("billing", "refund.issue")).toBeNull();
   });
 });

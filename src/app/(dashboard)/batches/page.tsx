@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Batches" };
 export default function BatchesPage() {
   return (
     <RequirePermission permission="batch.read">
-      <PageHeader title="Batches" description="Every group of chicks from placement to sale." />
+      <PageHeader help="/batches" title="Batches" description="Every group of chicks from placement to sale." />
       <Suspense fallback={<PageSkeleton />}>
         <Batches />
       </Suspense>

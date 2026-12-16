@@ -210,6 +210,8 @@ describe("renewals", () => {
       invoicesSent: 0,
       deletionsScheduled: 0,
       posted: 0,
+      // And the day's snapshot for the console's dashboard.
+      snapshot: "2027-03-25",
     });
   });
 });
@@ -233,6 +235,7 @@ describe("the billing cron route", () => {
       invoicesSent: 0,
       deletionsScheduled: 0,
       posted: 0,
+      snapshot: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
   });
 });

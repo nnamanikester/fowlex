@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { MoreHorizontal, UserPlus } from "lucide-react";
 
 import { Field, FormAlert } from "@/components/auth";
@@ -52,7 +53,8 @@ function state(m: StaffMember) {
  * (each gets a one-time password, shown once), change roles, turn people off and back on, and reset
  * a lost authenticator. The server keeps at least one active super admin, whatever is asked.
  */
-export function StaffManager() {
+/** The People tab: everyone on the staff, adding someone, and each one's changes. */
+export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
   const [staff, setStaff] = React.useState<StaffMember[] | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [inviting, setInviting] = React.useState(false);
@@ -90,7 +92,9 @@ export function StaffManager() {
       cell: (m) => (
         <span className="block min-w-0">
           <span className="block truncate font-semibold text-fg">
-            {m.name}
+            <Link href={`/staff/${m.id}`} className="text-brand-fg hover:underline">
+              {m.name}
+            </Link>
             {m.isYou && <span className="font-normal text-fg-subtle"> (you)</span>}
           </span>
           <span className="block truncate text-xs text-fg-subtle">{m.email}</span>
@@ -165,6 +169,7 @@ export function StaffManager() {
           </Button>
         }
       />
+      {tabs}
       {failure && <FormAlert title={failure.message} className="mb-4" />}
       {staff ? (
         <DataTable

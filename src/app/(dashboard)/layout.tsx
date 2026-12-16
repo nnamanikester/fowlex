@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
-import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner } from "@/components/kit";
+import { MaintenanceBanner, PaymentDueBanner, ReadOnlyBanner, TestModeBanner, VisitBanner } from "@/components/kit";
 import { InstallBanner, ReportHomeScreen } from "@/components/install/install-banner";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
@@ -16,11 +16,13 @@ import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
+import { maintenanceNow } from "@/lib/operations/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { farmOptions } from "@/lib/farms/options";
 import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
 import { membershipsOf } from "@/lib/auth/memberships";
 import { farmIdsOf } from "@/lib/farms/service";
+import { Notices } from "@/components/notices";
 import { OnFarm } from "@/components/on-farm";
 import { redirect } from "next/navigation";
 import { setupPending } from "@/lib/onboarding/setup";
@@ -58,8 +60,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due] = await Promise.all(
-    [
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due, maintenance] =
+    await Promise.all([
       can(role, "batch.read") ? batchesInView() : [],
       can(role, "inventory.read") ? each(loadItems) : [],
       can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
@@ -73,8 +75,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       loadEntitlements(businessId),
       readOnlyNow(businessId),
       paymentDueNow(businessId),
-    ],
-  );
+      maintenanceNow(),
+    ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
   const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length + counts;
@@ -83,7 +85,12 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   // Anyone who sees money is told when it isn't real. A business that only reads (its subscription
   // isn't paid) is told that first: it's the one thing to do.
   const mode = paystackMode();
-  const banner = readOnly ? (
+  // Fowlex's support looking as this business says so first, the whole time.
+  const banner = user.visit ? (
+    <VisitBanner byName={user.visit.byName} readOnly={user.visit.readOnly} endsAt={user.visit.endsAt} />
+  ) : maintenance ? (
+    <MaintenanceBanner message={maintenance.message} until={maintenance.until} />
+  ) : readOnly ? (
     <ReadOnlyBanner canPay={can(role, "settings.manage")} />
   ) : due ? (
     <PaymentDueBanner canPay={can(role, "settings.manage")} due={due} />
@@ -109,6 +116,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>
         <DashboardShell banner={banner} nudge={<InstallBanner />}>
+          <Notices />
           {children}
         </DashboardShell>
       </OnFarm>

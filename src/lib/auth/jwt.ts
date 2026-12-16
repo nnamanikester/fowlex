@@ -29,6 +29,11 @@ export type SessionClaims = {
   /** The membership's session version (the account's, for sessions made before accounts). */
   memberVersion: number;
   role: Role;
+  /**
+   * A visit by Fowlex's support (src/lib/admin/impersonate.ts): its id, and whether it may only
+   * read. Such a session ends with the visit, an hour at most.
+   */
+  visit?: { id: string; readOnly: boolean };
 };
 
 /**
@@ -47,12 +52,21 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function signSession({ userId, accountId, sessionVersion, memberVersion, role }: SessionClaims) {
-  return new SignJWT({ sv: sessionVersion, mv: memberVersion, role, ...(accountId && { acc: accountId }) })
+export async function signSession(
+  { userId, accountId, sessionVersion, memberVersion, role, visit }: SessionClaims,
+  { expiresAt }: { expiresAt?: Date } = {},
+) {
+  return new SignJWT({
+    sv: sessionVersion,
+    mv: memberVersion,
+    role,
+    ...(accountId && { acc: accountId }),
+    ...(visit && { vis: { id: visit.id, ro: visit.readOnly } }),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_DAYS}d`)
+    .setExpirationTime(expiresAt ? Math.floor(expiresAt.getTime() / 1000) : `${SESSION_DAYS}d`)
     .sign(key());
 }
 
@@ -66,7 +80,16 @@ export async function verifySession(token: string | undefined): Promise<SessionC
       return null;
     const memberVersion = typeof payload.mv === "number" ? payload.mv : payload.sv;
     const accountId = typeof payload.acc === "string" ? payload.acc : undefined;
-    return { userId: payload.sub, ...(accountId && { accountId }), sessionVersion: payload.sv, memberVersion, role };
+    const vis = payload.vis as { id?: unknown; ro?: unknown } | undefined;
+    const visit = vis && typeof vis.id === "string" ? { id: vis.id, readOnly: vis.ro !== false } : undefined;
+    return {
+      userId: payload.sub,
+      ...(accountId && { accountId }),
+      sessionVersion: payload.sv,
+      memberVersion,
+      role,
+      ...(visit && { visit }),
+    };
   } catch {
     return null;
   }
@@ -109,6 +132,30 @@ export async function verifySignup(token: string | undefined): Promise<AccountCl
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     if (payload.typ !== "signup" || !payload.sub || typeof payload.sv !== "number") return null;
     return { accountId: payload.sub, sessionVersion: payload.sv };
+  } catch {
+    return null;
+  }
+}
+
+/** How long a link that opens a support visit works for: long enough to click. */
+export const VISIT_LINK_MINUTES = 2;
+
+/** The link that opens a support visit in the app: names the visit, and works once, briefly. */
+export async function signVisitLink(visitId: string) {
+  return new SignJWT({ typ: "visit" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(visitId)
+    .setIssuedAt()
+    .setExpirationTime(`${VISIT_LINK_MINUTES}m`)
+    .sign(key());
+}
+
+/** The visit a valid, unexpired visit link names; null for anything else. */
+export async function verifyVisitLink(token: string | undefined | null): Promise<string | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    return payload.typ === "visit" && payload.sub ? payload.sub : null;
   } catch {
     return null;
   }

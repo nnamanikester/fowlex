@@ -45,6 +45,7 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "auditlogs",
   "balanceentries",
   "batches",
+  "businessnotes",
   "checkedrecords",
   "collections",
   "contractchanges",
@@ -79,7 +80,9 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "stockcounts",
   "stockmovements",
   "subscriptions",
+  "supportvisits",
   "suppliers",
+  "supportrequests",
   "users",
   "walletsecurities",
   "withdrawalpins",
@@ -87,7 +90,7 @@ export const DELETED_COLLECTIONS = Object.freeze([
 
 /**
  * Kept when a business's data is deleted: what it paid Fowlex and Fowlex's invoices for it (Fowlex's
- * own accounts, which tax law keeps), the record of the deletion itself, and its wallet and its
+ * own accounts, which tax law keeps), the records of the deletion and of the request for it, and its wallet and its
  * ledger (money Fowlex holds for it, and how it got there; the platform's position counts it until
  * it's paid out or written off, and the ledger is append-only), and its withdrawals (what left it).
  */
@@ -95,6 +98,7 @@ export const KEPT_ON_DELETION = Object.freeze([
   "billingpayments",
   "billinginvoices",
   "datadeletions",
+  "datarequests",
   "wallets",
   "wallettransactions",
   "withdrawals",

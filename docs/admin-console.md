@@ -1,0 +1,388 @@
+# The admin console: design study and system
+
+Fowlex's own console (admin.fowlex.com) is where Fowlex's staff run the company: they read how it's
+doing, look after businesses, mind the money, keep the platform running and manage each other. The
+farmers' app is calm, plain and fast. Staff deserve the same. This document has two parts:
+
+1. **The study:** what the Pickriders admins do well, what the best consoles do, and what we take.
+2. **The system:** the console's shell, page templates, components, motion, copy and permissions.
+
+Phase 7 of the platform plan (steps 7.1 to 7.10) builds on it. The business app's design system
+(`DESIGN.md`) still applies everywhere. This document adds what's particular to the console.
+
+---
+
+## Part 1: the study
+
+### What we studied
+
+- **Pickriders platform admin** (`~/Workspace/Pickriders/pickrider-admin`): Next.js, React Query,
+  TanStack Table, Recharts. Its kit is `src/components/kit/*` and its rules are in its `CLAUDE.md`.
+- **Pickriders store admin** (`pickriders_storefront/src/app/admin`): Next.js 16, SWR, its own
+  fork of the same kit (`src/components/admin/ui/*`).
+- **Fowlex's own business app kit**: `src/components/{ui,kit,tables,analytics,charts,shell}`.
+  It was modelled on the Pickriders developer dashboard, and the console already used it.
+- **The best consoles we could find**, cited where we take something from them: Stripe Dashboard,
+  Linear, Vercel, Shopify admin (Polaris), Paystack, Intercom, Retool, Mercury and Ramp.
+
+### What Pickriders does well (and we keep)
+
+1. **Pages grouped by job.** The sidebar's groups are Overview, Operations, People, Money and
+   growth, and System. A person finds a page by what they came to do.
+2. **Work waiting is counted where you look.** Nav items carry counts (licences waiting, alerts).
+   The dashboard opens with an "attention strip" of chips, and each chip links to the exact
+   filtered list.
+3. **One table everywhere.** A single `DataTable` handles server sort and paging, filters, date
+   ranges, CSV, row skeletons shaped like their columns, cards on phones and a pinned header.
+4. **State in the address.** Tables, tabs, ranges and the open drawer live in the query string,
+   so views can be shared, and refresh and Back work as expected.
+5. **Numbers worked out on the server.** KPI cards come with `{current, previous}` from the
+   server and never sum list calls in the browser. Ranges are in Lagos time, with a comment about
+   the midnight-to-1am bug.
+6. **The risky-action ladder.** Account erasure (`danger-zone.tsx`) goes through five steps:
+   1. a checklist of what blocks it;
+   2. the email typed, plus a reason;
+   3. MFA step-up;
+   4. the action itself;
+   5. a result screen saying what was changed.
+
+   Wallet refunds and adjustments ask for a reason and say "This change is audited."
+
+7. **Honest live status.** A "Live" or "Polling" pill shows whether the socket is up.
+8. **Plain, warm copy.** "Everything across Pickriders, last 30 days. Money in naira, times in
+   Lagos." "Still waiting for a rider after 12 minutes." Buttons name the verb.
+
+### What we improve on
+
+1. **One kit, never forked.** The two Pickriders kits have drifted:
+   - different sort parameters and page sizes;
+   - two toast systems;
+   - a legacy shadcn layer beside the new kit.
+
+   The console uses the app's own `src/components`, and extends them in place
+   (`MetricCard` gained `selected`, `DataTable` gained density, the palette's frame is shared).
+
+2. **A command palette.** Neither Pickriders app has one; the store admin's "Search" button just
+   opens the orders list. Ours searches businesses by name, owner or email, and staff. It also
+   lists pages, actions and recent records (Stripe, Linear, Intercom).
+3. **Explain locked actions, don't just hide them.** Pickriders hides what a role can't do, and
+   behaves differently when a route is refused: one app redirects, the other shows a page. We hide
+   what a role can never use (pages, tabs). An action shown beside ones the role can take is
+   locked, and says who can do it: "Super admin and Billing can do this. You're Support."
+4. **Trend colour that knows which way is good.** Pickriders' trend chips are green whenever a
+   number goes up, which is wrong for churn and failed payments. Ours take `invert`.
+5. **Saved views, column controls, density.** Pickriders tables have none of these. Ours have
+   all three (Polaris index tables, Ramp, Retool).
+6. **Accessible overlays.** Pickriders drawers have no focus trap, and its clickable rows can't be
+   reached by keyboard. Ours are native `<dialog>`s, and rows open with Enter.
+7. **A shared detail template.** Pickriders' vendor page has 15 tabs, and its order page is 1,360
+   lines in one file. Ours share one `DetailLayout`: a header, a few tabs in the address, and a
+   facts rail.
+8. **Breadcrumbs from the route,** where Pickriders writes free-form spans by hand.
+9. **One colour for "needs attention".** Amber, as in the app; never red, which means money lost.
+
+### What the best consoles do (and what we take)
+
+| Pattern                    | Where we saw it                                                                                                                                                                                                                                                                       | What we take                                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ⌘K for search and actions  | Stripe's search jumps to an object from a pasted id ([docs](https://docs.stripe.com/dashboard/search)). Intercom's ⌘K offers only actions the teammate may take, each with its shortcut ([help](https://www.intercom.com/help/en/articles/6272267-how-to-use-command-k-in-the-inbox)) | One palette: pages, the role's actions, businesses (name, owner, email, a pasted id) and staff from the server, and recent records. Each shortcut shown beside its page. |
+| Shortcuts                  | `?` help in Stripe and Linear; G-then-key chords in Linear ([changelog](https://linear.app/changelog/2021-03-25-keyboard-shortcuts-help))                                                                                                                                             | `⌘K` or `/` searches, `G` then a letter jumps to a page, `[` folds the sidebar, `?` lists every shortcut.                                                                |
+| Saved views and bulk       | Polaris index table: views as tabs, filters, sort, bulk bar ([docs](https://polaris-react.shopify.com/components/tables/index-table)). Ramp: "Save as new view", CSV of exactly the filtered rows ([support](https://support.ramp.com/accounting-filters-and-custom-views))           | Views as chips over a list (the page's own, and ones each person saves). CSV of exactly what's shown. Column choice. Compact rows.                                       |
+| Density                    | Retool row heights ([docs](https://docs.retool.com/apps/guides/data/table/rows))                                                                                                                                                                                                      | Comfortable by default. Compact rows per table, remembered.                                                                                                              |
+| Detail pages               | Stripe: two columns, details on the right, each tab with its own URL ([patterns](https://docs.stripe.com/stripe-apps/patterns/full-page-apps)). Linear: properties in a right sidebar, history folded together                                                                        | `DetailLayout`: a header summary, tabs in the address, a facts rail (ids to copy, dates, owner) that drops under the content on phones.                                  |
+| Timelines                  | Stripe's payment timeline. Mercury's transaction timeline ([blog](https://mercury.com/blog/new-transactions)). Ramp's per-record audit history                                                                                                                                        | `Timeline`: Lagos days, newest first, who did it, the reason, the exact time on hover.                                                                                   |
+| Confirm with consequence   | Stripe refunds: amount, a required reason, never more than paid ([docs](https://docs.stripe.com/refunds)). Vercel and GitHub: type the name to delete                                                                                                                                 | `ConfirmSheet`: what happens in figures, why (10+ characters, audited), the name typed only for what can't be undone.                                                    |
+| Toasts and undo            | Geist: "{Noun} {past participle}", Undo for 5–10 s only when safe, no toasts for permission or billing failures ([design](https://vercel.com/design/toast))                                                                                                                           | `done("Subscription paused", { undo })` for 8 s. Never Undo for money that moved: that's a reversing entry. Errors stay in the sheet or form that caused them.           |
+| Skeletons and empty states | Geist: size skeletons like the content ([design](https://vercel.com/design/skeleton)). Polaris: say why it's empty, then the one action ([docs](https://shopify.dev/docs/api/app-home/patterns/compositions/empty-state)). Stripe: a different message when filters are on            | Page, table, chart and detail skeletons in the shell. Empty states that teach. "Nothing matches these filters" kept apart from empty.                                    |
+| Metric definitions         | Stripe Billing: MRR from active and past-due subscriptions, yearly ÷ 12, no tax or trials; trial conversion; churn as MRR going to zero ([docs](https://docs.stripe.com/billing/subscriptions/analytics))                                                                             | Our definitions are written on the dashboard and in `src/lib/admin/metrics.ts`. They follow Stripe's, with Fowlex's rules (deals, grace, pauses).                        |
+| Dark mode, phones          | Mercury and Linear: system, light and dark. Polaris tables stack on phones. Vercel drops ⌘K on phones                                                                                                                                                                                 | Light, dark and system from day one. Every page works at 390px. On a phone ⌘K becomes a search button in the top bar.                                                    |
+| Voice                      | Polaris: plain, honest, no "fatal" or "invalid" ([voice](https://shopify.dev/docs/apps/design/content/voice-and-tone)). Stripe: active voice, clear titles                                                                                                                            | The copy rules below.                                                                                                                                                    |
+
+### The ten decisions that matter most
+
+1. **The console is the app's kit, marked violet.** We use the same tokens, type, components and
+   motion, plus one colour no business screen uses: a violet stripe along the top, an Admin badge,
+   and the violet edge on the page you're on. Staff never take it for a business's dashboard, and
+   one kit means one bar for quality.
+2. **The sidebar is grouped by job:** Overview, Customers, Money, Platform, Team. It shows only
+   what the role may open, folds to a rail (`[`), and becomes a drawer on phones.
+3. **⌘K is the front door.** It searches businesses (name, owner, email, a pasted id) and staff on
+   the server, never returning what the role can't open. It also lists pages, the role's actions,
+   recent records and the theme. `G` then a letter jumps; `?` lists it all.
+4. **Test or live is always in view.** The top bar's badge is amber "Test mode" or green "Live",
+   so a test figure is never read as real money.
+5. **Five page templates and nothing else:** overview, list, detail, settings, queue. A new
+   page picks one.
+6. **Every view is an address.** Period, tab, filters and metric live in the query string, so a
+   link pasted into a support thread opens the same view.
+7. **One way to make a risky change:** the `ConfirmSheet`. It says what happens in figures and
+   asks why (10+ characters, audited). For what can't be undone, the business's name is typed.
+   The button names the action. On failure the sheet stays open with the error.
+8. **Permission-aware, honestly.** What a role can never use is hidden. An action it can't take,
+   beside ones it can, is locked and says who can (`lockedReason`). The server checks every
+   change again.
+9. **Numbers follow published definitions,** worked out on the server from the real records and
+   written on the page. MRR uses the same `priceOf` / `quoteFor` as checkout, so the dashboard,
+   the Subscriptions list and an owner's billing page agree to the kobo.
+10. **Calm by default.** Amber for attention, red only for loss or failure, colour always with a
+    word, skeletons shaped like what's coming, motion that only paints (and stops for reduced
+    motion), and plain sentences.
+
+---
+
+## Part 2: the system
+
+### The shell (`src/app/admin/_components/admin-shell.tsx`)
+
+**Top to bottom.** First the violet stripe, sticky. Then the sidebar beside a top bar, with the
+page below the top bar.
+
+**Sidebar (lg and up).**
+
+- The charcoal `nav` surface, with a violet glow in its top corner. The app's glow is comb red.
+- The cream logo with the Admin badge.
+- "Search or jump to… ⌘K".
+- The pages in groups:
+
+  | Group     | Pages                                                  |
+  | --------- | ------------------------------------------------------ |
+  | Overview  | Dashboard                                              |
+  | Customers | Businesses, Subscriptions, Deals, Support, Help centre |
+  | Money     | Treasury, Withdrawals, Plans                           |
+  | Platform  | Operations, Settings                                   |
+  | Team      | Staff, Audit                                           |
+
+- Groups the role has nothing in are left out (`adminGroupsFor`).
+- A soft highlight with a violet edge slides to the page you open.
+- Hovering a page shows its shortcut (`G` `B`).
+- It folds to a rail of icons with labels on hover (`[` or the round handle), remembered per
+  browser.
+
+**Top bar.**
+
+- On the left, the breadcrumb: Fowlex Admin › page › record. The record's name comes from the page
+  through `useCrumb` / `<Crumb>`.
+- On the right:
+  - Search ⌘K (an icon on phones);
+  - the **environment badge** (Test mode, amber, or Live, green; from `walletMode()`);
+  - **you**: an avatar menu with your name, role and email, the theme (light, system, dark),
+    keyboard shortcuts and sign out.
+- It gains a hairline and blur once the page scrolls.
+
+**Below lg.** A slim top bar (menu, the F icon, search, the badge, you). The full sidebar opens as a
+drawer, closes on Escape, a tap outside or opening a page, and locks the page behind it. The console
+works at 390px.
+
+**Shortcuts.**
+
+| Keys                 | What it does                            |
+| -------------------- | --------------------------------------- |
+| `⌘K` / `Ctrl K`, `/` | Search                                  |
+| `G` then a letter    | Go to a page (only pages the role sees) |
+| `[`                  | Fold or unfold the sidebar              |
+| `?`                  | Show every shortcut                     |
+| `Esc`                | Close what's open                       |
+
+None fire while typing or while a dialog is open.
+
+**Page letters:**
+
+| Group     | Page          | Letter |
+| --------- | ------------- | ------ |
+| Overview  | Dashboard     | D      |
+| Customers | Businesses    | B      |
+| Customers | Subscriptions | S      |
+| Customers | Deals         | E      |
+| Customers | Support       | U      |
+| Customers | Help centre   | H      |
+| Money     | Treasury      | T      |
+| Money     | Withdrawals   | W      |
+| Money     | Plans         | P      |
+| Platform  | Operations    | O      |
+| Platform  | Settings      | X      |
+| Team      | Staff         | M      |
+| Team      | Audit         | A      |
+
+**The command palette** (`admin-palette.tsx`, on the shared `CommandMenu` frame in
+`src/components/shell/command-menu.tsx`):
+
+- Recent (the last five records opened from it, in this browser).
+- Go to (the role's pages, with their letters).
+- Actions, only those the role may take:
+  - Agree a deal;
+  - Check waiting payments;
+  - Review withdrawals;
+  - Answer support messages;
+  - Write a help guide;
+  - Edit plans;
+  - Invite a staff member;
+  - Keyboard shortcuts.
+- Businesses and Staff, from `/api/search` as you type: two letters or more, after a 200ms pause.
+  `consoleSearch` returns only what the role may open: businesses with `businesses.read`, staff
+  with `staff.manage`.
+- Preferences (theme) and Account (sign out).
+
+### Page templates
+
+Every page is one of these. Pick the template first, then fill it from the kit.
+
+1. **Overview / analytics** (the Dashboard, a page's Analytics tab).
+   - `PageHeader` with the `PeriodPicker` in its actions.
+   - An attention strip when something waits (chips linking to filtered lists).
+   - A grid of `MetricCard`s. Each has the number, its change against the period before
+     (`invert` when down is good) and a sparkline. Each card links to `?metric=`, which puts its
+     trend in the big chart below, marked `selected`.
+   - Then the chart (`TrendChart`, with View as table), then breakdowns (`BreakdownBar`, `BarList`).
+   - How each number is worked out sits at the foot of the page, in one line each.
+2. **List** (Businesses, Subscriptions, Deals, Withdrawals, Audit).
+   - `PageHeader` with the page's one action.
+   - `SavedViews` chips: the page's own ("All", "Past due", "Trials ending") with counts, then
+     ones the person saved.
+   - The `DataTable`: search, filters as `FilterMenu` pills in its toolbar, sortable headers,
+     Columns (with Compact rows), Export CSV of exactly what's shown, and pages. Phones get cards.
+   - Filters live in the address. A row opens its detail page; Enter opens a focused row.
+3. **Detail** (a business, a staff member, a withdrawal). `DetailLayout`:
+   - **Header:** name, status pills, a meta line, up to three actions (the rest in a `Menu`).
+   - **Tabs** in the address (`?tab=`).
+   - **The tab's content:** panels, tables, the `Timeline`.
+   - **The facts rail:** `Facts` cards with ids to copy, dates, owner and region. It sits on the
+     right from lg and under the content below that.
+   - Changes open a `ConfirmSheet` from the action that makes them.
+4. **Settings** (Settings, Plans).
+   - `PageHeader`, then one `Panel` per subject, each with its own Save, plus a reason when the
+     change is audited.
+   - A change that affects businesses lists who it affects before it's saved, as Plans does.
+5. **Queue / inbox** (Support, Withdrawals waiting, Operations failures).
+   - Views as chips (Open, Waiting on us, Resolved) with counts.
+   - A list of items, oldest waiting first, each with how long it has waited.
+   - Opening one shows the item with its next action at the bottom ("Reply", "Approve ₦250,000").
+   - Finishing it moves to the next one.
+
+### Components, and when to use each
+
+The app's kit comes first; the console adds only what it lacks, in the same folders so the app
+can use them too.
+
+| Need                                           | Use                                                                                    | Where                                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A page's title, one line, its actions          | `PageHeader`                                                                           | `components/kit/page-header.tsx`            |
+| A headline number with change and trend        | `MetricCard` (`delta`, `invert`, `spark`, `href`, `selected`)                          | `components/kit/metric-card.tsx`            |
+| A plain number in a row                        | `StatCard`                                                                             | `components/kit/stat-card.tsx`              |
+| The period a page covers                       | `PeriodPicker` (in the address, with custom days)                                      | `components/analytics/period-picker.tsx`    |
+| A trend over time                              | `TrendChart` (View as table underneath)                                                | `components/charts`                         |
+| Part of a whole                                | `BreakdownBar`; a ranking: `BarList`                                                   | `components/charts`                         |
+| A list of records                              | `DataTable` (+ `density`, Columns, CSV)                                                | `components/tables/data-table.tsx`          |
+| Named filters over a list                      | `SavedViews`                                                                           | `components/tables/saved-views.tsx`         |
+| One filter                                     | `FilterMenu`                                                                           | `components/kit/filter-menu.tsx`            |
+| One record's page                              | `DetailLayout`, `Facts`                                                                | `components/kit/detail-layout.tsx`          |
+| What happened to a record                      | `Timeline`                                                                             | `components/kit/timeline.tsx`               |
+| A section of a page                            | `Panel`                                                                                | `components/kit/panel.tsx`                  |
+| A quick look at a row, or a form beside a list | `Sheet`                                                                                | `components/ui/sheet.tsx`                   |
+| A change that matters (audited, has a reason)  | `ConfirmSheet`                                                                         | `components/kit/confirm-sheet.tsx`          |
+| A short yes/no that isn't audited              | `ConfirmDialog`                                                                        | `components/kit/confirm-dialog.tsx`         |
+| A change done                                  | `done(message, { undo })`                                                              | `components/kit/notify.ts`                  |
+| Nothing here yet                               | `EmptyState` (why it's empty, the one action)                                          | `components/kit/empty-state.tsx`            |
+| Waiting for data                               | `PageSkeleton`, `TableSkeleton`, `ChartSkeleton`, `DetailSkeleton`, `StatCardSkeleton` | `components/kit/skeletons.tsx`              |
+| An id people copy                              | `IdText`, `CopyButton`                                                                 | `components/kit`                            |
+| Status                                         | `Badge` (always a word)                                                                | `components/ui/badge.tsx`                   |
+| Row actions                                    | `Menu`, `MenuItem`                                                                     | `components/ui/menu.tsx`                    |
+| What the role may do                           | `useConsole()` → `can`, `why`                                                          | `app/admin/_components/console-context.tsx` |
+| The record's name in the breadcrumb            | `useCrumb(name)` / `<Crumb label>`                                                     | `app/admin/_components/crumb.tsx`           |
+
+**Rules of use:**
+
+- **Sheet vs modal.** Use a sheet for anything with a form or a list, because the page stays in
+  view behind it. A modal is only for a short question.
+- **One primary action per view.** It's charcoal (cream in dark mode). Destructive actions are red,
+  and only at the moment they act.
+- **Three actions on a record's header at most.** The rest go in its menu.
+- **Money:** `formatNaira(kobo)`, right-aligned, tabular figures. Compact (`₦1.2M`) on cards and
+  axes, with the full figure for screen readers (`valueText`) and in tables.
+- **Dates and times:** Lagos days, written "16 Dec 2026". Times are 24-hour, with the exact
+  moment on hover.
+
+### Data, loading and errors
+
+- **Pages are server components** that read with the same services the APIs use: per request
+  (`connection()`), inside `Suspense`, with a skeleton as the fallback. `loading.tsx` draws the
+  page's shape inside the shell while the server works.
+- **Interactive parts** are client components. They call the console's APIs (`/api/...` on the
+  admin host) through `authRequest`, which gives every failure words.
+- **Errors stay where they happened:**
+  - a field's error under the field;
+  - a sheet's error in the sheet, which stays open;
+  - a page that failed to load says so in a `FormAlert`, with Try again.
+- No toasts for errors that need reading.
+
+### Motion
+
+The console moves the way sign-up and setup do (`src/components/onboarding/motion.tsx`). Motion
+only paints and never waits:
+
+| What                    | How                                                                     |
+| ----------------------- | ----------------------------------------------------------------------- |
+| Pages arriving          | Slide up 6px and fade, 200ms (`animate-slide-up`)                       |
+| The sidebar's highlight | Slides to the page you open (300ms ease-out)                            |
+| The rail                | Folds in 300ms                                                          |
+| Drawers                 | Slide in from the left (260ms)                                          |
+| Sheets                  | Rise from the bottom on phones and fade in on the right from md         |
+| The palette and dialogs | Pop in at 96% to 100% (200ms)                                           |
+| Metric cards            | Arrive one after another (`Stagger`); counts may roll (`RollingNumber`) |
+| Buttons                 | Press to 97% and show a spinner over the label                          |
+
+`prefers-reduced-motion` turns all of it off: `globals.css` shortens every animation and
+transition, and the motion helpers show the end state at once.
+
+### Copy
+
+- **Plain words a new hire reads the same way as the founder.** Sentence case everywhere.
+- **Name buttons by what they do:**
+  - "Refund ₦12,500", "Pause subscription", "Suspend Harbour Birds";
+  - never "Submit", "Confirm" or "OK".
+- **Say what happens, in figures,** before it happens: "₦12,500 goes back to the card ending 4242. The owner is emailed."
+- **After it happens, past tense, no "successfully":** "Subscription paused".
+- **Errors say what went wrong and what to do,** in two short sentences: "Paystack didn't answer.
+  Try again in a minute."
+- **Ask for a reason as "Why".** The hint says where it goes ("Kept in the audit log with your
+  name"), with a counter: "4 more to go".
+- **Empty states say why, then the one thing to do:** "No deals yet. Agree one from a business's
+  page."
+- **Never these:**
+  - "fatal", "invalid", "forbidden";
+  - "error occurred";
+  - jargon a support person wouldn't say to an owner.
+- **Units and formats:**
+  - Money: ₦ with two decimals, or compact on cards.
+  - Dates: "16 Dec 2026". Times: Lagos, "14:05".
+  - Counts as words where it reads better: "1 business", "12 businesses".
+
+### Permission-aware UI
+
+The table of who does what is `src/lib/admin/permissions.ts`. Every API route checks it again, so
+the screen only keeps itself honest:
+
+1. **A page a role can't open** isn't in its sidebar, palette or shortcuts, and is a 404 if typed
+   (`Allowed`, `mayOpen`).
+2. **A tab or panel a role can never use** is left out (a support person never sees Refunds).
+3. **An action shown beside ones the role can take** is shown locked, with who can:
+   `<Button disabled={!can("refund.issue")} reason={why("refund.issue") ?? undefined}>`. It reads
+   "Super admin and Billing can do this. You're Support." on hover, focus or tap.
+4. **The palette's actions and search results** are filtered by role on both sides: the browser
+   lists only the role's actions, and `/api/search` returns only records the role may open.
+5. **Changes that need a second permission** ask for it on the server (impersonation's write mode
+   in 7.4). The sheet says so before anyone tries.
+
+### Phase 7, page by page
+
+| Step                   | Template                                   | Built from                                                               |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| 7.1 Dashboard          | Overview                                   | `metrics.ts`, `MetricCard`, `TrendChart`, `BreakdownBar`, `PeriodPicker` |
+| 7.2 Businesses         | List                                       | `SavedViews`, `DataTable`, `FilterMenu`                                  |
+| 7.3 A business         | Detail                                     | `DetailLayout`, `Facts`, `Timeline`, `ConfirmSheet`                      |
+| 7.4 Look as a business | Banner over the app, plus a `ConfirmSheet` | `impersonate.ts`                                                         |
+| 7.5 Suspend and delete | `ConfirmSheet`; typed name for delete      | The business page                                                        |
+| 7.6 Treasury           | Overview, then lists                       | Treasury tabs                                                            |
+| 7.7 Operations         | Queue and list                             | Jobs, webhooks, email                                                    |
+| 7.8 Messages           | List and editor (Settings)                 |                                                                          |
+| 7.9 Data requests      | Queue                                      |                                                                          |
+| 7.10 Staff             | List and detail                            |                                                                          |

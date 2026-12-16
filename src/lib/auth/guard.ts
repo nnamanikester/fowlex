@@ -32,9 +32,15 @@ export class HttpError extends Error {
 export async function requireSession(): Promise<CurrentUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "unauthenticated", "Sign in first.");
-  // Every change for the rest of this request is logged as theirs, and held to their business.
-  setActor({ id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" });
+  // Every change for the rest of this request is logged as theirs (as Fowlex's, on a support
+  // visit), and held to their business.
+  setActor(
+    user.visit
+      ? { id: null, name: `${user.visit.byName} (Fowlex)`, origin: "system" }
+      : { id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" },
+  );
   setBusiness(user.businessId);
+  refuseOnReadOnlyVisit(user);
   await refuseWhenReadOnly(user);
   return actOn(user, await namedFarm());
 }
@@ -44,8 +50,9 @@ const requests = new AsyncLocalStorage<{ method: string; path: string }>();
 
 /**
  * What a read-only business may still change: paying (billing), the farm in view, what it has
- * seen, that someone opened it from their home screen, and its customers' own portal (a customer
- * paying the farm). Signing in and out, and the
+ * seen, that someone opened it from their home screen, its customers' own portal (a customer
+ * paying the farm), and the help centre (answering "Was this helpful?", asking Fowlex for help:
+ * never the books). Signing in and out, and the
  * account, are under /api/auth, which never asks for a business; exports are reads.
  */
 export const READ_ONLY_ALLOWED = [
@@ -54,7 +61,24 @@ export const READ_ONLY_ALLOWED = [
   "/api/activity/seen",
   "/api/home-screen",
   "/api/portal",
+  "/api/help",
+  // Putting Fowlex's message away changes nothing of the business's.
+  "/api/announcements",
 ];
+
+/**
+ * A change (anything but a read) during a read-only support visit: a 403, whatever the business.
+ * Ending the visit (/api/auth/visit/end) reads the session itself, so it's never refused.
+ */
+function refuseOnReadOnlyVisit(user: CurrentUser) {
+  const request = requests.getStore();
+  if (!user.visit?.readOnly || !request || ["GET", "HEAD", "OPTIONS"].includes(request.method)) return;
+  throw new HttpError(
+    403,
+    "visit_read_only",
+    "You're looking as this business, read-only: nothing can be saved. Ask for a visit that can change things if you need to.",
+  );
+}
 
 /** A business that didn't pay (src/lib/billing/status.ts isReadOnly) sees everything and changes nothing. */
 export const readOnlyRefusal = () =>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
@@ -121,6 +122,7 @@ export function NewInvoiceSheet({
       open
       onClose={() => !action.busy && onClose()}
       title="New invoice"
+      help={<HelpLink screen="sheet:new-invoice" />}
       subtitle={customer ? `For ${customer.name}` : "Bill a customer for delivered orders"}
       footer={
         <div className="space-y-2">

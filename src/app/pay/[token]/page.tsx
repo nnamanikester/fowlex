@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { PayView } from "./_components/pay-view";
 import { BrandStyle } from "@/components/brand-style";
 import { paletteFor } from "@/lib/brand/palette";
-import { payPage, returnFromCheckout } from "@/lib/collections/service";
+import { payLinkUnavailable, payPage, returnFromCheckout } from "@/lib/collections/service";
+import { UnavailablePage } from "@/components/kit/unavailable-page";
 import { paystackMode } from "@/lib/paystack/client";
 
 /** The tab says whose bill it is, in the business's own name. */
@@ -35,6 +36,8 @@ async function Pay({ params, searchParams }: Pick<PageProps<"/pay/[token]">, "pa
   const { token } = await params;
   const { reference } = await searchParams;
   // Back from checkout: Paystack says whether the money came in, never the address bar.
+  const closed = await payLinkUnavailable(token);
+  if (closed) return <UnavailablePage name={closed} />;
   const returned = typeof reference === "string" ? await returnFromCheckout(token, reference) : null;
   const data = await payPage(token);
   if (!data)

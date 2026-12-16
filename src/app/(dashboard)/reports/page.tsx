@@ -19,6 +19,7 @@ export default function ReportsPage({ searchParams }: PageProps<"/reports">) {
   return (
     <RequirePermission permission="finance.read">
       <PageHeader
+        help="/reports"
         title="Reports"
         description="Profit and loss, cash flow, spending, sales, who owes what and payroll. Each one downloads as a spreadsheet or a PDF."
       />

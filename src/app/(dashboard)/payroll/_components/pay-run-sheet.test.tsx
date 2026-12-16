@@ -41,6 +41,8 @@ function server(answer: unknown, status = 200) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
+      // The sheet's "How this works" asks for its guide: not part of paying.
+      if (path.startsWith("/api/help/")) return new Response(JSON.stringify({ screens: {} }), { status: 200 });
       asked.push(`${init?.method ?? "GET"} ${path}`);
       return new Response(JSON.stringify(answer), { status });
     }),

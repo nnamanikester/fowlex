@@ -67,7 +67,10 @@ export function DataTable<T>({
   phone = "cards",
   rowLabel,
   filtered = false,
+  density: initialDensity = "comfortable",
 }: {
+  /** How tall rows start ("compact" for ledgers); people can change it under Columns, remembered here. */
+  density?: "comfortable" | "compact";
   /** The toolbar's filters are hiding some rows: an empty table says so, and keeps its toolbar. */
   filtered?: boolean;
   /** What the table lists, for screen readers ("Invoices"). */
@@ -110,6 +113,8 @@ export function DataTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);
   const visible = columns.filter((c, i) => i === 0 || !hidden.has(c.id));
+  const [densityStored, storeDensity] = useStored(`fowlex:density:${label}`, initialDensity);
+  const compact = densityStored === "compact";
   const toggle = (id: string) => {
     const next = new Set(hidden);
     if (next.has(id)) next.delete(id);
@@ -217,27 +222,39 @@ export function DataTable<T>({
                   </Button>
                 }
               >
-                <fieldset id={panelId} className="space-y-1 p-1">
-                  <legend className="px-2 pb-1 text-xs font-semibold text-fg-muted">Show columns</legend>
-                  {columns.map((c, i) => (
-                    <label
-                      key={c.id}
-                      className={cn(
-                        "flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-sm text-fg",
-                        i === 0 ? "text-fg-subtle" : "cursor-pointer hover:bg-surface-subtle",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={i === 0 || !hidden.has(c.id)}
-                        disabled={i === 0}
-                        onChange={() => toggle(c.id)}
-                        className="size-4 accent-brand-solid"
-                      />
-                      {c.header}
-                    </label>
-                  ))}
-                </fieldset>
+                <div id={panelId} className="p-1">
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-fg hover:bg-surface-subtle">
+                    <input
+                      type="checkbox"
+                      checked={compact}
+                      onChange={() => storeDensity(compact ? "comfortable" : "compact")}
+                      className="size-4 accent-brand-solid"
+                    />
+                    Compact rows
+                  </label>
+                  <div aria-hidden className="mx-2 my-1 h-px bg-line" />
+                  <fieldset className="space-y-1">
+                    <legend className="px-2 pb-1 text-xs font-semibold text-fg-muted">Show columns</legend>
+                    {columns.map((c, i) => (
+                      <label
+                        key={c.id}
+                        className={cn(
+                          "flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-sm text-fg",
+                          i === 0 ? "text-fg-subtle" : "cursor-pointer hover:bg-surface-subtle",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={i === 0 || !hidden.has(c.id)}
+                          disabled={i === 0}
+                          onChange={() => toggle(c.id)}
+                          className="size-4 accent-brand-solid"
+                        />
+                        {c.header}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
               </Popover>
             )}
             {csv && (
@@ -366,7 +383,8 @@ export function DataTable<T>({
                   <td
                     key={c.id}
                     className={cn(
-                      "px-4 py-3 align-middle text-fg",
+                      "px-4 align-middle text-fg",
+                      compact ? "py-2" : "py-3",
                       c.align === "right" && "num text-right",
                       c.hideBelow && HIDE[c.hideBelow],
                       c.className,

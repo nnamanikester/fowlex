@@ -23,6 +23,7 @@ export default function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
   return (
     <RequirePermission permission="invoice.read">
       <PageHeader
+        help="/invoices"
         title="Invoices"
         description="What's billed and collected, how fast customers pay and what's late: then every invoice."
       />

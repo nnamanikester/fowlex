@@ -11,6 +11,7 @@ import { walletsMigration } from "./2026-12-24-wallets";
 import { billingBeforeLedgerMigration } from "./2026-12-25-billing-before-ledger";
 import { balanceHistoryMigration } from "./2026-12-26-balance-history";
 import { setUpMigration } from "./2026-12-27-set-up";
+import { helpGuidesMigration } from "./2026-12-28-help-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -31,4 +32,5 @@ export const MIGRATIONS: Migration[] = [
   billingBeforeLedgerMigration,
   balanceHistoryMigration,
   setUpMigration,
+  helpGuidesMigration,
 ];

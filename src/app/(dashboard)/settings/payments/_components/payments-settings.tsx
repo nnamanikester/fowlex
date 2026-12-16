@@ -37,7 +37,10 @@ export function PaymentsSettings({ initial }: { initial: PaymentsOverview }) {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <Panel title="How customers pay you" description="Change it any time. Invoices already sent keep how they said to pay.">
+      <Panel
+        title="How customers pay you"
+        description="Change it any time. Invoices already sent keep how they said to pay."
+      >
         <div className="space-y-3" role="radiogroup" aria-label="How customers pay">
           <Choice
             mark="radio"
@@ -99,7 +102,10 @@ export function PaymentsSettings({ initial }: { initial: PaymentsOverview }) {
           </Link>
         </Panel>
       ) : (
-        <Panel title="Your bank account on invoices" description="Where customers send money when they pay you directly.">
+        <Panel
+          title="Your bank account on invoices"
+          description="Where customers send money when they pay you directly."
+        >
           <p className="text-sm font-semibold text-fg">
             {view.farmBank
               ? `${view.farmBank.bankName} ${view.farmBank.accountNumber} (${view.farmBank.accountName})`

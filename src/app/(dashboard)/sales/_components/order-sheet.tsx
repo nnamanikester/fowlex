@@ -13,6 +13,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { PER_UNIT, type Pricing } from "@/lib/contracts/rules";
@@ -251,6 +252,7 @@ export function OrderSheet({
         open
         onClose={() => !action.busy && onClose()}
         title={delivering ? `Deliver ${order?.number}` : title}
+        help={<HelpLink screen="sheet:order" />}
         subtitle={
           order ? (
             <span className="inline-flex flex-wrap items-center gap-2">

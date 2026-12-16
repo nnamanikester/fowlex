@@ -46,6 +46,26 @@ const NOT_AUDITED = [
   "TermsAcceptance",
   // A sign-up's answers while it's set up: what setup makes with them is audited where it's made.
   "Onboarding",
+  // The help centre's guides: Fowlex's own, every change to one is in the admin audit log.
+  "HelpArticle",
+  // A person's "Was this helpful?" answer: a vote, not a record of the business (counted on the guide).
+  "HelpVote",
+  // A person's private message to Fowlex: not the business's books; what staff do with it is in the admin audit log.
+  "SupportRequest",
+  // Fowlex's own daily figures for its dashboard: worked out from records that are audited, never edited by anyone.
+  "MetricSnapshot",
+  // Staff's private notes on a business: Fowlex's, not the business's; each is in the admin audit log.
+  "BusinessNote",
+  // Staff looking as a business: each visit is in the admin audit log and the business's activity log as events.
+  "SupportVisit",
+  // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
+  "JobRun",
+  "EmailLog",
+  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
+  "Announcement",
+  "AnnouncementDismissal",
+  // The record of each request about a business's data: Fowlex's own, in the admin audit log too.
+  "DataRequest",
 ];
 
 const audited = isAudited;
