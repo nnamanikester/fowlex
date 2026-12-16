@@ -1,0 +1,547 @@
+import "server-only";
+
+import { type Types } from "mongoose";
+
+import { listSubscriptions, monthlyKobo } from "@/lib/billing/admin";
+import { priceOf, type PriceDeal } from "@/lib/billing/price";
+import type { Interval, SubscriptionStatus } from "@/lib/billing/status";
+import { type PeriodRange, monthIn, shiftDay } from "@/lib/analytics/period";
+import { today as lagosToday } from "@/lib/dates";
+import { connectDb } from "@/lib/db";
+import { type PlanView, toPlanView } from "@/lib/plans/service";
+import { asPlatform } from "@/lib/tenancy/context";
+import { walletMode } from "@/lib/wallets/mode";
+import { position } from "@/lib/wallets/platform";
+import { PAYSTACK_REGION } from "@/lib/wallets/treasury";
+import { BillingPaymentModel } from "@/models/billing-payment";
+import { BusinessModel } from "@/models/business";
+import { DealModel } from "@/models/deal";
+import { PlanModel } from "@/models/plan";
+import { SubscriptionModel } from "@/models/subscription";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
+
+/**
+ * The company's numbers for the console's dashboard (plan step 7.1), each worked out from the real
+ * records for a period, with the period before for its change and a series for its trend. Days and
+ * months are Lagos's.
+ *
+ * Two kinds of number:
+ * - **At a moment** (how things stand): monthly recurring revenue, the yearly run rate, paying
+ *   businesses, trials, money held for businesses, Fowlex's own money. The period's figure is at
+ *   its end; the change is against the end of the period before; each point of the trend is at the
+ *   end of its day or month. Now (a period that ends today) is read live.
+ * - **Over a period** (what happened): trial-to-paid, churn, failed payments, new sign-ups, VAT
+ *   collected, Fowlex's charges earned. The figure is the period's total; the change is against
+ *   the period before's; each point is its day's or month's.
+ *
+ * Definitions (written on the dashboard too), after Stripe Billing's:
+ * - **Monthly recurring revenue (MRR):** what every subscription that's paying, or being chased to
+ *   pay (active, past due, in grace), and isn't paused, brings in a month: its price after its
+ *   deal, before VAT (priceOf), a yearly price spread over twelve. Now, it's exactly the
+ *   Subscriptions list's monthly revenue (listSubscriptions). Before now, a subscription counts
+ *   from what it paid for then: the plan, interval and farms of the period paid for that covers the
+ *   moment (or, for one being chased now, since it fell due), priced with its deal at that moment.
+ * - **Yearly run rate:** MRR × 12.
+ * - **Paying businesses:** subscriptions counted in MRR with more than ₦0 a month (a 100% deal
+ *   isn't paying).
+ * - **Trials:** trialing now; before now, those whose trial had begun and not yet ended.
+ * - **Trial to paid:** of the trials that ended in the period, the share that paid Fowlex (a
+ *   successful subscription payment of more than ₦0, by now).
+ * - **Churn:** businesses that had paid and stopped in the period: cancelled, or read-only after
+ *   their payments failed. Its rate is against the paying businesses at the period's start.
+ * - **Failed payments:** subscription charges that didn't go through in the period.
+ * - **New sign-ups:** businesses made in the period.
+ * - **VAT collected:** the VAT on successful subscription payments in the period (refunded ones
+ *   left out).
+ * - **Money held for businesses:** every business wallet together (in this server's mode): money
+ *   Fowlex owes businesses.
+ * - **Fowlex's own money (profit or loss):** the platform wallet (Fowlex's Paystack balance) less
+ *   what's held for businesses (src/lib/wallets/platform.ts). Negative is a loss, shown as it is.
+ * - **Fowlex's charges earned:** on money that moved through wallets (payments in, deposits, payouts,
+ *   withdrawals), what the platform wallet kept beyond what businesses got: Fowlex's charge, net of
+ *   any difference in Paystack's fee.
+ */
+
+export const AT_MOMENT = ["mrr", "arr", "paying", "trials", "held", "ours"] as const;
+export const OVER_PERIOD = ["trialToPaid", "churn", "failedPayments", "signUps", "vat", "charges"] as const;
+export type MetricKey = (typeof AT_MOMENT)[number] | (typeof OVER_PERIOD)[number];
+
+/** Whether an address names one of the dashboard's numbers (`?metric=`). */
+export const isMetricKey = (raw: unknown): raw is MetricKey =>
+  (AT_MOMENT as readonly unknown[]).includes(raw) || (OVER_PERIOD as readonly unknown[]).includes(raw);
+
+/** A point on a trend: its days, a label, and the figure. */
+export type Point = { from: string; to: string; value: number };
+
+export type Metric = {
+  key: MetricKey;
+  value: number;
+  previous: number;
+  series: Point[];
+  /** More to say about it: a rate, an amount, a count. */
+  detail?: Record<string, number>;
+};
+
+export type PlanShare = { plan: string; mrrKobo: number; businesses: number };
+
+export type CompanyMetrics = {
+  from: string;
+  to: string;
+  previous: { from: string; to: string };
+  /** Points by day for a period of two months or less; by month beyond. */
+  step: "day" | "month";
+  metrics: Record<MetricKey, Metric>;
+  /** MRR by plan, at the period's end (now, when it ends today), biggest first. */
+  byPlan: PlanShare[];
+  /** What waits on someone now. */
+  attention: { pastDue: number; grace: number; trialsEnding: number };
+  mode: "test" | "live";
+  asOf: string;
+};
+
+/** A period this long or shorter is drawn day by day. */
+export const DAILY_MAX_DAYS = 62;
+/** Trials ending within this many days are flagged. */
+export const TRIAL_SOON_DAYS = 7;
+
+const DAY_MS = 86_400_000;
+/** The last moment of a Lagos day (Lagos keeps UTC+1 all year). */
+export const endOfDay = (day: string) => new Date(Date.parse(`${day}T23:59:59.999+01:00`));
+/** The first moment of a Lagos day. */
+export const startOfDay = (day: string) => new Date(Date.parse(`${day}T00:00:00+01:00`));
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) + 1;
+
+/** The buckets a range is drawn in: each day, or each month (its days in the range). */
+export function bucketsOf(range: { from: string; to: string; months: string[] }): {
+  step: "day" | "month";
+  buckets: { from: string; to: string }[];
+} {
+  if (daysBetween(range.from, range.to) <= DAILY_MAX_DAYS) {
+    const buckets: { from: string; to: string }[] = [];
+    for (let d = range.from; d <= range.to; d = shiftDay(d, 1)) buckets.push({ from: d, to: d });
+    return { step: "day", buckets };
+  }
+  return { step: "month", buckets: range.months.map((m) => monthIn(range, m)) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the records say
+
+type SubRow = {
+  _id: Types.ObjectId;
+  businessId: Types.ObjectId;
+  planId: Types.ObjectId;
+  interval: Interval;
+  farmsPaidFor?: number;
+  status: SubscriptionStatus;
+  statusChangedAt?: Date | null;
+  pausedAt?: Date | null;
+  cancelledAt?: Date | null;
+  trialEndsAt?: Date | null;
+  pastDueSince?: Date | null;
+  createdAt: Date;
+};
+type PayRow = {
+  businessId: Types.ObjectId;
+  status: string;
+  planId: Types.ObjectId | null;
+  interval: Interval;
+  farms: number;
+  periodStart: Date | null;
+  periodEnd: Date | null;
+  amountKobo: number;
+  vatKobo: number;
+  paidAt: Date | null;
+  createdAt: Date;
+};
+type DealRow = PriceDeal & { businessId: Types.ObjectId; startsAt: Date; endsAt: Date | null; endedAt: Date | null };
+
+type Book = {
+  subs: SubRow[];
+  /** Successful subscription payments, by business, oldest period first. */
+  paid: Map<string, PayRow[]>;
+  failed: PayRow[];
+  plans: Map<string, PlanView>;
+  deals: Map<string, DealRow[]>;
+};
+
+async function readBook(): Promise<Book> {
+  const [subs, payments, plans, deals] = await Promise.all([
+    SubscriptionModel.find(
+      {},
+      {
+        businessId: 1,
+        planId: 1,
+        interval: 1,
+        farmsPaidFor: 1,
+        status: 1,
+        statusChangedAt: 1,
+        pausedAt: 1,
+        cancelledAt: 1,
+        trialEndsAt: 1,
+        pastDueSince: 1,
+        createdAt: 1,
+      },
+    ).lean<SubRow[]>(),
+    BillingPaymentModel.find(
+      { kind: "subscription", status: { $in: ["success", "failed"] } },
+      {
+        businessId: 1,
+        status: 1,
+        planId: 1,
+        interval: 1,
+        farms: 1,
+        periodStart: 1,
+        periodEnd: 1,
+        amountKobo: 1,
+        vatKobo: 1,
+        paidAt: 1,
+        createdAt: 1,
+      },
+    ).lean<PayRow[]>(),
+    PlanModel.find({}).lean(),
+    DealModel.find({}, { businessId: 1, kind: 1, value: 1, applies: 1, startsAt: 1, endsAt: 1, endedAt: 1 }).lean<
+      DealRow[]
+    >(),
+  ]);
+  const paid = new Map<string, PayRow[]>();
+  for (const p of payments.filter((x) => x.status === "success").sort((a, b) => +startOf(a) - +startOf(b))) {
+    const key = String(p.businessId);
+    paid.set(key, [...(paid.get(key) ?? []), p]);
+  }
+  const byBusiness = new Map<string, DealRow[]>();
+  for (const d of deals) byBusiness.set(String(d.businessId), [...(byBusiness.get(String(d.businessId)) ?? []), d]);
+  return {
+    subs,
+    paid,
+    failed: payments.filter((p) => p.status === "failed"),
+    plans: new Map(plans.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])])),
+    deals: byBusiness,
+  };
+}
+
+/** When a payment's period begins (a checkout's is when it was paid). */
+const startOf = (p: PayRow) => p.periodStart ?? p.paidAt ?? p.createdAt;
+
+/** The deal in force for a business at `at` (as dealAt, from what's loaded). */
+export function dealIn(deals: DealRow[] | undefined, at: Date): PriceDeal | null {
+  const deal = (deals ?? [])
+    .filter((d) => d.startsAt <= at && (!d.endsAt || d.endsAt > at) && (!d.endedAt || d.endedAt > at))
+    .sort((a, b) => +b.startsAt - +a.startsAt)[0];
+  return deal ? { kind: deal.kind, value: deal.value, applies: deal.applies } : null;
+}
+
+/**
+ * What one subscription brought in a month at `at` (before now), and its plan: from the period it
+ * had paid for then, or, for one being chased to pay now, its terms since it fell due. Null when it
+ * wasn't earning (not yet paid for, cancelled, paused, or between periods unpaid).
+ */
+function earningAt(book: Book, sub: SubRow, at: Date): { monthly: number; plan: string } | null {
+  if (sub.cancelledAt && sub.cancelledAt <= at) return null;
+  if (sub.pausedAt && sub.pausedAt <= at) return null;
+  const covering = [...(book.paid.get(String(sub.businessId)) ?? [])]
+    .reverse()
+    .find((p) => startOf(p) <= at && (!p.periodEnd || at < p.periodEnd));
+  const chased =
+    !covering && ["past_due", "grace"].includes(sub.status) && !!sub.pastDueSince && sub.pastDueSince <= at;
+  if (!covering && !chased) return null;
+  const terms = covering
+    ? { planId: covering.planId ?? sub.planId, interval: covering.interval, farms: covering.farms }
+    : { planId: sub.planId, interval: sub.interval, farms: sub.farmsPaidFor ?? 1 };
+  const plan = book.plans.get(String(terms.planId));
+  if (!plan) return null;
+  const price = priceOf({
+    plan,
+    interval: terms.interval,
+    farms: terms.farms,
+    deal: dealIn(book.deals.get(String(sub.businessId)), at),
+    settings: { vatOn: false, vatRate: 0 },
+  });
+  return { monthly: monthlyKobo(price.afterDeal, terms.interval), plan: plan.name };
+}
+
+type Standing = { mrr: number; paying: number; trials: number; byPlan: PlanShare[] };
+
+const sharesOf = (rows: { plan: string; monthly: number }[]): PlanShare[] => {
+  const by = new Map<string, PlanShare>();
+  for (const r of rows) {
+    if (r.monthly <= 0) continue;
+    const share = by.get(r.plan) ?? { plan: r.plan, mrrKobo: 0, businesses: 0 };
+    share.mrrKobo += r.monthly;
+    share.businesses += 1;
+    by.set(r.plan, share);
+  }
+  return [...by.values()].sort((a, b) => b.mrrKobo - a.mrrKobo || a.plan.localeCompare(b.plan));
+};
+
+/** How subscriptions stood at a moment before now. */
+function standingAt(book: Book, at: Date): Standing {
+  const rows: { plan: string; monthly: number }[] = [];
+  let trials = 0;
+  for (const sub of book.subs) {
+    if (sub.createdAt > at) continue;
+    const earning = earningAt(book, sub, at);
+    if (earning) rows.push(earning);
+    else if (sub.trialEndsAt && at < sub.trialEndsAt && !(sub.cancelledAt && sub.cancelledAt <= at)) trials++;
+  }
+  return {
+    mrr: rows.reduce((sum, r) => sum + r.monthly, 0),
+    paying: rows.filter((r) => r.monthly > 0).length,
+    trials,
+    byPlan: sharesOf(rows),
+  };
+}
+
+/** How subscriptions stand now: the Subscriptions list's own figures. */
+async function standingNow(): Promise<Standing & { pastDue: number; grace: number }> {
+  const { rows, mrrKobo, counts } = await listSubscriptions();
+  return {
+    mrr: mrrKobo,
+    paying: rows.filter((r) => r.mrrKobo > 0).length,
+    trials: counts.trialing,
+    byPlan: sharesOf(rows.map((r) => ({ plan: r.plan, monthly: r.mrrKobo }))),
+    pastDue: counts.past_due,
+    grace: counts.grace,
+  };
+}
+
+const within = (d: Date | null | undefined, from: Date, to: Date) => !!d && d >= from && d <= to;
+
+/** Trials that ended between two moments, and how many of them paid. */
+function trialsEnded(book: Book, from: Date, to: Date, now: Date) {
+  const end = to < now ? to : now;
+  let ended = 0;
+  let converted = 0;
+  for (const sub of book.subs) {
+    if (!within(sub.trialEndsAt, from, end)) continue;
+    ended++;
+    const paid = (book.paid.get(String(sub.businessId)) ?? []).some(
+      (p) => p.amountKobo > 0 && !!p.paidAt && p.paidAt >= sub.createdAt && p.paidAt <= now,
+    );
+    if (paid) converted++;
+  }
+  return { ended, converted, rate: ended ? Math.round((converted / ended) * 1000) / 10 : 0 };
+}
+
+/** Businesses that had paid and stopped between two moments: cancelled, or read-only after failing to pay. */
+function churnedIn(book: Book, from: Date, to: Date) {
+  let churned = 0;
+  for (const sub of book.subs) {
+    const stoppedAt = sub.cancelledAt ?? (sub.status === "read_only" ? sub.statusChangedAt : null);
+    if (!within(stoppedAt, from, to)) continue;
+    const hadPaid = (book.paid.get(String(sub.businessId)) ?? []).some(
+      (p) => p.amountKobo > 0 && !!p.paidAt && p.paidAt < stoppedAt!,
+    );
+    if (hadPaid) churned++;
+  }
+  return churned;
+}
+
+function failedIn(book: Book, from: Date, to: Date) {
+  const rows = book.failed.filter((p) => within(p.createdAt, from, to));
+  return { count: rows.length, amountKobo: rows.reduce((s, p) => s + p.amountKobo, 0) };
+}
+
+function vatIn(book: Book, from: Date, to: Date) {
+  let vat = 0;
+  for (const list of book.paid.values()) for (const p of list) if (within(p.paidAt, from, to)) vat += p.vatKobo;
+  return vat;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wallets
+
+type WalletDay = { day: string; platform: number; business: number; platformFlow: number; businessFlow: number };
+
+/** Categories where Fowlex's charge is earned: money moving through wallets. */
+const FLOWS = ["payment", "deposit", "payout", "withdrawal"];
+
+/** Each Lagos day's movement on the platform wallet and on business wallets, in this mode. */
+async function walletDays(mode: "test" | "live"): Promise<WalletDay[]> {
+  const net = {
+    $cond: [
+      { $eq: ["$direction", "credit"] },
+      { $subtract: ["$amount", "$charge"] },
+      { $multiply: [{ $add: ["$amount", "$charge"] }, -1] },
+    ],
+  };
+  const rows = await WalletTransactionModel.aggregate<{
+    _id: { day: string; owner: string };
+    net: number;
+    flow: number;
+  }>([
+    {
+      $match: {
+        mode,
+        countryCode: PAYSTACK_REGION.countryCode,
+        currency: PAYSTACK_REGION.currency,
+        status: { $in: ["success", "reversed"] },
+      },
+    },
+    {
+      $group: {
+        _id: {
+          day: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: { $ifNull: ["$settledAt", "$createdAt"] },
+              timezone: "Africa/Lagos",
+            },
+          },
+          owner: "$ownerType",
+        },
+        net: { $sum: net },
+        flow: { $sum: { $cond: [{ $in: ["$category", FLOWS] }, net, 0] } },
+      },
+    },
+  ]);
+  const byDay = new Map<string, WalletDay>();
+  for (const r of rows) {
+    const day = byDay.get(r._id.day) ?? { day: r._id.day, platform: 0, business: 0, platformFlow: 0, businessFlow: 0 };
+    if (r._id.owner === "platform") {
+      day.platform += r.net;
+      day.platformFlow += r.flow;
+    } else {
+      day.business += r.net;
+      day.businessFlow += r.flow;
+    }
+    byDay.set(r._id.day, day);
+  }
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** What the wallets held at the end of a Lagos day: platform, businesses, and ours. */
+function walletsAt(days: WalletDay[], day: string) {
+  let platform = 0;
+  let held = 0;
+  for (const d of days) {
+    if (d.day > day) break;
+    platform += d.platform;
+    held += d.business;
+  }
+  return { platform, held, ours: platform - held };
+}
+
+/** Fowlex's charges earned over days: what the platform kept beyond what businesses got. */
+const chargesIn = (days: WalletDay[], from: string, to: string) =>
+  days.filter((d) => d.day >= from && d.day <= to).reduce((s, d) => s + d.platformFlow - d.businessFlow, 0);
+
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The dashboard's numbers for `period` (src/lib/analytics/period.ts), as of `now`. See the top of
+ * this file for what each one is.
+ */
+export async function companyMetrics(period: PeriodRange, now: Date = new Date()): Promise<CompanyMetrics> {
+  await connectDb();
+  return asPlatform(async () => {
+    const mode = walletMode();
+    const today = lagosToday(now);
+    const [book, live, days, wallets] = await Promise.all([
+      readBook(),
+      standingNow(),
+      walletDays(mode),
+      position(PAYSTACK_REGION, mode),
+    ]);
+    const { step, buckets } = bucketsOf(period);
+
+    // A moment's standing: live for today (or later), from the records before.
+    const standing = (day: string) => (day >= today ? live : standingAt(book, endOfDay(day)));
+    const money = (day: string) =>
+      day >= today ? { platform: wallets.platform, held: wallets.held, ours: wallets.ours } : walletsAt(days, day);
+
+    const atEnd = standing(period.to);
+    const atPrevEnd = standing(period.previous.to);
+    const moneyEnd = money(period.to);
+    const moneyPrev = money(period.previous.to);
+    const pointStanding = buckets.map((b) => ({ ...b, s: standing(b.to), m: money(b.to) }));
+
+    const atMoment = (key: MetricKey, pick: (s: Standing) => number): Metric => ({
+      key,
+      value: pick(atEnd),
+      previous: pick(atPrevEnd),
+      series: pointStanding.map(({ from, to, s }) => ({ from, to, value: pick(s) })),
+    });
+    const inMoney = (
+      key: MetricKey,
+      pick: (m: { held: number; ours: number; platform: number }) => number,
+    ): Metric => ({
+      key,
+      value: pick(moneyEnd),
+      previous: pick(moneyPrev),
+      series: pointStanding.map(({ from, to, m }) => ({ from, to, value: pick(m) })),
+    });
+    const span = (b: { from: string; to: string }) => [startOfDay(b.from), endOfDay(b.to)] as const;
+    const overPeriod = (
+      key: MetricKey,
+      of: (from: Date, to: Date, r: { from: string; to: string }) => number,
+    ): Metric => ({
+      key,
+      value: of(...span(period), period),
+      previous: of(...span(period.previous), period.previous),
+      series: buckets.map((b) => ({ ...b, value: of(...span(b), b) })),
+    });
+
+    const trialsNow = trialsEnded(book, ...span(period), now);
+    const trialsBefore = trialsEnded(book, ...span(period.previous), now);
+    const churn = overPeriod("churn", (f, t) => churnedIn(book, f, t));
+    const payingAtStart = standing(shiftDay(period.from, -1)).paying;
+    const failed = overPeriod("failedPayments", (f, t) => failedIn(book, f, t).count);
+    const signUps = await signUpsSince(period.previous.from);
+
+    const soon = new Date(now.getTime() + TRIAL_SOON_DAYS * DAY_MS);
+    const metrics: Record<MetricKey, Metric> = {
+      mrr: atMoment("mrr", (s) => s.mrr),
+      arr: atMoment("arr", (s) => s.mrr * 12),
+      paying: atMoment("paying", (s) => s.paying),
+      trials: atMoment("trials", (s) => s.trials),
+      held: inMoney("held", (m) => m.held),
+      ours: { ...inMoney("ours", (m) => m.ours), detail: { platform: moneyEnd.platform } },
+      trialToPaid: {
+        ...overPeriod("trialToPaid", (f, t) => trialsEnded(book, f, t, now).rate),
+        detail: { ended: trialsNow.ended, converted: trialsNow.converted, previousEnded: trialsBefore.ended },
+      },
+      churn: {
+        ...churn,
+        detail: { rate: payingAtStart ? Math.round((churn.value / payingAtStart) * 1000) / 10 : 0, payingAtStart },
+      },
+      failedPayments: { ...failed, detail: { amountKobo: failedIn(book, ...span(period)).amountKobo } },
+      signUps: overPeriod("signUps", (_f, _t, r) => signUps(r)),
+      vat: overPeriod("vat", (f, t) => vatIn(book, f, t)),
+      charges: overPeriod("charges", (_f, _t, r) => chargesIn(days, r.from, r.to)),
+    };
+
+    return {
+      from: period.from,
+      to: period.to,
+      previous: { from: period.previous.from, to: period.previous.to },
+      step,
+      metrics,
+      byPlan: atEnd.byPlan,
+      attention: {
+        pastDue: live.pastDue,
+        grace: live.grace,
+        trialsEnding: book.subs.filter(
+          (s) => s.status === "trialing" && !!s.trialEndsAt && s.trialEndsAt > now && s.trialEndsAt <= soon,
+        ).length,
+      },
+      mode,
+      asOf: now.toISOString(),
+    };
+  });
+}
+
+/** New businesses by Lagos day since `earliest`, read once; counts any range of days from them. */
+async function signUpsSince(earliest: string) {
+  const rows = await BusinessModel.aggregate<{ _id: string; n: number }>([
+    { $match: { createdAt: { $gte: startOfDay(earliest) } } },
+    {
+      $group: {
+        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Africa/Lagos" } },
+        n: { $sum: 1 },
+      },
+    },
+  ]);
+  return (r: { from: string; to: string }) =>
+    rows.filter((d) => d._id >= r.from && d._id <= r.to).reduce((s, d) => s + d.n, 0);
+}

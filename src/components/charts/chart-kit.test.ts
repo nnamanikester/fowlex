@@ -14,6 +14,11 @@ describe("formatValue", () => {
     expect(formatValue(12_500, "count", true)).toBe("12.5K");
     expect(formatValue(1190, "count")).toBe("1,190");
   });
+
+  it("shows a rate as a percentage, to one decimal", () => {
+    expect(formatValue(66.666, "percent")).toBe("66.7%");
+    expect(formatValue(50, "percent", true)).toBe("50%");
+  });
 });
 
 describe("valueDomain", () => {

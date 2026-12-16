@@ -89,10 +89,15 @@ export function MetricCard({
           </span>
         )}
       </p>
-      {spark && <Sparkline values={spark} className="mt-3" />}
+      {spark && (
+        <div className="mt-auto pt-3">
+          <Sparkline values={spark} />
+        </div>
+      )}
     </>
   );
-  const frame = "relative flex min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card";
+  // As tall as the tallest card in its row, so a row reads as one.
+  const frame = "relative flex h-full min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card";
   if (!href) return <div className={cn(frame, "border-line")}>{body}</div>;
   return (
     <Link
