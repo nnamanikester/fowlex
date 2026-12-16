@@ -12,6 +12,7 @@ import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
 import { readOnlyNow } from "@/lib/billing/subscriptions";
+import { tagRequest } from "@/lib/observability/tags";
 
 /** A refusal an API route turns into a JSON error. */
 export class HttpError extends Error {
@@ -51,6 +52,8 @@ export async function requireSession(): Promise<CurrentUser> {
       : { id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" },
   );
   setBusiness(user.businessId);
+  // What this request reports to Sentry (when it's on) carries their ids, never their name.
+  await tagRequest({ businessId: user.businessId, userId: user.id, route: requests.getStore()?.path, app: "app" });
   refuseOnReadOnlyVisit(user);
   await refuseWhenReadOnly(user);
   return actOn(user, await namedFarm());

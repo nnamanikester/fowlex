@@ -557,3 +557,16 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
 - In `apiRoute`/`adminRoute` a `RateLimited` throw becomes the 429; routes outside them use
   `refusal429`. Public pages (pay link, order page) use `pageWait` and show `BusyPage`.
 - A new public door (no session, or one that sends email or starts a payment) gets a rule.
+
+## Errors and uptime
+
+- Sentry (`@sentry/nextjs`) runs only when `SENTRY_DSN` (server: app and console) or
+  `NEXT_PUBLIC_SENTRY_DSN` (browser) is set: `src/instrumentation.ts`, `src/instrumentation-client.ts`
+  and `reportError` in the error screens load it on demand; without a DSN nothing is loaded. Source
+  maps upload only with `SENTRY_AUTH_TOKEN`.
+- Every event, transaction and breadcrumb passes `scrubEvent` (`src/lib/observability/scrub.ts`):
+  tags `businessId`, `userId`, `route`, `app` only; no names, emails, phones, amounts, bodies,
+  cookies, queries, extras or stack variables. `requireSession`/`requireAdmin` tag the request
+  (`tagRequest`). Never put personal data in an error's message on purpose all the same.
+- `/api/healthz` (and the console's own, `admin…/api/healthz`) pings the database: 200 `{ ok: true }`
+  or 503, no sign-in, never cached. The owner's monitor and status page: `docs/operations.md`.

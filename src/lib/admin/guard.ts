@@ -11,6 +11,7 @@ import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
 import { setActor, withAuditContext } from "@/lib/audit/context";
 import { errorResponse, HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { tagRequest } from "@/lib/observability/tags";
 import { asPlatform, TenantError } from "@/lib/tenancy/context";
 import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
 
@@ -58,6 +59,8 @@ export async function requireAdmin(): Promise<AdminUser> {
   // records are logged in its trail as Fowlex's.
   setAdmin(admin);
   setActor({ id: null, name: `${admin.name} (Fowlex)`, origin: "system" });
+  // What this request reports to Sentry (when it's on): the staff member's id, from the console.
+  await tagRequest({ userId: admin.id, app: "console" });
   return admin;
 }
 
