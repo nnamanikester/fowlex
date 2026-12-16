@@ -34,6 +34,8 @@ import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
+import { EmailLogModel } from "./email-log";
+import { JobRunModel } from "./job-run";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { PasswordResetModel } from "./password-reset";
@@ -110,6 +112,8 @@ export const ALL_MODELS = [
   InviteModel,
   InvoiceModel,
   MetricSnapshotModel,
+  EmailLogModel,
+  JobRunModel,
   MigrationRunModel,
   OnboardingModel,
   PasswordResetModel,

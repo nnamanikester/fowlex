@@ -25,6 +25,7 @@ export const ADMIN_CHANGES = [
   "help.edit",
   "support.reply",
   "notes.write",
+  "operations.run",
 ] as const;
 export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
 export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;

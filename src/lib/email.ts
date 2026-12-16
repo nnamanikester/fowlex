@@ -1,5 +1,9 @@
 import "server-only";
 
+import mongoose from "mongoose";
+
+import { EmailLogModel } from "@/models/email-log";
+
 export type Email = {
   to: string;
   subject: string;
@@ -33,6 +37,7 @@ export async function sendEmail(email: Email) {
   if (!key) {
     outbox().push({ ...email, at: new Date().toISOString() });
     console.info(`\n[email] To: ${email.to}\n[email] Subject: ${email.subject}\n${email.text}\n`);
+    await logEmail(email, "outbox");
     return;
   }
   const response = await fetch("https://api.resend.com/emails", {
@@ -50,5 +55,29 @@ export async function sendEmail(email: Email) {
       ...(email.attachments?.length && { attachments: email.attachments }),
     }),
   });
-  if (!response.ok) throw new Error(`Resend refused the email (${response.status}): ${await response.text()}`);
+  if (!response.ok) {
+    const error = `Resend refused the email (${response.status}): ${await response.text()}`;
+    await logEmail(email, "failed", { error });
+    throw new Error(error);
+  }
+  const sent = (await response.json().catch(() => ({}))) as { id?: string };
+  await logEmail(email, "sent", { providerId: sent.id ?? null });
+}
+
+/**
+ * Keeps a line for each email (src/models/email-log.ts) for the console's Operations page: never
+ * its body, and never in the way of sending. Only with the database already connected: a script
+ * or a test without one sends as before.
+ */
+async function logEmail(
+  email: Email,
+  status: "sent" | "outbox" | "failed",
+  { providerId = null, error = "" }: { providerId?: string | null; error?: string } = {},
+) {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    await EmailLogModel.create({ to: email.to, subject: email.subject, status, providerId, error, at: new Date() });
+  } catch (e) {
+    console.error("[email] logging", e);
+  }
 }

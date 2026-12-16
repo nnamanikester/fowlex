@@ -180,8 +180,8 @@ describe("the admin shell's navigation, by permission", () => {
     const keys = ADMIN_NAV.map((i) => i.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(ADMIN_GROUPS.flatMap((g) => g.items)).toEqual(ADMIN_NAV);
-    // Only Operations is still to come.
-    expect(ADMIN_NAV.filter((i) => i.phase).map((i) => i.href)).toEqual(["/operations"]);
+    // Every page is built.
+    expect(ADMIN_NAV.filter((i) => i.phase)).toEqual([]);
   });
 
   it("tells screens what the role may do, and why not", () => {

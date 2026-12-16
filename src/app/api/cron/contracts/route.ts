@@ -1,11 +1,4 @@
-import { NextResponse } from "next/server";
+import { cronRoute } from "@/lib/operations/jobs";
 
-import { runAs, SCHEDULE } from "@/lib/audit/context";
-import { fromCron } from "@/lib/cron";
-import { sendEndingWarnings } from "@/lib/contracts/service";
-
-/** Daily (vercel.json): warns owners and sales about contracts ending within 30 days. Vercel sends CRON_SECRET. */
-export async function GET(request: Request) {
-  if (!fromCron(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  return NextResponse.json({ warned: await runAs(SCHEDULE, () => sendEndingWarnings(new URL(request.url).origin)) });
-}
+/** Vercel's cron (vercel.json), with CRON_SECRET: the job "contracts" (src/lib/operations/jobs.ts), its run recorded. */
+export const GET = cronRoute("contracts");

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
-import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner, VisitBanner } from "@/components/kit";
+import { MaintenanceBanner, PaymentDueBanner, ReadOnlyBanner, TestModeBanner, VisitBanner } from "@/components/kit";
 import { InstallBanner, ReportHomeScreen } from "@/components/install/install-banner";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
@@ -16,6 +16,7 @@ import { appNameOf } from "@/lib/settings/rules";
 import { pendingApprovals } from "@/lib/expenses/service";
 import { waitingCountTotal } from "@/lib/inventory/counts";
 import { paystackMode } from "@/lib/paystack/client";
+import { maintenanceNow } from "@/lib/operations/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { farmOptions } from "@/lib/farms/options";
 import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
@@ -58,8 +59,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due] = await Promise.all(
-    [
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due, maintenance] =
+    await Promise.all([
       can(role, "batch.read") ? batchesInView() : [],
       can(role, "inventory.read") ? each(loadItems) : [],
       can(role, "expense.approve") ? pendingApprovals(businessId) : 0,
@@ -73,8 +74,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       loadEntitlements(businessId),
       readOnlyNow(businessId),
       paymentDueNow(businessId),
-    ],
-  );
+      maintenanceNow(),
+    ]);
   // Items at or under their reorder level on Inventory; expenses waiting for an owner on Expenses.
   // Running low, or used and never bought: either needs a purchase.
   const low = items.filter((i) => !i.archived && (i.low || i.onHand < 0)).length + counts;
@@ -86,6 +87,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   // Fowlex's support looking as this business says so first, the whole time.
   const banner = user.visit ? (
     <VisitBanner byName={user.visit.byName} readOnly={user.visit.readOnly} endsAt={user.visit.endsAt} />
+  ) : maintenance ? (
+    <MaintenanceBanner message={maintenance.message} until={maintenance.until} />
   ) : readOnly ? (
     <ReadOnlyBanner canPay={can(role, "settings.manage")} />
   ) : due ? (

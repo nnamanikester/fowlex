@@ -58,6 +58,9 @@ const NOT_AUDITED = [
   "BusinessNote",
   // Staff looking as a business: each visit is in the admin audit log and the business's activity log as events.
   "SupportVisit",
+  // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
+  "JobRun",
+  "EmailLog",
 ];
 
 const audited = isAudited;
