@@ -164,6 +164,8 @@ function Composer({ plans, onSent }: { plans: Plan[]; onSent: () => void }) {
       setStartsAt("");
       setEndsAt("");
       setEmail(false);
+      // Ready for the next one, where it starts.
+      document.getElementById("message-title")?.focus();
       onSent();
     } catch (err) {
       setProblem(asProblem(err));
@@ -244,7 +246,16 @@ function Composer({ plans, onSent }: { plans: Plan[]; onSent: () => void }) {
               <ul aria-label="Businesses found" className="flex flex-wrap gap-2">
                 {found.map((f) => (
                   <li key={f.id}>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => setBusiness(f)}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setBusiness(f);
+                        // The button goes once chosen: keep the place on the field, not lost to the page.
+                        document.getElementById("message-business")?.focus();
+                      }}
+                    >
                       {f.name}
                     </Button>
                   </li>

@@ -117,6 +117,8 @@ describe("the console's messages (plan step 7.8)", () => {
     fireEvent.click(form.getByRole("switch", { name: "Email it to the owners too" }));
     fireEvent.click(form.getByRole("button", { name: "Send" }));
     await waitFor(() => expect((form.getByLabelText("Title") as HTMLInputElement).value).toBe(""));
+    // Sent: ready for the next one, at its title.
+    expect(document.activeElement).toBe(form.getByLabelText("Title"));
     const sent = calls.filter((c) => c.method === "POST").at(-1)!.body!;
     expect(sent).toMatchObject({
       kind: "notice",
@@ -141,6 +143,8 @@ describe("the console's messages (plan step 7.8)", () => {
     fireEvent.change(form.getByLabelText("Business"), { target: { value: "harb" } });
     fireEvent.click(await form.findByRole("button", { name: "Harbour Birds" }));
     expect((form.getByLabelText("Business") as HTMLInputElement).value).toBe("Harbour Birds");
+    // Choosing keeps the place on the field.
+    expect(document.activeElement).toBe(form.getByLabelText("Business"));
     expect(form.queryByRole("list", { name: "Businesses found" })).toBeNull();
     fireEvent.change(form.getByLabelText("Title"), { target: { value: "Hello" } });
     fireEvent.change(form.getByLabelText("Message"), { target: { value: "Just you." } });
