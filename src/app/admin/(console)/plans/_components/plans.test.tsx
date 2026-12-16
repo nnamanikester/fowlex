@@ -55,6 +55,7 @@ const plan = (fields: Partial<CatalogPlan> & { key: string; name: string }): Cat
   businesses: 0,
   byVersion: [],
   trialing: 0,
+  paying: 0,
   movingAtRenewal: 0,
   mrrKobo: 0,
   ...fields,
@@ -64,6 +65,7 @@ const STARTER = plan({
   name: "Starter",
   isDefault: true,
   subscribers: 6,
+  paying: 5,
   byVersion: [{ version: 1, subscribers: 6 }],
   mrrKobo: 12_500_000,
   trialing: 1,
@@ -141,6 +143,8 @@ describe("the plans catalog (the plans redo)", () => {
     expect(pro.getByText("2 businesses moving at renewal")).toBeTruthy();
     expect(within(plans.getByRole("link", { name: "Open Enterprise" })).getByText("By deal")).toBeTruthy();
     expect(within(plans.getByRole("link", { name: "Open Starter" })).getByText("Default")).toBeTruthy();
+    // On it, and how many of them pay: nobody reads the first as paying.
+    expect(within(plans.getByRole("link", { name: "Open Starter" })).getByText("(5 paying)")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Add a plan/ }).getAttribute("href")).toBe("/plans/new");
 
     fireEvent.click(screen.getByRole("button", { name: /^Archived/ }));
@@ -310,6 +314,9 @@ describe("a plan's record", () => {
     expect(pays.getByRole("row", { name: /^5 farms, monthly/ }).textContent).toContain("₦145,125.00");
     expect(pays.getByRole("row", { name: /^7 farms, monthly/ }).textContent).toContain("₦177,375.00");
     expect(screen.getByText("2 businesses")).toBeTruthy();
+    // The key in the facts, to copy.
+    expect(screen.getByText("pro", { selector: "code" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy the key" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Edit/ }).getAttribute("href")).toBe("/plans/pro/edit");
   });
 
@@ -450,9 +457,14 @@ describe("the plan editor", () => {
     render(<PlanEditor planKey="pro" />);
     const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
     expect(name.value).toBe("Pro");
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.change(screen.getByLabelText("Monthly price (₦)"), { target: { value: "155000" } });
+    // Nothing changed: no save bar at all.
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    // Limits left empty say so in the field; money is grouped as typed, and pasted commas are read.
+    expect((screen.getByLabelText("Houses") as HTMLInputElement).placeholder).toBe("Unlimited");
+    fireEvent.change(screen.getByLabelText("Monthly price"), { target: { value: "155000" } });
+    expect((screen.getByLabelText("Monthly price") as HTMLInputElement).value).toBe("155,000");
+    fireEvent.change(screen.getByLabelText("Yearly price"), { target: { value: "1,350,000" } });
+    expect((screen.getByLabelText("Yearly price") as HTMLInputElement).value).toBe("1,350,000");
     // The preview follows: five farms, monthly, now ₦155,000 + VAT.
     const pays = within(screen.getByRole("list", { name: "What a business pays" }));
     expect(pays.getAllByText("₦166,625.00").length).toBeGreaterThan(0);
@@ -530,8 +542,8 @@ describe("the plan editor", () => {
     render(<PlanEditor planKey={null} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Pro Plus" } });
     expect(screen.getByText(/Enter a monthly price to see it/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Monthly price (₦)"), { target: { value: "200000" } });
-    fireEvent.change(screen.getByLabelText("Yearly price (₦)"), { target: { value: "2000000" } });
+    fireEvent.change(screen.getByLabelText("Monthly price"), { target: { value: "200000" } });
+    fireEvent.change(screen.getByLabelText("Yearly price"), { target: { value: "2000000" } });
     expect(screen.getByText("Saves 17% against monthly.")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Offer a free trial" }));
     fireEvent.click(screen.getByRole("switch", { name: "Card needed to start" }));
