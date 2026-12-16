@@ -338,6 +338,7 @@ export function SubscriptionsDesk({
                   rowLabel={(r) => `Open ${r.business}`}
                   onRowClick={(r) => go({ open: r.businessId })}
                   keyboard
+                  filterCount={activeFilters.length}
                   pageSize={50}
                   filtered={Object.keys(filters).length > 0}
                   csv={{ filename: "fowlex-subscriptions" }}
@@ -349,24 +350,7 @@ export function SubscriptionsDesk({
                         <Button size="sm" variant="secondary" onClick={() => exportRows(rows)}>
                           <Download aria-hidden /> Export
                         </Button>
-                        {canChange && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setBulk({ action: "extend_trial", rows, clear })}
-                            >
-                              Extend trials
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setBulk({ action: "move_charge", rows, clear })}
-                            >
-                              <CalendarClock aria-hidden /> Move next charge
-                            </Button>
-                          </>
-                        )}
+                        {canChange && <BulkButtons rows={rows} clear={clear} onOpen={setBulk} />}
                       </>
                     ),
                   }}
@@ -590,7 +574,53 @@ function MoreFilters({
   );
 }
 
-/** Extend trials or move next charges for the ticked rows, each audited with the reason. */
+const onTrial = (r: DeskRow) => r.status === "trialing";
+const renews = (r: DeskRow) => r.status === "active";
+const isAre = (n: number) => (n === 1 ? "is" : "are");
+
+/**
+ * The bulk bar's changes: each opens only when some ticked rows can take it; otherwise it stays,
+ * locked, saying why ("None of the 3 ticked are on trial").
+ */
+function BulkButtons({
+  rows,
+  clear,
+  onOpen,
+}: {
+  rows: DeskRow[];
+  clear: () => void;
+  onOpen: (b: { action: "extend_trial" | "move_charge"; rows: DeskRow[]; clear: () => void }) => void;
+}) {
+  const trials = rows.filter(onTrial).length;
+  const active = rows.filter(renews).length;
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!trials}
+        reason={trials ? undefined : `None of the ${rows.length} ticked ${isAre(rows.length)} on trial.`}
+        onClick={() => onOpen({ action: "extend_trial", rows, clear })}
+      >
+        Extend trials{trials && trials < rows.length ? ` (${trials})` : ""}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!active}
+        reason={active ? undefined : `None of the ${rows.length} ticked ${isAre(rows.length)} active, so none renews.`}
+        onClick={() => onOpen({ action: "move_charge", rows, clear })}
+      >
+        <CalendarClock aria-hidden /> Move next charge{active && active < rows.length ? ` (${active})` : ""}
+      </Button>
+    </>
+  );
+}
+
+/**
+ * Extend trials or move next charges for the ticked rows that can take it, each audited with the
+ * reason; it leads with how many change, and says the rest are left as they are.
+ */
 function BulkSheet({
   action,
   rows,
@@ -605,52 +635,35 @@ function BulkSheet({
   const [days, setDays] = React.useState("7");
   const [date, setDate] = React.useState("");
   const [skipped, setSkipped] = React.useState<{ business: string; why: string }[] | null>(null);
-  const trials = rows.filter((r) => r.status === "trialing").length;
-  const active = rows.filter((r) => r.status === "active").length;
   const extend = action === "extend_trial";
+  const changing = rows.filter(extend ? onTrial : renews);
+  const left = rows.length - changing.length;
   return (
     <ConfirmSheet
       open
       onClose={skipped ? onDone : onClose}
-      title={extend ? `Extend ${counted(rows.length, "trial")}` : `Move ${counted(rows.length, "next charge")}`}
-      consequences={
+      title={extend ? `Extend ${counted(changing.length, "trial")}` : `Move ${counted(changing.length, "next charge")}`}
+      consequences={[
         extend
+          ? `${counted(changing.length, "trial")} ${changing.length === 1 ? "ends" : "end"} ${days || "?"} days later; nothing is charged until then.`
+          : `${counted(changing.length, "subscription")} ${isAre(changing.length)} next charged on ${date || "the day you choose"}, on the morning run (about 6:30am Lagos time); the period ends then.`,
+        ...(left
           ? [
-              `${counted(trials, "trial")} ${trials === 1 ? "ends" : "end"} ${days || "?"} days later; nothing is charged until then.`,
-              ...(trials < rows.length
-                ? [
-                    `${counted(rows.length - trials, "subscription")} not on a trial ${rows.length - trials === 1 ? "is" : "are"} left as ${rows.length - trials === 1 ? "it is" : "they are"}.`,
-                  ]
-                : []),
-              "Each change is in the audit log with your reason.",
+              `${counted(left, "other ticked subscription")} ${extend ? "not on trial" : "not active"} ${isAre(left)} left as ${left === 1 ? "it is" : "they are"}.`,
             ]
-          : [
-              `${counted(active, "active subscription")} ${active === 1 ? "is" : "are"} next charged on ${date || "the day you choose"}, at the morning run; the period ends then.`,
-              ...(active < rows.length
-                ? [
-                    `${counted(rows.length - active, "subscription")} not active ${rows.length - active === 1 ? "is" : "are"} left as ${rows.length - active === 1 ? "it is" : "they are"}.`,
-                  ]
-                : []),
-            ]
-      }
+          : []),
+        "Each change is in the audit log with your reason.",
+      ]}
       confirmLabel={extend ? "Extend them" : "Move them"}
-      ready={extend ? trials > 0 && Number(days) >= 1 && Number(days) <= 90 : active > 0 && !!date}
-      notReadyReason={
-        extend
-          ? trials
-            ? "Extend by 1 to 90 days."
-            : "None of these is on a trial."
-          : active
-            ? "Choose the day."
-            : "None of these is active, so none renews."
-      }
+      ready={extend ? Number(days) >= 1 && Number(days) <= 90 : !!date}
+      notReadyReason={extend ? "Extend by 1 to 90 days." : "Choose the day."}
       onConfirm={async (reason) => {
         const res = await authRequest<{ changed: number; skipped: { business: string; why: string }[] }>(
           "/api/subscriptions/bulk",
           "POST",
           {
             action,
-            businessIds: rows.map((r) => r.businessId),
+            businessIds: changing.map((r) => r.businessId),
             reason,
             ...(extend ? { days: Number(days) } : { date }),
           },

@@ -5,9 +5,9 @@ import { POST as bulk } from "./subscriptions/bulk/route";
 import { GET as desk } from "./subscriptions/desk/route";
 import { GET as forecast } from "./subscriptions/forecast/route";
 import { GET as panel } from "./subscriptions/[businessId]/route";
-import { GET as list } from "./subscriptions/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
+import { listSubscriptions } from "@/lib/billing/admin";
 import { quoteFor } from "@/lib/billing/quote";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan } from "@/lib/plans/service";
@@ -130,9 +130,7 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
       deal_ending: 1,
     });
     // The strip agrees with the subscriptions list's monthly revenue.
-    expect(all.strip.mrrKobo).toBe(
-      (await (await list(new Request("https://admin.fowlex.com/api/subscriptions"))).json()).mrrKobo,
-    );
+    expect(all.strip.mrrKobo).toBe((await listSubscriptions()).mrrKobo);
     const h = all.rows.find((r: { businessId: string }) => r.businessId === harbour);
     const q = await quoteFor(harbour, { planId: (await currentPlan("growth"))!.id, interval: "monthly", farms: 3 });
     expect(h).toMatchObject({

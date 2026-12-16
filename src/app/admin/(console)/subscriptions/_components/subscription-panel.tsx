@@ -10,6 +10,7 @@ import { Timeline } from "@/components/kit/timeline";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Sheet } from "@/components/ui/sheet";
+import { PaymentLine } from "../../businesses/_components/payment-line";
 import {
   type AdminPayment,
   type ManagedSubscription,
@@ -52,7 +53,6 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   read_only: { label: "Read-only", tone: "danger" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
-const PAY: Record<string, BadgeTone> = { success: "success", failed: "danger", refunded: "neutral", pending: "info" };
 const naira = (kobo: number) => formatNaira(kobo).replace(/\.00$/, "");
 const day = (iso: string | null) =>
   iso
@@ -207,17 +207,7 @@ export function SubscriptionPanel({
               {p.payments.length ? (
                 <ul className="divide-y divide-line rounded-xl border border-line text-sm">
                   {p.payments.map((x) => (
-                    <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                      <span className="min-w-0">
-                        <span className="block text-fg">{day(x.paidAt ?? x.createdAt)}</span>
-                        <span className="block font-mono text-xs text-fg-subtle">{x.reference}</span>
-                      </span>
-                      <span className="flex items-center gap-2">
-                        <span className="num">{naira(x.amountKobo)}</span>
-                        <Badge tone={PAY[x.status] ?? "neutral"}>{x.status}</Badge>
-                        {x.refundedKobo > 0 && <Badge>Refunded {naira(x.refundedKobo)}</Badge>}
-                      </span>
-                    </li>
+                    <PaymentLine key={x.id} payment={x} />
                   ))}
                 </ul>
               ) : (

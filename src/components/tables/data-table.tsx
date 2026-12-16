@@ -9,11 +9,15 @@ import {
   ChevronsUpDown,
   Columns3,
   Download,
+  MoreHorizontal,
   Search,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { type ModelColumn, type Sort, tableCsv, tableView } from "./table-model";
 import { Button } from "@/components/ui/button";
+import { Menu, MenuItem } from "@/components/ui/menu";
+import { Sheet } from "@/components/ui/sheet";
 import { Popover } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { type CsvValue, downloadCsv } from "@/lib/csv";
@@ -70,7 +74,10 @@ export function DataTable<T>({
   density: initialDensity = "comfortable",
   selectable,
   keyboard = false,
+  filterCount = 0,
 }: {
+  /** How many of the toolbar's filters are on: the phone's Filters button says so. */
+  filterCount?: number;
   /**
    * Rows can be ticked, a page or every row that matches at once, and acted on together: `actions`
    * gets the rows ticked and a way to clear them, and renders the bulk bar's buttons.
@@ -110,6 +117,7 @@ export function DataTable<T>({
   const [page, setPage] = React.useState(0);
   const [choosing, setChoosing] = React.useState(false);
   const [ticked, setTicked] = React.useState<Set<string>>(new Set());
+  const [filtering, setFiltering] = React.useState(false);
   const panelId = React.useId();
   const searchRef = React.useRef<HTMLInputElement>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
@@ -222,7 +230,12 @@ export function DataTable<T>({
       {(search || toolbar || csv || columns.length > 3) && (
         <div className="flex flex-wrap items-center gap-2">
           {search && (
-            <label className="relative min-w-[12rem] flex-1 sm:max-w-xs">
+            <label
+              className={cn(
+                "relative min-w-[12rem] flex-1 sm:max-w-xs",
+                cards && toolbar && "basis-full sm:basis-auto",
+              )}
+            >
               <span className="sr-only">Search {label.toLowerCase()}</span>
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle"
@@ -241,7 +254,13 @@ export function DataTable<T>({
               />
             </label>
           )}
-          {toolbar}
+          {/* On a phone the filters wait in a sheet behind one button, so the list starts near the top. */}
+          {toolbar && <div className={cards ? "hidden sm:contents" : "contents"}>{toolbar}</div>}
+          {cards && toolbar && (
+            <Button variant="secondary" size="sm" className="sm:hidden" onClick={() => setFiltering(true)}>
+              <SlidersHorizontal /> Filters{filterCount ? ` (${filterCount})` : ""}
+            </Button>
+          )}
           {cards && columns.some((c) => c.sortValue) && (
             // Cards have no headers to tap: a phone sorts from here.
             <Select
@@ -269,71 +288,108 @@ export function DataTable<T>({
           )}
           <div className="ml-auto flex items-center gap-2">
             {columns.length > 3 && (
-              <Popover
-                open={choosing}
-                onOpenChange={setChoosing}
-                label={`Columns in ${label.toLowerCase()}`}
-                className="w-60 p-2"
-                anchor={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-expanded={choosing}
-                    aria-controls={choosing ? panelId : undefined}
-                    onClick={() => setChoosing((o) => !o)}
-                  >
-                    <Columns3 /> Columns
-                  </Button>
-                }
-              >
-                <div id={panelId} className="p-1">
-                  <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-fg hover:bg-surface-subtle">
-                    <input
-                      type="checkbox"
-                      checked={compact}
-                      onChange={() => storeDensity(compact ? "comfortable" : "compact")}
-                      className="size-4 accent-brand-solid"
-                    />
-                    Compact rows
-                  </label>
-                  <div aria-hidden className="mx-2 my-1 h-px bg-line" />
-                  <fieldset className="space-y-1">
-                    <legend className="px-2 pb-1 text-xs font-semibold text-fg-muted">Show columns</legend>
-                    {columns.map((c, i) => (
-                      <label
-                        key={c.id}
-                        className={cn(
-                          "flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-sm text-fg",
-                          i === 0 ? "text-fg-subtle" : "cursor-pointer hover:bg-surface-subtle",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={i === 0 || !hidden.has(c.id)}
-                          disabled={i === 0}
-                          onChange={() => toggle(c.id)}
-                          className="size-4 accent-brand-solid"
-                        />
-                        {c.header}
-                      </label>
-                    ))}
-                  </fieldset>
-                </div>
-              </Popover>
+              // Columns are the table's: cards on a phone have none to choose.
+              <div className={cards ? "hidden sm:block" : undefined}>
+                <Popover
+                  open={choosing}
+                  onOpenChange={setChoosing}
+                  label={`Columns in ${label.toLowerCase()}`}
+                  className="w-60 p-2"
+                  anchor={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-expanded={choosing}
+                      aria-controls={choosing ? panelId : undefined}
+                      onClick={() => setChoosing((o) => !o)}
+                    >
+                      <Columns3 /> Columns
+                    </Button>
+                  }
+                >
+                  <div id={panelId} className="p-1">
+                    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-fg hover:bg-surface-subtle">
+                      <input
+                        type="checkbox"
+                        checked={compact}
+                        onChange={() => storeDensity(compact ? "comfortable" : "compact")}
+                        className="size-4 accent-brand-solid"
+                      />
+                      Compact rows
+                    </label>
+                    <div aria-hidden className="mx-2 my-1 h-px bg-line" />
+                    <fieldset className="space-y-1">
+                      <legend className="px-2 pb-1 text-xs font-semibold text-fg-muted">Show columns</legend>
+                      {columns.map((c, i) => (
+                        <label
+                          key={c.id}
+                          className={cn(
+                            "flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-sm text-fg",
+                            i === 0 ? "text-fg-subtle" : "cursor-pointer hover:bg-surface-subtle",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={i === 0 || !hidden.has(c.id)}
+                            disabled={i === 0}
+                            onChange={() => toggle(c.id)}
+                            className="size-4 accent-brand-solid"
+                          />
+                          {c.header}
+                        </label>
+                      ))}
+                    </fieldset>
+                  </div>
+                </Popover>
+              </div>
             )}
             {csv && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={exportCsv}
-                disabled={!kept.length}
-                reason="There's nothing to export."
-              >
-                <Download /> Export CSV
-              </Button>
+              <div className={cards ? "hidden sm:block" : undefined}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={exportCsv}
+                  disabled={!kept.length}
+                  reason="There's nothing to export."
+                >
+                  <Download /> Export CSV
+                </Button>
+              </div>
+            )}
+            {csv && cards && (
+              <div className="sm:hidden">
+                <Menu
+                  label={`More for ${label.toLowerCase()}`}
+                  align="end"
+                  trigger={({ ref, ...props }) => (
+                    <button
+                      ref={ref}
+                      type="button"
+                      {...props}
+                      aria-label={`More for ${label.toLowerCase()}`}
+                      className="focus-ring grid size-9 place-items-center rounded-xl border border-line bg-surface text-fg-muted shadow-button"
+                    >
+                      <MoreHorizontal className="size-4" aria-hidden />
+                    </button>
+                  )}
+                >
+                  <MenuItem onSelect={exportCsv} disabled={!kept.length}>
+                    Export CSV
+                  </MenuItem>
+                </Menu>
+              </div>
             )}
           </div>
         </div>
+      )}
+
+      {cards && toolbar && (
+        <Sheet open={filtering} onClose={() => setFiltering(false)} title="Filters" fit>
+          <div className="flex flex-col items-stretch gap-3 [&>*]:w-full">{toolbar}</div>
+          <Button className="mt-6 w-full" onClick={() => setFiltering(false)}>
+            Show {kept.length.toLocaleString("en-NG")}
+          </Button>
+        </Sheet>
       )}
 
       {selectable && tickedRows.length > 0 && (

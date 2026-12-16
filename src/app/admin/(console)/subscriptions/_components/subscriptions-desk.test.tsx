@@ -198,6 +198,14 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     render(<SubscriptionsDesk canChange canRefund canCheck />);
     await screen.findByRole("table", { name: "Subscriptions" });
     expect(calls[0].path).toBe("/api/subscriptions/desk?plan=pro&min=50000&card=no");
+    // A phone: one Filters button with the count, opening the filters in a sheet; CSV under More.
+    fireEvent.click(screen.getByRole("button", { name: "Filters (3)" }));
+    const sheet = screen.getByRole("dialog", { name: "Filters" });
+    expect(within(sheet).getByRole("button", { name: /^Plan/ })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Show / }));
+    fireEvent.click(screen.getByRole("button", { name: "More for subscriptions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
+    expect(saved.files).toEqual(["fowlex-subscriptions.csv"]);
     const chips = within(screen.getByRole("list", { name: "Filters on" }));
     expect(chips.getByText("Plan: Pro")).toBeTruthy();
     expect(chips.getByText("From ₦50,000 a month")).toBeTruthy();
@@ -269,17 +277,18 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     fireEvent.click(bar.getByRole("button", { name: "Tick all 3" }));
     expect(bar.getByText("3 ticked")).toBeTruthy();
 
-    fireEvent.click(bar.getByRole("button", { name: "Extend trials" }));
-    const s = screen.getByRole("dialog", { name: "Extend 3 trials" });
+    // One of the three is on trial: the action says how many it changes, and the sheet leads with it.
+    fireEvent.click(bar.getByRole("button", { name: "Extend trials (1)" }));
+    const s = screen.getByRole("dialog", { name: "Extend 1 trial" });
     expect(s.textContent).toContain("1 trial ends 7 days later");
-    expect(s.textContent).toContain("2 subscriptions not on a trial are left as they are");
+    expect(s.textContent).toContain("2 other ticked subscriptions not on trial are left as they are");
     fireEvent.change(within(s).getByLabelText("Extend by (days)"), { target: { value: "14" } });
     fireEvent.change(within(s).getByLabelText("Why"), { target: { value: "Paystack was down for them" } });
     fireEvent.click(within(s).getByRole("button", { name: "Extend them" }));
     await waitFor(() => expect(s.textContent).toContain("couldn't be changed: Kano Hatchery (Not on a trial.)"));
     expect(calls.find((c) => c.path === "/api/subscriptions/bulk")!.body).toEqual({
       action: "extend_trial",
-      businessIds: ["b2", "b1", "b3"],
+      businessIds: ["b2"],
       reason: "Paystack was down for them",
       days: 14,
     });
@@ -287,10 +296,12 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Ticked rows" })).toBeNull());
 
     fireEvent.click(within(table).getByRole("checkbox", { name: "Tick this page" }));
-    fireEvent.click(screen.getByRole("button", { name: /Move next charge/ }));
-    const m = screen.getByRole("dialog", { name: "Move 3 next charges" });
+    fireEvent.click(screen.getByRole("button", { name: /Move next charge \(1\)/ }));
+    const m = screen.getByRole("dialog", { name: "Move 1 next charge" });
     fireEvent.change(within(m).getByLabelText("Next charge on"), { target: { value: "2027-01-31" } });
-    expect(m.textContent).toContain("1 active subscription is next charged on 2027-01-31");
+    expect(m.textContent).toContain(
+      "1 subscription is next charged on 2027-01-31, on the morning run (about 6:30am Lagos time)",
+    );
     fireEvent.keyDown(document.body, { key: "/" });
   });
 
@@ -342,11 +353,12 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     render(<SubscriptionsDesk canChange canRefund canCheck />);
     const t2 = await screen.findByRole("table", { name: "Subscriptions" });
     fireEvent.click(within(t2).getByRole("checkbox", { name: "Tick Harbour Birds" }));
-    fireEvent.click(screen.getByRole("button", { name: "Extend trials" }));
-    const locked = within(screen.getByRole("dialog", { name: "Extend 1 trial" })).getByRole("button", {
-      name: /Extend them/,
-    });
+    // None ticked is on trial: no sheet opens; the action is locked, saying why.
+    const locked = screen.getByRole("button", { name: /^Extend trials/ });
     expect(locked.getAttribute("aria-disabled")).toBe("true");
+    expect(document.body.textContent).toContain("None of the 1 ticked is on trial.");
+    fireEvent.click(locked);
+    expect(screen.queryByRole("dialog", { name: /^Extend/ })).toBeNull();
     cleanup();
     nav.query = "tab=forecast";
     api(handler);

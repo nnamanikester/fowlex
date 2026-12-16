@@ -185,7 +185,7 @@ export function Dashboard({
     {
       n: data.attention.trialsEnding,
       label: `${counted(data.attention.trialsEnding, "trial")} ending this week`,
-      href: "/subscriptions?status=trialing",
+      href: "/subscriptions?view=trial_ending",
       may: subscriptions,
     },
   ].filter((a) => a.n > 0);
