@@ -15,11 +15,12 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
+import { type FoundBusiness, useBusinessSearch } from "../../../_components/use-business-search";
 import type { AnnouncementView } from "@/lib/messages/service";
 import { counted } from "@/lib/words";
 
 type Plan = { key: string; name: string };
-type Found = { id: string; name: string };
+type Found = FoundBusiness;
 const STATE: Record<AnnouncementView["state"], { label: string; tone: BadgeTone }> = {
   showing: { label: "Showing", tone: "success" },
   scheduled: { label: "Scheduled", tone: "info" },
@@ -132,7 +133,6 @@ function Composer({ plans, onSent }: { plans: Plan[]; onSent: () => void }) {
   const [audience, setAudience] = React.useState<"everyone" | "plan" | "business">("everyone");
   const [planKey, setPlanKey] = React.useState("");
   const [q, setQ] = React.useState("");
-  const [found, setFound] = React.useState<Found[]>([]);
   const [business, setBusiness] = React.useState<Found | null>(null);
   const [startsAt, setStartsAt] = React.useState("");
   const [endsAt, setEndsAt] = React.useState("");
@@ -140,19 +140,7 @@ function Composer({ plans, onSent }: { plans: Plan[]; onSent: () => void }) {
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
 
-  React.useEffect(() => {
-    if (audience !== "business" || !q.trim()) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      authRequest<{ businesses: Found[] }>(`/api/businesses?q=${encodeURIComponent(q.trim())}`, "GET")
-        .then((r) => live && setFound(r.businesses.slice(0, 6).map((b) => ({ id: b.id, name: b.name }))))
-        .catch(() => live && setFound([]));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, audience]);
+  const found = useBusinessSearch(business ? "" : q, { on: audience === "business" });
 
   const error = (field: string) => (problem?.field === field ? problem.message : null);
   const iso = (local: string) => (local ? new Date(local).toISOString() : "");
@@ -252,7 +240,7 @@ function Composer({ plans, onSent }: { plans: Plan[]; onSent: () => void }) {
                 />
               )}
             </Field>
-            {!business && q.trim() && found.length > 0 && (
+            {found.length > 0 && (
               <ul aria-label="Businesses found" className="flex flex-wrap gap-2">
                 {found.map((f) => (
                   <li key={f.id}>

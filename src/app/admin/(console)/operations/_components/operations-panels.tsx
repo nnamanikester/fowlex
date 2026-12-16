@@ -14,6 +14,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
+import { type FoundBusiness, useBusinessSearch } from "../../../_components/use-business-search";
 import type { JobView } from "@/lib/operations/jobs";
 import type { EmailView, Maintenance, RolloutRow, WebhookView } from "@/lib/operations/service";
 import { FEATURE_KEYS, FEATURES } from "@/lib/plans/features";
@@ -407,7 +408,7 @@ export function MaintenancePanel({ canRun }: { canRun: boolean }) {
 }
 
 const ROLLOUT_FEATURES = FEATURE_KEYS.filter((k) => !FEATURES[k].core);
-type Found = { id: string; name: string };
+type Found = FoundBusiness;
 
 /** A feature tried with some businesses first: who has it beyond their plan, adding and taking out. */
 export function RolloutPanel({ canRun }: { canRun: boolean }) {
@@ -416,7 +417,6 @@ export function RolloutPanel({ canRun }: { canRun: boolean }) {
   const rows = loaded?.key === key ? loaded.rows : null;
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [q, setQ] = React.useState("");
-  const [found, setFound] = React.useState<Found[]>([]);
   const [chosen, setChosen] = React.useState<Found[]>([]);
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -432,19 +432,7 @@ export function RolloutPanel({ canRun }: { canRun: boolean }) {
     };
   }, [key]);
 
-  React.useEffect(() => {
-    if (!q.trim()) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      authRequest<{ businesses: Found[] }>(`/api/businesses?q=${encodeURIComponent(q.trim())}`, "GET")
-        .then((r) => live && setFound(r.businesses.slice(0, 6).map((b) => ({ id: b.id, name: b.name }))))
-        .catch(() => live && setFound([]));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q]);
+  const found = useBusinessSearch(q);
 
   const change = async (method: "POST" | "DELETE", body: Record<string, unknown>) => {
     setBusy(true);
@@ -524,7 +512,7 @@ export function RolloutPanel({ canRun }: { canRun: boolean }) {
                 />
               )}
             </Field>
-            {q.trim() && found.length > 0 && (
+            {found.length > 0 && (
               <ul aria-label="Businesses found" className="flex flex-wrap gap-2">
                 {found
                   .filter((f) => !chosen.some((c) => c.id === f.id))

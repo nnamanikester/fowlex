@@ -64,6 +64,8 @@ const NOT_AUDITED = [
   // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
   "Announcement",
   "AnnouncementDismissal",
+  // The record of each request about a business's data: Fowlex's own, in the admin audit log too.
+  "DataRequest",
 ];
 
 const audited = isAudited;

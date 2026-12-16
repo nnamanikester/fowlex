@@ -63,6 +63,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Treasury",
       "Withdrawals",
       "Plans",
+      "Data requests",
       "Operations",
       "Settings",
       "Staff",

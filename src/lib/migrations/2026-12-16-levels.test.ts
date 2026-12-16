@@ -68,6 +68,8 @@ describe("the levels migration", () => {
             "businessnotes",
             // And Fowlex's support visits to a business (phase 7).
             "supportvisits",
+            // And the record of each request about a business's data (phase 7).
+            "datarequests",
           ].includes(name),
       );
     now.push("forecastsnapshots");
