@@ -291,7 +291,7 @@ describe("the company's numbers over a period", () => {
     expect(point(metrics.signUps.series, "2026-11-20")).toBe(1);
     // VAT on Acre's December and Bloom's first payment; Acre's November one before.
     expect(metrics.vat).toMatchObject({ value: 187_500 + 375_000, previous: 187_500 });
-    expect(attention).toEqual({ pastDue: 1, grace: 0, trialsEnding: 0 });
+    expect(attention).toEqual({ pastDue: 1, trialsEnding: 0 });
   });
 
   it("follows the wallets: held for businesses, Fowlex's own money and its charges", async () => {

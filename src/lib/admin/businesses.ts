@@ -3,9 +3,10 @@ import "server-only";
 import type { Types } from "mongoose";
 
 import { listSubscriptions } from "@/lib/billing/admin";
-import type { Interval, SubscriptionStatus } from "@/lib/billing/status";
+import { type Interval, isPastDue, type SubscriptionStatus } from "@/lib/billing/status";
 import { connectDb } from "@/lib/db";
 import { asPlatform } from "@/lib/tenancy/context";
+import { AccountModel } from "@/models/account";
 import { AuditLogModel } from "@/models/audit-log";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { type BusinessStatus, BusinessModel } from "@/models/business";
@@ -19,12 +20,15 @@ import { UserModel } from "@/models/user";
  * subscription stands, farms, people, when someone last used it, what it brings in a month, its
  * trial's end, and its health. Worked out on the server, with filters and counts for its views.
  *
- * - **Last charge:** the latest subscription charge that settled, paid or failed. "Past due" is
- *   exactly the businesses whose last charge failed.
+ * - **Last charge:** the latest subscription charge that settled, paid or failed.
+ * - **Past due:** the subscription is being chased to pay (past_due or grace, isPastDue): the same
+ *   count as the dashboard's and the Subscriptions list's.
  * - **Health:**
  *   - `payment_failing`: its last charge failed, or its subscription is past due or in grace;
  *   - `use_falling`: its people did less than half as much in the last 14 days as in the 14 before
  *     (counted from the activity log: what people did, not jobs or Paystack).
+ * - **Last active:** when someone in it last did something (the activity log) or signed in
+ *   (their account's lastLoginAt), whichever is later.
  * - **Monthly amount:** the Subscriptions list's own (priceOf after deals, before VAT, yearly ÷ 12).
  */
 
@@ -64,7 +68,8 @@ export type DirectoryQuery = { q?: string; view?: string; plan?: string; status?
 export function inView(row: DirectoryRow, view: DirectoryView) {
   switch (view) {
     case "past_due":
-      return row.lastCharge === "failed";
+      // The one definition (isPastDue), as on the dashboard and the Subscriptions list.
+      return isPastDue(row.subscription?.status);
     case "trialing":
       return row.subscription?.status === "trialing";
     case "at_risk":
@@ -79,9 +84,32 @@ export function inView(row: DirectoryRow, view: DirectoryView) {
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
 
+/** The later of two moments, either of which may be missing. */
+const latest = (a: Date | null | undefined, b: Date | null | undefined) => (!a ? b : !b ? a : a > b ? a : b);
+
+/** When someone in each business last signed in: its active people's accounts' last sign-in. */
+async function signInsByBusiness() {
+  const members = await UserModel.find(
+    { status: "active", role: { $ne: "customer" } },
+    { businessId: 1, accountId: 1 },
+  ).lean();
+  const accounts = await AccountModel.find(
+    { _id: { $in: [...new Set(members.map((m) => String(m.accountId)))] }, lastLoginAt: { $ne: null } },
+    { lastLoginAt: 1 },
+  ).lean();
+  const lastOf = new Map(accounts.map((a) => [String(a._id), a.lastLoginAt as Date]));
+  const byBusiness = new Map<string, Date>();
+  for (const m of members) {
+    const at = lastOf.get(String(m.accountId));
+    const key = String(m.businessId);
+    if (at) byBusiness.set(key, latest(byBusiness.get(key), at)!);
+  }
+  return byBusiness;
+}
+
 /** Every business, as the console lists it, before any filter. */
 async function rowsOf(now: Date): Promise<DirectoryRow[]> {
-  const [businesses, subs, plans, owners, people, farms, charges, activity, money] = await Promise.all([
+  const [businesses, subs, plans, owners, people, farms, charges, activity, money, signIns] = await Promise.all([
     BusinessModel.find({}, { name: 1, slug: 1, status: 1, planId: 1, createdAt: 1 }).sort({ name: 1 }).lean(),
     SubscriptionModel.find(
       {},
@@ -129,6 +157,7 @@ async function rowsOf(now: Date): Promise<DirectoryRow[]> {
       },
     ]),
     listSubscriptions(),
+    signInsByBusiness(),
   ]);
 
   const by = <T extends { _id: unknown }>(rows: T[]) => new Map(rows.map((r) => [String(r._id), r]));
@@ -150,8 +179,7 @@ async function rowsOf(now: Date): Promise<DirectoryRow[]> {
     const lastCharge = charge === "failed" ? "failed" : charge ? "paid" : null;
     const use = activityOf.get(id);
     const health: DirectoryRow["health"] = [];
-    if (lastCharge === "failed" || sub?.status === "past_due" || sub?.status === "grace")
-      health.push("payment_failing");
+    if (lastCharge === "failed" || isPastDue(sub?.status)) health.push("payment_failing");
     if (use && use.before > 0 && use.recent * 2 < use.before) health.push("use_falling");
     const owner = ownerOf.get(id);
     return {
@@ -173,7 +201,7 @@ async function rowsOf(now: Date): Promise<DirectoryRow[]> {
       mrrKobo: mrrOf.get(id) ?? 0,
       farms: farmsOf.get(id)?.n ?? 0,
       people: peopleOf.get(id)?.n ?? 0,
-      lastActiveAt: iso(use?.last),
+      lastActiveAt: iso(latest(use?.last, signIns.get(id))),
       lastCharge,
       health,
       createdAt: iso(b.createdAt),
