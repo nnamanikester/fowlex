@@ -30,6 +30,7 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "payments.check": /*              */ [Y, Y, Y, n, n, n],
   "business.suspend": /*            */ [Y, n, n, n, n, n],
   impersonate: /*                   */ [Y, n, n, Y, n, n],
+  "impersonate.write": /*           */ [Y, n, n, n, n, n],
   "data.delete": /*                 */ [Y, n, n, n, n, n],
   "staff.manage": /*                */ [Y, n, n, n, n, n],
   "help.edit": /*                   */ [Y, n, n, Y, n, n],

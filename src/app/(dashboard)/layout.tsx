@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { ShellFallback } from "./_components/shell-fallback";
 import { BrandStyle } from "@/components/brand-style";
-import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner } from "@/components/kit";
+import { PaymentDueBanner, ReadOnlyBanner, TestModeBanner, VisitBanner } from "@/components/kit";
 import { InstallBanner, ReportHomeScreen } from "@/components/install/install-banner";
 import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
@@ -83,7 +83,10 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   // Anyone who sees money is told when it isn't real. A business that only reads (its subscription
   // isn't paid) is told that first: it's the one thing to do.
   const mode = paystackMode();
-  const banner = readOnly ? (
+  // Fowlex's support looking as this business says so first, the whole time.
+  const banner = user.visit ? (
+    <VisitBanner byName={user.visit.byName} readOnly={user.visit.readOnly} endsAt={user.visit.endsAt} />
+  ) : readOnly ? (
     <ReadOnlyBanner canPay={can(role, "settings.manage")} />
   ) : due ? (
     <PaymentDueBanner canPay={can(role, "settings.manage")} due={due} />

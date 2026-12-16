@@ -9,6 +9,7 @@ import { type BillingData, BillingSection } from "./billing-section";
 import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { SubscriptionAdmin } from "./subscription-admin";
+import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
 import { useConsole } from "../../../_components/console-context";
 import { useCrumb } from "../../../_components/crumb";
@@ -79,6 +80,7 @@ export function BusinessPage({
   const [billing, setBilling] = React.useState<BillingData | null>(null);
   const [profile, setProfile] = React.useState<BusinessProfile | null>(null);
   const [events, setEvents] = React.useState<TimelineEntry[] | null>(null);
+  const [visits, setVisits] = React.useState<Visit[]>([]);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const base = `/api/businesses/${businessId}`;
   const featuresPath = `${base}/features`;
@@ -89,6 +91,9 @@ export function BusinessPage({
   }, [base]);
   const reloadProfile = React.useCallback(async () => {
     setProfile(await authRequest<BusinessProfile>(`${base}/profile`, "GET"));
+  }, [base]);
+  const reloadVisits = React.useCallback(async () => {
+    setVisits((await authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")).visits);
   }, [base]);
   const reloadTimeline = React.useCallback(async () => {
     setEvents((await authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")).events);
@@ -111,6 +116,9 @@ export function BusinessPage({
       .catch(() => {});
     authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")
       .then((result) => live && setEvents(result.events))
+      .catch(() => {});
+    authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")
+      .then((result) => live && setVisits(result.visits))
       .catch(() => {});
     return () => {
       live = false;
@@ -175,6 +183,14 @@ export function BusinessPage({
         profile?.plan ? `${profile.plan.name}` : "No plan",
         profile?.business.createdAt ? `Joined ${day(profile.business.createdAt)}` : null,
       ].filter(Boolean)}
+      actions={
+        <LookAsButton
+          base={base}
+          businessName={data.business.name}
+          ownerName={owner?.name ?? null}
+          onStarted={() => void after(reloadVisits)()}
+        />
+      }
       tabs={BUSINESS_TABS}
       tab={tab}
       path={`/businesses/${businessId}`}
@@ -231,7 +247,12 @@ export function BusinessPage({
         </>
       )}
       {tab === "wallet" && profile && <WalletTab profile={profile} />}
-      {tab === "support" && profile && <SupportTab profile={profile} base={base} onNote={after(reloadProfile)} />}
+      {tab === "support" && profile && (
+        <>
+          <SupportTab profile={profile} base={base} onNote={after(reloadProfile)} />
+          <VisitsPanel base={base} visits={visits} onChange={() => void after(reloadVisits)()} />
+        </>
+      )}
       {tab === "timeline" && (
         <Panel label="Timeline" title="Everything that happened" description="Newest first. Lagos time.">
           {events ? <Timeline events={toEvents(events)} empty="Nothing has happened here yet." /> : <DetailSkeleton />}

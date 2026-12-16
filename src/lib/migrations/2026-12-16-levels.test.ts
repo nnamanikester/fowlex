@@ -66,6 +66,8 @@ describe("the levels migration", () => {
             "supportrequests",
             // And Fowlex's private notes on a business (phase 7): never on a farm.
             "businessnotes",
+            // And Fowlex's support visits to a business (phase 7).
+            "supportvisits",
           ].includes(name),
       );
     now.push("forecastsnapshots");

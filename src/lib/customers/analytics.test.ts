@@ -146,8 +146,8 @@ describe("customerAnalytics", () => {
     const empty = actor();
     await seatActors();
     const a = await customerAnalytics(empty.businessId, periodRange("3m", TODAY), TODAY);
-    // Only the walk-in account every farm has, with nothing bought.
-    expect(a.rows.map((r) => [r.walkIn, r.boughtKobo])).toEqual([[true, 0]]);
+    // Nothing at all: reading made no walk-in account either.
+    expect(a.rows).toEqual([]);
     expect(a.totals).toMatchObject({ boughtKobo: 0, buying: 0, averageOrderKobo: null, daysToPay: null });
     expect(a.months).toHaveLength(3);
   });

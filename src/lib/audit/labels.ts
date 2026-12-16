@@ -11,6 +11,8 @@ export const EVENT_LABELS: Record<string, string> = {
   email_confirmed: "Email confirmed",
   withdrawal_pin_set: "Withdrawal PIN set",
   withdrawal_pin_locked: "Withdrawal PIN locked",
+  support_visit_started: "Opened the business to help, as Fowlex support",
+  support_visit_ended: "Finished helping, as Fowlex support",
 };
 
 /** Events worth a second look: someone may be trying a password that isn't theirs. */

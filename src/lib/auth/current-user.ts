@@ -12,6 +12,7 @@ import { farmOptions } from "@/lib/farms/options";
 import { FARM_COOKIE, type FarmAccess, resolveFarm } from "@/lib/farms/view";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AccountModel } from "@/models/account";
+import { SupportVisitModel } from "@/models/support-visit";
 import { UserModel } from "@/models/user";
 
 /** The signed-in person, as the app sees them: never the password hash or the raw session. */
@@ -39,6 +40,11 @@ export type CurrentUser = {
   role: Role;
   /** They've opened Fowlex from a phone's home screen before (Account.homeScreenAt). */
   onHomeScreen?: boolean;
+  /**
+   * Fowlex's support looking as this person (src/lib/admin/impersonate.ts): who, whether they may
+   * only read, and when the visit ends.
+   */
+  visit?: { id: string; byName: string; readOnly: boolean; endsAt: string };
 };
 
 /** Reads the session cookie, then checks the membership and its account in the database. Never cached on its own. */
@@ -69,6 +75,14 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     homeScreenAt: 1,
   }).lean();
   if (!account || account.status !== "active" || account.sessionVersion !== claims.sessionVersion) return null;
+  // A support visit holds only while it's on: ended in the console or the banner, or run out.
+  const visit = claims.visit
+    ? await SupportVisitModel.findOne(
+        { _id: claims.visit.id, userId: user._id, endedAt: null, endsAt: { $gt: new Date() } },
+        { adminName: 1, write: 1, endsAt: 1 },
+      ).lean()
+    : null;
+  if (claims.visit && !visit) return null;
 
   const role = user.role as Role;
   const access: FarmAccess = { allFarms: !!user.allFarms, farmIds: (user.farmIds ?? []).map(String) };
@@ -84,6 +98,15 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     email: account.email,
     role,
     onHomeScreen: !!account.homeScreenAt,
+    ...(visit && {
+      visit: {
+        id: String(visit._id),
+        byName: visit.adminName,
+        // Read-only unless both the session and the visit allow changes.
+        readOnly: claims.visit!.readOnly || !visit.write,
+        endsAt: visit.endsAt.toISOString(),
+      },
+    }),
   };
 }
 

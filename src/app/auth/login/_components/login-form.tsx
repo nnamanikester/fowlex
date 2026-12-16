@@ -67,6 +67,15 @@ export function LoginForm() {
           </FormAlert>
         )}
         {params.get("reason") === "signed_out" && !failure && <FormAlert tone="success" title="You've signed out." />}
+        {params.get("reason") === "visit_ended" && !failure && (
+          <FormAlert tone="success" title="The support visit has ended. Nothing else changed." />
+        )}
+        {params.get("reason") === "visit_expired" && !failure && (
+          <FormAlert
+            tone="info"
+            title="That support link has expired or was used. Start a new visit from the console."
+          />
+        )}
         {failure && (
           <FormAlert title={failure.message}>
             {(failure.code === "invalid_credentials" || failure.code === "locked") && (

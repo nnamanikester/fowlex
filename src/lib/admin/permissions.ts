@@ -19,6 +19,7 @@ export const ADMIN_CHANGES = [
   "payments.check",
   "business.suspend",
   "impersonate",
+  "impersonate.write",
   "data.delete",
   "staff.manage",
   "help.edit",

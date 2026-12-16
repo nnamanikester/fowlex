@@ -28,6 +28,7 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   "payments.check": "Checked payments with Paystack",
   "business.suspend": "Suspended a business",
   impersonate: "Looked as a business",
+  "impersonate.write": "Looked as a business, able to change things",
   "data.delete": "Deleted data",
   "staff.manage": "Changed the staff",
   "help.edit": "Edited the help centre",
