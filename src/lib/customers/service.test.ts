@@ -8,6 +8,7 @@ import {
   listCustomers,
   setCustomerStatus,
   updateCustomer,
+  walkInCustomer,
 } from "./service";
 import { getSettings } from "@/lib/settings/service";
 import { actor, seatActors } from "@/test/actors";
@@ -106,7 +107,14 @@ describe("customers", () => {
     await createCustomer(owner, { ...grill, name: "abuja suya" });
     await setCustomerStatus(owner, zed.id, "archived");
     await createCustomer(owner, { ...grill, name: "Bukka Hut" });
-    // The walk-in account first, then the active ones A to Z, then archived ones.
+    // Reading never makes the walk-in account: only active ones A to Z, then archived ones.
+    expect((await listCustomers(owner.businessId)).map((c) => c.name)).toEqual([
+      "abuja suya",
+      "Bukka Hut",
+      "Zed Hotel",
+    ]);
+    // Once a walk-in sale makes it, it comes first.
+    await walkInCustomer(owner.businessId);
     expect((await listCustomers(owner.businessId)).map((c) => c.name)).toEqual([
       "Walk-in customers",
       "abuja suya",

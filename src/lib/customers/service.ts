@@ -93,10 +93,12 @@ export async function walkInCustomer(businessId: string) {
   }
 }
 
-/** The farm's customers: walk-ins first, then active ones, A to Z. */
+/**
+ * The farm's customers: walk-ins first, then active ones, A to Z. A read never writes: the walk-in
+ * account appears once the first walk-in sale makes it (walkInCustomer, from a write).
+ */
 export async function listCustomers(businessId: string): Promise<CustomerView[]> {
   await connectDb();
-  await walkInCustomer(businessId);
   const [docs, invited] = await Promise.all([
     CustomerModel.find({ businessId }).collation({ locale: "en" }).sort({ status: 1, name: 1 }).lean(),
     waiting(businessId),

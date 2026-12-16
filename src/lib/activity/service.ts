@@ -115,7 +115,8 @@ async function seenAt(actor: CurrentUser) {
   const user = await UserModel.findById(actor.id, { activitySeenAt: 1 }).lean();
   if (user?.activitySeenAt) return user.activitySeenAt;
   const now = new Date();
-  await UserModel.updateOne({ _id: actor.id }, { $set: { activitySeenAt: now } });
+  // Fowlex's support looking (a visit) reads without leaving a mark: the person's own first look starts it.
+  if (!actor.visit) await UserModel.updateOne({ _id: actor.id }, { $set: { activitySeenAt: now } });
   return now;
 }
 
