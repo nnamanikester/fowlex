@@ -93,35 +93,7 @@ export function DetailLayout({
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
 
-      {tabs && tabs.length > 1 && path && (
-        <nav aria-label="Sections" className="-mx-4 overflow-x-auto border-b border-line px-4 md:mx-0 md:px-0">
-          <ul className="-mb-px flex min-w-max gap-6">
-            {tabs.map((t) => {
-              const current = t.id === tab;
-              return (
-                <li key={t.id}>
-                  <Link
-                    href={tabHref(path, tabs, t.id, query)}
-                    scroll={false}
-                    aria-current={current ? "page" : undefined}
-                    className={cn(
-                      "focus-ring inline-flex h-10 items-center gap-1.5 rounded-t-md border-b-2 text-sm font-semibold transition-colors",
-                      current ? "border-admin text-fg" : "border-transparent text-fg-muted hover:text-fg",
-                    )}
-                  >
-                    {t.label}
-                    {t.count !== undefined && (
-                      <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] font-bold text-fg-muted">
-                        {t.count}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      )}
+      {tabs && tabs.length > 1 && path && <PageTabs tabs={tabs} tab={tab} path={path} query={query} />}
 
       <div className={cn("grid gap-6", facts && "lg:grid-cols-[minmax(0,1fr)_19rem]")}>
         <div className="min-w-0 space-y-6">{children}</div>
@@ -132,6 +104,53 @@ export function DetailLayout({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A page's sections as tabs in the address (`?tab=`, none for the first), the rest of the address
+ * kept: on a record's page (DetailLayout) or any page with parts (Treasury). Scrolls sideways on a
+ * phone rather than wrapping.
+ */
+export function PageTabs({
+  tabs,
+  tab,
+  path,
+  query,
+}: {
+  tabs: DetailTab[];
+  tab?: string;
+  path: string;
+  query?: Record<string, string | string[] | undefined>;
+}) {
+  return (
+    <nav aria-label="Sections" className="-mx-4 overflow-x-auto border-b border-line px-4 md:mx-0 md:px-0">
+      <ul className="-mb-px flex min-w-max gap-6">
+        {tabs.map((t) => {
+          const current = t.id === tab;
+          return (
+            <li key={t.id}>
+              <Link
+                href={tabHref(path, tabs, t.id, query)}
+                scroll={false}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  "focus-ring inline-flex h-10 items-center gap-1.5 rounded-t-md border-b-2 text-sm font-semibold transition-colors",
+                  current ? "border-admin text-fg" : "border-transparent text-fg-muted hover:text-fg",
+                )}
+              >
+                {t.label}
+                {t.count !== undefined && (
+                  <span className="num rounded-full bg-surface-muted px-1.5 text-[11px] font-bold text-fg-muted">
+                    {t.count}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 
