@@ -634,8 +634,16 @@ function BulkSheet({
             ]
       }
       confirmLabel={extend ? "Extend them" : "Move them"}
-      ready={extend ? Number(days) >= 1 && Number(days) <= 90 : !!date}
-      notReadyReason={extend ? "Extend by 1 to 90 days." : "Choose the day."}
+      ready={extend ? trials > 0 && Number(days) >= 1 && Number(days) <= 90 : active > 0 && !!date}
+      notReadyReason={
+        extend
+          ? trials
+            ? "Extend by 1 to 90 days."
+            : "None of these is on a trial."
+          : active
+            ? "Choose the day."
+            : "None of these is active, so none renews."
+      }
       onConfirm={async (reason) => {
         const res = await authRequest<{ changed: number; skipped: { business: string; why: string }[] }>(
           "/api/subscriptions/bulk",

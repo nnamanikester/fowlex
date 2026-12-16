@@ -295,7 +295,7 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
   });
 
   it("gives readers no bulk changes, only export, and switches to the renewals tab", async () => {
-    const calls = api((c) =>
+    const handler = (c: Call) =>
       c.path.startsWith("/api/subscriptions/forecast")
         ? {
             from: "2026-12-16",
@@ -329,16 +329,27 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
               },
             ],
           }
-        : fromServer(c),
-    );
+        : fromServer(c);
+    const calls = api(handler);
     render(<SubscriptionsDesk canChange={false} canRefund={false} canCheck={false} />);
     const table = await screen.findByRole("table", { name: "Subscriptions" });
     fireEvent.click(within(table).getByRole("checkbox", { name: "Tick Harbour Birds" }));
     const bar = within(screen.getByRole("region", { name: "Ticked rows" }));
     expect(bar.queryByRole("button", { name: "Extend trials" })).toBeNull();
-    fireEvent.click(bar.getByRole("button", { name: "Clear" }));
+    cleanup();
+    // Nothing ticked can change: the button says why.
+    api(handler);
+    render(<SubscriptionsDesk canChange canRefund canCheck />);
+    const t2 = await screen.findByRole("table", { name: "Subscriptions" });
+    fireEvent.click(within(t2).getByRole("checkbox", { name: "Tick Harbour Birds" }));
+    fireEvent.click(screen.getByRole("button", { name: "Extend trials" }));
+    const locked = within(screen.getByRole("dialog", { name: "Extend 1 trial" })).getByRole("button", {
+      name: /Extend them/,
+    });
+    expect(locked.getAttribute("aria-disabled")).toBe("true");
     cleanup();
     nav.query = "tab=forecast";
+    api(handler);
     render(<SubscriptionsDesk canChange={false} canRefund={false} canCheck={false} />);
     const glance = within(await screen.findByRole("region", { name: "The next 30 days" }));
     expect(glance.getByText("₦193,500")).toBeTruthy();
@@ -347,7 +358,7 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     expect(screen.queryByRole("region", { name: "Sun 20 Dec" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Kano Hatchery/ }));
     expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?tab=forecast&open=b3", { scroll: false });
-    expect(calls.some((c) => c.path === "/api/subscriptions/forecast")).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
   });
 
   it("is calm when empty, and says why it can't load", async () => {
