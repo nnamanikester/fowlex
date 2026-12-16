@@ -249,7 +249,9 @@ describe("the maintenance notice", () => {
 
 describe("trying a feature with some businesses first", () => {
   it("lists who has it, adds found businesses with a reason, and takes one out", async () => {
-    let rows: RolloutRow[] = [{ businessId: "b1", name: "Harbour Birds", byName: "Sade", reason: "Early trial", endsAt: AT }];
+    let rows: RolloutRow[] = [
+      { businessId: "b1", name: "Harbour Birds", byName: "Sade", reason: "Early trial", endsAt: AT },
+    ];
     const calls = api({
       "/api/businesses?q=sun": {
         businesses: [

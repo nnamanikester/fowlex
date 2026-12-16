@@ -7,12 +7,13 @@ import {
   Landmark,
   LayoutList,
   LifeBuoy,
-  type LucideIcon,
+  Megaphone,
   Repeat,
   ScrollText,
   ServerCog,
   Settings,
   UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 
 import { type AdminAction, type AdminRole, canAdmin } from "@/lib/admin/permissions";
@@ -95,6 +96,15 @@ export const ADMIN_GROUPS: AdminNavGroup[] = [
         about: "Messages businesses send from the app's Help, and Fowlex's answers.",
       },
       {
+        href: "/messages",
+        label: "Messages",
+        icon: Megaphone,
+        anyOf: ["messages.send"],
+        key: "n",
+        keywords: "announcements news whats new notice email owners",
+        about: "What's new and notices in the app, to every business, a plan or one business, and emailed to owners.",
+      },
+      {
         href: "/help",
         label: "Help centre",
         icon: CircleHelp,
@@ -147,7 +157,8 @@ export const ADMIN_GROUPS: AdminNavGroup[] = [
         anyOf: ["operations.read"],
         key: "o",
         keywords: "jobs cron webhooks replay emails bounces maintenance notice rollout",
-        about: "Scheduled jobs and Run now, Paystack webhooks and replay, email bounces, the maintenance notice and feature rollouts.",
+        about:
+          "Scheduled jobs and Run now, Paystack webhooks and replay, email bounces, the maintenance notice and feature rollouts.",
       },
       {
         href: "/settings",

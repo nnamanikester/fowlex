@@ -22,6 +22,7 @@ import { farmOptions } from "@/lib/farms/options";
 import { canSeeAllFarms, farmsWithin } from "@/lib/farms/view";
 import { membershipsOf } from "@/lib/auth/memberships";
 import { farmIdsOf } from "@/lib/farms/service";
+import { Notices } from "@/components/notices";
 import { OnFarm } from "@/components/on-farm";
 import { redirect } from "next/navigation";
 import { setupPending } from "@/lib/onboarding/setup";
@@ -115,6 +116,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>
         <DashboardShell banner={banner} nudge={<InstallBanner />}>
+          <Notices />
           {children}
         </DashboardShell>
       </OnFarm>

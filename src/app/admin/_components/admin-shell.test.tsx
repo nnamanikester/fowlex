@@ -58,6 +58,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Subscriptions",
       "Deals",
       "Support",
+      "Messages",
       "Help centre",
       "Treasury",
       "Withdrawals",
@@ -69,7 +70,7 @@ describe("the admin shell's navigation, by permission", () => {
     ],
     treasury: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals"],
     billing: ["Dashboard", "Businesses", "Subscriptions", "Deals", "Treasury", "Withdrawals", "Plans"],
-    support: ["Dashboard", "Businesses", "Support", "Help centre", "Settings"],
+    support: ["Dashboard", "Businesses", "Support", "Messages", "Help centre", "Settings"],
     sales: ["Dashboard", "Businesses", "Deals"],
     read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals", "Operations", "Audit"],
   };

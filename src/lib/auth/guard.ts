@@ -62,6 +62,8 @@ export const READ_ONLY_ALLOWED = [
   "/api/home-screen",
   "/api/portal",
   "/api/help",
+  // Putting Fowlex's message away changes nothing of the business's.
+  "/api/announcements",
 ];
 
 /**
