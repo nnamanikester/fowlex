@@ -5,7 +5,14 @@ import { type ClientSession, Types } from "mongoose";
 import { type PaymentDoc, type Settled, settleBillingPayment } from "./payments";
 import { refundPayment } from "./paystack";
 import { quoteFor } from "./quote";
-import { INTERVALS, type Interval, periodEnd, SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./status";
+import {
+  INTERVALS,
+  type Interval,
+  isPastDue,
+  periodEnd,
+  SUBSCRIPTION_STATUSES,
+  type SubscriptionStatus,
+} from "./status";
 import { moveSubscription, setSubscriptionPlan, subscriptionOf } from "./subscriptions";
 import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
@@ -81,6 +88,8 @@ export async function listSubscriptions({ status = "", q = "" }: { status?: stri
       const st = sub.status as SubscriptionStatus;
       const paused = !!sub.pausedAt;
       counts[st]++;
+      // Past due counts grace too (isPastDue), as the dashboard and the Businesses view do.
+      if (st === "grace") counts.past_due++;
       if (paused) counts.paused++;
       const interval = sub.interval as Interval;
       const quote = await quoteFor(sub.businessId, {
@@ -92,7 +101,7 @@ export async function listSubscriptions({ status = "", q = "" }: { status?: stri
       const earning = EARNING.includes(st) && !paused;
       if (earning) mrrKobo += monthly;
       const name = names.get(String(sub.businessId)) ?? "";
-      if (status && (status === "paused" ? !paused : st !== status)) continue;
+      if (status && (status === "paused" ? !paused : status === "past_due" ? !isPastDue(st) : st !== status)) continue;
       if (words && !name.toLowerCase().includes(words)) continue;
       rows.push({
         businessId: String(sub.businessId),

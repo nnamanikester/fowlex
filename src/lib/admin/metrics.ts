@@ -130,7 +130,8 @@ export type CompanyMetrics = {
   /** MRR by plan, at the period's end (now, when it ends today), biggest first. */
   byPlan: PlanShare[];
   /** What waits on someone now. */
-  attention: { pastDue: number; grace: number; trialsEnding: number };
+  /** Past due (isPastDue: in retries or grace), and trials ending this week. */
+  attention: { pastDue: number; trialsEnding: number };
   mode: "test" | "live";
   asOf: string;
 };
@@ -329,15 +330,15 @@ function standingAt(book: Book, at: Date): Standing {
 }
 
 /** How subscriptions stand now: the Subscriptions list's own figures. */
-export async function standingNow(): Promise<Standing & { pastDue: number; grace: number }> {
+export async function standingNow(): Promise<Standing & { pastDue: number }> {
   const { rows, mrrKobo, counts } = await listSubscriptions();
   return {
     mrr: mrrKobo,
     paying: rows.filter((r) => r.mrrKobo > 0).length,
     trials: counts.trialing,
     byPlan: sharesOf(rows.map((r) => ({ plan: r.plan, monthly: r.mrrKobo }))),
+    // The Subscriptions list counts grace in past due already.
     pastDue: counts.past_due,
-    grace: counts.grace,
   };
 }
 
@@ -568,7 +569,6 @@ export async function companyMetrics(period: PeriodRange, now: Date = new Date()
       byPlan: atEnd.byPlan ?? standingAt(book, endOfDay(period.to)).byPlan!,
       attention: {
         pastDue: live.pastDue,
-        grace: live.grace,
         trialsEnding: book.subs.filter(
           (s) => s.status === "trialing" && !!s.trialEndsAt && s.trialEndsAt > now && s.trialEndsAt <= soon,
         ).length,
