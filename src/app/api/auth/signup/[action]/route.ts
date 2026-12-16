@@ -5,6 +5,7 @@ import { startSession } from "@/lib/auth/memberships";
 import { changeEmail, confirmByCode, confirmByLink, sendConfirmation } from "@/lib/onboarding/email";
 import { confirmingAccount, requireSignup } from "@/lib/onboarding/session";
 import { emailFree, makeBusiness } from "@/lib/onboarding/signup";
+import { ipOf, limit, RULES } from "@/lib/rate-limit";
 import { bodyOf } from "@/lib/request-body";
 
 /**
@@ -21,14 +22,22 @@ export const POST = apiRoute(async (request: Request, { params }: { params: Prom
   const { action } = await params;
   const body = await bodyOf(request);
   const origin = new URL(request.url).origin;
+  const ip = ipOf(request);
   switch (action) {
     case "email":
+      await limit(RULES.emailCheckIp, ip);
       return NextResponse.json(await emailFree(body.email));
     case "code":
+      await limit(RULES.emailCodeIp, ip);
       return NextResponse.json(await sendConfirmation(await confirmingAccount(), origin));
-    case "confirm":
-      return NextResponse.json(await confirmByCode(String((await confirmingAccount())._id), body.code));
+    case "confirm": {
+      await limit(RULES.emailConfirmIp, ip);
+      const accountId = String((await confirmingAccount())._id);
+      await limit(RULES.emailConfirmAccount, accountId);
+      return NextResponse.json(await confirmByCode(accountId, body.code));
+    }
     case "link": {
+      await limit(RULES.emailConfirmIp, ip);
       // The email's button, pressed on the page it opens (a link scanner opening it confirms nothing).
       const accountId = await confirmByLink(body.token);
       if (!accountId)
@@ -40,6 +49,7 @@ export const POST = apiRoute(async (request: Request, { params }: { params: Prom
       return NextResponse.json({ confirmed: true });
     }
     case "change-email":
+      await limit(RULES.emailCodeIp, ip);
       return NextResponse.json(await changeEmail(String((await confirmingAccount())._id), body.email, origin));
     case "business": {
       const signingUp = await requireSignup();

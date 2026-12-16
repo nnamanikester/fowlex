@@ -66,6 +66,8 @@ const NOT_AUDITED = [
   "AnnouncementDismissal",
   // The record of each request about a business's data: Fowlex's own, in the admin audit log too.
   "DataRequest",
+  // Counts of tries for rate limits: hashed, short-lived bookkeeping.
+  "RateLimit",
 ];
 
 const audited = isAudited;
