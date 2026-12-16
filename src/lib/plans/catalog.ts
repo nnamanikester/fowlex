@@ -28,6 +28,8 @@ export type CatalogPlan = PlanView & {
   /** Businesses on each version, newest first. */
   byVersion: { version: number; subscribers: number }[];
   trialing: number;
+  /** Of those on it, the ones paying now (active or being chased, not paused). */
+  paying: number;
   /** Businesses set to move to its current version at their renewal. */
   movingAtRenewal: number;
   /** What it brings in a month, before VAT, from those paying (not paused). */
@@ -86,6 +88,7 @@ function summary(plan: PlanView, on: Member[], all: Member[]): CatalogPlan {
       .sort((a, b) => b[0] - a[0])
       .map(([version, subscribers]) => ({ version, subscribers })),
     trialing: on.filter((m) => m.entry?.status === "trialing").length,
+    paying: on.filter((m) => (m.entry?.monthlyKobo ?? 0) > 0).length,
     movingAtRenewal: all.filter((m) => m.pendingPlanId === plan.id).length,
     mrrKobo: on.reduce((n, m) => n + (m.entry?.monthlyKobo ?? 0), 0),
   };

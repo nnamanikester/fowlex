@@ -99,7 +99,7 @@ describe("the plans catalog (the plans redo)", () => {
     const res = await catalog();
     const { plans, totals, vat } = await res.json();
     const growth = plans.find((p: { key: string }) => p.key === "growth");
-    expect(growth).toMatchObject({ subscribers: 3, trialing: 1, byVersion: [{ version: 1, subscribers: 3 }] });
+    expect(growth).toMatchObject({ subscribers: 3, trialing: 1, paying: 2, byVersion: [{ version: 1, subscribers: 3 }] });
     // Each one priced as quoteFor prices it: the trial brings nothing yet.
     const expected = async (businessName: string) => {
       const sub = (await SubscriptionModel.findOne({

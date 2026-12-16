@@ -250,7 +250,10 @@ function PlanCard({ plan }: { plan: CatalogPlan }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line px-5 py-4 text-sm">
         <div>
           <dt className="text-xs text-fg-subtle">On it</dt>
-          <dd className="num font-semibold text-fg">{plan.subscribers.toLocaleString("en-NG")}</dd>
+          <dd className="num font-semibold text-fg">
+            {plan.subscribers.toLocaleString("en-NG")}{" "}
+            <span className="font-normal text-fg-muted">({plan.paying.toLocaleString("en-NG")} paying)</span>
+          </dd>
           <dd className="text-xs text-fg-muted">
             {plan.byVersion.length > 1
               ? plan.byVersion.map((v) => `v${v.version}: ${v.subscribers}`).join(" · ")

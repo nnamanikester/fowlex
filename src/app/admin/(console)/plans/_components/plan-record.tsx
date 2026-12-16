@@ -13,6 +13,7 @@ import { FilterMenu } from "@/components/kit/filter-menu";
 import { done } from "@/components/kit/notify";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
+import { CopyButton } from "@/components/kit/copy-button";
 import { Timeline } from "@/components/kit/timeline";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -202,7 +203,17 @@ export function PlanRecord({ planKey, canEdit }: { planKey: string; canEdit: boo
       `${limitText(plan.farmsIncluded)}${plan.extraFarmKobo == null ? "" : `, then ${naira(plan.extraFarmKobo)} each`}`,
     ],
     ["Trial", trialText(plan.trial)],
-    ["On it", `${plan.subscribers.toLocaleString("en-NG")}${plan.trialing ? ` (${plan.trialing} on trial)` : ""}`],
+    [
+      "On it",
+      `${plan.subscribers.toLocaleString("en-NG")} (${plan.paying.toLocaleString("en-NG")} paying${plan.trialing ? `, ${plan.trialing} on trial` : ""})`,
+    ],
+    [
+      "Key",
+      <span key="key" className="inline-flex items-center gap-1.5">
+        <code className="font-mono text-xs">{plan.key}</code>
+        <CopyButton value={plan.key} label="Copy the key" />
+      </span>,
+    ],
     ["Monthly revenue", naira(plan.mrrKobo)],
     ["Moving at renewal", plan.movingAtRenewal ? counted(plan.movingAtRenewal, "business", "businesses") : "None"],
     ["This version since", day(plan.createdAt)],
@@ -219,7 +230,7 @@ export function PlanRecord({ planKey, canEdit }: { planKey: string; canEdit: boo
             <PlanBadges plan={plan} />
           </>
         }
-        meta={[plan.description || "No description.", `Key ${plan.key}`]}
+        meta={[plan.description || "No description."]}
         actions={
           canEdit && (
             <>

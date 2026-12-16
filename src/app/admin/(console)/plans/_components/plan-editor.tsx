@@ -13,10 +13,10 @@ import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
-import { nairaToKobo } from "@/lib/money";
 import { FEATURE_KEYS, FEATURES, type FeatureKey } from "@/lib/plans/features";
 import type { PlanView } from "@/lib/plans/service";
 import { cn } from "@/lib/utils";
@@ -46,10 +46,8 @@ export type Preview = {
   }[];
 };
 
-const nairaText = (kobo: number | null) => (kobo == null ? "" : String(kobo / 100));
 const countText = (n: number | null) => (n == null ? "" : String(n));
 const count = (text: string) => (text.trim() === "" ? null : Number(text));
-const kobo = (text: string) => (text.trim() === "" ? null : (nairaToKobo(text) ?? Number.NaN));
 const SECTIONS = [
   { id: "basics", label: "Basics" },
   { id: "pricing", label: "Pricing" },
@@ -64,10 +62,10 @@ function formOf(p: PlanView | null) {
   return {
     name: p?.name ?? "",
     description: p?.description ?? "",
-    monthly: nairaText(p?.monthlyKobo ?? null),
-    yearly: nairaText(p?.yearlyKobo ?? null),
+    monthly: (p?.monthlyKobo ?? null) as number | null,
+    yearly: (p?.yearlyKobo ?? null) as number | null,
     farms: countText(p ? p.farmsIncluded : 1),
-    extraFarm: nairaText(p?.extraFarmKobo ?? null),
+    extraFarm: (p?.extraFarmKobo ?? null) as number | null,
     team: countText(p?.limits.team ?? null),
     houses: countText(p?.limits.houses ?? null),
     batches: countText(p?.limits.active_batches ?? null),
@@ -85,10 +83,10 @@ function bodyOf(f: Form, p: PlanView | null) {
   return {
     name: f.name,
     description: f.description,
-    monthlyKobo: kobo(f.monthly) ?? 0,
-    yearlyKobo: kobo(f.yearly) ?? 0,
+    monthlyKobo: f.monthly ?? 0,
+    yearlyKobo: f.yearly ?? 0,
     farmsIncluded: count(f.farms),
-    extraFarmKobo: kobo(f.extraFarm),
+    extraFarmKobo: f.extraFarm,
     limits: { team: count(f.team), houses: count(f.houses), active_batches: count(f.batches) },
     features: f.features,
     trial: { on: f.trialOn, days: f.trialOn ? Number(f.trialDays) : 0, cardNeeded: f.trialOn && f.card },
@@ -196,23 +194,36 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
     id: string,
     label: string,
     k: keyof Form,
-    { hint, numeric }: { hint?: string; numeric?: boolean } = {},
+    { hint, numeric, placeholder }: { hint?: string; numeric?: boolean; placeholder?: string } = {},
     field = String(k),
   ) => (
     <Field id={id} label={label} hint={hint} error={error(field)}>
       {(a11y) => (
         <Input
           {...a11y}
-          inputMode={numeric ? "decimal" : undefined}
+          inputMode={numeric ? "numeric" : undefined}
+          placeholder={placeholder}
           value={form[k] as string}
-          onChange={(e) => set(k, e.target.value as never)}
+          onChange={(e) => set(k, (numeric ? e.target.value.replace(/[^\d]/g, "") : e.target.value) as never)}
         />
       )}
     </Field>
   );
+  /** Naira, grouped as typed ("135,000"); pasted amounts with commas are read too. */
+  const money = (
+    id: string,
+    label: string,
+    k: "monthly" | "yearly" | "extraFarm",
+    { hint, placeholder }: { hint?: string; placeholder?: string } = {},
+    field: string,
+  ) => (
+    <Field id={id} label={label} hint={hint} error={error(field)}>
+      {(a11y) => <MoneyInput {...a11y} group placeholder={placeholder} value={form[k]} onChange={(v) => set(k, v)} />}
+    </Field>
+  );
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6 transition-[padding] duration-200", dirty && "pb-24")}>
       {back}
       <PageHeader
         title={plan ? `Edit ${plan.name}` : "Add a plan"}
@@ -270,15 +281,19 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
             </Panel>
           </section>
           <section id="pricing">
-            <Panel label="Pricing" title="Pricing" description="In naira, before VAT. Zero for a plan priced by deal.">
+            <Panel
+              label="Pricing"
+              title="Pricing"
+              description="In naira, before VAT. Leave at zero for a plan priced by deal."
+            >
               <div className="grid gap-4 sm:grid-cols-2">
-                {text("plan-monthly", "Monthly price (₦)", "monthly", { numeric: true }, "monthlyKobo")}
-                {text(
+                {money("plan-monthly", "Monthly price", "monthly", { placeholder: "0" }, "monthlyKobo")}
+                {money(
                   "plan-yearly",
-                  "Yearly price (₦)",
+                  "Yearly price",
                   "yearly",
                   {
-                    numeric: true,
+                    placeholder: "0",
                     hint:
                       body.monthlyKobo > 0 && body.yearlyKobo > 0 && body.yearlyKobo < body.monthlyKobo * 12
                         ? `Saves ${Math.round((1 - body.yearlyKobo / (body.monthlyKobo * 12)) * 100)}% against monthly.`
@@ -290,25 +305,31 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
             </Panel>
           </section>
           <section id="limits">
-            <Panel label="Farms and limits" title="Farms and limits" description="Leave a limit empty for unlimited.">
+            <Panel label="Farms and limits" title="Farms and limits" description="An empty limit is unlimited.">
               <div className="grid gap-4 sm:grid-cols-2">
                 {text(
                   "plan-farms",
                   "Farms included",
                   "farms",
-                  { numeric: true, hint: "Empty for unlimited." },
+                  { numeric: true, placeholder: "Unlimited" },
                   "farmsIncluded",
                 )}
-                {text(
+                {money(
                   "plan-extra",
-                  "Each extra farm (₦)",
+                  "Each extra farm",
                   "extraFarm",
-                  { numeric: true, hint: "Empty: no extra farms." },
+                  { placeholder: "No extra farms" },
                   "extraFarmKobo",
                 )}
-                {text("plan-team", "Team", "team", { numeric: true }, "limits.team")}
-                {text("plan-houses", "Houses", "houses", { numeric: true }, "limits.houses")}
-                {text("plan-batches", "Active batches", "batches", { numeric: true }, "limits.active_batches")}
+                {text("plan-team", "Team", "team", { numeric: true, placeholder: "Unlimited" }, "limits.team")}
+                {text("plan-houses", "Houses", "houses", { numeric: true, placeholder: "Unlimited" }, "limits.houses")}
+                {text(
+                  "plan-batches",
+                  "Active batches",
+                  "batches",
+                  { numeric: true, placeholder: "Unlimited" },
+                  "limits.active_batches",
+                )}
               </div>
             </Panel>
           </section>
@@ -463,21 +484,24 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
         </aside>
       </div>
 
-      <div className="sticky bottom-3 z-20 rounded-xl border border-line bg-surface/95 shadow-pop backdrop-blur">
+      <div
+        // Only once there's something to save: it slides up from the bottom, and goes again.
+        inert={!dirty}
+        aria-hidden={!dirty}
+        className={cn(
+          "sticky bottom-3 z-20 rounded-xl border border-line bg-surface/95 shadow-pop backdrop-blur transition duration-200",
+          dirty ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0",
+        )}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <p className="text-sm text-fg-muted" aria-live="polite">
-            {dirty ? "Unsaved changes." : plan ? "No changes yet." : "Fill in the plan, then add it."}
+            {plan ? "Unsaved changes." : "Ready to add when you are."}
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => router.push(planKey ? `/plans/${planKey}` : "/plans")}>
               Cancel
             </Button>
-            <Button
-              onClick={() => void save()}
-              loading={checking}
-              disabled={!dirty && !!plan}
-              reason={!dirty && plan ? "Change something first." : undefined}
-            >
+            <Button onClick={() => void save()} loading={checking}>
               {plan ? "Save" : "Add the plan"}
             </Button>
           </div>
