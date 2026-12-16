@@ -6,11 +6,11 @@ import { PageHeader } from "@/components/kit/page-header";
 
 export const metadata: Metadata = { title: "Businesses" };
 
-/** Every business on Fowlex, searchable by name, with its plan. */
+/** Every business on Fowlex (plan step 7.2): views, filters, search, columns and CSV. */
 export default function BusinessesPage() {
   return (
     <Allowed href="/businesses">
-      <PageHeader title="Businesses" description="Every business on Fowlex, with its plan. Open one to see more." />
+      <PageHeader title="Businesses" description="Every business on Fowlex: who owns it, what it pays, how it's doing. Open one to see everything." />
       <BusinessList />
     </Allowed>
   );

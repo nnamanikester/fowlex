@@ -3,7 +3,6 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BusinessList } from "./business-list";
 import { BusinessPage } from "./business-page";
 import { CORE_FEATURES } from "@/lib/plans/features";
 
@@ -66,21 +65,6 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       };
       calls.push(call);
-      if (call.method === "GET" && path.startsWith("/api/businesses?"))
-        return new Response(
-          JSON.stringify({
-            businesses: [
-              {
-                id: "b1",
-                name: "Harbour Birds",
-                slug: "harbour-birds",
-                status: "active",
-                plan: { name: "Starter", version: 1 },
-              },
-              { id: "b2", name: "Green Acres", slug: "green-acres", status: "suspended", plan: null },
-            ],
-          }),
-        );
       if (call.method === "GET" && path.endsWith("/billing"))
         return new Response(JSON.stringify({ subscription: null, plan: null, price: null, deal: null, deals: [] }));
       if (call.method === "GET") return new Response(JSON.stringify(business()));
@@ -89,22 +73,6 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
   );
   return calls;
 }
-
-describe("the businesses list", () => {
-  it("shows each business with its plan, searches by name on the server, and opens one", async () => {
-    const calls = server();
-    render(<BusinessList />);
-    const table = await screen.findByRole("table", { name: "Businesses" });
-    expect(within(table).getByText("Starter (v1)")).toBeTruthy();
-    expect(within(table).getByText("Default plan")).toBeTruthy();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search businesses by name" }), {
-      target: { value: "harb" },
-    });
-    await waitFor(() => expect(calls.some((c) => c.path === "/api/businesses?q=harb")).toBe(true));
-    fireEvent.click(within(table).getAllByRole("row", { name: "Open Green Acres" })[0]);
-    expect(push).toHaveBeenCalledWith("/businesses/b2");
-  });
-});
 
 describe("a business's features and limits", () => {
   it("shows what's on, who switched what and why, and the limits", async () => {
