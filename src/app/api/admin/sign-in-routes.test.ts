@@ -181,6 +181,26 @@ describe("signing in to the console", () => {
   });
 });
 
+describe("rate limits on the console's sign-in", () => {
+  it("refuses an address after ten wrong passwords or codes in ten minutes, with Retry-After", async () => {
+    await makePlatformUser();
+    for (let i = 0; i < 10; i++) expect((await signIn(`staff${i}@fowlex.com`, "wrong")).status).toBe(401);
+    const refused = await signIn();
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await refused.json()).error.code).toBe("rate_limited");
+  });
+
+  it("counts wrong codes too", async () => {
+    await makePlatformUser();
+    await signIn();
+    // Four wrong codes lock nothing yet (the lock is five in a row); the address has had four.
+    for (let i = 0; i < 4; i++) expect((await sendCode({ code: "000000" })).status).toBe(401);
+    for (let i = 0; i < 6; i++) await signIn(`staff${i}@fowlex.com`, "wrong");
+    expect((await sendCode({ code: codeAt(Date.now()) })).status).toBe(429);
+  });
+});
+
 describe("enrolling at first sign-in", () => {
   it("sends someone without an authenticator through it before any access, then shows recovery codes once", async () => {
     const user = await makePlatformUser({ enrolled: false, mustChangePassword: true });

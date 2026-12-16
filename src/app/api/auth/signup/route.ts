@@ -4,6 +4,7 @@ import { apiRoute } from "@/lib/auth/guard";
 import { signSignup, signupCookie } from "@/lib/auth/jwt";
 import { requestOrigin, requireSignup } from "@/lib/onboarding/session";
 import { saveSignup, signUp, signupView } from "@/lib/onboarding/signup";
+import { ipOf, limit, RULES } from "@/lib/rate-limit";
 import { bodyOf } from "@/lib/request-body";
 
 /**
@@ -12,6 +13,7 @@ import { bodyOf } from "@/lib/request-body";
  * with PATCH and read where they are with GET.
  */
 export const POST = apiRoute(async (request: Request) => {
+  await limit(RULES.signupIp, ipOf(request));
   const body = await bodyOf(request);
   const account = await signUp(body, requestOrigin(request));
   const response = NextResponse.json(await signupView(account._id), { status: 201 });
