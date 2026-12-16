@@ -57,6 +57,11 @@ const schema = new Schema(
     isDefault: { type: Boolean, default: false },
     /** The version new businesses get. Exactly one version of each plan. */
     current: { type: Boolean, default: true },
+    /**
+     * Retired (src/lib/plans/catalog.ts): offered to nobody new, hidden, never the default; the
+     * businesses on it stay until moved. Null while it's in use.
+     */
+    archivedAt: { type: Date, default: null },
     /** The member of Fowlex's staff who made this version; null when seeded. */
     createdBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },

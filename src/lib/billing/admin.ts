@@ -179,6 +179,8 @@ export async function manageSubscription(businessId: string, input: Record<strin
     case "plan": {
       const plan = typeof input.plan === "string" ? await currentPlan(input.plan) : null;
       if (!plan) throw new HttpError(400, "invalid", "Choose a plan.", "plan");
+      if (plan.archivedAt)
+        throw new HttpError(400, "invalid", `${plan.name} is archived: choose a plan in use.`, "plan");
       const interval = input.interval as Interval;
       if (!INTERVALS.includes(interval)) throw new HttpError(400, "invalid", "Choose monthly or yearly.", "interval");
       const farms = input.farms;
