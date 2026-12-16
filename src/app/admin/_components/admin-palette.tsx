@@ -64,6 +64,22 @@ const ACTIONS: { id: string; label: string; href: string; icon: LucideIcon; need
   { id: "guide", label: "Write a help guide", href: "/help", icon: PenLine, needs: "help.edit", keywords: "article" },
   { id: "plans", label: "Edit plans", href: "/plans", icon: LayoutList, needs: "plans.edit", keywords: "price" },
   {
+    id: "plan-new",
+    label: "Add a plan",
+    href: "/plans/new",
+    icon: LayoutList,
+    needs: "plans.edit",
+    keywords: "create price tier",
+  },
+  {
+    id: "plan-matrix",
+    label: "Compare plans feature by feature",
+    href: "/plans?tab=matrix",
+    icon: LayoutList,
+    needs: "plans.edit",
+    keywords: "matrix features limits grid",
+  },
+  {
     id: "invite",
     label: "Invite a staff member",
     href: "/staff",

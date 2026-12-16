@@ -386,3 +386,105 @@ the screen only keeps itself honest:
 | 7.8 Messages           | List and editor (Settings)                 |                                                                          |
 | 7.9 Data requests      | Queue                                      |                                                                          |
 | 7.10 Staff             | List and detail                            |                                                                          |
+
+---
+
+## Part 3: the page redos
+
+Seven pages were redone to the bar below after the owner used the console. Each section lists the
+jobs staff do there, the layout, the controls, the states, the permissions, and what we take from
+the best consoles.
+
+**The bar.**
+
+- **Lists:** real tables with saved views (with counts), filters in the address, search, sortable
+  and choosable columns, density, CSV, bulk actions where they make sense, and pages that cope with
+  10,000 rows. A row opens its record.
+- **Records:** a header with status and the main actions, a facts rail, tabs, and a timeline of who
+  did what, why and when.
+- **Actions:** each one is where the thing is. A risky one goes through ConfirmSheet with the
+  consequence in figures (`priceOf`, `quoteFor`, `chargesFor`, never guessed) and a reason.
+- **Feel:** consistent spacing and type, skeletons, keyboard (j/k, Enter, /, ⌘K), and it works at
+  390px.
+
+### Plans
+
+**Jobs.**
+
+- Weekly: compare plans and see what each earns.
+- Monthly: open a plan to see who's on it and on which version.
+- A few times a year: change prices or features, and move subscribers; add a plan for a new market;
+  retire an old one; reorder or hide what sign-up offers.
+
+**Audit of the old page.**
+
+- **Not comparable.** It was a stack of tall cards, with features as one long dotted line, so two
+  plans couldn't be compared at a glance.
+- **No revenue.** A plan showed only a bare count of businesses: nothing by version, and no MRR.
+- **No record.** There was no page for a plan: no versions, no diff between them, no timeline.
+- **Thin editing.** The editor was a modal. The move-subscribers step listed names but not what
+  anyone would pay.
+- **Mechanical ordering.** Order was one step up or down, each step asking for a reason. Hide and
+  show were an unlabelled eye icon.
+- **No retiring.** There was no way to stop offering a plan while keeping its businesses.
+- **Phone.** At 390 the description wrapped one word per line beside the buttons.
+
+**Layout.**
+
+- **Catalog `/plans`.**
+  - A strip at the top: plans in use, businesses on a plan, paying, and MRR.
+  - Views: In use, Hidden, Archived, All (with counts).
+  - Tabs: Catalog | Feature matrix.
+  - **Catalog:** plan cards in a responsive grid. Each card shows its price, farms, trial, its
+    subscribers by version, its MRR, and badges (Default, Hidden, Archived). A card opens the plan.
+    **Reorder** turns the grid into a drag list (with ↑/↓ on the keyboard) and saves the whole order
+    once, with a reason.
+  - **Feature matrix:** every feature and limit against every plan in use, in one grid, with sticky
+    feature names and plan headings.
+- **Record `/plans/[key]`.**
+  - Header: name, version and badges.
+  - Actions: Edit, Show or Hide, Archive or Restore.
+  - Facts rail: prices, farms, trial, subscribers, MRR, moving at renewal, created.
+  - Tabs:
+    - Overview: features and limits.
+    - Subscribers: a table of every business on any version, with version, status, interval,
+      farms, what it pays, any deal, next charge and the version it's moving to; searchable,
+      sortable, CSV, a row opens the business.
+    - Versions: each version with its subscribers, who made it and when, and a diff of any two.
+    - History: the timeline of every console change, with who and why.
+- **Editor `/plans/new` and `/plans/[key]/edit`.** A full page in sections:
+  - Basics.
+  - Pricing, with a live preview: monthly and yearly at one and three farms, extra farms, and VAT
+    worked out by `priceOf` with Fowlex's VAT now.
+  - Farms and limits.
+  - Features: a checklist in catalog order, core ones fixed on.
+  - Trial.
+  - Visibility and default.
+
+  A sticky bar shows what's changed, with Save. Saving a change businesses are on opens the
+  **move sheet**:
+  - every affected business, with what it pays now and on the new terms, priced by `priceOf` with
+    its own interval, farms and deal;
+  - the total monthly change;
+  - Now, At renewal or Never;
+  - a reason.
+
+**States.**
+
+- Skeleton cards and table rows while loading.
+- Calm empty states (no plans yet, nobody on this plan, no history yet).
+- An error says what happened, with Try again.
+
+**Permissions.**
+
+- `plans.edit` adds, edits, shows or hides, reorders and archives.
+- `subscription.change` (billing) reads everything, with the edit actions hidden.
+- Anyone else gets a 404 for the page and a 403 from the API.
+
+**Taken from.**
+
+- **Stripe** Products: a catalog with prices, a product page with its prices' history, and
+  archiving instead of deleting.
+- **Paystack** Plans: subscribers per plan, with the amount each pays.
+- **Linear**: a diff view between versions, and keyboard reordering.
+- **Ramp**: consequences shown in figures before confirming.
