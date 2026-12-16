@@ -26,6 +26,7 @@ export const ADMIN_CHANGES = [
   "support.reply",
   "notes.write",
   "operations.run",
+  "messages.send",
 ] as const;
 export const ADMIN_READS = ["businesses.read", "payments.read", "audit.read", "operations.read"] as const;
 export const ADMIN_ACTIONS = [...ADMIN_CHANGES, ...ADMIN_READS] as const;
@@ -61,7 +62,7 @@ const TABLE: Record<AdminRole, readonly AdminAction[]> = {
     "businesses.read",
     "payments.read",
   ],
-  support: ["impersonate", "help.edit", "support.reply", "notes.write", "businesses.read"],
+  support: ["impersonate", "help.edit", "support.reply", "messages.send", "notes.write", "businesses.read"],
   sales: ["deal.create", "notes.write", "businesses.read"],
   read_only: ADMIN_READS,
 };

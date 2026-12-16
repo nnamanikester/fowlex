@@ -35,6 +35,7 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   "support.reply": "Answered a support message",
   "notes.write": "Wrote a private note on a business",
   "operations.run": "Ran a job, replayed a webhook, or changed the maintenance banner or a rollout",
+  "messages.send": "Wrote or took down a message to businesses",
   "businesses.read": "Read businesses",
   "payments.read": "Read payments",
   "audit.read": "Read the audit log",

@@ -61,6 +61,9 @@ const NOT_AUDITED = [
   // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
   "JobRun",
   "EmailLog",
+  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
+  "Announcement",
+  "AnnouncementDismissal",
 ];
 
 const audited = isAudited;

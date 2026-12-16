@@ -37,6 +37,7 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "support.reply": /*               */ [Y, n, n, Y, n, n],
   "notes.write": /*                 */ [Y, Y, Y, Y, Y, n],
   "operations.run": /*              */ [Y, n, n, n, n, n],
+  "messages.send": /*               */ [Y, n, n, Y, n, n],
   "businesses.read": /*             */ [Y, Y, Y, Y, Y, Y],
   "payments.read": /*               */ [Y, Y, Y, n, n, Y],
   "audit.read": /*                  */ [Y, n, n, n, n, Y],
