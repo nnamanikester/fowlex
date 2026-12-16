@@ -38,6 +38,22 @@ const schema = new Schema(
       validate: { validator: Number.isInteger, message: "Retention is whole days." },
     },
     /**
+     * A notice across the app while Fowlex works on something (src/lib/operations/service.ts):
+     * what it says, until when (null: until taken down), and who put it up. Null when there's none.
+     */
+    maintenance: {
+      type: new Schema(
+        {
+          message: { type: String, required: true, trim: true, maxlength: 300 },
+          until: { type: Date, default: null },
+          byName: { type: String, default: "" },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    /**
      * What's charged on money, per country and currency (src/lib/money/schedule.ts): Paystack's fees
      * where Fowlex set its own (else the country's published ones, src/lib/money/countries.ts), and
      * Fowlex's own charge per plan key (none for a plan not listed). Minor units and basis points.

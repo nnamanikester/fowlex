@@ -146,9 +146,8 @@ export const ADMIN_GROUPS: AdminNavGroup[] = [
         icon: ServerCog,
         anyOf: ["operations.read"],
         key: "o",
-        keywords: "jobs cron webhooks emails maintenance",
-        phase: 7,
-        about: "Scheduled jobs, webhooks and anything that needs a look.",
+        keywords: "jobs cron webhooks replay emails bounces maintenance notice rollout",
+        about: "Scheduled jobs and Run now, Paystack webhooks and replay, email bounces, the maintenance notice and feature rollouts.",
       },
       {
         href: "/settings",
