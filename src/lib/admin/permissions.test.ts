@@ -7,6 +7,7 @@ import {
   adminActionsOf,
   type AdminAction,
   canAdmin,
+  lockedReason,
 } from "./permissions";
 
 /**
@@ -66,5 +67,17 @@ describe("admin permissions", () => {
 
   it("names every role on screen", () => {
     for (const role of ADMIN_ROLES) expect(ADMIN_ROLE_LABELS[role].label).toBeTruthy();
+  });
+});
+
+describe("a locked action, explained", () => {
+  it("says who can, and what you are; nothing when you can", () => {
+    expect(lockedReason("support", "refund.issue")).toBe("Super admin and Billing can do this. You're Support.");
+    expect(lockedReason("read_only", "staff.manage")).toBe("Super admin can do this. You're Read only.");
+    expect(lockedReason("sales", "wallet.correct")).toBe("Super admin and Treasury can do this. You're Sales.");
+    expect(lockedReason("support", "payments.check")).toBe(
+      "Super admin, Treasury and Billing can do this. You're Support.",
+    );
+    expect(lockedReason("billing", "refund.issue")).toBeNull();
   });
 });

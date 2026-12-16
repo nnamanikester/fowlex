@@ -7,6 +7,7 @@ import { ChevronLeft, ImagePlus, Trash2 } from "lucide-react";
 
 import { Field, FormAlert } from "@/components/auth";
 import { GuideBody } from "@/components/help/markdown";
+import { useCrumb } from "../../../_components/crumb";
 import { ConfirmDialog, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,7 @@ export function HelpEditor({ id }: { id: string }) {
   const [deleting, setDeleting] = React.useState(false);
   const body = React.useRef<HTMLTextAreaElement>(null);
   const picker = React.useRef<HTMLInputElement>(null);
+  useCrumb(isNew ? "New guide" : article?.title);
 
   React.useEffect(() => {
     if (isNew) return;

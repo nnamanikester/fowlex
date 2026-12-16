@@ -71,3 +71,14 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, { label: string; about: string
   sales: { label: "Sales", about: "Trials and deals for new businesses." },
   read_only: { label: "Read only", about: "Sees everything, changes nothing." },
 };
+
+/**
+ * Why a role can't do `action`, for a locked button's tip: who can, so staff know whom to ask
+ * ("Billing and Super admin can do this. You're Support."). Null when the role can.
+ */
+export function lockedReason(role: AdminRole, action: AdminAction): string | null {
+  if (canAdmin(role, action)) return null;
+  const who = ADMIN_ROLES.filter((r) => canAdmin(r, action)).map((r) => ADMIN_ROLE_LABELS[r].label);
+  const list = who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0];
+  return `${list} can do this. You're ${ADMIN_ROLE_LABELS[role].label}.`;
+}

@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 /**
  * A headline number on the Overview: what it is, the number, how it moved against the period before
  * (green when that's good, red when not; `invert` when down is good, like expenses or deaths), a line of
- * context and an optional trend line. The whole card opens the page where it's explained.
+ * context and an optional trend line. With `href` the whole card opens the page where it's
+ * explained (`selected` marks the one a chart beside it shows); without, it's a plain card.
  */
 export function MetricCard({
   label,
@@ -22,6 +23,8 @@ export function MetricCard({
   href,
   action,
   valueText,
+  selected,
+  scroll,
 }: {
   /** The value in words for screen readers, when `value` isn't plain text (a compact figure). */
   valueText?: string;
@@ -34,18 +37,18 @@ export function MetricCard({
   comparedTo?: string;
   hint?: React.ReactNode;
   spark?: number[];
-  href: string;
+  href?: string;
   /** Screen-reader and hover name of where the card goes, e.g. "Open reports". */
-  action: string;
+  action?: string;
+  /** The card whose trend is on show (the console's dashboard): marked, and read out as current. */
+  selected?: boolean;
+  /** False keeps the page where it is when the card's link only changes what's shown. */
+  scroll?: boolean;
 }) {
   const good = delta && delta.direction !== "flat" && (delta.direction === "up") !== !!invert;
   const Arrow = !delta || delta.direction === "flat" ? Minus : delta.direction === "up" ? ArrowUpRight : ArrowDownRight;
-  return (
-    <Link
-      href={href}
-      aria-label={`${label}: ${valueText ?? (typeof value === "string" ? value : "")}. ${action}`}
-      className="focus-ring group relative flex min-w-0 flex-col rounded-xl border border-line bg-surface p-5 shadow-card transition-colors hover:border-line-strong"
-    >
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-3">
         <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg-muted">
           <span
@@ -56,10 +59,12 @@ export function MetricCard({
           </span>
           <span className="truncate">{label}</span>
         </p>
-        <ArrowRight
-          aria-hidden
-          className="size-4 shrink-0 -translate-x-1 text-fg-subtle opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
-        />
+        {href && (
+          <ArrowRight
+            aria-hidden
+            className="size-4 shrink-0 -translate-x-1 text-fg-subtle opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
+          />
+        )}
       </div>
       <p className="mt-3 truncate text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums text-fg-heading">
         {value}
@@ -85,6 +90,23 @@ export function MetricCard({
         )}
       </p>
       {spark && <Sparkline values={spark} className="mt-3" />}
+    </>
+  );
+  const frame = "relative flex min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card";
+  if (!href) return <div className={cn(frame, "border-line")}>{body}</div>;
+  return (
+    <Link
+      href={href}
+      scroll={scroll}
+      aria-current={selected ? "true" : undefined}
+      aria-label={`${label}: ${valueText ?? (typeof value === "string" ? value : "")}. ${action ?? ""}`.trim()}
+      className={cn(
+        frame,
+        "focus-ring group transition-[border-color,box-shadow] duration-200",
+        selected ? "border-brand ring-1 ring-brand/30" : "border-line hover:border-line-strong",
+      )}
+    >
+      {body}
     </Link>
   );
 }

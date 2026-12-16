@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { type BillingData, BillingSection } from "./billing-section";
 import { DeletionSection } from "./deletion-section";
+import { useCrumb } from "../../../_components/crumb";
 import { SubscriptionAdmin } from "./subscription-admin";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { FormAlert } from "@/components/auth";
@@ -44,6 +45,7 @@ export function BusinessPage({
   const [billing, setBilling] = React.useState<BillingData | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const base = `/api/businesses/${businessId}`;
+  useCrumb(data?.business.name);
   const path = `${base}/features`;
 
   React.useEffect(() => {
