@@ -1,0 +1,9 @@
+# 3D credits
+
+Every file under `public/3d`: what it is, where it came from and under what licence. Add a row with
+every new asset (see `docs/marketing-3d.md`, step 10 of the pipeline). Only licences that allow
+commercial use: CC0, MIT, CC-BY (credited on the site), or made by Fowlex.
+
+| File               | What it is                                | Source and steps                                                                                                                                                                                                                                                                                             | Licence                                                                                                                               |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `props/feeder.glb` | Hanging tube feeder, a toolkit test (9.6) | Concept image: Recraft (V4.1 raster), free plan, 18 Dec 2026. Model: TRELLIS v1 ([trellis-community/TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS)) from that image, 18 Dec 2026. Reduced in Blender 5.3 through the Blender MCP; compressed with gltf-transform (meshopt, KTX2 at 512²). | TRELLIS and the Space: MIT. The concept was made on Recraft's free plan, so Recraft keeps its rights: a test only, never on the site. |

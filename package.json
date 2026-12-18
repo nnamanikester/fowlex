@@ -19,6 +19,7 @@
     "db:indexes": "tsx scripts/db-indexes.mts",
     "db:migrate": "tsx scripts/migrate.mts",
     "db:snapshot": "tsx scripts/db-snapshot.mts",
+    "3d:budget": "tsx scripts/3d/budget.mts",
     "vercel-build": "yarn db:migrate && yarn db:indexes && next build"
   },
   "dependencies": {
@@ -47,6 +48,8 @@
     "yup": "^1.7.1"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "4.5.1",
+    "@gltf-transform/core": "4.5.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
