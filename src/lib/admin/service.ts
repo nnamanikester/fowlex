@@ -251,3 +251,35 @@ export async function createPlatformUser({ email, name, role }: { email: string;
   });
   return { ok: true as const, user, password };
 }
+
+/**
+ * A new one-time password for a member who has lost theirs (`yarn admin:reset-password`): every
+ * session ends, any lock is lifted, and their authenticator and recovery codes go too, so the next
+ * sign-in is a first one: the one-time password, a new authenticator, and a password of their own.
+ * (Only setting up an authenticator asks for a new password; keeping the old one would leave the
+ * one-time password in use.)
+ */
+export async function resetPlatformPassword(email: string) {
+  await connectDb();
+  const password = oneTimePassword();
+  const user = await PlatformUserModel.findOneAndUpdate(
+    { email: normaliseEmail(email) },
+    {
+      $set: {
+        passwordHash: await hashPassword(password),
+        mustChangePassword: true,
+        failedLogins: 0,
+        lockedUntil: null,
+        totpSecret: null,
+        totpEnabledAt: null,
+        totpStartedAt: null,
+        totpLastStep: -1,
+        recoveryCodeHashes: [],
+      },
+      $inc: { sessionVersion: 1 },
+    },
+    { returnDocument: "after" },
+  );
+  if (!user) return { ok: false as const, reason: "not_found" as const };
+  return { ok: true as const, user, password };
+}
