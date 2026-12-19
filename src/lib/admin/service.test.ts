@@ -7,6 +7,7 @@ import {
   checkAdminPassword,
   confirmEnrolment,
   createPlatformUser,
+  resetPlatformPassword,
   startEnrolment,
 } from "./service";
 import type { PendingClaims } from "./session";
@@ -293,5 +294,27 @@ describe("createPlatformUser", () => {
       ok: false,
       reason: "taken",
     });
+  });
+});
+
+describe("resetPlatformPassword", () => {
+  it("gives a new one-time password, ends sessions, lifts a lock and starts the authenticator again", async () => {
+    const user = await makePlatformUser();
+    await PlatformUserModel.updateOne({ _id: user._id }, { lockedUntil: later(10), failedLogins: 3 });
+    const reset = await resetPlatformPassword(" ADA@fowlex.com ");
+    expect(reset.ok).toBe(true);
+    if (!reset.ok) return;
+    expect(reset.password).toHaveLength(16);
+    const after = await fresh(user._id);
+    expect(after).toMatchObject({ mustChangePassword: true, failedLogins: 0, lockedUntil: null });
+    expect(after!.sessionVersion).toBe(user.sessionVersion + 1);
+    expect(after).toMatchObject({ totpEnabledAt: null, totpSecret: null, recoveryCodeHashes: [] });
+    expect(await checkAdminPassword("ada@fowlex.com", ADMIN_PASSWORD, NOW)).toEqual({ ok: false, reason: "invalid" });
+    // A first sign-in again: a new authenticator, which also asks for a password of their own.
+    expect(await checkAdminPassword("ada@fowlex.com", reset.password, NOW)).toMatchObject({ ok: true, stage: "enrol" });
+  });
+
+  it("says when nobody on the staff has that email", async () => {
+    expect(await resetPlatformPassword("nobody@fowlex.com")).toEqual({ ok: false, reason: "not_found" });
   });
 });

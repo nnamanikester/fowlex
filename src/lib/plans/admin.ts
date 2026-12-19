@@ -2,11 +2,10 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { createPlan, listPlans, type PlanView, subscribersOf, termsDiffer, updatePlan, validatePlan } from "./service";
+import { createPlan, listPlans, type PlanView, updatePlan, validatePlan } from "./service";
 import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
-import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { PlanModel } from "@/models/plan";
@@ -25,40 +24,6 @@ const reasonOf = (input: unknown) => {
 
 const priceChanged = (a: PlanView, b: Pick<PlanView, "monthlyKobo" | "yearlyKobo" | "extraFarmKobo">) =>
   a.monthlyKobo !== b.monthlyKobo || a.yearlyKobo !== b.yearlyKobo || a.extraFarmKobo !== b.extraFarmKobo;
-
-/** Every plan for the console: its current version, in order, with how many businesses are on it. */
-export async function plansForConsole() {
-  const plans = await listPlans();
-  await connectDb();
-  const counts = await BusinessModel.aggregate<{ _id: string; n: number }>([
-    { $match: { planId: { $ne: null } } },
-    { $lookup: { from: "plans", localField: "planId", foreignField: "_id", as: "plan" } },
-    { $unwind: "$plan" },
-    { $group: { _id: "$plan.key", n: { $sum: 1 } } },
-  ]).option(ALL_BUSINESSES);
-  const on = new Map(counts.map((c) => [c._id, c.n]));
-  return plans.map((p) => ({ ...p, businesses: on.get(p.key) ?? 0 }));
-}
-
-/**
- * What saving `input` over the plan `key` would do, before it's saved: whether it makes a new
- * version, and the businesses on the plan (any version), who'd be offered a move.
- */
-export async function previewEdit(key: string, input: Record<string, unknown>) {
-  const values = validatePlan(input);
-  await connectDb();
-  const current = (await listPlans()).find((p) => p.key === key);
-  if (!current) throw new HttpError(404, "not_found", "That plan doesn't exist.");
-  const businesses = await subscribersOf(key);
-  // On the current version, or set to move to it at renewal.
-  const onCurrent =
-    businesses.some((b) => b.planId === current.id) ||
-    !!(await BusinessModel.exists({ pendingPlanId: current.id }).setOptions(ALL_BUSINESSES));
-  return {
-    newVersion: onCurrent && termsDiffer(current, { ...current, ...values }),
-    businesses: businesses.map(({ id, name, version }) => ({ id, name, version })),
-  };
-}
 
 /** Adds a plan from the console (plans.edit), audited with its reason. */
 export async function addPlan(input: Record<string, unknown>) {

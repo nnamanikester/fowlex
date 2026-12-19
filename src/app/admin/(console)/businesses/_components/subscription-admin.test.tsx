@@ -140,7 +140,9 @@ describe("managing a subscription in the console", () => {
     );
     expect(screen.queryByRole("button", { name: "Pause renewals" })).toBeNull();
     const payments = screen.getByRole("list", { name: "Payments" });
-    expect(within(payments).getByText("Refunded ₦26,875")).toBeTruthy();
+    // Refunded in full says so; the other is paid, by card or not.
+    expect(within(payments).getByText("Refunded")).toBeTruthy();
+    expect(within(payments).getAllByText("Paid").length).toBe(1);
     expect(within(payments).getAllByRole("button", { name: "Refund" })).toHaveLength(1);
     fireEvent.click(within(payments).getByRole("button", { name: "Refund" }));
     expect((within(screen.getByRole("dialog")).getByLabelText("Amount (₦)") as HTMLInputElement).value).toBe("26875");

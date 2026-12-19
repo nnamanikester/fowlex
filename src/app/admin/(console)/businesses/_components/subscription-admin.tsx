@@ -11,11 +11,14 @@ import { Modal } from "@/components/ui/modal";
 import { asProblem, authRequest } from "@/lib/auth/client";
 import { formatNaira, nairaToKobo } from "@/lib/money";
 
+import { PaymentLine } from "./payment-line";
+
 export type AdminPayment = {
   id: string;
   reference: string;
   kind: string;
   status: string;
+  channel?: string | null;
   amountKobo: number;
   refundedKobo: number;
   paidAt: string | null;
@@ -103,18 +106,17 @@ export function SubscriptionAdmin({
           {paid.map((p) => {
             const left = p.amountKobo - p.refundedKobo;
             return (
-              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 text-fg">
-                  {when(p.paidAt ?? p.createdAt!)} · <span className="font-mono text-xs">{p.reference}</span>
-                </span>
-                <span className="num text-fg">{money(p.amountKobo)}</span>
-                {p.refundedKobo > 0 && <Badge tone="neutral">Refunded {money(p.refundedKobo)}</Badge>}
-                {left > 0 && (
-                  <Button size="sm" variant="ghost" onClick={() => setRefunding(p)}>
-                    Refund
-                  </Button>
-                )}
-              </li>
+              <PaymentLine
+                key={p.id}
+                payment={p}
+                action={
+                  left > 0 && (
+                    <Button size="sm" variant="ghost" onClick={() => setRefunding(p)}>
+                      Refund
+                    </Button>
+                  )
+                }
+              />
             );
           })}
         </ul>

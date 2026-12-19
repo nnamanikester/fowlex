@@ -123,7 +123,7 @@ describe("the console's dashboard (plan step 7.1)", () => {
     // Past due opens the Businesses view of the same past due (grace included).
     expect(strip.getByRole("link", { name: "1 past due" }).getAttribute("href")).toBe("/businesses?view=past_due");
     expect(strip.getByRole("link", { name: "2 trials ending this week" }).getAttribute("href")).toBe(
-      "/subscriptions?status=trialing",
+      "/subscriptions?view=trial_ending",
     );
     cleanup();
     // Support reads businesses (a link) but not subscriptions (plain words).

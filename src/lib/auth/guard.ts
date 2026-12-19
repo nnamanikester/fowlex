@@ -26,6 +26,17 @@ export class HttpError extends Error {
   ) {
     super(message);
   }
+
+  /** Headers to answer with too (a 429's `Retry-After`). */
+  headers?: Record<string, string>;
+}
+
+/** A refusal as the JSON answer every route gives: `{ error: { code, message, field, details } }`. */
+export function errorResponse(error: HttpError) {
+  return NextResponse.json(
+    { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+    { status: error.status, headers: error.headers },
+  );
 }
 
 /** The signed-in person, or a 401. */
@@ -167,11 +178,7 @@ function handled<Args extends unknown[]>(handler: (...args: Args) => Promise<Res
       try {
         return await handler(...args);
       } catch (error) {
-        if (error instanceof HttpError)
-          return NextResponse.json(
-            { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-            { status: error.status },
-          );
+        if (error instanceof HttpError) return errorResponse(error);
         if (error instanceof TenantError) {
           console.error(error);
           return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
