@@ -181,5 +181,6 @@ kind of file gets its budget in `BUDGETS` first, or the check fails.
   (above), so TRELLIS v1 made it: 10,256 triangles, 1.4 MB. In Blender: scaled to 50 cm, stood on
   the ground, decimated (collapse, 0.4) to 4,100 triangles, merged by distance. Compressed with
   meshopt and KTX2 (ETC1S). With a 1024² texture it came to 300.1 KB and failed `yarn 3d:budget`;
-  at 512² it is `public/3d/props/feeder.glb`, 186 KB and 4,100 triangles, with no validation errors.
-  It is a toolkit test, not art-directed, and is replaced by the 9.9 feeder.
+  at 512² it is 186 KB and 4,100 triangles, with no validation errors. It is a toolkit test, not
+  art-directed, so it isn't served: it lives at `src/lib/3d/fixtures/feeder.glb`, where the budget
+  check's tests read it as a real compressed GLB. The 9.9 feeder replaces it on the site.

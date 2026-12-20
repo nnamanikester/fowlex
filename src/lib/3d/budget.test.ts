@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { Document, NodeIO } from "@gltf-transform/core";
 import { describe, expect, it } from "vitest";
 
@@ -87,6 +89,15 @@ describe("budgets", () => {
     const report = checkFile("props/feeder.glb", await glb({ triangles: 5_000 }));
     expect(report.problems).toEqual([]);
     expect(report.triangles).toBe(5_000);
+  });
+
+  it("measures a real compressed prop (meshopt and KTX2) without decoding it", () => {
+    // The 9.6 toolkit test: TRELLIS, reduced in Blender, compressed with gltf-transform.
+    const feeder = new Uint8Array(readFileSync(new URL("./fixtures/feeder.glb", import.meta.url)));
+    const report = checkFile("props/feeder.glb", feeder);
+    expect(report.triangles).toBe(4_100);
+    expect(report.bytes).toBeLessThan(300 * KB);
+    expect(report.problems).toEqual([]);
   });
 
   it("fails a prop over its triangles or its size", async () => {
