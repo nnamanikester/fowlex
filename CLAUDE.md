@@ -128,8 +128,13 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   grace days over) reads everything and changes nothing: `requireSession()` refuses any non-GET API
   with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
   view, what it has seen, opened from the home screen, the customer portal, the help centre and
-  contacting support); `read-only-walk.test.ts` walks every route. The shell's `ReadOnlyGate`
-  (`src/components/read-only`) shows the plans in a modal on each page, then views only: the kit's
+  contacting support, the person's own sign-in, and withdrawing its own wallet money: asking, an
+  owner's approval or calling one off, the code and the PIN; topping up, the bank account, the
+  withdrawal settings and payouts stay blocked); `read-only-walk.test.ts` walks every route. Its
+  public order page is paused (`shopPaused`: a plain "isn't taking orders here right now" page, and
+  403 `orders_paused` from the order API); invoices it's already owed are still paid (pay link,
+  portal, Paystack settling). The shell's `ReadOnlyGate` (`src/components/read-only`) shows the plans
+  in a modal once a visit (a browser session, `SHOWN_KEY`), then views only: the kit's
   Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
   read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
   modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a
@@ -259,6 +264,12 @@ takes the currency (or the region, `{ countryCode, currency }`; a business's is
   `asPlatform` for totals across businesses, never by a business's query.
 - Wallets aren't in the audit log and are kept when a business's data is deleted
   (`KEPT_ON_DELETION`).
+- Funding (`src/lib/wallets/funding.ts`, `wallet.fund`: super admin, treasury): staff give a
+  business money from Fowlex's own (amount, a reason, its name typed, one console key) as a single
+  business `credit`, category `funding`; the platform wallet doesn't move, so `ours` falls by it, and
+  it's refused above `ours` less what the platform wallet holds, re-checked in the transaction with
+  the platform wallet claimed. Audited with the reason, which stays private; owners are emailed and
+  its activity log says so, with an optional "Message to the owner" (`message`) when given.
 
 The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 

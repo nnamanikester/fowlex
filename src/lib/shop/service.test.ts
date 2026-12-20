@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { defaultName, priceEstimate, priceLabel, validatePrices } from "./prices";
 import { dayLabel, readyOn, validateOnlineOrder } from "./rules";
-import { farmPrices, placeOnlineOrder, shopOffer, shopSettings, updateShop } from "./service";
+import { farmPrices, placeOnlineOrder, shopOffer, shopPaused, shopSettings, updateShop } from "./service";
+import { createPlan } from "@/lib/plans/service";
+import { SalesOrderModel } from "@/models/sales-order";
+import { SubscriptionModel } from "@/models/subscription";
 import { createBatch } from "@/lib/batches/service";
 import { createContract } from "@/lib/contracts/service";
 import { createCustomer, listCustomers } from "@/lib/customers/service";
@@ -248,6 +251,25 @@ describe("the order page", () => {
     // Five orders from one address in ten minutes is a person; the sixth isn't.
     for (let n = 0; n < 5; n++) await placeOnlineOrder(slug, form({ birds: 1 }), { today: TODAY, ip: "9.9.9.9" });
     expect(await place({ birds: 1 }, "9.9.9.9")).toMatchObject({ status: 429 });
+  });
+
+  it("pauses new orders while the business only reads, saying so plainly, and takes them again once it's paid", async () => {
+    const { owner, slug, form } = await farm();
+    await SettingsModel.updateOne({ businessId: owner.businessId }, { phone: "0803 000 1111" });
+    const plan = await createPlan({ name: "Starter", monthlyKobo: 2_500_000, yearlyKobo: 25_000_000, limits: {} });
+    await SubscriptionModel.create({ businessId: owner.businessId, planId: plan.id, status: "read_only" });
+    expect(await shopPaused(slug)).toEqual({ name: "Fowlex Farms", phone: "0803 000 1111" });
+    const refused = await placeOnlineOrder(slug, form(), { today: TODAY }).catch((e) => e);
+    expect(refused).toMatchObject({ status: 403, code: "orders_paused" });
+    expect(refused.message).toBe(
+      "Fowlex Farms isn't taking orders here right now. Please contact them directly to order.",
+    );
+    expect(await SalesOrderModel.countDocuments({ businessId: owner.businessId })).toBe(0);
+    expect(outbox()).toHaveLength(0);
+
+    await SubscriptionModel.updateOne({ businessId: owner.businessId }, { status: "active" });
+    expect(await shopPaused(slug)).toBeNull();
+    expect((await placeOnlineOrder(slug, form(), { today: TODAY })).birds).toBe(50);
   });
 });
 

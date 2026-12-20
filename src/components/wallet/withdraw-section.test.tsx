@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WithdrawSection } from "./withdraw-section";
+import { CanChangeProvider } from "@/lib/read-only";
 import type { WithdrawalView, WithdrawPanel } from "@/lib/wallets/withdrawals";
 
 afterEach(() => {
@@ -205,5 +206,32 @@ describe("withdrawing from the wallet", () => {
     expect(await screen.findByText("CHIOMA EZE")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Withdraw/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Change the account/ })).toBeNull();
+  });
+});
+
+describe("while the business only reads", () => {
+  it("still withdraws, approves and sets the PIN; the bank account waits", async () => {
+    const blocked = vi.fn();
+    server();
+    render(
+      <CanChangeProvider value={{ canChange: false, blocked }}>
+        <WithdrawSection />
+      </CanChangeProvider>,
+    );
+    const withdraw = await screen.findByRole("button", { name: /^Withdraw/ });
+    expect(withdraw.getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Look and decide" }).getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reset the PIN" }).getAttribute("aria-disabled")).toBeNull();
+    const bank = screen.getByRole("button", { name: "Change the account" });
+    expect(bank.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(bank);
+    expect(blocked).toHaveBeenCalled();
+    fireEvent.click(withdraw);
+    const sheet = await screen.findByRole("dialog", { name: "Withdraw" });
+    type("Amount", "20,000", sheet);
+    // It asks for the PIN and the code, as ever: the read-only hint never comes up here.
+    fireEvent.click(within(sheet).getByRole("button", { name: /Withdraw ₦20,000.00/ }));
+    expect(within(sheet).getByText("Enter your PIN and the code from your email.")).toBeTruthy();
+    expect(blocked).toHaveBeenCalledTimes(1);
   });
 });

@@ -40,6 +40,8 @@ jobs:
           key: mongodb-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
       - run: yarn lint
       - run: yarn typecheck
+      # The marketing site's 3D files against their size and triangle budgets (docs/marketing-3d.md).
+      - run: yarn 3d:budget
       # Fails if coverage drops below the thresholds in vitest.config.mts.
       - name: Unit tests with coverage
         run: yarn test --coverage

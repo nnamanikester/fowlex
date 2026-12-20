@@ -23,7 +23,8 @@ export type TxDirection = (typeof TX_DIRECTIONS)[number];
  * - withdrawal: the owner taking money out to their own bank;
  * - fee: Paystack's charge (on a payment or a transfer);
  * - charge: Fowlex's own charge;
- * - funding: Fowlex putting money into the Paystack balance;
+ * - funding: Fowlex putting money in: into its Paystack balance (the platform wallet), or into a
+ *   business's wallet from its own money (wallet.fund, src/lib/wallets/funding.ts);
  * - reversal: undoing an earlier movement (reversalOf names it);
  * - adjustment: a correction by Fowlex's staff (wallet.correct), or an opening balance;
  * - subscription: a business paying Fowlex for its plan.

@@ -4,7 +4,7 @@ import type { StepKey } from "./detect";
 
 /** What each install step says: the tap in a few words, and where to find it. */
 export const STEP_WORDS: Record<StepKey, { title: string; detail: string }> = {
-  "more-share": { title: "Tap ••• then Share", detail: "It sits next to the address bar." },
+  "more-share": { title: "Tap ••• then Share", detail: "Next to the address bar, at the bottom of the screen." },
   "share-bottom": { title: "Tap Share", detail: "In the bar at the bottom of the screen." },
   "share-top": { title: "Tap Share", detail: "At the top right of the screen." },
   "share-chrome": { title: "Tap Share", detail: "In the address bar." },

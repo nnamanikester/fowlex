@@ -28,6 +28,7 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   "subscription.change": "Changed a subscription",
   "deal.create": "Made a deal",
   "wallet.correct": "Corrected a wallet",
+  "wallet.fund": "Funded a wallet",
   "withdrawal.review": "Reviewed a withdrawal",
   "withdrawals.freeze": "Froze withdrawals",
   "treasury.withdraw": "Withdrew Fowlex's money",
