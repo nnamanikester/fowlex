@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
 import { dealDesk } from "@/lib/billing/deal-desk";
+import { pageAsk } from "@/lib/paging";
 
 /**
  * The Deals desk: one page of a view (`view`: all, active, scheduled, ending, ended), matching `q`,
@@ -16,8 +17,7 @@ export const GET = adminRoute(async (request: Request) => {
       q: p.get("q") ?? "",
       kind: p.get("kind") ?? "",
       applies: p.get("applies") ?? "",
-      page: Number(p.get("page") ?? 1),
-      size: Number(p.get("size") ?? 50),
+      ...pageAsk(p, { size: 50 }),
     }),
   );
 });
