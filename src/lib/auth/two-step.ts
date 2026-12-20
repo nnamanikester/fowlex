@@ -7,7 +7,7 @@ import { Types } from "mongoose";
 
 import { HttpError } from "./guard";
 import { verifyPassword } from "./hash";
-import type { Role } from "./permissions";
+import { GRACE_DAYS } from "./two-step-state";
 import { LOCK_AFTER, LOCK_MINUTES, logAccountEvent } from "./service";
 import { makeQr, qrPath } from "@/lib/admin/qr";
 import { cleanRecoveryCode, decryptSecret, encryptSecret, newRecoveryCodes } from "@/lib/admin/secrets";
@@ -39,16 +39,11 @@ import { PasskeyModel } from "@/models/passkey";
  * sign-in, calmly, and may say "Not now" for GRACE_DAYS; after that the app asks until it's done.
  * Losing every method goes through Fowlex's support, who reset it from the console.
  */
-export const TWO_STEP_ROLES: readonly Role[] = ["owner", "finance"];
-export const GRACE_DAYS = 7;
 export const TOTP_ISSUER = "Fowlex";
 /** A setup offers the same secret for ten minutes (a reload, a second tab), then a new one. */
 const SETUP_MINUTES = 10;
 
-/** The cookie that keeps the two-step prompt away for a day after "Not now". */
-export const LATER_COOKIE = "fowlex_two_step_later";
-
-export const requiresTwoStep = (role: Role) => TWO_STEP_ROLES.includes(role);
+export { GRACE_DAYS, LATER_COOKIE, requiresTwoStep, TWO_STEP_ROLES, twoStepDue } from "./two-step-state";
 
 const owner = (accountId: string | Types.ObjectId): Owner => ({ type: "account", id: accountId });
 
@@ -80,20 +75,6 @@ export async function hasTwoStep(accountId: string | Types.ObjectId) {
   return strong(await methodsOf(accountId));
 }
 
-/**
- * Where someone who must use two-step stands: "grace" while they may still say "Not now" (until
- * `until`, or not yet asked), "due" once that's over. Null for anyone it doesn't apply to.
- */
-export async function twoStepDue(
-  account: { _id: Types.ObjectId; totpEnabledAt?: Date | null; twoStepGraceUntil?: Date | null },
-  role: Role,
-  now = new Date(),
-): Promise<{ state: "grace" | "due"; until: Date | null } | null> {
-  if (!requiresTwoStep(role) || account.totpEnabledAt) return null;
-  if (await PasskeyModel.exists({ ownerType: "account", ownerId: account._id })) return null;
-  const until = account.twoStepGraceUntil ?? null;
-  return { state: until && until <= now ? "due" : "grace", until };
-}
 
 /** "Not now": starts the grace period the first time (it never moves after). Says when it ends. */
 export async function snoozeTwoStep(accountId: string, now = new Date()) {

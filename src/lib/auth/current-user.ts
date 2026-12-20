@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 
 import { deviceOpen } from "./devices";
 import { SESSION_COOKIE, verifySession } from "./jwt";
-import { twoStepDue } from "./two-step";
+import { twoStepDue } from "./two-step-state";
 import type { Role } from "./permissions";
 import { connectDb } from "@/lib/db";
 import { farmOptions } from "@/lib/farms/options";

@@ -27,7 +27,7 @@ import { OnFarm } from "@/components/on-farm";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { TwoStepGate } from "@/components/two-step/gate";
-import { LATER_COOKIE } from "@/lib/auth/two-step";
+import { LATER_COOKIE } from "@/lib/auth/two-step-state";
 import { setupPending } from "@/lib/onboarding/setup";
 
 /**
