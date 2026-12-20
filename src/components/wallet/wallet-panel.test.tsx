@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TopUp, WalletPanel } from "./wallet-panel";
+import { CanChangeProvider } from "@/lib/read-only";
 import type { TopUpView } from "@/lib/wallets/deposits";
 
 const refresh = vi.fn();
@@ -149,5 +150,19 @@ describe("the wallet on Finance, and topping it up", () => {
     server([() => TOP]);
     render(<TopUp currency="NGN" returned="t1" />);
     expect(await screen.findByText(/hasn't confirmed your top-up yet/)).toBeTruthy();
+  });
+
+  it("waits while the business only reads: Top up says why and shows the plans", () => {
+    const blocked = vi.fn();
+    render(
+      <CanChangeProvider value={{ canChange: false, blocked }}>
+        <TopUp currency="NGN" />
+      </CanChangeProvider>,
+    );
+    const top = screen.getByRole("button", { name: "Top up" });
+    expect(top.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(top);
+    expect(blocked).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -78,6 +78,12 @@ export const READ_ONLY_ALLOWED = [
   "/api/help",
   // Putting Fowlex's message away changes nothing of the business's.
   "/api/announcements",
+  // The business's own money stays its own: it can still withdraw it (asking, an owner's approval
+  // or calling one off, the two-step code and the withdrawal PIN). Topping up, changing the bank
+  // account or the withdrawal settings, and paying suppliers wait until it's paid.
+  "/api/wallet/withdrawals",
+  "/api/wallet/code",
+  "/api/wallet/pin",
 ];
 
 /**
