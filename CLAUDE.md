@@ -618,3 +618,13 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
+
+## Speed with many businesses
+
+- Every index on a business-level model starts with `businessId`, on a farm-level one with
+  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
+  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
+  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
+- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
+  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
+  timings (`LOAD_BUSINESSES` for fewer or more).
