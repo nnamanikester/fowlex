@@ -37,15 +37,20 @@ const stillOpen = (path: string) => PAGES_STILL_OPEN.some((p) => path === p || p
 export function ReadOnlyGate({
   offer,
   canPay,
+  waiting = false,
   children,
 }: {
   offer: ReadOnlyOffer | null;
   /** Owners pay; everyone else is asked to tell them. */
   canPay: boolean;
+  /** Another ask is showing first (two-step sign-in setup, src/components/two-step/gate.tsx). */
+  waiting?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "/";
-  const open = !!offer && !stillOpen(pathname);
+  // The two-step setup asks first: while it shows (in place of the page) nothing opens here, and its
+  // own buttons work. The plans come after it's done or put off.
+  const open = !!offer && !stillOpen(pathname) && !waiting;
   const hydrated = React.useSyncExternalStore(noChange, isClient, isServer);
   const [shown, setShown] = React.useState({ decided: false, asked: false, visible: false });
   // Once a visit: the first page it can show on (never billing or help) opens it, unless this

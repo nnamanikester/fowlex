@@ -26,6 +26,7 @@ import { ExpenseCategoryModel } from "./expense-category";
 import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { FeatureOverrideModel } from "./feature-override";
+import { FeatureUseModel } from "./feature-use";
 import { HealthEventModel } from "./health-event";
 import { HelpArticleModel } from "./help-article";
 import { HelpVoteModel } from "./help-vote";
@@ -39,6 +40,7 @@ import { DataRequestModel } from "./data-request";
 import { EmailLogModel } from "./email-log";
 import { JobRunModel } from "./job-run";
 import { ExportJobModel } from "./export-job";
+import { JobCursorModel } from "./job-cursor";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { RateLimitModel } from "./rate-limit";
@@ -109,6 +111,7 @@ export const ALL_MODELS = [
   ExpenseModel,
   FarmModel,
   FeatureOverrideModel,
+  FeatureUseModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HelpArticleModel,
@@ -125,6 +128,7 @@ export const ALL_MODELS = [
   AnnouncementDismissalModel,
   JobRunModel,
   ExportJobModel,
+  JobCursorModel,
   MigrationRunModel,
   RateLimitModel,
   PasskeyModel,

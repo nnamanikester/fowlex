@@ -214,6 +214,9 @@ describe("failed payments", () => {
     );
     expect(result).toEqual({ retried: 1, readOnly: 0 });
     expect(tried).toHaveLength(2);
-    expect(log).toHaveBeenCalledWith("[billing] retrying", expect.any(String), expect.any(Error));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("billing: retrying failed for business"),
+      expect.any(Error),
+    );
   });
 });
