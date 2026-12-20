@@ -34,7 +34,7 @@ const plan = (key: string, name: string, monthlyKobo: number, features: string[]
   farmsIncluded: 1,
   extraFarmKobo: null,
   features: features as ReadOnlyOffer["features"],
-  limits: { houses: key === "starter" ? 2 : null },
+  limits: { farms: null, team: null, active_batches: null, houses: key === "starter" ? 2 : null },
   current: key === "starter",
 });
 
