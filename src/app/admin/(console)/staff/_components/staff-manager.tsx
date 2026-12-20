@@ -32,7 +32,8 @@ type Pending =
   | { kind: "role"; member: StaffMember }
   | { kind: "off"; member: StaffMember }
   | { kind: "on"; member: StaffMember }
-  | { kind: "reset"; member: StaffMember };
+  | { kind: "reset"; member: StaffMember }
+  | { kind: "password"; member: StaffMember };
 
 const seen = (iso: string | null) =>
   iso
@@ -59,6 +60,7 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [inviting, setInviting] = React.useState(false);
   const [pending, setPending] = React.useState<Pending | null>(null);
+  const [issued, setIssued] = React.useState<{ name: string; password: string } | null>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -143,6 +145,9 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
           {m.enrolled && (
             <MenuItem onSelect={() => setPending({ kind: "reset", member: m })}>Reset sign-in methods</MenuItem>
           )}
+          {!m.isYou && (
+            <MenuItem onSelect={() => setPending({ kind: "password", member: m })}>Give a new password</MenuItem>
+          )}
           {m.status === "active" ? (
             <MenuItem tone="danger" onSelect={() => setPending({ kind: "off", member: m })}>
               Turn off
@@ -220,6 +225,42 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
         destructive
         onConfirm={(reason) => send(`/api/staff/${member!.id}/authenticator`, "DELETE", { reason })}
       />
+      <ConfirmSheet
+        open={pending?.kind === "password"}
+        onClose={() => setPending(null)}
+        title={`Give ${member?.name ?? ""} a new password?`}
+        consequences={[
+          "Their old password stops working at once, and they're signed out everywhere.",
+          "You get a one-time password to pass on privately. At their next sign-in they choose their own and set up a passkey or an authenticator app again.",
+        ]}
+        confirmLabel="Make a one-time password"
+        destructive
+        onConfirm={async (reason) => {
+          const who = member!;
+          const { password } = await authRequest<{ password: string }>(`/api/staff/${who.id}/password`, "POST", {
+            reason,
+          });
+          setPending(null);
+          setIssued({ name: who.name, password });
+          await load();
+        }}
+      />
+      <Modal open={!!issued} onClose={() => setIssued(null)} title="Their one-time password">
+        {issued && (
+          <div className="space-y-5 p-5">
+            <p className="text-[15px] leading-6 text-fg-muted">
+              Send this to {issued.name} privately. It works once, and isn&apos;t shown again.
+            </p>
+            <div className="flex items-center gap-1 rounded-lg bg-surface-subtle py-1 pl-3 pr-1">
+              <code className="min-w-0 flex-1 break-all font-mono text-sm text-fg">{issued.password}</code>
+              <CopyButton value={issued.password} label="Copy the password" />
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={() => setIssued(null)}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

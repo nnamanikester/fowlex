@@ -7,7 +7,7 @@ import { Types } from "mongoose";
 import { endOtherDevices } from "./devices";
 import { HttpError } from "./guard";
 import { hashPassword, verifyPassword } from "./hash";
-import { PASSWORD_MAX, PASSWORD_MIN, passwordStrength } from "./password";
+import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { logAccountEvent, normaliseEmail } from "./service";
 import { hashToken, newToken } from "./tokens";
 import { connectDb, withTransaction } from "@/lib/db";
@@ -122,8 +122,6 @@ export async function changePassword(
     throw new HttpError(401, "wrong_password", "That isn't your current password.", "current");
   if (typeof next !== "string" || next.length < PASSWORD_MIN || next.length > PASSWORD_MAX)
     throw new HttpError(400, "weak_password", `Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`, "next");
-  if (passwordStrength(next, [account.email, account.name]).score < 2)
-    throw new HttpError(400, "weak_password", "Choose a harder password to guess.", "next");
   if (await verifyPassword(next, account.passwordHash))
     throw new HttpError(400, "same_password", "That's your password now. Choose a new one.", "next");
   await AccountModel.updateOne(
