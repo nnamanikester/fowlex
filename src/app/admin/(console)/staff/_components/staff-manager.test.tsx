@@ -164,4 +164,20 @@ describe("the Staff page", () => {
       ]),
     );
   });
+
+  it("gives a colleague a new one-time password, with a reason, and shows it once", async () => {
+    const calls = server((call) =>
+      call.path.endsWith("/password")
+        ? new Response(JSON.stringify({ password: "one-time-Pass-123" }))
+        : new Response(null, { status: 204 }),
+    );
+    render(<StaffManager />);
+    await open("Bo Bello", "Give a new password");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Forgot it after leave" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make a one-time password" }));
+    expect(await screen.findByText("one-time-Pass-123")).toBeTruthy();
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/staff/s2/password", body: { reason: "Forgot it after leave" } },
+    ]);
+  });
 });

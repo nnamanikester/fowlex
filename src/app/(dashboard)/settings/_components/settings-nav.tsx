@@ -14,6 +14,8 @@ const TABS = [
   { href: "/settings/users", label: "Users" },
   { href: "/settings/audit", label: "Audit log" },
   { href: "/settings/billing", label: "Billing" },
+  // Everyone's own account (name, password, sign-in): outside Settings so every role reaches it.
+  { href: "/account", label: "My account" },
 ];
 
 /** The settings sections, as tabs under the page title. */

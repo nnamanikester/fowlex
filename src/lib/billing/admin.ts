@@ -9,7 +9,7 @@ import {
   INTERVALS,
   type Interval,
   isPastDue,
-  periodEnd,
+  monthsOn,
   SUBSCRIPTION_STATUSES,
   type SubscriptionStatus,
 } from "./status";
@@ -45,7 +45,6 @@ import { type Subscription, SubscriptionModel } from "@/models/subscription";
 /** What a subscription brings in a month, before VAT: a year's price is spread over twelve. */
 export const monthlyKobo = (afterDeal: number, interval: Interval) =>
   interval === "yearly" ? Math.round(afterDeal / 12) : afterDeal;
-
 
 export type SubscriptionRow = {
   businessId: string;
@@ -197,8 +196,7 @@ export async function manageSubscription(businessId: string, input: Record<strin
         throw new HttpError(400, "invalid", "Give from 1 to 24 months.", "months");
       if (sub.status !== "active" || !sub.currentPeriodEnd)
         throw new HttpError(409, "not_active", "Free months go on an active subscription.");
-      let end = sub.currentPeriodEnd;
-      for (let i = 0; i < months; i++) end = periodEnd(end, "monthly");
+      const end = monthsOn(sub.currentPeriodEnd, months);
       return change((session) => set({ currentPeriodEnd: end, nextChargeAt: end }, session));
     }
     case "pause":
