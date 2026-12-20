@@ -5,6 +5,11 @@ import { GET as THREAD, PATCH } from "./support/[id]/route";
 import { POST as REPLY } from "./support/[id]/reply/route";
 import { GET as SCREENSHOT } from "./support/[id]/screenshot/route";
 import { GET as INBOX } from "./support/route";
+import { DELETE as DELETE_MACRO, PATCH as CHANGE_MACRO, POST as USE_MACRO } from "./support/macros/[id]/route";
+import { GET as MACROS, POST as ADD_MACRO } from "./support/macros/route";
+import { GET as SLA, PATCH as SAVE_SLA } from "./settings/support/sla/route";
+import { POST as WRITE_BACK } from "../help/support/[id]/route";
+import { GET as UNREAD, POST as UNREAD_SEEN } from "../help/support/unread/route";
 import { GET as CONTACTS, PATCH as SAVE_CONTACTS } from "./settings/support/route";
 import { GET as CONTACT } from "../help/contact/route";
 import { POST as SCREENSHOT_UPLOAD } from "../help/support/screenshot/route";
@@ -102,22 +107,25 @@ describe("contacting Fowlex", () => {
 
     session.user = null;
     await signInAs("support");
-    const { requests } = await (await (INBOX as Handler)(admin("/support"))).json();
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({
+    const { rows } = await (await (INBOX as Handler)(admin("/support"))).json();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
       number: "SUP-000001",
       businessId: who.businessId,
       businessName: "Fowlex Farms",
-      page: "/inventory",
-      plan: "Growth",
       name: "Ada Obi",
-      role: "Owner",
       status: "open",
+      priority: "normal",
       lastFrom: "person",
       preview: QUESTION.message,
+      unread: true,
+      sla: { state: "ok" },
     });
     const detail = (await (await (THREAD as Handler)(admin(`/support/${thread.id}`), ctx(thread.id))).json()).request;
     expect(detail).toMatchObject({
+      page: "/inventory",
+      plan: "Growth",
+      role: "Owner",
       email: "ada@farm.ng",
       appVersion: "abc1234",
       userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131",
@@ -263,13 +271,13 @@ describe("the console's Support inbox", () => {
     await signInAs("support");
     await (PATCH as Handler)(admin(`/support/${a.id}`, "PATCH", { status: "resolved" }), ctx(a.id));
     const list = async (q: string) =>
-      (await (await (INBOX as Handler)(admin(`/support${q}`))).json()).requests.map((r: { id: string }) => r.id);
-    expect(await list("")).toEqual([b.id, a.id]);
-    expect(await list("?status=resolved")).toEqual([a.id]);
-    expect(await list("?status=nonsense")).toEqual([b.id, a.id]);
-    expect(await list("?q=year")).toEqual([b.id]);
-    expect(await list("?q=fowlex%20farms")).toEqual([b.id, a.id]);
-    expect(await list("?q=(")).toEqual([]);
+      (await (await (INBOX as Handler)(admin(`/support${q}`))).json()).rows.map((r: { id: string }) => r.id);
+    expect(await list("")).toEqual([b.id]);
+    expect(await list("?queue=resolved")).toEqual([a.id]);
+    expect(await list("?queue=nonsense")).toEqual([b.id]);
+    expect(await list("?queue=all&q=year")).toEqual([b.id]);
+    expect(await list("?queue=all&q=fowlex%20farms")).toEqual([b.id, a.id]);
+    expect(await list("?queue=all&q=(")).toEqual([]);
     expect((await (THREAD as Handler)(admin("/support/x"), ctx("x"))).status).toBe(404);
     const missing = String(new mongoose.Types.ObjectId());
     expect((await (THREAD as Handler)(admin(`/support/${missing}`), ctx(missing))).status).toBe(404);
@@ -392,5 +400,72 @@ describe("support contacts", () => {
     expect(consoleOrigin()).toBe("https://console.example.com");
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
     expect(appVersion()).toBe("");
+  });
+});
+
+describe("the inbox's saved replies, reply targets, and the person writing back", () => {
+  it("manages saved replies and reply targets for the support team only, and lets the person write back and read replies", async () => {
+    const who = await ada();
+    const { thread } = await (await send(QUESTION)).json();
+
+    // The person: nothing new yet; writes back; reads.
+    expect(await (await (UNREAD as Handler)(app("/help/support/unread"))).json()).toEqual({ unread: 0 });
+    const again = await (WRITE_BACK as Handler)(
+      app(`/help/support/${thread.id}`, { message: "It still doesn't show on farm 1." }),
+      ctx(thread.id),
+    );
+    expect(again.status).toBe(200);
+    expect((await again.json()).thread.messages).toHaveLength(2);
+    const seen = await (UNREAD_SEEN as Handler)(
+      new Request("https://app.fowlex.com/api/help/support/unread", { method: "POST" }),
+    );
+    expect(seen.status).toBe(200);
+
+    session.user = null;
+    await signInAs("treasury");
+    expect((await (MACROS as Handler)(admin("/support/macros"))).status).toBe(403);
+    expect((await (SLA as Handler)(admin("/settings/support/sla"))).status).toBe(403);
+    jar.clear();
+    await signInAs("support");
+    const made = await (ADD_MACRO as Handler)(
+      admin("/support/macros", "POST", { title: "Hello", body: "Hi {{name}}" }),
+    );
+    expect(made.status).toBe(201);
+    const { macro } = await made.json();
+    expect((await (await (MACROS as Handler)(admin("/support/macros"))).json()).macros).toHaveLength(1);
+    const used = await (USE_MACRO as Handler)(
+      admin(`/support/macros/${macro.id}`, "POST", { ticketId: thread.id }),
+      ctx(macro.id),
+    );
+    expect(await used.json()).toEqual({ text: "Hi Ada" });
+    const changed = await (CHANGE_MACRO as Handler)(
+      admin(`/support/macros/${macro.id}`, "PATCH", { title: "Hello", body: "Hello {{name}}" }),
+      ctx(macro.id),
+    );
+    expect(changed.status).toBe(200);
+    expect(
+      (await (DELETE_MACRO as Handler)(admin(`/support/macros/${macro.id}`, "DELETE"), ctx(macro.id))).status,
+    ).toBe(204);
+    expect((await (await (SLA as Handler)(admin("/settings/support/sla"))).json()).targets).toMatchObject({
+      urgent: 1,
+    });
+    const saved = await (SAVE_SLA as Handler)(
+      admin("/settings/support/sla", "PATCH", {
+        urgent: 2,
+        high: 4,
+        normal: 8,
+        low: 24,
+        reason: "Smaller team this month",
+      }),
+    );
+    expect((await saved.json()).targets).toMatchObject({ urgent: 2 });
+
+    // Staff reply: the person has one new reply.
+    await (REPLY as Handler)(
+      admin(`/support/${thread.id}/reply`, "POST", { text: "Fixed: it's in the store now." }),
+      ctx(thread.id),
+    );
+    session.user = who;
+    expect(await (await (UNREAD as Handler)(app("/help/support/unread"))).json()).toEqual({ unread: 1 });
   });
 });
