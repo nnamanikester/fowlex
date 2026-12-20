@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as refund } from "./businesses/[id]/payments/[paymentId]/refund/route";
 import { POST as checkPayments } from "./businesses/[id]/payments/check/route";
 import { POST as manage } from "./businesses/[id]/subscription/route";
-import { GET as list } from "./subscriptions/route";
+import { GET as desk } from "./subscriptions/desk/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { monthlyKobo } from "@/lib/billing/admin";
@@ -36,7 +36,7 @@ const DAY = 86_400_000;
 const post = (body: unknown) =>
   new Request("https://admin.fowlex.com/x", { method: "POST", body: JSON.stringify(body) });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-const get = (query = "") => list(new Request(`https://admin.fowlex.com/api/subscriptions${query}`));
+const get = (query = "") => desk(new Request(`https://admin.fowlex.com/api/subscriptions/desk${query}`));
 const REASON = "Asked by the owner on a call";
 
 beforeEach(async () => {
@@ -99,22 +99,26 @@ describe("subscriptions in the console", () => {
     await signInAs("billing");
     const res = await get();
     expect(res.status).toBe(200);
-    const { rows, mrrKobo, counts } = await res.json();
+    const {
+      rows,
+      strip: { mrrKobo },
+      counts,
+    } = await res.json();
     expect(rows).toHaveLength(4);
     // Growth with 3 farms ₦80,000 a month, Pro yearly ₦1,200,000 ÷ 12; the trial and the 100% deal bring nothing.
     expect(mrrKobo).toBe(8_000_000 + 10_000_000);
     expect(counts).toMatchObject({ active: 3, trialing: 1, paused: 0 });
     expect(rows.find((r: { business: string }) => r.business === "Green Acres")).toMatchObject({
-      mrrKobo: 0,
+      monthlyKobo: 0,
       status: "trialing",
     });
-    expect((await (await get("?status=trialing")).json()).rows.map((r: { business: string }) => r.business)).toEqual([
+    expect((await (await get("?view=trialing")).json()).rows.map((r: { business: string }) => r.business)).toEqual([
       "Green Acres",
     ]);
     expect((await (await get("?q=harb")).json()).rows.map((r: { business: string }) => r.business)).toEqual([
       "Harbour Birds",
     ]);
-    expect((await (await get("?status=paused")).json()).rows).toEqual([]);
+    expect((await (await get("?view=paused")).json()).rows).toEqual([]);
     expect(monthlyKobo(120_000, "yearly")).toBe(10_000);
     await signInAs("sales");
     expect((await get()).status).toBe(403);
@@ -178,7 +182,7 @@ describe("subscriptions in the console", () => {
     await signInAs("billing");
     await manage(post({ action: "pause", reason: REASON }), ctx(ada.businessId));
     expect((await manage(post({ action: "pause", reason: REASON }), ctx(ada.businessId))).status).toBe(409);
-    expect((await (await get("?status=paused")).json()).rows).toHaveLength(1);
+    expect((await (await get("?view=paused")).json()).rows).toHaveLength(1);
     // Its period ends while paused: not charged, still working.
     const later = new Date(Date.now() + 20 * DAY);
     expect(await renewDue(later)).toBe(0);
