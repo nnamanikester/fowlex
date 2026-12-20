@@ -1,23 +1,7 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { SupportThread } from "../_components/support-thread";
-import { Allowed } from "../../../_components/coming-soon";
-
-export const metadata: Metadata = { title: "Support" };
-
-/** One message from a business, its thread and the reply box. */
-export default function SupportThreadPage({ params }: PageProps<"/admin/support/[id]">) {
-  return (
-    <Allowed href="/support">
-      <Suspense>
-        <Thread params={params} />
-      </Suspense>
-    </Allowed>
-  );
-}
-
-async function Thread({ params }: Pick<PageProps<"/admin/support/[id]">, "params">) {
+/** An older link to one message (emails, the audit log): it opens in the inbox now. */
+export default async function SupportThreadPage({ params }: PageProps<"/admin/support/[id]">) {
   const { id } = await params;
-  return <SupportThread id={id} />;
+  redirect(`/support?queue=all&open=${encodeURIComponent(id)}`);
 }

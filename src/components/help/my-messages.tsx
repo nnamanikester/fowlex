@@ -2,6 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, Inbox, Send } from "lucide-react";
 
+import { MarkSeen, WriteBack } from "./write-back";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
 import { STATUS_LABELS, type SupportStatus } from "@/lib/help/support-topics";
@@ -28,6 +29,7 @@ const TONE: Record<SupportStatus, "warning" | "success" | "neutral"> = {
 export function MyMessages({ threads }: { threads: MyThread[] }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      <MarkSeen unread={threads.reduce((n, t) => n + t.unread, 0)} />
       <Link
         href="/help"
         className="focus-ring inline-flex items-center gap-1 rounded-md text-sm font-semibold text-brand-fg"
@@ -69,9 +71,14 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
                     <p className="font-bold text-fg-heading">{t.topicLabel}</p>
                     <p className="font-mono text-xs text-fg-subtle">{t.number}</p>
                   </div>
-                  <Badge tone={TONE[t.status]} dot>
-                    {STATUS_LABELS[t.status]}
-                  </Badge>
+                  <span className="flex items-center gap-2">
+                    {t.unread > 0 && (
+                      <Badge tone="brand">{t.unread === 1 ? "New reply" : `${t.unread} new replies`}</Badge>
+                    )}
+                    <Badge tone={TONE[t.status]} dot>
+                      {STATUS_LABELS[t.status]}
+                    </Badge>
+                  </span>
                 </header>
                 <ol className="space-y-3 px-4 py-4">
                   {t.messages.map((m) => {
@@ -95,6 +102,7 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
                     );
                   })}
                 </ol>
+                <WriteBack id={t.id} resolved={t.status === "resolved"} />
               </section>
             </li>
           ))}
