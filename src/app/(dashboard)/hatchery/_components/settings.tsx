@@ -127,6 +127,7 @@ export function Settings({
               </div>
               {canLog && s.day >= CANDLING_FROM_DAY && (
                 <Button
+                  changes
                   variant={s.candling ? "ghost" : "secondary"}
                   size="sm"
                   aria-label={`${s.candling ? "Candling of" : "Candle"} ${s.number}`}
@@ -137,6 +138,7 @@ export function Settings({
               )}
               {canLog && s.day >= TRANSFER_FROM_DAY && (
                 <Button
+                  changes
                   variant={s.transfer ? "ghost" : "secondary"}
                   size="sm"
                   aria-label={`${s.transfer ? "Move of" : "Move to hatcher"} ${s.number}`}
@@ -151,7 +153,13 @@ export function Settings({
                 </Button>
               )}
               {canLog && s.day <= 0 && (
-                <Button variant="ghost" size="sm" aria-label={`Take back ${s.number}`} onClick={() => setRemoving(s)}>
+                <Button
+                  changes
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Take back ${s.number}`}
+                  onClick={() => setRemoving(s)}
+                >
                   <Trash2 /> Take back
                 </Button>
               )}
