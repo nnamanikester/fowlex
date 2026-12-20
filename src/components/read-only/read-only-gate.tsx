@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { ReadOnlyModal } from "./read-only-modal";
 import type { ReadOnlyOffer } from "@/lib/billing/offer";
+import { readKey, writeKey } from "@/lib/install/client";
 import { CanChangeProvider, READ_ONLY_EVENT, ShowPlansProvider } from "@/lib/read-only";
 
 /**
@@ -13,13 +14,20 @@ import { CanChangeProvider, READ_ONLY_EVENT, ShowPlansProvider } from "@/lib/rea
  */
 export const PAGES_STILL_OPEN = ["/settings/billing", "/help"];
 
+/** sessionStorage: the modal opened this visit. */
+export const SHOWN_KEY = "fowlex_read_only_shown";
+
+const noChange = () => () => undefined;
+const isClient = () => true;
+const isServer = () => false;
+
 const stillOpen = (path: string) => PAGES_STILL_OPEN.some((p) => path === p || path.startsWith(`${p}/`));
 
 /**
  * The shell's side of a business that only reads (src/lib/billing/status.ts readOnlyReason):
  *
- * - on every page it opens, the modal says what happened and shows the plans (the recommended one
- *   marked), each with one way to pay; it can be closed;
+ * - once a visit (a browser session: when the app opens), the modal says what happened and shows
+ *   the plans (the recommended one marked), each with one way to pay; it can be closed;
  * - after that it's views only: every control that changes something (useCanChange) looks
  *   disabled, and a tap reopens the modal with a calm word on why; so does any change the server
  *   refuses with 403 `read_only`.
@@ -38,13 +46,15 @@ export function ReadOnlyGate({
 }) {
   const pathname = usePathname() ?? "/";
   const open = !!offer && !stillOpen(pathname);
-  const [shown, setShown] = React.useState<{ path: string | null; asked: boolean; visible: boolean }>({
-    path: null,
-    asked: false,
-    visible: false,
-  });
-  // Each page it opens shows the modal once more (set while rendering, not in an effect).
-  if (shown.path !== pathname) setShown({ path: pathname, asked: false, visible: open });
+  const hydrated = React.useSyncExternalStore(noChange, isClient, isServer);
+  const [shown, setShown] = React.useState({ decided: false, asked: false, visible: false });
+  // Once a visit: the first page it can show on (never billing or help) opens it, unless this
+  // browser session already saw it. Worked out while rendering, once the browser is known.
+  if (hydrated && open && !shown.decided)
+    setShown({ decided: true, asked: false, visible: readKey("sessionStorage", SHOWN_KEY) !== "1" });
+  React.useEffect(() => {
+    if (shown.visible) writeKey("sessionStorage", SHOWN_KEY, "1");
+  }, [shown.visible]);
 
   const blocked = React.useCallback(() => setShown((s) => ({ ...s, asked: true, visible: true })), []);
   const showPlans = React.useCallback(() => setShown((s) => ({ ...s, asked: false, visible: true })), []);
