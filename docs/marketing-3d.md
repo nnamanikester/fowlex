@@ -138,23 +138,33 @@ the work so it can be checked at each step.
    world uses one material. A TRELLIS texture is baked down to the palette or replaced by it.
 5. **Rig** (birds only). 6–10 bones (body, neck, head, two legs, two wings), weights painted, the
    clips (idle, peck, walk) as NLA actions named for what they are.
-6. **Bake.** Lighting and ambient occlusion baked into a lightmap in Cycles (the browser draws no real
-   lights or shadows; day to night is a tint, 9.8). Animations baked to keyframes on export.
-7. **Export.** File → Export → glTF 2.0, **GLB**, selected objects, +Y up, apply modifiers, materials
-   exported, animations on (birds) with "Group by NLA track", no cameras or lights. Name the file for
-   what it is (`feeder.glb`, `birds.glb`).
-8. **Compress.**
+6. **Bake.** Light baked in Cycles, so the browser draws no real lights or shadows (day to night is a
+   tint): into vertex colours on every object, and into a 1024² lightmap on the ground's second UV
+   set, where the shadows of houses and trees fall. Bake neutral daylight, then lift it (light =
+   0.3 + 0.7 × baked) so the inside of a house is never black. `scripts/3d/blender/bake.py` does
+   all of it. Animations are baked to keyframes on export.
+7. **Export.** glTF 2.0, **GLB**, the active scene only, +Y up, apply modifiers, the active colour
+   attribute as `COLOR_0`, no cameras or lights; animations on (birds) with "Group by NLA track".
+   `scripts/3d/blender/export.py` does it for a baked kit. Name the file for what it is (`farm.glb`,
+   `birds.glb`).
+8. **Prepare and compress.** For a baked asset, in this order:
 
    ```sh
-   npx gltf-transform optimize raw.glb public/3d/props/feeder.glb \
-     --compress meshopt --texture-compress ktx2 --texture-size 512 --simplify false
+   yarn 3d:prepare raw.glb prepared.glb       # unlit materials, no normals (src/lib/3d/baked.ts)
+   npx gltf-transform etc1s prepared.glb tex.glb
+   npx gltf-transform optimize tex.glb public/3d/farm.glb --compress meshopt --texture-compress false \
+     --simplify false --flatten false --join false --instance false --palette false \
+     --prune-solid-textures false
    ```
 
-   A prop needs no more than 512² (the feeder's texture at 1024² alone put it over budget); the
-   farm's atlas is 1024². Meshopt compresses geometry and animation (three.js decodes it with `MeshoptDecoder`); KTX2 keeps
-   textures small on the GPU too (three.js needs `KTX2Loader` and its Basis transcoder). Keep
-   `--simplify false` when the model was already reduced in Blender; let it simplify otherwise.
-   Without `ktx` installed, `--texture-compress webp` is the fallback for a test, never for the site.
+   Baked assets are drawn unlit, so their normals are dead weight. ETC1S for every texture, the
+   lightmap too (`--texture-compress ktx2` picks UASTC for the lightmap's slot: 513 KB instead of
+   about 50 KB). Textures before meshopt: `etc1s` after `optimize` writes the geometry back
+   uncompressed. Keep the scene's names and parts (`--flatten`, `--join`, `--instance` and
+   `--palette` false) so the site can move bays, and `--simplify false` when the model was already
+   reduced in Blender. A prop needs no more than 512² (the 9.6 feeder at 1024² was over budget).
+   three.js decodes meshopt with `MeshoptDecoder` and KTX2 with `KTX2Loader` and its Basis
+   transcoder.
 
 9. **Budget.** `yarn 3d:budget` (also in CI) fails when a GLB is over its size or triangle budget, or
    has none. Over budget: reduce in Blender, shrink the texture, or split the file.
@@ -264,6 +274,37 @@ atlas (about 16k faces, before any budget), and `moods.py` lights it. It fixes t
 two 36 × 9 m houses 14 m apart, ridge 4.1 m, eaves 2.6 m, a 0.9 m block wall, posts every 3 m; the
 office and store by the gate; the pickup on the yard. Gaps with no reference (the gable end, the
 pickup, the birds' scale, the pot brooder, egg buckets) are modelled from general knowledge.
+
+## The farm kit (9.8)
+
+`public/3d/farm.glb`: 441 KB and 33,544 triangles (budget 600 KB and 60,000), one 1024² palette atlas
+and one 1024² lightmap, both ETC1S KTX2. Renders in `design/site/kit-farm/`.
+
+**Built** by `scripts/3d/blender/farm-kit.py`, baked by `bake.py` and exported by `export.py`, then
+prepared and compressed (step 8). Every part is modelled by Fowlex in Blender through the Blender MCP;
+nothing comes from a library. The layout is the 9.7 blockout's.
+
+**What's in it**, by node name:
+
+| Node                                     | What it is                                                                                                                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HouseA_Bay00`–`11`, `HouseB_Bay00`–`11` | 3 m bays: litter floor, block wall and mesh both sides, a post, rolled tarpaulin, roof with ribs and rust, rafters, three tube feeders and bell drinkers. House A's last two bays have a curtain let down. |
+| `HouseA_GableWest`/`East`, `HouseB_…`    | The gable ends: block wall to the ridge, mesh vents, the door on the west end, the roof's overhang.                                                                                                        |
+| `Ground`                                 | 160 × 160 m, a 40 × 40 patchwork of laterite, dust and dry grass; the lightmap's surface.                                                                                                                  |
+| `Road`                                   | The road past the gate and the yard track.                                                                                                                                                                 |
+| `Office`, `Store`                        | Block, zinc and veranda; the store with 25 kg bags (cream, a green band) on a pallet.                                                                                                                      |
+| `Boundary`                               | The block wall with pillars every 3 m, and the green steel gate.                                                                                                                                           |
+| `Trees`                                  | Savanna trees and shrubs.                                                                                                                                                                                  |
+
+The birds, eggs, crates and the pickup are kit 2 (9.9).
+
+**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader`. Every material is
+unlit (`KHR_materials_unlit`, so `MeshBasicMaterial`) with `vertexColors` (the baked light). The
+ground's material carries the lightmap as its occlusion texture on `uv1`: move it to `lightMap` (and
+clear `aoMap`). Time of day is one colour multiplied over everything (`material.color`), as the
+renders show: dawn about `#ebdbdb`, golden hour `#ffc78c`, night `#4d6194`, with the sky colours in
+"Light and time of day". A house builds by bringing its bays in, in order, then its gables; the ground
+under a house is baked in the house's shadow, so bring the bays in quickly or fade the footprint.
 
 ## First run (9.6)
 
