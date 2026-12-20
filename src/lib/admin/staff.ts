@@ -34,14 +34,19 @@ export type StaffMember = {
 export async function listStaff(): Promise<StaffMember[]> {
   await connectDb();
   const me = currentAdmin();
-  const staff = await PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean();
+  const [staff, withPasskeys] = await Promise.all([
+    PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean(),
+    PasskeyModel.distinct("ownerId", { ownerType: "platform" }),
+  ]);
+  const passkeyOwners = new Set(withPasskeys.map(String));
   return staff.map((s) => ({
     id: String(s._id),
     name: s.name,
     email: s.email,
     role: s.role as AdminRole,
     status: s.status as StaffMember["status"],
-    enrolled: !!s.totpEnabledAt,
+    // A second step in use: an authenticator, or a passkey.
+    enrolled: !!s.totpEnabledAt || passkeyOwners.has(String(s._id)),
     invited: s.mustChangePassword,
     lastLoginAt: s.lastLoginAt ? s.lastLoginAt.toISOString() : null,
     isYou: String(s._id) === me?.id,
@@ -228,7 +233,8 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
     email: member.email,
     role,
     status: member.status as StaffMember["status"],
-    enrolled: !!member.totpEnabledAt,
+    enrolled:
+      !!member.totpEnabledAt || !!(await PasskeyModel.exists({ ownerType: "platform", ownerId: member._id })),
     invited: member.mustChangePassword,
     lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
     isYou: String(member._id) === currentAdmin()?.id,
