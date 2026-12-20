@@ -10,6 +10,7 @@ import {
   LogOut,
   Send,
   Settings,
+  ShieldCheck,
   SquarePlus,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -115,6 +116,9 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
             Settings
           </MenuItem>
         )}
+        <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/account")}>
+          My account
+        </MenuItem>
         <MenuItem icon={<Keyboard />} hint="⌘K" onSelect={openPalette}>
           Search and shortcuts
         </MenuItem>

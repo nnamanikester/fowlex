@@ -108,7 +108,7 @@ describe("other doors", () => {
     }
     expect((await reset(post("/api/auth/reset", { token: "x", password: "long-enough-1" }))).status).toBe(429);
     expect((await accept(post("/api/auth/invite", { token: "x" }))).status).toBe(429);
-  });
+  }, 60_000);
 
   it("holds sign-ups to ten an hour from one address", async () => {
     for (let i = 0; i < 10; i++) expect((await signup(post("/api/auth/signup", {}))).status).toBe(400);

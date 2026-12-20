@@ -44,6 +44,8 @@ const BUSY = "That's a lot of tries from here.";
 export const RULES = {
   /** Wrong passwords (or codes) from one address. */
   signInIp: rule("sign-in:ip", 10, TEN_MINUTES, "That's a lot of wrong tries from here."),
+  /** Passkey sign-ins started (each makes a challenge), from one address. */
+  passkeyIp: rule("passkey:ip", 60, TEN_MINUTES, BUSY),
   /** Forgot-password emails asked for, from one address and for one email. */
   forgotIp: rule("forgot:ip", 10, HOUR, BUSY),
   forgotAccount: rule("forgot:account", 3, HOUR, "We've sent a few reset links to this email already."),
@@ -55,6 +57,8 @@ export const RULES = {
   emailCheckIp: rule("email-check:ip", 60, TEN_MINUTES, BUSY),
   /** Email codes sent (and resent, and to a changed email), from one address. */
   emailCodeIp: rule("email-code:ip", 20, HOUR, "That's a lot of codes sent from here."),
+  /** Moving an account to a new email: codes sent, by one person. */
+  emailChangeAccount: rule("email-change:account", 5, HOUR, "That's a lot of codes sent."),
   /** Email codes typed in, from one address and for one account. */
   emailConfirmIp: rule("email-confirm:ip", 30, TEN_MINUTES, BUSY),
   emailConfirmAccount: rule("email-confirm:account", 10, TEN_MINUTES, "That's a lot of codes tried."),

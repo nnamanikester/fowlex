@@ -79,6 +79,7 @@ describe("POST /api/auth/login", () => {
     expect(await response.json()).toEqual({ name: "Ada", role: "owner", home: "/" });
     expect(response.headers.getSetCookie()[0]).toMatch(/HttpOnly/i);
     expect(await sessionOf(response)).toEqual({
+      sessionId: expect.any(String),
       userId: user.id,
       accountId: String(user.accountId),
       sessionVersion: 0,

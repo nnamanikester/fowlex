@@ -1,21 +1,29 @@
 import "server-only";
 
 import type { Types } from "mongoose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { getSessionUser } from "./current-user";
+import { endDevice, openDevice, type SignInMethod } from "./devices";
 import {
   ACCOUNT_COOKIE,
   accountCookie,
   clearedAccountCookie,
   clearedSignupCookie,
+  clearedTwoStepCookie,
+  SESSION_COOKIE,
   sessionCookie,
   signAccount,
   signSession,
   signSignup,
   signupCookie,
+  signTwoStep,
+  twoStepCookie,
+  TWO_STEP_COOKIE,
   verifyAccount,
+  verifySession,
+  verifyTwoStep,
 } from "./jwt";
 import { homeFor, type Role } from "./permissions";
 import { logEvent } from "@/lib/audit/events";
@@ -94,18 +102,41 @@ type Member = {
   email: string;
 };
 
-export async function startSession(response: NextResponse, member: Member, account: { sessionVersion: number }) {
+/** The request's user agent and the device it's signed in as now, if any (outside a request: none). */
+async function thisDevice() {
+  try {
+    const [h, jar] = await Promise.all([headers(), cookies()]);
+    const current = await verifySession(jar.get(SESSION_COOKIE)?.value);
+    return { userAgent: h.get("user-agent") ?? "", current };
+  } catch {
+    return { userAgent: "", current: null };
+  }
+}
+
+export async function startSession(
+  response: NextResponse,
+  member: Member,
+  account: { sessionVersion: number },
+  { method = "password" as SignInMethod } = {},
+) {
   const role = member.role as Role;
+  // A new signed-in device; switching business in this browser signs the old session's out.
+  const { userAgent, current } = await thisDevice();
+  if (current?.sessionId && current.accountId === String(member.accountId))
+    await endDevice(current.accountId, current.sessionId);
+  const sessionId = await openDevice({ accountId: member.accountId, userId: member._id }, { userAgent, method });
   const token = await signSession({
     userId: String(member._id),
     accountId: String(member.accountId),
     sessionVersion: account.sessionVersion,
     memberVersion: member.sessionVersion,
     role,
+    sessionId,
   });
   response.cookies.set(sessionCookie(token));
   response.cookies.set(clearedAccountCookie);
   response.cookies.set(clearedSignupCookie);
+  response.cookies.set(clearedTwoStepCookie);
   // The farm chosen in another business means nothing here.
   response.cookies.set(FARM_COOKIE, "", { path: "/", maxAge: 0 });
   await inBusiness(member.businessId, () => logEvent("signed_in", member));
@@ -116,17 +147,43 @@ export async function startSession(response: NextResponse, member: Member, accou
  * After a password is proven (signing in, a reset): straight into their business when they have
  * one, or on to choose when they have several. Says where to go next.
  */
-export async function signInto(account: { _id: Types.ObjectId; sessionVersion: number; name: string }) {
+export async function signInto(
+  account: { _id: Types.ObjectId; sessionVersion: number; name: string },
+  { method = "password" as SignInMethod } = {},
+) {
   const memberships = await membershipsOf(account._id);
   if (memberships.length === 1) {
     const found = await membershipFor(account._id, memberships[0].id);
     const role = memberships[0].role;
     const response = NextResponse.json({ name: account.name, role, home: homeFor(role) });
-    return found ? startSession(response, found.member, found.account) : response;
+    return found ? startSession(response, found.member, found.account, { method }) : response;
   }
   const response = NextResponse.json({ name: account.name, choose: true, home: "/auth/choose" });
   response.cookies.set(
-    accountCookie(await signAccount({ accountId: String(account._id), sessionVersion: account.sessionVersion })),
+    accountCookie(
+      await signAccount({ accountId: String(account._id), sessionVersion: account.sessionVersion, method }),
+    ),
+  );
+  response.cookies.set(clearedTwoStepCookie);
+  return response;
+}
+
+/**
+ * A password proven for someone with two-step on: no session yet, only the ten-minute cookie that
+ * lets them give their second step (/auth/two-step), and which steps they have.
+ */
+export async function askSecondStep(
+  account: { _id: Types.ObjectId; sessionVersion: number; name: string },
+  methods: { authenticator: boolean; passkeys: number },
+) {
+  const response = NextResponse.json({
+    name: account.name,
+    next: "two-step",
+    home: "/auth/two-step",
+    methods: { code: methods.authenticator, passkey: methods.passkeys > 0 },
+  });
+  response.cookies.set(
+    twoStepCookie(await signTwoStep({ accountId: String(account._id), sessionVersion: account.sessionVersion })),
   );
   return response;
 }
@@ -147,9 +204,19 @@ export async function carryOnSigningUp(account: { _id: Types.ObjectId; sessionVe
  * Who is choosing a business: the account whose password was just checked (the account cookie),
  * or whoever is signed in (switching), with the membership they're in now. Null for anyone else.
  */
-export async function choosingAccount(): Promise<{ accountId: string; currentId: string | null } | null> {
-  const account = await accountFor(await verifyAccount((await cookies()).get(ACCOUNT_COOKIE)?.value));
-  if (account) return { accountId: String(account._id), currentId: null };
+export async function choosingAccount(): Promise<{
+  accountId: string;
+  currentId: string | null;
+  method: SignInMethod;
+} | null> {
+  const claims = await verifyAccount((await cookies()).get(ACCOUNT_COOKIE)?.value);
+  const account = await accountFor(claims);
+  if (account) return { accountId: String(account._id), currentId: null, method: claims?.method ?? "password" };
   const user = await getSessionUser();
-  return user ? { accountId: user.accountId, currentId: user.id } : null;
+  return user ? { accountId: user.accountId, currentId: user.id, method: "password" } : null;
+}
+
+/** Whoever is between their password and their second step (the two-step cookie), if it still holds. */
+export async function secondStepAccount() {
+  return accountFor(await verifyTwoStep((await cookies()).get(TWO_STEP_COOKIE)?.value));
 }

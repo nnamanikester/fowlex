@@ -13,9 +13,20 @@ export const EVENT_LABELS: Record<string, string> = {
   withdrawal_pin_locked: "Withdrawal PIN locked",
   support_visit_started: "Opened the business to help, as Fowlex support",
   support_visit_ended: "Finished helping, as Fowlex support",
+  authenticator_added: "Authenticator app set up",
+  authenticator_removed: "Authenticator app removed",
+  passkey_added: "Passkey added",
+  passkey_removed: "Passkey removed",
+  passkey_refused: "Passkey refused (it may have been copied)",
+  backup_codes_made: "New backup codes made",
+  two_step_reset: "Two-step sign-in reset by Fowlex support",
+  device_signed_out: "Signed out a device",
+  signed_out_everywhere: "Signed out every other device",
+  password_changed: "Password changed",
+  email_changed: "Email changed",
 };
 
 /** Events worth a second look: someone may be trying a password that isn't theirs. */
-export const WARNING_EVENTS = ["sign_in_failed", "sign_in_locked", "withdrawal_pin_locked"];
+export const WARNING_EVENTS = ["sign_in_failed", "sign_in_locked", "withdrawal_pin_locked", "passkey_refused"];
 
 export const eventLabel = (event: string | null | undefined) => (event && EVENT_LABELS[event]) || "Event";

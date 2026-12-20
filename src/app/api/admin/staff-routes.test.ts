@@ -67,7 +67,7 @@ describe("the staff routes", () => {
     expect((await change(json("PATCH", "/x", { role: "billing" }), ctx(id))).status).toBe(204);
     expect((await change(json("PATCH", "/x", { status: "disabled" }), ctx(id))).status).toBe(204);
     expect((await change(json("PATCH", "/x", {}), ctx(id))).status).toBe(400);
-    expect((await reset(json("DELETE", "/x"), ctx(id))).status).toBe(204);
+    expect((await reset(json("DELETE", "/x", { reason: "Lost her phone at the market" }), ctx(id))).status).toBe(204);
     expect(await PlatformUserModel.findById(id).lean()).toMatchObject({ role: "billing", status: "disabled" });
   });
 
@@ -82,7 +82,8 @@ describe("the staff routes", () => {
   it("resetting your own authenticator signs you out", async () => {
     const me = await signInAs("super_admin");
     await makePlatformUser({ email: "two@fowlex.com" });
-    expect((await reset(json("DELETE", "/x"), ctx(me.id))).status).toBe(204);
+    expect((await reset(json("DELETE", "/x"), ctx(me.id))).status).toBe(400);
+    expect((await reset(json("DELETE", "/x", { reason: "Testing a lost phone" }), ctx(me.id))).status).toBe(204);
     expect(await getAdmin()).toBeNull();
   });
 });

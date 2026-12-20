@@ -154,13 +154,30 @@ describe("the Staff page", () => {
     await open("Bo Bello", "Turn off");
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    await open("Bo Bello", "Reset authenticator");
-    fireEvent.click(screen.getByRole("button", { name: "Reset authenticator" }));
+    await open("Bo Bello", "Reset sign-in methods");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Lost his phone on the bus" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset sign-in methods" }));
     await waitFor(() =>
       expect(calls).toEqual([
         { method: "PATCH", path: "/api/staff/s2", body: { status: "disabled" } },
-        { method: "DELETE", path: "/api/staff/s2/authenticator", body: undefined },
+        { method: "DELETE", path: "/api/staff/s2/authenticator", body: { reason: "Lost his phone on the bus" } },
       ]),
     );
+  });
+
+  it("gives a colleague a new one-time password, with a reason, and shows it once", async () => {
+    const calls = server((call) =>
+      call.path.endsWith("/password")
+        ? new Response(JSON.stringify({ password: "one-time-Pass-123" }))
+        : new Response(null, { status: 204 }),
+    );
+    render(<StaffManager />);
+    await open("Bo Bello", "Give a new password");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Forgot it after leave" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make a one-time password" }));
+    expect(await screen.findByText("one-time-Pass-123")).toBeTruthy();
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/staff/s2/password", body: { reason: "Forgot it after leave" } },
+    ]);
   });
 });
