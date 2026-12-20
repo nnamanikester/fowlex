@@ -46,6 +46,8 @@ export const RULES = {
   signInIp: rule("sign-in:ip", 10, TEN_MINUTES, "That's a lot of wrong tries from here."),
   /** Passkey sign-ins started (each makes a challenge), from one address. */
   passkeyIp: rule("passkey:ip", 60, TEN_MINUTES, BUSY),
+  /** "Export everything", by one business. */
+  exportBusiness: rule("export:business", 3, HOUR, "That's a few exports in an hour."),
   /** Forgot-password emails asked for, from one address and for one email. */
   forgotIp: rule("forgot:ip", 10, HOUR, BUSY),
   forgotAccount: rule("forgot:account", 3, HOUR, "We've sent a few reset links to this email already."),
