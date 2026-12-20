@@ -22,7 +22,6 @@ import { localUploads, readUpload } from "@/lib/uploads";
 import { walletStatementPdf } from "@/lib/wallets/statement";
 import { BillingInvoiceModel } from "@/models/billing-invoice";
 import { BusinessModel } from "@/models/business";
-import { CustomerModel } from "@/models/customer";
 import { ExpenseModel } from "@/models/expense";
 import { ExportJobModel } from "@/models/export-job";
 import { InvoiceModel } from "@/models/invoice";
