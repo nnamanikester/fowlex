@@ -24,6 +24,15 @@ export const EVENTS = [
   "support_visit_started",
   "support_visit_ended",
   "wallet_funded",
+  "authenticator_added",
+  "authenticator_removed",
+  "passkey_added",
+  "passkey_removed",
+  "passkey_refused",
+  "backup_codes_made",
+  "two_step_reset",
+  "device_signed_out",
+  "signed_out_everywhere",
 ] as const;
 export type AuditEvent = (typeof EVENTS)[number];
 

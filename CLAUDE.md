@@ -123,11 +123,17 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - Status moves only by the table in `src/lib/billing/status.ts` (trialing → active → past_due →
   grace → read_only, or cancelled; paying moves any of them to active; nothing goes back to
   trialing). Change it with `moveSubscription()`, never a bare update.
-- A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
-  its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
-  403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
-  what it has seen, opened from the home screen, the customer portal, the help centre and contacting support). The shell shows the calm
-  `ReadOnlyBanner`.
+- A read-only business (`isReadOnly`/`readOnlyReason`: read_only, cancelled past its period, a trial
+  waiting for its card, and at once, before the daily job moves them, a trial over with no card or
+  grace days over) reads everything and changes nothing: `requireSession()` refuses any non-GET API
+  with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
+  view, what it has seen, opened from the home screen, the customer portal, the help centre and
+  contacting support); `read-only-walk.test.ts` walks every route. The shell's `ReadOnlyGate`
+  (`src/components/read-only`) shows the plans in a modal on each page, then views only: the kit's
+  Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
+  read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
+  modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a
+  primary one that doesn't `changes={false}`. The calm `ReadOnlyBanner` says why under it.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
 - One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a
@@ -562,3 +568,28 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
 - In `apiRoute`/`adminRoute` a `RateLimited` throw becomes the 429; routes outside them use
   `refusal429`. Public pages (pay link, order page) use `pageWait` and show `BusyPage`.
 - A new public door (no session, or one that sends email or starts a payment) gets a rule.
+
+## Two-step sign-in, passkeys and devices
+
+- People in the app (`Account`) may use any mix of an authenticator app (TOTP, the console's
+  `src/lib/admin/totp.ts`, secret encrypted with `ADMIN_TOTP_KEY`), passkeys and ten backup codes
+  (hashed, each once, made with the first strong method). Two-step is on with an authenticator or a
+  passkey (`src/lib/auth/two-step.ts`). The last strong method can't be removed (409 `last_method`).
+- Passkeys (`src/lib/webauthn`, `@simplewebauthn/server`; model `Passkey`, owner `account` or
+  `platform`): the relying party is the request's host (`relyingPartyOf`), never a fixed domain, and
+  the origin must be exactly the request's. Discoverable, user verification required, so a passkey
+  is both steps. Challenges (`WebAuthnChallenge`) are spent once and last 5 minutes; a use count
+  that goes backwards is refused and logged (`passkey_refused`; synced passkeys' 0 is fine).
+- Signing in: a password with two-step on answers `next: "two-step"` and the 10-minute
+  `fowlex_two_step` cookie, never a session (`askSecondStep`); `/api/auth/two-step` (code or backup
+  code) and `/api/auth/passkey` (`purpose: "sign-in" | "two-step"`) finish it. Password resets and
+  invite accepts go through the same step. Wrong codes count with wrong passwords.
+- Owners and finance (`TWO_STEP_ROLES`) must have it: `CurrentUser.twoStep` is `grace` (7 days of
+  "Not now", `twoStepGraceUntil`) then `due`. The shell shows `TwoStepGate` in place of the page,
+  and `requireSession` refuses everything but `/api/account` and `/api/auth` once it's due.
+- Devices: each session carries `sid`, a `DeviceSession`; `/security` lists them and signs one or
+  every other out. Account routes (`/api/account/*`, `requireSelf`) are refused on support visits.
+- Console: staff sign in with a passkey alone, or use one instead of the code; a first sign-in can
+  set up a passkey instead of an app. Their own passkeys are at `/security` (account menu). Staff
+  reset a colleague's methods (Staff, reason, `staff.manage:reset_authenticator`) and a business
+  person's two-step (business page → People, `support.reply:reset_two_step`), both audited.

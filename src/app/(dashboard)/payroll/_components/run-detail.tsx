@@ -284,6 +284,7 @@ export function RunDetail({
         )}
         {!draft && canApprove && !anyPaid && (
           <Button
+            changes
             variant="ghost"
             loading={busy === "reopen"}
             onClick={() =>
@@ -299,6 +300,7 @@ export function RunDetail({
         )}
         {draft && canAdjust && (
           <Button
+            changes
             variant="ghost"
             loading={busy === "delete"}
             onClick={async () => {

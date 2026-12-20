@@ -10,6 +10,7 @@ import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { StandingSection } from "./standing-section";
 import { SubscriptionAdmin } from "./subscription-admin";
+import { TwoStepReset } from "./two-step-reset";
 import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
 import { useConsole } from "../../../_components/console-context";
@@ -259,7 +260,9 @@ export function BusinessPage({
         ) : (
           <DetailSkeleton />
         ))}
-      {tab === "people" && profile && <PeopleTab profile={profile} />}
+      {tab === "people" && profile && (
+        <PeopleTab profile={profile} businessId={businessId} onChange={() => void after(reloadProfile)()} />
+      )}
       {tab === "usage" && (
         <>
           {profile && <UsagePanel usage={profile.usage} />}
@@ -413,7 +416,15 @@ function InvoicesPanel({ invoices }: { invoices: BusinessProfile["invoices"] }) 
   );
 }
 
-function PeopleTab({ profile }: { profile: BusinessProfile }) {
+function PeopleTab({
+  profile,
+  businessId,
+  onChange,
+}: {
+  profile: BusinessProfile;
+  businessId: string;
+  onChange: () => void;
+}) {
   return (
     <>
       <Panel label="Farms" title="Farms" description="Each farm and its houses." flush>
@@ -444,6 +455,7 @@ function PeopleTab({ profile }: { profile: BusinessProfile }) {
               <span className="flex shrink-0 items-center gap-2">
                 <Badge tone={p.role === "owner" ? "brand" : "neutral"}>{ROLE_LABELS[p.role as Role] ?? p.role}</Badge>
                 {p.status !== "active" && <Badge tone="warning">Off</Badge>}
+                {p.twoStep && <TwoStepReset businessId={businessId} person={p} onDone={onChange} />}
               </span>
             </li>
           ))}

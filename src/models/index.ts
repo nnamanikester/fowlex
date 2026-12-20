@@ -41,6 +41,9 @@ import { JobRunModel } from "./job-run";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { RateLimitModel } from "./rate-limit";
+import { PasskeyModel } from "./passkey";
+import { WebAuthnChallengeModel } from "./webauthn-challenge";
+import { DeviceSessionModel } from "./device-session";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -122,6 +125,9 @@ export const ALL_MODELS = [
   JobRunModel,
   MigrationRunModel,
   RateLimitModel,
+  PasskeyModel,
+  WebAuthnChallengeModel,
+  DeviceSessionModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,

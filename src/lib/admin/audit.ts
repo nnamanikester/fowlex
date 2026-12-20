@@ -28,6 +28,9 @@ export const RISKY = [
   "withdrawal.review",
   "withdrawals.freeze",
   "plans.edit:price",
+  // Someone's way of signing in taken away (a lost phone): staff's own, or a business person's.
+  "staff.manage:reset_authenticator",
+  "support.reply:reset_two_step",
 ] as const;
 
 export const isRisky = (action: string, kind?: string | null) =>
