@@ -56,6 +56,9 @@ export type EitherBase = Omit<Base, "farmId"> & { farmId: Types.ObjectId | null 
  * left out of every query and aggregation unless it asks for them with WITH_DELETED, so a deleted
  * expense can't leak into a report. `audit: false` only for records that are themselves secrets.
  */
+/** A schema's level, as basePlugin was told (kept in its options, which a model's copy keeps too). */
+export const levelOf = (schema: Schema): Level | undefined => (schema.options as { fowlexLevel?: Level }).fowlexLevel;
+
 export function basePlugin(
   schema: Schema,
   {
@@ -69,6 +72,7 @@ export function basePlugin(
     audit?: AuditOptions | false;
   } = {},
 ) {
+  (schema.options as { fowlexLevel?: Level }).fowlexLevel = level;
   if (level === "farm" || level === "either")
     schema.add({
       farmId: {
@@ -85,7 +89,8 @@ export function basePlugin(
   if (level === "business") schema.set("strictQuery", "throw");
   schema.add({
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
-    deletedAt: { type: Date, default: null, index: true },
+    // Never indexed alone: every query is narrowed by its business or farm first (src/models/indexes.test.ts).
+    deletedAt: { type: Date, default: null },
   });
   schema.set("timestamps", true);
 

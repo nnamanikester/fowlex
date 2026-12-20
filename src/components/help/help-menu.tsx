@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, CircleHelp, Inbox, Mail, MessageCircle, Send } from "lucide-react";
 
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { SEEN_EVENT } from "./write-back";
 import { apiRequest } from "@/lib/auth/client";
 import { contactHref, mailtoHref, type SupportContacts, whatsappHref } from "@/lib/help/contact-links";
 import { useWorkspace } from "@/lib/workspace";
@@ -39,6 +40,25 @@ export function useSupportContacts() {
   return contacts;
 }
 
+/** How many of Fowlex's replies this person hasn't read: asked once a page, cleared when they read them. */
+export function useUnreadReplies() {
+  const [unread, setUnread] = React.useState(0);
+  const pathname = usePathname();
+  React.useEffect(() => {
+    let live = true;
+    apiRequest<{ unread: number }>("/api/help/support/unread", "GET")
+      .then((r) => live && setUnread(r.unread ?? 0))
+      .catch(() => undefined);
+    const seen = () => setUnread(0);
+    window.addEventListener(SEEN_EVENT, seen);
+    return () => {
+      live = false;
+      window.removeEventListener(SEEN_EVENT, seen);
+    };
+  }, [pathname]);
+  return unread;
+}
+
 /** The business someone is working in, for the first line of a WhatsApp or an email's subject. */
 export function useBusinessName() {
   const { me, businesses, farmName } = useWorkspace();
@@ -55,6 +75,7 @@ export function HelpMenu() {
   const pathname = usePathname();
   const contacts = useSupportContacts();
   const business = useBusinessName();
+  const unread = useUnreadReplies();
   return (
     <Menu
       label="Help"
@@ -65,11 +86,19 @@ export function HelpMenu() {
           ref={ref}
           type="button"
           {...props}
-          aria-label="Help"
+          aria-label={unread ? `Help, ${unread === 1 ? "a new reply" : `${unread} new replies`} from Fowlex` : "Help"}
           title="Help"
-          className="focus-ring grid size-10 place-items-center rounded-xl text-fg-muted hover:bg-surface-subtle hover:text-fg"
+          className="focus-ring relative grid size-10 place-items-center rounded-xl text-fg-muted hover:bg-surface-subtle hover:text-fg"
         >
           <CircleHelp className="size-5" aria-hidden />
+          {unread > 0 && (
+            <span
+              aria-hidden
+              className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-white"
+            >
+              {unread}
+            </span>
+          )}
         </button>
       )}
     >
@@ -95,7 +124,7 @@ export function HelpMenu() {
         Send us a message
       </MenuItem>
       <MenuItem icon={<Inbox />} onSelect={() => router.push("/help/messages")}>
-        Your messages
+        {unread ? `Your messages (${unread} new)` : "Your messages"}
       </MenuItem>
     </Menu>
   );

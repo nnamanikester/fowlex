@@ -137,6 +137,18 @@ const schema = new Schema(
      */
     supportWhatsapp: { type: String, trim: true, default: "", maxlength: 20 },
     supportEmail: { type: String, trim: true, lowercase: true, default: "", maxlength: 200 },
+    /**
+     * How soon Fowlex answers a message, in hours on the clock (src/lib/help/sla.ts), by its
+     * priority: the first reply, and each reply after the person writes again. Null keeps the
+     * defaults (SLA_DEFAULTS). Set on the console's Settings page.
+     */
+    supportSla: {
+      type: new Schema(
+        { urgent: Number, high: Number, normal: Number, low: Number },
+        { _id: false },
+      ),
+      default: null,
+    },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },
