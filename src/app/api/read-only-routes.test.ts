@@ -144,7 +144,11 @@ describe("a read-only business's own money", () => {
     await subscription("read_only");
     const ask = async (accountNumber: string) => {
       await sendCode(at("/api/wallet/code", "POST", { purpose: "bank" }));
-      const code = /\b(\d{6})\b/.exec(outbox().filter((m) => m.to === ada.email).at(-1)?.subject ?? "")?.[1];
+      const code = /\b(\d{6})\b/.exec(
+        outbox()
+          .filter((m) => m.to === ada.email)
+          .at(-1)?.subject ?? "",
+      )?.[1];
       return setBank(at("/api/wallet/bank", "POST", { bankCode: "058", accountNumber, password: PASSWORD, code }));
     };
     // Without the password and a code, it's still refused as ever (not for reading only).
