@@ -621,23 +621,16 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
 
-## Export everything
+## Backups and restoring one business
 
-Owners (`settings.manage`) download all their business keeps from Settings → General ("Export
-everything", `GET /api/settings/export`), any time: it's a read, so a read-only business can too.
-`src/lib/exports/service.ts`:
-
-- One .zip: the 7.9 export's CSVs (`businessExport(..., { live: true })`, deleted records left out so
-  each table matches the app's lists; `exportZip` with BOM, quoting and formulas neutralised) plus
-  `pdfs/` (each invoice, each customer's statement, approved payroll runs' payslips, Fowlex's
-  invoices, the wallet statement) and `receipts/` (files attached to expenses). A document that
-  can't be made is skipped.
-- Small (≤ `INLINE_PDFS` documents and `INLINE_RECORDS` records): the zip at once. Bigger: an
-  `ExportJob`, built after the answer (`after()`), kept privately (Blob `exports/<business>/<id>.zip`,
-  memory without a Blob store) and emailed to the owner who asked (`exportReady`) as
-  `/api/settings/export/<id>`, which works for them, signed in, for `EXPORT_DAYS`. The daily
-  `reminders` job builds any left waiting (`runWaitingExports`).
-- Three an hour per business (`RULES.exportBusiness`); each is logged as the `data_exported` event.
+- Atlas Cloud Backup (continuous, point in time) on production; the steps are in `docs/restore.md`.
+- `restoreBusiness` (`src/lib/backups/restore.ts`, `yarn restore:business --from <copy> --business
+<id> [--apply] [--exact]`, a dry run by default) copies one business's records from a restored
+  copy into the live database: `RESTORED` collections put back by `_id`, records made since kept
+  unless `--exact`, the business itself only if it's gone or closed, missing accounts added,
+  counters only moved up. `NOT_RESTORED` (money through Paystack, the subscription, withdrawal
+  security, support visits) never comes back. A new collection with `businessId` goes on
+  `DELETED_COLLECTIONS` and on one of these two lists (a test fails otherwise).
 
 ## Feature usage
 
@@ -651,6 +644,7 @@ everything", `GET /api/settings/export`), any time: it's a read, so a read-only 
   waits; `countUse` never throws.
 - The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
   area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
+
 ## Scheduled jobs at scale
 
 - Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in
@@ -664,3 +658,13 @@ everything", `GET /api/settings/export`), any time: it's a read, so a read-only 
 - `JobRun` keeps `businesses`, `failures` (the first 50, by business id) and `more`; a run with a
   failure is `ok: false` with the ids in `error`, and Operations shows it and "carries on".
 - Every job stays safe to run twice: what it sends or makes it marks first or checks for.
+
+## Speed with many businesses
+
+- Every index on a business-level model starts with `businessId`, on a farm-level one with
+  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
+  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
+  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
+- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
+  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
+  timings (`LOAD_BUSINESSES` for fewer or more).
