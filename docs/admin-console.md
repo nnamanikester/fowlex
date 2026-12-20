@@ -821,7 +821,7 @@ the best consoles.
   - **Support** (`support.reply`): contacts (now with a reason), reply targets by priority, and the saved replies (a count, managed in Support).
   - **Email:** the sender and reply-to (server settings, shown as they are), whether sending is on, and **Send me a test email**.
   - **Security:** the console session rules (30 idle minutes, 30 days "keep me signed in"), and how signing in works, with a link to Staff for each person's sessions, passkeys and authenticator. Phase 8 owns those, so nothing here changes them.
-  - **Market:** off, a placeholder until the market is built.
+  - **Features** (`plans.edit`): Fowlex-wide switches above every plan (see Features below). It replaced the Market placeholder, whose off is now the `market` switch.
 - **In every section:**
   - Each value says **who changed it last and when** ("Changed by Sade, 3 Dec 2026"), worked out from the admin audit log, field by field.
   - Once something changes, a **Changes not saved** bar asks why, with Save and Discard changes.
@@ -836,6 +836,15 @@ the best consoles.
 - **`PlatformSettings.retryDays`:** dunning reads it (`retryDays`, defaults 1, 3 and 5) instead of a constant.
 - **Audit kinds:** sections are audited as `company_tax` and `billing_rules`; `billing_settings` from before is still read in the history.
 - **No migration:** a missing `retryDays` reads as the defaults.
+- **`PlatformSettings.featureSwitches`:** key → `{ on }`, missing is on. Migration `2026-12-31-feature-switches` writes the market's off across (it was fixed in the old page's code, never saved, so there was no field to remove), only when it was never saved.
+
+**Features.**
+
+- **Why:** a plan says what a business may use; this pauses a feature for every business at once, whatever its plan, during an outage, a Paystack problem or a staged launch.
+- **The list** (`src/lib/plans/switches.ts`): **In plans** (every non-core feature; core features have no switch) and **Fowlex-wide** (the market). Each row has its toggle, its plain name, one line on what turning it off does, how far it reaches ("On Growth and Pro: 12 businesses", from the plan versions businesses are on, closed ones aside; every business for a Fowlex-wide one, or while no plans exist), and "Changed by … on …". The side tab counts what's paused.
+- **Turning one off** asks first ("Pause Payroll?"): who will see "Paused by Fowlex for now" and the API's "Fowlex has paused this for now. Your records are safe.", what turning it off does, that nothing is deleted, and why (at least 10 characters). It saves at once. **Turning one back on** is a change like any other section's: Changes not saved, why, Save. Both count as unsaved for the leave guard.
+- **Saving** (`PATCH /api/settings/sections/features`, `saveFeatures`): only the switches named, each a catalog key and on or off; audited (`adminAction`, `plans.edit`, kind `feature_switches`, before and after of the changed switches), so History reads "Tunde turned Payroll off, Market off".
+- **What businesses see:** `entitlementsOf()` drops a paused feature (`paused` on the entitlements), whatever the plan or a per-business override says, so `requireFeature` answers 403 `feature_paused`, `<RequireFeature>` shows the calm paused panel (no See plans: upgrading wouldn't help), the nav's lock says "paused by Fowlex", `everyBusiness({ needs })` skips it, and the billing page's and sign-up's plan cards neither list it nor recommend a plan for it. The business page's Features and limits marks it "Paused by Fowlex". Pages read entitlements through the session cache, so a page may show it for up to five minutes; the API refuses at once.
 
 **Permissions.**
 

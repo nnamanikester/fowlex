@@ -151,6 +151,15 @@ const schema = new Schema(
       type: new Schema({ urgent: Number, high: Number, normal: Number, low: Number }, { _id: false }),
       default: null,
     },
+    /**
+     * Fowlex-wide switches (src/lib/plans/switches.ts): a feature key → `{ on }`, above every
+     * plan. A key that's missing is on. Changed in the console's Settings → Features, audited.
+     */
+    featureSwitches: {
+      type: Map,
+      of: new Schema({ on: { type: Boolean, required: true } }, { _id: false }),
+      default: undefined,
+    },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },
   { timestamps: true },

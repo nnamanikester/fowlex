@@ -127,6 +127,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       batches={batches}
       badges={badges}
       features={entitlements.features}
+      paused={entitlements.paused}
     >
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />

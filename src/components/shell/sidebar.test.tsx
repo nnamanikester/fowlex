@@ -21,12 +21,13 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-const renderWith = (features?: FeatureKey[]) =>
+const renderWith = (features?: FeatureKey[], paused?: FeatureKey[]) =>
   render(
     <WorkspaceProvider
       me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }}
       batches={[]}
       features={features}
+      paused={paused}
     >
       <Sidebar />
     </WorkspaceProvider>,
@@ -44,6 +45,12 @@ describe("the sidebar on a plan", () => {
     expect(screen.queryByRole("link", { name: /Paystack balance/ })).toBeNull();
     // Core pages are never locked.
     expect(screen.queryByRole("link", { name: /Invoices, not in your plan/ })).toBeNull();
+  });
+
+  it("says a page Fowlex paused is paused, not missing from the plan", () => {
+    renderWith(CORE_FEATURES.concat(["contracts"]), ["payroll"]);
+    expect(screen.getByRole("link", { name: "Payroll, paused by Fowlex" }).getAttribute("href")).toBe("/payroll");
+    expect(screen.getByRole("link", { name: "Hatchery, not in your plan" })).toBeTruthy();
   });
 
   it("locks nothing when the plan includes everything", () => {
