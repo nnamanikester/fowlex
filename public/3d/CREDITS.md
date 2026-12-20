@@ -11,26 +11,26 @@ None yet: the farm kit (9.8) is the first.
 
 ## Not served
 
-| File                             | What it is                                                                    | Source and steps                                                                                                                                                                                                                                                                                  | Licence                                                 |
-| -------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `src/lib/3d/fixtures/feeder.glb` | Hanging tube feeder: the 9.6 toolkit test, kept as the budget check's fixture | Concept image: Recraft (V4.1 raster), 18 Dec 2026. Model: TRELLIS v1 ([trellis-community/TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS)) from that image, 18 Dec 2026. Reduced in Blender 5.3 through the Blender MCP; compressed with gltf-transform (meshopt, KTX2 at 512²). | TRELLIS and the Space: MIT. Concept: Recraft free plan. |
+| File                             | What it is                                                                    | Source and steps                                                                                                                                                                                                                                                                                  | Licence                                       |
+| -------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `src/lib/3d/fixtures/feeder.glb` | Hanging tube feeder: the 9.6 toolkit test, kept as the budget check's fixture | Concept image: Recraft (V4.1 raster), 18 Dec 2026. Model: TRELLIS v1 ([trellis-community/TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS)) from that image, 18 Dec 2026. Reduced in Blender 5.3 through the Blender MCP; compressed with gltf-transform (meshopt, KTX2 at 512²). | TRELLIS and the Space: MIT. Concept: Recraft. |
 
 ## Design (`design/site/`, 9.7)
 
-Not served. Recraft images were made on the free plan, 20 Dec 2026, Recraft V4.1 raster, from text
-prompts only (no image inputs); their rights are to be transferred when Fowlex subscribes.
+Not served. Recraft images are made on Fowlex's Recraft account, Recraft V4.1 raster, from text prompts.
 
-| File                                  | What it is                                       | Source                                                    | Licence                                   |
-| ------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- | ----------------------------------------- |
-| `board/1-house-interior.webp`         | Style frame: inside a house                      | Recraft V4.1, text prompt                                 | Recraft free plan                         |
-| `board/2-birds.webp`                  | Style frame: chick, grower, broiler, brown layer | Recraft V4.1, text prompt                                 | Recraft free plan                         |
-| `board/3-hero-egg.webp`               | Style frame: the hero egg and chick              | Recraft V4.1, text prompt                                 | Recraft free plan                         |
-| `board/4-eggs.webp`                   | Style frame: trays and crates of 30 eggs         | Recraft V4.1, text prompt                                 | Recraft free plan                         |
-| `board/5-feed-store.webp`             | Style frame: feed bags in the store (cropped)    | Recraft V4.1, text prompt; cropped to remove a red barn   | Recraft free plan                         |
-| `board/6-pickup.webp`                 | Style frame: the pickup at golden hour           | Recraft V4.1, text prompt                                 | Recraft free plan                         |
-| `palette.png`                         | The palette atlas                                | Made by Fowlex: `yarn 3d:palette`                         | Fowlex                                    |
-| `moods/*.webp`, `storyboard/*.webp`   | Blockout renders: four moods, the flock, aerial  | Made by Fowlex: `scripts/3d/blender/`, Blender 5.3, EEVEE | Fowlex                                    |
-| `style-board.webp`, `storyboard.webp` | The boards                                       | Composed from the frames above                            | Recraft free plan (its frames) and Fowlex |
+| File                                  | What it is                                       | Source                                                    | Licence                         |
+| ------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- | ------------------------------- |
+| `board/1-house-interior.webp`         | Style frame: inside a house                      | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/2-birds.webp`                  | Style frame: chick, grower, broiler, brown layer | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/3-hero-egg.webp`               | Style frame: the hero egg and chick              | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/4-eggs.webp`                   | Style frame: trays and crates of 30 eggs         | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/5-feed-store.webp`             | Style frame: feed bags in the store (cropped)    | Recraft V4.1, text prompt; cropped to remove a red barn   | Recraft                         |
+| `board/6-pickup.webp`                 | Style frame: the pickup at golden hour           | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/7-gable-end.webp`              | Reference for 9.8: the gable end                 | Recraft V4.1 with the Fowlex V4 style, text prompt        | Recraft                         |
+| `palette.png`                         | The palette atlas                                | Made by Fowlex: `yarn 3d:palette`                         | Fowlex                          |
+| `moods/*.webp`, `storyboard/*.webp`   | Blockout renders: four moods, the flock, aerial  | Made by Fowlex: `scripts/3d/blender/`, Blender 5.3, EEVEE | Fowlex                          |
+| `style-board.webp`, `storyboard.webp` | The boards                                       | Composed from the frames above                            | Recraft (its frames) and Fowlex |
 
-Not used: a Recraft V3 custom style ("Fowlex low-poly farm") made from three of the mood renders, and
-one frame made with it; it copied the blockout too literally. The free plan also refused a V4 style.
+Not used: a Recraft V3 custom style made from three of the mood renders, and one frame made with it;
+it copied the blockout too literally. It was replaced by the V4 style made from the concept frames.

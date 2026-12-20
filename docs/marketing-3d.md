@@ -79,18 +79,19 @@ ZeroGPU:
 
 ### Recraft
 
-Already connected to Claude. Concept art, the style board (9.7), seamless textures (zinc, litter, red
-earth) and vector posters for the light version (9.14). We work on Recraft's **free** plan for now:
-its images are public and Recraft keeps their rights until Fowlex subscribes and asks Recraft to
-transfer them. List every Recraft image in `CREDITS.md` as "Recraft free plan", so the transfer
-covers each one.
+Already connected to Claude, on Fowlex's paid plan (Basic). Concept art, the style board (9.7),
+seamless textures (zinc, litter, red earth) and vector posters for the light version (9.14). The plan
+also includes external models such as Nano Banana, through the same `generate_image` tool.
 
-- The free plan can't make a Recraft V4 custom style. A V3 style made from our blockout renders
-  copied the blockout's crudeness (the birds came out as cones), so concept frames use Recraft V4.1
-  with the same style sentence at the start of every prompt (see Art direction).
-- Inputs: our own renders, and the Pexels photos in the reference folder (Pexels License). Never the
-  `reference-only/` photos (Nigerian sellers' listings): those are for looking at while modelling,
-  never an input, a texture or published.
+- **The style:** "Fowlex low-poly farm (V4)", a private Recraft V4 style (id
+  `3b8f8a30-f1c4-435b-9d70-589fbe9ac0bc`) made from four approved concept frames (the house inside,
+  the birds, the hero egg, the pickup). Pass it as `input_style_id` with Recraft V4.1 raster, so new
+  frames match the board. External models don't take custom styles: start their prompts with the
+  style sentence under Art direction instead.
+- Inputs: our own renders and Recraft frames, and the Pexels photos in the reference folder (Pexels
+  License). Never the `reference-only/` photos (Nigerian sellers' listings): those are for looking at
+  while modelling, never an input, a texture or published.
+- List every Recraft image in `CREDITS.md`.
 
 ### Free model libraries (CC0)
 
@@ -198,7 +199,7 @@ trays and plastic crates of 30 eggs, plain 25 kg woven feed bags (never a real b
 and brown layers, a block office and store, a green steel gate, a generic teal pickup (never a real
 make). Never red barns, snow, pasture or green fields.
 
-The sentence every Recraft prompt starts with:
+The style sentence (the V4 style carries it; prompts for external models start with it):
 
 > Stylised low-poly 3D diorama render, flat-shaded facets, soft baked lighting, calm grown-up mood,
 > limited palette (laterite red-orange, zinc grey, hollow-block grey, savanna green, charcoal, comb
