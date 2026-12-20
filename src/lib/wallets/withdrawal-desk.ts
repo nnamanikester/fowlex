@@ -3,7 +3,14 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { available, businessWallet } from "./service";
-import { reviewWithdrawal, syncWithdrawal, withdrawalRules, withdrawalView, type WithdrawalView } from "./withdrawals";
+import {
+  accountProblem,
+  reviewWithdrawal,
+  syncWithdrawal,
+  withdrawalRules,
+  withdrawalView,
+  type WithdrawalView,
+} from "./withdrawals";
 import { REASON_MIN } from "@/lib/admin/audit";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
@@ -119,7 +126,10 @@ export function riskOf(
           : ", changed hours before";
     signals.push({ kind: "new_bank", label: `To a bank account never paid before${when}`, weight: 3 });
   }
-  if (reasons.includes("first")) signals.push({ kind: "first", label: "Their first withdrawal", weight: 1 });
+  // A first withdrawal is one with nothing paid out before: never with a new account beside it (that
+  // needs a payment to another account first), and not once one has been paid since it was flagged.
+  else if (reasons.includes("first") && !c.paidInto.length)
+    signals.push({ kind: "first", label: "Their first withdrawal", weight: 1 });
   if (c.usualKobo) {
     const times = w.amountKobo / c.usualKobo;
     if (times >= 3)
@@ -349,6 +359,16 @@ export async function withdrawalDetail(id: string, now = new Date()) {
       /** Paystack can be asked about it: sent, and not finished. */
       checkable: !!w.sentAt && ["pending", "otp"].includes(w.status),
     },
+    /**
+     * For a failed one: "send_again" when it can be sent again (a passing failure, not yet retried),
+     * "fix_bank" when it failed because of the account itself, so the owners must fix it first.
+     */
+    retry:
+      w.status !== "failed" || w.retriedAs
+        ? null
+        : accountProblem(w.failure as string)
+          ? ("fix_bank" as const)
+          : ("send_again" as const),
     rules: { reviewAboveKobo: rules.reviewAboveMinor, maxPerDayKobo: rules.maxPerDayMinor },
     events,
   };

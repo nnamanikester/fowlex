@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BANK_WAIT_HOURS, sendCode, setBank, setPin } from "./security";
 import { businessWallet } from "./service";
 import { bulkApprove, checkWithdrawal, riskOf, withdrawalDesk, withdrawalDetail } from "./withdrawal-desk";
-import { freezeWithdrawals, requestWithdrawal, retryWithdrawal, reviewWithdrawal } from "./withdrawals";
+import {
+  accountProblem,
+  freezeWithdrawals,
+  remindBankFix,
+  requestWithdrawal,
+  retryWithdrawal,
+  reviewWithdrawal,
+} from "./withdrawals";
 import { type AdminUser, setAdmin, withAdminContext } from "@/lib/admin/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { outbox } from "@/lib/email";
@@ -174,6 +181,17 @@ describe("riskOf: why a withdrawal deserves a look, in words", () => {
     expect(riskOf(large as never, none).signals[0].label).toBe("Above the amount Fowlex reviews");
   });
 
+  it("never says both 'first withdrawal' and 'new bank account': they can't both be true", () => {
+    const first = { ...base, reviewReasons: ["first"] };
+    // Money went to another account before: a new account, and not their first.
+    const elsewhere = riskOf(first as never, { ...none, paidInto: ["0000000001"] });
+    expect(elsewhere.signals.map((s) => s.kind)).toEqual(["new_bank"]);
+    // Paid out before, to this same account (flagged first, one paid since): neither.
+    expect(riskOf(first as never, { ...none, paidInto: [base.bank.accountNumber] }).signals).toEqual([]);
+    // Nothing paid out ever: their first, never a new account.
+    expect(riskOf(first as never, none).signals.map((s) => s.kind)).toEqual(["first"]);
+  });
+
   it("names the speed and the device in words", () => {
     const r = riskOf({ ...base, reviewReasons: ["many", "new_device"] } as never, none);
     expect(r).toMatchObject({ level: "high" });
@@ -275,7 +293,12 @@ describe("the Withdrawals desk", () => {
     await ready(owner);
     await firstOne(owner);
     const send = vi.spyOn(transfers, "initiateTransfer");
-    send.mockResolvedValueOnce({ httpStatus: 400, status: false, message: "Account name mismatch", data: null });
+    send.mockResolvedValueOnce({
+      httpStatus: 400,
+      status: false,
+      message: "The receiving bank is not available right now",
+      data: null,
+    });
     const failed = await withdraw(owner, N(5_000));
     expect(failed.status).toBe("failed");
     expect((await asAdmin(() => withdrawalDesk({ view: "failed" }, clock))).strip.failedThisWeek).toBe(1);
@@ -362,6 +385,75 @@ describe("the Withdrawals desk", () => {
     );
   });
 
+  it("tells a failure of the account itself from a passing one", () => {
+    for (const f of [
+      "The account number doesn't match the account name.",
+      "Account name mismatch",
+      "The bank returned it: account closed.",
+      "Invalid account number",
+      "Could not resolve account name",
+      "Destination account is dormant",
+    ])
+      expect(accountProblem(f)).toBe(true);
+    for (const f of [
+      "The receiving bank is not available right now",
+      "Transfer timed out",
+      "The transfer never reached Paystack. Nothing was sent; the money is back in the wallet.",
+      "",
+    ])
+      expect(accountProblem(f)).toBe(false);
+  });
+
+  it("won't send again a failure of the account itself, and emails the owners to fix it instead", async () => {
+    const { owner } = await business();
+    await ready(owner);
+    await firstOne(owner);
+    vi.spyOn(transfers, "initiateTransfer").mockResolvedValueOnce({
+      httpStatus: 400,
+      status: false,
+      message: "The account number doesn't match the account name.",
+      data: null,
+    });
+    const failed = await withdraw(owner, N(5_000));
+    expect(failed.status).toBe("failed");
+    expect((await asAdmin(() => withdrawalDetail(failed.id, clock))).retry).toBe("fix_bank");
+    expect(
+      await refusal(asAdmin(() => retryWithdrawal(failed.id, { reason: "The bank is fixed now" }, clock))),
+    ).toMatchObject({ status: 409, code: "fix_bank" });
+
+    outbox().length = 0;
+    expect(await refusal(asAdmin(() => remindBankFix(failed.id, { reason: "x" })))).toMatchObject({
+      code: "reason_required",
+    });
+    expect(await refusal(asAdmin(() => remindBankFix("nope", { reason: "Owner asked what to do" })))).toMatchObject({
+      status: 404,
+    });
+    expect(await asAdmin(() => remindBankFix(failed.id, { reason: "Owner asked what to do" }))).toEqual({ told: true });
+    // Every owner (Ada and Bola) hears it again, with the step to take.
+    const told = outbox().filter((m) => m.text.includes("Fix the business's bank account on the wallet page"));
+    expect(told.map((m) => m.to).sort()).toEqual(["ada@farm.ng", "bola@farm.ng"]);
+    const [audit] = await AdminAuditModel.find({ action: "withdrawal.review", kind: "remind" }).lean();
+    expect(audit).toMatchObject({ reason: "Owner asked what to do" });
+
+    // A passing failure, or one not failed, isn't for this.
+    const paid = (await WithdrawalModel.findOne({ businessId: owner.businessId, status: "success" })
+      .setOptions(ALL_BUSINESSES)
+      .lean())!;
+    expect(
+      await refusal(asAdmin(() => remindBankFix(String(paid._id), { reason: "Owner asked what to do" }))),
+    ).toMatchObject({ code: "not_bank" });
+    vi.spyOn(transfers, "initiateTransfer").mockResolvedValueOnce({
+      httpStatus: 400,
+      status: false,
+      message: "The receiving bank is not available right now",
+      data: null,
+    });
+    tick(HOUR);
+    const passing = await withdraw(owner, N(5_000));
+    expect((await asAdmin(() => withdrawalDetail(passing.id, clock))).retry).toBe("send_again");
+    expect((await asAdmin(() => withdrawalDetail(paid._id.toString(), clock))).retry).toBeNull();
+  });
+
   it("refuses to send again to a bank account that has changed", async () => {
     const { owner } = await business();
     await ready(owner);
@@ -369,7 +461,7 @@ describe("the Withdrawals desk", () => {
     vi.spyOn(transfers, "initiateTransfer").mockResolvedValueOnce({
       httpStatus: 400,
       status: false,
-      message: "Account name mismatch",
+      message: "The receiving bank is not available right now",
       data: null,
     });
     const failed = await withdraw(owner, N(5_000));

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as bulk } from "./withdrawals/bulk/route";
 import { GET as desk } from "./withdrawals/desk/route";
 import { POST as check } from "./withdrawals/[id]/check/route";
+import { POST as remind } from "./withdrawals/[id]/remind/route";
 import { POST as retry } from "./withdrawals/[id]/retry/route";
 import { GET as detail } from "./withdrawals/[id]/route";
 import type { AdminRole } from "@/lib/admin/permissions";
@@ -95,6 +96,7 @@ describe("the Withdrawals desk API", () => {
     expect((await bulk(req("POST", { ids: [low], reason: REASON }))).status).toBe(403);
     expect((await retry(req("POST", { reason: REASON }), ctx(failed))).status).toBe(403);
     expect((await check(req("POST"), ctx(failed))).status).toBe(403);
+    expect((await remind(req("POST", { reason: REASON }), ctx(failed))).status).toBe(403);
 
     await signInAs("treasury");
     const story = await (await detail(req("GET"), ctx(failed))).json();
@@ -104,10 +106,11 @@ describe("the Withdrawals desk API", () => {
       "The transfer failed",
     ]);
     expect((await (await check(req("POST"), ctx(failed))).json()).withdrawal.status).toBe("failed");
-    // No bank account on file any more: it isn't sent again.
+    // It failed because of the account itself: it isn't sent again; the owners are emailed instead.
     const refused = await retry(req("POST", { reason: REASON }), ctx(failed));
     expect(refused.status).toBe(409);
-    expect((await refused.json()).error.code).toBe("bank_changed");
+    expect((await refused.json()).error.code).toBe("fix_bank");
+    expect((await remind(req("POST", { reason: REASON }), ctx(failed))).status).toBe(200);
     // Only what waits for review is approved together; the rest is skipped with why.
     const out = await (await bulk(req("POST", { ids: [failed], reason: REASON }))).json();
     expect(out).toMatchObject({ approved: 0, skipped: [{ id: failed, why: "It isn't waiting for review." }] });

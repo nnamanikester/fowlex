@@ -578,7 +578,8 @@ the best consoles.
   - Paystack (the transfer's state in words, its code, what went wrong, links between a failed one and its retry, **Ask Paystack now** while it's on its way);
   - what happened (asked, a second owner, Fowlex's decision, sent, paid, failed or returned, closed, sent again).
   - **Actions:** Approve and send, or Reject, each a ConfirmSheet with the money in figures and a reason (the owners see a rejection's reason). A failed one: **Send again**.
-- **Send again** (`retryWithdrawal`): a new withdrawal for the same amount to the same account, held again and sent, once (the failed one names its retry). Refused while frozen, if the bank account changed since, or if the wallet no longer holds it.
+- **Send again** (`retryWithdrawal`), for a passing failure only (the bank down, a timeout): a new withdrawal for the same amount to the same account, held again and sent, once (the failed one names its retry). Refused while frozen, if the bank account changed since, or if the wallet no longer holds it.
+- **A failure of the account itself** (`accountProblem`: invalid, a name that doesn't match, closed, dormant): no Send again, since the same account would fail again. The panel says plainly that the owners must fix their bank account first, and **Email the owners** (`remindBankFix`, audited) resends the failure email with that step added.
 - **Freezes tab.** Every business (the state, who froze it, when and why; one button) and frozen businesses (each with its reason and Unfreeze), plus **Freeze a business** by name, owner or email. Freezing everything says, in figures, what stays held and what's already with Paystack and still lands. Each change has a reason and an Undo toast.
 - **Limits tab.** Per country: least and most at once, most in 24 hours, the amount Fowlex reviews above, and how many in an hour before review, each with what it does. Why and Save show only once something changes, with Discard.
 

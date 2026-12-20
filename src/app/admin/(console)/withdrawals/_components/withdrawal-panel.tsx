@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ExternalLink, RefreshCw, RotateCcw } from "lucide-react";
+import { ExternalLink, Mail, RefreshCw, RotateCcw } from "lucide-react";
 
 import { money, RISK, STATUS, when } from "./words";
 import { FormAlert } from "@/components/auth";
@@ -23,6 +23,7 @@ export type WithdrawalDetail = {
   withdrawal: DeskWithdrawal;
   wallet: { availableKobo: number; currency: string };
   paystack: { transferCode: string | null; sentAt: string | null; status: string; checkable: boolean };
+  retry?: "send_again" | "fix_bank" | null;
   rules: { reviewAboveKobo: number; maxPerDayKobo: number };
   events: { at: string; title: string; detail: string; tone: "neutral" | "info" | "success" | "warning" | "danger" }[];
 };
@@ -49,7 +50,7 @@ export function WithdrawalPanel({
 }) {
   const [loaded, setLoaded] = React.useState<{ id: string; data: WithdrawalDetail } | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [acting, setActing] = React.useState<"approve" | "reject" | "retry" | null>(null);
+  const [acting, setActing] = React.useState<"approve" | "reject" | "retry" | "remind" | null>(null);
   const [checking, setChecking] = React.useState(false);
   const [turn, setTurn] = React.useState(0);
 
@@ -98,10 +99,16 @@ export function WithdrawalPanel({
           </Button>
           <Button onClick={() => setActing("approve")}>Approve and send {money(w.amountKobo, w.currency)}</Button>
         </div>
-      ) : w.status === "failed" && !w.retriedAs ? (
+      ) : data?.retry === "send_again" ? (
         <div className="flex w-full justify-end">
           <Button onClick={() => setActing("retry")}>
             <RotateCcw aria-hidden /> Send again
+          </Button>
+        </div>
+      ) : data?.retry === "fix_bank" ? (
+        <div className="flex w-full justify-end">
+          <Button variant="secondary" onClick={() => setActing("remind")}>
+            <Mail aria-hidden /> Email the owners
           </Button>
         </div>
       ) : undefined
@@ -127,6 +134,19 @@ export function WithdrawalPanel({
         !failure && <DetailSkeleton />
       ) : (
         <div className="space-y-6">
+          {data.retry === "fix_bank" && (
+            <section
+              aria-label="The bank account needs fixing"
+              className="rounded-xl border border-danger/30 bg-danger-subtle p-4 text-sm text-fg"
+            >
+              <p className="font-semibold text-fg-heading">The owners must fix their bank account first</p>
+              <p className="mt-1">
+                It failed because of the account itself: {w.failure} Sending it again to the same account would fail
+                again, so it can&rsquo;t be sent again from here. The money is back in their wallet; once they fix the
+                account on their wallet page, they can ask again.
+              </p>
+            </section>
+          )}
           {(["review", "approval"].includes(w.status) || w.risk.signals.length > 0) && (
             <RiskBox w={w} deciding={["review", "approval"].includes(w.status)} />
           )}
@@ -295,6 +315,25 @@ export function WithdrawalPanel({
             done(`Sent again: ${STATUS[again.status]?.label.toLowerCase() ?? again.status}`);
             setActing(null);
             changed();
+          }}
+        />
+      )}
+      {w && (
+        <ConfirmSheet
+          open={acting === "remind"}
+          onClose={() => setActing(null)}
+          title="Email the owners about their bank account"
+          subtitle={w.businessName}
+          consequences={[
+            `Every owner gets the email that told them it failed, again: "${w.failure}"`,
+            "It adds the step: fix the business's bank account on the wallet page, then ask for the withdrawal again.",
+            `${money(w.amountKobo, w.currency)} is back in their wallet already; nothing moves.`,
+          ]}
+          confirmLabel="Email the owners"
+          onConfirm={async (reason) => {
+            await authRequest(`/api/withdrawals/${w.id}/remind`, "POST", { reason });
+            done("The owners were emailed");
+            setActing(null);
           }}
         />
       )}

@@ -87,6 +87,12 @@ const FAILED = row({
   status: "failed",
   failure: "The account number doesn't match the account name.",
 });
+const PASSING = row({
+  id: "w5",
+  businessName: "Akure Agro",
+  status: "failed",
+  failure: "The receiving bank is not available right now",
+});
 const strip = {
   decisions: 2,
   waitingKobo: 128_000_000,
@@ -159,8 +165,15 @@ const server =
     if (c.path === "/api/withdrawals/w3")
       return detail(FAILED, {
         paystack: { transferCode: "TRF_9", sentAt: FAILED.createdAt, status: "failed", checkable: false },
+        retry: "fix_bank",
       });
-    if (c.path === "/api/withdrawals/w3/retry") return { status: "success" };
+    if (c.path === "/api/withdrawals/w5")
+      return detail(PASSING, {
+        paystack: { transferCode: "TRF_5", sentAt: PASSING.createdAt, status: "failed", checkable: false },
+        retry: "send_again",
+      });
+    if (c.path === "/api/withdrawals/w5/retry") return { status: "success" };
+    if (c.path === "/api/withdrawals/w3/remind") return { told: true };
     if (c.path.startsWith("/api/businesses?q="))
       return {
         businesses: [
@@ -265,7 +278,27 @@ describe("the Withdrawals desk (the withdrawals redo)", () => {
     });
   });
 
-  it("sends a failed transfer again once, and asks Paystack about one on its way", async () => {
+  it("won't send again a failure of the account itself: it says the owners must fix it, and emails them", async () => {
+    const calls = api(server());
+    nav.query = "view=failed&open=w3";
+    render(<WithdrawalsDesk canReview canFreeze />);
+    const panel = within(await screen.findByRole("dialog", { name: "₦30,000 to Benin Birds" }));
+    const fix = within(await panel.findByRole("region", { name: "The bank account needs fixing" }));
+    expect(fix.getByText("The owners must fix their bank account first")).toBeTruthy();
+    expect(fix.getByText(/The account number doesn't match the account name\. Sending it again/)).toBeTruthy();
+    expect(panel.queryByRole("button", { name: "Send again" })).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Email the owners" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Email the owners about their bank account" }));
+    expect(sheet.getByText(/fix the business's bank account on the wallet page/)).toBeTruthy();
+    fireEvent.change(sheet.getByLabelText("Why"), { target: { value: "Owner asked what went wrong" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Email the owners" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("The owners were emailed", expect.anything()));
+    expect(calls.find((c) => c.path === "/api/withdrawals/w3/remind")!.body).toEqual({
+      reason: "Owner asked what went wrong",
+    });
+  });
+
+  it("sends a passing failure again once, and asks Paystack about one on its way", async () => {
     const calls = api((c) => {
       if (c.path === "/api/withdrawals/w4")
         return detail(row({ id: "w4", businessName: "Lekki Farms", status: "pending" }), {
@@ -275,18 +308,19 @@ describe("the Withdrawals desk (the withdrawals redo)", () => {
         return detail(row({ id: "w4", businessName: "Lekki Farms", status: "success" }));
       return server()(c);
     });
-    nav.query = "view=failed&open=w3";
+    nav.query = "view=failed&open=w5";
     const { rerender } = render(<WithdrawalsDesk canReview canFreeze />);
-    const panel = within(await screen.findByRole("dialog", { name: "₦30,000 to Benin Birds" }));
-    expect(await panel.findByText("The account number doesn't match the account name.")).toBeTruthy();
-    expect(panel.getByText("TRF_9")).toBeTruthy();
+    const panel = within(await screen.findByRole("dialog", { name: "₦30,000 to Akure Agro" }));
+    expect(await panel.findByText("The receiving bank is not available right now")).toBeTruthy();
+    expect(panel.getByText("TRF_5")).toBeTruthy();
+    expect(panel.queryByRole("region", { name: "The bank account needs fixing" })).toBeNull();
     fireEvent.click(panel.getByRole("button", { name: "Send again" }));
     const sheet = within(screen.getByRole("dialog", { name: "Send ₦30,000 again" }));
     expect(sheet.getByText(/₦30,050 is held on the wallet again \(₦500,000 available now\)/)).toBeTruthy();
     fireEvent.change(sheet.getByLabelText("Why"), { target: { value: "The bank fixed the account name" } });
     fireEvent.click(sheet.getByRole("button", { name: "Send it again" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sent again: paid", expect.anything()));
-    expect(calls.find((c) => c.path === "/api/withdrawals/w3/retry")!.body).toEqual({
+    expect(calls.find((c) => c.path === "/api/withdrawals/w5/retry")!.body).toEqual({
       reason: "The bank fixed the account name",
     });
 
