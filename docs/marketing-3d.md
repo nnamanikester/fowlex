@@ -1,0 +1,186 @@
+# The marketing site's 3D
+
+How the 3D on fowlex.com is made: the tools, set up once, the pipeline every asset goes through,
+and the budgets it must fit. Phase 9 of the platform plan (9.6–9.16). Every asset under
+`public/3d` is listed with its source and licence in [`public/3d/CREDITS.md`](../public/3d/CREDITS.md).
+
+We make our own assets with free tools, in one look (stylised low-poly, one palette texture, lighting
+baked in; 9.7), so the site loads fast on a mid-range Android on mobile data.
+
+## Set up (once per machine)
+
+### Blender and the Blender MCP
+
+1. Install [Blender](https://www.blender.org/download/) (free; 4.2 or newer, tested on 5.3) and
+   [`uv`](https://docs.astral.sh/uv/) (`brew install uv`).
+2. Add the MCP server to Claude Code: `claude mcp add blender -- uvx mcp-for-blender`.
+3. Install its add-on: `uvx mcp-for-blender install-addon`, then in Blender, Edit → Preferences →
+   Add-ons, enable **Blender MCP**, and in the 3D view's sidebar (N) → BlenderMCP, **Connect**.
+4. **Turn telemetry off.** The add-on can send prompts, code, screenshots and scene data to its
+   makers. In the add-on's preferences untick data collection, or ask Claude to call the
+   `disable_telemetry` tool. Check it: `get_addon_status` reports `"telemetry_consent": false`.
+5. Check it answers: ask Claude for `get_addon_status` (Blender's version, the add-on matching the
+   server) and to build something small and `look` at it.
+
+Its socket listens on localhost with no password: only run it on your own machine, and close Blender
+when you're done. Poly Haven (CC0 skies, textures and models) can be switched on in the add-on's
+panel with no key. Leave the paid generators (Hyper3D, Tripo, Meshy, Hunyuan3D) and cloud rendering
+off.
+
+### Hugging Face (TRELLIS)
+
+TRELLIS (MIT) turns one image into a textured 3D model. Use it for awkward props (feeders,
+drinkers, feed bags, the pickup), never for the world or the birds. Two Spaces run it on shared
+ZeroGPU:
+
+- [`microsoft/TRELLIS.2`](https://huggingface.co/spaces/microsoft/TRELLIS.2), the newer model. It
+  asks for 6 minutes of GPU a model, which only Hugging Face PRO allows ($9 a month, tasks up to 40
+  minutes): a free account, signed in or not, is refused with "The requested GPU duration (360s) is
+  larger than the maximum allowed".
+- [`trellis-community/TRELLIS`](https://huggingface.co/spaces/trellis-community/TRELLIS), TRELLIS v1
+  (the same MIT licence). It runs on a free account's daily quota, and is what we use until we have
+  PRO. Its models are good enough for props once reduced (the first feeder took about a minute).
+
+1. Make a free Hugging Face account and a **read** token (Settings → Access Tokens).
+2. Sign in once: `hf auth login`. It prints a code to enter at https://hf.co/oauth/device within 5
+   minutes, so run it in a terminal where you can see the output.
+3. Neither Space has a working MCP endpoint, so call it with `gradio_client` from a throwaway
+   virtualenv (keep it out of the repo):
+
+   ```sh
+   python3 -m venv ~/.venvs/trellis && ~/.venvs/trellis/bin/pip install gradio_client
+   ```
+
+   ```python
+   import pathlib, shutil
+   from gradio_client import Client, handle_file
+
+   token = (pathlib.Path.home() / ".cache/huggingface/token").read_text().strip()
+   img_in = handle_file("concept.png")
+
+   # TRELLIS v1 (free account)
+   c = Client("trellis-community/TRELLIS", token=token)
+   c.predict(api_name="/start_session")
+   img = c.predict(img_in, api_name="/preprocess_image")  # removes the background
+   # image, multi-images, seed, ss guidance, ss steps, slat guidance, slat steps, algo, simplify, texture
+   _, _, glb = c.predict(handle_file(img), [], 42, 7.5, 12, 3.0, 12, "stochastic", 0.95, 1024,
+                         api_name="/generate_and_extract_glb")
+   shutil.copy(glb, "raw.glb")
+
+   # TRELLIS.2 (PRO)
+   c = Client("microsoft/TRELLIS.2", token=token)
+   c.predict(api_name="/start_session")
+   img = c.predict(img_in, api_name="/preprocess_image")
+   glb = c.predict(handle_file(img), 42, "1024",  # seed, resolution (512 | 1024 | 1536)
+                   decimation_target=100000, texture_size=1024, api_name="/generate_glb")
+   ```
+
+   The input is one object on a plain background, three-quarter view, whole object in frame.
+
+### Recraft
+
+Already connected to Claude. Concept art, the style board (9.7), seamless textures (zinc, litter, red
+earth) and vector posters for the light version (9.14). On Recraft's **free** plan, images are public
+and Recraft keeps their rights: anything that ships on the site, or is the input for a model that
+ships, must be made on a paid plan. Record the plan in `CREDITS.md`.
+
+### Free model libraries (CC0)
+
+- [Kenney Nature Kit](https://kenney.nl/assets/nature-kit): trees, fences, rocks.
+- [Quaternius](https://quaternius.com/) chickens and chicks, also on [Poly Pizza](https://poly.pizza/)
+  (check each model is by Quaternius and marked CC0; Poly Pizza also hosts CC-BY models, which need
+  credit on the site).
+- [Poly Haven](https://polyhaven.com/): skies (HDRIs) and textures.
+
+CC0 needs no credit, but every asset still goes in `CREDITS.md` with its page.
+
+### Compression tools
+
+- `gltf-transform` is a dev dependency: `npx gltf-transform ...`.
+- KTX2 textures need KTX-Software's `ktx` on the `PATH` (4.3 or newer): install the `.pkg` for your
+  Mac from [KTX-Software's releases](https://github.com/KhronosGroup/KTX-Software/releases) (it isn't
+  on Homebrew), then `ktx --version`.
+- `npx gltfjsx model.glb --transform --types` (9.10) turns a GLB into a typed React Three Fiber
+  component.
+
+### Avoid
+
+- **Tripo's free tier**: Tripo keeps the rights to what it makes.
+- **Meshy free**: needs a credit to export, and gives no textures.
+- **Hunyuan3D**: works, but its licence excludes the EU, the UK and South Korea. Prefer TRELLIS.2.
+- TripoSR and SPAR3D: broken today.
+- Any model or texture without a clear licence, and CC-BY-NC or "editorial only" assets: the site is
+  commercial.
+
+## The pipeline: concept to the browser
+
+Every asset goes through the same steps. Blender is driven by Claude through the MCP; `look` renders
+the work so it can be checked at each step.
+
+1. **Concept.** A Recraft image on the style board's palette (9.7): a prop alone on white for
+   TRELLIS.2, or front and side views to model from.
+2. **Model.** In this order of preference: a CC0 library model, modelled in Blender, or TRELLIS.2 for
+   an awkward prop. Real-world scale, 1 unit = 1 metre, standing on the ground at the origin, +Y up in
+   glTF (Blender's +Z up converts on export).
+3. **Reduce.** TRELLIS.2 models arrive dense (100k+ triangles): Decimate (collapse) in Blender to the
+   budget, then clean up (merge by distance, recalculate normals, flat or auto-smooth shading to the
+   look). Check the silhouette with `look`.
+4. **Palette.** UV everything onto the shared palette atlas (16–32 colours, 1024², 9.7), so the whole
+   world uses one material. A TRELLIS texture is baked down to the palette or replaced by it.
+5. **Rig** (birds only). 6–10 bones (body, neck, head, two legs, two wings), weights painted, the
+   clips (idle, peck, walk) as NLA actions named for what they are.
+6. **Bake.** Lighting and ambient occlusion baked into a lightmap in Cycles (the browser draws no real
+   lights or shadows; day to night is a tint, 9.8). Animations baked to keyframes on export.
+7. **Export.** File → Export → glTF 2.0, **GLB**, selected objects, +Y up, apply modifiers, materials
+   exported, animations on (birds) with "Group by NLA track", no cameras or lights. Name the file for
+   what it is (`feeder.glb`, `birds.glb`).
+8. **Compress.**
+
+   ```sh
+   npx gltf-transform optimize raw.glb public/3d/props/feeder.glb \
+     --compress meshopt --texture-compress ktx2 --texture-size 512 --simplify false
+   ```
+
+   A prop needs no more than 512² (the feeder's texture at 1024² alone put it over budget); the
+   farm's atlas is 1024². Meshopt compresses geometry and animation (three.js decodes it with `MeshoptDecoder`); KTX2 keeps
+   textures small on the GPU too (three.js needs `KTX2Loader` and its Basis transcoder). Keep
+   `--simplify false` when the model was already reduced in Blender; let it simplify otherwise.
+   Without `ktx` installed, `--texture-compress webp` is the fallback for a test, never for the site.
+
+9. **Budget.** `yarn 3d:budget` (also in CI) fails when a GLB is over its size or triangle budget, or
+   has none. Over budget: reduce in Blender, shrink the texture, or split the file.
+10. **Credit.** Add the asset to `public/3d/CREDITS.md`: file, what it is, source (a link, or "made by
+    Fowlex" with the tools), licence, and who or what made each step.
+11. **Check.** Open it in the [three.js editor](https://threejs.org/editor/) or
+    [gltf.report](https://gltf.report/): no missing textures, animations play.
+
+## Budgets
+
+Sizes are the GLB on disk after compression (KB = 1,024 bytes); triangles are what the scene draws
+(an instanced mesh counts once per instance). They live in `src/lib/3d/budget.ts`, and
+`scripts/3d/budget.mts` checks every GLB under `public/3d` against them.
+
+| Section            | File(s)                   | Size     | Triangles | Textures                                  |
+| ------------------ | ------------------------- | -------- | --------- | ----------------------------------------- |
+| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap     |
+| The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each |
+| The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | the atlas; shell pieces and a crack morph |
+| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                             |
+| Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                           |
+| The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12) |
+| The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)     |
+
+The light version isn't 3D and isn't checked by this script; Lighthouse CI holds it (9.16). A new
+kind of file gets its budget in `BUDGETS` first, or the check fails.
+
+## First run (9.6)
+
+- The Blender MCP answered: a low-poly egg on a straw patch (a 12×8 sphere, a disc and 70 straws,
+  517 faces), modelled and rendered through the MCP in Blender 5.3 with EEVEE. Telemetry off.
+- A test prop: a hanging tube feeder. Concept from Recraft; TRELLIS.2 was refused on a free account
+  (above), so TRELLIS v1 made it: 10,256 triangles, 1.4 MB. In Blender: scaled to 50 cm, stood on
+  the ground, decimated (collapse, 0.4) to 4,100 triangles, merged by distance. Compressed with
+  meshopt and KTX2 (ETC1S). With a 1024² texture it came to 300.1 KB and failed `yarn 3d:budget`;
+  at 512² it is 186 KB and 4,100 triangles, with no validation errors. It is a toolkit test, not
+  art-directed, so it isn't served: it lives at `src/lib/3d/fixtures/feeder.glb`, where the budget
+  check's tests read it as a real compressed GLB. The 9.9 feeder replaces it on the site.
