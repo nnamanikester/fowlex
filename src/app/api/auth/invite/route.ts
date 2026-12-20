@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { ipOf, refusal429, RULES } from "@/lib/rate-limit";
+
 import { getSessionUser } from "@/lib/auth/current-user";
 import { startSession } from "@/lib/auth/memberships";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
@@ -43,6 +45,8 @@ function refusal({ reason, minutes }: Refusal): [number, string, string | undefi
  * who already signs in to Fowlex gives that password (or is signed in as that account already).
  */
 export async function POST(request: Request) {
+  const busy = await refusal429(RULES.inviteAcceptIp, ipOf(request));
+  if (busy) return busy;
   const body = (await request.json().catch(() => ({}))) as { token?: unknown; name?: unknown; password?: unknown };
   const signedIn = await getSessionUser().catch(() => null);
   const result = await acceptInvite(

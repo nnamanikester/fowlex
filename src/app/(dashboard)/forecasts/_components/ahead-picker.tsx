@@ -92,7 +92,7 @@ export function AheadPicker({
           <span className="font-medium text-fg">Up to</span>
           <Input type="month" value={until} min={current} max={latest} onChange={(e) => setUntil(e.target.value)} />
         </label>
-        <Button type="submit" fullWidth>
+        <Button changes={false} type="submit" fullWidth>
           Show the forecast
         </Button>
       </form>

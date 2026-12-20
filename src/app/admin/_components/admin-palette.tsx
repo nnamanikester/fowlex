@@ -10,14 +10,15 @@ import {
   LayoutList,
   LifeBuoy,
   LogOut,
-  type LucideIcon,
   Monitor,
   Moon,
   PenLine,
   RefreshCw,
+  Repeat,
   Sun,
   UserPlus,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -37,6 +38,30 @@ const RECENT_MAX = 5;
 /** The things staff do most, each where it's done; only those the role may do are offered. */
 const ACTIONS: { id: string; label: string; href: string; icon: LucideIcon; needs: AdminAction; keywords: string }[] = [
   { id: "deal", label: "Agree a deal", href: "/deals", icon: Handshake, needs: "deal.create", keywords: "price" },
+  {
+    id: "trials-ending",
+    label: "Trials ending this week",
+    href: "/subscriptions?view=trial_ending",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions trial extend",
+  },
+  {
+    id: "past-due",
+    label: "Past due subscriptions",
+    href: "/subscriptions?view=past_due",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions dunning unpaid grace",
+  },
+  {
+    id: "renewals",
+    label: "Renewals in the next 30 days",
+    href: "/subscriptions?tab=forecast",
+    icon: Repeat,
+    needs: "subscription.change",
+    keywords: "subscriptions forecast charges",
+  },
   {
     id: "check",
     label: "Check waiting payments",
@@ -63,6 +88,22 @@ const ACTIONS: { id: string; label: string; href: string; icon: LucideIcon; need
   },
   { id: "guide", label: "Write a help guide", href: "/help", icon: PenLine, needs: "help.edit", keywords: "article" },
   { id: "plans", label: "Edit plans", href: "/plans", icon: LayoutList, needs: "plans.edit", keywords: "price" },
+  {
+    id: "plan-new",
+    label: "Add a plan",
+    href: "/plans/new",
+    icon: LayoutList,
+    needs: "plans.edit",
+    keywords: "create price tier",
+  },
+  {
+    id: "plan-matrix",
+    label: "Compare plans feature by feature",
+    href: "/plans?tab=matrix",
+    icon: LayoutList,
+    needs: "plans.edit",
+    keywords: "matrix features limits grid",
+  },
   {
     id: "invite",
     label: "Invite a staff member",

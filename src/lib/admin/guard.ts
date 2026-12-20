@@ -9,7 +9,7 @@ import { type AdminUser, ipOf, setAdmin, withAdminContext } from "./context";
 import { type AdminAction, canAdmin } from "./permissions";
 import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
 import { setActor, withAuditContext } from "@/lib/audit/context";
-import { HttpError } from "@/lib/auth/guard";
+import { errorResponse, HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { asPlatform, TenantError } from "@/lib/tenancy/context";
 import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
@@ -106,11 +106,7 @@ export function adminRoute<Args extends unknown[]>(handler: (...args: Args) => P
             if (!isAdminHost(request.get("host"))) throw new HttpError(404, "not_found", "Not found.");
             return await handler(...args);
           } catch (error) {
-            if (error instanceof HttpError)
-              return NextResponse.json(
-                { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-                { status: error.status },
-              );
+            if (error instanceof HttpError) return errorResponse(error);
             if (error instanceof TenantError) {
               console.error(error);
               return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });

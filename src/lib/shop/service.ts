@@ -8,6 +8,7 @@ import { ORDER_DAYS, type OnlineOrderInput, readyOn, validateOnlineOrder } from 
 import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { limit, RULES } from "@/lib/rate-limit";
 import { layerStage } from "@/lib/batches/rules";
 import type { BrandSetting } from "@/lib/brand/palette";
 import { listBatches } from "@/lib/batches/service";
@@ -238,15 +239,6 @@ export async function shopOffer(slug: string, today = lagosToday()): Promise<Off
   };
 }
 
-// A few orders a minute from one address is a person; more is a script.
-const recent = new Map<string, number[]>();
-function throttle(key: string, now = Date.now()) {
-  const times = (recent.get(key) ?? []).filter((t) => now - t < 10 * 60_000);
-  if (times.length >= 5)
-    throw new HttpError(429, "too_many", "That's a lot of orders at once. Wait a few minutes, or call us.");
-  recent.set(key, [...times, now]);
-}
-
 export type Placed = {
   number: string;
   birds: number;
@@ -309,7 +301,8 @@ export async function placeOnlineOrder(
     if (again) return placedView(again, farm);
   }
   if (!option) throw new HttpError(400, "invalid_order", "Choose which birds you want.", "priceId");
-  throttle(`${slug}|${ip}`);
+  // A few orders from one address is a person; more is a script.
+  await limit(RULES.shopOrderIp, `${slug}|${ip}`);
   if (v.date < today || v.date > addDays(today, ORDER_DAYS - 1))
     throw new HttpError(400, "invalid_order", "Choose one of the days shown.", "date");
 

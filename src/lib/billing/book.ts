@@ -1,0 +1,125 @@
+import "server-only";
+
+import { platformSettings } from "./platform";
+import { type Price, type PriceDeal, priceOf } from "./price";
+import type { Interval, SubscriptionStatus } from "./status";
+import { connectDb } from "@/lib/db";
+import { toPlanView, type PlanView } from "@/lib/plans/service";
+import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
+import { BusinessModel } from "@/models/business";
+import { DealModel } from "@/models/deal";
+import { PlanModel } from "@/models/plan";
+import { SubscriptionModel } from "@/models/subscription";
+
+/** Statuses whose price counts in the monthly revenue: paying, or being chased to pay. */
+export const EARNING: SubscriptionStatus[] = ["active", "past_due", "grace"];
+
+/** What a price brings in a month, before VAT: a year's spread over twelve. */
+export const monthlyOf = (afterDeal: number, interval: Interval) =>
+  interval === "yearly" ? Math.round(afterDeal / 12) : afterDeal;
+
+/** One subscription, priced now: what the console's lists, strips and forecasts read. */
+export type BookEntry = {
+  businessId: string;
+  business: string;
+  businessStatus: string;
+  plan: PlanView;
+  /** The version it moves to at renewal, if one is set. */
+  pendingPlan: PlanView | null;
+  /** The interval and farms it changes to at renewal, if set (src/lib/billing/changes.ts). */
+  pendingInterval: Interval | null;
+  pendingFarms: number | null;
+  status: SubscriptionStatus;
+  interval: Interval;
+  farms: number;
+  paused: boolean;
+  cancelAtPeriodEnd: boolean;
+  trialEndsAt: Date | null;
+  /** A trial waiting for its card check: it reads only until the card is saved. */
+  trialAwaitingCard: boolean;
+  nextChargeAt: Date | null;
+  currentPeriodEnd: Date | null;
+  hasCard: boolean;
+  deal: (PriceDeal & { endsAt: Date | null }) | null;
+  price: Price;
+  /** What it brings in a month before VAT, when it's earning (paying, not paused); else 0. */
+  monthlyKobo: number;
+};
+
+/**
+ * Every subscription priced at `now` in one pass (src/lib/billing/price.ts priceOf): its plan
+ * version, the deal in force then, and VAT now, as quoteFor would price each one, without a query
+ * for each. Fowlex's own, across businesses.
+ */
+export async function subscriptionBook(now = new Date()): Promise<BookEntry[]> {
+  await connectDb();
+  return asPlatform(async () => {
+    const [subs, versions, deals, settings] = await Promise.all([
+      SubscriptionModel.find({}).lean(),
+      PlanModel.find({}).lean(),
+      DealModel.find({
+        startsAt: { $lte: now },
+        $and: [
+          { $or: [{ endsAt: null }, { endsAt: { $gt: now } }] },
+          { $or: [{ endedAt: null }, { endedAt: { $gt: now } }] },
+        ],
+      })
+        .sort({ startsAt: 1 })
+        .lean(),
+      platformSettings(),
+    ]);
+    const businesses = await BusinessModel.find(
+      { _id: { $in: subs.map((s) => s.businessId) } },
+      { name: 1, status: 1, pendingPlanId: 1 },
+    )
+      .setOptions(ALL_BUSINESSES)
+      .lean();
+    const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
+    const business = new Map(businesses.map((b) => [String(b._id), b]));
+    // The latest deal started for each business wins, as dealAt picks it.
+    const dealOf = new Map(deals.map((d) => [String(d.businessId), d]));
+    const book: BookEntry[] = [];
+    for (const s of subs) {
+      const plan = plans.get(String(s.planId));
+      if (!plan) continue;
+      const b = business.get(String(s.businessId));
+      const d = dealOf.get(String(s.businessId));
+      const deal = d
+        ? {
+            kind: d.kind as PriceDeal["kind"],
+            value: d.value,
+            applies: d.applies as PriceDeal["applies"],
+            endsAt: d.endsAt ?? null,
+          }
+        : null;
+      const interval = s.interval as Interval;
+      const farms = s.farmsPaidFor ?? 1;
+      const price = priceOf({ plan, interval, farms, deal, settings });
+      const status = s.status as SubscriptionStatus;
+      const paused = !!s.pausedAt;
+      book.push({
+        businessId: String(s.businessId),
+        business: b?.name ?? "",
+        businessStatus: b?.status ?? "active",
+        plan,
+        pendingPlan: b?.pendingPlanId ? (plans.get(String(b.pendingPlanId)) ?? null) : null,
+        pendingInterval: (s.pendingInterval as Interval | null) ?? null,
+        pendingFarms: s.pendingFarms ?? null,
+        status,
+        interval,
+        farms,
+        paused,
+        cancelAtPeriodEnd: !!s.cancelAtPeriodEnd,
+        trialEndsAt: s.trialEndsAt ?? null,
+        trialAwaitingCard: !!s.trialAwaitingCard,
+        nextChargeAt: s.nextChargeAt ?? null,
+        currentPeriodEnd: s.currentPeriodEnd ?? null,
+        hasCard: !!s.authorizationCode,
+        deal,
+        price,
+        monthlyKobo: EARNING.includes(status) && !paused ? monthlyOf(price.afterDeal, interval) : 0,
+      });
+    }
+    return book;
+  });
+}

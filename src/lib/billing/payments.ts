@@ -86,8 +86,9 @@ export const pricedFields = (price: Price, dealId: string | null) => ({
 /** A business's payments to Fowlex, newest first. */
 export async function paymentsOf(businessId: unknown, limit = 24) {
   await connectDb();
+  // By when each was paid; those never paid (failed, waiting) by when they were tried.
   const rows = await BillingPaymentModel.find({ businessId: String(businessId) })
-    .sort({ createdAt: -1, _id: -1 })
+    .sort({ paidAt: -1, createdAt: -1, _id: -1 })
     .limit(limit)
     .lean<PaymentDoc[]>();
   return rows.map(toPaymentView);
