@@ -193,11 +193,13 @@ function MenuRow({
 export function StepPicture({ step }: { step: StepKey }) {
   switch (step) {
     case "more-share":
-      // Safari 26: "•••" by the address bar, then Share in its menu.
+      // Safari 26 (its compact bar, at the bottom by default): back, the address, then "•••"; Share
+      // is the first thing in its menu.
       return (
         <Frame>
           <span className="flex items-center gap-2">
-            <AddressBar className="w-28 flex-none" />
+            <Chevron back className={cn("size-5 shrink-0", quiet)} />
+            <AddressBar className="w-24 flex-none" />
             <Tap round className="size-10">
               <MoreIcon className="size-5" />
             </Tap>
