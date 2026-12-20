@@ -641,26 +641,12 @@ everything", `GET /api/settings/export`), any time: it's a read, so a read-only 
 
 ## Feature usage
 
-- `src/lib/usage`: one count per business, area and Lagos day (`FeatureUse`, unique, one `$inc`
-  upsert, TTL ~13 months, tenant-guarded, deleted with the business's data, not audited). Nothing
-  else is kept: no person, record, page or amount.
-- Areas (`USAGE_AREAS`, `areas.ts`) map API path prefixes to a label and the plan feature they
-  belong to. A new feature's routes get an area here (a test checks each names a real feature).
-- Counted in `apiRoute` after a request goes through (status < 400), by a person or customer of the
-  business (never a support visit, a job or Paystack), handed to `waitUntil` so the answer never
-  waits; `countUse` never throws.
-- The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
-  area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
-## Scheduled jobs at scale
+## Speed with many businesses
 
-- Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in
-  chunks of `CHUNK` (50), oldest first; one business's error is caught and noted, never stopping
-  the rest (`noteJobFailure` for jobs that walk their own list, like billing).
-- `runJob`/`runJobOutcome` (`src/lib/operations/jobs.ts`) run a job inside `asJobRun` with a time
-  budget (`JOB_BUDGET_SECONDS`, 45 by default, under Hobby's 60-second limit). Out of time, the
-  pass keeps its place in `JobCursor` (`<job>:<pass>:<Lagos day>`); the cron route then calls
-  itself again (`?hop=`, the same `CRON_SECRET`, after answering, via `waitUntil`) up to `MAX_HOPS`,
-  and a run later the same day carries on from the cursor; the next day starts afresh.
-- `JobRun` keeps `businesses`, `failures` (the first 50, by business id) and `more`; a run with a
-  failure is `ok: false` with the ids in `error`, and Operations shows it and "carries on".
-- Every job stays safe to run twice: what it sends or makes it marks first or checks for.
+- Every index on a business-level model starts with `businessId`, on a farm-level one with
+  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
+  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
+  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
+- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
+  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
+  timings (`LOAD_BUSINESSES` for fewer or more).
