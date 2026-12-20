@@ -87,6 +87,9 @@ export const READ_ONLY_ALLOWED = [
   "/api/wallet/withdrawals",
   "/api/wallet/code",
   "/api/wallet/pin",
+  // Its first bank account only, so a withdrawal has somewhere to go: the route refuses a change
+  // to one already set (readOnlyRefusal).
+  "/api/wallet/bank",
 ];
 
 /**
