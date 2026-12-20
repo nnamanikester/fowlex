@@ -21,6 +21,7 @@
     "db:migrate": "tsx scripts/migrate.mts",
     "db:snapshot": "tsx scripts/db-snapshot.mts",
     "restore:business": "tsx scripts/restore-business.mts",
+    "load": "LOAD_REPORT=1 vitest run src/lib/load.test.ts",
     "3d:budget": "tsx scripts/3d/budget.mts",
     "3d:palette": "tsx scripts/3d/palette.mts",
     "3d:prepare": "tsx scripts/3d/prepare.mts",

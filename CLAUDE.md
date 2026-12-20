@@ -658,3 +658,13 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
 - `JobRun` keeps `businesses`, `failures` (the first 50, by business id) and `more`; a run with a
   failure is `ok: false` with the ids in `error`, and Operations shows it and "carries on".
 - Every job stays safe to run twice: what it sends or makes it marks first or checks for.
+
+## Speed with many businesses
+
+- Every index on a business-level model starts with `businessId`, on a farm-level one with
+  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
+  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
+  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
+- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
+  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
+  timings (`LOAD_BUSINESSES` for fewer or more).

@@ -6,12 +6,15 @@ import { MESSAGE_MAX, messagesOf, type ThreadMessage } from "./support";
 import { adminAction } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
+import { type AdminRole, canAdmin } from "@/lib/admin/permissions";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
 import { supportReplied } from "@/lib/emails/templates";
 import { readUpload } from "@/lib/uploads";
+import { PlatformUserModel } from "@/models/platform-user";
 import {
+  SUPPORT_PRIORITIES,
   SUPPORT_STATUSES,
   SUPPORT_TOPICS,
   type SupportStatus,
@@ -70,9 +73,12 @@ type Doc = {
   userAgent: string;
   lastMessageAt: Date;
   createdAt: Date;
+  priority?: string;
+  tags?: string[];
+  firstResponseAt?: Date | null;
+  awaitingSince?: Date | null;
+  seenBy?: { adminId: Types.ObjectId; at: Date }[];
 };
-
-const ORDER: Record<SupportStatus, number> = { open: 0, waiting: 1, resolved: 2 };
 
 const rowOf = (r: Doc): InboxRow => {
   const last = r.messages[r.messages.length - 1];
@@ -105,25 +111,6 @@ const threadOf = (r: Doc): InboxThread => ({
   userAgent: r.userAgent,
   assigneeId: r.assignee ? String(r.assignee.id) : null,
 });
-
-/**
- * The Support inbox: open first, then waiting for the person, then resolved, each newest first.
- * `status` narrows it to one; `q` finds by number, business, person or words.
- */
-export async function listSupport({ status, q }: { status?: string | null; q?: string | null } = {}) {
-  await connectDb();
-  const filter: Record<string, unknown> = {};
-  if (status && (SUPPORT_STATUSES as readonly string[]).includes(status)) filter.status = status;
-  const words = (q ?? "").trim();
-  if (words) {
-    const like = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ number: like }, { businessName: like }, { name: like }, { email: like }, { "messages.text": like }];
-  }
-  const rows = await SupportRequestModel.find(filter).sort({ lastMessageAt: -1 }).limit(200).lean<Doc[]>();
-  return rows
-    .map(rowOf)
-    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.lastMessageAt.localeCompare(a.lastMessageAt));
-}
 
 async function find(id: string) {
   if (!Types.ObjectId.isValid(id)) throw new HttpError(404, "not_found", "That message isn't here.");
@@ -175,6 +162,9 @@ export async function replyToSupport(id: string, input: Record<string, unknown>)
             status,
             lastMessageAt: at,
             resolvedAt: status === "resolved" ? at : null,
+            // Answered: the person's turn, so the reply timer stops; the first answer is kept.
+            awaitingSince: null,
+            ...(!before.firstResponseAt && { firstResponseAt: at }),
             // Whoever answers is on it, unless someone already is.
             ...(!before.assignee && { assignee: { id: new Types.ObjectId(admin.id), name: admin.name } }),
           },
@@ -211,13 +201,46 @@ export async function updateSupport(id: string, input: Record<string, unknown>) 
       throw new HttpError(400, "invalid", "Choose open, waiting or resolved.", "status");
     set.status = input.status;
     set.resolvedAt = input.status === "resolved" ? new Date() : null;
+    // Opened again: Fowlex's turn from now; otherwise the timer stops.
+    set.awaitingSince = input.status === "open" ? (before.status === "open" ? before.awaitingSince : new Date()) : null;
     kinds.push("status");
   }
   if (input.assign !== undefined) {
-    if (input.assign !== "me" && input.assign !== null)
-      throw new HttpError(400, "invalid", "Take it, or let it go.", "assign");
-    set.assignee = input.assign === "me" ? { id: new Types.ObjectId(admin.id), name: admin.name } : null;
+    if (input.assign === "me" || input.assign === null)
+      set.assignee = input.assign === "me" ? { id: new Types.ObjectId(admin.id), name: admin.name } : null;
+    else if (typeof input.assign === "string" && Types.ObjectId.isValid(input.assign)) {
+      const to = await PlatformUserModel.findOne({ _id: input.assign, status: "active" }, { name: 1, role: 1 }).lean();
+      if (!to || !canAdmin(to.role as AdminRole, "support.reply"))
+        throw new HttpError(400, "invalid", "Choose someone on the team who answers support.", "assign");
+      set.assignee = { id: to._id, name: to.name };
+    } else throw new HttpError(400, "invalid", "Choose who's on it.", "assign");
     kinds.push("assign");
+  }
+  if (input.priority !== undefined) {
+    if (!(SUPPORT_PRIORITIES as readonly unknown[]).includes(input.priority))
+      throw new HttpError(400, "invalid", "Choose urgent, high, normal or low.", "priority");
+    set.priority = input.priority;
+    kinds.push("priority");
+  }
+  if (input.tags !== undefined) {
+    if (!Array.isArray(input.tags)) throw new HttpError(400, "invalid", "Give the tags as a list.", "tags");
+    const tags = [
+      ...new Set(
+        input.tags
+          .filter((t): t is string => typeof t === "string")
+          .map((t) => t.trim().toLowerCase().replace(/\s+/g, "-"))
+          .filter(Boolean),
+      ),
+    ];
+    if (tags.length > 10 || tags.some((t) => t.length > 30 || !/^[a-z0-9-]+$/.test(t)))
+      throw new HttpError(
+        400,
+        "invalid",
+        "Up to 10 tags, each a short word or two (letters, numbers, dashes).",
+        "tags",
+      );
+    set.tags = tags;
+    kinds.push("tags");
   }
   if (input.note !== undefined) {
     const note = text(input.note);
@@ -232,7 +255,12 @@ export async function updateSupport(id: string, input: Record<string, unknown>) 
       action: "support.reply",
       kind: kinds.join("+"),
       target: { businessId: before.businessId, type: "support_request", id },
-      before: { status: before.status, assignee: before.assignee?.name ?? null },
+      before: {
+        status: before.status,
+        assignee: before.assignee?.name ?? null,
+        priority: before.priority ?? "normal",
+        tags: before.tags ?? [],
+      },
       after: { ...set, ...(push.notes ? { note: true } : {}) },
     },
     async (session) =>
