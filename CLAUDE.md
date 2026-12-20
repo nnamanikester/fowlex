@@ -621,12 +621,46 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
 
-## Speed with many businesses
+## Export everything
 
-- Every index on a business-level model starts with `businessId`, on a farm-level one with
-  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
-  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
-  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
-- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
-  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
-  timings (`LOAD_BUSINESSES` for fewer or more).
+Owners (`settings.manage`) download all their business keeps from Settings → General ("Export
+everything", `GET /api/settings/export`), any time: it's a read, so a read-only business can too.
+`src/lib/exports/service.ts`:
+
+- One .zip: the 7.9 export's CSVs (`businessExport(..., { live: true })`, deleted records left out so
+  each table matches the app's lists; `exportZip` with BOM, quoting and formulas neutralised) plus
+  `pdfs/` (each invoice, each customer's statement, approved payroll runs' payslips, Fowlex's
+  invoices, the wallet statement) and `receipts/` (files attached to expenses). A document that
+  can't be made is skipped.
+- Small (≤ `INLINE_PDFS` documents and `INLINE_RECORDS` records): the zip at once. Bigger: an
+  `ExportJob`, built after the answer (`after()`), kept privately (Blob `exports/<business>/<id>.zip`,
+  memory without a Blob store) and emailed to the owner who asked (`exportReady`) as
+  `/api/settings/export/<id>`, which works for them, signed in, for `EXPORT_DAYS`. The daily
+  `reminders` job builds any left waiting (`runWaitingExports`).
+- Three an hour per business (`RULES.exportBusiness`); each is logged as the `data_exported` event.
+
+## Feature usage
+
+- `src/lib/usage`: one count per business, area and Lagos day (`FeatureUse`, unique, one `$inc`
+  upsert, TTL ~13 months, tenant-guarded, deleted with the business's data, not audited). Nothing
+  else is kept: no person, record, page or amount.
+- Areas (`USAGE_AREAS`, `areas.ts`) map API path prefixes to a label and the plan feature they
+  belong to. A new feature's routes get an area here (a test checks each names a real feature).
+- Counted in `apiRoute` after a request goes through (status < 400), by a person or customer of the
+  business (never a support visit, a job or Paystack), handed to `waitUntil` so the answer never
+  waits; `countUse` never throws.
+- The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
+  area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
+## Scheduled jobs at scale
+
+- Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in
+  chunks of `CHUNK` (50), oldest first; one business's error is caught and noted, never stopping
+  the rest (`noteJobFailure` for jobs that walk their own list, like billing).
+- `runJob`/`runJobOutcome` (`src/lib/operations/jobs.ts`) run a job inside `asJobRun` with a time
+  budget (`JOB_BUDGET_SECONDS`, 45 by default, under Hobby's 60-second limit). Out of time, the
+  pass keeps its place in `JobCursor` (`<job>:<pass>:<Lagos day>`); the cron route then calls
+  itself again (`?hop=`, the same `CRON_SECRET`, after answering, via `waitUntil`) up to `MAX_HOPS`,
+  and a run later the same day carries on from the cursor; the next day starts afresh.
+- `JobRun` keeps `businesses`, `failures` (the first 50, by business id) and `more`; a run with a
+  failure is `ok: false` with the ids in `error`, and Operations shows it and "carries on".
+- Every job stays safe to run twice: what it sends or makes it marks first or checks for.

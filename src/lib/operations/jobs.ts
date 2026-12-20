@@ -14,6 +14,7 @@ import { sendMonthlySummaries } from "@/lib/finance/monthly-email";
 import { takeAllSnapshots } from "@/lib/forecast/snapshots";
 import { sendHatcheryReminders } from "@/lib/hatchery/reminders";
 import { sendLowStockAlerts } from "@/lib/inventory/alerts";
+import { runWaitingExports } from "@/lib/exports/service";
 import { sendOverdueReminders } from "@/lib/invoices/reminders";
 import { runRecurring } from "@/lib/recurring/service";
 import { settleWallets } from "@/lib/wallets/jobs";
@@ -83,9 +84,13 @@ export const JOBS = {
     run: async (origin: string) => ({ warned: await sendEndingWarnings(origin) }),
   },
   reminders: {
-    label: "Overdue invoice reminders",
+    label: "Overdue invoice reminders, and waiting exports",
     schedule: "Daily, 09:00 Lagos",
-    run: async (origin: string) => ({ sent: await sendOverdueReminders(origin) }),
+    // Also builds any "Export everything" whose background run never finished.
+    run: async (origin: string) => ({
+      sent: await sendOverdueReminders(origin),
+      exports: await runWaitingExports(origin),
+    }),
   },
   hatchery: {
     label: "Hatchery reminders",

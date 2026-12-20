@@ -30,6 +30,8 @@ export const NOT_EXPORTED: readonly string[] = Object.freeze([
   "datadeletions",
   "datarequests",
   "deals",
+  // A download of the export itself.
+  "exportjobs",
   "featureoverrides",
   "supportvisits",
   "walletsecurities",
@@ -61,8 +63,11 @@ function plain(value: unknown): unknown {
   return value;
 }
 
-/** Every record the business keeps on Fowlex, by collection: what its export holds. */
-export async function businessExport(businessId: string, now = new Date()) {
+/**
+ * Every record the business keeps on Fowlex, by collection: what its export holds. `live` leaves out
+ * records people deleted (the owner's own export, which matches what the app lists).
+ */
+export async function businessExport(businessId: string, now = new Date(), { live = false } = {}) {
   await connectDb();
   const db = mongoose.connection.db!;
   const id = new Types.ObjectId(businessId);
@@ -71,7 +76,10 @@ export async function businessExport(businessId: string, now = new Date()) {
   const collections: Record<string, unknown[]> = {};
   const records: Record<string, number> = {};
   for (const name of EXPORTED_COLLECTIONS) {
-    const docs = await db.collection(name).find({ businessId: id }).toArray();
+    const docs = await db
+      .collection(name)
+      .find({ businessId: id, ...(live && { deletedAt: null }) })
+      .toArray();
     if (!docs.length) continue;
     collections[name] = docs.map(plain);
     records[name] = docs.length;
