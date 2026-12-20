@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as listCustomers, POST as addCustomer } from "./customers/route";
 import { POST as chooseFarm } from "./farms/current/route";
+import { POST as setBank } from "./wallet/bank/route";
+import { POST as sendCode } from "./wallet/code/route";
+import { POST as setPin } from "./wallet/pin/route";
+import { PATCH as setSecurity } from "./wallet/security/route";
+import { POST as topUp } from "./wallet/top-up/route";
+import { POST as decide } from "./wallet/withdrawals/[id]/route";
+import { POST as withdraw } from "./wallet/withdrawals/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import type { SubscriptionStatus } from "@/lib/billing/status";
 import { createPlan } from "@/lib/plans/service";
@@ -91,5 +98,36 @@ describe("a read-only business", () => {
     expect((await addCustomer(at("/api/customers", "POST", { name: "Two", type: "individual" }))).status).toBe(201);
     await SubscriptionModel.updateOne({ businessId: ada.businessId }, { status: "past_due" });
     expect((await addCustomer(at("/api/customers", "POST", { name: "Three", type: "individual" }))).status).toBe(201);
+  });
+});
+
+describe("a read-only business's own money", () => {
+  const codeOf = async (res: Response) => (await res.json().catch(() => ({})))?.error?.code ?? null;
+  const someId = "6650a00000000000000000ff";
+
+  it("can still be withdrawn: asking, an owner's say, the code and the PIN", async () => {
+    await subscription("read_only");
+    const asked = await withdraw(at("/api/wallet/withdrawals", "POST", { amountKobo: 100_000 }));
+    expect(await codeOf(asked)).not.toBe("read_only");
+    const decided = await decide(at(`/api/wallet/withdrawals/${someId}`, "POST", { decision: "decline" }), {
+      params: Promise.resolve({ id: someId }),
+    });
+    expect(await codeOf(decided)).not.toBe("read_only");
+    const code = await sendCode(at("/api/wallet/code", "POST", { purpose: "withdraw" }));
+    expect(await codeOf(code)).not.toBe("read_only");
+    const pin = await setPin(at("/api/wallet/pin", "POST", { pin: "482915" }));
+    expect(await codeOf(pin)).not.toBe("read_only");
+  });
+
+  it("can't be topped up, nor its bank account or withdrawal settings changed", async () => {
+    await subscription("read_only");
+    for (const res of [
+      await topUp(at("/api/wallet/top-up", "POST", { amountKobo: 100_000, method: "card" })),
+      await setBank(at("/api/wallet/bank", "POST", { bankCode: "058", accountNumber: "0123456789" })),
+      await setSecurity(at("/api/wallet/security", "PATCH", { financeMayWithdraw: true })),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await codeOf(res)).toBe("read_only");
+    }
   });
 });
