@@ -22,6 +22,7 @@ import { FarmModel } from "@/models/farm";
 import { HouseModel } from "@/models/house";
 import { SupportRequestModel } from "@/models/support-request";
 import { UserModel } from "@/models/user";
+import { twoStepOn } from "./two-step-reset";
 import { WalletSecurityModel } from "@/models/wallet-security";
 
 /**
@@ -50,7 +51,10 @@ export async function businessProfile(id: string) {
     const business = await businessOrNotFound(id);
     const businessId = String(business._id);
     const [people, farms, houses, support, notes, invoices, security, entitlements, wallet] = await Promise.all([
-      UserModel.find({ businessId, role: { $ne: "customer" } }, { name: 1, email: 1, role: 1, status: 1, createdAt: 1 })
+      UserModel.find(
+        { businessId, role: { $ne: "customer" } },
+        { name: 1, email: 1, role: 1, status: 1, createdAt: 1, accountId: 1 },
+      )
         .sort({ createdAt: 1 })
         .lean(),
       FarmModel.find({ businessId }, { name: 1, status: 1, createdAt: 1 }).sort({ createdAt: 1 }).lean(),
@@ -74,7 +78,10 @@ export async function businessProfile(id: string) {
       workOutEntitlements(businessId),
       businessWallet(businessId),
     ]);
-    const lines = await transactionsOf(wallet._id, 20);
+    const [lines, twoStep] = await Promise.all([
+      transactionsOf(wallet._id, 20),
+      twoStepOn(people.map((p) => p.accountId)),
+    ]);
     const housesOf = new Map<string, number>();
     for (const h of houses) housesOf.set(String(h.farmId), (housesOf.get(String(h.farmId)) ?? 0) + 1);
     const usage = await Promise.all(
@@ -109,6 +116,7 @@ export async function businessProfile(id: string) {
         role: p.role,
         status: p.status,
         since: iso(p.createdAt),
+        twoStep: twoStep.has(String(p.accountId)),
       })),
       farms: farms.map((f) => ({
         id: String(f._id),

@@ -7,6 +7,9 @@ export const ADMIN_EVENTS = [
   "sign_in_locked",
   "sign_out",
   "authenticator_enrolled",
+  "passkey_added",
+  "passkey_removed",
+  "passkey_refused",
 ] as const;
 export type AdminEvent = (typeof ADMIN_EVENTS)[number];
 
@@ -46,6 +49,9 @@ export const ACTION_LABELS: Record<LoggedAction, string> = {
   sign_in_locked: "Locked out of signing in",
   sign_out: "Signed out",
   authenticator_enrolled: "Set up an authenticator",
+  passkey_added: "Added a passkey",
+  passkey_removed: "Removed a passkey",
+  passkey_refused: "Passkey refused (it may have been copied)",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action as LoggedAction] ?? action;
