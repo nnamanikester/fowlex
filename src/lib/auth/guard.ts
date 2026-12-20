@@ -55,6 +55,7 @@ export async function requireSession(): Promise<CurrentUser> {
   // What this request reports to Sentry (when it's on) carries their ids, never their name.
   await tagRequest({ businessId: user.businessId, userId: user.id, route: requests.getStore()?.path, app: "app" });
   refuseOnReadOnlyVisit(user);
+  refuseUntilTwoStep(user);
   await refuseWhenReadOnly(user);
   return actOn(user, await namedFarm());
 }
@@ -71,6 +72,8 @@ const requests = new AsyncLocalStorage<{ method: string; path: string }>();
  */
 export const READ_ONLY_ALLOWED = [
   "/api/billing",
+  // The person's own sign-in: two-step, passkeys and devices.
+  "/api/account",
   "/api/farms/current",
   "/api/activity/seen",
   "/api/home-screen",
@@ -79,6 +82,23 @@ export const READ_ONLY_ALLOWED = [
   // Putting Fowlex's message away changes nothing of the business's.
   "/api/announcements",
 ];
+
+/**
+ * Someone who must use two-step sign-in and is past their "Not now" days: nothing but setting it
+ * up (their own account's routes) until it's done. Reads are refused too: the app shows the setup.
+ */
+export const TWO_STEP_ALLOWED = ["/api/account", "/api/auth"];
+
+function refuseUntilTwoStep(user: CurrentUser) {
+  const request = requests.getStore();
+  if (user.twoStep !== "due") return;
+  if (request && TWO_STEP_ALLOWED.some((p) => request.path === p || request.path.startsWith(`${p}/`))) return;
+  throw new HttpError(
+    403,
+    "two_step_required",
+    "Set up two-step sign-in to carry on. It keeps your business's money safe, and takes a minute.",
+  );
+}
 
 /**
  * A change (anything but a read) during a read-only support visit: a 403, whatever the business.

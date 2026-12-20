@@ -25,8 +25,8 @@ export const POST = adminRoute(async (request: Request) => {
     await logRefusal(result, { email }, "password");
     return refused(result, "That email and password don't match.");
   }
-  const { user, stage } = result;
-  return startPending(NextResponse.json({ next: stage }), {
+  const { user, stage, methods } = result;
+  return startPending(NextResponse.json({ next: stage, methods }), {
     adminId: String(user._id),
     sessionVersion: user.sessionVersion,
     stage,

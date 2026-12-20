@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { signInto } from "@/lib/auth/memberships";
+import { askSecondStep, signInto } from "@/lib/auth/memberships";
+import { methodsOf, strong } from "@/lib/auth/two-step";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { resetPassword } from "@/lib/auth/service";
 import { ipOf, refusal429, RULES } from "@/lib/rate-limit";
@@ -40,5 +41,8 @@ export async function POST(request: Request) {
           { status: 400 },
         );
 
+  // A reset link proves the email, not the phone: two-step still comes next.
+  const methods = await methodsOf(result.account._id);
+  if (strong(methods)) return askSecondStep(result.account, methods);
   return signInto(result.account);
 }

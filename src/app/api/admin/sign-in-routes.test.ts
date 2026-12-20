@@ -70,7 +70,7 @@ describe("signing in to the console", () => {
     const user = await makePlatformUser();
     const first = await signIn();
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ next: "code" });
+    expect(await first.json()).toEqual({ next: "code", methods: { code: true, passkey: false } });
     // The password alone opens nothing.
     expect(jar.has(ADMIN_COOKIE)).toBe(false);
     expect(jar.has(ADMIN_PENDING_COOKIE)).toBe(true);
@@ -204,7 +204,7 @@ describe("rate limits on the console's sign-in", () => {
 describe("enrolling at first sign-in", () => {
   it("sends someone without an authenticator through it before any access, then shows recovery codes once", async () => {
     const user = await makePlatformUser({ enrolled: false, mustChangePassword: true });
-    expect(await (await signIn()).json()).toEqual({ next: "enrol" });
+    expect(await (await signIn()).json()).toEqual({ next: "enrol", methods: { code: false, passkey: false } });
     // The code step isn't open to them.
     expect((await (await sendCode({ code: "123456" })).json()).error.code).toBe("start_again");
     await signIn();
@@ -238,7 +238,10 @@ describe("enrolling at first sign-in", () => {
     // Done: enrolment is closed, and the new password is the one that works.
     keep(await signOut());
     expect((await signIn("ada@fowlex.com", ADMIN_PASSWORD)).status).toBe(401);
-    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({ next: "code" });
+    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({
+      next: "code",
+      methods: { code: true, passkey: false },
+    });
     expect((await (await enrol()).json()).error.code).toBe("start_again");
   });
 

@@ -154,12 +154,13 @@ describe("the Staff page", () => {
     await open("Bo Bello", "Turn off");
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    await open("Bo Bello", "Reset authenticator");
-    fireEvent.click(screen.getByRole("button", { name: "Reset authenticator" }));
+    await open("Bo Bello", "Reset sign-in methods");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Lost his phone on the bus" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset sign-in methods" }));
     await waitFor(() =>
       expect(calls).toEqual([
         { method: "PATCH", path: "/api/staff/s2", body: { status: "disabled" } },
-        { method: "DELETE", path: "/api/staff/s2/authenticator", body: undefined },
+        { method: "DELETE", path: "/api/staff/s2/authenticator", body: { reason: "Lost his phone on the bus" } },
       ]),
     );
   });

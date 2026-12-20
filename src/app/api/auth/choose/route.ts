@@ -11,7 +11,8 @@ import { homeFor, type Role } from "@/lib/auth/permissions";
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { membershipId?: unknown };
-  const accountId = (await choosingAccount())?.accountId;
+  const choosing = await choosingAccount();
+  const accountId = choosing?.accountId;
   if (!accountId)
     return NextResponse.json(
       { error: { code: "unauthenticated", message: "Sign in again to choose a business." } },
@@ -23,5 +24,7 @@ export async function POST(request: Request) {
       { error: { code: "not_found", message: "That business isn't one of yours any more." } },
       { status: 404 },
     );
-  return startSession(NextResponse.json({ home: homeFor(found.member.role as Role) }), found.member, found.account);
+  return startSession(NextResponse.json({ home: homeFor(found.member.role as Role) }), found.member, found.account, {
+    method: choosing!.method,
+  });
 }
