@@ -124,13 +124,22 @@ describe("a business whose trial ended without a card", () => {
     expect(dialog).not.toBeNull();
     expect(dialog.textContent).toContain("Your free trial has ended.");
     expect(dialog.textContent).toContain("Everything you recorded is safe");
-    const plans = within(dialog).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+    const plans = within(dialog)
+      .getAllByRole("listitem")
+      .map((li) => li.getAttribute("aria-label"));
     expect(plans).toEqual(["Starter", "Growth"]);
     // Every house is used: Growth has room, so it's the one recommended.
     const growth = within(dialog).getByRole("listitem", { name: "Growth" });
     expect(within(growth).getByText("Recommended")).toBeTruthy();
     expect(within(growth).getByRole("button", { name: "Pay ₦50,000 for Growth" })).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Pay ₦25,000 for Starter" })).toBeTruthy();
+  });
+
+  it("on the top plan, recommends carrying on with it", () => {
+    render(<App offer={{ ...ENDED, current: "growth", usage: [] }} />);
+    const growth = within(modal()!).getByRole("listitem", { name: "Growth" });
+    expect(within(growth).getByText("Recommended")).toBeTruthy();
+    expect(growth.textContent).toContain("everything carries on just as it was");
   });
 
   it("after closing it, nothing that changes a record works, and tapping one reopens the modal", async () => {

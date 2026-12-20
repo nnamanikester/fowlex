@@ -56,7 +56,10 @@ export function ReadOnlyModal({
   const [problem, setProblem] = React.useState<string | null>(null);
 
   const ladder = [...offer.plans].sort((a, b) => a.monthlyKobo - b.monthlyKobo);
-  const rec = recommend({ plans: ladder, current: offer.current, usage: offer.usage, has: offer.features });
+  // The billing page's pick; on the top plan there's nothing above it, so its own plan, to carry on.
+  const rec =
+    recommend({ plans: ladder, current: offer.current, usage: offer.usage, has: offer.features }) ??
+    (offer.current ? { key: offer.current, reason: "Your plan: everything carries on just as it was." } : null);
   const farmsFor = (p: Plan) =>
     p.key === offer.current
       ? offer.farmsPaidFor
@@ -194,15 +197,13 @@ export function ReadOnlyModal({
               </Link>
             )}
           </div>
-          {vatNote(offer)}
+          {offer.settings.vatOn && offer.settings.vatRate > 0 && (
+            <p className="text-xs text-fg-subtle">
+              Prices are before VAT{canPay ? "; each button shows what you pay, VAT included." : "."}
+            </p>
+          )}
         </div>
       </CanChangeProvider>
     </Modal>
   );
-}
-
-/** VAT, when Fowlex charges it: the buttons say what's paid, the cards the price before it. */
-function vatNote(offer: ReadOnlyOffer) {
-  if (!offer.settings.vatOn || offer.settings.vatRate <= 0) return null;
-  return <p className="text-xs text-fg-subtle">Prices are before VAT; each button shows what you pay.</p>;
 }
