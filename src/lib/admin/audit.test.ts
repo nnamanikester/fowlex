@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { adminAction, isRisky, logAdminEvent } from "./audit";
 import { auditDetail, searchAudit } from "./audit-search";
-import { auditSentence, deviceOf, recordPage } from "./audit-words";
+import { auditSentence, deviceOf, lineDiff, recordPage } from "./audit-words";
 import { type AdminUser, ipOf, setAdmin, withAdminContext } from "./context";
 import { withAuditContext } from "@/lib/audit/context";
 import { AdminAuditModel } from "@/models/admin-audit";
@@ -394,6 +394,22 @@ describe("the log in words", () => {
       "Sade Admin's passkey was refused (it may have been copied)",
     );
   });
+  it("marks only the lines that changed between before and after", () => {
+    const lines = (v: unknown) => JSON.stringify(v, null, 2).split("\n");
+    const before = lines({ graceDays: 7, retryDays: [1, 3, 5], retentionDays: 365 });
+    const after = lines({ graceDays: 10, retryDays: [1, 3, 6], retentionDays: 365 });
+    const { removed, added } = lineDiff(before, after);
+    expect([...removed].map((i) => before[i].trim())).toEqual(['"graceDays": 7,', "5"]);
+    expect([...added].map((i) => after[i].trim())).toEqual(['"graceDays": 10,', "6"]);
+    // A field added at the end: only it, not the comma it gives the line before.
+    const grown = lineDiff(lines({ a: 1 }), lines({ a: 1, b: 2 }));
+    expect([...grown.removed]).toEqual([]);
+    expect([...grown.added]).toEqual([2]);
+    // Nothing before: every line after is new; nothing after: every line before went.
+    expect([...lineDiff([], ["x", "y"]).added]).toEqual([0, 1]);
+    expect([...lineDiff(["x"], []).removed]).toEqual([0]);
+  });
+
   it("names the device, and where a record opens", () => {
     const ua = (s: string) => deviceOf(s);
     expect(ua("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe(
