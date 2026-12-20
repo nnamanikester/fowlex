@@ -36,6 +36,74 @@ export function passwordReset(p: { name: string; link: string; minutes: number }
   };
 }
 
+/** A password changed (from the account page, or a reset link): so a change they didn't make is seen. */
+export function passwordChanged(p: { name: string; link: string }): Built {
+  return {
+    subject: "Your Fowlex password was changed",
+    preheader: "If that was you, there's nothing to do.",
+    title: "Your password was changed",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "The password for your Fowlex account was just changed, and every other device was signed out.",
+      },
+      {
+        kind: "note",
+        tone: "warning",
+        text: "If you didn't change it, reset your password now and write to support@fowlex.com: someone may know your old one.",
+      },
+      { kind: "button", label: "Reset my password", href: p.link },
+    ],
+    reason: "You get this because your Fowlex password was changed.",
+  };
+}
+
+/** The code that moves an account to a new email address, sent to the new address. */
+export function emailChangeCode(p: { name: string; code: string; minutes: number }): Built {
+  return {
+    subject: `${p.code} is your Fowlex code`,
+    preheader: `Enter it in Fowlex to use this email. It works for ${p.minutes} minutes.`,
+    title: "Confirm your new email",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: "Enter this code in Fowlex, under My account, to sign in with this email from now on." },
+      { kind: "code", label: "Your code", value: p.code },
+      {
+        kind: "note",
+        tone: "info",
+        text: `It works once, for ${p.minutes} minutes. If you didn't ask for this, ignore this email: nothing changes.`,
+      },
+    ],
+    reason: "You get this because someone asked to move a Fowlex account to this email.",
+  };
+}
+
+/** Told at the old address: a move to a new email was asked for, or has happened. */
+export function emailChangeNotice(p: { name: string; newEmail: string; done: boolean; link: string }): Built {
+  return {
+    subject: p.done ? "Your Fowlex email was changed" : "Someone asked to change your Fowlex email",
+    preheader: p.done ? `You now sign in with ${p.newEmail}.` : `A code was sent to ${p.newEmail}.`,
+    title: p.done ? "Your email was changed" : "A change of email was asked for",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.done
+          ? `Your Fowlex account now uses **${p.newEmail}**. Emails from Fowlex go there from now on.`
+          : `Someone signed in to your Fowlex account asked to use **${p.newEmail}** instead of this address. Nothing changes unless the code sent there is entered.`,
+      },
+      {
+        kind: "note",
+        tone: "warning",
+        text: "If this wasn't you, reset your password now and write to support@fowlex.com.",
+      },
+      { kind: "button", label: "Reset my password", href: p.link },
+    ],
+    reason: "You get this because it's about the Fowlex account for this email.",
+  };
+}
+
 /** Confirming the email someone signed up with: the code to type, or the button. */
 export function confirmEmail(p: { name: string; code: string; link: string; minutes: number }): Built {
   return {

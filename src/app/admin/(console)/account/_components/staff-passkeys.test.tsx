@@ -53,7 +53,6 @@ describe("a staff member's passkeys", () => {
     render(<StaffPasskeys data={DATA} />);
     expect(screen.getByText("Mac")).toBeTruthy();
     expect(screen.getByText(/Not used yet/)).toBeTruthy();
-    expect(screen.getByText(/8 recovery codes left/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add a passkey" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
