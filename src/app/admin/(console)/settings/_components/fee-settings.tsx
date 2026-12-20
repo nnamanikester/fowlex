@@ -40,9 +40,19 @@ const rateOf = (r: RateText) => ({ percentBps: bps(r.percent), flatMinor: kobo(r
  * plan (none until set). A change applies to every charge worked out from then on; saving asks why,
  * and is audited.
  */
-export function FeeSettings() {
+export function FeeSettings({ onDirty }: { onDirty?: (dirty: boolean) => void } = {}) {
   const [data, setData] = React.useState<{ schedules: FeeSchedule[]; plans: Plan[] } | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
+  // Which regions' forms have changes not saved: the page warns before leaving them.
+  const dirty = React.useRef(new Set<string>());
+  const report = React.useCallback(
+    (region: string, changed: boolean) => {
+      if (changed) dirty.current.add(region);
+      else dirty.current.delete(region);
+      onDirty?.(dirty.current.size > 0);
+    },
+    [onDirty],
+  );
 
   React.useEffect(() => {
     let live = true;
@@ -59,13 +69,21 @@ export function FeeSettings() {
   return (
     <div className="space-y-6">
       {data.schedules.map((s) => (
-        <ScheduleForm key={`${s.countryCode}:${s.currency}`} initial={s} plans={data.plans} />
+        <ScheduleForm key={`${s.countryCode}:${s.currency}`} initial={s} plans={data.plans} onDirty={report} />
       ))}
     </div>
   );
 }
 
-function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] }) {
+function ScheduleForm({
+  initial,
+  plans,
+  onDirty,
+}: {
+  initial: FeeSchedule;
+  plans: Plan[];
+  onDirty: (region: string, changed: boolean) => void;
+}) {
   const [payPercent, setPayPercent] = React.useState(percent(initial.payment.percentBps));
   const [payFlat, setPayFlat] = React.useState(naira(initial.payment.flatMinor));
   const [payFrom, setPayFrom] = React.useState(naira(initial.payment.flatFromMinor));
@@ -88,6 +106,10 @@ function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] 
   const [done, setDone] = React.useState(false);
   const error = (field: string) => (problem?.field === field ? problem.message : null);
   const region = `${initial.countryCode} · ${initial.currency}`;
+  // What the form holds, to tell a change from what's saved.
+  const now = JSON.stringify({ payPercent, payFlat, payFrom, payCap, feePaidBy, bands, fowlex });
+  const [base, setBase] = React.useState(now);
+  React.useEffect(() => onDirty(region, now !== base), [now, base, region, onDirty]);
   const setRate = (key: string, kind: "payment" | "payout", part: keyof RateText, value: string) =>
     setFowlex((f) => ({ ...f, [key]: { ...f[key], [kind]: { ...f[key][kind], [part]: value } } }));
 
@@ -124,6 +146,7 @@ function ScheduleForm({ initial, plans }: { initial: FeeSchedule; plans: Plan[] 
             reason,
           });
           setReason("");
+          setBase(now);
           setDone(true);
         } catch (err) {
           setProblem(asProblem(err));
