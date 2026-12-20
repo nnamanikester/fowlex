@@ -129,12 +129,14 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
   view, what it has seen, opened from the home screen, the customer portal, the help centre and
   contacting support, the person's own sign-in, and withdrawing its own wallet money: asking, an
-  owner's approval or calling one off, the code and the PIN; topping up, the bank account, the
+  owner's approval or calling one off, the code, the PIN, and adding its first bank account (as
+  ever: password, code, owners told, 48 hours' wait); topping up, changing the bank account, the
   withdrawal settings and payouts stay blocked); `read-only-walk.test.ts` walks every route. Its
   public order page is paused (`shopPaused`: a plain "isn't taking orders here right now" page, and
   403 `orders_paused` from the order API); invoices it's already owed are still paid (pay link,
   portal, Paystack settling). The shell's `ReadOnlyGate` (`src/components/read-only`) shows the plans
-  in a modal once a visit (a browser session, `SHOWN_KEY`), then views only: the kit's
+  in a modal once a visit (a browser session, `SHOWN_KEY`; after the two-step setup ask, `waiting`,
+  is done or put off), then views only: the kit's
   Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
   read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
   modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a

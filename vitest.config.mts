@@ -20,7 +20,7 @@ export default defineConfig({
       // The floor covers logic. Components and screens have integration tests too (jsdom, Testing
       // Library), which run with the rest but aren't measured here yet.
       include: ["src/lib/**", "src/models/**", "src/app/api/**", "src/proxy.ts"],
-      exclude: ["**/*.test.*"],
+      exclude: ["**/*.test.*", "**/fixtures/**"],
       reporter: ["text-summary", "text", "html", "json-summary"],
       // The floor, just under where it stands: new logic without tests fails CI.
       thresholds: { statements: 97, branches: 93, functions: 97, lines: 97 },

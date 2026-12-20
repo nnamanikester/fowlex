@@ -140,7 +140,7 @@ describe("monthly repeats", () => {
     expect(await listRecurring(a.businessId)).toEqual([]);
   });
 
-  it("runs from Vercel's cron with the secret, and surfaces real errors", async () => {
+  it("runs from Vercel's cron with the secret, and logs a business's error without stopping", async () => {
     const call = (auth?: string) =>
       cron(new Request("https://app.fowlex.com/api/cron/recurring", { headers: auth ? { authorization: auth } : {} }));
     vi.stubEnv("CRON_SECRET", "s3cret");
@@ -149,6 +149,9 @@ describe("monthly repeats", () => {
     const a = await owner();
     await createExpense(a, rent("2026-11-01"), {}, "2026-11-01");
     vi.spyOn(ExpenseModel, "create").mockRejectedValueOnce(new Error("disk full"));
-    await expect(runRecurring("2026-12-01")).rejects.toThrow("disk full");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // One business's failure is noted (in the run's JobRun when scheduled), and the rest carry on.
+    expect(await runRecurring("2026-12-01")).toBe(0);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("failed for business"), expect.objectContaining({ message: "disk full" }));
   });
 });
