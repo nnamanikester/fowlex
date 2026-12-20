@@ -44,6 +44,7 @@ const team = (farms = FARMS): Team => ({
       farms: "All farms",
       lastLoginAt: null,
       isYou: true,
+      photo: null,
     },
     {
       id: "u2",
@@ -55,6 +56,7 @@ const team = (farms = FARMS): Team => ({
       farms: "North site, South site",
       lastLoginAt: null,
       isYou: false,
+      photo: null,
     },
   ],
   invites: [],

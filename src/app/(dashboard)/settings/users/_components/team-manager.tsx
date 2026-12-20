@@ -75,7 +75,7 @@ export function TeamManager({ team }: { team: Team }) {
         <ul className="divide-y divide-line">
           {team.users.map((member) => (
             <li key={member.id} className="flex items-center gap-3 px-5 py-3.5">
-              <Avatar name={member.name} size={36} />
+              <Avatar name={member.name} size={36} src={member.photo} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 font-semibold text-fg">
                   <span className="truncate">{member.name}</span>

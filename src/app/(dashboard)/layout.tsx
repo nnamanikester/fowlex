@@ -110,7 +110,14 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   ) : undefined;
   return (
     <WorkspaceProvider
-      me={{ id, name, email, role, onHomeScreen }}
+      me={{
+        id,
+        name,
+        email,
+        role,
+        onHomeScreen,
+        photo: user.photoAt ? `/api/users/${id}/photo?v=${new Date(user.photoAt).getTime()}` : null,
+      }}
       farmName={appNameOf(settings)}
       farms={farmsWithin(access, farms)}
       farmId={user.farmId}
@@ -127,7 +134,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>
         {/* A business that didn't pay: the plans on each page, then views only. */}
-        <ReadOnlyGate offer={offer} canPay={can(role, "settings.manage")}>
+        <ReadOnlyGate offer={offer} canPay={can(role, "settings.manage")} waiting={!!askTwoStep}>
           <DashboardShell banner={banner} nudge={<InstallBanner />}>
             <Notices />
             {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}

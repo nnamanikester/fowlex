@@ -15,6 +15,8 @@ export type Me = {
   role: Role;
   /** They've opened Fowlex from a phone's home screen before: no more nudges to add it. */
   onHomeScreen?: boolean;
+  /** Their photo's address, if they set one (My account). */
+  photo?: string | null;
 };
 
 /** What the shell needs to know about a batch: enough for the switcher and the breadcrumb. */

@@ -106,9 +106,17 @@ function Page() {
   );
 }
 
-function App({ offer = ENDED, canPay = true }: { offer?: ReadOnlyOffer | null; canPay?: boolean }) {
+function App({
+  offer = ENDED,
+  canPay = true,
+  waiting = false,
+}: {
+  offer?: ReadOnlyOffer | null;
+  canPay?: boolean;
+  waiting?: boolean;
+}) {
   return (
-    <ReadOnlyGate offer={offer} canPay={canPay}>
+    <ReadOnlyGate offer={offer} canPay={canPay} waiting={waiting}>
       {offer && <ReadOnlyBanner canPay={canPay} reason={offer.reason} />}
       <Page />
     </ReadOnlyGate>
@@ -205,6 +213,21 @@ describe("a business whose trial ended without a card", () => {
     sessionStorage.clear();
     render(<App />);
     expect(modal()).not.toBeNull();
+  });
+
+  it("waits for the two-step setup: one ask after the other, and the setup's own buttons work", () => {
+    // The two-step setup is showing in place of the page.
+    const { rerender } = render(<App waiting />);
+    expect(modal()).toBeNull();
+    expect(sessionStorage.getItem(SHOWN_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New batch" }));
+    expect(saved).toHaveBeenCalledTimes(1);
+    // Done or put off ("Not now"): the plans come next, once.
+    rerender(<App />);
+    expect(modal()).not.toBeNull();
+    closeModal();
+    rerender(<App />);
+    expect(modal()).toBeNull();
   });
 
   it("opens on the first page it can, when the visit starts on billing", () => {

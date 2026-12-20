@@ -60,6 +60,7 @@ const NOT_AUDITED = [
   "SupportVisit",
   // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
   "JobRun",
+  "JobCursor",
   "EmailLog",
   // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
   "Announcement",
@@ -68,6 +69,8 @@ const NOT_AUDITED = [
   "DataRequest",
   // Counts of tries for rate limits: hashed, short-lived bookkeeping.
   "RateLimit",
+  // Counts of feature use per business and day (src/lib/usage): Fowlex's insight, nothing anyone recorded.
+  "FeatureUse",
   // Sign-in secrets and their bookkeeping: passkeys' public keys, one-time challenges and signed-in
   // devices. Adding, removing and resetting them is logged as events (and in the admin audit log).
   "Passkey",

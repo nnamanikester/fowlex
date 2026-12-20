@@ -61,6 +61,7 @@ export const DELETED_COLLECTIONS = Object.freeze([
   "expenses",
   "farms",
   "featureoverrides",
+  "featureuses",
   "forecastsnapshots",
   "healthevents",
   "houses",
