@@ -334,12 +334,15 @@ describe("the console's Support inbox", () => {
 describe("support contacts", () => {
   it("are set in the console's Settings (support.reply), audited, and offered in the app", async () => {
     await signInAs("support");
-    const save = (body: unknown) => (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", body));
+    const why = { reason: "Support has its own line now" };
+    const save = (body: Record<string, unknown>) =>
+      (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", { ...why, ...body }));
     expect((await (await (CONTACTS as Handler)(admin("/settings/support"))).json()).contacts).toEqual({
       whatsapp: "",
       email: "",
     });
     for (const [body, field] of [
+      [{ reason: "x" }, "reason"],
       [{ whatsapp: "call me" }, "whatsapp"],
       [{ whatsapp: "+234 1" }, "whatsapp"],
       [{ email: "support@" }, "email"],
@@ -350,14 +353,16 @@ describe("support contacts", () => {
     }
     const res = await save({ whatsapp: "+234 (801) 234-5678", email: " Support@Fowlex.com " });
     expect((await res.json()).contacts).toEqual({ whatsapp: "2348012345678", email: "support@fowlex.com" });
+    // A body that isn't JSON has no reason: refused.
     expect(
       (
         await (SAVE_CONTACTS as Handler)(
           new Request("https://admin.fowlex.com/api/settings/support", { method: "PATCH", body: "{" }),
         )
       ).status,
-    ).toBe(200);
-    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(2);
+    ).toBe(400);
+    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(1);
+    expect((await AdminAuditModel.findOne({ kind: "contacts" }).lean())!.reason).toBe("Support has its own line now");
     await save({ whatsapp: "+234 801 234 5678", email: "support@fowlex.com" });
     jar.clear();
     await signInAs("billing");

@@ -13,6 +13,7 @@ export const EVENT_LABELS: Record<string, string> = {
   withdrawal_pin_locked: "Withdrawal PIN locked",
   support_visit_started: "Opened the business to help, as Fowlex support",
   support_visit_ended: "Finished helping, as Fowlex support",
+  data_exported: "Exported everything",
   wallet_funded: "Added money to the wallet",
   authenticator_added: "Authenticator app set up",
   authenticator_removed: "Authenticator app removed",

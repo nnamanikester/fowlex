@@ -40,6 +40,7 @@ import { AnnouncementEmailOpenModel } from "./announcement-email-open";
 import { DataRequestModel } from "./data-request";
 import { EmailLogModel } from "./email-log";
 import { JobRunModel } from "./job-run";
+import { ExportJobModel } from "./export-job";
 import { JobCursorModel } from "./job-cursor";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
@@ -129,6 +130,7 @@ export const ALL_MODELS = [
   AnnouncementReceiptModel,
   AnnouncementEmailOpenModel,
   JobRunModel,
+  ExportJobModel,
   JobCursorModel,
   MigrationRunModel,
   RateLimitModel,

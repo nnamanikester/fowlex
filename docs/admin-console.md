@@ -795,3 +795,49 @@ the best consoles.
   - a scheduled one is sent by the daily 09:00 Lagos job on the day it starts (the Hobby plan's crons run daily).
 
 **Permissions.** `messages.send` for the console. Every change is audited: `draft`, `publish`, `edit`, `end` (with a reason), `duplicate` and `delete`. The app's routes are open to a read-only business (`/api/announcements`).
+
+### Settings
+
+**Jobs.**
+
+- **Rarely, and carefully (finance, the owner):** the company's details and VAT on invoices; what happens when a renewal is refused; how long data is kept; Paystack's and Fowlex's fees.
+- **Support:** the contacts businesses see, the reply targets, the saved replies.
+- **When something looks off:** who changed this, when, and why.
+
+**Audit of the old page.**
+
+- **One long page:** billing settings, then support contacts, then fees, in panels.
+- **Saving was inconsistent:** billing was one form across unrelated settings; support contacts asked no reason; fees each asked their own.
+- **No history:** nothing said who changed a value or when, and there was no history to read.
+- **Things that couldn't be set:** retries were fixed in the code (1, 3 and 5 days); email and session rules weren't shown at all.
+- **No guard:** nothing stopped leaving with changes unsaved.
+
+**Layout.**
+
+- **`/settings`, sections down the side** (a row of tabs on a phone), each in the address (`?section=`). Each section saves on its own.
+  - **Company and tax** (`plans.edit`): company name, address, tax number, VAT on or off, VAT rate.
+  - **Billing** (`plans.edit`): retries after a refused renewal (1 to 4 days, each later than the one before, added and removed), grace days, and the days data is kept once a business only reads.
+  - **Fees** (`plans.edit`): the fee schedules, saved as before with a reason.
+  - **Support** (`support.reply`): contacts (now with a reason), reply targets by priority, and the saved replies (a count, managed in Support).
+  - **Email:** the sender and reply-to (server settings, shown as they are), whether sending is on, and **Send me a test email**.
+  - **Security:** the console session rules (30 idle minutes, 30 days "keep me signed in"), and how signing in works, with a link to Staff for each person's sessions, passkeys and authenticator. Phase 8 owns those, so nothing here changes them.
+  - **Market:** off, a placeholder until the market is built.
+- **In every section:**
+  - Each value says **who changed it last and when** ("Changed by Sade, 3 Dec 2026"), worked out from the admin audit log, field by field.
+  - Once something changes, a **Changes not saved** bar asks why, with Save and Discard changes.
+  - Each section's **History** lists each change: who, which values in words, why and when.
+- **Unsaved changes:**
+  - Choosing another section asks "Leave without saving?" (Keep editing, or Leave without saving).
+  - Closing the tab, the browser asks too.
+  - Every form tells the page when it has changes, the fee forms and support panels included.
+
+**Data.**
+
+- **`PlatformSettings.retryDays`:** dunning reads it (`retryDays`, defaults 1, 3 and 5) instead of a constant.
+- **Audit kinds:** sections are audited as `company_tax` and `billing_rules`; `billing_settings` from before is still read in the history.
+- **No migration:** a missing `retryDays` reads as the defaults.
+
+**Permissions.**
+
+- The page needs `plans.edit` or `support.reply`, and each section shows only to the role that may change it.
+- Saving checks the same permissions on the server.
