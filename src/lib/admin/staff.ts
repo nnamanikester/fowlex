@@ -13,6 +13,7 @@ import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BusinessModel } from "@/models/business";
+import { PasskeyModel } from "@/models/passkey";
 import { PlatformUserModel } from "@/models/platform-user";
 
 /** One member of Fowlex's staff, as the Staff page lists them. */
@@ -33,14 +34,19 @@ export type StaffMember = {
 export async function listStaff(): Promise<StaffMember[]> {
   await connectDb();
   const me = currentAdmin();
-  const staff = await PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean();
+  const [staff, withPasskeys] = await Promise.all([
+    PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean(),
+    PasskeyModel.distinct("ownerId", { ownerType: "platform" }),
+  ]);
+  const passkeyOwners = new Set(withPasskeys.map(String));
   return staff.map((s) => ({
     id: String(s._id),
     name: s.name,
     email: s.email,
     role: s.role as AdminRole,
     status: s.status as StaffMember["status"],
-    enrolled: !!s.totpEnabledAt,
+    // A second step in use: an authenticator, or a passkey.
+    enrolled: !!s.totpEnabledAt || passkeyOwners.has(String(s._id)),
     invited: s.mustChangePassword,
     lastLoginAt: s.lastLoginAt ? s.lastLoginAt.toISOString() : null,
     isYou: String(s._id) === me?.id,
@@ -161,20 +167,23 @@ export async function setStatus(id: string, status: unknown) {
 }
 
 /**
- * For a lost phone: takes their authenticator and recovery codes away and ends their sessions. At
- * their next sign-in (with their password) they set up a new one.
+ * For a lost phone: takes their authenticator, passkeys and recovery codes away and ends their
+ * sessions, with a reason. At their next sign-in (with their password) they set up a new one.
  */
-export async function resetAuthenticator(id: string) {
+export async function resetAuthenticator(id: string, reason = "") {
   const member = await staffMember(id);
+  const passkeys = await PasskeyModel.countDocuments({ ownerType: "platform", ownerId: member._id });
   await adminAction(
     {
       action: "staff.manage",
       kind: "reset_authenticator",
       target: { type: "staff", id: member._id },
-      before: { enrolled: !!member.totpEnabledAt },
-      after: { enrolled: false },
+      reason,
+      before: { enrolled: !!member.totpEnabledAt, passkeys },
+      after: { enrolled: false, passkeys: 0 },
     },
     async (session) => {
+      await PasskeyModel.deleteMany({ ownerType: "platform", ownerId: member._id }, { session });
       await PlatformUserModel.updateOne(
         { _id: member._id },
         {
@@ -224,7 +233,7 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
     email: member.email,
     role,
     status: member.status as StaffMember["status"],
-    enrolled: !!member.totpEnabledAt,
+    enrolled: !!member.totpEnabledAt || !!(await PasskeyModel.exists({ ownerType: "platform", ownerId: member._id })),
     invited: member.mustChangePassword,
     lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
     isYou: String(member._id) === currentAdmin()?.id,
