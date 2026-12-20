@@ -10,7 +10,7 @@ import { aging } from "@/lib/statements/service";
 import { monthsBetween } from "./overhead";
 import { addMonths } from "@/lib/forecast/points";
 import { businessForecast, type MeasureForecast } from "@/lib/forecast/series";
-import { addPnl, monthPnl, type Pnl, yearPnl } from "./pnl";
+import { addPnl, monthPnl, type Pnl } from "./pnl";
 import type { Scope } from "./scope";
 import { type Period, type PeriodRange, periodRange, wholeMonths } from "@/lib/analytics/period";
 import { ContractModel } from "@/models/contract";
@@ -55,16 +55,29 @@ export async function overview(
   await connectDb();
   const { businessId } = scope;
   const period = wholeMonths(chosen, today);
+  // Each month's profit and loss is worked out once, however many of the cards below show it (the
+  // year, the trend, the period and the one before share most months).
+  const months = new Map<string, ReturnType<typeof monthPnl>>();
+  const monthOf = (month: string, end: string) => {
+    const key = `${month}|${end}`;
+    if (!months.has(key)) months.set(key, monthPnl(scope, month, "accrual", end));
+    return months.get(key)!;
+  };
   // Each month's profit and loss, the last one to the period's last day.
-  const pnlOf = (months: string[], end: string) =>
-    Promise.all(months.map((m, i) => monthPnl(scope, m, "accrual", i === months.length - 1 ? end : today)));
+  const pnlOf = (list: string[], end: string) =>
+    Promise.all(list.map((m, i) => monthOf(m, i === list.length - 1 ? end : today)));
+  const thisYear = Number(today.slice(0, 4));
   const current = today.slice(0, 7);
   const sixAgo = addMonths(current, -5);
   const yearAgo = addMonths(current, -11);
   const [year, trendMonths, owed, overdueRows, balance, approvals, ending, ahead, previous, projections, suppliers] =
     await Promise.all([
-      yearPnl(scope, Number(today.slice(0, 4)), "accrual", today),
-      Promise.all(monthsBetween(`${yearAgo}-01`, today).map((m) => monthPnl(scope, m, "accrual", today))),
+      Promise.all(monthsBetween(`${thisYear}-01-01`, today).map((m) => monthOf(m, today))).then((list) => ({
+        year: thisYear,
+        ...addPnl(list),
+        months: list,
+      })),
+      Promise.all(monthsBetween(`${yearAgo}-01`, today).map((m) => monthOf(m, today))),
       aging(businessId, today),
       InvoiceModel.find(
         { businessId, state: "sent", dueDate: { $lt: today }, $expr: { $gt: ["$totalKobo", "$paidKobo"] } },

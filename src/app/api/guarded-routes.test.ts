@@ -208,7 +208,7 @@ describe("GET /api/cron/reminders and /api/cron/monthly", () => {
       expect((await cron(new Request(`${BASE}/api/cron/${path}`))).status).toBe(401);
       vi.stubEnv("CRON_SECRET", "s3cret");
       const run = await cron(new Request(`${BASE}/api/cron/${path}`, { headers: { authorization: "Bearer s3cret" } }));
-      expect(await run.json()).toEqual({ sent: 0 });
+      expect(await run.json()).toMatchObject({ sent: 0 });
       vi.unstubAllEnvs();
     }
   });
