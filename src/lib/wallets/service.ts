@@ -2,6 +2,8 @@ import "server-only";
 
 import { openBusinessWallet, type OpenOptions, openPlatformWallet } from "./open";
 import { walletMode } from "./mode";
+import type { ClientSession } from "mongoose";
+
 import { connectDb } from "@/lib/db";
 import type { MoneyRegion } from "@/lib/money/countries";
 import { regionOfBusiness } from "@/lib/money/region";
@@ -59,13 +61,17 @@ export async function platformWallet(region: MoneyRegion, options: OpenOptions =
  * held within them). A test-mode wallet never counts in a live total, nor a live one in a test
  * total. Read across businesses on purpose: for Fowlex's position, never for one business.
  */
-export async function businessWalletsTotal(region: MoneyRegion, mode: WalletMode = walletMode()) {
+export async function businessWalletsTotal(
+  region: MoneyRegion,
+  mode: WalletMode = walletMode(),
+  session?: ClientSession,
+) {
   await connectDb();
   const [row] = await asPlatform(() =>
     WalletModel.aggregate<{ balance: number; held: number; wallets: number }>([
       { $match: { ownerType: "business", countryCode: region.countryCode, currency: region.currency, mode } },
       { $group: { _id: null, balance: { $sum: "$balance" }, held: { $sum: "$held" }, wallets: { $sum: 1 } } },
-    ]),
+    ]).session(session ?? null),
   );
   return { balance: row?.balance ?? 0, held: row?.held ?? 0, wallets: row?.wallets ?? 0 };
 }

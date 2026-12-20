@@ -22,6 +22,7 @@ export const RISKY = [
   "refund.issue",
   "data.delete",
   "wallet.correct",
+  "wallet.fund",
   "business.suspend",
   "treasury.withdraw",
   "withdrawal.review",
