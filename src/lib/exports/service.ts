@@ -21,6 +21,7 @@ import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { localUploads, readUpload } from "@/lib/uploads";
 import { walletStatementPdf } from "@/lib/wallets/statement";
 import { BillingInvoiceModel } from "@/models/billing-invoice";
+import { BusinessModel } from "@/models/business";
 import { CustomerModel } from "@/models/customer";
 import { ExpenseModel } from "@/models/expense";
 import { ExportJobModel } from "@/models/export-job";
@@ -99,6 +100,15 @@ async function bytesOf(body: unknown): Promise<Uint8Array> {
 /** The PDFs and attached receipts, by path in the zip. One that can't be made is skipped, not fatal. */
 async function documentFiles(businessId: string, today: string) {
   const docs = await documentsOf(businessId);
+  // Everything since the business began: statements from its first day.
+  const business = await BusinessModel.findOne({ _id: businessId }, { createdAt: 1 }).setOptions(ALL_BUSINESSES).lean();
+  const firstInvoice = await InvoiceModel.findOne({ businessId }, { issueDate: 1 })
+    .setOptions(ALL_BUSINESSES)
+    .sort({ issueDate: 1 })
+    .lean<{ issueDate?: string }>();
+  const from = [business?.createdAt ? lagosToday(business.createdAt) : today, firstInvoice?.issueDate ?? today, today]
+    .filter(Boolean)
+    .sort()[0];
   const files: Record<string, Uint8Array> = {};
   const add = async (folder: string, make: () => Promise<{ bytes: Uint8Array; filename: string }>) => {
     try {
@@ -110,10 +120,10 @@ async function documentFiles(businessId: string, today: string) {
   };
   for (const id of docs.invoices) await add("pdfs/invoices", () => invoicePdf(businessId, String(id), today));
   for (const id of docs.statements)
-    await add("pdfs/statements", () => statementPdf(businessId, String(id), { from: "2000-01-01", to: today }, today));
+    await add("pdfs/statements", () => statementPdf(businessId, String(id), { from, to: today }, today));
   for (const id of docs.runs) await add("pdfs/payslips", () => payslipPdf(businessId, String(id)));
   for (const id of docs.fowlex) await add("pdfs/fowlex-invoices", () => invoicePdfOf(businessId, String(id)));
-  await add("pdfs", () => walletStatementPdf(businessId, { from: "2000-01-01", to: today }, today));
+  await add("pdfs", () => walletStatementPdf(businessId, { from, to: today }, today));
 
   const withReceipts = await ExpenseModel.find({ businessId, receipt: { $ne: null } }, { number: 1, receipt: 1 })
     .setOptions(ALL_BUSINESSES)
