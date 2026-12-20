@@ -11,7 +11,15 @@ vi.mock("@/lib/finance/scope", () => ({
   farmsOf: async () => ["farm1"],
 }));
 
-import { localUploads, readHelpImage, readUpload, storeHelpImage, storeUpload } from "./uploads";
+import {
+  localUploads,
+  readHelpImage,
+  readMessageImage,
+  readUpload,
+  storeHelpImage,
+  storeMessageImage,
+  storeUpload,
+} from "./uploads";
 import { realFile } from "@/test/files";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -119,5 +127,27 @@ describe("help pictures", () => {
     await expect(storeHelpImage(file("image/png", 5 * 1024 * 1024 + 1))).rejects.toMatchObject({
       message: "Keep it under 5 MB.",
     });
+  });
+});
+
+describe("message pictures", () => {
+  it("go in the store's messages folder, apart from help pictures, served from the public address", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_x");
+    const kept = await storeMessageImage(file("image/png", 10, "slide.png"));
+    expect(kept.url).toMatch(/^\/api\/public\/messages\/images\/[0-9a-f-]{36}$/);
+    const id = kept.url.split("/").pop()!;
+    expect(put).toHaveBeenCalledWith(`messages/${id}`, expect.any(File), {
+      access: "private",
+      contentType: "image/png",
+    });
+    get.mockResolvedValueOnce({ statusCode: 200, stream: new ReadableStream(), blob: { contentType: "image/png" } });
+    expect((await readMessageImage(id))?.type).toBe("image/png");
+    expect(get).toHaveBeenCalledWith(`messages/${id}`, { access: "private" });
+    vi.unstubAllEnvs();
+    // In memory: a help picture is never read as a message's.
+    const help = await storeHelpImage(file("image/png", 10, "h.png"));
+    expect(await readMessageImage(help.url.split("/").pop()!)).toBeNull();
+    const mine = await storeMessageImage(file("image/png", 10, "m.png"));
+    expect((await readMessageImage(mine.url.split("/").pop()!))?.type).toBe("image/png");
   });
 });
