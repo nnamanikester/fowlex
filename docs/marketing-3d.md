@@ -79,10 +79,19 @@ ZeroGPU:
 
 ### Recraft
 
-Already connected to Claude. Concept art, the style board (9.7), seamless textures (zinc, litter, red
-earth) and vector posters for the light version (9.14). On Recraft's **free** plan, images are public
-and Recraft keeps their rights: anything that ships on the site, or is the input for a model that
-ships, must be made on a paid plan. Record the plan in `CREDITS.md`.
+Already connected to Claude, on Fowlex's paid plan (Basic). Concept art, the style board (9.7),
+seamless textures (zinc, litter, red earth) and vector posters for the light version (9.14). The plan
+also includes external models such as Nano Banana, through the same `generate_image` tool.
+
+- **The style:** "Fowlex low-poly farm (V4)", a private Recraft V4 style (id
+  `3b8f8a30-f1c4-435b-9d70-589fbe9ac0bc`) made from four approved concept frames (the house inside,
+  the birds, the hero egg, the pickup). Pass it as `input_style_id` with Recraft V4.1 raster, so new
+  frames match the board. External models don't take custom styles: start their prompts with the
+  style sentence under Art direction instead.
+- Inputs: our own renders and Recraft frames, and the Pexels photos in the reference folder (Pexels
+  License). Never the `reference-only/` photos (Nigerian sellers' listings): those are for looking at
+  while modelling, never an input, a texture or published.
+- List every Recraft image in `CREDITS.md`.
 
 ### Free model libraries (CC0)
 
@@ -172,6 +181,89 @@ Sizes are the GLB on disk after compression (KB = 1,024 bytes); triangles are wh
 
 The light version isn't 3D and isn't checked by this script; Lighthouse CI holds it (9.16). A new
 kind of file gets its budget in `BUDGETS` first, or the check fails.
+
+## Art direction (9.7)
+
+One look for the whole site, before any modelling. Everything for it is in `design/site/`.
+
+### The look
+
+**Stylised low-poly, flat-shaded, one palette texture, lighting baked in**, as Messenger and Canadian
+Dairy Farm Discovery do: cheap on a mid-range Android, ages well, forgiving of hand and AI modelling.
+Calm and grown-up: real proportions, no cartoon faces or bounce.
+
+Unmistakably a Nigerian poultry farm: long open-sided deep-litter houses with corrugated zinc roofs
+(rust in patches), low hollow-block walls with wire mesh above, blue tarpaulin curtains rolled under
+the eaves, timber posts, red laterite earth, savanna trees, red tube feeders and bell drinkers, paper
+trays and plastic crates of 30 eggs, plain 25 kg woven feed bags (never a real brand), white broilers
+and brown layers, a block office and store, a green steel gate, a generic teal pickup (never a real
+make). Never red barns, snow, pasture or green fields.
+
+The style sentence (the V4 style carries it; prompts for external models start with it):
+
+> Stylised low-poly 3D diorama render, flat-shaded facets, soft baked lighting, calm grown-up mood,
+> limited palette (laterite red-orange, zinc grey, hollow-block grey, savanna green, charcoal, comb
+> red, cream, teal).
+
+### The palette
+
+32 colours in one 1024² atlas, 8 × 4 cells of 128 × 256 (`design/site/palette.png`, made by
+`yarn 3d:palette` from `src/lib/3d/palette.ts`). It starts from Fowlex's brand (charcoal `#0e212a`,
+comb red `#ba2234`, cream `#fbf6ee`, the app's teal `#3a7a92`) and adds the farm: laterite, litter and
+feed, savanna, zinc and block, birds, eggs and bags, and light. Comb red is the feeders and drinkers,
+so the brand is in every house.
+
+Every face of every asset is UV-mapped to the centre of one cell (`uvOf("zinc")`), so the world is one
+material and one texture, and colours stay put when the texture is downsized. The palette is
+**locked**: a new colour goes at the end (there is no room left in 8 × 4; a 33rd means a bigger grid);
+never change or reorder one, or every asset changes colour.
+
+### Light and time of day
+
+Lighting is baked into a lightmap (9.8); time of day is a tint over it and a sky colour, not new
+lights. The four moods, as the blockout renders them (`design/site/moods/`, sun in degrees above the
+horizon):
+
+| Mood        | Sun                 | Sky                  | Feel                                          |
+| ----------- | ------------------- | -------------------- | --------------------------------------------- |
+| Dawn        | 9°, `#f2b38a`       | haze `#c3d7df`       | long cool shadows, the earth dark             |
+| Noon        | 72°, white          | `sky-noon` `#9cc7de` | short hard shadows, colours at their truest   |
+| Golden hour | 11°, `#f0a052`      | dust `#e3a877`       | warm, the gables lit, long shadows            |
+| Night       | moonlight, very low | charcoal `#0e212a`   | the farm's lamps (`lamp` `#ffd27a`) the light |
+
+### The style board
+
+`design/site/style-board.webp`: six Recraft concept frames (the house inside, the birds at real
+scale, the hero egg, eggs in trays and crates, the feed store, the pickup), the four moods and the
+palette. The concept frames set the look of each kind of thing; the blockout sets the farm's layout
+and the palette. Where they disagree, the palette wins: the concepts drift (the egg frame's red
+brick wall, the birds' grey legs) and are fixed in modelling.
+
+### The storyboard
+
+`design/site/storyboard.webp`. Each scene is pinned for at most 1.5 screens and ends on a real
+product screen.
+
+| #   | Scene (step)                    | What happens                                                                                             | Ends on                                           |
+| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | An egg in morning light (9.11)  | One brown egg on litter; the shell breaks in clean pieces and a chick steps out                          | (continues into 2)                                |
+| 2   | Day 1 to day 42 (9.11)          | The camera pulls back as the flock grows; birds alive, average weight, feed used and mortality in HTML   | Batch page (Batches → a batch), then "Start free" |
+| 3   | Dawn: feed and water (9.12)     | The hand fills feeders and checks drinkers; the day's log fills in on a phone                            | Daily log                                         |
+| 4   | Noon: the health check (9.12)   | Birds checked, deaths recorded, a vaccine due tomorrow                                                   | Daily log, with the vaccine reminder on Overview  |
+| 5   | Afternoon: eggs (9.12)          | Layers' eggs roll into trays of 30; the crate count ticks up                                             | Daily log: eggs collected                         |
+| 6   | Golden hour: the sale (9.12)    | The pickup loads trays and crates; a sale and its invoice                                                | Sell now (Sales) and the invoice                  |
+| 7   | Night: the day's numbers (9.12) | The farm's lamps on                                                                                      | Overview and Reports: today's profit              |
+| 8   | Feed (9.13)                     | Bags into the store, a stock gauge, grain flowing to the feeders as the number drops                     | Stock (Inventory): feed on hand and days left     |
+| 9   | Money (9.13)                    | Invoice out, paid by transfer, the naira lands in the wallet with the fees shown, a payout to a supplier | Wallet, with the charge summary                   |
+| 10  | Farms and houses (9.13)         | Bays snap into houses, houses into farms                                                                 | Settings → Farms and Houses                       |
+
+### The blockout
+
+`scripts/3d/blender/farm-blockout.py` builds the farm in Blender from boxes, coloured only from the
+atlas (about 16k faces, before any budget), and `moods.py` lights it. It fixes the layout for 9.8:
+two 36 × 9 m houses 14 m apart, ridge 4.1 m, eaves 2.6 m, a 0.9 m block wall, posts every 3 m; the
+office and store by the gate; the pickup on the yard. Gaps with no reference (the gable end, the
+pickup, the birds' scale, the pot brooder, egg buckets) are modelled from general knowledge.
 
 ## First run (9.6)
 

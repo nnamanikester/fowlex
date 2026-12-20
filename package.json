@@ -21,6 +21,7 @@
     "db:migrate": "tsx scripts/migrate.mts",
     "db:snapshot": "tsx scripts/db-snapshot.mts",
     "3d:budget": "tsx scripts/3d/budget.mts",
+    "3d:palette": "tsx scripts/3d/palette.mts",
     "vercel-build": "yarn db:migrate && yarn db:indexes && next build"
   },
   "dependencies": {
