@@ -109,7 +109,16 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
               Fund a wallet
             </Button>
           }
-        />
+        >
+          <p className="text-sm text-fg-muted">
+            Up to{" "}
+            <span className="num font-semibold text-fg">
+              {money(Math.max(0, own.own ? own.own.oursKobo - own.own.setAsideKobo : view.oursKobo))}
+            </span>{" "}
+            can be given now: Fowlex&apos;s own, less what&apos;s on its way out. Each needs a reason and the
+            business&apos;s name typed.
+          </p>
+        </Panel>
       )}
       <Ledgers view={view} money={money} />
       <FundBusinessSheet

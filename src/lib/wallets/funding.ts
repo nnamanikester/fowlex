@@ -145,7 +145,7 @@ export async function fundBusinessWallet(businessId: string, input: Record<strin
             currency: region.currency,
             amount,
             category: "funding",
-            purpose: "Added by Fowlex",
+            purpose: "From Fowlex",
             counterparty: { name: "Fowlex" },
             details: { reason, by: admin.name, key },
           },
