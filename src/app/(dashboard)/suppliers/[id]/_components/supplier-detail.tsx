@@ -54,7 +54,7 @@ export function SupplierDetail({
             </p>
           </div>
           {canEdit && (
-            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+            <Button changes variant="secondary" size="sm" onClick={() => setEditing(true)}>
               <Pencil /> Edit
             </Button>
           )}

@@ -92,7 +92,7 @@ export function InvoiceSheet({
                     <Landmark /> Pay by transfer
                   </Button>
                 )}
-                <Button
+                <Button changes
                   size="lg"
                   variant="secondary"
                   className={online ? undefined : "col-span-2"}
@@ -102,7 +102,7 @@ export function InvoiceSheet({
                   <HandCoins /> Record a payment
                 </Button>
                 {online && (
-                  <Button
+                  <Button changes
                     variant="secondary"
                     className="col-span-2"
                     loading={action.isPending("link")}
@@ -147,7 +147,7 @@ export function InvoiceSheet({
               )}
             </div>
             {canWrite && changed && (
-              <Button
+              <Button changes
                 variant="secondary"
                 fullWidth
                 loading={action.isPending("save")}
@@ -169,7 +169,7 @@ export function InvoiceSheet({
               </Button>
             )}
             {canWrite && i.state !== "void" && i.paidKobo === 0 && (
-              <Button
+              <Button changes
                 variant="ghost"
                 fullWidth
                 className="text-danger-fg"

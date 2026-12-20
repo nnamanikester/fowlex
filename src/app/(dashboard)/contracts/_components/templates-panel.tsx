@@ -34,7 +34,7 @@ export function TemplatesPanel({ templates, canWrite }: { templates: TemplateVie
               </span>
             </span>
             {canWrite && (
-              <Button
+              <Button changes
                 variant="ghost"
                 size="sm"
                 aria-label={`Remove the ${t.name} template`}

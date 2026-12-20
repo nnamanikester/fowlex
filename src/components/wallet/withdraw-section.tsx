@@ -130,7 +130,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
               <p className="text-sm text-fg-muted">Not added yet.</p>
             )}
             {panel.can.manage && (
-              <Button size="sm" variant="secondary" onClick={() => setOpen("bank")}>
+              <Button changes size="sm" variant="secondary" onClick={() => setOpen("bank")}>
                 {panel.bank ? "Change the account" : "Add the account"}
               </Button>
             )}
@@ -147,7 +147,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                     ? "Set. You enter it each time you withdraw."
                     : "Not set yet."}
               </p>
-              <Button size="sm" variant="secondary" onClick={() => setOpen("pin")}>
+              <Button changes size="sm" variant="secondary" onClick={() => setOpen("pin")}>
                 {panel.pin.set ? "Reset the PIN" : "Set a PIN"}
               </Button>
             </div>
@@ -167,7 +167,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                 : `Above ${money(panel.approvalAboveKobo)}, another owner approves.`}{" "}
               {panel.financeMayWithdraw ? "Finance may withdraw." : "Only owners withdraw."}
             </p>
-            <Button size="sm" variant="ghost" onClick={() => setOpen("settings")}>
+            <Button changes size="sm" variant="ghost" onClick={() => setOpen("settings")}>
               Change
             </Button>
           </div>
@@ -284,7 +284,7 @@ export function WithdrawSheet({ panel, onClose, onDone }: SheetProps & { panel: 
         onClose={() => void onDone()}
         title="Withdrawal asked for"
         footer={
-          <Button size="lg" fullWidth onClick={() => void onDone()}>
+          <Button changes={false} size="lg" fullWidth onClick={() => void onDone()}>
             Done
           </Button>
         }
@@ -566,7 +566,7 @@ export function ApproveSheet({ withdrawal: w, onClose, onDone }: SheetProps & { 
           >
             Approve
           </Button>
-          <Button
+          <Button changes
             size="lg"
             variant="secondary"
             fullWidth

@@ -96,7 +96,7 @@ export function CustomerSheet({
             </Button>
             {customer && !customer.walkIn && (
               <div className="grid grid-cols-2 gap-2">
-                <Button
+                <Button changes
                   variant="ghost"
                   loading={action.isPending("status")}
                   disabled={action.busy}
@@ -127,7 +127,7 @@ export function CustomerSheet({
                     </>
                   )}
                 </Button>
-                <Button
+                <Button changes
                   variant="ghost"
                   className="text-danger-fg"
                   disabled={action.busy}

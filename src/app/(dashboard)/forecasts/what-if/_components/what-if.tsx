@@ -246,7 +246,7 @@ export function WhatIf({
                     <Button size="sm" variant="secondary" onClick={() => setInput(s.input)}>
                       Try it
                     </Button>
-                    <Button
+                    <Button changes
                       size="sm"
                       variant="ghost"
                       aria-label={`Delete ${s.name}`}

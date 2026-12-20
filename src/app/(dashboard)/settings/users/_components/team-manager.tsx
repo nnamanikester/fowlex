@@ -110,7 +110,7 @@ export function TeamManager({ team }: { team: Team }) {
                 >
                   <MenuLabel>Role</MenuLabel>
                   {ROLE_ORDER.filter((r) => r !== member.role).map((role) => (
-                    <MenuItem
+                    <MenuItem changes
                       key={role}
                       onSelect={() =>
                         void setMember(member, { role }, `${member.name} is now ${ROLE_LABELS[role].toLowerCase()}.`)
@@ -122,7 +122,7 @@ export function TeamManager({ team }: { team: Team }) {
                   {choosesFarms && (
                     <>
                       <MenuSeparator />
-                      <MenuItem icon={<Warehouse />} onSelect={() => setPlacing(member)}>
+                      <MenuItem changes icon={<Warehouse />} onSelect={() => setPlacing(member)}>
                         Change farms
                       </MenuItem>
                     </>
@@ -133,7 +133,7 @@ export function TeamManager({ team }: { team: Team }) {
                       Turn off account
                     </MenuItem>
                   ) : (
-                    <MenuItem
+                    <MenuItem changes
                       icon={<Power />}
                       onSelect={() => void setMember(member, { status: "active" }, `${member.name} can sign in again.`)}
                     >
@@ -180,7 +180,7 @@ export function TeamManager({ team }: { team: Team }) {
                     </Button>
                   )}
                 >
-                  <MenuItem
+                  <MenuItem changes
                     icon={<RotateCw />}
                     onSelect={() =>
                       void run(
