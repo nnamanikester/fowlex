@@ -1,5 +1,6 @@
 import "server-only";
 
+import { waitUntil } from "@vercel/functions";
 import { NextResponse } from "next/server";
 
 import { runAs, SCHEDULE } from "@/lib/audit/context";
@@ -18,7 +19,17 @@ import { runRecurring } from "@/lib/recurring/service";
 import { settleWallets } from "@/lib/wallets/jobs";
 import { reconcileTreasury } from "@/lib/wallets/reconcile";
 import { syncTreasury } from "@/lib/wallets/treasury";
+import { asJobRun } from "@/lib/tenancy/jobs";
 import { JobRunModel } from "@/models/job-run";
+
+/**
+ * How long a run may work before it stops and leaves the rest to a follow-up: under Vercel's
+ * function limit (60 seconds on Hobby), with room to record the run. JOB_BUDGET_SECONDS changes it.
+ */
+export const jobBudgetMs = () => Number(process.env.JOB_BUDGET_SECONDS ?? 45) * 1000;
+/** At most this many follow-ups a run starts itself in a row; the next day's run starts afresh. */
+export const MAX_HOPS = 20;
+const FAILURES_KEPT = 50;
 
 /**
  * Every scheduled job (plan step 7.7), once: what it's called, when Vercel runs it (vercel.json, in
@@ -98,21 +109,50 @@ export const JOB_KEYS = Object.keys(JOBS) as JobKey[];
 export const isJob = (key: unknown): key is JobKey => typeof key === "string" && key in JOBS;
 
 /** Runs a job and records the run; what it returned, or its error thrown on after it's recorded. */
-export async function runJob(
+export const runJob = async (job: JobKey, options: Parameters<typeof runJobOutcome>[1] = {}) =>
+  (await runJobOutcome(job, options)).result;
+
+/**
+ * Runs a job and records the run: what it returned, how many businesses it went through, the ones it
+ * failed for, and whether it stopped short (`more`). Its error is thrown on after it's recorded.
+ */
+export async function runJobOutcome(
   job: JobKey,
   {
     origin = appOrigin(),
     trigger = "schedule",
     byName = "",
-  }: { origin?: string; trigger?: "schedule" | "console"; byName?: string } = {},
+    hop = 0,
+    budgetMs = jobBudgetMs(),
+  }: { origin?: string; trigger?: "schedule" | "console"; byName?: string; hop?: number; budgetMs?: number } = {},
 ) {
   await connectDb();
-  const run = await JobRunModel.create({ job, trigger, byName, startedAt: new Date() });
+  const run = await JobRunModel.create({ job, trigger, byName, startedAt: new Date(), hop });
   try {
     const run_: (origin: string) => Promise<unknown> = JOBS[job].run;
-    const result = await runAs(SCHEDULE, () => run_(origin));
-    await JobRunModel.updateOne({ _id: run._id }, { $set: { endedAt: new Date(), ok: true, result } });
-    return result;
+    const { result, state } = await asJobRun(job, budgetMs, () => runAs(SCHEDULE, () => run_(origin)));
+    // A business it failed for doesn't stop the rest, but the run says so (Operations shows it).
+    const failed = state.failures.length;
+    await JobRunModel.updateOne(
+      { _id: run._id },
+      {
+        $set: {
+          endedAt: new Date(),
+          ok: failed === 0,
+          result,
+          businesses: state.businesses,
+          failures: state.failures.slice(0, FAILURES_KEPT),
+          more: state.more,
+          error: failed
+            ? `Failed for ${failed} business${failed === 1 ? "" : "es"}: ${state.failures
+                .slice(0, 3)
+                .map((f) => `${f.businessId} (${f.error})`)
+                .join("; ")}${failed > 3 ? "; …" : ""}`
+            : "",
+        },
+      },
+    );
+    return { result, more: state.more, failures: failed, businesses: state.businesses };
   } catch (error) {
     await JobRunModel.updateOne(
       { _id: run._id },
@@ -122,11 +162,28 @@ export async function runJob(
   }
 }
 
-/** A cron route for a job: only Vercel's cron (CRON_SECRET) may start it; the run is recorded. */
+/**
+ * A cron route for a job: only Vercel's cron (CRON_SECRET) may start it; the run is recorded. A run
+ * that stopped short of the time limit calls its own route again (`?hop=`), with the same secret,
+ * after answering, so a job across many businesses finishes the same day on a daily-only schedule.
+ */
 export const cronRoute = (job: JobKey) =>
   async function GET(request: Request) {
     if (!fromCron(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    return NextResponse.json(await runJob(job, { origin: new URL(request.url).origin }));
+    const url = new URL(request.url);
+    const hop = Math.max(0, Number(url.searchParams.get("hop")) || 0);
+    const outcome = await runJobOutcome(job, { origin: url.origin, hop });
+    if (outcome.more && hop < MAX_HOPS) {
+      const next = new URL(url);
+      next.searchParams.set("hop", String(hop + 1));
+      waitUntil(
+        fetch(next, { headers: { authorization: request.headers.get("authorization") ?? "" } }).catch((error) =>
+          console.error(`[jobs] ${job}: starting its follow-up`, error),
+        ),
+      );
+    }
+    // The job's own answer, as before; whether it carries on, in a header.
+    return NextResponse.json(outcome.result, { headers: { "X-Job-More": outcome.more ? "1" : "0" } });
   };
 
 export type JobView = {
@@ -141,6 +198,9 @@ export type JobView = {
     byName: string;
     error: string;
     result: unknown;
+    /** It stopped short and carries on (a follow-up, or the next run that day). */
+    continues: boolean;
+    businesses: number;
   } | null;
   lastFailure: { at: string; error: string } | null;
   /** Of the last 30 runs, how many failed. */
@@ -168,6 +228,8 @@ export async function jobsView(): Promise<JobView[]> {
               byName: last.byName,
               error: last.error,
               result: last.result,
+              continues: !!last.more,
+              businesses: last.businesses ?? 0,
             }
           : null,
         lastFailure: failed ? { at: failed.startedAt.toISOString(), error: failed.error } : null,

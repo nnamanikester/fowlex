@@ -234,4 +234,23 @@ describe("while the business only reads", () => {
     expect(within(sheet).getByText("Enter your PIN and the code from your email.")).toBeTruthy();
     expect(blocked).toHaveBeenCalledTimes(1);
   });
+
+  it("adds its first bank account, so it can withdraw: the password and a code, as ever", async () => {
+    const blocked = vi.fn();
+    server({ ...PANEL, bank: null, withdrawals: [] }, { "GET /api/banks": [{ code: "058", name: "GTBank" }] });
+    render(
+      <CanChangeProvider value={{ canChange: false, blocked }}>
+        <WithdrawSection />
+      </CanChangeProvider>,
+    );
+    const add = await screen.findByRole("button", { name: "Add the account" });
+    expect(add.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(add);
+    const sheet = await screen.findByRole("dialog", { name: "Bank account for withdrawals" });
+    const save = within(sheet).getAllByRole("button").at(-1)!;
+    // Waiting for the account, the password and the code: not for the subscription.
+    fireEvent.click(save);
+    expect(blocked).not.toHaveBeenCalled();
+    expect(within(sheet).getByText("Check the account, then enter your password and the code.")).toBeTruthy();
+  });
 });

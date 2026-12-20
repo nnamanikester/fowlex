@@ -14,6 +14,16 @@ export const SUPPORT_TOPIC_KEYS = Object.keys(SUPPORT_TOPICS) as SupportTopic[];
 export const SUPPORT_STATUSES = ["open", "waiting", "resolved"] as const;
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number];
 
+/** How soon a message needs an answer: its reply target comes from it (src/lib/help/sla.ts). */
+export const SUPPORT_PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type SupportPriority = (typeof SUPPORT_PRIORITIES)[number];
+export const PRIORITY_LABELS: Record<SupportPriority, string> = {
+  urgent: "Urgent",
+  high: "High",
+  normal: "Normal",
+  low: "Low",
+};
+
 export const STATUS_LABELS: Record<SupportStatus, string> = {
   open: "Open",
   waiting: "Answered",

@@ -1,4 +1,5 @@
 import { withoutSuspended } from "@/lib/businesses/standing";
+import { noteJobFailure } from "@/lib/tenancy/jobs";
 import "server-only";
 
 import { platformSettings } from "./platform";
@@ -150,10 +151,10 @@ export async function runDunning(
     await inBusiness(sub.businessId, async () => {
       await retry(sub.businessId, (sub.retriesDone ?? 0) + 1);
       retried++;
-    }).catch((error) => console.error("[billing] retrying", String(sub.businessId), error));
+    }).catch((error) => noteJobFailure(String(sub.businessId), error, "billing: retrying"));
   for (const sub of await withoutSuspended(overdue))
     await inBusiness(sub.businessId, async () => {
       if (await endGrace(sub.businessId, now, origin)) readOnly++;
-    }).catch((error) => console.error("[billing] ending grace", String(sub.businessId), error));
+    }).catch((error) => noteJobFailure(String(sub.businessId), error, "billing: ending grace"));
   return { retried, readOnly };
 }

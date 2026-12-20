@@ -306,6 +306,47 @@ renders show: dawn about `#ebdbdb`, golden hour `#ffc78c`, night `#4d6194`, with
 "Light and time of day". A house builds by bringing its bays in, in order, then its gables; the ground
 under a house is baked in the house's shadow, so bring the bays in quickly or fade the footprint.
 
+## Kit 2: the birds, the hero egg and props (9.9)
+
+All of it modelled by Fowlex in Blender through the Blender MCP, on the palette, light baked into
+vertex colours (no lightmap: these move) and lifted like the farm's. Together 286 KB of its 900 KB.
+Renders in `design/site/kit-birds-egg/`.
+
+| File                  | What it is                                                                                      | Size, triangles |
+| --------------------- | ----------------------------------------------------------------------------------------------- | --------------- |
+| `birds.glb`           | `ChickRig`, `GrowerRig`, `BroilerRig`, `LayerRig`: chick, grower and white broiler, brown layer | 102 KB, 1,794   |
+| `egg.glb`             | The hero egg (6 cm) and the chick that hatches from it                                          | 39 KB, 1,002    |
+| `props/egg-tray.glb`  | A paper pulp tray of 30 brown eggs (30 cm square)                                               | 35 KB, 1,692    |
+| `props/egg-crate.glb` | A green plastic tray of 30                                                                      | 39 KB, 1,740    |
+| `props/feed-bag.glb`  | A 25 kg woven feed bag, cream with a green band, no brand                                       | 17 KB, 228      |
+| `props/feeder.glb`    | A red tube feeder on its hanger                                                                 | 17 KB, 320      |
+| `props/drinker.glb`   | A red bell drinker on its cord                                                                  | 17 KB, 188      |
+| `props/pickup.glb`    | A generic teal single-cab pickup, no badges or make                                             | 21 KB, 552      |
+
+**The birds.** Each is a skinned mesh on a 9-bone rig (`Root`, `Body`, `Neck`, `Head`, `Tail`,
+`Wing.L`/`R`, `Leg.L`/`R`; the chick has no tail or comb), at real size: an adult broiler stands
+about 0.4 m. Three clips at 24 fps: `Idle` (2 s, a loop: breathing, head turns, tail), `Peck` (1 s:
+forward and down into the litter, and up), `Walk` (1 s, a loop: legs, a bob, the head forward and
+back). Each clip holds all four rigs' tracks under the same bone names, so it plays on whichever rig
+it's given (`mixer = new AnimationMixer(broilerRig)`). For a flock, clone a rig with
+`SkeletonUtils.clone` and offset each one's clip time so they don't move as one.
+
+**The egg.** `Egg` (the root) holds `EggCup`, `EggShard0`–`2` (the top, which sits on the cup and
+looks whole until it breaks), `EggCrack` (a dark zigzag; its `Crack` morph grows it from nothing to
+the whole line) and `EggChick`. One clip, `Hatch` (3 s, play once): the egg wobbles while the crack
+grows (to 1.2 s), the shards lift, tip out and land beside the cup (1.25–1.9 s), and the chick,
+curled small inside, rises with a soft squash and stretch and stands in the cup (to 3 s). Scale the
+root up for the hero shot. Animated meshes sit in unnamed child nodes of their named nodes; the
+`Crack` weights target `EggCrack`'s mesh.
+
+**Made by** `scripts/3d/blender/birds.py`, `egg.py` (after `birds.py`: it copies the chick) and
+`props.py`, baked by `bake-objects.py` and exported by `export-animated.py` (the props one file each,
+centred), then step 8. Bake the birds in rest pose (the script does), the egg's shell at frame 1 and
+its chick at frame 72, standing in the open: baked inside the closed shell it comes out dark.
+
+**Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
+props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
+
 ## First run (9.6)
 
 - The Blender MCP answered: a low-poly egg on a straw patch (a 12×8 sphere, a disc and 70 straws,

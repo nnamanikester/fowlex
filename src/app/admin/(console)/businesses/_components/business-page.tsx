@@ -23,6 +23,7 @@ import { done } from "@/components/kit/notify";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
 import { Timeline, type TimelineEvent } from "@/components/kit/timeline";
+import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -448,9 +449,12 @@ function PeopleTab({
         <ul className="divide-y divide-line">
           {profile.people.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
-              <span className="min-w-0">
-                <span className="block truncate font-semibold text-fg">{p.name}</span>
-                <span className="block truncate text-xs text-fg-subtle">{p.email}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Avatar name={p.name} size={32} src={p.photo} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold text-fg">{p.name}</span>
+                  <span className="block truncate text-xs text-fg-subtle">{p.email}</span>
+                </span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <Badge tone={p.role === "owner" ? "brand" : "neutral"}>{ROLE_LABELS[p.role as Role] ?? p.role}</Badge>

@@ -58,6 +58,10 @@ export async function farmAccessFrom(
 }
 
 /** Everyone in the business and every invite still waiting, for the users page, with the farms to give. */
+/** Where a person's photo is served (`/api/users/<membership>/photo`), or null with none. */
+export const photoUrl = (membershipId: string, photoAt: Date | null | undefined) =>
+  photoAt ? `/api/users/${membershipId}/photo?v=${photoAt.getTime()}` : null;
+
 export async function listTeam(actor: CurrentUser) {
   await connectDb();
   const [users, invites, farms] = await Promise.all([
@@ -75,8 +79,12 @@ export async function listTeam(actor: CurrentUser) {
     farmOptions(actor.businessId),
   ]);
   // When each last signed in is their account's (one sign-in, whichever business they open).
-  const accounts = await AccountModel.find({ _id: { $in: users.map((u) => u.accountId) } }, { lastLoginAt: 1 }).lean();
+  const accounts = await AccountModel.find(
+    { _id: { $in: users.map((u) => u.accountId) } },
+    { lastLoginAt: 1, photoAt: 1 },
+  ).lean();
   const lastLogin = new Map(accounts.map((a) => [String(a._id), a.lastLoginAt]));
+  const photoAt = new Map(accounts.map((a) => [String(a._id), a.photoAt]));
   // Inviters are owners on this team: name them from the list above rather than a second query.
   const names = new Map(users.map((u) => [String(u._id), u.name]));
   return {
@@ -91,6 +99,7 @@ export async function listTeam(actor: CurrentUser) {
       farms: describeAccess(accessOf(u), farms),
       lastLoginAt: lastLogin.get(String(u.accountId))?.toISOString() ?? null,
       isYou: String(u._id) === actor.id,
+      photo: photoUrl(String(u._id), photoAt.get(String(u.accountId))),
     })),
     invites: invites.map((i) => ({
       id: String(i._id),

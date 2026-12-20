@@ -14,6 +14,7 @@ import { connectDb } from "@/lib/db";
 import { tagRequest } from "@/lib/observability/tags";
 import { asPlatform, TenantError } from "@/lib/tenancy/context";
 import { PasskeyModel } from "@/models/passkey";
+import { adminDeviceOpen } from "./devices";
 import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
 
 export type { AdminUser };
@@ -45,6 +46,8 @@ async function lookUpAdmin(): Promise<AdminUser | null> {
     totpEnabledAt: 1,
   }).lean();
   if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion) return null;
+  // A device signed out from My account holds no session.
+  if (!(await adminDeviceOpen(claims.sessionId, String(user._id)))) return null;
   // A strong second step in use: an authenticator, or a passkey.
   if (!user.totpEnabledAt && !(await PasskeyModel.exists({ ownerType: "platform", ownerId: user._id }))) return null;
   return { id: String(user._id), name: user.name, email: user.email, role: user.role as AdminRole };

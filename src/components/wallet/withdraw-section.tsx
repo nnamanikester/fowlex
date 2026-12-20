@@ -136,7 +136,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
               <p className="text-sm text-fg-muted">Not added yet.</p>
             )}
             {panel.can.manage && (
-              <Button changes size="sm" variant="secondary" onClick={() => setOpen("bank")}>
+              <Button changes={!!panel.bank} size="sm" variant="secondary" onClick={() => setOpen("bank")}>
                 {panel.bank ? "Change the account" : "Add the account"}
               </Button>
             )}
@@ -230,7 +230,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
       )}
 
       {open === "withdraw" && <WithdrawSheet panel={panel} onClose={() => setOpen(null)} onDone={done} />}
-      {open === "bank" && <BankSheet onClose={() => setOpen(null)} onDone={done} />}
+      {open === "bank" && <BankSheet first={!panel.bank} onClose={() => setOpen(null)} onDone={done} />}
       {open === "pin" && <PinSheet reset={panel.pin.set} onClose={() => setOpen(null)} onDone={done} />}
       {open === "settings" && <SettingsSheet panel={panel} onClose={() => setOpen(null)} onDone={done} />}
       {open && typeof open === "object" && (
@@ -365,8 +365,11 @@ export function WithdrawSheet({ panel, onClose, onDone }: SheetProps & { panel: 
   );
 }
 
-/** Adding or changing the bank account: checked with the bank, then the password and a code. */
-export function BankSheet({ onClose, onDone }: SheetProps) {
+/**
+ * Adding or changing the bank account: checked with the bank, then the password and a code. The
+ * first one can be added while the business only reads (so it can withdraw); a change can't.
+ */
+export function BankSheet({ first = false, onClose, onDone }: SheetProps & { first?: boolean }) {
   const [bank, setBank] = React.useState<BankAccount | null>(null);
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
@@ -380,6 +383,7 @@ export function BankSheet({ onClose, onDone }: SheetProps) {
         <div className="space-y-2">
           <ActionFeedback action={action} />
           <Button
+            changes={!first}
             size="lg"
             fullWidth
             loading={action.busy}
