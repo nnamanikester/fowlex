@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { BillingSettings } from "./_components/billing-settings";
 import { FeeSettings } from "./_components/fee-settings";
-import { SupportSettings } from "./_components/support-settings";
+import { SlaSettings, SupportSettings } from "./_components/support-settings";
 import { Allowed } from "../../_components/coming-soon";
 import { PageHeader } from "@/components/kit";
 import { requireAdminPage } from "@/lib/admin/guard";
@@ -39,6 +39,7 @@ async function Settings() {
         <PageHeader title="Settings" description="How businesses reach Fowlex's support from the app." />
       )}
       {canAdmin(admin.role, "support.reply") && <SupportSettings />}
+      {canAdmin(admin.role, "support.reply") && <SlaSettings />}
       {billing && (
         <section aria-label="Fees" className="space-y-4">
           <h2 className="text-lg font-bold text-fg-heading">Fees</h2>

@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContactForm } from "./contact-form";
 import { forgetSupportContacts, HelpMenu } from "./help-menu";
 import { MyMessages, StillStuck } from "./my-messages";
+import { SEEN_EVENT } from "./write-back";
 import type { MyThread } from "@/lib/help/support";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }), usePathname: () => "/inventory" }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }), usePathname: () => "/inventory" }));
 vi.mock("@/lib/upload-client", () => ({ shrinkImage: async (f: File) => f }));
 Element.prototype.scrollIntoView ??= function () {};
 
@@ -81,6 +83,26 @@ describe("the Help menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Help centre/ }));
     expect(push).toHaveBeenCalledWith("/help");
+  });
+
+  it("shows Fowlex's new replies on the Help button and in the menu, until they're read", async () => {
+    serve(undefined, (c) =>
+      c.path === "/api/help/support/unread" ? new Response(JSON.stringify({ unread: 2 })) : undefined!,
+    );
+    inBusiness(<HelpMenu />);
+    const button = await screen.findByRole("button", { name: "Help, 2 new replies from Fowlex" });
+    expect(button.textContent).toBe("2");
+    fireEvent.click(button);
+    expect(await screen.findByRole("menuitem", { name: /Your messages \(2 new\)/ })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    window.dispatchEvent(new Event(SEEN_EVENT));
+    expect(await screen.findByRole("button", { name: "Help" })).toBeTruthy();
+    cleanup();
+    serve(undefined, (c) =>
+      c.path === "/api/help/support/unread" ? new Response(JSON.stringify({ unread: 1 })) : undefined!,
+    );
+    inBusiness(<HelpMenu />);
+    expect(await screen.findByRole("button", { name: "Help, a new reply from Fowlex" })).toBeTruthy();
   });
 
   it("hides a way Fowlex hasn't set up", async () => {
@@ -174,6 +196,7 @@ describe("your messages", () => {
       { id: "1", from: "person", byName: "Ada", text: "The feed doesn't show.", at: "2026-12-10T10:00:00.000Z" },
       { id: "2", from: "staff", byName: "Sade", text: "Tap Buy stock.", at: "2026-12-10T11:00:00.000Z" },
     ],
+    unread: 0,
   };
 
   it("shows each conversation with Fowlex's answers and where it stands", () => {
@@ -183,6 +206,48 @@ describe("your messages", () => {
     expect(card.getByText(/^You ·/)).toBeTruthy();
     expect(card.getByText(/^Sade, Fowlex ·/)).toBeTruthy();
     expect(card.getByText("Tap Buy stock.")).toBeTruthy();
+  });
+
+  it("marks a new reply, marks it read, and writes back in the conversation", async () => {
+    const calls = serve(undefined, (c) =>
+      c.path === "/api/help/support/t1" && c.body && (c.body as { message: string }).message === "fail"
+        ? new Response(JSON.stringify({ error: { code: "invalid", message: "Write at least 10 characters." } }), {
+            status: 400,
+          })
+        : c.path === "/api/help/support/unread"
+          ? new Response(JSON.stringify({ unread: 0 }))
+          : undefined!,
+    );
+    const seen = vi.fn();
+    window.addEventListener(SEEN_EVENT, seen);
+    render(
+      <MyMessages
+        threads={[
+          { ...thread, unread: 1 },
+          { ...thread, id: "t2", number: "SUP-2", status: "resolved", unread: 2 },
+        ]}
+      />,
+    );
+    expect(screen.getByText("New reply")).toBeTruthy();
+    expect(screen.getByText("2 new replies")).toBeTruthy();
+    await waitFor(() => expect(seen).toHaveBeenCalled());
+    expect(calls.find((c) => c.path === "/api/help/support/unread")).toMatchObject({ method: "POST" });
+    window.removeEventListener(SEEN_EVENT, seen);
+
+    expect(screen.getByLabelText("Still need help? Write back and we'll open it again")).toBeTruthy();
+    const box = screen.getByLabelText("Write back");
+    const send = within(box.closest("form")!).getByRole("button", { name: /Send/ });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "fail" } });
+    fireEvent.click(send);
+    expect(await screen.findByText("Write at least 10 characters.")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "It still doesn't show on farm 1." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls.filter((c) => c.path === "/api/help/support/t1").at(-1)!.body).toEqual({
+      message: "It still doesn't show on farm 1.",
+    });
+    expect((box as HTMLTextAreaElement).value).toBe("");
   });
 
   it("says so when there are none, and offers to ask", () => {

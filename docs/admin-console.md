@@ -584,3 +584,65 @@ the best consoles.
 - **Stripe** coupons: what a discount has cost, and its redemptions.
 - **Chargebee:** a price preview before a discount is applied.
 - **Linear:** views with counts.
+
+### Support
+
+**Jobs.**
+
+- **All day (support):** work through what's due first; take a message or hand it on; answer it, or note what was checked for the team; resolve it.
+- **When it's about money or a bug:** see the business beside the message (plan, subscription, where they were, their other messages), and look as the business to see what they see.
+- **Weekly:** keep the saved replies current; see what's late and what's tagged.
+
+**Audit of the old page.**
+
+- **A list, not an inbox.** One list sorted by status, with Open, Answered and Resolved chips and a search. There were no queues for "unassigned" or "mine", no counts, no unread state, and no way to see what's due.
+- **No targets.** Nothing said how long a person had waited, or which messages were late.
+- **Thin triage.** "Take it" or "let it go" only: it couldn't go to someone else. No priority, no tags.
+- **Notes looked like replies.** Notes were in their own list below the thread, so nothing showed when a note was written beside the conversation.
+- **No saved replies, no keys.** And each message opened on its own page, away from the list.
+- **One way only.** The person couldn't write back from the app: a reply went by email, and Answered meant nothing could come back.
+
+**Layout.**
+
+- **`/support`, tabs Inbox | Saved replies.** A row at the top says how many are open, late, due within the hour, unassigned and resolved today.
+- **Inbox:**
+  - **Queues across the top, each with a count:** Unassigned, Mine, Open (the default), Waiting on the business, Resolved, All.
+  - **The messages:** Fowlex's queues come in the order they're due (`slaOf`), the rest newest first.
+    - Each row shows the person and business, the topic, the last words ("You:" when it was us), the timer ("Due in 2h 15m", amber when close, "Late by 1h 30m" in red), the priority (unless normal), tags, and who's on it.
+    - Unread rows are bold, with a dot: the person wrote since you last read it.
+  - **Filters:** search (number, business, person, words; on the server), priority and tag. 50 a page from the server.
+  - **One message, beside the list on wide screens and in a sheet on narrow ones:**
+    - **Header:** number, status, timer and topic, then three pickers: On it (anyone on the support team, or nobody), Priority (urgent, high, normal, low), and Tags (add and remove). Resolve, or Open again.
+    - **About the business:** a band with the person, role, business (a link), plan and subscription, and **Look as this business**. More shows the email, the page they were on, the app and browser, their screenshot and their other messages.
+    - **The timeline:** their messages, our replies, and the team's notes, in time order. Notes are amber, with a lock and "Internal note".
+    - **The composer:** Reply or Internal note, never mistaken for each other.
+      - A reply is white, says it's "Emailed to … and shown in their app", and offers Saved replies, Send reply and Send and resolve.
+      - A note is amber, says it's "Never sent to …", and has Add note.
+      - ⌘↵ sends.
+  - **Keys:** j/k move and open, Enter opens, r reply, n note, e resolve, a take it, / search, Escape close. Typing in a box is never a command.
+- **Saved replies:** the most used first, with how often each was used and who last changed it. Add, Change and Remove. `{{name}}`, `{{business}}`, `{{number}}` and `{{agent}}` are filled in when one is used.
+- **Reply targets** (Settings, for now beside the support contacts): hours per priority (defaults 1, 4, 8 and 24). A higher priority can't be slower than a lower one. Each change needs a reason and is audited.
+- **The person's side:**
+  - Help in the app shows a badge for new replies, and "Your messages (2 new)".
+  - Your messages marks new replies ("New reply") and marks them read.
+  - Each conversation has **Write back**, which reopens it as Fowlex's turn and restarts the timer.
+
+**Data.**
+
+- `SupportRequest` gains:
+  - `priority` and `tags`;
+  - `firstResponseAt`;
+  - `awaitingSince`: when it became Fowlex's turn; the timer runs from it, and it's cleared by a reply;
+  - `seenBy`: per staff member, for unread;
+  - `personSeenAt`: for the person's badge.
+- New `SupportMacro` model, and `PlatformSettings.supportSla`.
+- Migration `2026-12-29-support-desk` fills these for older messages. It sets the timer only where the person wrote last on an open message, and is safe to run again.
+
+**Permissions.** Everything needs `support.reply`. Each change is audited: status, assignee, priority, tags, notes, replies, saved replies, and reply targets.
+
+**Taken from.**
+
+- **Front:** queues, assigning to anyone, notes set apart in amber on the same timeline, and saved replies with variables.
+- **Intercom:** the business beside the conversation, and the person writing back in the app.
+- **Zendesk / Help Scout:** reply targets by priority, counted down in the list.
+- **Linear:** j/k and one-letter commands.
