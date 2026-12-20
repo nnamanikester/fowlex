@@ -26,6 +26,11 @@ const schema = new Schema(
     reason: { type: String, default: "" },
     ip: { type: String, default: null },
     userAgent: { type: String, default: null },
+    /**
+     * The console request that wrote it: every row one action wrote shares it, and so do the
+     * business's own activity-log rows it changed (their `opId`). Null on rows from before.
+     */
+    requestId: { type: String, default: null },
     at: { type: Date, required: true, default: () => new Date() },
   },
   { minimize: false, versionKey: false },
@@ -34,6 +39,8 @@ schema.index({ at: -1 });
 schema.index({ adminId: 1, at: -1 });
 schema.index({ action: 1, at: -1 });
 schema.index({ "target.businessId": 1, at: -1 });
+schema.index({ "target.type": 1, "target.id": 1, at: -1 });
+schema.index({ requestId: 1 });
 
 // Append-only: a row is never changed or removed once written.
 const CHANGES = [

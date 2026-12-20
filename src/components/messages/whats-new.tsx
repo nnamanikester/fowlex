@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { MessageContent } from "@/lib/messages/content";
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
  * What's new from Fowlex (7.11): the slides, one at a time, each a picture, a title and a line or
  * two. On a phone they swipe (the strip snaps to each slide); on a computer arrows sit either side
  * (and ← → work); the dots say where you are and take you to a slide. The last slide's button puts
- * it away. The app shows it in a sheet once; the console's preview shows this same card, so what's
+ * it away; before that, Skip (beside the dots) and the × at the top put it away too, so a phone
+ * always has a way out. The app shows it in a sheet once; the console's preview shows this same card, so what's
  * previewed is what people see.
  */
 export function WhatsNewCard({
@@ -20,7 +21,7 @@ export function WhatsNewCard({
   className,
 }: {
   message: Pick<MessageContent, "title" | "slides">;
-  /** The last slide's button: put it away. */
+  /** Put it away: the last slide's button, Skip, and the ×. */
   onDone?: () => void;
   className?: string;
 }) {
@@ -46,9 +47,19 @@ export function WhatsNewCard({
         if (e.key === "ArrowLeft") go(at - 1);
       }}
     >
-      <p className="flex items-center gap-1.5 px-5 pt-4 text-xs font-semibold uppercase tracking-wide text-brand-fg">
-        <Sparkles className="size-3.5" aria-hidden /> New in Fowlex
-      </p>
+      <div className="flex items-center justify-between gap-3 pl-5 pr-2 pt-2">
+        <p className="flex items-center gap-1.5 pt-2 text-xs font-semibold uppercase tracking-wide text-brand-fg">
+          <Sparkles className="size-3.5" aria-hidden /> New in Fowlex
+        </p>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onDone}
+          className="focus-ring grid size-11 place-items-center rounded-full text-fg-muted hover:bg-surface-subtle hover:text-fg"
+        >
+          <X className="size-5" aria-hidden />
+        </button>
+      </div>
       <div className="relative">
         <div
           ref={strip}
@@ -106,26 +117,35 @@ export function WhatsNewCard({
         )}
       </div>
       <div className="flex items-center justify-between gap-3 px-5 pb-5 pt-3">
-        {slides.length > 1 ? (
-          <div role="tablist" aria-label="Slides" className="flex items-center gap-1.5">
-            {slides.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                aria-selected={i === at}
-                aria-label={`Slide ${i + 1}`}
-                onClick={() => go(i)}
-                className={cn(
-                  "focus-ring h-2 rounded-full transition-all",
-                  i === at ? "w-5 bg-brand" : "w-2 bg-line-strong hover:bg-fg-subtle",
-                )}
-              />
-            ))}
-          </div>
-        ) : (
-          <span />
-        )}
+        <div className="flex items-center gap-3">
+          {slides.length > 1 && (
+            <div role="tablist" aria-label="Slides" className="flex items-center gap-1.5">
+              {slides.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === at}
+                  aria-label={`Slide ${i + 1}`}
+                  onClick={() => go(i)}
+                  className={cn(
+                    "focus-ring h-2 rounded-full transition-all",
+                    i === at ? "w-5 bg-brand" : "w-2 bg-line-strong hover:bg-fg-subtle",
+                  )}
+                />
+              ))}
+            </div>
+          )}
+          {!last && (
+            <button
+              type="button"
+              onClick={onDone}
+              className="focus-ring -my-2 rounded-lg px-2 py-2 text-sm font-medium text-fg-muted hover:text-fg"
+            >
+              Skip
+            </button>
+          )}
+        </div>
         {last ? (
           <Button size="sm" onClick={onDone}>
             Got it
