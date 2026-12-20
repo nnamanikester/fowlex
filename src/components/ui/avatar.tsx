@@ -1,19 +1,41 @@
+"use client";
+
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Initials on a soft brand tile: people round with two letters, customers (businesses) squared with one. */
+/**
+ * Initials on a soft brand tile: people round with two letters, customers (businesses) squared with
+ * one. With `src` (a person's photo), the photo instead; the initials if it doesn't load.
+ */
 export function Avatar({
   name,
   shape = "circle",
   size = 32,
   className,
+  src,
 }: {
   name: string;
   shape?: "circle" | "square";
   size?: number;
   className?: string;
+  src?: string | null;
 }) {
+  const [broken, setBroken] = React.useState<string | null>(null);
+  if (src && broken !== src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        width={size}
+        height={size}
+        onError={() => setBroken(src)}
+        style={{ width: size, height: size }}
+        className={cn("shrink-0 object-cover", shape === "circle" ? "rounded-full" : "rounded-lg", className)}
+      />
+    );
   const initials =
     name
       .trim()

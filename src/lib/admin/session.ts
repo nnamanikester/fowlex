@@ -36,6 +36,8 @@ export type AdminClaims = {
   issuedAt: number;
   /** "Keep me signed in" was ticked: 30 days, idle or not. */
   remember: boolean;
+  /** The signed-in device (DeviceSession): signing it out ends this session. Missing on older ones. */
+  sessionId?: string;
 };
 
 /** What happens after the password: give a code, or set up an authenticator first. */
@@ -72,13 +74,20 @@ export async function signAdminSession(
     sessionVersion,
     authTime,
     remember = false,
-  }: Pick<AdminClaims, "adminId" | "sessionVersion" | "authTime"> & { remember?: boolean },
+    sessionId,
+  }: Pick<AdminClaims, "adminId" | "sessionVersion" | "authTime"> & { remember?: boolean; sessionId?: string },
   now: Date | number = Date.now(),
 ) {
   const iat = seconds(now);
   const { idle, max } = limits(remember);
   const exp = Math.min(iat + idle, authTime + max);
-  return new SignJWT({ typ: "admin", sv: sessionVersion, ats: authTime, ...(remember && { rem: true }) })
+  return new SignJWT({
+    typ: "admin",
+    sv: sessionVersion,
+    ats: authTime,
+    ...(remember && { rem: true }),
+    ...(sessionId && { sid: sessionId }),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(adminId)
     .setAudience(AUDIENCE)
@@ -109,7 +118,15 @@ export async function verifyAdminSession(
     const { idle, max } = limits(remember);
     const at = seconds(now);
     if (at - iat > idle || at - ats > max || iat > at + 60) return null;
-    return { adminId: sub, sessionVersion: sv, authTime: ats, issuedAt: iat, remember };
+    const sessionId = typeof payload.sid === "string" ? payload.sid : undefined;
+    return {
+      adminId: sub,
+      sessionVersion: sv,
+      authTime: ats,
+      issuedAt: iat,
+      remember,
+      ...(sessionId && { sessionId }),
+    };
   } catch {
     return null;
   }

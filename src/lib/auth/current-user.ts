@@ -43,6 +43,8 @@ export type CurrentUser = {
   role: Role;
   /** They've opened Fowlex from a phone's home screen before (Account.homeScreenAt). */
   onHomeScreen?: boolean;
+  /** When they set their photo (My account); null or missing with none. */
+  photoAt?: string | null;
   /**
    * Fowlex's support looking as this person (src/lib/admin/impersonate.ts): who, whether they may
    * only read, and when the visit ends.
@@ -84,6 +86,7 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     status: 1,
     sessionVersion: 1,
     homeScreenAt: 1,
+    photoAt: 1,
     totpEnabledAt: 1,
     twoStepGraceUntil: 1,
   }).lean();
@@ -122,6 +125,7 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     email: account.email,
     role,
     onHomeScreen: !!account.homeScreenAt,
+    photoAt: account.photoAt ? account.photoAt.toISOString() : null,
     ...(claims.sessionId && { sessionId: claims.sessionId }),
     ...(due && { twoStep: due.state, twoStepUntil: due.until ? due.until.toISOString() : null }),
     ...(visit && {

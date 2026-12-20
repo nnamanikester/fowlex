@@ -1,4 +1,7 @@
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+
+import { openAdminDevice } from "@/lib/admin/devices";
 
 import { logAdminEvent } from "@/lib/admin/audit";
 import { ADMIN_LOCK_AFTER, normaliseEmail, type Refusal } from "@/lib/admin/service";
@@ -64,9 +67,16 @@ export async function startSession(
   { remember = false, now = new Date() }: { remember?: boolean; now?: Date } = {},
 ) {
   await logAdminEvent("sign_in", { id: String(user._id), name: user.name, email: user.email }, { kind });
+  // A new signed-in device, for My account's list.
+  const userAgent = await headers()
+    .then((h) => h.get("user-agent") ?? "")
+    .catch(() => "");
+  const method = kind === "passkey" ? "passkey" : kind === "password" ? "password" : "two-step";
+  const sessionId = await openAdminDevice(String(user._id), { userAgent, method, remember, now });
   const token = await signAdminSession(
     {
       adminId: String(user._id),
+      sessionId,
       sessionVersion: user.sessionVersion,
       authTime: Math.floor(now.getTime() / 1000),
       remember,
