@@ -7,7 +7,10 @@ import { ADMIN_PENDING_MINUTES, type PendingClaims } from "./session";
 import { base32Decode, matchStep, newTotpSecret, otpauthUri } from "./totp";
 import { hashPassword, verifyPassword } from "@/lib/auth/hash";
 import { PASSWORD_MAX } from "@/lib/auth/password";
+import type { Types } from "mongoose";
+
 import { connectDb } from "@/lib/db";
+import { PasskeyModel } from "@/models/passkey";
 import { type AdminRole, type PlatformUserDocument, PlatformUserModel } from "@/models/platform-user";
 
 /**
@@ -57,7 +60,18 @@ async function signedIn(id: unknown, now: Date) {
   await PlatformUserModel.updateOne({ _id: id }, { failedLogins: 0, lockedUntil: null, lastLoginAt: now });
 }
 
-export type PasswordResult = { ok: true; user: PlatformUserDocument; stage: PendingClaims["stage"] } | Refusal;
+export type PasswordResult =
+  | {
+      ok: true;
+      user: PlatformUserDocument;
+      stage: PendingClaims["stage"];
+      /** What they can give next: an authenticator code, a passkey. */
+      methods: { code: boolean; passkey: boolean };
+    }
+  | Refusal;
+
+/** How many passkeys a member of staff has. */
+export const staffPasskeys = (adminId: Types.ObjectId | string) => PasskeyModel.countDocuments({ ownerType: "platform", ownerId: adminId });
 
 /**
  * Step one: the email and password. A wrong email and a wrong password get the same answer and take
@@ -74,11 +88,13 @@ export async function checkAdminPassword(email: string, password: string, now = 
   const matches = await verifyPassword(password, user?.passwordHash);
   if (!user || !matches) return user ? countFailure(user._id, now) : { ok: false, reason: "invalid" };
   if (user.status !== "active") return { ok: false, reason: "disabled" };
-  return { ok: true, user, stage: user.totpEnabledAt ? "code" : "enrol" };
+  const passkey = (await staffPasskeys(user._id)) > 0;
+  const code = !!user.totpEnabledAt;
+  return { ok: true, user, stage: code || passkey ? "code" : "enrol", methods: { code, passkey } };
 }
 
 /** The person a pending token is for, if it still holds: active, same session version, not locked. */
-async function pendingUser(pending: PendingClaims, fields?: string) {
+export async function pendingUser(pending: PendingClaims, fields?: string) {
   await connectDb();
   const query = PlatformUserModel.findById(pending.adminId);
   const user = await (fields ? query.select(fields) : query);
@@ -99,8 +115,7 @@ export async function checkAdminCode(
   now = new Date(),
 ): Promise<CodeResult> {
   const user = await pendingUser(pending, "+totpSecret +recoveryCodeHashes");
-  if (!user || pending.stage !== "code" || !user.totpEnabledAt || !user.totpSecret)
-    return { ok: false, reason: "start-again" };
+  if (!user || pending.stage !== "code") return { ok: false, reason: "start-again" };
   if (locked(user, now)) return { ok: false, reason: "locked", minutes: minutesLeft(user.lockedUntil!, now) };
 
   if (recoveryCode !== undefined) {
@@ -119,6 +134,8 @@ export async function checkAdminCode(
     return { ok: true, user, recoveryCodesLeft: used.recoveryCodeHashes.length };
   }
 
+  // Someone with only passkeys has no code to give.
+  if (!user.totpEnabledAt || !user.totpSecret) return countFailure(user._id, now);
   const step = matchStep(base32Decode(decryptSecret(user.totpSecret)), code, now, user.totpLastStep);
   // The step is kept in the same write that checks it's new: the same code sent twice at once works once.
   const fresh =
@@ -281,5 +298,63 @@ export async function resetPlatformPassword(email: string) {
     { returnDocument: "after" },
   );
   if (!user) return { ok: false as const, reason: "not_found" as const };
+  // Passkeys go too: the next sign-in sets up a second step afresh.
+  await PasskeyModel.deleteMany({ ownerType: "platform", ownerId: user._id });
   return { ok: true as const, user, password };
+}
+
+/**
+ * A passkey signed in or answered the second step for this member of staff: counted as a whole
+ * sign-in (the wrong-try count starts again), unless they're turned off or locked out.
+ */
+export async function passkeySignedIn(adminId: unknown, now = new Date()): Promise<CodeResult> {
+  await connectDb();
+  const user = await PlatformUserModel.findById(adminId);
+  if (!user || user.status !== "active") return { ok: false, reason: "disabled" };
+  if (locked(user, now)) return { ok: false, reason: "locked", minutes: minutesLeft(user.lockedUntil!, now) };
+  await signedIn(user._id, now);
+  return { ok: true, user, recoveryCodesLeft: null };
+}
+
+/** A wrong passkey for someone between their password and second step counts like a wrong code. */
+export const passkeyFailed = (adminId: unknown, now = new Date()) => countFailure(adminId, now);
+
+/**
+ * Finishing a first sign-in with a passkey instead of an authenticator app (and, after a one-time
+ * password, their own new password): ten recovery codes, shown once.
+ */
+export async function enrolWithPasskey(
+  pending: PendingClaims,
+  { password }: { password?: unknown },
+  addPasskey: () => Promise<unknown>,
+  now = new Date(),
+): Promise<EnrolResult> {
+  const user = await pendingUser(pending, "+passwordHash");
+  if (!user || pending.stage !== "enrol" || user.totpEnabledAt) return { ok: false, reason: "start-again" };
+  if (locked(user, now)) return { ok: false, reason: "locked", minutes: minutesLeft(user.lockedUntil!, now) };
+  let passwordHash: string | undefined;
+  if (user.mustChangePassword) {
+    if (typeof password !== "string" || password.length < ADMIN_PASSWORD_MIN || password.length > PASSWORD_MAX)
+      return { ok: false, reason: "weak-password" };
+    if (await verifyPassword(password, user.passwordHash)) return { ok: false, reason: "same-password" };
+    passwordHash = await hashPassword(password);
+  }
+  try {
+    await addPasskey();
+  } catch {
+    return countFailure(user._id, now);
+  }
+  const recoveryCodes = newRecoveryCodes();
+  const done = await PlatformUserModel.findOneAndUpdate(
+    { _id: user._id },
+    {
+      recoveryCodeHashes: recoveryCodes.map(hashRecoveryCode),
+      ...(passwordHash && { passwordHash, mustChangePassword: false }),
+      failedLogins: 0,
+      lockedUntil: null,
+      lastLoginAt: now,
+    },
+    { returnDocument: "after" },
+  );
+  return { ok: true, user: done!, recoveryCodes };
 }

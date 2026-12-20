@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type AdminUser, setAdmin, withAdminContext } from "./context";
 import { checkAdminPassword } from "./service";
 import { changeRole, inviteStaff, listStaff, resetAuthenticator, setStatus } from "./staff";
+import { PasskeyModel } from "@/models/passkey";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { PlatformUserModel } from "@/models/platform-user";
 import { makePlatformUser } from "@/test/admin";
@@ -131,24 +132,36 @@ describe("changing staff", () => {
     await expect(as(ada, () => setStatus(bo.id, "paused"))).rejects.toMatchObject({ status: 400 });
   });
 
-  it("resets an authenticator: sessions end, codes go, set up again at next sign-in", async () => {
+  it("resets an authenticator and passkeys, with a reason: sessions end, codes go, set up again at next sign-in", async () => {
     const ada = await makePlatformUser();
     const bo = await makePlatformUser({ email: "bo@fowlex.com", role: "sales" });
-    await as(ada, () => resetAuthenticator(bo.id));
+    await PasskeyModel.create({
+      ownerType: "platform",
+      ownerId: bo.id,
+      credentialId: "bo-key",
+      publicKey: Buffer.from("x"),
+      name: "Bo's phone",
+      rpId: "admin.fowlex.com",
+    });
+    await expect(as(ada, () => resetAuthenticator(bo.id))).rejects.toMatchObject({ code: "reason_required" });
+    await as(ada, () => resetAuthenticator(bo.id, "Lost his phone on the bus"));
+    expect(await PasskeyModel.countDocuments()).toBe(0);
     const after = (await reload(bo.id))!;
     expect(after).toMatchObject({ totpSecret: null, totpEnabledAt: null, totpLastStep: -1, sessionVersion: 1 });
     expect(after.recoveryCodeHashes).toEqual([]);
     expect(await checkAdminPassword("bo@fowlex.com", "a-long-staff-password")).toMatchObject({ stage: "enrol" });
     expect(await AdminAuditModel.findOne().lean()).toMatchObject({
       kind: "reset_authenticator",
-      after: { enrolled: false },
+      reason: "Lost his phone on the bus",
+      before: { enrolled: true, passkeys: 1 },
+      after: { enrolled: false, passkeys: 0 },
     });
   });
 
   it("answers 404 for someone who isn't on the staff", async () => {
     const ada = await makePlatformUser();
     await expect(as(ada, () => changeRole("6750a1b2c3d4e5f6a7b8c9d0", "sales"))).rejects.toMatchObject({ status: 404 });
-    await expect(as(ada, () => resetAuthenticator("nope"))).rejects.toMatchObject({ status: 404 });
+    await expect(as(ada, () => resetAuthenticator("nope", "Lost his phone on the bus"))).rejects.toMatchObject({ status: 404 });
   });
 
   it("lists the staff, marking who's looking", async () => {

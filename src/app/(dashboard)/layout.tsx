@@ -25,6 +25,9 @@ import { farmIdsOf } from "@/lib/farms/service";
 import { Notices } from "@/components/notices";
 import { OnFarm } from "@/components/on-farm";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { TwoStepGate } from "@/components/two-step/gate";
+import { LATER_COOKIE } from "@/lib/auth/two-step";
 import { setupPending } from "@/lib/onboarding/setup";
 
 /**
@@ -44,6 +47,12 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   const { id, accountId, name, email, role, businessId, access, allFarms = false, onHomeScreen = false } = user;
   // A business that just signed up: its owners set it up first (staff who join never see setup).
   if (role === "owner" && (await setupPending(businessId))) redirect("/setup");
+  // Owners and finance without two-step sign-in are asked to set it up, in place of the page: they
+  // may say "Not now" (for a day) during their week's grace, and not after.
+  const askTwoStep =
+    user.twoStep && (user.twoStep === "due" || !(await cookies()).get(LATER_COOKIE))
+      ? { state: user.twoStep, until: user.twoStepUntil ?? null }
+      : null;
   // Every farm in view: the batches and the stock of each of them.
   const inView = await farmIdsOf(user);
   const each = <T,>(load: (farmId: string) => Promise<T[]>) =>
@@ -117,7 +126,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <OnFarm farmId={null}>
         <DashboardShell banner={banner} nudge={<InstallBanner />}>
           <Notices />
-          {children}
+          {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}
         </DashboardShell>
       </OnFarm>
     </WorkspaceProvider>

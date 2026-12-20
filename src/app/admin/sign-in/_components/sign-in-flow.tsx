@@ -2,13 +2,27 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { KeyRound } from "lucide-react";
 
 import { AuthHeading, Field, FormAlert, PasswordInput } from "@/components/auth";
 import { CopyButton } from "@/components/kit/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type AuthError, authRequest } from "@/lib/auth/client";
+import {
+  autofillWorks,
+  cancelled,
+  deviceHasPasskeys,
+  makePasskey,
+  signInWithPasskey,
+  stopPasskeyPrompt,
+  usePasskeysWork,
+} from "@/lib/auth/passkey-client";
 import { safeRedirect } from "@/lib/auth/paths";
+
+/** What the person can give after their password. */
+type Methods = { code: boolean; passkey: boolean };
+const PASSKEY = { optionsPath: "/api/sign-in/passkey/options", verifyPath: "/api/sign-in/passkey" };
 
 type Step = "password" | "code" | "enrol" | "codes";
 type Enrolment = {
@@ -22,10 +36,10 @@ type Enrolment = {
 const PASSWORD_MIN = 12;
 
 /**
- * Signing in to the console, one step a screen: email and password, then always a code from an
- * authenticator app (or a recovery code). Someone without an authenticator sets one up first
- * (scan, confirm a code, and a new password after a one-time one), then sees their recovery codes
- * once.
+ * Signing in to the console, one step a screen: email and password, then a passkey or a code from
+ * an authenticator app (or a recovery code). A passkey alone signs in too, from the first screen.
+ * Someone with neither sets one up first (a passkey where the device can keep one, else an app;
+ * and a new password after a one-time one), then sees their recovery codes once.
  */
 export function SignInFlow() {
   const params = useSearchParams();
@@ -33,6 +47,7 @@ export function SignInFlow() {
   const [step, setStep] = React.useState<Step>("password");
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [recoveryCodes, setRecoveryCodes] = React.useState<string[]>([]);
+  const [methods, setMethods] = React.useState<Methods>({ code: true, passkey: false });
 
   const home = safeRedirect(params.get("redirect"));
   const enter = () => {
@@ -64,7 +79,15 @@ export function SignInFlow() {
   ) : null;
 
   if (step === "code")
-    return <CodeStep alert={alert} onDone={enter} onFailure={refused} onStart={() => setFailure(null)} />;
+    return (
+      <CodeStep
+        alert={alert}
+        methods={methods}
+        onDone={enter}
+        onFailure={refused}
+        onStart={() => setFailure(null)}
+      />
+    );
   if (step === "enrol")
     return (
       <EnrolStep
@@ -78,21 +101,78 @@ export function SignInFlow() {
       />
     );
   if (step === "codes") return <RecoveryCodes codes={recoveryCodes} onDone={enter} />;
-  return <PasswordStep alert={alert} onNext={moveTo} onFailure={refused} onStart={() => setFailure(null)} />;
+  return (
+    <PasswordStep
+      alert={alert}
+      onNext={(next, m) => {
+        if (m) setMethods(m);
+        moveTo(next);
+      }}
+      onSignedIn={enter}
+      onFailure={refused}
+      onStart={() => setFailure(null)}
+    />
+  );
 }
 
 type StepProps = { alert: React.ReactNode; onFailure: (e: unknown) => void; onStart: () => void };
 
-function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNext: (step: Step) => void }) {
+function PasswordStep({
+  alert,
+  onNext,
+  onSignedIn,
+  onFailure,
+  onStart,
+}: StepProps & { onNext: (step: Step, methods?: Methods) => void; onSignedIn: () => void }) {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [remember, setRemember] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [usingPasskey, setUsingPasskey] = React.useState(false);
+  const passkeys = usePasskeysWork();
+  const rememberRef = React.useRef(remember);
+  React.useEffect(() => {
+    rememberRef.current = remember;
+  }, [remember]);
+
+  // Where the browser can, the email field offers the person's passkeys as they tap it.
+  React.useEffect(() => {
+    let live = true;
+    void autofillWorks().then(async (works) => {
+      if (!works || !live) return;
+      try {
+        await signInWithPasskey(PASSKEY, "sign-in", { autofill: true, extra: { remember: rememberRef.current } });
+        onSignedIn();
+      } catch (error) {
+        if (live && !cancelled(error)) onFailure(error);
+      }
+    });
+    return () => {
+      live = false;
+      stopPasskeyPrompt();
+    };
+    // Once per visit to this step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const passkeySignIn = async () => {
+    onStart();
+    stopPasskeyPrompt();
+    setUsingPasskey(true);
+    try {
+      await signInWithPasskey(PASSKEY, "sign-in", { extra: { remember } });
+      onSignedIn();
+    } catch (error) {
+      if (!cancelled(error)) onFailure(error);
+    } finally {
+      setUsingPasskey(false);
+    }
+  };
   return (
     <>
       <AuthHeading
         title="Sign in to Fowlex Admin"
-        description="For Fowlex staff. You'll need your authenticator app."
+        description="For Fowlex staff. You'll need your passkey or authenticator app."
       />
       <form
         noValidate
@@ -102,12 +182,13 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
           onStart();
           setBusy(true);
           try {
-            const { next } = await authRequest<{ next: "code" | "enrol" }>("/api/sign-in", "POST", {
-              email: email.trim(),
-              password,
-              remember,
-            });
-            onNext(next);
+            stopPasskeyPrompt();
+            const { next, methods } = await authRequest<{ next: "code" | "enrol"; methods?: Methods }>(
+              "/api/sign-in",
+              "POST",
+              { email: email.trim(), password, remember },
+            );
+            onNext(next, methods);
           } catch (error) {
             onFailure(error);
           } finally {
@@ -121,7 +202,7 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
             <Input
               {...a11y}
               type="email"
-              autoComplete="username"
+              autoComplete="username webauthn"
               autoCapitalize="none"
               spellCheck={false}
               autoFocus
@@ -157,6 +238,12 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
         <Button type="submit" fullWidth loading={busy} disabled={!email.trim() || !password}>
           Continue
         </Button>
+        {passkeys && (
+          <Button type="button" variant="secondary" fullWidth loading={usingPasskey} onClick={() => void passkeySignIn()}>
+            <KeyRound className="size-4" aria-hidden />
+            Sign in with a passkey
+          </Button>
+        )}
       </form>
     </>
   );
@@ -165,20 +252,48 @@ function PasswordStep({ alert, onNext, onFailure, onStart }: StepProps & { onNex
 /** Six digits, as people type them: spaces allowed, nothing else. */
 const digitsOnly = (value: string) => value.replace(/[^\d ]/g, "").slice(0, 7);
 
-function CodeStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: () => void }) {
-  const [recovery, setRecovery] = React.useState(false);
+function CodeStep({
+  alert,
+  methods,
+  onDone,
+  onFailure,
+  onStart,
+}: StepProps & { methods: Methods; onDone: () => void }) {
+  // Someone with only a passkey types a recovery code if they type anything.
+  const [recovery, setRecovery] = React.useState(!methods.code);
   const [value, setValue] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [usingPasskey, setUsingPasskey] = React.useState(false);
+  const passkey = async () => {
+    onStart();
+    setUsingPasskey(true);
+    try {
+      await signInWithPasskey(PASSKEY, "two-step");
+      onDone();
+    } catch (error) {
+      if (!cancelled(error)) onFailure(error);
+    } finally {
+      setUsingPasskey(false);
+    }
+  };
   return (
     <>
       <AuthHeading
-        title={recovery ? "Use a recovery code" : "Enter your code"}
+        title={methods.passkey ? "Confirm it's you" : recovery ? "Use a recovery code" : "Enter your code"}
         description={
-          recovery
-            ? "One of the ten codes you saved when you set up your authenticator. Each works once."
-            : "Open your authenticator app and type the 6-digit code for Fowlex Admin."
+          methods.passkey
+            ? "Use your passkey, or a code, to finish signing in."
+            : recovery
+              ? "One of the ten codes you saved when you set up your authenticator. Each works once."
+              : "Open your authenticator app and type the 6-digit code for Fowlex Admin."
         }
       />
+      {methods.passkey && (
+        <Button type="button" fullWidth loading={usingPasskey} className="mb-5" onClick={() => void passkey()}>
+          <KeyRound className="size-4" aria-hidden />
+          Use my passkey
+        </Button>
+      )}
       <form
         noValidate
         className="space-y-5"
@@ -228,19 +343,27 @@ function CodeStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: (
             )
           }
         </Field>
-        <Button type="submit" fullWidth loading={busy} disabled={!value.trim()}>
+        <Button
+          type="submit"
+          variant={methods.passkey ? "secondary" : "primary"}
+          fullWidth
+          loading={busy}
+          disabled={!value.trim()}
+        >
           Sign in
         </Button>
-        <button
-          type="button"
-          className="focus-ring w-full rounded-md text-center text-sm font-semibold text-brand-fg hover:underline"
-          onClick={() => {
-            setRecovery(!recovery);
-            setValue("");
-          }}
-        >
-          {recovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
-        </button>
+        {methods.code && (
+          <button
+            type="button"
+            className="focus-ring w-full rounded-md text-center text-sm font-semibold text-brand-fg hover:underline"
+            onClick={() => {
+              setRecovery(!recovery);
+              setValue("");
+            }}
+          >
+            {recovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
+          </button>
+        )}
       </form>
     </>
   );
@@ -251,6 +374,24 @@ function EnrolStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: 
   const [code, setCode] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  // A passkey first where this device can keep one; the app otherwise, or on request.
+  const [way, setWay] = React.useState<"passkey" | "app" | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    void deviceHasPasskeys().then((yes) => live && setWay(yes ? "passkey" : "app"));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const switchWay = (
+    <button
+      type="button"
+      className="focus-ring w-full rounded-md text-center text-sm font-semibold text-brand-fg hover:underline"
+      onClick={() => setWay(way === "passkey" ? "app" : "passkey")}
+    >
+      {way === "passkey" ? "Use an authenticator app instead" : "Use a passkey instead"}
+    </button>
+  );
 
   // A new secret each time this step opens; only the last one made counts.
   React.useEffect(() => {
@@ -266,6 +407,59 @@ function EnrolStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: 
   }, []);
 
   const shortPassword = !!enrolment?.mustChangePassword && password.length < PASSWORD_MIN;
+  const newPassword = enrolment?.mustChangePassword && (
+    <Field
+      id="new-password"
+      label="Choose your own password"
+      hint={`At least ${PASSWORD_MIN} characters. It replaces the one you were given.`}
+    >
+      {(a11y) => (
+        <PasswordInput
+          {...a11y}
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+  if (enrolment && way === "passkey")
+    return (
+      <>
+        <AuthHeading
+          title="Add a passkey"
+          description="Sign in to the console with your fingerprint, face or device PIN. It only works on Fowlex Admin, so nobody can trick you into using it elsewhere."
+        />
+        <form
+          noValidate
+          className="space-y-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            onStart();
+            setBusy(true);
+            try {
+              const { recoveryCodes } = await makePasskey<{ recoveryCodes: string[] }>(
+                { optionsPath: PASSKEY.optionsPath, savePath: PASSKEY.verifyPath },
+                { purpose: "enrol", name: "Passkey", ...(enrolment.mustChangePassword && { password }) },
+              );
+              onDone(recoveryCodes);
+            } catch (error) {
+              if (!cancelled(error)) onFailure(error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {alert}
+          {newPassword}
+          <Button type="submit" fullWidth loading={busy} disabled={shortPassword}>
+            <KeyRound className="size-4" aria-hidden />
+            Add a passkey and sign in
+          </Button>
+          {switchWay}
+        </form>
+      </>
+    );
   return (
     <>
       <AuthHeading
@@ -325,22 +519,7 @@ function EnrolStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: 
             </li>
             <li>Type the 6-digit code it shows.</li>
           </ol>
-          {enrolment.mustChangePassword && (
-            <Field
-              id="new-password"
-              label="Choose your own password"
-              hint={`At least ${PASSWORD_MIN} characters. It replaces the one you were given.`}
-            >
-              {(a11y) => (
-                <PasswordInput
-                  {...a11y}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              )}
-            </Field>
-          )}
+          {newPassword}
           <Field id="code" label="Code from the app">
             {(a11y) => (
               <Input
@@ -357,6 +536,7 @@ function EnrolStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: 
           <Button type="submit" fullWidth loading={busy} disabled={!code.trim() || shortPassword}>
             Turn on and sign in
           </Button>
+          {way && switchWay}
         </form>
       )}
     </>
