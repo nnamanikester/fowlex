@@ -22,6 +22,7 @@ import { FarmModel } from "@/models/farm";
 import { HouseModel } from "@/models/house";
 import { SupportRequestModel } from "@/models/support-request";
 import { UserModel } from "@/models/user";
+import { AccountModel } from "@/models/account";
 import { twoStepOn } from "./two-step-reset";
 import { WalletSecurityModel } from "@/models/wallet-security";
 
@@ -78,10 +79,15 @@ export async function businessProfile(id: string) {
       workOutEntitlements(businessId),
       businessWallet(businessId),
     ]);
-    const [lines, twoStep] = await Promise.all([
+    const [lines, twoStep, withPhotos] = await Promise.all([
       transactionsOf(wallet._id, 20),
       twoStepOn(people.map((p) => p.accountId)),
+      AccountModel.find(
+        { _id: { $in: people.map((p) => p.accountId) }, photoAt: { $ne: null } },
+        { photoAt: 1 },
+      ).lean(),
     ]);
+    const photos = new Map(withPhotos.map((a) => [String(a._id), a.photoAt as Date]));
     const housesOf = new Map<string, number>();
     for (const h of houses) housesOf.set(String(h.farmId), (housesOf.get(String(h.farmId)) ?? 0) + 1);
     const usage = await Promise.all(
@@ -117,6 +123,9 @@ export async function businessProfile(id: string) {
         status: p.status,
         since: iso(p.createdAt),
         twoStep: twoStep.has(String(p.accountId)),
+        photo: photos.get(String(p.accountId))
+          ? `/api/businesses/${businessId}/people/${String(p._id)}/photo?v=${photos.get(String(p.accountId))!.getTime()}`
+          : null,
       })),
       farms: farms.map((f) => ({
         id: String(f._id),

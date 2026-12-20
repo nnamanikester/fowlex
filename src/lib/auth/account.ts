@@ -85,9 +85,9 @@ export async function updateProfile(accountId: string, input: { name?: unknown; 
 /** A new photo (already shrunk in the browser), or none. */
 export async function setPhoto(accountId: string, file: unknown, now = new Date()) {
   if (!(file instanceof Blob)) throw new HttpError(400, "invalid", "Choose a photo.", "photo");
-  if (!PHOTO_TYPES.includes(file.type))
-    throw new HttpError(400, "invalid", "Use a JPEG, PNG or WebP photo.", "photo");
-  if (file.size > PHOTO_MAX_BYTES) throw new HttpError(413, "too_big", "That photo is too big. Try a smaller one.", "photo");
+  if (!PHOTO_TYPES.includes(file.type)) throw new HttpError(400, "invalid", "Use a JPEG, PNG or WebP photo.", "photo");
+  if (file.size > PHOTO_MAX_BYTES)
+    throw new HttpError(413, "too_big", "That photo is too big. Try a smaller one.", "photo");
   await connectDb();
   const bytes = Buffer.from(await file.arrayBuffer());
   await AccountModel.updateOne({ _id: accountId }, { photo: bytes, photoType: file.type, photoAt: now });
@@ -221,3 +221,22 @@ export async function confirmEmailChange(accountId: string, input: unknown, orig
   );
   return { email };
 }
+
+/**
+ * A person's photo, by their membership in `businessId` (their team sees it in lists, the console
+ * on the business's People). Null when they're not in that business, or have no photo.
+ */
+export async function memberPhoto(businessId: string, membershipId: string) {
+  if (!Types.ObjectId.isValid(membershipId) || !Types.ObjectId.isValid(businessId)) return null;
+  await connectDb();
+  const member = await UserModel.findOne({ _id: membershipId, businessId }, { accountId: 1 })
+    .setOptions(ALL_BUSINESSES)
+    .lean();
+  return member ? photoOf(String(member.accountId)) : null;
+}
+
+/** A photo as an image answer: private, kept a day (its address changes when it does). */
+export const photoResponse = (photo: { bytes: Buffer; type: string }) =>
+  new Response(new Uint8Array(photo.bytes), {
+    headers: { "Content-Type": photo.type, "Cache-Control": "private, max-age=86400" },
+  });

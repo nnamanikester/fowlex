@@ -1,4 +1,4 @@
-import { photoOf, removePhoto, setPhoto } from "@/lib/auth/account";
+import { photoOf, photoResponse, removePhoto, setPhoto } from "@/lib/auth/account";
 import { apiRoute, HttpError, requireSession } from "@/lib/auth/guard";
 import { requireSelf } from "@/lib/auth/self";
 
@@ -7,9 +7,7 @@ export const GET = apiRoute(async () => {
   const user = await requireSession();
   const photo = await photoOf(user.accountId);
   if (!photo) throw new HttpError(404, "not_found", "No photo.");
-  return new Response(new Uint8Array(photo.bytes), {
-    headers: { "Content-Type": photo.type, "Cache-Control": "private, max-age=86400" },
-  });
+  return photoResponse(photo);
 });
 
 /** A new photo: `photo` in a form, a small image the browser shrank first. */

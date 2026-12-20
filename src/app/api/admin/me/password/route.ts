@@ -29,7 +29,13 @@ export const POST = adminRoute(async (request: Request) => {
   if (claims)
     response.cookies.set(
       adminCookie(
-        await signAdminSession({ adminId: admin.id, sessionVersion, authTime: claims.authTime, remember: claims.remember }),
+        await signAdminSession({
+          adminId: admin.id,
+          sessionVersion,
+          authTime: claims.authTime,
+          remember: claims.remember,
+          sessionId: claims.sessionId,
+        }),
         claims.remember,
       ),
     );
