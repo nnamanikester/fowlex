@@ -220,10 +220,16 @@ export type BatchPnl = Pnl & {
 };
 
 /** Every batch's (of the scope's farms) profit over its whole life, with its cost per bird and per kg. */
-export async function batchesPnl(scope: Scope, basis: Basis, today: string): Promise<BatchPnl[]> {
+export async function batchesPnl(
+  scope: Scope,
+  basis: Basis,
+  today: string,
+  /** Just these batches (the Overview's growing ones): each is worked out the same, the rest skipped. */
+  { only }: { only?: string[] } = {},
+): Promise<BatchPnl[]> {
   await connectDb();
   const farms = await farmsOf(scope);
-  const batches = await BatchModel.find({ farmId: { $in: farms } })
+  const batches = await BatchModel.find({ farmId: { $in: farms }, ...(only && { _id: { $in: only } }) })
     .sort({ placedOn: -1, code: -1 })
     .lean();
   if (!batches.length) return [];

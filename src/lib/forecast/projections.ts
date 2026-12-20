@@ -105,7 +105,8 @@ export async function batchProjections(scope: Scope, today: string): Promise<Pro
     projectionPrice(scope.businessId, today),
     feedKoboPerKg(scope, today),
     sharedKoboPerDay(scope, today),
-    growing.length ? batchesPnl(scope, "accrual", today) : Promise.resolve([]),
+    // Only the batches still growing: a business's whole history isn't needed for what's ahead.
+    growing.length ? batchesPnl(scope, "accrual", today, { only: growing.map((b) => b.id) }) : Promise.resolve([]),
     Promise.all(growing.map((b) => listLogs(b.farmId, b.id))),
   ]);
   const live = growing.reduce((n, b) => n + b.liveBirds, 0);
