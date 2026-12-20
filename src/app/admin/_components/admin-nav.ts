@@ -1,6 +1,7 @@
 import {
   ArrowUpFromLine,
   Building2,
+  ChartColumn,
   CircleHelp,
   FileArchive,
   Gauge,
@@ -170,6 +171,15 @@ export const ADMIN_GROUPS: AdminNavGroup[] = [
         keywords: "jobs cron webhooks replay emails bounces maintenance notice rollout",
         about:
           "Scheduled jobs and Run now, Paystack webhooks and replay, email bounces, the maintenance notice and feature rollouts.",
+      },
+      {
+        href: "/usage",
+        label: "Feature usage",
+        icon: ChartColumn,
+        anyOf: ["operations.read"],
+        key: "f",
+        keywords: "usage features adoption analytics insight",
+        about: "How many businesses used each part of Fowlex in the last 30 days: counts only, never who or what.",
       },
       {
         href: "/settings",
