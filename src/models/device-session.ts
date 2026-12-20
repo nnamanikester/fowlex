@@ -7,9 +7,11 @@ import { type InferSchemaType, model, models, Schema, type Model, type Types } f
  * The account's, so no business owns it; MongoDB drops it when the session would have run out.
  */
 const schema = new Schema({
-  accountId: { type: Schema.Types.ObjectId, ref: "Account", required: true },
-  /** The membership the session opened (switching business makes a new one). */
-  userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  /** A person in the app: their account, and the membership the session opened. */
+  accountId: { type: Schema.Types.ObjectId, ref: "Account", default: null },
+  userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  /** Or a member of Fowlex's staff, signed in to the console. */
+  adminId: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   /** The browser's user agent, cut short: what the list names the device by. */
   userAgent: { type: String, default: "" },
   /** How they signed in: a password alone, a password and a second step, or a passkey. */
@@ -20,6 +22,7 @@ const schema = new Schema({
   expiresAt: { type: Date, required: true },
 });
 schema.index({ accountId: 1, endedAt: 1 });
+schema.index({ adminId: 1, endedAt: 1 }, { partialFilterExpression: { adminId: { $type: "objectId" } } });
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export type DeviceSession = InferSchemaType<typeof schema> & { _id: Types.ObjectId };

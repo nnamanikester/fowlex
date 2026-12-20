@@ -127,6 +127,7 @@ describe("getCurrentUser", () => {
       email: "ada@fowlex.com",
       role: "manager",
       onHomeScreen: false,
+      photoAt: null,
     });
   });
 

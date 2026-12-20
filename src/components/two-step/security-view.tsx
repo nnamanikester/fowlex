@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Laptop, LogOut, Pencil, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { BackupCodes } from "./backup-codes";
+import { DevicesPanel } from "./devices-panel";
 import { PasswordPrompt } from "./password-prompt";
 import { TwoStepSetup } from "./setup";
 import { FormAlert } from "@/components/auth";
@@ -36,7 +37,6 @@ const when = new Intl.DateTimeFormat("en-NG", {
   timeZone: "Africa/Lagos",
 });
 const at = (iso: string) => when.format(new Date(iso));
-const METHOD = { password: "Password", "two-step": "Password and second step", passkey: "Passkey" } as const;
 
 type Pending =
   | { kind: "add" }
@@ -55,26 +55,13 @@ export function SecurityView({ data }: { data: SecurityData }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [codes, setCodes] = React.useState<string[] | null>(null);
-  const [problem, setProblem] = React.useState<string | null>(null);
   const canPasskey = usePasskeysWork();
 
   const refresh = () => router.refresh();
   const close = () => setPending(null);
   const strong = data.passkeys.length + (data.authenticator ? 1 : 0);
-  const act = async (fn: () => Promise<unknown>, done: string) => {
-    setProblem(null);
-    try {
-      await fn();
-      toast.success(done);
-      refresh();
-    } catch (error) {
-      setProblem((error as AuthError).message);
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {problem && <FormAlert title={problem} />}
       <Panel
         label="Two-step sign-in"
         title="Two-step sign-in"
@@ -190,54 +177,11 @@ export function SecurityView({ data }: { data: SecurityData }) {
         <p className="text-sm text-fg-muted">{data.authenticator ? "Set up and in use." : "Not set up."}</p>
       </Panel>
 
-      <Panel
-        label="Signed-in devices"
-        title="Where you're signed in"
+      <DevicesPanel
+        devices={data.devices}
+        base="/api/account/devices"
         description="Every phone and computer signed in to your account, in any business."
-        footer={
-          data.devices.length > 1 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => act(() => authRequest("/api/account/devices", "DELETE"), "Signed out everywhere else.")}
-            >
-              <LogOut className="size-4" aria-hidden />
-              Sign out everywhere else
-            </Button>
-          )
-        }
-        flush
-      >
-        <ul className="divide-y divide-line">
-          {data.devices.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-              <span className="flex min-w-0 items-center gap-3">
-                <Laptop className="size-5 shrink-0 text-fg-subtle" aria-hidden />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2 font-semibold text-fg">
-                    {d.name}
-                    {d.current && <Badge tone="info">This device</Badge>}
-                  </span>
-                  <span className="block text-xs text-fg-subtle">
-                    Signed in {at(d.signedInAt)} · {METHOD[d.method]} · Last used {at(d.lastSeenAt)}
-                  </span>
-                </span>
-              </span>
-              {!d.current && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    act(() => authRequest(`/api/account/devices/${d.id}`, "DELETE"), `${d.name} signed out.`)
-                  }
-                >
-                  Sign out
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Panel>
+      />
 
       <Modal
         open={pending?.kind === "add" || pending?.kind === "authenticator"}
