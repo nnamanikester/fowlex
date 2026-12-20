@@ -31,3 +31,15 @@ export const skipOf = ({ page, size }: PageAsk) => (page - 1) * size;
 
 /** A page of rows, with the total and where it is. */
 export const pagedOf = <T>(rows: T[], total: number, ask: PageAsk): Paged<T> => ({ rows, total, ...ask });
+
+/** One value of a page's `searchParams` (the first when repeated), undefined when empty. */
+export const oneParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+/**
+ * The page a screen's address asks for (`searchParams.page`), for a server-rendered list: 1 when
+ * unsaid or not a whole number from 1 (a screen never refuses, it opens the first page).
+ */
+export const pageParam = (v: string | string[] | undefined) => {
+  const n = Number(oneParam(v));
+  return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1;
+};
