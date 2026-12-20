@@ -16,13 +16,24 @@ import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { outbox } from "@/lib/email";
-import { openToken, sendDueMessageEmails } from "@/lib/messages/service";
+import {
+  audienceCount,
+  deleteDraft,
+  messageDetail,
+  messagesDesk,
+  messagesFor,
+  openToken,
+  recordEmailOpen,
+  recordReceipt,
+  sendDueMessageEmails,
+} from "@/lib/messages/service";
 import { messagesMigration } from "@/lib/migrations/2026-12-30-messages";
 import { assignPlan, createPlan } from "@/lib/plans/service";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { localUploads } from "@/lib/uploads";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { AnnouncementDismissalModel, AnnouncementModel, AnnouncementReceiptModel } from "@/models/announcement";
+import { AnnouncementEmailOpenModel } from "@/models/announcement-email-open";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
 import { makePlatformUser } from "@/test/admin";
@@ -557,5 +568,166 @@ describe("messages in the console and the app (the messages redo, 7.11)", () => 
     // Owners only: Ada and Chi see it, Tunde doesn't.
     expect((await inApp(tunde)).map((m) => m.title)).toEqual(["Plans"]);
     expect((await inApp(ada)).map((m) => m.title).sort()).toEqual(["Plans", "Several"]);
+  });
+});
+
+describe("the edges", () => {
+  it("reads a message saved before every field existed, in the app, the list and the editor", async () => {
+    const { ada } = await businesses();
+    const at = new Date(Date.now() - HOUR);
+    const { insertedId } = await AnnouncementModel.collection.insertOne({
+      kind: "news",
+      title: "Old news",
+      audience: { kind: "everyone", businessIds: [] },
+      slides: [{ title: "One", image: { url: "/api/public/messages/images/a" } }],
+      image: { url: "/api/public/messages/images/b" },
+      startsAt: at,
+      endsAt: new Date(Date.now() + HOUR),
+      endedAt: null,
+      publishedAt: at,
+      email: false,
+      byName: "Sade",
+      createdAt: at,
+      updatedAt: at,
+    });
+    const shown = (await inApp(ada))[0] as unknown as Record<string, unknown>;
+    expect(shown).toMatchObject({
+      title: "Old news",
+      body: "",
+      slides: [{ image: { url: "/api/public/messages/images/a", alt: "" }, title: "One", body: "" }],
+      image: { url: "/api/public/messages/images/b", alt: "" },
+    });
+    const detail = await messageDetail(String(insertedId));
+    expect(detail.state).toBe("live");
+    expect(detail.audience).toMatchObject({
+      planKeys: [],
+      states: [],
+      people: "everyone",
+      words: "Every business, everyone on the team",
+    });
+    expect(detail.stats).toMatchObject({ emailedTo: 0, emailsOpened: 0 });
+    // A page and size that aren't numbers read as the first page of 25.
+    const desk = await messagesDesk({ page: Number.NaN, size: Number.NaN });
+    expect(desk).toMatchObject({ page: 1, size: 25, total: 1 });
+    expect(desk.rows[0].stats).toMatchObject({ emailedTo: 0, emailsOpened: 0 });
+  });
+
+  it("names a plan that's gone by its key, and counts a business with no plan as on none", async () => {
+    const { ada } = await businesses();
+    await AnnouncementModel.collection.insertOne({
+      kind: "notice",
+      title: "Ghost plan",
+      body: "Hi.",
+      audience: { kind: "plans", planKeys: ["ghost"], states: [], businessIds: [], people: "everyone" },
+      startsAt: new Date(),
+      endsAt: null,
+      endedAt: null,
+      publishedAt: null,
+      email: false,
+      byName: "Sade",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await messagesDesk()).rows[0].audience).toBe("Businesses on ghost, everyone on the team");
+    // A business with no plan: the app asks for nothing by plan; plan audiences leave it out.
+    const { actor: lone } = await seatMember(actor({ role: "owner", name: "Lone", email: "lone@farm.ng" }));
+    expect(await messagesFor(lone)).toEqual([]);
+    expect(await audienceCount({ audience: { kind: "plans", planKeys: ["growth"] } })).toEqual({
+      businesses: 2,
+      people: 3,
+    });
+    void ada;
+  });
+
+  it("records nothing for a message that isn't there, and a race on the first receipt is harmless", async () => {
+    const { ada } = await businesses();
+    await expect(recordReceipt(ada, String(new Types.ObjectId()), "seen")).rejects.toMatchObject({ status: 404 });
+    await expect(recordReceipt(ada, "nope", "seen")).rejects.toMatchObject({ status: 404 });
+    await expect(deleteDraft("nope")).rejects.toMatchObject({ status: 404 });
+    const { insertedId } = await AnnouncementModel.collection.insertOne({
+      kind: "notice",
+      title: "Raced",
+      body: "Hi.",
+      audience: { kind: "everyone", planKeys: [], states: [], businessIds: [], people: "everyone" },
+      startsAt: new Date(),
+      endsAt: null,
+      endedAt: null,
+      publishedAt: new Date(),
+      email: false,
+      byName: "Sade",
+    });
+    const id = String(insertedId);
+    // Another tab made the receipt first: counted once all the same.
+    const upsert = vi.spyOn(AnnouncementReceiptModel, "updateOne");
+    upsert.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: 11000 }));
+    expect(await recordReceipt(ada, id, "clicked")).toEqual({ recorded: true });
+    upsert.mockRejectedValueOnce(Object.assign(new Error("down"), { code: 6 }));
+    await expect(recordReceipt(ada, id, "seen")).rejects.toThrow("down");
+    upsert.mockRestore();
+    // An open the database refuses for another reason is not swallowed.
+    const create = vi.spyOn(AnnouncementEmailOpenModel, "create").mockRejectedValueOnce(new Error("down"));
+    await expect(recordEmailOpen(id, "a".repeat(32))).rejects.toThrow("down");
+    create.mockRestore();
+  });
+
+  it("emails each address once, even when one person is in two businesses, and signs opens without a secret set", async () => {
+    const { ada } = await businesses();
+    await seatMember(actor({ role: "owner", name: "Ada Obi", email: "ADA@harbour.ng" }));
+    await AnnouncementModel.collection.insertOne({
+      kind: "notice",
+      title: "Once each",
+      body: "Hi.",
+      audience: { kind: "everyone", planKeys: [], states: [], businessIds: [], people: "owners" },
+      startsAt: new Date(Date.now() - HOUR),
+      endsAt: null,
+      endedAt: null,
+      publishedAt: new Date(Date.now() - HOUR),
+      email: true,
+      emailedAt: null,
+      byName: "Sade",
+    });
+    const before = outbox().length;
+    expect(await sendDueMessageEmails("https://app.fowlex.com")).toBe(3);
+    expect(
+      outbox()
+        .slice(before)
+        .filter((m) => m.to.toLowerCase() === ada.email.toLowerCase()),
+    ).toHaveLength(1);
+    const secret = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+    expect(openToken("x", "a@b.ng")).toMatch(/^[0-9a-f]{32}$/);
+    process.env.JWT_SECRET = secret;
+  });
+
+  it("refuses slides that aren't a list, an empty slide, and an end already past", async () => {
+    await signInAs("support");
+    const save = (body: Record<string, unknown>) => refused(write(req("/announcements", "POST", body)));
+    const everyone = { kind: "everyone" };
+    expect(await save({ kind: "news", title: "T", slides: "lots", audience: everyone })).toMatchObject({
+      field: "slides",
+    });
+    expect(await save({ kind: "news", title: "T", slides: [null], audience: everyone })).toMatchObject({
+      field: "slides.0.title",
+    });
+    expect(
+      await save({ kind: "notice", title: "T", body: "Hi.", audience: { kind: "plans", planKeys: "growth" } }),
+    ).toMatchObject({
+      field: "planKeys",
+    });
+    expect(
+      await save({
+        kind: "notice",
+        title: "T",
+        body: "Hi.",
+        audience: everyone,
+        startsAt: new Date(Date.now() - 3 * HOUR).toISOString(),
+        endsAt: new Date(Date.now() - HOUR).toISOString(),
+      }),
+    ).toMatchObject({ field: "endsAt" });
+    expect(
+      await refused(change(req("/x", "PATCH", { kind: "notice", title: "T", body: "Hi." }), ctx({ id: "nope" }))),
+    ).toMatchObject({
+      status: 404,
+    });
   });
 });

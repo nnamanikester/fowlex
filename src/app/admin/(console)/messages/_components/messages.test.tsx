@@ -185,6 +185,31 @@ describe("the Messages desk (the messages redo)", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("button", { name: /Next/ }));
     expect(nav.replace).toHaveBeenLastCalledWith("/messages?page=2", { scroll: false });
     cleanup();
+
+    // From the address: a view, a page and a search, kept as the rest changes.
+    nav.query = "view=live&page=3&q=paystack";
+    const calls = api((c) => (c.path.startsWith("/api/announcements?") ? { ...DESK, page: 3, total: 80 } : undefined));
+    render(<MessagesDesk />);
+    expect(((await screen.findByRole("searchbox", { name: "Search messages" })) as HTMLInputElement).value).toBe(
+      "paystack",
+    );
+    expect(calls[0].path).toBe("/api/announcements?view=live&page=3&size=25&q=paystack");
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Pages" })).getByRole("button", { name: /Previous/ }),
+    );
+    expect(nav.replace).toHaveBeenLastCalledWith("/messages?view=live&page=2&q=paystack", { scroll: false });
+    nav.replace.mockReset();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search messages" }), { target: { value: "  " } });
+    await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith("/messages?view=live", { scroll: false }));
+    cleanup();
+    nav.query = "page=2";
+    api((c) => (c.path.startsWith("/api/announcements?") ? { ...DESK, page: 2, total: 40 } : undefined));
+    render(<MessagesDesk />);
+    fireEvent.click(
+      within(await screen.findByRole("navigation", { name: "Pages" })).getByRole("button", { name: /Previous/ }),
+    );
+    expect(nav.replace).toHaveBeenLastCalledWith("/messages", { scroll: false });
+    cleanup();
     api(() => new Response(JSON.stringify({ error: { code: "forbidden", message: "Not for you." } }), { status: 403 }));
     render(<MessagesDesk />);
     expect(await screen.findByText("Not for you.")).toBeTruthy();
@@ -390,6 +415,62 @@ describe("the message editor (7.11)", () => {
     );
     render(<MessageEditor id="gone" />);
     expect(await screen.findByText("That message isn't here.")).toBeTruthy();
+  });
+
+  it("schedules a draft for plans with none to choose yet, counts one person, and shows refusals where they belong", async () => {
+    let refusal: { message: string; field?: string } | null = null;
+    api((c) =>
+      c.path === "/api/announcements?size=5"
+        ? { ...DESK, choices: { plans: [], states: [] } }
+        : c.path === "/api/announcements/audience"
+          ? { businesses: 1, people: 1 }
+          : c.path === "/api/announcements/m4" && c.method === "GET"
+            ? {
+                message: detail({
+                  id: "m4",
+                  state: "draft",
+                  publishedAt: null,
+                  email: false,
+                  emailedAt: null,
+                  slides: [],
+                  startsAt: "2030-01-01T09:00:00.000Z",
+                  audience: {
+                    ...detail().audience,
+                    kind: "plans",
+                    planKeys: ["growth"],
+                    words: "Businesses on Growth",
+                  },
+                }),
+              }
+            : c.path === "/api/announcements/m4" && c.method === "PATCH"
+              ? refusal
+                ? new Response(JSON.stringify({ error: { code: "invalid", ...refusal } }), { status: 400 })
+                : { message: detail({ id: "m4", state: "scheduled" }) }
+              : undefined,
+    );
+    render(<MessageEditor id="m4" />);
+    expect(await screen.findByText("None to choose from yet.")).toBeTruthy();
+    expect(await screen.findByText("Reaches 1 person in 1 business now.")).toBeTruthy();
+    // A message with no slides yet starts with one to fill in.
+    expect(screen.getAllByLabelText(/Slide 1/).length).toBeGreaterThan(0);
+    for (const [r, shown] of [
+      [{ message: "Something went wrong." }, "Something went wrong."],
+      [{ message: "Give it 1 to 5 slides.", field: "slides" }, "Give it 1 to 5 slides."],
+      [{ message: "Choose at least one plan.", field: "planKeys" }, "Choose at least one plan."],
+    ] as const) {
+      refusal = r;
+      fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+      expect(await screen.findByText(shown)).toBeTruthy();
+    }
+    refusal = null;
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Scheduled", expect.anything()));
+    cleanup();
+
+    // Live, not emailed: the stats say so.
+    api((c) => (c.path === "/api/announcements/m5" ? { message: detail({ id: "m5", email: false }) } : undefined));
+    render(<MessageEditor id="m5" />);
+    expect(await screen.findByText("Not emailed")).toBeTruthy();
   });
 
   it("says when a picture won't upload, and reads Lagos time both ways", async () => {
