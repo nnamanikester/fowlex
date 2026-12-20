@@ -88,8 +88,8 @@ export const TWO_STEP_ALLOWED = ["/api/account", "/api/auth"];
 
 function refuseUntilTwoStep(user: CurrentUser) {
   const request = requests.getStore();
-  if (user.twoStep !== "due" || !request) return;
-  if (TWO_STEP_ALLOWED.some((p) => request.path === p || request.path.startsWith(`${p}/`))) return;
+  if (user.twoStep !== "due") return;
+  if (request && TWO_STEP_ALLOWED.some((p) => request.path === p || request.path.startsWith(`${p}/`))) return;
   throw new HttpError(
     403,
     "two_step_required",

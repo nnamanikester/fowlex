@@ -116,6 +116,8 @@ export async function checkAdminCode(
 ): Promise<CodeResult> {
   const user = await pendingUser(pending, "+totpSecret +recoveryCodeHashes");
   if (!user || pending.stage !== "code") return { ok: false, reason: "start-again" };
+  // No second step in use any more (reset since the password): start again, to set one up.
+  if (!user.totpEnabledAt && !(await staffPasskeys(user._id))) return { ok: false, reason: "start-again" };
   if (locked(user, now)) return { ok: false, reason: "locked", minutes: minutesLeft(user.lockedUntil!, now) };
 
   if (recoveryCode !== undefined) {

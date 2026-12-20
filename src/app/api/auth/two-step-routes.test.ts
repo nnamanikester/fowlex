@@ -77,7 +77,9 @@ const json = async (response: Response) => (await response.json()) as Record<str
 
 /** Turns on the authenticator for whoever is signed in. Says its secret and the backup codes. */
 async function setUpAuthenticator() {
-  const { secret } = await json(await startAuthenticator());
+  // Sent as a request, so the guard knows it's the account's own route.
+  const start = startAuthenticator as unknown as (request: Request) => Promise<Response>;
+  const { secret } = await json(await start(post("/api/account/authenticator")));
   const code = hotp(base32Decode(secret), stepAt(Date.now()));
   const { backupCodes } = await json(await confirmAuthenticator(post("/api/account/authenticator/confirm", { code })));
   return { secret, backupCodes: backupCodes as string[] };
@@ -321,7 +323,7 @@ describe("required two-step for owners and finance", () => {
     // The week is over.
     await AccountModel.updateOne({ _id: accountId }, { twoStepGraceUntil: new Date(Date.now() - 1000) });
     expect((await getSessionUser())?.twoStep).toBe("due");
-    expect((await later()).status).toBe(409);
+    expect((await (later as unknown as (r: Request) => Promise<Response>)(post("/api/account/two-step/later"))).status).toBe(409);
     const refused = await listCustomers();
     expect(refused.status).toBe(403);
     expect((await refused.json()).error.code).toBe("two_step_required");
