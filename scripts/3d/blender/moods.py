@@ -9,6 +9,7 @@ def hexc(h,a=1):
 cam=bpy.data.objects.get("FarmCam")
 if not cam:
     cam=bpy.data.objects.new("FarmCam",bpy.data.cameras.new("FarmCam")); sc.collection.objects.link(cam)
+if cam.name not in sc.objects: sc.collection.objects.link(cam)
 cam.data.lens=32
 cam.location=(36,-30,10)
 d=Vector((-2,7,1.5))-cam.location; cam.rotation_euler=d.to_track_quat('-Z','Y').to_euler()
@@ -16,6 +17,7 @@ sc.camera=cam
 sun=bpy.data.objects.get("FarmSun")
 if not sun:
     sun=bpy.data.objects.new("FarmSun",bpy.data.lights.new("FarmSun","SUN")); sc.collection.objects.link(sun)
+if sun.name not in sc.objects: sc.collection.objects.link(sun)
 w=sc.world or bpy.data.worlds.new("FarmWorld"); sc.world=w; w.use_nodes=True
 bg=next(n for n in w.node_tree.nodes if n.type=="BACKGROUND")
 for o in [o for o in sc.objects if o.name.startswith("Lamp")]: bpy.data.objects.remove(o)
