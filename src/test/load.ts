@@ -104,6 +104,8 @@ export async function seedLoadBusiness(i: number, today: string) {
       placedOn: batch.placedOn,
       delivered: 2000,
       pricePerChickKobo: 85_000,
+      // Sold and closed after its six weeks, as a real farm's past batches are; the last still grows.
+      ...(addDays(batch.placedOn, 42) < today && { status: "closed", closedOn: addDays(batch.placedOn, 42) }),
     })),
     now,
   );
