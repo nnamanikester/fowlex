@@ -40,6 +40,7 @@ import { EmailLogModel } from "./email-log";
 import { JobRunModel } from "./job-run";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
+import { RateLimitModel } from "./rate-limit";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -120,6 +121,7 @@ export const ALL_MODELS = [
   AnnouncementDismissalModel,
   JobRunModel,
   MigrationRunModel,
+  RateLimitModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,

@@ -31,10 +31,15 @@ export type PlanView = {
   isDefault: boolean;
   current: boolean;
   createdAt: string | null;
+  /** When it was retired (offered to nobody new); null while it's in use. */
+  archivedAt: string | null;
 };
 
 /** What makes a plan: everything the console edits. */
-export type PlanInput = Omit<PlanView, "id" | "version" | "yearlySavingPercent" | "current" | "createdAt" | "key"> & {
+export type PlanInput = Omit<
+  PlanView,
+  "id" | "version" | "yearlySavingPercent" | "current" | "createdAt" | "key" | "archivedAt"
+> & {
   key?: string;
 };
 
@@ -82,6 +87,7 @@ export function toPlanView(plan: PlanDoc): PlanView {
     isDefault: !!plan.isDefault,
     current: !!plan.current,
     createdAt: plan.createdAt ? plan.createdAt.toISOString() : null,
+    archivedAt: plan.archivedAt ? new Date(plan.archivedAt).toISOString() : null,
   };
 }
 

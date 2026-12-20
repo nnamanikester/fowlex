@@ -66,6 +66,25 @@ describe("a read-only business", () => {
     );
   });
 
+  it("reads only the moment a trial with no card ends, before the daily job comes round", async () => {
+    await subscription("trialing", { trialEndsAt: new Date(Date.now() - 60_000) });
+    const res = await addCustomer(at("/api/customers", "POST", { name: "Mama Chidi", type: "individual" }));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe("read_only");
+    // With a card on file the job charges it: until then, it carries on.
+    await SubscriptionModel.updateOne({ businessId: ada.businessId }, { authorizationCode: "AUTH_x" });
+    expect((await addCustomer(at("/api/customers", "POST", { name: "Baba Tunde", type: "individual" }))).status).toBe(
+      201,
+    );
+  });
+
+  it("reads only the moment its grace days are over", async () => {
+    await subscription("grace", { graceEndsAt: new Date(Date.now() - 60_000), pastDueSince: new Date() });
+    expect((await addCustomer(at("/api/customers", "POST", { name: "Mama Chidi", type: "individual" }))).status).toBe(
+      403,
+    );
+  });
+
   it("works as before when it's paid up, on trial or has no subscription yet", async () => {
     expect((await addCustomer(at("/api/customers", "POST", { name: "One", type: "individual" }))).status).toBe(201);
     await subscription("trialing");

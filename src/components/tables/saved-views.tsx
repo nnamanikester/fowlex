@@ -68,8 +68,13 @@ export function SavedViews({
   const remove = (id: string) => store(JSON.stringify(saved.filter((v) => v.id !== id)));
 
   return (
-    <div role="group" aria-label="Views" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-      <ul className="flex min-w-max items-center gap-1.5">
+    <div
+      role="group"
+      aria-label="Views"
+      // On a phone the chips scroll sideways, fading at the edge so it's clear there are more.
+      className="-mx-4 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_88%,transparent)] md:mx-0 md:overflow-visible md:px-0 md:[mask-image:none]"
+    >
+      <ul className="flex min-w-max items-center gap-1.5 md:min-w-0 md:flex-wrap">
         {all.map((v) => {
           const on = sameFilters(v.filters, current);
           const mine = v.id.startsWith("saved-");
@@ -147,7 +152,7 @@ export function SavedViews({
                   className="min-h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-fg outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
                 />
                 <p className="text-xs text-fg-subtle">Kept in this browser, for you.</p>
-                <Button type="submit" size="sm" fullWidth disabled={!name.trim()}>
+                <Button changes={false} type="submit" size="sm" fullWidth disabled={!name.trim()}>
                   Save view
                 </Button>
               </form>

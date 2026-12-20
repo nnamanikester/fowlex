@@ -29,6 +29,7 @@ export function ErrorScreen({ error, retry }: { error: unknown; retry: () => voi
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button
+              changes={false}
               loading={trying}
               onClick={() => {
                 setTrying(true);
