@@ -22,6 +22,8 @@ export const EVENT_LABELS: Record<string, string> = {
   two_step_reset: "Two-step sign-in reset by Fowlex support",
   device_signed_out: "Signed out a device",
   signed_out_everywhere: "Signed out every other device",
+  password_changed: "Password changed",
+  email_changed: "Email changed",
 };
 
 /** Events worth a second look: someone may be trying a password that isn't theirs. */

@@ -32,6 +32,8 @@ export const EVENTS = [
   "two_step_reset",
   "device_signed_out",
   "signed_out_everywhere",
+  "password_changed",
+  "email_changed",
 ] as const;
 export type AuditEvent = (typeof EVENTS)[number];
 
