@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { PageSkeleton } from "../_components/require-permission";
 import { HelpHome } from "@/components/help/help-home";
+import { HomeScreenRow } from "@/components/install/home-screen-row";
 import { StillStuck } from "@/components/help/my-messages";
 import { requireUser } from "@/lib/auth/current-user";
 import { publishedGuides } from "@/lib/help/service";
@@ -28,7 +29,13 @@ async function Help({ searchParams }: Pick<PageProps<"/help">, "searchParams">) 
     <HelpHome
       guides={guides}
       initialQuery={typeof q === "string" ? q.slice(0, 100) : ""}
-      contact={<StillStuck from="/help" />}
+      contact={
+        <>
+          {/* On a phone that hasn't got it: the same steps as the nudge, any time. */}
+          <HomeScreenRow />
+          <StillStuck from="/help" />
+        </>
+      }
     />
   );
 }

@@ -22,6 +22,7 @@ import { SubscriptionModel } from "@/models/subscription";
 import { SupportRequestModel } from "@/models/support-request";
 import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors } from "@/test/actors";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
 
 const jar = vi.hoisted(() => new Map<string, string>());
@@ -36,6 +37,9 @@ vi.mock("@/lib/auth/current-user", () => ({
 }));
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();

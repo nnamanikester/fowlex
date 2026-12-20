@@ -357,6 +357,32 @@ describe("a business's page (plan step 7.3)", () => {
     expect(withdrawals.getByText("No, owners only")).toBeTruthy();
     expect(withdrawals.getByText(/Frozen .* by Bola: Checking a disputed payment/)).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Wallet lines" })).getByText("+₦100,000.00")).toBeTruthy();
+    // Funding it is for treasury and super admins: locked, and says who can.
+    const fund = screen.getByRole("button", { name: "Fund the wallet" });
+    expect(fund.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("treasury funds the wallet from its tab, and the page reads the wallet again", async () => {
+    nav.query = "tab=wallet";
+    const calls = server(() => new Response(JSON.stringify({ amountKobo: 5_000_000, again: false })));
+    render(
+      <ConsoleProvider role="treasury">
+        <BusinessPage businessId="b1" canOverride />
+      </ConsoleProvider>,
+    );
+    await screen.findByText("₦96,000.00");
+    fireEvent.click(screen.getByRole("button", { name: "Fund the wallet" }));
+    const sheet = screen.getByRole("dialog", { name: "Fund Harbour Birds's wallet" });
+    fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "50000" } });
+    fireEvent.change(within(sheet).getByLabelText("Why"), { target: { value: "Making up for the outage" } });
+    fireEvent.change(within(sheet).getByLabelText("Type Harbour Birds to confirm"), {
+      target: { value: "Harbour Birds" },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Add ₦50,000.00" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === "/api/businesses/b1/wallet" && c.method === "POST")).toBe(true),
+    );
+    await waitFor(() => expect(calls.filter((c) => c.path === "/api/businesses/b1/profile").length).toBe(2));
   });
 
   it("lists support messages and adds a private note, then reads the timeline again", async () => {

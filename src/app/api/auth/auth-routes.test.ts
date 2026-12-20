@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 
 import { POST as choose } from "./choose/route";
 import { POST as accept } from "./invite/route";
@@ -15,6 +15,7 @@ import { AccountModel } from "@/models/account";
 import { UserModel } from "@/models/user";
 import { makeMember } from "@/test/actors";
 import { makeFarm } from "@/test/farm";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
 
 // The request's cookies: what the browser sends back.
@@ -24,6 +25,9 @@ vi.mock("next/headers", () => ({
 }));
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();
