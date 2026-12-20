@@ -1,9 +1,5 @@
 import "server-only";
 
-import { Types } from "mongoose";
-
-import { adminAction, REASON_MIN } from "@/lib/admin/audit";
-import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { PlatformSettingsModel } from "@/models/platform-settings";
@@ -16,6 +12,8 @@ export type PlatformSettingsView = {
   companyName: string;
   address: string;
   graceDays: number;
+  /** When a refused renewal is tried again: days after the first failure, in order. */
+  retryDays: number[];
   /** Days a read-only business's data is kept before its deletion is scheduled. */
   retentionDays: number;
 };
@@ -27,6 +25,7 @@ export const PLATFORM_DEFAULTS: PlatformSettingsView = {
   companyName: "Fowlex",
   address: "",
   graceDays: 7,
+  retryDays: [1, 3, 5],
   retentionDays: 365,
 };
 
@@ -42,6 +41,7 @@ export async function platformSettings(): Promise<PlatformSettingsView> {
     companyName: saved.companyName || PLATFORM_DEFAULTS.companyName,
     address: saved.address ?? "",
     graceDays: saved.graceDays ?? PLATFORM_DEFAULTS.graceDays,
+    retryDays: saved.retryDays?.length ? [...saved.retryDays] : [...PLATFORM_DEFAULTS.retryDays],
     retentionDays: saved.retentionDays ?? PLATFORM_DEFAULTS.retentionDays,
   };
 }
@@ -67,6 +67,19 @@ export function validatePlatformSettings(input: Record<string, unknown>): Platfo
   const graceDays = input.graceDays;
   if (typeof graceDays !== "number" || !Number.isInteger(graceDays) || graceDays < 0 || graceDays > 60)
     throw new HttpError(400, "invalid", "Enter the grace days as a whole number, from 0 to 60.", "graceDays");
+  const retryDays = input.retryDays ?? PLATFORM_DEFAULTS.retryDays;
+  if (
+    !Array.isArray(retryDays) ||
+    retryDays.length < 1 ||
+    retryDays.length > 4 ||
+    retryDays.some((d, i) => !Number.isInteger(d) || d < 1 || d > 14 || (i > 0 && d <= retryDays[i - 1]))
+  )
+    throw new HttpError(
+      400,
+      "invalid",
+      "Give 1 to 4 retries, each a whole number of days from 1 to 14, each later than the one before.",
+      "retryDays",
+    );
   const retentionDays = input.retentionDays ?? PLATFORM_DEFAULTS.retentionDays;
   if (
     typeof retentionDays !== "number" ||
@@ -80,33 +93,14 @@ export function validatePlatformSettings(input: Record<string, unknown>): Platfo
       "Enter the days data is kept as a whole number, from 30 to 3650.",
       "retentionDays",
     );
-  return { vatOn: input.vatOn !== false, vatRate, taxNumber, companyName, address, graceDays, retentionDays };
-}
-
-/** Saves Fowlex's billing settings from the console (plans.edit), with a reason, audited. */
-export async function savePlatformSettings(input: Record<string, unknown>) {
-  const reason = text(input.reason);
-  if (reason.length < REASON_MIN)
-    throw new HttpError(400, "reason_required", `Say why, in at least ${REASON_MIN} characters.`, "reason");
-  const values = validatePlatformSettings((input.settings ?? {}) as Record<string, unknown>);
-  const before = await platformSettings();
-  const admin = currentAdmin();
-  return adminAction(
-    {
-      action: "plans.edit",
-      kind: "billing_settings",
-      target: { type: "platform_settings" },
-      reason,
-      before,
-      after: values,
-    },
-    async (session) => {
-      await PlatformSettingsModel.updateOne(
-        { key: "platform" },
-        { $set: { ...values, updatedBy: admin ? new Types.ObjectId(admin.id) : null } },
-        { upsert: true, session, runValidators: true },
-      );
-      return values;
-    },
-  );
+  return {
+    vatOn: input.vatOn !== false,
+    vatRate,
+    taxNumber,
+    companyName,
+    address,
+    graceDays,
+    retryDays: retryDays as number[],
+    retentionDays,
+  };
 }

@@ -13,11 +13,12 @@ import type { SupportContacts } from "@/lib/help/contact-links";
  * How businesses reach Fowlex from the app's Help menu (support.reply): a WhatsApp number and an
  * email. Either left empty isn't offered in the app; "Send us a message" always is. Audited.
  */
-export function SupportSettings() {
+export function SupportSettings({ onDirty }: { onDirty?: (dirty: boolean) => void } = {}) {
   const [saved, setSaved] = React.useState<SupportContacts | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [whatsapp, setWhatsapp] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
   const [done, setDone] = React.useState(false);
@@ -38,6 +39,9 @@ export function SupportSettings() {
   }, []);
 
   const error = (field: string) => (problem?.field === field ? problem.message : null);
+  const changed =
+    !!saved && (whatsapp.replace(/[\s()+-]/g, "") !== saved.whatsapp || email.trim().toLowerCase() !== saved.email);
+  React.useEffect(() => onDirty?.(changed), [changed, onDirty]);
   return (
     <Panel
       label="Support"
@@ -59,8 +63,10 @@ export function SupportSettings() {
               const r = await authRequest<{ contacts: SupportContacts }>("/api/settings/support", "PATCH", {
                 whatsapp,
                 email,
+                reason,
               });
               setSaved(r.contacts);
+              setReason("");
               setDone(true);
             } catch (err) {
               setProblem(asProblem(err));
@@ -102,13 +108,18 @@ export function SupportSettings() {
               />
             )}
           </Field>
+          {changed && (
+            <Field id="support-reason" label="Why" hint="Kept in the audit log with your name." error={error("reason")}>
+              {(a11y) => <Input {...a11y} value={reason} onChange={(e) => setReason(e.target.value)} />}
+            </Field>
+          )}
           <div className="flex items-center justify-end gap-3">
             {done && (
               <p role="status" className="text-sm text-success-fg">
                 Saved.
               </p>
             )}
-            <Button type="submit" loading={busy}>
+            <Button type="submit" loading={busy} disabled={!changed}>
               Save support contacts
             </Button>
           </div>
@@ -129,7 +140,7 @@ const PRIORITIES = [
  * How soon Fowlex answers a message, in hours by its priority (support.reply, a reason, audited):
  * the Support inbox's timers count down from when it became Fowlex's turn.
  */
-export function SlaSettings() {
+export function SlaSettings({ onDirty }: { onDirty?: (dirty: boolean) => void } = {}) {
   const [saved, setSaved] = React.useState<Record<string, number> | null>(null);
   const [values, setValues] = React.useState<Record<string, string>>({});
   const [reason, setReason] = React.useState("");
@@ -153,6 +164,7 @@ export function SlaSettings() {
   }, []);
 
   const changed = !!saved && PRIORITIES.some((p) => String(saved[p.key]) !== values[p.key]);
+  React.useEffect(() => onDirty?.(changed), [changed, onDirty]);
   return (
     <Panel
       label="Reply targets"

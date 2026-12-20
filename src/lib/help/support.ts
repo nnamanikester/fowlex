@@ -3,7 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import type { SupportContacts } from "./contact-links";
-import { adminAction } from "@/lib/admin/audit";
+import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
@@ -99,8 +99,11 @@ export async function supportContacts(): Promise<SupportContacts> {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-/** Saves Fowlex's support contacts from the console (support.reply), audited with what they were. */
+/** Saves Fowlex's support contacts from the console (support.reply), with a reason, audited with what they were. */
 export async function saveSupportContacts(input: Record<string, unknown>): Promise<SupportContacts> {
+  const reason = text(input.reason);
+  if (reason.length < REASON_MIN)
+    throw new HttpError(400, "reason_required", `Say why, in at least ${REASON_MIN} characters.`, "reason");
   const whatsapp = text(input.whatsapp).replace(/[\s()-]/g, "");
   if (whatsapp && !/^\+?\d{8,15}$/.test(whatsapp))
     throw new HttpError(
@@ -115,7 +118,7 @@ export async function saveSupportContacts(input: Record<string, unknown>): Promi
   const values = { whatsapp: whatsapp.replace(/^\+/, ""), email };
   const before = await supportContacts();
   return adminAction(
-    { action: "support.reply", kind: "contacts", target: { type: "platform_settings" }, before, after: values },
+    { action: "support.reply", kind: "contacts", target: { type: "platform_settings" }, reason, before, after: values },
     async (session) => {
       await PlatformSettingsModel.updateOne(
         { key: "platform" },
