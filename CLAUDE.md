@@ -263,7 +263,8 @@ takes the currency (or the region, `{ countryCode, currency }`; a business's is
   business money from Fowlex's own (amount, a reason, its name typed, one console key) as a single
   business `credit`, category `funding`; the platform wallet doesn't move, so `ours` falls by it, and
   it's refused above `ours` less what the platform wallet holds, re-checked in the transaction with
-  the platform wallet claimed. Audited; owners emailed; its activity log says so.
+  the platform wallet claimed. Audited with the reason, which stays private; owners are emailed and
+  its activity log says so, with an optional "Message to the owner" (`message`) when given.
 
 The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 

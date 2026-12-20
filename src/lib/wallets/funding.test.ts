@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fundBusinessWallet, fundingReference, fundingRoom } from "./funding";
+import { fundBusinessWallet, fundingReference, fundingRoom, MESSAGE_MAX } from "./funding";
 import { credit, hold, replay } from "./ledger";
 import { position } from "./platform";
 import { businessWallet, platformWallet } from "./service";
@@ -193,6 +193,35 @@ describe("funding a business's wallet from Fowlex's money", () => {
     expect(await refusal(asPlatform(() => fundBusinessWallet(ada.businessId, {})))).toMatchObject({ status: 401 });
     expect(await fund(ada.businessId, {}, { ...TOLA, role: "super_admin" })).toMatchObject({ again: false });
     expect((await businessWallet(ada.businessId)).balance).toBe(N(50_000));
+  });
+
+  it("tells the owners a message when one is given; the reason stays in the audit log", async () => {
+    const { ada } = await treasury();
+    const MESSAGE = "Sorry for Monday's outage: this one is on us.";
+    await fund(ada.businessId, { message: `  ${MESSAGE} ` });
+    const mail = outbox().filter((m) => m.to === "ada@farm.ng");
+    expect(mail).toHaveLength(1);
+    expect(mail[0].text).toContain(MESSAGE);
+    expect(mail[0].text).not.toContain(REASON);
+    const told = await AuditLogModel.findOne({ businessId: ada.businessId, event: "wallet_funded" }).lean();
+    expect(told!.label).toBe(`₦50,000.00 added to the wallet: ${MESSAGE}`);
+    expect(told!.label).not.toContain(REASON);
+    const audit = await AdminAuditModel.findOne({ action: "wallet.fund" }).lean();
+    expect(audit!.reason).toBe(REASON);
+    // A message too long for an email line is refused, and nothing is funded.
+    expect(await refusal(fund(ada.businessId, { message: "x".repeat(MESSAGE_MAX + 1) }))).toMatchObject({
+      status: 400,
+      code: "invalid",
+    });
+    expect((await businessWallet(ada.businessId)).balance).toBe(N(50_000));
+  });
+
+  it("says nothing more than the amount without a message, and never the reason", async () => {
+    const { ada } = await treasury();
+    await fund(ada.businessId, { message: "   " });
+    const mail = outbox().find((m) => m.to === "ada@farm.ng")!;
+    expect(mail.text).not.toContain("From Fowlex");
+    expect(mail.text).not.toContain(REASON);
   });
 
   it("still funds when the email or the activity line can't be written", async () => {

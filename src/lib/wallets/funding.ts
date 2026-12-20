@@ -38,11 +38,15 @@ import { type WalletTransactionDoc, WalletTransactionModel } from "@/models/wall
  *
  * Each console request has its own key: the same key again (a double click) funds once and
  * returns that line. The line names who funded it and why; the console's audit log keeps it too.
- * The owners are emailed, and the business's activity log says so. The money is the business's
+ * The owners are emailed, and the business's activity log says so, with an optional message to them
+ * (`message`); the reason never leaves Fowlex. The money is the business's
  * like any other: spent from the wallet, or withdrawn.
  */
 
 const KEY_RE = /^[A-Za-z0-9-]{8,64}$/;
+
+/** The longest message to the owner a funding may carry. */
+export const MESSAGE_MAX = 300;
 
 /** A funding's reference, from its console key: the same request never books twice. */
 export const fundingReference = (key: string) =>
@@ -115,6 +119,10 @@ export async function fundBusinessWallet(businessId: string, input: Record<strin
   const typed = typeof input.confirm === "string" ? input.confirm.trim().toLowerCase() : "";
   if (typed !== business.name.trim().toLowerCase())
     throw new HttpError(400, "confirm", `Type ${business.name} to confirm.`, "confirm");
+  // For the owners (their email and activity line), unlike the reason, which stays in the audit log.
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  if (message.length > MESSAGE_MAX)
+    throw new HttpError(400, "invalid", `Keep the message to the owner under ${MESSAGE_MAX} characters.`, "message");
   aboveRoom(amount, (await fundingRoom(region, mode)).limit, region.currency);
 
   let line: WalletTransactionDoc;
@@ -147,7 +155,7 @@ export async function fundBusinessWallet(businessId: string, input: Record<strin
             category: "funding",
             purpose: "From Fowlex",
             counterparty: { name: "Fowlex" },
-            details: { reason, by: admin.name, key },
+            details: { reason, by: admin.name, key, ...(message && { message }) },
           },
           { reference, actor: { type: "platform_user", id: admin.id, name: admin.name }, session },
         );
@@ -160,7 +168,7 @@ export async function fundBusinessWallet(businessId: string, input: Record<strin
     if (made) return fundedOf(made, true);
     throw error;
   }
-  await tellOwners(businessId, business.name, line);
+  await tellOwners(businessId, business.name, line, message);
   return fundedOf(line, false);
 }
 
@@ -168,7 +176,7 @@ const findLine = (walletId: Types.ObjectId, reference: string) =>
   WalletTransactionModel.findOne({ walletId, reference }).setOptions(ALL_BUSINESSES).lean<WalletTransactionDoc>();
 
 /** The owners hear it by email, from Fowlex, and the business's activity log says so. Never throws. */
-async function tellOwners(businessId: string, name: string, line: WalletTransactionDoc) {
+async function tellOwners(businessId: string, name: string, line: WalletTransactionDoc, message: string) {
   const money = formatMoney(line.amount, line.currency);
   try {
     await AuditLogModel.insertMany([
@@ -183,7 +191,7 @@ async function tellOwners(businessId: string, name: string, line: WalletTransact
         event: "wallet_funded",
         model: "Wallet",
         docId: line.walletId,
-        label: `${money} added to the wallet`,
+        label: message ? `${money} added to the wallet: ${message}` : `${money} added to the wallet`,
         refs: {},
         changes: [],
       },
@@ -201,6 +209,7 @@ async function tellOwners(businessId: string, name: string, line: WalletTransact
         business: name,
         amount: line.amount,
         currency: line.currency,
+        message,
         link: `${origin}/wallet`,
       }),
       { origin },

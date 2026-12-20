@@ -4,11 +4,14 @@ import * as React from "react";
 
 import { Field } from "@/components/auth";
 import { ConfirmSheet } from "@/components/kit/confirm-sheet";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { authRequest } from "@/lib/auth/client";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+/** The longest message to the owner (src/lib/wallets/funding.ts MESSAGE_MAX). */
+const MESSAGE_MAX = 300;
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -40,6 +43,7 @@ export function FundBusinessSheet({
   onDone: (funded: { amountKobo: number; business: Business }) => Promise<void> | void;
 }) {
   const [amount, setAmount] = React.useState<number | null>(null);
+  const [message, setMessage] = React.useState("");
   const [chosen, setChosen] = React.useState<Business | null>(business);
   const [key, setKey] = React.useState(newKey);
   const target = business ?? chosen;
@@ -52,6 +56,7 @@ export function FundBusinessSheet({
     setWasOpen(open);
     if (open) {
       setAmount(null);
+      setMessage("");
       setChosen(business);
       setKey(newKey());
     }
@@ -65,8 +70,9 @@ export function FundBusinessSheet({
       consequences={[
         "The money comes from Fowlex's own: the platform wallet doesn't change, and Fowlex's own falls by the amount.",
         "It's the business's at once, to spend from the wallet or withdraw, like any other money there.",
-        "Its owners are emailed, and its activity log says Fowlex added it.",
+        "Its owners are emailed, and its activity log says Fowlex added it, with your message when you give one.",
       ]}
+      reasonHint="Private: kept in the audit log with your name. The owners never see it."
       confirmLabel={amount ? `Add ${formatNaira(amount)}` : "Add the money"}
       typeToConfirm={target?.name}
       ready={!!target && !!amount && !tooMuch}
@@ -84,6 +90,7 @@ export function FundBusinessSheet({
           amountKobo,
           reason,
           confirm: target!.name,
+          ...(message.trim() && { message: message.trim() }),
         });
         await onDone({ amountKobo, business: target! });
       }}
@@ -96,6 +103,22 @@ export function FundBusinessSheet({
         error={tooMuch ? "That's more than Fowlex's own money now." : undefined}
       >
         {(a11y) => <MoneyInput {...a11y} value={amount} onChange={setAmount} />}
+      </Field>
+      <Field
+        id="fund-message"
+        label="Message to the owner (optional)"
+        hint={`In their email and activity log. ${MESSAGE_MAX - message.length} characters left.`}
+      >
+        {(a11y) => (
+          <Textarea
+            {...a11y}
+            rows={2}
+            maxLength={MESSAGE_MAX}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Sorry for Monday's outage: this is on us."
+          />
+        )}
       </Field>
     </ConfirmSheet>
   );

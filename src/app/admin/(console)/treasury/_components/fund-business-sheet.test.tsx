@@ -115,6 +115,7 @@ describe("funding a business's wallet from Treasury", () => {
 
     const posts = sent.filter((x) => x.method === "POST");
     expect(posts).toHaveLength(1);
+    expect(posts[0].body).not.toHaveProperty("message");
     expect(posts[0]).toMatchObject({
       path: "/api/businesses/b1/wallet",
       body: { amountKobo: 5_000_000, reason: "Making up for the outage on Monday", confirm: "Green Acres" },
@@ -140,9 +141,17 @@ describe("funding from the business's page", () => {
     expect(within(s).queryByLabelText("Business")).toBeNull();
     type(s, "Amount", "50000");
     type(s, "Why", "Making up for the outage on Monday");
+    // The reason is private; a message to the owner is optional, and goes when given.
+    expect(within(s).getByText(/The owners never see it/)).toBeTruthy();
+    type(s, "Message to the owner (optional)", "  Sorry for Monday's outage. ");
     type(s, "Type Green Acres to confirm", "green acres");
     await act(async () => fireEvent.click(within(s).getByRole("button", { name: "Add ₦50,000.00" })));
-    expect(sent.filter((x) => x.method === "POST")[0].path).toBe("/api/businesses/b1/wallet");
+    const post = sent.filter((x) => x.method === "POST")[0];
+    expect(post.path).toBe("/api/businesses/b1/wallet");
+    expect(post.body).toMatchObject({
+      reason: "Making up for the outage on Monday",
+      message: "Sorry for Monday's outage.",
+    });
     expect(onDone).toHaveBeenCalledWith({ amountKobo: 5_000_000, business: { id: "b1", name: "Green Acres" } });
   });
 });
