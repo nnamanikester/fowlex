@@ -467,4 +467,95 @@ describe("messages in the console and the app (the messages redo, 7.11)", () => 
     void everyone;
     expect(localUploads()).toBeTruthy();
   });
+
+  it("moves old messages with a missing plan, business or words, dated by their start", async () => {
+    const at = new Date("2026-11-01T10:00:00Z");
+    await AnnouncementModel.collection.insertMany([
+      {
+        kind: "news",
+        title: "No words",
+        audience: { kind: "plan", planKey: null },
+        startsAt: at,
+        endsAt: null,
+        endedAt: null,
+      },
+      {
+        kind: "notice",
+        title: "Gone",
+        body: "Hi.",
+        audience: { kind: "business", businessId: null },
+        startsAt: at,
+        endsAt: null,
+        endedAt: null,
+      },
+    ]);
+    await messagesMigration.up({ dryRun: false, log: () => undefined });
+    const rows = await AnnouncementModel.collection.find({}).sort({ title: 1 }).toArray();
+    expect(rows.map((r) => [r.title, r.audience.planKeys, r.audience.businessIds, r.publishedAt, r.slides])).toEqual([
+      ["Gone", [], [], at, []],
+      ["No words", [], [], at, [{ image: null, title: "No words", body: "" }]],
+    ]);
+  });
+
+  it("names audiences in words, records nothing for staff looking as a business, and shows owners-only to owners", async () => {
+    const { ada, tunde, chi, bola } = await businesses();
+    await signInAs("support");
+    const named = (
+      await json(
+        write(
+          req("/announcements", "POST", {
+            kind: "notice",
+            title: "Several",
+            body: "Hi.",
+            audience: {
+              kind: "businesses",
+              businessIds: [ada.businessId, chi.businessId, bola.businessId],
+              people: "owners",
+            },
+            publish: true,
+          }),
+        ),
+      )
+    ).message;
+    expect(named.audience.words).toMatch(/ and 1 more, owners$/);
+    const plans = (
+      await json(
+        write(
+          req("/announcements", "POST", {
+            kind: "notice",
+            title: "Plans",
+            body: "Hi.",
+            audience: { kind: "plans", planKeys: ["growth", "starter"] },
+            publish: true,
+          }),
+        ),
+      )
+    ).message;
+    expect(plans.audience.words).toBe("Businesses on Growth or Starter, everyone on the team");
+    // A named business that's gone reads as such.
+    const pair = (
+      await json(
+        write(
+          req("/announcements", "POST", {
+            kind: "notice",
+            title: "Pair",
+            body: "Hi.",
+            audience: { kind: "businesses", businessIds: [ada.businessId, bola.businessId] },
+          }),
+        ),
+      )
+    ).message;
+    await BusinessModel.deleteOne({ _id: bola.businessId }).setOptions(ALL_BUSINESSES);
+    expect((await json(one(req("/x"), ctx({ id: pair.id })))).message.audience.words).toMatch(
+      /a business no longer here/,
+    );
+    // A visit from Fowlex's staff (look as) records nothing.
+    session.user = { ...tunde, visit: { id: "v1", adminName: "Sade", write: false } } as unknown as CurrentUser;
+    expect(await json(tell(req("/x", "POST", { what: "seen" }), ctx({ id: plans.id })))).toEqual({ recorded: false });
+    session.user = null;
+    expect(await AnnouncementReceiptModel.countDocuments({})).toBe(0);
+    // Owners only: Ada and Chi see it, Tunde doesn't.
+    expect((await inApp(tunde)).map((m) => m.title)).toEqual(["Plans"]);
+    expect((await inApp(ada)).map((m) => m.title).sort()).toEqual(["Plans", "Several"]);
+  });
 });

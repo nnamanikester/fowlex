@@ -161,6 +161,23 @@ describe("the Messages desk (the messages redo)", () => {
     expect(screen.getByRole("link", { name: /New message/ }).getAttribute("href")).toBe("/messages/new");
   });
 
+  it("sorts by each column and exports what's shown", async () => {
+    const files: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      files.push(this.download);
+    });
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    api();
+    render(<MessagesDesk />);
+    const table = within(await screen.findByRole("table", { name: "Messages" }));
+    for (const name of ["Message", "State", "When", "Seen", "Clicked", "Emails opened"])
+      fireEvent.click(table.getByRole("button", { name: new RegExp(`^${name}`) }));
+    fireEvent.click(screen.getByRole("button", { name: "More for messages" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
+    expect(files).toEqual(["fowlex-messages.csv"]);
+  });
+
   it("is calm when empty, pages, and says when it can't load", async () => {
     api((c) => (c.path.startsWith("/api/announcements?") ? { ...DESK, rows: [], total: 60 } : undefined));
     render(<MessagesDesk />);
