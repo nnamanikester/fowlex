@@ -48,7 +48,7 @@ describe("putting Fowlex on the home screen", () => {
     expect(within(sheet).getByRole("heading", { name: "Add to your home screen" })).toBeTruthy();
     expect(within(sheet).getByText("Opens like an app: full screen, one tap from your home screen.")).toBeTruthy();
     expect(steps).toEqual([
-      "Tap ••• then Share — It sits next to the address bar.",
+      "Tap ••• then Share — Next to the address bar, at the bottom of the screen.",
       "Tap Add to Home Screen — Scroll down the list if you don't see it.",
       "Tap Add — Keep Open as Web App switched on.",
     ]);

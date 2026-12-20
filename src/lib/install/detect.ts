@@ -218,31 +218,36 @@ const inFlow = (path: string) => FLOW_PATHS.some((p) => path === p || path.start
 
 export type BannerState = {
   env: InstallEnv | null;
-  /** They've opened Fowlex from a home screen before (recorded for their account). */
-  known: boolean;
+  /**
+   * This browser has run Fowlex from the home screen (src/lib/install/client.ts installedHere): a
+   * fact about this phone, never the person's other phones.
+   */
+  installedHere: boolean;
   now: number;
   /** Until when "Not now" hides it (ms), or null. */
   snoozedUntil: number | null;
-  /** How many visits (sessions) this browser has had, this one included. */
-  visits: number;
-  /** Pages opened this session, this one included. */
+  /** Pages opened in this sitting (since the app was drawn), this one included. */
   pages: number;
-  /** The page it already showed on this session, or null. */
+  /** The page it already showed on this visit, or null. */
   shownOn: string | null;
   path: string;
 };
 
 /**
- * Whether the banner shows: on a phone or tablet that hasn't added Fowlex (and whose person never
- * opened it from a home screen), on a later visit, never on the first page of a visit nor in the
- * middle of a flow, at most once a visit (on the page it first showed on), and not while snoozed.
+ * Whether the banner shows: on a phone or tablet that hasn't added Fowlex here, from the second
+ * page opened (never the first thing they see), never in the middle of a flow, at most once a
+ * visit (on the page it first showed on), and not while snoozed.
+ *
+ * It used to wait for a second visit, counted in browser storage: Safari keeps one tab (and its
+ * session) open for days and wipes storage after a week unused, so a second visit was rarely
+ * counted, and someone who installed on one phone never saw it on another.
  */
 export function bannerShows(s: BannerState) {
-  if (!s.env || !isMobile(s.env) || s.env.installed || s.known) return false;
+  if (!s.env || !isMobile(s.env) || s.env.installed || s.installedHere) return false;
   if (s.snoozedUntil !== null && s.now < s.snoozedUntil) return false;
   if (inFlow(s.path)) return false;
   if (s.shownOn !== null) return s.shownOn === s.path;
-  return s.visits >= 2 && s.pages >= 2;
+  return s.pages >= 2;
 }
 
 /** Where the card after a saved log counts as shown (in place of a page's path). */

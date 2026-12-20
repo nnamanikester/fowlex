@@ -9,7 +9,6 @@ import type { BatchView } from "@/lib/batches/service";
 import { addDays } from "@/lib/dates";
 import { scheduleFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
-import { KEYS } from "@/lib/install/client";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { browseAs, browseAsComputer, UA } from "@/test/user-agents";
 
@@ -156,7 +155,6 @@ function feed(opened: number, now: "End" | "Home" = "Home") {
 describe("the simple log", () => {
   it("suggests the home screen to a farm hand on a phone once the day is saved, never before", async () => {
     browseAs(UA.androidFirefox);
-    window.localStorage.setItem(KEYS.visits, "1");
     renderSimple();
     const card = () => screen.queryByRole("region", { name: "Add Fowlex to your home screen" });
     pick();

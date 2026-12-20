@@ -5,12 +5,13 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  countVisit,
+  installedHere,
   KEYS,
   listenForOffer,
   promptInstall,
   readEnv,
   readKey,
+  rememberInstalledHere,
   resetOffer,
   runningInstalled,
   snoozedUntil,
@@ -109,13 +110,17 @@ describe("on the server", () => {
 });
 
 describe("what the phone remembers", () => {
-  it("counts each visit once", () => {
-    expect(countVisit()).toBe(1);
-    expect(countVisit()).toBe(1);
-    // A new visit (a new tab, the app opened again).
-    sessionStorage.clear();
-    expect(countVisit()).toBe(2);
-    expect(localStorage.getItem(KEYS.visits)).toBe("2");
+  it("remembers, for this browser only, that Fowlex runs from its home screen", () => {
+    expect(installedHere()).toBe(false);
+    rememberInstalledHere();
+    expect(installedHere()).toBe(true);
+    expect(localStorage.getItem(KEYS.installedHere)).toBe("1");
+  });
+
+  it("remembers it when Android says it was installed", () => {
+    expect(installedHere()).toBe(false);
+    window.dispatchEvent(new Event("appinstalled"));
+    expect(installedHere()).toBe(true);
   });
 
   it("knows Not now's date", () => {
@@ -131,9 +136,10 @@ describe("what the phone remembers", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    expect(readKey("localStorage", KEYS.visits)).toBeNull();
-    expect(() => writeKey("sessionStorage", KEYS.visit, "1")).not.toThrow();
-    expect(countVisit()).toBe(1);
+    expect(readKey("localStorage", KEYS.installedHere)).toBeNull();
+    expect(() => writeKey("sessionStorage", KEYS.shownOn, "/")).not.toThrow();
+    expect(installedHere()).toBe(false);
+    expect(() => rememberInstalledHere()).not.toThrow();
     expect(snoozedUntil()).toBeNull();
   });
 });
