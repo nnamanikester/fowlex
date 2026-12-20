@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 
 import { POST as login } from "./login/route";
 import { POST as passkeyOptions } from "./passkey/options/route";
@@ -29,6 +29,7 @@ import { PasskeyModel } from "@/models/passkey";
 import { makeMember } from "@/test/actors";
 import { ensureTotpKey } from "@/test/admin";
 import { makeFarm } from "@/test/farm";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
 import { SoftPasskey } from "@/test/webauthn";
 
@@ -43,6 +44,9 @@ vi.mock("next/headers", () => ({
 }));
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 
 import { POST as code } from "./sign-in/code/route";
 import { POST as confirm } from "./sign-in/enrol/confirm/route";
@@ -12,6 +12,7 @@ import { base32Decode, hotp, stepAt } from "@/lib/admin/totp";
 import { SESSION_COOKIE, signSession } from "@/lib/auth/jwt";
 import { PlatformUserModel } from "@/models/platform-user";
 import { ADMIN_PASSWORD, codeAt, makePlatformUser, TEST_RECOVERY, ensureTotpKey } from "@/test/admin";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
 
 // The request: its cookies (what the browser sends back) and its host.
@@ -32,6 +33,9 @@ const navigation = vi.hoisted(() => ({
 vi.mock("next/navigation", () => navigation);
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();
