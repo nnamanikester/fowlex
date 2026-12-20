@@ -70,6 +70,8 @@ describe("the levels migration", () => {
             "supportvisits",
             // And the record of each request about a business's data (phase 7).
             "datarequests",
+            // And a business's background exports (phase 8).
+            "exportjobs",
           ].includes(name),
       );
     now.push("forecastsnapshots");

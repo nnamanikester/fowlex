@@ -44,7 +44,12 @@ export const EXPORT_DAYS = 7;
 /** A job left running this long has stopped (the function timed out): the daily pass runs it again. */
 const STUCK_MINUTES = 30;
 
-type Docs = { invoices: Types.ObjectId[]; statements: Types.ObjectId[]; runs: Types.ObjectId[]; fowlex: Types.ObjectId[] };
+type Docs = {
+  invoices: Types.ObjectId[];
+  statements: Types.ObjectId[];
+  runs: Types.ObjectId[];
+  fowlex: Types.ObjectId[];
+};
 
 /** Every document the export prints, by kind. */
 async function documentsOf(businessId: string): Promise<Docs & { receipts: number }> {
@@ -68,7 +73,10 @@ async function documentsOf(businessId: string): Promise<Docs & { receipts: numbe
 
 /** How big the export is: its records, and the documents in it. */
 export async function exportSize(businessId: string) {
-  const [data, docs] = await Promise.all([businessExport(businessId, new Date(), { live: true }), documentsOf(businessId)]);
+  const [data, docs] = await Promise.all([
+    businessExport(businessId, new Date(), { live: true }),
+    documentsOf(businessId),
+  ]);
   const records = Object.values(data.records).reduce((n, c) => n + c, 0);
   const documents =
     docs.invoices.length + docs.statements.length + docs.runs.length + docs.fowlex.length + docs.receipts + 1;
@@ -114,7 +122,8 @@ async function documentFiles(businessId: string, today: string) {
     const id = e.receipt.url.split("/").at(-1) ?? "";
     const kept = await readUpload(businessId, id).catch(() => null);
     if (!kept) continue;
-    const ext = kept.type === "application/pdf" ? ".pdf" : `.${(kept.type.split("/")[1] ?? "jpg").replace("jpeg", "jpg")}`;
+    const ext =
+      kept.type === "application/pdf" ? ".pdf" : `.${(kept.type.split("/")[1] ?? "jpg").replace("jpeg", "jpg")}`;
     files[claim(files, "receipts", `${e.number ?? "Expense"}${ext}`)] = await bytesOf(kept.body);
   }
   return files;
@@ -127,7 +136,12 @@ export async function buildExport(businessId: string, now = new Date()) {
   const bytes = exportZip(data.file as ExportFile, data.name, documents);
   const day = lagosToday(now);
   const safe = data.name.replace(/[^\w .-]/g, "").trim() || "Fowlex";
-  return { bytes, filename: `${safe} export ${day}.zip`, records: data.records, documents: Object.keys(documents).length };
+  return {
+    bytes,
+    filename: `${safe} export ${day}.zip`,
+    records: data.records,
+    documents: Object.keys(documents).length,
+  };
 }
 
 const storeKey = (businessId: string, id: string) => `exports/${businessId}/${id}.zip`;
@@ -139,19 +153,22 @@ async function keep(key: string, businessId: string, bytes: Uint8Array) {
 }
 
 export type ExportAnswer =
-  | { kind: "file"; bytes: Uint8Array; filename: string }
-  | { kind: "queued"; id: string; email: string };
+  { kind: "file"; bytes: Uint8Array; filename: string } | { kind: "queued"; id: string; email: string };
 
 /**
  * An owner asks for everything: three times an hour per business at most. Logged in the business's
  * audit trail. Small: the zip now. Big: queued, built in the background (`build`, which the caller
  * runs after answering) and emailed.
  */
-export async function requestExport(user: CurrentUser, now = new Date()): Promise<ExportAnswer & { build?: () => Promise<void> }> {
+export async function requestExport(
+  user: CurrentUser,
+  now = new Date(),
+  { inlineDocuments = INLINE_PDFS, inlineRecords = INLINE_RECORDS } = {},
+): Promise<ExportAnswer & { build?: () => Promise<void> }> {
   await limit(RULES.exportBusiness, user.businessId, now);
   const size = await exportSize(user.businessId);
   await logEvent("data_exported", { id: user.id, businessId: user.businessId, name: user.name, email: user.email });
-  if (size.documents <= INLINE_PDFS && size.records <= INLINE_RECORDS) {
+  if (size.documents <= inlineDocuments && size.records <= inlineRecords) {
     const { bytes, filename } = await buildExport(user.businessId, now);
     return { kind: "file", bytes, filename };
   }

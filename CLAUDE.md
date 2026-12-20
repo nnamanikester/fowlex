@@ -618,3 +618,21 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
+
+## Export everything
+
+Owners (`settings.manage`) download all their business keeps from Settings → General ("Export
+everything", `GET /api/settings/export`), any time: it's a read, so a read-only business can too.
+`src/lib/exports/service.ts`:
+
+- One .zip: the 7.9 export's CSVs (`businessExport(..., { live: true })`, deleted records left out so
+  each table matches the app's lists; `exportZip` with BOM, quoting and formulas neutralised) plus
+  `pdfs/` (each invoice, each customer's statement, approved payroll runs' payslips, Fowlex's
+  invoices, the wallet statement) and `receipts/` (files attached to expenses). A document that
+  can't be made is skipped.
+- Small (≤ `INLINE_PDFS` documents and `INLINE_RECORDS` records): the zip at once. Bigger: an
+  `ExportJob`, built after the answer (`after()`), kept privately (Blob `exports/<business>/<id>.zip`,
+  memory without a Blob store) and emailed to the owner who asked (`exportReady`) as
+  `/api/settings/export/<id>`, which works for them, signed in, for `EXPORT_DAYS`. The daily
+  `reminders` job builds any left waiting (`runWaitingExports`).
+- Three an hour per business (`RULES.exportBusiness`); each is logged as the `data_exported` event.

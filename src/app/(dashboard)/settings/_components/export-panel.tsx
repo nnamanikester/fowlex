@@ -8,7 +8,8 @@ import { Panel } from "@/components/kit/panel";
 import { Button } from "@/components/ui/button";
 import { fallbackMessage } from "@/lib/auth/client";
 
-type State = { kind: "idle" } | { kind: "saved" } | { kind: "queued"; email: string } | { kind: "error"; message: string };
+type State =
+  { kind: "idle" } | { kind: "saved" } | { kind: "queued"; email: string } | { kind: "error"; message: string };
 
 /** The file name the server gave, from its Content-Disposition. */
 const fileNameOf = (response: Response) =>
