@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { FormAlert } from "@/components/auth";
 import { Panel } from "@/components/kit/panel";
 import { PasswordPrompt } from "@/components/two-step/password-prompt";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type AuthError } from "@/lib/auth/client";
 import { authRequest } from "@/lib/auth/client";
@@ -113,13 +112,6 @@ export function StaffPasskeys({ data }: { data: Data }) {
         ) : (
           <p className="px-5 py-4 text-sm text-fg-muted">No passkeys yet.</p>
         )}
-      </Panel>
-      <Panel label="Authenticator app" title="Authenticator app">
-        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
-          {data.authenticator ? <Badge tone="success">In use</Badge> : <Badge>Not set up</Badge>}
-          {data.recoveryCodesLeft} recovery code{data.recoveryCodesLeft === 1 ? "" : "s"} left. Lost everything? A super
-          admin resets your sign-in from Staff.
-        </p>
       </Panel>
       <PasswordPrompt
         open={!!removing}

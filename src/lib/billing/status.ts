@@ -144,10 +144,15 @@ export function isReadOnly(sub: Standing | null | undefined, now = new Date()) {
 
 /** The end of a period that starts at `start`: a month on (the same day, or the month's last), or a year. */
 export function periodEnd(start: Date, interval: Interval) {
+  return monthsOn(start, interval === "yearly" ? 12 : 1);
+}
+
+/** `months` months after `start`, counted in one go: the same day, or that month's last (31 January plus two is 31 March). */
+export function monthsOn(start: Date, months: number) {
   const end = new Date(start);
   const day = end.getUTCDate();
   end.setUTCDate(1);
-  end.setUTCMonth(end.getUTCMonth() + (interval === "yearly" ? 12 : 1));
+  end.setUTCMonth(end.getUTCMonth() + months);
   // 31 January plus a month is the last of February, not 3 March.
   const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
   end.setUTCDate(Math.min(day, last));

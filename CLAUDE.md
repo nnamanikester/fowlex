@@ -588,3 +588,22 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   set up a passkey instead of an app. Their own passkeys are at `/security` (account menu). Staff
   reset a colleague's methods (Staff, reason, `staff.manage:reset_authenticator`) and a business
   person's two-step (business page → People, `support.reply:reset_two_step`), both audited.
+
+## My account
+
+- App: `/account` (account menu, and a tab in Settings), every role's, never on a support visit
+  (`requireSelf`). Name and phone (`updateProfile`, copied onto memberships), a small photo kept on
+  the `Account` (`photo`, at most 200 KB, shrunk in the browser; `/api/account/photo`), the email
+  (`requestEmailChange`: a code to the new address and a word to the old; `confirmEmailChange`
+  moves the account and every membership only with that code, and tells the old address), the
+  password (`changePassword`: the current one first, sign-up's rules; every other device signed
+  out, this one re-signed; emailed `passwordChanged`), then 8.1's sign-in methods and devices.
+- Forgot password: one link at a time, single use, an hour (`RESET_MINUTES`); the same answer
+  whether or not the email exists; rate-limited (8.2); a reset ends every device and emails the
+  person; then two-step if it's on.
+- Console: `/account` (account menu): name, password (current first, 12+ characters, every other
+  session ends), passkeys, the authenticator app (set up beside a passkey, removed only while a
+  passkey stays) and new recovery codes. A forgotten console password is never reset by email: a
+  super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
+  `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
+  for the last super admin.

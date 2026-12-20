@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const busy = await refusal429(RULES.resetIp, ipOf(request));
   if (busy) return busy;
 
-  const result = await resetPassword(token, password);
+  const result = await resetPassword(token, password, new Date(), { origin: new URL(request.url).origin });
   if (!result.ok)
     return result.reason === "weak-password"
       ? NextResponse.json(
