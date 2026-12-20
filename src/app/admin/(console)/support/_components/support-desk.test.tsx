@@ -231,6 +231,8 @@ describe("the Support inbox (the support redo)", () => {
     render(<SupportDesk />);
     const msg = within(await screen.findByRole("region", { name: "SUP-000101, Money, payments or the wallet" }));
     expect(msg.getByText("Late by 1h 30m")).toBeTruthy();
+    // The topic wraps on a phone rather than being cut short.
+    expect(msg.getByRole("heading", { name: "Money, payments or the wallet" }).className).not.toContain("truncate");
     const timeline = within(msg.getByRole("list", { name: "Conversation" }));
     const note = timeline.getByRole("listitem", { name: "Internal note" });
     expect(note.textContent).toContain("Checked Treasury: still waiting.");

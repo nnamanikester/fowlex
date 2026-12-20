@@ -206,8 +206,10 @@ export function TicketView({
                 <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
                 <SlaChip sla={t.sla} />
               </p>
-              <h2 className="mt-1 truncate text-lg font-bold text-fg-heading">{t.topic}</h2>
-              <p className="truncate text-sm text-fg-muted">
+              <h2 className="mt-1 text-lg font-bold leading-snug text-fg-heading [overflow-wrap:anywhere]">
+                {t.topic}
+              </h2>
+              <p className="text-sm text-fg-muted [overflow-wrap:anywhere]">
                 {t.name} · {t.businessName}
               </p>
             </div>
