@@ -54,6 +54,14 @@ const schema = new Schema(
      * may still say "Not now" (set the first time they're asked). Null until then.
      */
     twoStepGraceUntil: { type: Date, default: null },
+    /**
+     * Their photo (My account): a small square image, shrunk in the browser first (at most
+     * PHOTO_MAX_BYTES), kept here as bytes and never selected unless asked for. `photoAt` says when
+     * it was set (null: none), so a page can ask for the new one.
+     */
+    photo: { type: Buffer, select: false, default: null },
+    photoType: { type: String, default: null },
+    photoAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

@@ -10,6 +10,7 @@ import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { monthlyKobo } from "@/lib/billing/admin";
 import { billingOverview } from "@/lib/billing/checkout";
 import { renewDue } from "@/lib/billing/renewals";
+import { monthsOn } from "@/lib/billing/status";
 import { businessReadOnly, subscriptionOf } from "@/lib/billing/subscriptions";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan } from "@/lib/plans/service";
@@ -150,8 +151,8 @@ describe("subscriptions in the console", () => {
     expect((await subscriptionOf(ada.businessId))!.currentPeriodEnd).toEqual(next);
     await manage(post({ action: "free_months", months: 2, reason: REASON }), ctx(ada.businessId));
     const after = (await subscriptionOf(ada.businessId))!;
-    // Two calendar months, clamped to the month's end: at least 56 days (31 January → 28 March).
-    expect(after.currentPeriodEnd!.getTime() - next.getTime()).toBeGreaterThanOrEqual(56 * DAY);
+    // Two months on from the charge date, whatever today is: the same day, or that month's last.
+    expect(after.currentPeriodEnd).toEqual(monthsOn(next, 2));
     expect(after.nextChargeAt).toEqual(after.currentPeriodEnd);
 
     const trial = await business("Green Acres", { status: "trialing" });

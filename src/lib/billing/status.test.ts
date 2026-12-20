@@ -6,6 +6,7 @@ import {
   IllegalMove,
   isReadOnly,
   MOVES,
+  monthsOn,
   periodEnd,
   READ_ONLY_REASONS,
   readOnlyReason,
@@ -107,6 +108,15 @@ describe("isReadOnly", () => {
 
   it("reads the clock when none is given", () => {
     expect(isReadOnly({ status: "cancelled", currentPeriodEnd: new Date(Date.now() + 60_000) })).toBe(false);
+  });
+});
+
+describe("monthsOn", () => {
+  it("counts the months in one go, so a short month on the way never cuts the day", () => {
+    expect(monthsOn(new Date("2027-01-31T05:00:00Z"), 2).toISOString()).toBe("2027-03-31T05:00:00.000Z");
+    expect(monthsOn(new Date("2026-12-31T05:00:00Z"), 2).toISOString()).toBe("2027-02-28T05:00:00.000Z");
+    expect(monthsOn(new Date("2027-12-31T05:00:00Z"), 2).toISOString()).toBe("2028-02-29T05:00:00.000Z");
+    expect(monthsOn(new Date("2027-10-15T05:00:00Z"), 24).toISOString()).toBe("2029-10-15T05:00:00.000Z");
   });
 });
 
