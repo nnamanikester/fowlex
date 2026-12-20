@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { ipOf, refusal429, RULES } from "@/lib/rate-limit";
 
 import { getSessionUser } from "@/lib/auth/current-user";
-import { startSession } from "@/lib/auth/memberships";
+import { askSecondStep, startSession } from "@/lib/auth/memberships";
+import { methodsOf, strong } from "@/lib/auth/two-step";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { homeFor, type Role } from "@/lib/auth/permissions";
 import { acceptInvite, type AcceptResult } from "@/lib/users/service";
@@ -59,5 +60,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { code, field, message } }, { status });
   }
   const { user, account } = result;
+  // Someone who gave their password (not already signed in as themselves) with two-step on: their
+  // second step first. They join either way; it opens once they've given it.
+  if (signedIn?.accountId !== String(account._id)) {
+    const methods = await methodsOf(account._id);
+    if (strong(methods)) return askSecondStep(account, methods);
+  }
   return startSession(NextResponse.json({ home: homeFor(user.role as Role) }), user, account);
 }

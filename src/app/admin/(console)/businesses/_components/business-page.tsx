@@ -10,9 +10,11 @@ import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { StandingSection } from "./standing-section";
 import { SubscriptionAdmin } from "./subscription-admin";
+import { TwoStepReset } from "./two-step-reset";
 import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
 import { useConsole } from "../../../_components/console-context";
+import { FundBusinessSheet } from "../../treasury/_components/fund-business-sheet";
 import { useCrumb } from "../../../_components/crumb";
 import { FormAlert } from "@/components/auth";
 import { DetailLayout, Facts, readTab } from "@/components/kit/detail-layout";
@@ -258,7 +260,9 @@ export function BusinessPage({
         ) : (
           <DetailSkeleton />
         ))}
-      {tab === "people" && profile && <PeopleTab profile={profile} />}
+      {tab === "people" && profile && (
+        <PeopleTab profile={profile} businessId={businessId} onChange={() => void after(reloadProfile)()} />
+      )}
       {tab === "usage" && (
         <>
           {profile && <UsagePanel usage={profile.usage} />}
@@ -270,7 +274,9 @@ export function BusinessPage({
           />
         </>
       )}
-      {tab === "wallet" && profile && <WalletTab profile={profile} />}
+      {tab === "wallet" && profile && (
+        <WalletTab profile={profile} business={data.business} onFunded={after(reloadProfile)} />
+      )}
       {tab === "support" && profile && (
         <>
           <SupportTab profile={profile} base={base} onNote={after(reloadProfile)} />
@@ -410,7 +416,15 @@ function InvoicesPanel({ invoices }: { invoices: BusinessProfile["invoices"] }) 
   );
 }
 
-function PeopleTab({ profile }: { profile: BusinessProfile }) {
+function PeopleTab({
+  profile,
+  businessId,
+  onChange,
+}: {
+  profile: BusinessProfile;
+  businessId: string;
+  onChange: () => void;
+}) {
   return (
     <>
       <Panel label="Farms" title="Farms" description="Each farm and its houses." flush>
@@ -441,6 +455,7 @@ function PeopleTab({ profile }: { profile: BusinessProfile }) {
               <span className="flex shrink-0 items-center gap-2">
                 <Badge tone={p.role === "owner" ? "brand" : "neutral"}>{ROLE_LABELS[p.role as Role] ?? p.role}</Badge>
                 {p.status !== "active" && <Badge tone="warning">Off</Badge>}
+                {p.twoStep && <TwoStepReset businessId={businessId} person={p} onDone={onChange} />}
               </span>
             </li>
           ))}
@@ -483,10 +498,39 @@ function UsagePanel({ usage }: { usage: BusinessProfile["usage"] }) {
   );
 }
 
-function WalletTab({ profile }: { profile: BusinessProfile }) {
+function WalletTab({
+  profile,
+  business,
+  onFunded,
+}: {
+  profile: BusinessProfile;
+  business: { id: string; name: string };
+  onFunded: () => Promise<void>;
+}) {
   const { wallet, withdrawals } = profile;
+  const { can, why } = useConsole();
+  const [funding, setFunding] = React.useState(false);
   return (
     <>
+      <div className="flex justify-end">
+        <Button
+          variant="secondary"
+          disabled={!can("wallet.fund")}
+          reason={why("wallet.fund") ?? undefined}
+          onClick={() => setFunding(true)}
+        >
+          Fund the wallet
+        </Button>
+      </div>
+      <FundBusinessSheet
+        open={funding}
+        business={business}
+        onClose={() => setFunding(false)}
+        onDone={async ({ amountKobo }) => {
+          done(`${formatNaira(amountKobo)} added to ${business.name}'s wallet.`);
+          await onFunded();
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           ["Balance", wallet.balance],

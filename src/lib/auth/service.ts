@@ -8,8 +8,9 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, newToken } from "./tokens";
 import { type AuditEvent, logEvent } from "@/lib/audit/events";
 import { connectDb, withTransaction } from "@/lib/db";
-import { sendTemplate } from "@/lib/emails/send";
-import { passwordReset } from "@/lib/emails/templates";
+import { passwordChanged, passwordReset } from "@/lib/emails/templates";
+import { appOrigin, sendFowlexTemplate, sendTemplate } from "@/lib/emails/send";
+import { DeviceSessionModel } from "@/models/device-session";
 import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { type AccountDocument, AccountModel } from "@/models/account";
 import { OnboardingModel } from "@/models/onboarding";
@@ -155,9 +156,15 @@ export type ResetResult =
 
 /**
  * Sets a new password from a reset link: once, before it expires. Every session, in every business,
- * ends (the account's session version moves on) and any lock is lifted.
+ * ends (the account's session version moves on, and every signed-in device is ended), any lock is
+ * lifted, and the person is emailed that it changed.
  */
-export async function resetPassword(token: string, password: string, now = new Date()): Promise<ResetResult> {
+export async function resetPassword(
+  token: string,
+  password: string,
+  now = new Date(),
+  { origin = appOrigin() }: { origin?: string } = {},
+): Promise<ResetResult> {
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) return { ok: false, reason: "weak-password" };
   await connectDb();
   const passwordHash = await hashPassword(password);
@@ -178,6 +185,14 @@ export async function resetPassword(token: string, password: string, now = new D
     if (!account) return { ok: false, reason: "invalid-link" } as const;
     return { ok: true, account } as const;
   });
-  if (result.ok) await logAccountEvent("password_reset", result.account._id);
+  if (result.ok) {
+    await DeviceSessionModel.updateMany({ accountId: result.account._id, endedAt: null }, { endedAt: now });
+    await logAccountEvent("password_reset", result.account._id);
+    await sendFowlexTemplate(
+      result.account.email,
+      passwordChanged({ name: result.account.name, link: `${origin}/auth/forgot-password` }),
+      { origin },
+    );
+  }
   return result;
 }

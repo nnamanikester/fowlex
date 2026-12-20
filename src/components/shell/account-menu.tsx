@@ -1,7 +1,17 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, Check, ChevronsUpDown, CircleHelp, Keyboard, LogOut, Send, Settings } from "lucide-react";
+import {
+  Building2,
+  Check,
+  ChevronsUpDown,
+  CircleHelp,
+  Keyboard,
+  LogOut,
+  Send,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { RailTip } from "./rail-tip";
@@ -99,6 +109,9 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
           Settings
         </MenuItem>
       )}
+      <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/account")}>
+        My account
+      </MenuItem>
       <MenuItem icon={<Keyboard />} hint="⌘K" onSelect={openPalette}>
         Search and shortcuts
       </MenuItem>

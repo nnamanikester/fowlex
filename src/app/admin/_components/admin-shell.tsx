@@ -4,7 +4,17 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, ChevronsUpDown, Keyboard, LogOut, Menu as MenuIcon, Search, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  Keyboard,
+  LogOut,
+  Menu as MenuIcon,
+  Search,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 
 import { AdminBadge, AdminStripe, type ConsoleMode, EnvBadge } from "./admin-badge";
 import { adminGroupsFor, adminNavFor, isActive, pageOf } from "./admin-nav";
@@ -444,6 +454,7 @@ function TopBar({
 
 /** You: your role and email, the theme, the shortcuts, and signing out. */
 function AccountMenu({ admin, onShortcuts }: { admin: ShellAdmin; onShortcuts: () => void }) {
+  const router = useRouter();
   const role = ADMIN_ROLE_LABELS[admin.role].label;
   return (
     <Menu
@@ -483,6 +494,9 @@ function AccountMenu({ admin, onShortcuts }: { admin: ShellAdmin; onShortcuts: (
       </div>
       <MenuSeparator />
       <MenuLabel>Console</MenuLabel>
+      <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/account")}>
+        My account
+      </MenuItem>
       <MenuItem icon={<Keyboard />} hint="?" onSelect={onShortcuts}>
         Keyboard shortcuts
       </MenuItem>

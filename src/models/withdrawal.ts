@@ -106,6 +106,12 @@ const schema = new Schema(
     failure: { type: String, default: "" },
     sentAt: { type: Date, default: null },
     settledAt: { type: Date, default: null },
+    /**
+     * A failed transfer sent again by Fowlex (src/lib/wallets/withdrawal-desk.ts retryWithdrawal):
+     * the new withdrawal names the one it retries, and that one names its retry, so it's tried once.
+     */
+    retryOf: { type: Schema.Types.ObjectId, ref: "Withdrawal", default: null },
+    retriedAs: { type: Schema.Types.ObjectId, ref: "Withdrawal", default: null },
   },
   { optimisticConcurrency: true },
 );
