@@ -168,6 +168,7 @@ export function ContractSheet({
               {status === "draft" ? (
                 <div className="grid grid-cols-2 gap-2">
                   <Button
+                    changes
                     variant="secondary"
                     size="lg"
                     loading={action.isPending("save")}
@@ -198,6 +199,7 @@ export function ContractSheet({
               )}
               {contract && status === "draft" && (
                 <Button
+                  changes
                   variant="ghost"
                   fullWidth
                   className="text-danger-fg"
@@ -208,7 +210,7 @@ export function ContractSheet({
                 </Button>
               )}
               {contract && status === "active" && (
-                <Button variant="ghost" fullWidth disabled={action.busy} onClick={() => setConfirm("end")}>
+                <Button changes variant="ghost" fullWidth disabled={action.busy} onClick={() => setConfirm("end")}>
                   End it early
                 </Button>
               )}

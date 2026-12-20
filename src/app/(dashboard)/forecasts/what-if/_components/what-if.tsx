@@ -247,6 +247,7 @@ export function WhatIf({
                       Try it
                     </Button>
                     <Button
+                      changes
                       size="sm"
                       variant="ghost"
                       aria-label={`Delete ${s.name}`}
