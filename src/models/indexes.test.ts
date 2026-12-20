@@ -53,7 +53,7 @@ const ALLOWED: Record<string, string> = {
   'Withdrawal {"status":1,"createdAt":1}': "The console's withdrawals and the settle pass, across businesses.",
   'SupportRequest {"status":1,"lastMessageAt":-1}': "The console's support inbox, across businesses.",
   'SupportRequest {"status":1,"assignee.id":1,"awaitingSince":1}':
-    "The console's support inbox by who's on it, across businesses.",
+    "The console's support queues (who's on it, due first), across businesses.",
   'ExportJob {"status":1,"createdAt":1}': "The export job: exports waiting to be built, across businesses.",
 };
 
