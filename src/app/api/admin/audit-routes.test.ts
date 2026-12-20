@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GET as row } from "./audit/[id]/route";
 import { GET as audit } from "./audit/route";
 import { POST as code } from "./sign-in/code/route";
 import { POST as confirm } from "./sign-in/enrol/confirm/route";
@@ -122,12 +123,26 @@ describe("GET /api/audit", () => {
     expect(body.rows).toHaveLength(1);
     expect(body.rows[0]).toMatchObject({ action: "sign_out", admin: { email: "read_only@fowlex.com" } });
     expect(body.staff).toEqual([{ id: reader.id, name: "read_only", email: "read_only@fowlex.com" }]);
-    expect(body.limited).toBe(false);
+    expect(body).toMatchObject({ total: 1, size: 50, page: 1, next: null });
+    expect(body.counts).toMatchObject({ sign_ins: 1, changes: 0 });
+    // Every row one request wrote carries its id; the row opens in full.
+    const [signedOut] = body.rows;
+    expect(signedOut.requestId).toMatch(/^[0-9a-f-]{36}$/);
+    const opened = await row(new Request(`${ORIGIN}/api/audit/${signedOut.id}`), {
+      params: Promise.resolve({ id: signedOut.id }),
+    });
+    expect((await opened.json()).row).toMatchObject({ id: signedOut.id, before: null, after: null, records: [] });
+    // A page at a time, by number or size; the address's other filters reach the search.
+    const paged = await (await get("?size=1&page=1&view=sign_ins&q=read_only&type=x&record=y&request=z")).json();
+    expect(paged).toMatchObject({ size: 1, total: 0 });
   });
 
   it("refuses staff whose role can't read it, and bad filters", async () => {
     await signInAs("support");
     expect((await get()).status).toBe(403);
+    expect((await row(new Request(`${ORIGIN}/api/audit/x`), { params: Promise.resolve({ id: "x" }) })).status).toBe(
+      403,
+    );
     jar.clear();
     await signInAs("super_admin");
     const bad = await get("?business=nope");
