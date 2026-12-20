@@ -62,12 +62,8 @@ export const HELP_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 /** Help pictures sit in their own folder, not a business's. */
 const HELP_FOLDER = "help";
 
-/**
- * Keeps a picture for a help guide (uploaded by Fowlex's staff in the console), privately in
- * Vercel Blob under `help/`, and returns the address guides show it from (/api/help/images/<id>).
- * Without a Blob store it's kept in memory, like receipts.
- */
-export async function storeHelpImage(file: unknown) {
+/** Keeps a picture privately in Vercel Blob under `folder/` (in memory without a store), served from `serveAt`. */
+async function storePicture(folder: string, serveAt: string, file: unknown) {
   if (!(file instanceof File) || file.size === 0)
     throw new HttpError(400, "invalid_upload", "Choose a picture.", "file");
   if (!HELP_IMAGE_TYPES.includes(file.type))
@@ -75,25 +71,48 @@ export async function storeHelpImage(file: unknown) {
   if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(400, "invalid_upload", "Keep it under 5 MB.", "file");
   const id = randomUUID();
   if (process.env.BLOB_READ_WRITE_TOKEN) {
-    await put(`${HELP_FOLDER}/${id}`, file, { access: "private", contentType: file.type });
-    return { url: `/api/help/images/${id}` };
+    await put(`${folder}/${id}`, file, { access: "private", contentType: file.type });
+    return { url: `${serveAt}/${id}` };
   }
   if (!local()) throw new HttpError(503, "uploads_off", "Uploads aren't set up yet: add the Blob store.");
   localUploads().set(id, {
     bytes: new Uint8Array(await file.arrayBuffer()),
     type: file.type,
     name: "",
-    businessId: HELP_FOLDER,
+    businessId: folder,
   });
-  return { url: `/api/help/images/${id}` };
+  return { url: `${serveAt}/${id}` };
 }
 
-/** A help guide's picture, or null when it isn't there. */
-export async function readHelpImage(id: string) {
+/** A picture kept under `folder/`, or null when it isn't there. */
+async function readPicture(folder: string, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const kept = localUploads().get(id);
-  if (kept) return kept.businessId === HELP_FOLDER ? { body: kept.bytes, type: kept.type } : null;
+  if (kept) return kept.businessId === folder ? { body: kept.bytes, type: kept.type } : null;
   if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
-  const blob = await get(`${HELP_FOLDER}/${id}`, { access: "private" });
+  const blob = await get(`${folder}/${id}`, { access: "private" });
   return blob?.statusCode === 200 ? { body: blob.stream, type: blob.blob.contentType } : null;
 }
+
+/**
+ * Keeps a picture for a help guide (uploaded by Fowlex's staff in the console), privately in
+ * Vercel Blob under `help/`, and returns the address guides show it from (/api/help/images/<id>).
+ * Without a Blob store it's kept in memory, like receipts.
+ */
+export const storeHelpImage = (file: unknown) => storePicture(HELP_FOLDER, "/api/help/images", file);
+
+/** A help guide's picture, or null when it isn't there. */
+export const readHelpImage = (id: string) => readPicture(HELP_FOLDER, id);
+
+/** Message pictures (What's new slides, notices) sit in their own folder. */
+const MESSAGES_FOLDER = "messages";
+
+/**
+ * Keeps a picture for a message from Fowlex (a What's new slide, a notice), uploaded on the
+ * console's Messages page, under `messages/`; shown from /api/public/messages/images/<id>, in the app and
+ * in emails, so to anyone with the address.
+ */
+export const storeMessageImage = (file: unknown) => storePicture(MESSAGES_FOLDER, "/api/public/messages/images", file);
+
+/** A message's picture, or null when it isn't there. */
+export const readMessageImage = (id: string) => readPicture(MESSAGES_FOLDER, id);

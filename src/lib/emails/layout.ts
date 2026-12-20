@@ -50,7 +50,9 @@ export type Block =
   /** A quiet link under a button ("Or open it in Fowlex"). */
   | { kind: "link"; label: string; href: string }
   | { kind: "list"; items: string[] }
-  | { kind: "code"; label: string; value: string };
+  | { kind: "code"; label: string; value: string }
+  /** A picture across the email (a What's new slide's): an https address, with what it shows. */
+  | { kind: "image"; src: string; alt: string };
 
 export type EmailContent = {
   /** One line shown after the subject in the inbox list, never in the email itself. */
@@ -61,6 +63,8 @@ export type EmailContent = {
   blocks: Block[];
   /** Why they're getting it, under the footer ("You get this as an owner of …"). */
   reason?: string;
+  /** An address loaded as a 1×1 picture when the email is opened, to count opens. */
+  pixel?: string;
 };
 
 const C = {
@@ -137,6 +141,8 @@ ${b.title ? `<strong style="display:block;margin-bottom:2px;font-size:15px;">${e
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
 ${b.items.map((i) => `<tr><td width="18" valign="top" style="font-size:16px;line-height:24px;color:${E.bullet};">&#8226;</td><td style="font-size:15px;line-height:24px;color:${C.ink};padding-bottom:6px;">${rich(i)}</td></tr>`).join("\n")}
 </table>`;
+    case "image":
+      return `<img src="${safeHref(b.src)}" alt="${esc(b.alt)}" width="520" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:12px;margin:0 0 16px;" />`;
     case "code":
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;">
 <tr><td class="fx-code-box" style="border:1px dashed ${C.line};border-radius:10px;padding:14px 18px;">
@@ -165,6 +171,8 @@ function blockText(b: Block): string {
       return b.items.map((i) => `- ${plain(i)}`).join("\n");
     case "code":
       return `${b.label}: ${b.value}`;
+    case "image":
+      return `[${b.alt}]`;
   }
 }
 
@@ -245,6 +253,7 @@ ${content.reason ? `<p style="margin:0;font-size:12px;line-height:18px;color:${C
 <p class="fx-foot" style="margin:16px 0 0;font-size:11px;line-height:16px;color:${C.subtle};font-family:${FONT};">Sent with <a href="${FOWLEX_URL}" style="color:${C.subtle};text-decoration:underline;">Fowlex</a></p>
 </td></tr>
 </table>
+${content.pixel ? `<img src="${safeHref(content.pixel)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;" />` : ""}
 </body>
 </html>`;
   const text = [

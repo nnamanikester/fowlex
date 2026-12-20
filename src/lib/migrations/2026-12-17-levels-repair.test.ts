@@ -57,6 +57,7 @@ describe("the levels repair", () => {
       "2026-12-27-set-up",
       "2026-12-28-help-guides",
       "2026-12-29-support-desk",
+      "2026-12-30-messages",
     ]);
   });
 
