@@ -146,7 +146,8 @@ describe("subscriptions in the console", () => {
     expect((await subscriptionOf(ada.businessId))!.currentPeriodEnd).toEqual(next);
     await manage(post({ action: "free_months", months: 2, reason: REASON }), ctx(ada.businessId));
     const after = (await subscriptionOf(ada.businessId))!;
-    expect(after.currentPeriodEnd!.getTime() - next.getTime()).toBeGreaterThan(58 * DAY);
+    // Two calendar months, clamped to the month's end: at least 56 days (31 January → 28 March).
+    expect(after.currentPeriodEnd!.getTime() - next.getTime()).toBeGreaterThanOrEqual(56 * DAY);
     expect(after.nextChargeAt).toEqual(after.currentPeriodEnd);
 
     const trial = await business("Green Acres", { status: "trialing" });
