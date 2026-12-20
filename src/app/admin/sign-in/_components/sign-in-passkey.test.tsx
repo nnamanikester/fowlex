@@ -84,7 +84,12 @@ describe("passkeys in the console's sign-in", () => {
     const sent = server({
       "/api/sign-in": [{ next: "enrol", methods: { code: false, passkey: false } }],
       "/api/sign-in/enrol": [
-        { secret: "JBSWY3DPEHPK3PXP", email: "bo@fowlex.com", mustChangePassword: true, qr: { size: 21, path: "M0 0h1v1H0z" } },
+        {
+          secret: "JBSWY3DPEHPK3PXP",
+          email: "bo@fowlex.com",
+          mustChangePassword: true,
+          qr: { size: 21, path: "M0 0h1v1H0z" },
+        },
       ],
       "/api/sign-in/passkey/options": [{ challenge: "c" }],
       "/api/sign-in/passkey": [{ home: "/", recoveryCodes: ["abcde-fghjk"] }],
@@ -101,7 +106,7 @@ describe("passkeys in the console's sign-in", () => {
     expect(sent.find((s) => s.path === "/api/sign-in/passkey/options")?.body).toEqual({ purpose: "enrol" });
     expect(sent.at(-1)?.body).toEqual({
       purpose: "enrol",
-      name: "Passkey",
+      name: "This device",
       password: "a-brand-new-password",
       response: { id: "new" },
     });
@@ -112,7 +117,12 @@ describe("passkeys in the console's sign-in", () => {
     server({
       "/api/sign-in": [{ next: "enrol", methods: { code: false, passkey: false } }],
       "/api/sign-in/enrol": [
-        { secret: "JBSWY3DPEHPK3PXP", email: "bo@fowlex.com", mustChangePassword: false, qr: { size: 21, path: "M0 0h1v1H0z" } },
+        {
+          secret: "JBSWY3DPEHPK3PXP",
+          email: "bo@fowlex.com",
+          mustChangePassword: false,
+          qr: { size: 21, path: "M0 0h1v1H0z" },
+        },
       ],
     });
     render(<SignInFlow />);

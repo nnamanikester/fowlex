@@ -50,7 +50,10 @@ export const POST = adminRoute(async (request: Request) => {
     const who = { id: String(result.user._id), name: result.user.name, email: result.user.email };
     await logAdminEvent("passkey_added", who);
     return startSession(
-      NextResponse.json({ home: "/", recoveryCodes: result.recoveryCodes }, { headers: { "Cache-Control": "no-store" } }),
+      NextResponse.json(
+        { home: "/", recoveryCodes: result.recoveryCodes },
+        { headers: { "Cache-Control": "no-store" } },
+      ),
       result.user,
       "passkey",
       { remember: pending.remember },

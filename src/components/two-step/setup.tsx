@@ -159,8 +159,8 @@ function AuthenticatorStep({ onDone }: { onDone: (codes: string[] | null) => voi
         <div>
           <h3 className="text-base font-bold text-fg-heading">Set up an authenticator app</h3>
           <p className="mt-1 text-sm text-fg-muted">
-            Google Authenticator, Microsoft Authenticator, 1Password or similar: it shows a new 6-digit code every
-            30 seconds.
+            Google Authenticator, Microsoft Authenticator, 1Password or similar: it shows a new 6-digit code every 30
+            seconds.
           </p>
         </div>
       </div>

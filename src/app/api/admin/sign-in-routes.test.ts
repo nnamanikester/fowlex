@@ -238,7 +238,10 @@ describe("enrolling at first sign-in", () => {
     // Done: enrolment is closed, and the new password is the one that works.
     keep(await signOut());
     expect((await signIn("ada@fowlex.com", ADMIN_PASSWORD)).status).toBe(401);
-    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({ next: "code", methods: { code: true, passkey: false } });
+    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({
+      next: "code",
+      methods: { code: true, passkey: false },
+    });
     expect((await (await enrol()).json()).error.code).toBe("start_again");
   });
 

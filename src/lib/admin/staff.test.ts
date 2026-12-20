@@ -161,7 +161,9 @@ describe("changing staff", () => {
   it("answers 404 for someone who isn't on the staff", async () => {
     const ada = await makePlatformUser();
     await expect(as(ada, () => changeRole("6750a1b2c3d4e5f6a7b8c9d0", "sales"))).rejects.toMatchObject({ status: 404 });
-    await expect(as(ada, () => resetAuthenticator("nope", "Lost his phone on the bus"))).rejects.toMatchObject({ status: 404 });
+    await expect(as(ada, () => resetAuthenticator("nope", "Lost his phone on the bus"))).rejects.toMatchObject({
+      status: 404,
+    });
   });
 
   it("lists the staff, marking who's looking", async () => {

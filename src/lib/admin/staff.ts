@@ -233,8 +233,7 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
     email: member.email,
     role,
     status: member.status as StaffMember["status"],
-    enrolled:
-      !!member.totpEnabledAt || !!(await PasskeyModel.exists({ ownerType: "platform", ownerId: member._id })),
+    enrolled: !!member.totpEnabledAt || !!(await PasskeyModel.exists({ ownerType: "platform", ownerId: member._id })),
     invited: member.mustChangePassword,
     lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
     isYou: String(member._id) === currentAdmin()?.id,

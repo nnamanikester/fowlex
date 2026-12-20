@@ -63,7 +63,11 @@ describe("a staff member's passkeys", () => {
     fireEvent.change(screen.getByLabelText("Your password"), { target: { value: "a-long-staff-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Remove passkey" }));
     await waitFor(() =>
-      expect(sent.at(-1)).toEqual({ method: "DELETE", path: "/api/me/passkeys/p1", body: { password: "a-long-staff-password" } }),
+      expect(sent.at(-1)).toEqual({
+        method: "DELETE",
+        path: "/api/me/passkeys/p1",
+        body: { password: "a-long-staff-password" },
+      }),
     );
   });
 
@@ -72,6 +76,8 @@ describe("a staff member's passkeys", () => {
     vi.spyOn(window, "prompt").mockReturnValue("Work Mac");
     render(<StaffPasskeys data={DATA} />);
     fireEvent.click(screen.getByRole("button", { name: "Rename Mac" }));
-    await waitFor(() => expect(sent).toContainEqual({ method: "PATCH", path: "/api/me/passkeys/p1", body: { name: "Work Mac" } }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: "PATCH", path: "/api/me/passkeys/p1", body: { name: "Work Mac" } }),
+    );
   });
 });

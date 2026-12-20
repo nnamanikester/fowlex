@@ -18,7 +18,9 @@ export async function POST(request: Request) {
     const account = await secondStepAccount();
     if (!account)
       return NextResponse.json(
-        { error: { code: "start_again", message: "Your sign-in timed out. Start again with your email and password." } },
+        {
+          error: { code: "start_again", message: "Your sign-in timed out. Start again with your email and password." },
+        },
         { status: 401 },
       );
     ownerId = String(account._id);

@@ -37,7 +37,9 @@ const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
   headers: async () =>
-    new Headers({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1" }),
+    new Headers({
+      "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1",
+    }),
 }));
 
 setupTestDb();
@@ -89,7 +91,9 @@ const codeFor = (secret: string, offset = 0) => hotp(base32Decode(secret), stepA
 /** Adds a passkey for whoever is signed in. */
 async function setUpPasskey(device = new SoftPasskey(), name = "Ada's iPhone") {
   const options = await json(await addPasskeyOptions(post("/api/account/passkeys/options")));
-  const response = await addPasskey(post("/api/account/passkeys", { response: device.register(options as never, { origin: ORIGIN }), name }));
+  const response = await addPasskey(
+    post("/api/account/passkeys", { response: device.register(options as never, { origin: ORIGIN }), name }),
+  );
   expect(response.status).toBe(201);
   return { device, ...(await json(response)) } as {
     device: SoftPasskey;
@@ -173,7 +177,11 @@ describe("two-step sign-in with an authenticator app", () => {
     await setUpAuthenticator();
     keep(await signOut());
     await requestPasswordReset("ada@fowlex.com", ORIGIN);
-    const token = new URL(outbox().findLast((m) => m.to === "ada@fowlex.com")!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token");
+    const token = new URL(
+      outbox()
+        .findLast((m) => m.to === "ada@fowlex.com")!
+        .text.match(/https?:\/\/\S+/)![0],
+    ).searchParams.get("token");
     const answer = keep(await reset(post("/api/auth/reset", { token, password: "a-new-password-2" })));
     expect(await answer.json()).toMatchObject({ next: "two-step" });
     expect(jar.has(SESSION_COOKIE)).toBe(false);
@@ -194,7 +202,12 @@ describe("passkeys", () => {
     const options = await json(await passkeyOptions(post("/api/auth/passkey/options", { purpose: "sign-in" })));
     expect(options.allowCredentials).toEqual([]);
     const done = keep(
-      await passkeySignIn(post("/api/auth/passkey", { purpose: "sign-in", response: device.authenticate(options as never, { origin: ORIGIN }) })),
+      await passkeySignIn(
+        post("/api/auth/passkey", {
+          purpose: "sign-in",
+          response: device.authenticate(options as never, { origin: ORIGIN }),
+        }),
+      ),
     );
     expect(done.status).toBe(200);
     expect(await done.json()).toMatchObject({ role: "owner", home: "/" });
@@ -220,7 +233,10 @@ describe("passkeys", () => {
     const options = await json(await passkeyOptions(post("/api/auth/passkey/options", { purpose: "two-step" })));
     expect(options.allowCredentials).toHaveLength(1);
     const refused = await passkeySignIn(
-      post("/api/auth/passkey", { purpose: "two-step", response: ada.device.authenticate(options as never, { origin: ORIGIN }) }),
+      post("/api/auth/passkey", {
+        purpose: "two-step",
+        response: ada.device.authenticate(options as never, { origin: ORIGIN }),
+      }),
     );
     expect(refused.status).toBe(401);
     expect(jar.has(SESSION_COOKIE)).toBe(false);
@@ -240,7 +256,9 @@ describe("passkeys", () => {
     expect((await passkeySignIn(post("/api/auth/passkey", { purpose: "sign-in", response }))).status).toBe(401);
 
     const elsewhere = device.authenticate((await anyone()) as never, { origin: "https://fowlex.com" });
-    expect((await passkeySignIn(post("/api/auth/passkey", { purpose: "sign-in", response: elsewhere }))).status).toBe(401);
+    expect((await passkeySignIn(post("/api/auth/passkey", { purpose: "sign-in", response: elsewhere }))).status).toBe(
+      401,
+    );
 
     const copied = device.authenticate((await anyone()) as never, { origin: ORIGIN, counter: 0 });
     expect((await passkeySignIn(post("/api/auth/passkey", { purpose: "sign-in", response: copied }))).status).toBe(401);
@@ -258,18 +276,32 @@ describe("passkeys", () => {
     await signIn();
     const first = await setUpPasskey();
     // The only strong method: can't go.
-    const last = await removePasskey(request(`/api/account/passkeys/${first.passkey.id}`, "DELETE", { password: PASSWORD }), params({ id: first.passkey.id }));
+    const last = await removePasskey(
+      request(`/api/account/passkeys/${first.passkey.id}`, "DELETE", { password: PASSWORD }),
+      params({ id: first.passkey.id }),
+    );
     expect(last.status).toBe(409);
     expect((await last.json()).error).toMatchObject({ code: "last_method" });
 
     const second = await setUpPasskey(new SoftPasskey(), "Work laptop");
-    expect((await renamePasskey(request("/x", "PATCH", { name: "Home laptop" }), params({ id: second.passkey.id }))).status).toBe(204);
-    expect((await renamePasskey(request("/x", "PATCH", { name: "" }), params({ id: second.passkey.id }))).status).toBe(400);
-    expect((await renamePasskey(request("/x", "PATCH", { name: "x" }), params({ id: "000000000000000000000000" }))).status).toBe(404);
+    expect(
+      (await renamePasskey(request("/x", "PATCH", { name: "Home laptop" }), params({ id: second.passkey.id }))).status,
+    ).toBe(204);
+    expect((await renamePasskey(request("/x", "PATCH", { name: "" }), params({ id: second.passkey.id }))).status).toBe(
+      400,
+    );
+    expect(
+      (await renamePasskey(request("/x", "PATCH", { name: "x" }), params({ id: "000000000000000000000000" }))).status,
+    ).toBe(404);
 
-    const noPassword = await removePasskey(request("/x", "DELETE", { password: "wrong" }), params({ id: first.passkey.id }));
+    const noPassword = await removePasskey(
+      request("/x", "DELETE", { password: "wrong" }),
+      params({ id: first.passkey.id }),
+    );
     expect(noPassword.status).toBe(401);
-    expect((await removePasskey(request("/x", "DELETE", { password: PASSWORD }), params({ id: first.passkey.id }))).status).toBe(204);
+    expect(
+      (await removePasskey(request("/x", "DELETE", { password: PASSWORD }), params({ id: first.passkey.id }))).status,
+    ).toBe(204);
     const page = await json(await security());
     expect(page.passkeys.map((p: { name: string }) => p.name)).toEqual(["Home laptop"]);
   });
@@ -279,7 +311,10 @@ describe("passkeys", () => {
     await signIn();
     const options = await json(await addPasskeyOptions(post("/api/account/passkeys/options")));
     const response = await addPasskey(
-      post("/api/account/passkeys", { response: new SoftPasskey().register(options as never, { origin: "https://evil.com" }), name: "x" }),
+      post("/api/account/passkeys", {
+        response: new SoftPasskey().register(options as never, { origin: "https://evil.com" }),
+        name: "x",
+      }),
     );
     expect(response.status).toBe(400);
   });
@@ -323,7 +358,9 @@ describe("required two-step for owners and finance", () => {
     // The week is over.
     await AccountModel.updateOne({ _id: accountId }, { twoStepGraceUntil: new Date(Date.now() - 1000) });
     expect((await getSessionUser())?.twoStep).toBe("due");
-    expect((await (later as unknown as (r: Request) => Promise<Response>)(post("/api/account/two-step/later"))).status).toBe(409);
+    expect(
+      (await (later as unknown as (r: Request) => Promise<Response>)(post("/api/account/two-step/later"))).status,
+    ).toBe(409);
     const refused = await listCustomers();
     expect(refused.status).toBe(403);
     expect((await refused.json()).error.code).toBe("two_step_required");

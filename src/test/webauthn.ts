@@ -25,8 +25,7 @@ function cborHead(major: number, length: number): Buffer {
 }
 type Cbor = number | string | Uint8Array | Map<number | string, Cbor>;
 function cbor(value: Cbor): Buffer {
-  if (typeof value === "number")
-    return value >= 0 ? cborHead(0, value) : cborHead(1, -1 - value);
+  if (typeof value === "number") return value >= 0 ? cborHead(0, value) : cborHead(1, -1 - value);
   if (typeof value === "string") {
     const bytes = Buffer.from(value, "utf8");
     return Buffer.concat([cborHead(3, bytes.length), bytes]);

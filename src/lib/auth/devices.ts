@@ -121,7 +121,11 @@ export type DeviceView = {
 };
 
 /** The account's signed-in devices, most recently used first, this one marked. */
-export async function devicesOf(accountId: string, current: string | undefined, now = new Date()): Promise<DeviceView[]> {
+export async function devicesOf(
+  accountId: string,
+  current: string | undefined,
+  now = new Date(),
+): Promise<DeviceView[]> {
   await connectDb();
   const devices = await DeviceSessionModel.find({ accountId, endedAt: null, expiresAt: { $gt: now } })
     .sort({ lastSeenAt: -1 })

@@ -47,7 +47,10 @@ function server(answers: Record<string, unknown>) {
 
 describe("signing in with a passkey", () => {
   it("offers a passkey, and signs in with it alone", async () => {
-    const sent = server({ "/api/auth/passkey/options": { challenge: "c" }, "/api/auth/passkey": { role: "owner", home: "/" } });
+    const sent = server({
+      "/api/auth/passkey/options": { challenge: "c" },
+      "/api/auth/passkey": { role: "owner", home: "/" },
+    });
     render(<LoginForm />);
     expect(screen.getByLabelText("Email").getAttribute("autocomplete")).toBe("username webauthn");
     fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
@@ -85,7 +88,10 @@ describe("signing in with a passkey", () => {
     server({ "/api/auth/passkey/options": { challenge: "c" }, "/api/auth/passkey": { choose: true } });
     render(<LoginForm />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/auth/choose?redirect=%2Fwallet"));
-    expect(webauthn.startAuthentication).toHaveBeenCalledWith({ optionsJSON: { challenge: "c" }, useBrowserAutofill: true });
+    expect(webauthn.startAuthentication).toHaveBeenCalledWith({
+      optionsJSON: { challenge: "c" },
+      useBrowserAutofill: true,
+    });
   });
 
   it("goes on to the second step after a password when two-step is on", async () => {

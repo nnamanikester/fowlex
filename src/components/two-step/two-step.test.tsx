@@ -64,8 +64,15 @@ describe("setting up two-step", () => {
     fireEvent.change(await screen.findByLabelText("Name it"), { target: { value: "Ada's iPhone" } });
     fireEvent.click(screen.getByRole("button", { name: "Add a passkey" }));
     const codes = await screen.findByRole("list", { name: "Backup codes" });
-    expect(within(codes).getAllByRole("listitem").map((li) => li.textContent)).toEqual(CODES);
-    expect(sent.at(-1)).toMatchObject({ path: "/api/account/passkeys", body: { name: "Ada's iPhone", response: { id: "new" } } });
+    expect(
+      within(codes)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(CODES);
+    expect(sent.at(-1)).toMatchObject({
+      path: "/api/account/passkeys",
+      body: { name: "Ada's iPhone", response: { id: "new" } },
+    });
     fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
     expect(onDone).toHaveBeenCalled();
   });
@@ -110,12 +117,32 @@ const DATA: SecurityData = {
   on: true,
   authenticator: false,
   passkeys: [
-    { id: "p1", name: "Ada's iPhone", createdAt: "2026-12-01T09:00:00Z", lastUsedAt: "2026-12-15T09:00:00Z", synced: true },
+    {
+      id: "p1",
+      name: "Ada's iPhone",
+      createdAt: "2026-12-01T09:00:00Z",
+      lastUsedAt: "2026-12-15T09:00:00Z",
+      synced: true,
+    },
   ],
   backupCodesLeft: 9,
   devices: [
-    { id: "d1", name: "Safari on iPhone", method: "passkey", signedInAt: "2026-12-15T09:00:00Z", lastSeenAt: "2026-12-16T09:00:00Z", current: true },
-    { id: "d2", name: "Chrome on Windows", method: "password", signedInAt: "2026-12-10T09:00:00Z", lastSeenAt: "2026-12-11T09:00:00Z", current: false },
+    {
+      id: "d1",
+      name: "Safari on iPhone",
+      method: "passkey",
+      signedInAt: "2026-12-15T09:00:00Z",
+      lastSeenAt: "2026-12-16T09:00:00Z",
+      current: true,
+    },
+    {
+      id: "d2",
+      name: "Chrome on Windows",
+      method: "password",
+      signedInAt: "2026-12-10T09:00:00Z",
+      lastSeenAt: "2026-12-11T09:00:00Z",
+      current: false,
+    },
   ],
 };
 
@@ -137,18 +164,25 @@ describe("the Security page", () => {
     const sent = server({});
     render(<SecurityView data={DATA} />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(sent).toContainEqual({ method: "DELETE", path: "/api/account/devices/d2", body: undefined }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: "DELETE", path: "/api/account/devices/d2", body: undefined }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
-    await waitFor(() => expect(sent).toContainEqual({ method: "DELETE", path: "/api/account/devices", body: undefined }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: "DELETE", path: "/api/account/devices", body: undefined }),
+    );
     expect(refresh).toHaveBeenCalled();
   });
 
   it("asks the password to remove a passkey, and says calmly why the last can't go", async () => {
     server({
       "DELETE /api/account/passkeys/p1": () =>
-        new Response(JSON.stringify({ error: { code: "last_method", message: "This is your only way to confirm it's you." } }), {
-          status: 409,
-        }),
+        new Response(
+          JSON.stringify({ error: { code: "last_method", message: "This is your only way to confirm it's you." } }),
+          {
+            status: 409,
+          },
+        ),
     });
     render(<SecurityView data={DATA} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove Ada's iPhone" }));
@@ -164,7 +198,9 @@ describe("the Security page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename Ada's iPhone" }));
     fireEvent.change(screen.getByLabelText("Passkey name"), { target: { value: "Old iPhone" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent).toContainEqual({ method: "PATCH", path: "/api/account/passkeys/p1", body: { name: "Old iPhone" } }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: "PATCH", path: "/api/account/passkeys/p1", body: { name: "Old iPhone" } }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Make new backup codes" }));
     fireEvent.change(screen.getByLabelText("Your password"), { target: { value: "secret-1" } });

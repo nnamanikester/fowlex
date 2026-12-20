@@ -15,8 +15,8 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
       <div>
         <h3 className="text-base font-bold text-fg-heading">Save your backup codes</h3>
         <p className="mt-1 text-sm text-fg-muted">
-          If you lose your phone, each of these signs you in once. This is the only time they&apos;re shown: keep
-          them in your password manager or somewhere safe on paper.
+          If you lose your phone, each of these signs you in once. This is the only time they&apos;re shown: keep them
+          in your password manager or somewhere safe on paper.
         </p>
       </div>
       <div className="relative rounded-xl border border-line bg-surface-subtle p-4">

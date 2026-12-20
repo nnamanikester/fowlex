@@ -72,6 +72,7 @@ describe("nav", () => {
     expect(pageFor("/help/topics/stock").child).toBe("Topic");
     expect(pageFor("/help/contact").child).toBe("Contact");
     expect(pageFor("/help/messages").child).toBe("Your messages");
+    expect(pageFor("/security")).toMatchObject({ item: { label: "Security" } });
     expect(pageFor("/expenses/check").child).toBe("Money check");
     expect(pageFor("/batches/houses")).toEqual({
       item: expect.objectContaining({ label: "Batches" }),

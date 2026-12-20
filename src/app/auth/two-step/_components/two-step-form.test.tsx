@@ -59,9 +59,14 @@ describe("the second step", () => {
     const sent = server({
       "GET /api/auth/two-step": { methods: { code: true, passkey: false, backup: true } },
       "POST /api/auth/two-step": () =>
-        new Response(JSON.stringify({ error: { code: "wrong_code", message: "That backup code isn't right, or it was used already." } }), {
-          status: 401,
-        }),
+        new Response(
+          JSON.stringify({
+            error: { code: "wrong_code", message: "That backup code isn't right, or it was used already." },
+          }),
+          {
+            status: 401,
+          },
+        ),
     });
     render(<TwoStepForm />);
     fireEvent.click(await screen.findByRole("button", { name: "Lost your phone? Use a backup code" }));
@@ -92,7 +97,9 @@ describe("the second step", () => {
   it("sends someone whose sign-in timed out back to start again", async () => {
     server({
       "GET /api/auth/two-step": () =>
-        new Response(JSON.stringify({ error: { code: "start_again", message: "Your sign-in timed out." } }), { status: 401 }),
+        new Response(JSON.stringify({ error: { code: "start_again", message: "Your sign-in timed out." } }), {
+          status: 401,
+        }),
     });
     render(<TwoStepForm />);
     expect(await screen.findByText("Your sign-in timed out.")).toBeTruthy();

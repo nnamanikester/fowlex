@@ -28,7 +28,11 @@ async function enrolled(owner = { type: "account" as const, id: oid() }, device 
   const passkey = await registerPasskey(owner, device.register(options, { origin: APP.origin }), "Ada's iPhone", APP);
   return { owner, device, passkey };
 }
-const reason = (p: Promise<unknown>) => p.then(() => "passed", (e: unknown) => (e as PasskeyError).reason);
+const reason = (p: Promise<unknown>) =>
+  p.then(
+    () => "passed",
+    (e: unknown) => (e as PasskeyError).reason,
+  );
 
 describe("relyingPartyOf", () => {
   it("takes the host and origin from the request, port and all, never a fixed domain", () => {
@@ -66,7 +70,9 @@ describe("adding a passkey", () => {
     });
     // It isn't offered again for the same person.
     const again = await registrationOptions(owner, ADA, APP);
-    expect(again.excludeCredentials).toEqual([{ id: device.id, transports: ["internal", "hybrid"], type: "public-key" }]);
+    expect(again.excludeCredentials).toEqual([
+      { id: device.id, transports: ["internal", "hybrid"], type: "public-key" },
+    ]);
   });
 
   it("refuses a used challenge, another host, another origin, another person's challenge, or no verification", async () => {
@@ -79,21 +85,30 @@ describe("adding a passkey", () => {
 
     const wrongOrigin = await registrationOptions(owner, ADA, APP);
     expect(
-      await reason(registerPasskey(owner, new SoftPasskey().register(wrongOrigin, { origin: "https://evil.com" }), "x", APP)),
+      await reason(
+        registerPasskey(owner, new SoftPasskey().register(wrongOrigin, { origin: "https://evil.com" }), "x", APP),
+      ),
     ).toBe("invalid");
     const wrongRp = await registrationOptions(owner, ADA, APP);
     expect(
       await reason(
-        registerPasskey(owner, new SoftPasskey().register(wrongRp, { origin: APP.origin, rpId: "fowlex.com" }), "x", APP),
+        registerPasskey(
+          owner,
+          new SoftPasskey().register(wrongRp, { origin: APP.origin, rpId: "fowlex.com" }),
+          "x",
+          APP,
+        ),
       ),
     ).toBe("invalid");
     const other = await registrationOptions({ type: "account", id: oid() }, ADA, APP);
-    expect(await reason(registerPasskey(owner, new SoftPasskey().register(other, { origin: APP.origin }), "x", APP))).toBe(
-      "invalid",
-    );
+    expect(
+      await reason(registerPasskey(owner, new SoftPasskey().register(other, { origin: APP.origin }), "x", APP)),
+    ).toBe("invalid");
     const noUv = await registrationOptions(owner, ADA, APP);
     expect(
-      await reason(registerPasskey(owner, new SoftPasskey().register(noUv, { origin: APP.origin, uv: false }), "x", APP)),
+      await reason(
+        registerPasskey(owner, new SoftPasskey().register(noUv, { origin: APP.origin, uv: false }), "x", APP),
+      ),
     ).toBe("invalid");
     expect(await reason(registerPasskey(owner, null as never, "x", APP))).toBe("invalid");
     expect(await passkeysOf(owner)).toHaveLength(1);
@@ -102,7 +117,9 @@ describe("adding a passkey", () => {
   it("refuses the same passkey twice", async () => {
     const { owner, device } = await enrolled();
     const options = await registrationOptions(owner, ADA, APP);
-    expect(await reason(registerPasskey(owner, device.register(options, { origin: APP.origin }), "x", APP))).toBe("invalid");
+    expect(await reason(registerPasskey(owner, device.register(options, { origin: APP.origin }), "x", APP))).toBe(
+      "invalid",
+    );
   });
 
   it("refuses a challenge more than five minutes old", async () => {
@@ -140,7 +157,9 @@ describe("signing in with a passkey", () => {
   it("as the second step, offers only that person's passkeys", async () => {
     const { owner, device } = await enrolled();
     const options = await authenticationOptions(owner, APP);
-    expect(options.allowCredentials).toEqual([{ id: device.id, transports: ["internal", "hybrid"], type: "public-key" }]);
+    expect(options.allowCredentials).toEqual([
+      { id: device.id, transports: ["internal", "hybrid"], type: "public-key" },
+    ]);
     await authenticatePasskey(owner, device.authenticate(options, { origin: APP.origin }), APP);
   });
 
@@ -176,7 +195,11 @@ describe("signing in with a passkey", () => {
     const { device, passkey } = await enrolled();
     const anyone = { type: "account" as const, id: null };
     for (let i = 0; i < 3; i++)
-      await authenticatePasskey(anyone, device.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin }), APP);
+      await authenticatePasskey(
+        anyone,
+        device.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin }),
+        APP,
+      );
     const rewound = authenticatePasskey(
       anyone,
       device.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin, counter: 2 }),
@@ -215,14 +238,22 @@ describe("signing in with a passkey", () => {
     const stranger = new SoftPasskey();
     expect(
       await reason(
-        authenticatePasskey(anyone, stranger.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin }), APP),
+        authenticatePasskey(
+          anyone,
+          stranger.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin }),
+          APP,
+        ),
       ),
     ).toBe("unknown");
     const { device } = await enrolled();
     const forged = device.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin });
-    forged.response.signature = stranger.authenticate(await authenticationOptions(anyone, APP), { origin: APP.origin }).response.signature;
+    forged.response.signature = stranger.authenticate(await authenticationOptions(anyone, APP), {
+      origin: APP.origin,
+    }).response.signature;
     expect(await reason(authenticatePasskey(anyone, forged, APP))).toBe("invalid");
-    expect(await reason(authenticatePasskey(anyone, { response: { clientDataJSON: "!!" } } as never, APP))).toBe("invalid");
+    expect(await reason(authenticatePasskey(anyone, { response: { clientDataJSON: "!!" } } as never, APP))).toBe(
+      "invalid",
+    );
   });
 });
 

@@ -52,11 +52,9 @@ export async function signInWithPasskey<T>(
   purpose: string,
   { autofill = false, extra = {} }: { autofill?: boolean; extra?: Record<string, unknown> } = {},
 ): Promise<T> {
-  const optionsJSON = await authRequest<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(
-    optionsPath,
-    "POST",
-    { purpose },
-  );
+  const optionsJSON = await authRequest<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(optionsPath, "POST", {
+    purpose,
+  });
   const response = await startAuthentication({ optionsJSON, useBrowserAutofill: autofill });
   return authRequest<T>(verifyPath, "POST", { purpose, response, ...extra });
 }

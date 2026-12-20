@@ -13,6 +13,7 @@ import {
   autofillWorks,
   cancelled,
   deviceHasPasskeys,
+  deviceLabel,
   makePasskey,
   signInWithPasskey,
   stopPasskeyPrompt,
@@ -80,13 +81,7 @@ export function SignInFlow() {
 
   if (step === "code")
     return (
-      <CodeStep
-        alert={alert}
-        methods={methods}
-        onDone={enter}
-        onFailure={refused}
-        onStart={() => setFailure(null)}
-      />
+      <CodeStep alert={alert} methods={methods} onDone={enter} onFailure={refused} onStart={() => setFailure(null)} />
     );
   if (step === "enrol")
     return (
@@ -239,7 +234,13 @@ function PasswordStep({
           Continue
         </Button>
         {passkeys && (
-          <Button type="button" variant="secondary" fullWidth loading={usingPasskey} onClick={() => void passkeySignIn()}>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            loading={usingPasskey}
+            onClick={() => void passkeySignIn()}
+          >
             <KeyRound className="size-4" aria-hidden />
             Sign in with a passkey
           </Button>
@@ -440,7 +441,7 @@ function EnrolStep({ alert, onDone, onFailure, onStart }: StepProps & { onDone: 
             try {
               const { recoveryCodes } = await makePasskey<{ recoveryCodes: string[] }>(
                 { optionsPath: PASSKEY.optionsPath, savePath: PASSKEY.verifyPath },
-                { purpose: "enrol", name: "Passkey", ...(enrolment.mustChangePassword && { password }) },
+                { purpose: "enrol", name: deviceLabel(), ...(enrolment.mustChangePassword && { password }) },
               );
               onDone(recoveryCodes);
             } catch (error) {

@@ -77,6 +77,7 @@ export async function removeStaffPasskey(admin: AdminUser, id: string, password:
       "last_method",
       "This is your only way to confirm it's you. Add another passkey or an authenticator app first, then you can remove this one.",
     );
-  if (!(await removePasskey(owner(admin), id))) throw new HttpError(404, "not_found", "That passkey isn't one of yours.");
+  if (!(await removePasskey(owner(admin), id)))
+    throw new HttpError(404, "not_found", "That passkey isn't one of yours.");
   await logAdminEvent("passkey_removed", admin);
 }

@@ -48,7 +48,11 @@ describe("resetting a person's two-step from the console", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Reset two-step" }).at(-1)!);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(sent).toEqual([
-      { method: "DELETE", path: "/api/businesses/b1/people/u1/two-step", body: { reason: "Called in, checked her ID" } },
+      {
+        method: "DELETE",
+        path: "/api/businesses/b1/people/u1/two-step",
+        body: { reason: "Called in, checked her ID" },
+      },
     ]);
   });
 

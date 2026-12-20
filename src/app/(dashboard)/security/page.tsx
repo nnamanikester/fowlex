@@ -23,7 +23,6 @@ export default function SecurityPage() {
 
 async function Security() {
   const user = await requireUser();
-  if (user.visit)
-    return <p className="text-fg-muted">Only {user.name} can see and change how they sign in.</p>;
+  if (user.visit) return <p className="text-fg-muted">Only {user.name} can see and change how they sign in.</p>;
   return <SecurityView data={await securityOf(user)} />;
 }

@@ -58,7 +58,8 @@ export async function POST(request: Request) {
     { lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null },
     { returnDocument: "after" },
   );
-  if (!account) return error(403, "disabled", "This account is turned off. Ask a partner at your farm to turn it back on.");
+  if (!account)
+    return error(403, "disabled", "This account is turned off. Ask a partner at your farm to turn it back on.");
   if (!(await membershipsOf(account._id)).length) {
     if (await OnboardingModel.exists({ accountId: account._id, businessId: null })) return carryOnSigningUp(account);
     return error(403, "disabled", "This account isn't in a business you can open. Ask a partner at your farm.");

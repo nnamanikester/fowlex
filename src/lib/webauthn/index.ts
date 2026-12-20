@@ -287,9 +287,14 @@ export async function authenticatePasskey(
   // The count is moved on only if it's still the one checked: two answers at once can't both land.
   const moved = await PasskeyModel.updateOne(
     { _id: passkey._id, counter: passkey.counter },
-    { counter: verified.authenticationInfo.newCounter, lastUsedAt: now, backedUp: verified.authenticationInfo.credentialBackedUp },
+    {
+      counter: verified.authenticationInfo.newCounter,
+      lastUsedAt: now,
+      backedUp: verified.authenticationInfo.credentialBackedUp,
+    },
   );
-  if (moved.modifiedCount !== 1 && verified.authenticationInfo.newCounter > 0) throw new PasskeyError("counter", passkey);
+  if (moved.modifiedCount !== 1 && verified.authenticationInfo.newCounter > 0)
+    throw new PasskeyError("counter", passkey);
   return { ...passkey, counter: verified.authenticationInfo.newCounter, lastUsedAt: now };
 }
 

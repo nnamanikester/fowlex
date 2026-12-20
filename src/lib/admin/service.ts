@@ -71,7 +71,8 @@ export type PasswordResult =
   | Refusal;
 
 /** How many passkeys a member of staff has. */
-export const staffPasskeys = (adminId: Types.ObjectId | string) => PasskeyModel.countDocuments({ ownerType: "platform", ownerId: adminId });
+export const staffPasskeys = (adminId: Types.ObjectId | string) =>
+  PasskeyModel.countDocuments({ ownerType: "platform", ownerId: adminId });
 
 /**
  * Step one: the email and password. A wrong email and a wrong password get the same answer and take

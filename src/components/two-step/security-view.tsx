@@ -194,14 +194,12 @@ export function SecurityView({ data }: { data: SecurityData }) {
         label="Signed-in devices"
         title="Where you're signed in"
         description="Every phone and computer signed in to your account, in any business."
-        actions={
+        footer={
           data.devices.length > 1 && (
             <Button
               variant="secondary"
               size="sm"
-              onClick={() =>
-                act(() => authRequest("/api/account/devices", "DELETE"), "Signed out everywhere else.")
-              }
+              onClick={() => act(() => authRequest("/api/account/devices", "DELETE"), "Signed out everywhere else.")}
             >
               <LogOut className="size-4" aria-hidden />
               Sign out everywhere else
@@ -229,7 +227,9 @@ export function SecurityView({ data }: { data: SecurityData }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => act(() => authRequest(`/api/account/devices/${d.id}`, "DELETE"), `${d.name} signed out.`)}
+                  onClick={() =>
+                    act(() => authRequest(`/api/account/devices/${d.id}`, "DELETE"), `${d.name} signed out.`)
+                  }
                 >
                   Sign out
                 </Button>
