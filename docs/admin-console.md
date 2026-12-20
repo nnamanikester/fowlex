@@ -492,11 +492,13 @@ the best consoles.
 ### Subscriptions
 
 **Jobs.**
+
 - **Daily (billing):** see who's past due, in grace or read-only, and whose trial ends this week. Open each one, and nudge, extend or move a charge.
 - **Weekly:** check what renewals will bring in, and which have no card.
 - **Monthly:** read MRR by plan, interval or deal, and export it.
 
 **Audit of the old page.**
+
 - **Few filters.** Status chips (half without counts) and a name search; nothing by plan, version, interval, dates, amount, deal or card.
 - **Not a real table.** Rows couldn't be sorted, columns couldn't be chosen, and there was no CSV.
 - **A dead end.** "Change one on its business's page": nothing could be done from the list.
@@ -504,6 +506,7 @@ the best consoles.
 - **Nothing in bulk.** No bulk changes, and no view of the renewals coming.
 
 **Layout.**
+
 - **`/subscriptions`, tabs Subscriptions | Renewals, next 30 days.**
 - **Subscriptions tab.**
   - A strip that follows the filters: subscriptions, paying, monthly revenue, a month per paying business, on trial.
@@ -522,12 +525,74 @@ the best consoles.
 **States.** Skeleton strip and table rows while loading. While filters change, the old rows stay dimmed rather than jumping. Empty states teach, and errors say what happened.
 
 **Permissions.**
+
 - `subscription.change` or `payments.read` reads everything.
 - Changes, single or bulk, need `subscription.change`.
 - Refunds need `refund.issue`; checking waiting payments needs `payments.check`.
 
 **Taken from.**
+
 - **Stripe** Subscriptions: filters by plan, status and dates, and a side panel with the upcoming invoice.
 - **Chargebee and Stripe Billing:** renewals by day.
 - **Linear:** j/k, x and bulk bars.
 - **Ramp:** bulk actions that name the rows they skipped, and why.
+
+### Withdrawals
+
+**Jobs.**
+
+- **Several times a day (treasury):** decide what's flagged, riskiest first in attention but oldest first in order. Approve the plainly safe ones together; call the owner about the rest.
+- **When a transfer fails:** read why, ask Paystack where it is, and send it again once the bank is fixed.
+- **In an incident:** freeze every business, or one business (a dispute, a stolen phone), and unfreeze it after.
+- **Now and then:** change a country's limits.
+
+**Audit of the old page.**
+
+- **One long scroll.** The review queue, the freeze form, the latest 50 and the limits were stacked panels, with no tabs and no counts.
+- **Codes, not reasons.** "First withdrawal", "Large amount": nothing said large against what, or what was new about the device. A bank account changed two days before wasn't shown at all.
+- **No sense of size.** Nothing said how many waited, how much money, or for how long.
+- **Thin decisions.** An inline "Why" box and two buttons on every row, with no consequences, no detail, no history and no Paystack status.
+- **Dead ends.** Failed transfers couldn't be sent again; freezing a business needed its raw id pasted in; no paging past 50 and no CSV.
+
+**Layout.**
+
+- **`/withdrawals`, tabs Queue | Freezes | Limits.** A banner on every tab while everything is frozen.
+- **Queue tab.**
+  - **Needs a decision now:** how many and how much money waits, how long the oldest has waited, and the queue split into high risk, to check and low risk. Calm and green when nothing waits.
+  - **Money in motion:** with a second owner, on the way to banks (sent to Paystack, not confirmed), failed or returned this week (not yet sent again).
+  - **Views with counts:** Awaiting review (oldest first), Awaiting second owner, Processing, Paid, Failed, Reversed, Rejected or expired, All.
+  - **The table:** business and who asked, amount, why it's flagged (the risk level and its strongest reason in words, "+ N more reasons"), the bank, how long it has waited, status (and whether it's a retry or was sent again). Sort, columns, density, CSV, keyboard, 50 a page from the server, with Previous and Next.
+  - **Bulk:** tick rows and **Approve low-risk**. It is locked, with why, when nothing ticked is low-risk. It counts the ones it will approve, and the sheet names each with the total money that leaves wallets; anything else ticked is left alone, and said so.
+- **Risk, in plain words** (`riskOf`, src/lib/wallets/withdrawal-desk.ts), each signal weighed:
+  - "To a bank account never paid before, changed 2 days before" (only where money went elsewhere before: the first account isn't a change);
+  - "10× their usual (₦120,000)" (against the business's paid withdrawals in 180 days), else "Above the amount Fowlex reviews";
+  - "Several asked for within an hour";
+  - "From an Android phone they haven't used before";
+  - "Their first withdrawal".
+
+  The total makes it high (4+), check (2–3) or low.
+
+- **The panel** (`?open=<withdrawal>`, beside the list):
+  - why it's flagged and what to do ("call the owner before it goes");
+  - where it goes (the business, who asked, the bank account and name, the amount, the charges, what leaves the wallet, what's left besides, the reference to copy);
+  - Paystack (the transfer's state in words, its code, what went wrong, links between a failed one and its retry, **Ask Paystack now** while it's on its way);
+  - what happened (asked, a second owner, Fowlex's decision, sent, paid, failed or returned, closed, sent again).
+  - **Actions:** Approve and send, or Reject, each a ConfirmSheet with the money in figures and a reason (the owners see a rejection's reason). A failed one: **Send again**.
+- **Send again** (`retryWithdrawal`): a new withdrawal for the same amount to the same account, held again and sent, once (the failed one names its retry). Refused while frozen, if the bank account changed since, or if the wallet no longer holds it.
+- **Freezes tab.** Every business (the state, who froze it, when and why; one button) and frozen businesses (each with its reason and Unfreeze), plus **Freeze a business** by name, owner or email. Freezing everything says, in figures, what stays held and what's already with Paystack and still lands. Each change has a reason and an Undo toast.
+- **Limits tab.** Per country: least and most at once, most in 24 hours, the amount Fowlex reviews above, and how many in an hour before review, each with what it does. Why and Save show only once something changes, with Discard.
+
+**States.** Skeletons for the summary, the cards and the table. Dimmed rows while a view loads. Empty states say what shows there. Errors stay in the sheet that caused them.
+
+**Permissions.**
+
+- `payments.read` reads everything.
+- Approving, rejecting, approving in bulk, sending again and asking Paystack need `withdrawal.review`.
+- Freezes and limits need `withdrawals.freeze`.
+
+**Taken from.**
+
+- **Stripe Radar:** a risk level with its reasons in words, and the review queue.
+- **Ramp and Brex:** approvals that state the money and the consequences, and bulk approval limited to what policy allows.
+- **Mercury:** the money waiting, said first.
+- **Linear:** j/k and x.

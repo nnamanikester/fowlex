@@ -938,3 +938,105 @@ export async function freezeWithdrawals(input: Record<string, unknown>, now = ne
   );
   return { businessId, frozen };
 }
+
+/**
+ * Sends a failed withdrawal again, once (withdrawal.review, a reason, audited): a new withdrawal
+ * for the same amount to the same account, its money held again on the wallet in the same
+ * transaction, then sent. Never while frozen, never to a bank account that has changed since, never
+ * twice (the failed one names its retry), and only with the money still in the wallet.
+ */
+export async function retryWithdrawal(id: string, input: Record<string, unknown>, now = new Date()) {
+  const reason = needReason(input);
+  await connectDb();
+  const w = Types.ObjectId.isValid(id)
+    ? await WithdrawalModel.findOne({ _id: id }).setOptions(ALL_BUSINESSES).lean<Lean>()
+    : null;
+  if (!w) throw new HttpError(404, "not_found", "That withdrawal isn't here.");
+  if (w.status !== "failed") throw new HttpError(409, "not_failed", "Only a failed transfer can be sent again.");
+  if (w.retriedAs) throw new HttpError(409, "retried", "It has been sent again already.");
+  const businessId = String(w.businessId);
+  if (await frozenWhy(businessId))
+    throw new HttpError(423, "frozen", "Withdrawals are frozen for this business: unfreeze them first.");
+  const security = await securityOf(businessId);
+  if (!security.bank || security.bank.recipientCode !== w.bank.recipientCode)
+    throw new HttpError(409, "bank_changed", "The business's bank account has changed since: it should ask again.");
+  const charges = await chargesForBusiness(businessId, "payout", w.amountKobo);
+  const wallet = await businessWallet(businessId);
+  if (available(wallet) < charges.total)
+    throw new HttpError(409, "short", "The wallet doesn't hold enough for it any more.");
+  const admin = currentAdmin();
+  const reference = `${w.reference}-r1`;
+  const made = await adminAction(
+    {
+      action: "withdrawal.review",
+      kind: "retry",
+      target: { businessId: w.businessId, type: "withdrawal", id: w._id },
+      reason,
+      before: { status: w.status, failure: w.failure },
+      after: (r: { id: string }) => ({ retriedAs: r.id, reference }),
+    },
+    async (session) => {
+      // Claimed first: a second retry at the same time finds it taken.
+      const claimed = await WithdrawalModel.updateOne(
+        { _id: w._id, retriedAs: null },
+        { $set: { retriedAs: new Types.ObjectId() } },
+        { session, ...ALL_BUSINESSES },
+      );
+      if (!claimed.modifiedCount) throw new HttpError(409, "retried", "It has been sent again already.");
+      const [again] = await WithdrawalModel.create(
+        [
+          {
+            businessId: w.businessId,
+            createdBy: w.createdBy,
+            key: `${w.key}:retry`,
+            reference,
+            amountKobo: w.amountKobo,
+            currency: w.currency,
+            charges: { paystackFee: charges.paystackFee, fowlexCharge: charges.fowlexCharge, total: charges.total },
+            status: "pending" as WithdrawalStatus,
+            requestedBy: { id: w.requestedBy.id, name: w.requestedBy.name },
+            bank: {
+              recipientCode: w.bank.recipientCode,
+              bankName: w.bank.bankName ?? "",
+              accountNumber: w.bank.accountNumber,
+              accountName: w.bank.accountName,
+            },
+            reviewReasons: [],
+            decision: { by: `${admin?.name} (Fowlex)`, approved: true, reason, at: now },
+            device: {
+              fingerprint: w.device?.fingerprint ?? "",
+              ip: w.device?.ip ?? "",
+              userAgent: w.device?.userAgent ?? "",
+            },
+            retryOf: w._id,
+            createdAt: now,
+          },
+        ],
+        { session },
+      );
+      await WithdrawalModel.updateOne(
+        { _id: w._id },
+        { $set: { retriedAs: again._id } },
+        { session, ...ALL_BUSINESSES },
+      );
+      const line = await holdPayout({
+        businessId,
+        reference,
+        charges,
+        purpose: `Withdrawal to ${accountLabel(w.bank)}, sent again`,
+        counterparty: {
+          name: w.bank.accountName,
+          bankName: w.bank.bankName as string,
+          accountNumber: w.bank.accountNumber,
+        },
+        details: { withdrawalId: String(again._id), retryOf: String(w._id) },
+        category: "withdrawal",
+        session,
+      });
+      await WithdrawalModel.updateOne({ _id: again._id }, { $set: { walletTxId: line._id } }, { session });
+      return { id: String(again._id) };
+    },
+  );
+  await sendWithdrawal(made.id, now);
+  return withdrawalView((await WithdrawalModel.findOne({ _id: made.id }).setOptions(ALL_BUSINESSES).lean<Lean>())!);
+}
