@@ -1,25 +1,34 @@
 import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
-import { createAnnouncement, listAnnouncements, planChoices } from "@/lib/messages/service";
 import { appOrigin } from "@/lib/emails/send";
+import { audienceChoices, messagesDesk, saveMessage } from "@/lib/messages/service";
+import { bodyOf } from "@/lib/request-body";
 
 /**
- * Every message to businesses (who it's for, whether it's showing, how many put it away), and the
- * plans a new one can be for.
+ * The Messages desk: one page of a view (`view`: all, draft, scheduled, live, ended; `q`), with counts,
+ * each message's reach so far, and what a message can be aimed at (plans, states).
  */
-export const GET = adminRoute(async () => {
+export const GET = adminRoute(async (request: Request) => {
   await requireAdminPermission("messages.send");
-  const [announcements, plans] = await Promise.all([listAnnouncements(), planChoices()]);
-  return NextResponse.json({ announcements, plans });
+  const p = new URL(request.url).searchParams;
+  const [desk, choices] = await Promise.all([
+    messagesDesk({
+      view: p.get("view") ?? undefined,
+      q: p.get("q") ?? "",
+      page: Number(p.get("page") ?? 1),
+      size: Number(p.get("size") ?? 25),
+    }),
+    audienceChoices(),
+  ]);
+  return NextResponse.json({ ...desk, choices });
 });
 
-/**
- * Writes one (`{ kind, title, body, audience, startsAt?, endsAt?, emailOwners? }`), audited, and
- * emails it to the owners now when asked. Links in the email lead to the app, not the console.
- */
+/** A new message: its content, audience, schedule and `email`; `publish: true` publishes it, else a draft. */
 export const POST = adminRoute(async (request: Request) => {
   await requireAdminPermission("messages.send");
-  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-  return NextResponse.json({ announcement: await createAnnouncement(body, { origin: appOrigin() }) }, { status: 201 });
+  return NextResponse.json(
+    { message: await saveMessage(null, await bodyOf(request), { origin: appOrigin() }) },
+    { status: 201 },
+  );
 });

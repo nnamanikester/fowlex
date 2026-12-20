@@ -62,9 +62,12 @@ const NOT_AUDITED = [
   "JobRun",
   "JobCursor",
   "EmailLog",
-  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
+  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away (before receipts).
   "Announcement",
   "AnnouncementDismissal",
+  // What each person did with a message (saw, put away, clicked) and emails opened: counts, not records anyone keeps.
+  "AnnouncementReceipt",
+  "AnnouncementEmailOpen",
   // The record of each request about a business's data: Fowlex's own, in the admin audit log too.
   "DataRequest",
   // Counts of tries for rate limits: hashed, short-lived bookkeeping.

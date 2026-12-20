@@ -584,3 +584,91 @@ the best consoles.
 - **Stripe** coupons: what a discount has cost, and its redemptions.
 - **Chargebee:** a price preview before a discount is applied.
 - **Linear:** views with counts.
+
+### Messages (with 7.11: What's new and notices)
+
+**Jobs.**
+
+- **When something ships (product, support):** tell businesses what's new with a few slides and pictures, shown once in the app and, if it matters, by email.
+- **When something's wrong or due (support, treasury):** put up a calm notice with a link to the screen that helps, for the businesses it touches, then take it down.
+- **After (everyone):** see how many it reached, saw it, put it away, clicked, and opened the email.
+
+**Audit of the old page (7.8).**
+
+- **One form and one list.** A message was only a title and words: no pictures, no slides, no link.
+- **Not enough audience.** It could go to everyone, one plan or one business, with no states, several plans or several businesses, and no owners-only.
+- **No drafts or schedule states,** and no preview.
+- **No edit or duplicate.** Once sent it couldn't be changed or copied.
+- **Stats were dismissals only.**
+- **The app showed both kinds the same way:** a card with Got it.
+
+**Studied: Pickriders' announcements** (admin console and its apps, read-only).
+
+- **Copied:**
+  - per-person receipts on the server (seen, put away, acted on), counted once each;
+  - a screen picker for in-app links, so nobody types paths;
+  - a live preview;
+  - never interrupting more than once;
+  - calm copy.
+- **Improved on:**
+  - they paste image URLs: here pictures upload (shrunk, to Blob);
+  - they show one card: here, slides with dots;
+  - their preview is phone-only and drawn separately from the app: here the preview uses the app's own components and the real email layout;
+  - their audience is one app: here, plans, states, businesses, and owners or everyone;
+  - editing there wipes the stats: here, stats are kept.
+
+**Layout.**
+
+- **`/messages`:**
+  - **Views with counts:** All, Drafts, Scheduled, Live, Ended.
+  - **Search by title,** server paging.
+  - **Each row:** kind (a sparkle for What's new, a megaphone for a notice), title and audience in words; state; when; seen; clicked; emails opened ("of 200 · 45%").
+  - **New message** in the header.
+- **The editor** (`/messages/new`, `/messages/<id>`), with the preview beside it, sticky on wide screens:
+  - **What it says:**
+    - What's new or notice, and the title.
+    - **What's new: slides (1 to 6),** each with:
+      - a picture (uploaded, shrunk first, with "what it shows" for screen readers; Replace and Remove);
+      - a title and a line or two;
+      - move up and down, remove; Add a slide.
+    - **A notice:**
+      - its words and a picture;
+      - a link: none, a screen in the app by name (`LINK_SCREENS`), or an https address, with the link's words.
+  - **Who it's for:**
+    - every business, plans (several), states their farms are in (several), or named businesses (found by name, owner or email);
+    - and everyone on the team or owners only;
+    - "Reaches 118 people in 42 businesses now", counted as it's chosen.
+  - **When:** starts when published or at a time (Lagos time); ends at a time or when taken down; "Also email them when it starts" (once).
+  - **Preview:** Phone (390 wide), Computer, and Email. Phone and Computer are the app's own `WhatsNewCard` and `NoticeBanner`; Email is the real email rendered by the email layout.
+  - **Actions:** Save draft, Publish now or Schedule; Save changes (a live message's start stays); Take it down (with a reason, and the consequences in figures); Duplicate (a new draft); Delete draft (drafts only).
+  - **Once published:** reaches, seen, put away, clicked, emailed, emails opened.
+- **The app:**
+  - **What's new:** a sheet (a bottom sheet on phones), shown once.
+    - The slides swipe on a phone (the strip snaps to each slide), with arrows either side on a computer, and ← →.
+    - Dots say where you are and jump to a slide. Next, then Got it on the last slide.
+  - **Notices:** calm banners at the top of the page, with the picture beside the words (above them on a phone), the link, and Got it.
+  - Seeing, putting away and following a link are each told to Fowlex once. A visit from Fowlex's staff (look as) never records them.
+
+**Data.**
+
+- **`Announcement` gains:**
+  - `slides` (picture, title, words);
+  - `image` and `link` for notices;
+  - `publishedAt` (null is a draft);
+  - an audience with `planKeys`, `states`, `businessIds` and `people`;
+  - `email`, `emailsOpened` and `copiedFrom`.
+- **New models:**
+  - `AnnouncementReceipt` (per person: `seenAt`, `dismissedAt`, `clickedAt`, each set once);
+  - `AnnouncementEmailOpen` (one per message and person, by a hash, so no address is kept).
+- **Migration `2026-12-30-messages`:**
+  - moves 7.8's messages to the new audience;
+  - marks them published, and makes a What's new one slide;
+  - turns the old dismissals into receipts;
+  - only touches the old shape, so it's safe to run again.
+- **Pictures:** in Blob under `messages/`, served publicly from `/api/public/messages/images/<id>`. Emails show them, and mail apps don't sign in. Only Fowlex's own pictures are kept there. The console reaches them through its own host's route.
+- **Emails:**
+  - the email layout gains an `image` block and an open pixel (`/api/public/messages/opened/<id>/<token>`);
+  - one that starts now is sent at publish;
+  - a scheduled one is sent by the daily 09:00 Lagos job on the day it starts (the Hobby plan's crons run daily).
+
+**Permissions.** `messages.send` for the console. Every change is audited: `draft`, `publish`, `edit`, `end` (with a reason), `duplicate` and `delete`. The app's routes are open to a read-only business (`/api/announcements`).
