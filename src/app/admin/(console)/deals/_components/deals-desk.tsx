@@ -19,6 +19,7 @@ import { ServerPager } from "@/components/tables/server-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type AuthError, authRequest } from "@/lib/auth/client";
+import { countsNow, forgoneNow } from "@/lib/billing/deal-counts";
 import type { DealRow } from "@/lib/billing/deal-desk";
 import { cn } from "@/lib/utils";
 
@@ -152,7 +153,7 @@ export function DealsDesk({ canChange }: { canChange: boolean }) {
       header: "Forgone a month",
       // A scheduled deal says what it will forgo, from its start; only active deals count in the total.
       cell: (r) =>
-        r.state === "scheduled" && r.forgoneMonthlyKobo ? (
+        !countsNow(r) && r.state === "scheduled" && r.forgoneMonthlyKobo ? (
           <span className="num text-fg-muted">
             {naira(r.forgoneMonthlyKobo)}
             <span className="block text-xs">from {day(r.startsAt)}</span>
@@ -163,7 +164,7 @@ export function DealsDesk({ canChange }: { canChange: boolean }) {
       sortValue: (r) => r.forgoneMonthlyKobo,
       csv: (r) => r.forgoneMonthlyKobo / 100,
       align: "right",
-      total: (rows) => naira(rows.reduce((n, r) => n + (r.state === "active" ? r.forgoneMonthlyKobo : 0), 0)),
+      total: (rows) => naira(forgoneNow(rows)),
     },
     {
       id: "total",

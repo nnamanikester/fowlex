@@ -185,8 +185,16 @@ describe("the Deals desk (the deals redo)", () => {
     const table = within(screen.getByRole("table", { name: "Deals" }));
     expect(table.getByText("₦50,000 a period")).toBeTruthy();
     expect(table.getByText("from 20 Jan 2027")).toBeTruthy();
-    // The table's total counts active deals only, as the strip does.
-    expect(table.getAllByText("₦24,000").length).toBe(2);
+    // With a scheduled deal present (₦10,000 from 20 Jan), the table's total counts only the deal in
+    // force, and equals the strip's Forgone a month.
+    const scheduled = table.getByText("from 20 Jan 2027").parentElement!;
+    expect(scheduled.textContent).toBe("₦10,000from 20 Jan 2027");
+    expect(scheduled.className).toContain("text-fg-muted");
+    const totals = document.querySelector("tfoot")!;
+    const stripMonth = strip.getByText("Forgone a month").parentElement!.querySelector(".num")!.textContent;
+    expect(stripMonth).toBe("₦24,000");
+    expect(within(totals).getByText(stripMonth!)).toBeTruthy();
+    expect(within(totals).queryByText("₦34,000")).toBeNull();
     expect(table.getByText("Yearly payments")).toBeTruthy();
     expect(table.getByText("1 Dec 2026 – 30 Dec 2026")).toBeTruthy();
     expect(table.getByText(/ended 10 Dec 2026/)).toBeTruthy();

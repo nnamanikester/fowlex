@@ -3,6 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { type BookEntry, monthlyOf, subscriptionBook } from "./book";
+import { countsNow, type DealState, forgoneNow } from "./deal-counts";
 import { toDealView } from "./deals";
 import { platformSettings } from "./platform";
 import { type PriceDeal, priceOf } from "./price";
@@ -29,7 +30,7 @@ import { SubscriptionModel } from "@/models/subscription";
 const DAY = 86_400_000;
 type DealDoc = Deal & { _id: Types.ObjectId; createdAt?: Date };
 
-export type DealState = "active" | "scheduled" | "ended";
+export type { DealState };
 export const DEAL_VIEWS = ["all", "active", "scheduled", "ending", "ended"] as const;
 export type DealDeskView = (typeof DEAL_VIEWS)[number];
 
@@ -143,7 +144,7 @@ export async function dealDesk(
         (!applies || r.applies === applies),
     );
     const chosen: DealDeskView = (DEAL_VIEWS as readonly string[]).includes(view) ? (view as DealDeskView) : "all";
-    const active = all.filter((r) => r.state === "active");
+    const active = all.filter(countsNow);
     const inView = matching.filter((r) => isIn(r, chosen));
     const pageSize = Math.min(100, Math.max(5, Math.floor(size) || 50));
     const at = Math.max(1, Math.floor(page) || 1);
@@ -166,7 +167,7 @@ export async function dealDesk(
       >,
       strip: {
         active: active.length,
-        forgoneMonthlyKobo: active.reduce((n, r) => n + r.forgoneMonthlyKobo, 0),
+        forgoneMonthlyKobo: forgoneNow(all),
         forgoneTotalKobo: all.reduce((n, r) => n + r.forgoneTotalKobo, 0),
         endingSoon: all.filter((r) => isIn(r, "ending")).length,
         byMonth,
