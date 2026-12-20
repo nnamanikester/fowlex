@@ -12,10 +12,10 @@ vi.mock("@/lib/finance/scope", () => ({
 }));
 
 import { localUploads, readHelpImage, readUpload, storeHelpImage, storeUpload } from "./uploads";
+import { realFile } from "@/test/files";
 
 afterEach(() => vi.unstubAllEnvs());
-const file = (type = "image/jpeg", bytes = 10, name = "My receipt (1).jpg") =>
-  new File([new Uint8Array(bytes)], name, { type });
+const file = (type = "image/jpeg", bytes = 10, name = "My receipt (1).jpg") => realFile(type, bytes, name);
 
 describe("receipt uploads", () => {
   it("puts receipts in the private Blob store under the business's folder, served from the app", async () => {

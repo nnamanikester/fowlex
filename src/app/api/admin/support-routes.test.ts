@@ -24,6 +24,7 @@ import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors } from "@/test/actors";
 import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -226,9 +227,7 @@ describe("contacting Fowlex", () => {
     expect(
       (await (SCREENSHOT_UPLOAD as Handler)(form(new File(["%PDF"], "a.pdf", { type: "application/pdf" })))).status,
     ).toBe(400);
-    const up = await (SCREENSHOT_UPLOAD as Handler)(
-      form(new File([new Uint8Array([1, 2])], "shot.png", { type: "image/png" })),
-    );
+    const up = await (SCREENSHOT_UPLOAD as Handler)(form(realFile("image/png", 16, "shot.png")));
     expect(up.status).toBe(201);
     const shot = await up.json();
     const { thread } = await (await send({ ...QUESTION, screenshot: shot })).json();

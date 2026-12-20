@@ -618,3 +618,13 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
+
+## Security
+
+- The review, its findings and the penetration-test brief: `docs/security-review.md`.
+- Every response carries `securityHeaders()` (`src/lib/security/headers.ts`, via `next.config.ts`):
+  CSP, HSTS, no framing, nosniff, referrer and permissions policies. A new outside origin (a script,
+  an API the browser calls) goes in the CSP there, with its test.
+- Uploads are checked by their first bytes (`isWhatItSays`, `src/lib/security/sniff.ts`), never the
+  declared type alone; tests make real ones with `realFile()` (`src/test/files.ts`).
+- The app's proxy refuses a change whose `Origin` isn't its own host, like the console's.

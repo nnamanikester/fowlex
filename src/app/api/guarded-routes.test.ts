@@ -128,6 +128,7 @@ import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { fundWallet } from "@/test/money";
 import { sellBirds } from "@/test/sales";
+import { realFile } from "@/test/files";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
 vi.mock("@/lib/auth/current-user", () => ({
@@ -879,14 +880,16 @@ describe("expense, payment and upload routes", () => {
   it("keeps a receipt and serves it back only to its farm", async () => {
     await signInAs("manager");
     const form = new FormData();
-    form.set("file", new File([new Uint8Array([1, 2, 3])], "receipt.jpg", { type: "image/jpeg" }));
+    form.set("file", realFile("image/jpeg", 16, "receipt.jpg"));
     const stored = await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: form }));
     expect(stored.status).toBe(201);
     const { url } = await stored.json();
     const id = url.split("/").pop();
     const served = await getUpload(req("GET", url), ctx(id));
     expect(served.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(
+      new Uint8Array(await realFile("image/jpeg", 16).arrayBuffer()),
+    );
     expect((await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: "nope" }))).status).toBe(400);
     await signInAs("owner");
     expect((await getUpload(req("GET", url), ctx(id))).status).toBe(404);
@@ -1414,7 +1417,7 @@ describe("contract routes", () => {
   it("lets sales attach a signed contract", async () => {
     await signInAs("sales");
     const form = new FormData();
-    form.set("file", new File([new Uint8Array([37, 80, 68, 70])], "signed.pdf", { type: "application/pdf" }));
+    form.set("file", realFile("application/pdf", 16, "signed.pdf"));
     const stored = await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: form }));
     expect(stored.status).toBe(201);
   });
