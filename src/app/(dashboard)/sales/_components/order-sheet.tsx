@@ -298,6 +298,7 @@ export function OrderSheet({
                 <>
                   <div className={cn("grid gap-2", status === "pending" && "grid-cols-2")}>
                     <Button
+                      changes
                       variant={status === "pending" ? "secondary" : "primary"}
                       size="lg"
                       loading={action.isPending("save")}
@@ -313,6 +314,7 @@ export function OrderSheet({
                     )}
                   </div>
                   <Button
+                    changes
                     variant="ghost"
                     fullWidth
                     className="text-danger-fg"

@@ -123,11 +123,17 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - Status moves only by the table in `src/lib/billing/status.ts` (trialing → active → past_due →
   grace → read_only, or cancelled; paying moves any of them to active; nothing goes back to
   trialing). Change it with `moveSubscription()`, never a bare update.
-- A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
-  its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
-  403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
-  what it has seen, opened from the home screen, the customer portal, the help centre and contacting support). The shell shows the calm
-  `ReadOnlyBanner`.
+- A read-only business (`isReadOnly`/`readOnlyReason`: read_only, cancelled past its period, a trial
+  waiting for its card, and at once, before the daily job moves them, a trial over with no card or
+  grace days over) reads everything and changes nothing: `requireSession()` refuses any non-GET API
+  with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
+  view, what it has seen, opened from the home screen, the customer portal, the help centre and
+  contacting support); `read-only-walk.test.ts` walks every route. The shell's `ReadOnlyGate`
+  (`src/components/read-only`) shows the plans in a modal on each page, then views only: the kit's
+  Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
+  read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
+  modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a
+  primary one that doesn't `changes={false}`. The calm `ReadOnlyBanner` says why under it.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
 - One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a

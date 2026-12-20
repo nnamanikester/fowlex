@@ -72,25 +72,74 @@ export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
   cancelled: "Cancelled",
 };
 
-type Standing = {
+type When = Date | string | null | undefined;
+
+export type Standing = {
   status: SubscriptionStatus;
-  currentPeriodEnd?: Date | string | null;
+  currentPeriodEnd?: When;
   /** A trial that needs a card, still waiting for one (src/lib/billing/trials.ts). */
   trialAwaitingCard?: boolean | null;
+  /** When a trial ends, and whether a card is on file to charge then (its authorization). */
+  trialEndsAt?: When;
+  authorizationCode?: string | null;
+  /** A trial or period set to stop at its end. */
+  cancelAtPeriodEnd?: boolean | null;
+  /** The last of the grace days after a refused charge. */
+  graceEndsAt?: When;
+  /** Since when a charge was refused (kept once it turns read-only). */
+  pastDueSince?: When;
+};
+
+const passed = (at: When, now: Date) => !!at && new Date(at).getTime() <= now.getTime();
+
+/**
+ * Why a business only reads, in one word for the screen:
+ * - no_card: its trial waits for a card before it starts;
+ * - trial_ended: the trial is over and nothing was paid;
+ * - card_failed: a payment didn't go through, and its retries and grace days are over;
+ * - cancelled: it stopped, and the period it paid for is over;
+ * - unpaid: its plan has no trial and it hasn't paid yet (or Fowlex set it read-only).
+ */
+export type ReadOnlyReason = "no_card" | "trial_ended" | "card_failed" | "cancelled" | "unpaid";
+
+/** What happened, in one line, for the read-only modal and banner. */
+export const READ_ONLY_REASONS: Record<ReadOnlyReason, string> = {
+  no_card: "Your free trial starts when you add a card.",
+  trial_ended: "Your free trial has ended.",
+  card_failed: "We couldn't charge your card for the subscription.",
+  cancelled: "Your subscription has ended.",
+  unpaid: "Your plan starts once it's paid for.",
 };
 
 /**
- * Whether a business with this subscription only reads: read_only; cancelled once the period it
- * paid for is over; or a trial that needs a card before it starts. A business with no
- * subscription at all (none made yet) is never read-only.
+ * Why a business with this subscription only reads (ReadOnlyReason), or null when it doesn't:
+ * read_only; cancelled once the period it paid for is over; a trial that needs a card before it
+ * starts. A business with no subscription at all (none made yet) is never read-only.
+ *
+ * The daily job (src/lib/billing/renewals.ts) moves a subscription when its day comes, but it runs
+ * once a day: until it does, a trial that ended with no card to charge (or set to stop) and grace
+ * days that are over already read only, so nobody keeps working for free in between.
  */
+export function readOnlyReason(sub: Standing | null | undefined, now = new Date()): ReadOnlyReason | null {
+  if (!sub) return null;
+  switch (sub.status) {
+    case "trialing":
+      if (sub.trialAwaitingCard) return "no_card";
+      return passed(sub.trialEndsAt, now) && (!sub.authorizationCode || sub.cancelAtPeriodEnd) ? "trial_ended" : null;
+    case "grace":
+      return passed(sub.graceEndsAt, now) ? "card_failed" : null;
+    case "cancelled":
+      return !sub.currentPeriodEnd || passed(sub.currentPeriodEnd, now) ? "cancelled" : null;
+    case "read_only":
+      return sub.pastDueSince ? "card_failed" : sub.trialEndsAt ? "trial_ended" : "unpaid";
+    default:
+      return null;
+  }
+}
+
+/** Whether a business with this subscription only reads (readOnlyReason). */
 export function isReadOnly(sub: Standing | null | undefined, now = new Date()) {
-  if (!sub) return false;
-  if (sub.status === "read_only") return true;
-  if (sub.status === "trialing" && sub.trialAwaitingCard) return true;
-  if (sub.status === "cancelled")
-    return !sub.currentPeriodEnd || new Date(sub.currentPeriodEnd).getTime() <= now.getTime();
-  return false;
+  return readOnlyReason(sub, now) !== null;
 }
 
 /** The end of a period that starts at `start`: a month on (the same day, or the month's last), or a year. */
