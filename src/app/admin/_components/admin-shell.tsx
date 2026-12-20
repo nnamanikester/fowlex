@@ -494,8 +494,8 @@ function AccountMenu({ admin, onShortcuts }: { admin: ShellAdmin; onShortcuts: (
       </div>
       <MenuSeparator />
       <MenuLabel>Console</MenuLabel>
-      <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/security")}>
-        Security and passkeys
+      <MenuItem icon={<ShieldCheck />} onSelect={() => router.push("/account")}>
+        My account
       </MenuItem>
       <MenuItem icon={<Keyboard />} hint="?" onSelect={onShortcuts}>
         Keyboard shortcuts

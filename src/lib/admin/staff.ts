@@ -6,7 +6,7 @@ import { adminAction } from "./audit";
 import { currentAdmin } from "./context";
 import { actionLabel } from "./labels";
 import { ADMIN_ROLES, type AdminAction, adminActionsOf, type AdminRole, PERMISSION_LABELS } from "./permissions";
-import { normaliseEmail, oneTimePassword } from "./service";
+import { normaliseEmail, oneTimePassword, resetPlatformPassword } from "./service";
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
@@ -251,4 +251,29 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
       };
     }),
   };
+}
+
+/**
+ * A colleague forgot their console password (never reset by email): a new one-time password, shown
+ * once to whoever gave it, with a reason in the audit log. Their old password stops working at
+ * once, every session ends, and their authenticator, passkeys and recovery codes go too, so their
+ * next sign-in is a first one. Not your own: ask another super admin (or `yarn admin:reset-password`).
+ */
+export async function resetStaffPassword(id: string, reason = "") {
+  const member = await staffMember(id);
+  if (String(member._id) === currentAdmin()?.id)
+    throw new HttpError(409, "not_yourself", "Change your own password from My account.");
+  const result = await adminAction(
+    {
+      action: "staff.manage",
+      kind: "reset_password",
+      target: { type: "staff", id: member._id },
+      reason,
+      before: { enrolled: !!member.totpEnabledAt },
+      after: { oneTimePassword: true, enrolled: false },
+    },
+    async () => resetPlatformPassword(member.email),
+  );
+  if (!result.ok) throw new HttpError(404, "not_found", "That person isn't on the staff.");
+  return { password: result.password };
 }
