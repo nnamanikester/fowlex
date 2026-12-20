@@ -35,6 +35,7 @@ export function listenForOffer() {
   window.addEventListener("appinstalled", () => {
     state.offer = null;
     state.installedNow = true;
+    rememberInstalledHere();
     changed();
   });
 }
@@ -114,9 +115,12 @@ export const runningInstalled = () => readEnv().installed;
 
 export const KEYS = {
   snooze: "fowlex_install_snooze",
-  visits: "fowlex_visits",
-  /** sessionStorage: this visit is counted. */
-  visit: "fowlex_visit",
+  /**
+   * This browser has run Fowlex from the home screen. Per phone, never per person: installing on
+   * one phone doesn't hide the nudge on another. (Android's installed app shares the browser's
+   * storage, so Chrome knows; on iOS the home-screen app keeps its own, so Safari keeps offering it.)
+   */
+  installedHere: "fowlex_installed_here",
   /** sessionStorage: the page the nudge showed on this visit. */
   shownOn: "fowlex_install_shown",
   /** sessionStorage: the home-screen opening is recorded for this visit. */
@@ -141,14 +145,11 @@ export function writeKey(store: Store, key: string, value: string) {
   }
 }
 
-/** Counts this visit once (a new tab or a new opening of the app), and says how many there have been. */
-export function countVisit(): number {
-  const visits = Number(readKey("localStorage", KEYS.visits)) || 0;
-  if (readKey("sessionStorage", KEYS.visit)) return Math.max(visits, 1);
-  writeKey("sessionStorage", KEYS.visit, "1");
-  writeKey("localStorage", KEYS.visits, String(visits + 1));
-  return visits + 1;
-}
+/** Whether this browser has run Fowlex from the home screen (KEYS.installedHere). */
+export const installedHere = () => readKey("localStorage", KEYS.installedHere) === "1";
+
+/** Remembers, for this browser, that Fowlex runs from its home screen. */
+export const rememberInstalledHere = () => writeKey("localStorage", KEYS.installedHere, "1");
 
 /** Until when "Not now" hides the nudges (ms), or null. */
 export function snoozedUntil(): number | null {

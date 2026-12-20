@@ -6,6 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "./account-menu";
 import type { MembershipChoice } from "@/lib/auth/memberships";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { browseAs, browseAsComputer, UA } from "@/test/user-agents";
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -95,5 +103,33 @@ describe("help", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account: Tunde" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Contact Fowlex/ }));
     expect(push).toHaveBeenCalledWith("/help/contact?from=%2Finventory");
+  });
+});
+
+describe("Add to Home Screen", () => {
+  afterEach(() => browseAsComputer());
+
+  it("is always in the menu on an iPhone, and opens the steps for Safari 26", async () => {
+    browseAs(UA.iphone26);
+    renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Account: Ada" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to Home Screen" }));
+    const steps = await screen.findByRole("dialog", { name: "Add to your home screen" });
+    expect(steps.textContent).toContain("Tap ••• then Share");
+    expect(steps.textContent).toContain("Tap Add to Home Screen");
+    expect(steps.textContent).toContain("Keep Open as Web App switched on.");
+  });
+
+  it("isn't offered on a computer, nor where it already runs from the home screen", async () => {
+    renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Account: Ada" }));
+    await screen.findByRole("menuitem", { name: /Help/ });
+    expect(screen.queryByRole("menuitem", { name: "Add to Home Screen" })).toBeNull();
+    cleanup();
+    browseAs(UA.homeScreenIos, { standalone: true });
+    renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Account: Ada" }));
+    await screen.findByRole("menuitem", { name: /Help/ });
+    expect(screen.queryByRole("menuitem", { name: "Add to Home Screen" })).toBeNull();
   });
 });

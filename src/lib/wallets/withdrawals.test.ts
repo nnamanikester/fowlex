@@ -20,7 +20,9 @@ import {
   setBank,
   setPin,
 } from "./security";
-import { businessWallet } from "./service";
+import { fundBusinessWallet } from "./funding";
+import { credit } from "./ledger";
+import { businessWallet, platformWallet } from "./service";
 import {
   allWithdrawalRules,
   approveWithdrawal,
@@ -295,6 +297,39 @@ describe("withdrawals: the bank account", () => {
     await asAdmin(() => reviewWithdrawal(w.id, { approve: true, reason: "Looked fine on review" }, clock));
     expect(await statusOf(w.id)).toBe("cancelled");
     expect(await held(owner.businessId)).toBe(0);
+  });
+});
+
+describe("money Fowlex funded", () => {
+  it("is withdrawn like any other", async () => {
+    const owner = actor({ email: "ada@farm.ng", name: "Ada" });
+    await seatActors();
+    await seatMember(owner, { password: PASSWORD });
+    // ₦60,000 of Fowlex's own in Paystack; ₦50,000 of it given to the business.
+    const NG = { countryCode: "NG", currency: "NGN" };
+    await credit(
+      await platformWallet(NG),
+      { currency: "NGN", amount: N(60_000), category: "adjustment" },
+      { reference: "ours" },
+    );
+    await asAdmin(() =>
+      fundBusinessWallet(owner.businessId, {
+        key: randomUUID(),
+        amountKobo: N(50_000),
+        reason: "Making up for the outage",
+        confirm: "Fowlex Farms",
+      }),
+    );
+    await ready(owner);
+    const w = await withdraw(owner, N(10_000));
+    expect(w.status).toBe("review");
+    const sent = await asAdmin(() =>
+      reviewWithdrawal(w.id, { approve: true, reason: "Called the owner to check" }, clock),
+    );
+    expect(sent.status).toBe("success");
+    expect(await businessWallet(owner.businessId)).toMatchObject({ balance: N(50_000) - N(10_025), held: 0 });
+    // What left Paystack left the platform wallet; Fowlex's own is what it was after the funding.
+    expect(await position(NG)).toMatchObject({ platform: N(60_000) - N(10_025), ours: N(10_000) });
   });
 });
 
