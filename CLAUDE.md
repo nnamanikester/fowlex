@@ -644,6 +644,7 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   waits; `countUse` never throws.
 - The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
   area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
+
 ## Scheduled jobs at scale
 
 - Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in
