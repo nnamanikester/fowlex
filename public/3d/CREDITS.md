@@ -7,7 +7,9 @@ MIT, CC-BY (credited on the site), or made by Fowlex.
 
 ## Served (`public/3d`)
 
-None yet: the farm kit (9.8) is the first.
+| File       | What it is                                                                                                           | Source and steps                                                                                                                                                                                                                                        | Licence |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `farm.glb` | The farm kit (9.8): two houses of 3 m bays, gables, ground, road, office, store with feed bags, wall and gate, trees | Modelled by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/farm-kit.py`), coloured from the palette atlas, light baked in Cycles (`bake.py`), compressed with gltf-transform (meshopt, ETC1S KTX2), 20 Dec 2026. No library assets. | Fowlex  |
 
 ## Not served
 
@@ -29,6 +31,7 @@ Not served. Recraft images are made on Fowlex's Recraft account, Recraft V4.1 ra
 | `board/6-pickup.webp`                 | Style frame: the pickup at golden hour           | Recraft V4.1, text prompt                                 | Recraft                         |
 | `board/7-gable-end.webp`              | Reference for 9.8: the gable end                 | Recraft V4.1 with the Fowlex V4 style, text prompt        | Recraft                         |
 | `palette.png`                         | The palette atlas                                | Made by Fowlex: `yarn 3d:palette`                         | Fowlex                          |
+| `kit-farm/*.webp`                     | Review renders of the farm kit                   | Made by Fowlex: the baked kit in Blender, EEVEE, unlit    | Fowlex                          |
 | `moods/*.webp`, `storyboard/*.webp`   | Blockout renders: four moods, the flock, aerial  | Made by Fowlex: `scripts/3d/blender/`, Blender 5.3, EEVEE | Fowlex                          |
 | `style-board.webp`, `storyboard.webp` | The boards                                       | Composed from the frames above                            | Recraft (its frames) and Fowlex |
 
