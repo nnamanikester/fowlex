@@ -15,6 +15,16 @@ const schema = new Schema(
     ok: { type: Boolean, default: null },
     result: { type: Schema.Types.Mixed, default: null },
     error: { type: String, default: "" },
+    /** How many businesses it went through, and the ones it failed for (the first 50). */
+    businesses: { type: Number, default: 0 },
+    failures: {
+      type: [{ _id: false, businessId: { type: String }, error: { type: String } }],
+      default: [],
+    },
+    /** It stopped short of its time limit and carries on (a follow-up run, or the next that day). */
+    more: { type: Boolean, default: false },
+    /** Which follow-up this is: 0 for the scheduled run itself. */
+    hop: { type: Number, default: 0 },
   },
   { minimize: false },
 );

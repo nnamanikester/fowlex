@@ -118,6 +118,11 @@ export function JobsPanel({ canRun }: { canRun: boolean }) {
                   }`}
               </span>
               {job.last?.ok === false && <span className="block text-danger-fg">{job.last.error}</span>}
+              {job.last?.continues && (
+                <span className="block text-fg-muted">
+                  Not finished in its time: it carries on from where it stopped in a follow-up run.
+                </span>
+              )}
               {job.last?.ok !== false && job.lastFailure && (
                 <span className="block text-fg-muted">
                   Last failed {when(job.lastFailure.at)}: {job.lastFailure.error}

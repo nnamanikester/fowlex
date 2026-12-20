@@ -42,7 +42,17 @@ const STATE = {
       key: "billing",
       label: "Billing: trials, renewals, retries, reminders",
       schedule: "Daily, 06:30 Lagos",
-      last: { at: AT, ok: true, seconds: 2.4, trigger: "schedule", byName: "", error: "", result: {} },
+      last: {
+        at: AT,
+        ok: true,
+        seconds: 2.4,
+        trigger: "schedule",
+        byName: "",
+        error: "",
+        result: {},
+        continues: true,
+        businesses: 480,
+      },
       lastFailure: { at: "2026-12-14T05:30:00.000Z", error: "Paystack timed out" },
       failures: 3,
     },
@@ -98,6 +108,7 @@ describe("scheduled jobs", () => {
     expect(jobs.getByText(/by Sade/)).toBeTruthy();
     expect(jobs.getByText(/Last failed 14 Dec, 06:30: Paystack timed out/)).toBeTruthy();
     expect(jobs.getByText("3 failures in its last 30 runs.")).toBeTruthy();
+    expect(jobs.getByText(/carries on from where it stopped in a follow-up run/)).toBeTruthy();
 
     fireEvent.click(jobs.getByRole("button", { name: "Run Hatchery reminders now" }));
     expect(await jobs.findByText("Hatchery reminders: It failed: Mail down")).toBeTruthy();

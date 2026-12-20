@@ -60,6 +60,7 @@ const NOT_AUDITED = [
   "SupportVisit",
   // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
   "JobRun",
+  "JobCursor",
   "EmailLog",
   // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
   "Announcement",
