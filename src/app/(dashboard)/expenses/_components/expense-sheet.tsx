@@ -162,13 +162,7 @@ export function ExpenseSheet({
                   >
                     <CircleCheck /> Approve
                   </Button>
-                  <Button
-                    changes
-                    size="lg"
-                    variant="secondary"
-                    disabled={action.busy}
-                    onClick={() => setRejecting(true)}
-                  >
+                  <Button size="lg" variant="secondary" disabled={action.busy} onClick={() => setRejecting(true)}>
                     Reject
                   </Button>
                 </div>
@@ -194,7 +188,6 @@ export function ExpenseSheet({
               )}
               {canWrite && !current.automatic && notes !== current.notes && (
                 <Button
-                  changes
                   variant="secondary"
                   fullWidth
                   loading={action.isPending("notes")}
@@ -221,7 +214,7 @@ export function ExpenseSheet({
                 </Button>
               )}
               {canWrite && !current.automatic && !current.fromSubscription && current.method !== "paystack" && (
-                <Button changes variant="ghost" className="text-danger-fg" fullWidth onClick={() => setDeleting(true)}>
+                <Button variant="ghost" className="text-danger-fg" fullWidth onClick={() => setDeleting(true)}>
                   <Trash2 /> Delete
                 </Button>
               )}
@@ -612,7 +605,6 @@ function TransferStatus({
       )}
       {canPay && payout.status === "pending" && (
         <Button
-          changes
           size="sm"
           variant="secondary"
           loading={busy}

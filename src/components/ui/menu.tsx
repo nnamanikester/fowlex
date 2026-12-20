@@ -3,7 +3,6 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 
-import { READ_ONLY_HINT, useCanChange } from "@/lib/read-only";
 import { cn } from "@/lib/utils";
 
 type MenuContext = { close: () => void };
@@ -177,7 +176,6 @@ export function MenuItem({
   selected,
   tone = "default",
   disabled,
-  changes,
   children,
 }: {
   onSelect: () => void;
@@ -186,29 +184,17 @@ export function MenuItem({
   selected?: boolean;
   tone?: "default" | "danger";
   disabled?: boolean;
-  /**
-   * Whether choosing it changes something (edit, close, delete): it only works while the business
-   * can change things (useCanChange). Danger items do unless told otherwise.
-   */
-  changes?: boolean;
   children: React.ReactNode;
 }) {
   const { close } = React.useContext(Ctx);
-  const readOnly = useCanChange();
-  const blocked = !readOnly.canChange && (changes ?? tone === "danger");
   return (
     <button
       type="button"
       role="menuitem"
-      aria-disabled={disabled || blocked || undefined}
+      aria-disabled={disabled || undefined}
       aria-current={selected || undefined}
-      title={blocked ? READ_ONLY_HINT : undefined}
       tabIndex={-1}
       onClick={() => {
-        if (blocked) {
-          close();
-          return readOnly.blocked();
-        }
         if (disabled) return;
         close();
         onSelect();
@@ -218,7 +204,7 @@ export function MenuItem({
         tone === "danger"
           ? "text-danger-fg hover:bg-danger-subtle focus-visible:bg-danger-subtle"
           : "text-fg hover:bg-surface-subtle focus-visible:bg-surface-subtle",
-        (disabled || blocked) && "cursor-not-allowed opacity-50",
+        disabled && "cursor-not-allowed opacity-50",
       )}
     >
       {icon && <span className={cn(tone === "danger" ? "text-danger-fg" : "text-fg-subtle")}>{icon}</span>}

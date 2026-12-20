@@ -101,7 +101,6 @@ export function MoneyCheck({ gaps, today, categories }: { gaps: Gap[]; today: st
                   <div className="flex gap-2">
                     {CHECKABLE.includes(kind) && (
                       <Button
-                        changes
                         size="sm"
                         variant="ghost"
                         loading={checking === g.key}

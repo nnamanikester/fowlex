@@ -57,7 +57,7 @@ export function CustomerDetail({
         </div>
         {canWrite && (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Button changes variant="secondary" className="flex-1 sm:flex-none" onClick={() => setEditing(true)}>
+            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => setEditing(true)}>
               <Pencil /> Edit details
             </Button>
             {!c.hasLogin && c.status === "active" && !c.walkIn && (

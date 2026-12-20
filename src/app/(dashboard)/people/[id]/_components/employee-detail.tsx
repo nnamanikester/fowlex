@@ -98,7 +98,7 @@ export function EmployeeDetail({
         </div>
         {canWrite && (
           <div className="flex w-full gap-2 sm:w-auto">
-            <Button changes variant="secondary" className="flex-1 sm:flex-none" onClick={() => setOpen("edit")}>
+            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => setOpen("edit")}>
               <Pencil /> Edit details
             </Button>
             {e.status === "active" && (
@@ -189,7 +189,6 @@ export function EmployeeDetail({
                   )}
                   {canWrite && a.repaidKobo === 0 && (
                     <Button
-                      changes
                       variant="ghost"
                       size="sm"
                       aria-label={`Remove the ${formatNaira(a.amountKobo)} advance`}
@@ -225,7 +224,6 @@ export function EmployeeDetail({
                 <span className="num shrink-0 font-semibold text-fg">{formatNaira(p.netKobo)}</span>
                 {canWrite && e.email && (
                   <Button
-                    changes
                     variant="ghost"
                     size="sm"
                     aria-label={`Email the ${monthName(p.period)} payslip`}

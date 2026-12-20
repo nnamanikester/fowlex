@@ -135,7 +135,7 @@ export function Checklist({ data: all }: { data: ChecklistData }) {
           ))}
         </ul>
         {next?.key === "home-screen" ? (
-          <Button changes={false} onClick={() => void install.start()} className="mt-4 sm:hidden" fullWidth>
+          <Button onClick={() => void install.start()} className="mt-4 sm:hidden" fullWidth>
             {install.label}
           </Button>
         ) : (

@@ -386,7 +386,7 @@ export function DataTable<T>({
       {cards && toolbar && (
         <Sheet open={filtering} onClose={() => setFiltering(false)} title="Filters" fit>
           <div className="flex flex-col items-stretch gap-3 [&>*]:w-full">{toolbar}</div>
-          <Button changes={false} className="mt-6 w-full" onClick={() => setFiltering(false)}>
+          <Button className="mt-6 w-full" onClick={() => setFiltering(false)}>
             Show {kept.length.toLocaleString("en-NG")}
           </Button>
         </Sheet>

@@ -178,27 +178,27 @@ export function BatchDetail({
               )}
             >
               {!open && (
-                <MenuItem changes icon={<RotateCcw />} onSelect={() => setReopening(true)}>
+                <MenuItem icon={<RotateCcw />} onSelect={() => setReopening(true)}>
                   Reopen batch
                 </MenuItem>
               )}
               {open && (
-                <MenuItem changes icon={<Pencil />} onSelect={() => setEditing(true)}>
+                <MenuItem icon={<Pencil />} onSelect={() => setEditing(true)}>
                   Edit batch
                 </MenuItem>
               )}
               {b.phase === "active" && (
-                <MenuItem changes icon={<ShoppingCart />} onSelect={() => void setStatus("selling")}>
+                <MenuItem icon={<ShoppingCart />} onSelect={() => void setStatus("selling")}>
                   Start selling
                 </MenuItem>
               )}
               {b.phase === "selling" && (
-                <MenuItem changes icon={<Sprout />} onSelect={() => void setStatus("active")}>
+                <MenuItem icon={<Sprout />} onSelect={() => void setStatus("active")}>
                   Back to growing
                 </MenuItem>
               )}
               {open && b.phase !== "planned" && (
-                <MenuItem changes icon={<Archive />} onSelect={() => setClosing(true)}>
+                <MenuItem icon={<Archive />} onSelect={() => setClosing(true)}>
                   Close batch
                 </MenuItem>
               )}

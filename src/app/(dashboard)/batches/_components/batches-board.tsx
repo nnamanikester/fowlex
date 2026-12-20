@@ -94,7 +94,7 @@ export function BatchesBoard({
             <Button onClick={() => go("book=1")}>
               <CalendarPlus /> Book chicks
             </Button>
-            <Button changes variant="secondary" onClick={() => setCreating(true)}>
+            <Button variant="secondary" onClick={() => setCreating(true)}>
               <Plus /> Chicks already here
             </Button>
           </>
@@ -177,7 +177,7 @@ export function BatchesBoard({
                   <Button size="sm" onClick={() => go("book=1")}>
                     <CalendarPlus /> Book chicks
                   </Button>
-                  <Button changes size="sm" variant="secondary" onClick={() => setCreating(true)}>
+                  <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
                     <Plus /> Chicks already here
                   </Button>
                 </div>
@@ -354,7 +354,7 @@ function BookedCard({
         <span className={cn("font-semibold", due && "text-brand-fg")}>{when}</span>
       </span>
       {canWrite && (
-        <Button changes variant={due ? "primary" : "secondary"} onClick={onPickUp} className="mt-auto">
+        <Button variant={due ? "primary" : "secondary"} onClick={onPickUp} className="mt-auto">
           <PackageCheck /> Chicks picked up
         </Button>
       )}

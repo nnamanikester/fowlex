@@ -139,7 +139,7 @@ export function PeriodPicker({
             {problem}
           </p>
         )}
-        <Button changes={false} type="submit" fullWidth>
+        <Button type="submit" fullWidth>
           Show these days
         </Button>
       </form>

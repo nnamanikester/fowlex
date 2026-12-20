@@ -90,7 +90,7 @@ export function InstallBanner({ placement = "page" }: { placement?: "page" | "af
             <p className="text-sm leading-5 text-fg-muted">{WHY}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button changes={false} size="sm" onClick={() => void flow.start()}>
+            <Button size="sm" onClick={() => void flow.start()}>
               {flow.guide.kind === "prompt" ? "Install Fowlex" : "Show me how"}
             </Button>
             <Button size="sm" variant="ghost" onClick={notNow}>

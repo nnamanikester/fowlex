@@ -1,41 +1,16 @@
-"use client";
-
 import Link from "next/link";
 import { Eye } from "lucide-react";
 
-import type { ReadOnlyReason } from "@/lib/billing/status";
-import { useShowPlans } from "@/lib/read-only";
 import { cn } from "@/lib/utils";
 
 /** Where a read-only business pays: its billing page (owners only). */
 export const BILLING_PAGE = "/settings/billing";
 
-/** The banner's first words: what happened, as short as the modal's line. */
-const BANNER_LINES: Record<ReadOnlyReason, string> = {
-  no_card: "Read-only until a card is added.",
-  trial_ended: "Your trial has ended: read-only until it's paid.",
-  card_failed: "The payment didn't go through: read-only until it's paid.",
-  cancelled: "Your subscription has ended: read-only until it's paid.",
-  unpaid: "Read-only until the subscription is paid.",
-};
-
 /**
- * Across the top of every page while the business only reads (its subscription isn't paid), once
- * the modal (src/components/read-only) is closed: calm, not an alarm. What happened, that nothing
- * is lost, and "See plans" to open the modal again; outside the shell's gate, owners get a link to
- * pay. Everyone else is told who can.
+ * Across the top of every page while the business only reads (its subscription isn't paid): calm,
+ * not an alarm. Nothing is lost; owners get the way to pay, everyone else is told who can.
  */
-export function ReadOnlyBanner({
-  canPay,
-  reason = "unpaid",
-  className,
-}: {
-  canPay: boolean;
-  reason?: ReadOnlyReason;
-  className?: string;
-}) {
-  const showPlans = useShowPlans();
-  const action = "focus-ring shrink-0 rounded font-bold underline underline-offset-2";
+export function ReadOnlyBanner({ canPay, className }: { canPay: boolean; className?: string }) {
   return (
     <div
       role="status"
@@ -47,20 +22,14 @@ export function ReadOnlyBanner({
     >
       <Eye className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">
-        {BANNER_LINES[reason]}
+        Read-only until the subscription is paid.
         <span className="hidden sm:inline"> Everything you recorded is here.</span>
         {!canPay && <span className="hidden sm:inline"> An owner can pay.</span>}
       </span>
-      {showPlans ? (
-        <button type="button" onClick={showPlans} className={action}>
-          See plans
-        </button>
-      ) : (
-        canPay && (
-          <Link href={BILLING_PAGE} className={action}>
-            Pay now
-          </Link>
-        )
+      {canPay && (
+        <Link href={BILLING_PAGE} className="focus-ring shrink-0 rounded font-bold underline underline-offset-2">
+          Pay now
+        </Link>
       )}
     </div>
   );

@@ -131,7 +131,6 @@ function CountReview({ count, onClose }: { count: CountView; onClose: () => void
             <ClipboardCheck /> {differing.length ? "Put the stock right" : "Mark as checked"}
           </Button>
           <Button
-            changes
             variant="ghost"
             fullWidth
             className="text-danger-fg"

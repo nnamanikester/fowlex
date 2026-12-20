@@ -492,11 +492,13 @@ the best consoles.
 ### Subscriptions
 
 **Jobs.**
+
 - **Daily (billing):** see who's past due, in grace or read-only, and whose trial ends this week. Open each one, and nudge, extend or move a charge.
 - **Weekly:** check what renewals will bring in, and which have no card.
 - **Monthly:** read MRR by plan, interval or deal, and export it.
 
 **Audit of the old page.**
+
 - **Few filters.** Status chips (half without counts) and a name search; nothing by plan, version, interval, dates, amount, deal or card.
 - **Not a real table.** Rows couldn't be sorted, columns couldn't be chosen, and there was no CSV.
 - **A dead end.** "Change one on its business's page": nothing could be done from the list.
@@ -504,6 +506,7 @@ the best consoles.
 - **Nothing in bulk.** No bulk changes, and no view of the renewals coming.
 
 **Layout.**
+
 - **`/subscriptions`, tabs Subscriptions | Renewals, next 30 days.**
 - **Subscriptions tab.**
   - A strip that follows the filters: subscriptions, paying, monthly revenue, a month per paying business, on trial.
@@ -522,12 +525,62 @@ the best consoles.
 **States.** Skeleton strip and table rows while loading. While filters change, the old rows stay dimmed rather than jumping. Empty states teach, and errors say what happened.
 
 **Permissions.**
+
 - `subscription.change` or `payments.read` reads everything.
 - Changes, single or bulk, need `subscription.change`.
 - Refunds need `refund.issue`; checking waiting payments needs `payments.check`.
 
 **Taken from.**
+
 - **Stripe** Subscriptions: filters by plan, status and dates, and a side panel with the upcoming invoice.
 - **Chargebee and Stripe Billing:** renewals by day.
 - **Linear:** j/k, x and bulk bars.
 - **Ramp:** bulk actions that name the rows they skipped, and why.
+
+### Deals
+
+**Jobs.**
+
+- **When a deal is agreed (sales, support):** find the business, set a percentage off or a fixed price, which payments it's for and how long, and see what the business will pay before confirming.
+- **Weekly:** see what ends in the next 14 days, and extend it or let it end.
+- **Monthly (finance):** read what deals cost Fowlex a month and in all, month by month, and export it.
+- **When asked why:** open a deal's history (who agreed it, each change, why) and the payments it discounted.
+
+**Audit of the old page.**
+
+- **Active deals only.** Scheduled and ended deals weren't listed at all.
+- **No views, filters, search, sorting, CSV or paging.**
+- **Not the cost.** Nothing said what a deal forgoes a month or has forgone in all.
+- **A dead end.** "Agree or end one on the business's page": nothing could be done from the list, dates couldn't be moved anywhere, and the agree form showed no price before and after.
+- **No history.** A deal's changes and the payments it discounted weren't shown.
+
+**Layout.**
+
+- **`/deals`**, with **Agree a deal** in the header.
+- **A strip:** active deals, forgone a month (active deals, before VAT, yearly ÷ 12), forgone in all (what payments were discounted), and ending in 14 days.
+- **Forgone by month:** a bar for each of the last 12 Lagos months, with the year's total.
+- **Views with counts:** All, Active, Scheduled, Ending in 14 days, Ended.
+- **Filters in the address:** kind and which payments it's for (shown as removable chips), plus a search by business or reason, run on the server.
+- **The table:** business (its plan and interval), deal (in words, and which payments), dates, state, forgone a month, forgone in all, and agreed by (off by default). Sort, columns, CSV and the keyboard; 50 a page from the server.
+- **The panel** (`?open=<deal>`, beside the list):
+  - its terms, dates, who agreed it and why;
+  - the payments it discounted;
+  - its history: agreed (or agreed replacing the one before), dates moved, replaced by a new deal, ended early, each with who and why.
+  - **Change dates:** the start, while it hasn't started, and the end (a day, or until changed).
+  - **End now:** the confirm says what they'll pay from the next charge instead, in figures from `priceOf`.
+- **Agree a deal** (`?agree=1`, or `?agree=<business>`):
+  - business search, then what it's on now (its plan, interval, farms and current deal);
+  - a percentage off or a fixed price, monthly, yearly or both, and a start (empty: today) and an end, or until changed;
+  - **before and after:** monthly and yearly, with no deal, now, and with this one, VAT included, and how much less or more, all from `priceOf`;
+  - the consequences in words ("Green Acres pays ₦96,750 a month from their next charge, instead of ₦0"; "it replaces their deal now");
+  - a reason.
+
+**States.** Skeletons for the strip and table. Dimmed rows while a view loads. The confirm button stays locked, saying why, until the business and terms are complete. Errors stay in the sheet.
+
+**Permissions.** Everything needs `deal.create`, as the nav does. Agreeing, moving and ending are audited (`deal.create` with the kinds `create`, `replace`, `dates` and `end`).
+
+**Taken from.**
+
+- **Stripe** coupons: what a discount has cost, and its redemptions.
+- **Chargebee:** a price preview before a discount is applied.
+- **Linear:** views with counts.

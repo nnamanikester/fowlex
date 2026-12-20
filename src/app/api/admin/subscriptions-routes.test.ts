@@ -150,6 +150,7 @@ describe("subscriptions in the console", () => {
     expect((await subscriptionOf(ada.businessId))!.currentPeriodEnd).toEqual(next);
     await manage(post({ action: "free_months", months: 2, reason: REASON }), ctx(ada.businessId));
     const after = (await subscriptionOf(ada.businessId))!;
+    // Two months on: at least 58 days (from late January, February clamps it to exactly 58).
     expect(after.currentPeriodEnd!.getTime() - next.getTime()).toBeGreaterThanOrEqual(58 * DAY);
     expect(after.nextChargeAt).toEqual(after.currentPeriodEnd);
 

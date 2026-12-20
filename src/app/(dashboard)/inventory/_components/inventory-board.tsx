@@ -116,7 +116,7 @@ export function InventoryBoard({
                     </Button>
                   )}
                   {canWrite && (
-                    <Button changes size="sm" variant="secondary" onClick={() => setEditing(BLANK)}>
+                    <Button size="sm" variant="secondary" onClick={() => setEditing(BLANK)}>
                       <Plus /> Add an item
                     </Button>
                   )}
@@ -167,13 +167,7 @@ export function InventoryBoard({
               </Button>
             )}
             {canWrite && (
-              <Button
-                changes
-                size="sm"
-                variant="secondary"
-                className="hidden lg:inline-flex"
-                onClick={() => setEditing(BLANK)}
-              >
+              <Button size="sm" variant="secondary" className="hidden lg:inline-flex" onClick={() => setEditing(BLANK)}>
                 <Plus /> Add item
               </Button>
             )}
@@ -412,7 +406,6 @@ export function ItemSheet({
             {current && (
               <div className="grid grid-cols-2 gap-2">
                 <Button
-                  changes
                   variant="ghost"
                   onClick={async () => {
                     try {
@@ -425,7 +418,7 @@ export function ItemSheet({
                 >
                   <Archive /> {current.archived ? "Unarchive" : "Archive"}
                 </Button>
-                <Button changes variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
+                <Button variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
                   <Trash2 /> Delete
                 </Button>
               </div>

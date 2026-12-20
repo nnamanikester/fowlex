@@ -119,7 +119,6 @@ function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () =
             Save changes
           </Button>
           <Button
-            changes
             variant="ghost"
             fullWidth
             disabled={busy}

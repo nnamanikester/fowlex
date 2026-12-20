@@ -110,7 +110,7 @@ export function ItemDetail({
             </p>
           </div>
           {canWrite && (
-            <Button changes variant="secondary" size="sm" onClick={() => setEditing(true)}>
+            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
               <Pencil /> Edit
             </Button>
           )}
@@ -167,20 +167,20 @@ export function ItemDetail({
             </Button>
           )}
           {canWrite && !movements.length && (
-            <Button changes variant="secondary" onClick={() => setAction("opening")}>
+            <Button variant="secondary" onClick={() => setAction("opening")}>
               <PackagePlus /> Opening stock
             </Button>
           )}
           {canWrite && (
             <>
-              <Button changes variant="secondary" onClick={() => setAction("count")}>
+              <Button variant="secondary" onClick={() => setAction("count")}>
                 <ClipboardCheck /> Count stock
               </Button>
-              <Button changes variant="secondary" onClick={() => setAction("usage")}>
+              <Button variant="secondary" onClick={() => setAction("usage")}>
                 <MinusCircle /> Record usage
               </Button>
               {farms.length > 0 && (
-                <Button changes variant="secondary" onClick={() => setMoving(true)}>
+                <Button variant="secondary" onClick={() => setMoving(true)}>
                   <ArrowRightLeft /> Move to another farm
                 </Button>
               )}

@@ -146,7 +146,7 @@ export function ContractDashboardView({
           </p>
         </div>
         {editable && (
-          <Button changes variant="secondary" onClick={() => setEditing(true)}>
+          <Button variant="secondary" onClick={() => setEditing(true)}>
             <Pencil /> {c.status === "draft" ? "Edit draft" : "Change terms"}
           </Button>
         )}
@@ -669,7 +669,6 @@ function PendingChange({
                 />
               </label>
               <Button
-                changes
                 variant="secondary"
                 loading={action.isPending("decline")}
                 disabled={!note.trim()}
@@ -684,7 +683,7 @@ function PendingChange({
               <Button loading={action.isPending("approve")} disabled={action.busy} onClick={() => decide(true)}>
                 <CircleCheck /> Approve the change
               </Button>
-              <Button changes variant="ghost" disabled={action.busy} onClick={() => setDeclining(true)}>
+              <Button variant="ghost" disabled={action.busy} onClick={() => setDeclining(true)}>
                 Turn it down
               </Button>
             </div>

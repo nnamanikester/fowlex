@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { type ClientSession, Types } from "mongoose";
 
-import { assertMove, type Interval, readOnlyReason, type Standing, type SubscriptionStatus } from "./status";
+import { assertMove, type Interval, isReadOnly, type SubscriptionStatus } from "./status";
 import { connectDb } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
@@ -127,35 +127,18 @@ export async function setSubscriptionPlan(businessId: unknown, planId: unknown, 
   ).setOptions(ALL_BUSINESSES);
 }
 
-/** Why a business only reads now (src/lib/billing/status.ts readOnlyReason); null when it doesn't. */
-export async function businessReadOnlyReason(businessId: unknown, now = new Date()) {
+/** Whether a business only reads now (src/lib/billing/status.ts isReadOnly). */
+export async function businessReadOnly(businessId: unknown, now = new Date()) {
   await connectDb();
   const sub = await SubscriptionModel.findOne(
     { businessId: String(businessId) },
-    {
-      status: 1,
-      currentPeriodEnd: 1,
-      trialAwaitingCard: 1,
-      trialEndsAt: 1,
-      authorizationCode: 1,
-      cancelAtPeriodEnd: 1,
-      graceEndsAt: 1,
-      pastDueSince: 1,
-    },
+    { status: 1, currentPeriodEnd: 1, trialAwaitingCard: 1 },
   ).lean();
-  return readOnlyReason(sub as Standing | null, now);
+  return isReadOnly(sub as Parameters<typeof isReadOnly>[0], now);
 }
 
-/** Whether a business only reads now (src/lib/billing/status.ts isReadOnly). */
-export async function businessReadOnly(businessId: unknown, now = new Date()) {
-  return (await businessReadOnlyReason(businessId, now)) !== null;
-}
-
-/** Why a business only reads, once per request (the shell's modal and banner, the write guard). */
-export const readOnlyReasonNow = cache((businessId: string) => businessReadOnlyReason(businessId));
-
-/** Whether a business only reads, once per request (the write guard). */
-export const readOnlyNow = cache(async (businessId: string) => (await readOnlyReasonNow(businessId)) !== null);
+/** Whether a business only reads, once per request (the shell's banner, the write guard). */
+export const readOnlyNow = cache((businessId: string) => businessReadOnly(businessId));
 
 /**
  * A payment the business owes now (a failed charge being retried, or its grace days), for the

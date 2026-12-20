@@ -151,7 +151,6 @@ export function NewInvoiceSheet({
           <ActionFeedback action={action} />
           <div className="grid grid-cols-2 gap-2">
             <Button
-              changes
               variant="secondary"
               size="lg"
               loading={action.isPending("draft")}

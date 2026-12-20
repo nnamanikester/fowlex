@@ -114,7 +114,6 @@ export function EmployeeSheet({
             <div className="grid grid-cols-2 gap-2">
               {canInvite && employee.status === "active" && employee.email && !employee.hasLogin && (
                 <Button
-                  changes
                   variant="ghost"
                   loading={action.isPending("invite")}
                   disabled={action.busy}
@@ -130,7 +129,6 @@ export function EmployeeSheet({
                 </Button>
               )}
               <Button
-                changes
                 variant="ghost"
                 loading={action.isPending("status")}
                 disabled={action.busy}

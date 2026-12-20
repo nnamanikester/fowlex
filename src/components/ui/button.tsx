@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { buttonClasses, type Size, type Variant } from "./button-classes";
-import { READ_ONLY_HINT, useCanChange } from "@/lib/read-only";
 import { cn } from "@/lib/utils";
 
 export { buttonClasses };
@@ -36,25 +35,10 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
   /** Why it can't be pressed yet. Shown on hover, focus or a tap, and read out with the button. */
   reason?: string;
-  /**
-   * Whether pressing it changes something (saves, adds, deletes): such a button only works while the
-   * business can change things (useCanChange). Primary and danger buttons and a form's submit do,
-   * unless told otherwise (`changes={false}`: a filter, a download, "Done").
-   */
-  changes?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    { variant, size, fullWidth, loading, disabled, reason, className, children, type = "button", changes, ...props },
-    ref,
-  ) => {
-    const readOnly = useCanChange();
-    // Views only: it looks disabled, says why, and a tap shows the plans again.
-    const blocked =
-      !readOnly.canChange &&
-      (changes ?? (type === "submit" || variant === undefined || variant === "primary" || variant === "danger"));
-    const why = blocked ? READ_ONLY_HINT : reason;
+  ({ variant, size, fullWidth, loading, disabled, reason, className, children, type = "button", ...props }, ref) => {
     const tipId = React.useId();
     const tip = React.useRef<HTMLSpanElement>(null);
     // Shown on hover, focus or a tap (for 3.5 s); nudged sideways so it never runs off the screen.
@@ -76,7 +60,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     }, [open]);
 
     // Disabled with a reason: still focusable and tappable, so it can say why instead of doing nothing.
-    if (blocked || (disabled && reason && !loading)) {
+    if (disabled && reason && !loading) {
       const { onClick: _ignored, ...rest } = props;
       void _ignored;
       return (
@@ -98,7 +82,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             onClick={(e) => {
               e.preventDefault();
               setOpen("tap");
-              if (blocked) readOnly.blocked();
             }}
           >
             <Content>{children}</Content>
@@ -111,7 +94,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             style={{ transform: `translateX(calc(-50% + ${shift}px))` }}
             className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-fade-in rounded-lg bg-fg px-3 py-2 text-center text-xs font-medium leading-5 text-fg-inverse shadow-pop"
           >
-            {why}
+            {reason}
           </span>
         </span>
       );
