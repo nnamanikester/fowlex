@@ -123,6 +123,24 @@ describe("What's new and notices in the app (the messages redo, 7.11)", () => {
       { what: "dismissed" },
     ]);
 
+    // On a phone there's always a way out: Skip beside the dots, and the × at the top, each put it away.
+    for (const out of ["Skip", "Close"]) {
+      cleanup();
+      const told = serve([WHATS_NEW]);
+      render(<Notices />);
+      const again = within(await screen.findByRole("region", { name: "What's new: December's new things" }));
+      expect(again.queryByRole("button", { name: "Got it" })).toBeNull();
+      fireEvent.click(again.getByRole("button", { name: out }));
+      await waitFor(() => expect(screen.queryByRole("region", { name: /What's new/ })).toBeNull());
+      expect(told.filter((c) => c.method === "POST").map((c) => c.body)).toContainEqual({ what: "dismissed" });
+    }
+    // Skip goes once the last slide is reached: Got it is the way out there.
+    cleanup();
+    render(<WhatsNewCard message={WHATS_NEW} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Slide 3" }));
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Got it" })).toBeTruthy();
+
     // The console's preview shows the very same card: the same slides, words, pictures and dots.
     cleanup();
     const app = render(<WhatsNewCard message={WHATS_NEW} />).container.innerHTML;
