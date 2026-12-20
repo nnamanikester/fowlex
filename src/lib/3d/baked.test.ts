@@ -36,6 +36,21 @@ describe("preparing a baked asset", () => {
     expect(normal.isDisposed()).toBe(true);
   });
 
+  it("drops its morph targets' normals too, so no target moves a missing attribute", () => {
+    const { doc, lit } = scene();
+    const buffer = doc.getRoot().listBuffers()[0];
+    const moved = doc.createAccessor().setType("VEC3").setArray(new Float32Array(9)).setBuffer(buffer);
+    const bent = doc.createAccessor().setType("VEC3").setArray(new Float32Array(9)).setBuffer(buffer);
+    const crack = doc.createPrimitiveTarget("Crack").setAttribute("POSITION", moved).setAttribute("NORMAL", bent);
+    const flat = doc.createPrimitiveTarget("Flat").setAttribute("POSITION", moved); // no normals to drop
+    lit.addTarget(crack).addTarget(flat);
+    prepareBaked(doc);
+    expect(flat.getAttribute("POSITION")).toBe(moved);
+    expect(crack.getAttribute("NORMAL")).toBeNull();
+    expect(crack.getAttribute("POSITION")).toBe(moved);
+    expect(bent.isDisposed()).toBe(true);
+  });
+
   it("keeps a normal accessor something else still uses", () => {
     const { doc, normal } = scene();
     doc.createPrimitive().setAttribute("POSITION", normal); // shares the accessor
