@@ -110,7 +110,14 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
   ) : undefined;
   return (
     <WorkspaceProvider
-      me={{ id, name, email, role, onHomeScreen }}
+      me={{
+        id,
+        name,
+        email,
+        role,
+        onHomeScreen,
+        photo: user.photoAt ? `/api/users/${id}/photo?v=${new Date(user.photoAt).getTime()}` : null,
+      }}
       farmName={appNameOf(settings)}
       farms={farmsWithin(access, farms)}
       farmId={user.farmId}

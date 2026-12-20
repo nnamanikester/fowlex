@@ -65,7 +65,7 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
             open && "bg-white/[0.05]",
           )}
         >
-          <Avatar name={me.name} size={32} className="bg-white/10 text-nav-fg ring-1 ring-white/10" />
+          <Avatar name={me.name} size={32} src={me.photo} className="bg-white/10 text-nav-fg ring-1 ring-white/10" />
           {!rail && (
             <>
               <span className="min-w-0 flex-1 text-left leading-tight">
