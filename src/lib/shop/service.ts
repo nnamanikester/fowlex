@@ -1,3 +1,4 @@
+import { businessReadOnly } from "@/lib/billing/subscriptions";
 import { businessIsOpen, requireOpen } from "@/lib/businesses/standing";
 import "server-only";
 
@@ -213,6 +214,20 @@ export async function shopUnavailable(slug: string): Promise<string | null> {
   return doc && !(await businessIsOpen(doc.businessId)) ? appNameOf(doc) : null;
 }
 
+/**
+ * The business's name and phone while its order page is paused because it only reads (its Fowlex
+ * subscription isn't paid, src/lib/billing/status.ts): no new orders; null otherwise. Invoices it's
+ * already owed are still paid (the pay link, the portal, Paystack settling them).
+ */
+export async function shopPaused(slug: string): Promise<{ name: string; phone: string | null } | null> {
+  const doc = await shopFarm(slug);
+  return doc && (await businessReadOnly(doc.businessId)) ? { name: appNameOf(doc), phone: doc.phone || null } : null;
+}
+
+/** What a customer is told when the order page is paused. */
+export const pausedMessage = (name: string) =>
+  `${name} isn't taking orders here right now. Please contact them directly to order.`;
+
 /** What the public order page shows, or null when there's no such page or it's off. */
 export async function shopOffer(slug: string, today = lagosToday()): Promise<Offer | null> {
   const doc = await shopFarm(slug);
@@ -267,6 +282,7 @@ export async function placeOnlineOrder(
   const doc = await shopFarm(slug);
   if (!doc) throw new HttpError(404, "not_found", "This order page isn't taking orders right now.");
   await requireOpen(doc.businessId);
+  if (await businessReadOnly(doc.businessId)) throw new HttpError(403, "orders_paused", pausedMessage(appNameOf(doc)));
   // A field people never see: only scripts fill it in.
   if (typeof input.website === "string" && input.website)
     throw new HttpError(400, "invalid_order", "Something's off with this form. Reload the page.");
