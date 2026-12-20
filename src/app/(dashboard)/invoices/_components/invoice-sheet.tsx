@@ -93,6 +93,7 @@ export function InvoiceSheet({
                   </Button>
                 )}
                 <Button
+                  changes
                   size="lg"
                   variant="secondary"
                   className={online ? undefined : "col-span-2"}
@@ -103,6 +104,7 @@ export function InvoiceSheet({
                 </Button>
                 {online && (
                   <Button
+                    changes
                     variant="secondary"
                     className="col-span-2"
                     loading={action.isPending("link")}
@@ -148,6 +150,7 @@ export function InvoiceSheet({
             </div>
             {canWrite && changed && (
               <Button
+                changes
                 variant="secondary"
                 fullWidth
                 loading={action.isPending("save")}
@@ -170,6 +173,7 @@ export function InvoiceSheet({
             )}
             {canWrite && i.state !== "void" && i.paidKobo === 0 && (
               <Button
+                changes
                 variant="ghost"
                 fullWidth
                 className="text-danger-fg"

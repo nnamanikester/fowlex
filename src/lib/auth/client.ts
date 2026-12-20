@@ -1,6 +1,7 @@
 /** Calls the app's API from the browser. Errors come back as { status, code, message, field? }. */
 import { actingFarm } from "@/lib/farms/acting";
 import { FARM_HEADER } from "@/lib/farms/view";
+import { announceReadOnly } from "@/lib/read-only-event";
 
 export type AuthError = { status: number; code: string; message: string; field?: string; details?: unknown };
 
@@ -48,6 +49,8 @@ export async function authRequest<T>(
   }
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
+  // A change from a business that only reads: the shell shows the plans again.
+  if (response.status === 403 && data?.error?.code === "read_only") announceReadOnly();
   if (!response.ok)
     throw {
       status: response.status,
