@@ -128,8 +128,13 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
   grace days over) reads everything and changes nothing: `requireSession()` refuses any non-GET API
   with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
   view, what it has seen, opened from the home screen, the customer portal, the help centre and
-  contacting support); `read-only-walk.test.ts` walks every route. The shell's `ReadOnlyGate`
-  (`src/components/read-only`) shows the plans in a modal on each page, then views only: the kit's
+  contacting support, the person's own sign-in, and withdrawing its own wallet money: asking, an
+  owner's approval or calling one off, the code and the PIN; topping up, the bank account, the
+  withdrawal settings and payouts stay blocked); `read-only-walk.test.ts` walks every route. Its
+  public order page is paused (`shopPaused`: a plain "isn't taking orders here right now" page, and
+  403 `orders_paused` from the order API); invoices it's already owed are still paid (pay link,
+  portal, Paystack settling). The shell's `ReadOnlyGate` (`src/components/read-only`) shows the plans
+  in a modal once a visit (a browser session, `SHOWN_KEY`), then views only: the kit's
   Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
   read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
   modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a
@@ -259,6 +264,12 @@ takes the currency (or the region, `{ countryCode, currency }`; a business's is
   `asPlatform` for totals across businesses, never by a business's query.
 - Wallets aren't in the audit log and are kept when a business's data is deleted
   (`KEPT_ON_DELETION`).
+- Funding (`src/lib/wallets/funding.ts`, `wallet.fund`: super admin, treasury): staff give a
+  business money from Fowlex's own (amount, a reason, its name typed, one console key) as a single
+  business `credit`, category `funding`; the platform wallet doesn't move, so `ours` falls by it, and
+  it's refused above `ours` less what the platform wallet holds, re-checked in the transaction with
+  the platform wallet claimed. Audited with the reason, which stays private; owners are emailed and
+  its activity log says so, with an optional "Message to the owner" (`message`) when given.
 
 The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 
@@ -601,3 +612,22 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   set up a passkey instead of an app. Their own passkeys are at `/security` (account menu). Staff
   reset a colleague's methods (Staff, reason, `staff.manage:reset_authenticator`) and a business
   person's two-step (business page → People, `support.reply:reset_two_step`), both audited.
+
+## My account
+
+- App: `/account` (account menu, and a tab in Settings), every role's, never on a support visit
+  (`requireSelf`). Name and phone (`updateProfile`, copied onto memberships), a small photo kept on
+  the `Account` (`photo`, at most 200 KB, shrunk in the browser; `/api/account/photo`), the email
+  (`requestEmailChange`: a code to the new address and a word to the old; `confirmEmailChange`
+  moves the account and every membership only with that code, and tells the old address), the
+  password (`changePassword`: the current one first, sign-up's rules; every other device signed
+  out, this one re-signed; emailed `passwordChanged`), then 8.1's sign-in methods and devices.
+- Forgot password: one link at a time, single use, an hour (`RESET_MINUTES`); the same answer
+  whether or not the email exists; rate-limited (8.2); a reset ends every device and emails the
+  person; then two-step if it's on.
+- Console: `/account` (account menu): name, password (current first, 12+ characters, every other
+  session ends), passkeys, the authenticator app (set up beside a passkey, removed only while a
+  passkey stays) and new recovery codes. A forgotten console password is never reset by email: a
+  super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
+  `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
+  for the last super admin.

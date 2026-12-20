@@ -3,8 +3,11 @@
 import * as React from "react";
 import { CircleCheck, Clock, RefreshCw, Scale } from "lucide-react";
 
+import { FundBusinessSheet } from "./fund-business-sheet";
 import { BankSheet, bankLine, OwnMoneyCard, PinSheet, useOwnWithdrawal, WithdrawSheet } from "./own-withdrawal-panel";
 import { ReconcilePanel } from "./reconcile-panel";
+import { useConsole } from "../../../_components/console-context";
+import { done } from "@/components/kit/notify";
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmSheet } from "@/components/kit/confirm-sheet";
 import { PageHeader, Panel } from "@/components/kit";
@@ -35,7 +38,7 @@ const STATUS: Record<string, string> = {
   missing: "Gone",
 };
 
-type Open = "withdraw" | "bank" | "pin" | "funding" | "opening" | "test" | "waiting" | "reconcile" | null;
+type Open = "withdraw" | "bank" | "pin" | "funding" | "fund" | "opening" | "test" | "waiting" | "reconcile" | null;
 
 /**
  * The Treasury overview (plan step 7.6): the balance row, Paystack beside the platform wallet with
@@ -81,6 +84,7 @@ export function TreasuryBoard({ header }: { header?: React.ReactNode } = {}) {
 function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<void> }) {
   const money = (m: number) => formatMoney(m, view.currency);
   const own = useOwnWithdrawal();
+  const { can } = useConsole();
   const [open, setOpen] = React.useState<Open>(null);
   const close = () => setOpen(null);
   const both = async () => {
@@ -95,7 +99,37 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
         <OwnMoneyCard own={own.own} failure={own.failure} money={money} onWithdraw={() => setOpen("withdraw")} />
         <Accounts view={view} own={own.own} money={money} onOpen={setOpen} />
       </div>
+      {can("wallet.fund") && (
+        <Panel
+          label="Fund a business"
+          title="Fund a business's wallet"
+          description="Give a business money from Fowlex's own: it lands in its wallet, to spend or withdraw. The platform wallet doesn't change."
+          actions={
+            <Button variant="secondary" onClick={() => setOpen("fund")}>
+              Fund a wallet
+            </Button>
+          }
+        >
+          <p className="text-sm text-fg-muted">
+            Up to{" "}
+            <span className="num font-semibold text-fg">
+              {money(Math.max(0, own.own ? own.own.oursKobo - own.own.setAsideKobo : view.oursKobo))}
+            </span>{" "}
+            can be given now: Fowlex&apos;s own, less what&apos;s on its way out. Each needs a reason and the
+            business&apos;s name typed.
+          </p>
+        </Panel>
+      )}
       <Ledgers view={view} money={money} />
+      <FundBusinessSheet
+        open={open === "fund"}
+        roomKobo={own.own ? own.own.oursKobo - own.own.setAsideKobo : view.oursKobo}
+        onClose={close}
+        onDone={async ({ amountKobo, business }) => {
+          done(`${money(amountKobo)} added to ${business.name}'s wallet.`);
+          await both();
+        }}
+      />
 
       {own.own && (
         <>

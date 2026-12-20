@@ -3,7 +3,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ReadOnlyGate } from "./read-only-gate";
+import { ReadOnlyGate, SHOWN_KEY } from "./read-only-gate";
 import { Fab, ReadOnlyBanner } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
@@ -75,6 +75,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
 /** A page of the app: things that change records, and things that only read. */
@@ -176,16 +177,43 @@ describe("a business whose trial ended without a card", () => {
     expect(modal()).toBeNull();
   });
 
-  it("shows the modal again on the next page, and on any change the server refuses", async () => {
+  it("opens once a visit: not again on the next page, only on a blocked tap or a change the server refuses", async () => {
     const { rerender } = render(<App />);
     closeModal();
     nav.path = "/customers";
     rerender(<App />);
-    expect(modal()).not.toBeNull();
-    closeModal();
+    expect(modal()).toBeNull();
+    nav.path = "/sales";
+    rerender(<App />);
+    expect(modal()).toBeNull();
 
     await act(() => authRequest("/api/customers", "POST", { name: "Mama Chidi" }).catch(() => undefined));
     expect(within(modal()!).getByRole("note")).toBeTruthy();
+  });
+
+  it("once per browser session: a reload doesn't show it again, a new visit does", () => {
+    render(<App />);
+    expect(modal()).not.toBeNull();
+    expect(sessionStorage.getItem(SHOWN_KEY)).toBe("1");
+    closeModal();
+    cleanup();
+    // The app opened again in the same visit (a reload): not again.
+    render(<App />);
+    expect(modal()).toBeNull();
+    cleanup();
+    // A new visit (the session's storage is gone): once more.
+    sessionStorage.clear();
+    render(<App />);
+    expect(modal()).not.toBeNull();
+  });
+
+  it("opens on the first page it can, when the visit starts on billing", () => {
+    nav.path = "/settings/billing";
+    const { rerender } = render(<App />);
+    expect(modal()).toBeNull();
+    nav.path = "/batches";
+    rerender(<App />);
+    expect(modal()).not.toBeNull();
   });
 
   it("the banner says what happened, and opens the plans again", () => {

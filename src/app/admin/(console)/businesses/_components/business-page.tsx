@@ -14,6 +14,7 @@ import { TwoStepReset } from "./two-step-reset";
 import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
 import { useConsole } from "../../../_components/console-context";
+import { FundBusinessSheet } from "../../treasury/_components/fund-business-sheet";
 import { useCrumb } from "../../../_components/crumb";
 import { FormAlert } from "@/components/auth";
 import { DetailLayout, Facts, readTab } from "@/components/kit/detail-layout";
@@ -273,7 +274,9 @@ export function BusinessPage({
           />
         </>
       )}
-      {tab === "wallet" && profile && <WalletTab profile={profile} />}
+      {tab === "wallet" && profile && (
+        <WalletTab profile={profile} business={data.business} onFunded={after(reloadProfile)} />
+      )}
       {tab === "support" && profile && (
         <>
           <SupportTab profile={profile} base={base} onNote={after(reloadProfile)} />
@@ -495,10 +498,39 @@ function UsagePanel({ usage }: { usage: BusinessProfile["usage"] }) {
   );
 }
 
-function WalletTab({ profile }: { profile: BusinessProfile }) {
+function WalletTab({
+  profile,
+  business,
+  onFunded,
+}: {
+  profile: BusinessProfile;
+  business: { id: string; name: string };
+  onFunded: () => Promise<void>;
+}) {
   const { wallet, withdrawals } = profile;
+  const { can, why } = useConsole();
+  const [funding, setFunding] = React.useState(false);
   return (
     <>
+      <div className="flex justify-end">
+        <Button
+          variant="secondary"
+          disabled={!can("wallet.fund")}
+          reason={why("wallet.fund") ?? undefined}
+          onClick={() => setFunding(true)}
+        >
+          Fund the wallet
+        </Button>
+      </div>
+      <FundBusinessSheet
+        open={funding}
+        business={business}
+        onClose={() => setFunding(false)}
+        onDone={async ({ amountKobo }) => {
+          done(`${formatNaira(amountKobo)} added to ${business.name}'s wallet.`);
+          await onFunded();
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           ["Balance", wallet.balance],

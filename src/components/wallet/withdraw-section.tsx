@@ -109,7 +109,13 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
         description="Money goes only to the business's own bank account, checked with the bank."
         actions={
           panel.can.withdraw && (
-            <Button size="sm" disabled={!!blocked} reason={blocked ?? undefined} onClick={() => setOpen("withdraw")}>
+            <Button
+              changes={false}
+              size="sm"
+              disabled={!!blocked}
+              reason={blocked ?? undefined}
+              onClick={() => setOpen("withdraw")}
+            >
               <ArrowUpRight /> Withdraw
             </Button>
           )
@@ -147,7 +153,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                     ? "Set. You enter it each time you withdraw."
                     : "Not set yet."}
               </p>
-              <Button changes size="sm" variant="secondary" onClick={() => setOpen("pin")}>
+              <Button changes={false} size="sm" variant="secondary" onClick={() => setOpen("pin")}>
                 {panel.pin.set ? "Reset the PIN" : "Set a PIN"}
               </Button>
             </div>
@@ -190,7 +196,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                     {when(w.approval!.expiresAt)}
                   </p>
                 </div>
-                <Button size="sm" onClick={() => setOpen({ approve: w })}>
+                <Button changes={false} size="sm" onClick={() => setOpen({ approve: w })}>
                   Look and decide
                 </Button>
               </li>
@@ -321,6 +327,7 @@ export function WithdrawSheet({ panel, onClose, onDone }: SheetProps & { panel: 
         <div className="space-y-2">
           <ActionFeedback action={action} />
           <Button
+            changes={false}
             size="lg"
             fullWidth
             loading={action.busy}
@@ -429,6 +436,7 @@ export function PinSheet({ reset, onClose, onDone }: SheetProps & { reset: boole
         <div className="space-y-2">
           <ActionFeedback action={action} />
           <Button
+            changes={false}
             size="lg"
             fullWidth
             loading={action.busy}
@@ -552,6 +560,7 @@ export function ApproveSheet({ withdrawal: w, onClose, onDone }: SheetProps & { 
         <div className="space-y-2">
           <ActionFeedback action={action} />
           <Button
+            changes={false}
             size="lg"
             fullWidth
             loading={action.isPending("approve")}
@@ -567,7 +576,7 @@ export function ApproveSheet({ withdrawal: w, onClose, onDone }: SheetProps & { 
             Approve
           </Button>
           <Button
-            changes
+            changes={false}
             size="lg"
             variant="secondary"
             fullWidth

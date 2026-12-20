@@ -57,6 +57,8 @@ export const RULES = {
   emailCheckIp: rule("email-check:ip", 60, TEN_MINUTES, BUSY),
   /** Email codes sent (and resent, and to a changed email), from one address. */
   emailCodeIp: rule("email-code:ip", 20, HOUR, "That's a lot of codes sent from here."),
+  /** Moving an account to a new email: codes sent, by one person. */
+  emailChangeAccount: rule("email-change:account", 5, HOUR, "That's a lot of codes sent."),
   /** Email codes typed in, from one address and for one account. */
   emailConfirmIp: rule("email-confirm:ip", 30, TEN_MINUTES, BUSY),
   emailConfirmAccount: rule("email-confirm:account", 10, TEN_MINUTES, "That's a lot of codes tried."),

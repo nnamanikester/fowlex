@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as billing } from "./businesses/[id]/billing/route";
 import { DELETE as end, POST as agree } from "./businesses/[id]/deal/route";
+import { GET as one, PATCH as move } from "./deals/[id]/route";
 import { GET as inForce } from "./deals/route";
+import { GET as terms } from "./deals/terms/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { dealAt } from "@/lib/billing/deals";
@@ -75,10 +77,8 @@ describe("deals in the console", () => {
     // The launch deal ended when this one began.
     expect(await DealModel.countDocuments({ businessId: green, endedAt: null })).toBe(1);
 
-    const { deals } = await (await inForce()).json();
-    expect(deals.map((d: { value: number; business: { name: string } }) => [d.business.name, d.value])).toEqual([
-      ["Green Acres", 30],
-    ]);
+    const { rows } = await (await inForce(new Request("https://admin.fowlex.com/api/deals?view=active"))).json();
+    expect(rows.map((d: { value: number; business: string }) => [d.business, d.value])).toEqual([["Green Acres", 30]]);
 
     expect((await end(json("DELETE", { reason: "short" }), ctx(green))).status).toBe(400);
     expect((await end(json("DELETE", { reason: "The expo offer was withdrawn" }), ctx(green))).status).toBe(204);
@@ -134,12 +134,40 @@ describe("deals in the console", () => {
     expect(
       (await agree(json("POST", { kind: "percent", value: 20, reason: "A good reason" }), ctx(green))).status,
     ).toBe(403);
-    expect((await inForce()).status).toBe(403);
+    expect((await inForce(new Request("https://admin.fowlex.com/api/deals"))).status).toBe(403);
     jar.clear();
     await signInAs("super_admin");
     expect((await billing(json("GET"), ctx("nope"))).status).toBe(404);
     expect(
       (await agree(json("POST", { kind: "percent", value: 20, reason: "A good reason" }), ctx("nope"))).status,
     ).toBe(404);
+  });
+});
+
+describe("the Deals desk API", () => {
+  it("pages and filters the desk, gives a business's terms, tells a deal's story and moves its dates", async () => {
+    const green = await launched();
+    const termsOf = (query: string) => terms(new Request(`https://admin.fowlex.com/api/deals/terms${query}`));
+    await signInAs("support");
+    expect((await termsOf(`?businessId=${green}`)).status).toBe(403);
+    jar.clear();
+    await signInAs("super_admin");
+    const desk = await (
+      await inForce(
+        new Request("https://admin.fowlex.com/api/deals?view=active&kind=percent&applies=both&q=green&page=1&size=10"),
+      )
+    ).json();
+    expect(desk).toMatchObject({ total: 1, page: 1, size: 10, counts: { active: 1 } });
+    const id = desk.rows[0].id;
+    expect(await (await termsOf(`?businessId=${green}`)).json()).toMatchObject({
+      business: { name: "Green Acres" },
+      current: { value: 100 },
+    });
+    expect((await termsOf("")).status).toBe(404);
+    expect((await (await one(json("GET"), ctx(id))).json()).business.name).toBe("Green Acres");
+    expect((await one(json("GET"), ctx("nope"))).status).toBe(404);
+    const moved = await move(json("PATCH", { endsAt: IN_A_MONTH, reason: "Ends with the season" }), ctx(id));
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).endsAt).toBe(IN_A_MONTH);
   });
 });

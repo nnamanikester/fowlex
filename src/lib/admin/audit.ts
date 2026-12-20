@@ -22,6 +22,7 @@ export const RISKY = [
   "refund.issue",
   "data.delete",
   "wallet.correct",
+  "wallet.fund",
   "business.suspend",
   "treasury.withdraw",
   "withdrawal.review",
@@ -29,6 +30,7 @@ export const RISKY = [
   "plans.edit:price",
   // Someone's way of signing in taken away (a lost phone): staff's own, or a business person's.
   "staff.manage:reset_authenticator",
+  "staff.manage:reset_password",
   "support.reply:reset_two_step",
 ] as const;
 

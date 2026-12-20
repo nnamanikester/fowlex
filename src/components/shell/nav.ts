@@ -235,12 +235,12 @@ export const HELP_ITEM: NavItem = { href: "/help", label: "Help", icon: CircleHe
 /** The help centre's own pages, by name. */
 const HELP_CHILDREN: Record<string, string> = { "/help/contact": "Contact", "/help/messages": "Your messages" };
 
-/** The person's own sign-in (src/app/(dashboard)/security): every role's, from the account menu. */
-export const SECURITY_ITEM: NavItem = { href: "/security", label: "Security", icon: ShieldCheck, key: "" };
+/** The person's own account (src/app/(dashboard)/account): every role's, from the account menu. */
+export const ACCOUNT_ITEM: NavItem = { href: "/account", label: "My account", icon: ShieldCheck, key: "" };
 
 /** The page you're on, for the breadcrumb: the nav item, plus a deeper page's own name. */
 export function pageFor(pathname: string): { item?: NavItem; child?: string } {
-  if (isActive(pathname, SECURITY_ITEM.href)) return { item: SECURITY_ITEM };
+  if (isActive(pathname, ACCOUNT_ITEM.href)) return { item: ACCOUNT_ITEM };
   if (isActive(pathname, HELP_ITEM.href))
     return {
       item: HELP_ITEM,

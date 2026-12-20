@@ -23,6 +23,7 @@ const EXPECTED: Record<AdminAction, [boolean, boolean, boolean, boolean, boolean
   "subscription.change": /*         */ [Y, n, Y, n, n, n],
   "deal.create": /*                 */ [Y, n, Y, n, Y, n],
   "wallet.correct": /*              */ [Y, Y, n, n, n, n],
+  "wallet.fund": /*                 */ [Y, Y, n, n, n, n],
   "withdrawal.review": /*           */ [Y, Y, n, n, n, n],
   "withdrawals.freeze": /*          */ [Y, Y, n, n, n, n],
   "treasury.withdraw": /*           */ [Y, Y, n, n, n, n],

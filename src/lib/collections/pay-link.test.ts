@@ -18,7 +18,9 @@ import { recordPayment } from "@/lib/payments/service";
 import { chargeFee, configureSimulator, payCharge, resetSimulator, simulatedCharge } from "@/lib/paystack/simulator";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { quickSale } from "@/lib/sales/quick";
+import { createPlan } from "@/lib/plans/service";
 import { CollectionModel } from "@/models/collection";
+import { SubscriptionModel } from "@/models/subscription";
 import { ExpenseModel } from "@/models/expense";
 import { BusinessModel } from "@/models/business";
 import { actor, seatActors } from "@/test/actors";
@@ -136,6 +138,22 @@ describe("an invoice's pay link", () => {
     );
     expect((await payPage(token))!).toMatchObject({ balanceKobo: 0, lastPaid: { amountKobo: 7_000_000 } });
     expect(await refusal(checkoutByLink(token, ORIGIN))).toMatchObject({ code: "paid" });
+  });
+
+  it("is still paid while the business only reads: money it's owed keeps coming in", async () => {
+    const { owner, invoice } = await bill();
+    const token = await payLinkToken(owner.businessId, invoice.id);
+    const plan = await createPlan({ name: "Starter", monthlyKobo: 2_500_000, yearlyKobo: 25_000_000, limits: {} });
+    await SubscriptionModel.create({ businessId: owner.businessId, planId: plan.id, status: "read_only" });
+    expect(await payPage(token)).toMatchObject({ balanceKobo: 7_000_000 });
+    await checkoutByLink(token, ORIGIN);
+    const [checkout] = await CollectionModel.find({ businessId: owner.businessId, invoiceId: invoice.id }).lean();
+    payCharge(checkout.reference);
+    // Paystack settling it (the webhook) records the payment.
+    expect(
+      await handleWebhook({ event: "charge.success", data: { reference: checkout.reference, status: "success" } }),
+    ).toBe("handled");
+    expect(await getInvoice(owner.businessId, invoice.id, TODAY)).toMatchObject({ status: "paid" });
   });
 
   it("gives a transfer account from the link, checked only for that invoice", async () => {

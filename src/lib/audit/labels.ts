@@ -13,6 +13,7 @@ export const EVENT_LABELS: Record<string, string> = {
   withdrawal_pin_locked: "Withdrawal PIN locked",
   support_visit_started: "Opened the business to help, as Fowlex support",
   support_visit_ended: "Finished helping, as Fowlex support",
+  wallet_funded: "Added money to the wallet",
   authenticator_added: "Authenticator app set up",
   authenticator_removed: "Authenticator app removed",
   passkey_added: "Passkey added",
@@ -22,6 +23,8 @@ export const EVENT_LABELS: Record<string, string> = {
   two_step_reset: "Two-step sign-in reset by Fowlex support",
   device_signed_out: "Signed out a device",
   signed_out_everywhere: "Signed out every other device",
+  password_changed: "Password changed",
+  email_changed: "Email changed",
 };
 
 /** Events worth a second look: someone may be trying a password that isn't theirs. */
