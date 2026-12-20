@@ -12,6 +12,7 @@ export const ADMIN_CHANGES = [
   "subscription.change",
   "deal.create",
   "wallet.correct",
+  "wallet.fund",
   "withdrawal.review",
   "withdrawals.freeze",
   "treasury.withdraw",
@@ -46,6 +47,7 @@ const TABLE: Record<AdminRole, readonly AdminAction[]> = {
   super_admin: ADMIN_ACTIONS,
   treasury: [
     "wallet.correct",
+    "wallet.fund",
     "withdrawal.review",
     "withdrawals.freeze",
     "treasury.withdraw",
@@ -93,6 +95,7 @@ export const PERMISSION_LABELS: Record<AdminAction, string> = {
   "subscription.change": "Change a subscription",
   "deal.create": "Make or end a deal",
   "wallet.correct": "Correct a wallet",
+  "wallet.fund": "Fund a business's wallet from Fowlex's money",
   "withdrawal.review": "Review withdrawals",
   "withdrawals.freeze": "Freeze withdrawals",
   "treasury.withdraw": "Withdraw Fowlex's own money",

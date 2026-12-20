@@ -23,6 +23,7 @@ export const EVENTS = [
   "withdrawal_pin_locked",
   "support_visit_started",
   "support_visit_ended",
+  "wallet_funded",
   "authenticator_added",
   "authenticator_removed",
   "passkey_added",

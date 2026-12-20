@@ -108,6 +108,7 @@ export const RESOURCES: Record<string, Resource> = {
     (r) => (ref(r, "itemId") ? `/inventory/${ref(r, "itemId")}` : null),
     2,
   ),
+  Wallet: R("wallet", "wallets", "/wallet", at("/wallet"), 4),
   BalanceEntry: R("Paystack balance entry", "Paystack balance entries", "/finance", at("/finance"), 1),
 };
 
