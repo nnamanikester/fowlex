@@ -6,6 +6,7 @@ import { withoutSuspended } from "@/lib/businesses/standing";
 import { sendDealEndingNotices } from "./deals";
 import { runDunning } from "./dunning";
 import { catchUpExpenses } from "./expense";
+import { noteJobFailure } from "@/lib/tenancy/jobs";
 import { catchUpInvoices } from "./invoices";
 import { scheduleDeletions } from "./retention";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
@@ -40,7 +41,7 @@ export async function renewDue(now = new Date(), origin = appOrigin()) {
         return;
       }
       if ((await chargeDue(sub.businessId, "renewal", now, { origin })) === "success") renewed++;
-    }).catch((error) => console.error("[billing] renewing", String(sub.businessId), error));
+    }).catch((error) => noteJobFailure(String(sub.businessId), error, "billing: renewing"));
   return renewed;
 }
 
