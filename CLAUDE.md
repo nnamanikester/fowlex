@@ -618,3 +618,14 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
+
+## Backups and restoring one business
+
+- Atlas Cloud Backup (continuous, point in time) on production; the steps are in `docs/restore.md`.
+- `restoreBusiness` (`src/lib/backups/restore.ts`, `yarn restore:business --from <copy> --business
+<id> [--apply] [--exact]`, a dry run by default) copies one business's records from a restored
+  copy into the live database: `RESTORED` collections put back by `_id`, records made since kept
+  unless `--exact`, the business itself only if it's gone or closed, missing accounts added,
+  counters only moved up. `NOT_RESTORED` (money through Paystack, the subscription, withdrawal
+  security, support visits) never comes back. A new collection with `businessId` goes on
+  `DELETED_COLLECTIONS` and on one of these two lists (a test fails otherwise).
