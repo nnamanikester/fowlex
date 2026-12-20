@@ -566,7 +566,8 @@ export function ApproveSheet({ withdrawal: w, onClose, onDone }: SheetProps & { 
           >
             Approve
           </Button>
-          <Button changes
+          <Button
+            changes
             size="lg"
             variant="secondary"
             fullWidth

@@ -668,7 +668,8 @@ function PendingChange({
                   onChange={(e) => setNote(e.target.value)}
                 />
               </label>
-              <Button changes
+              <Button
+                changes
                 variant="secondary"
                 loading={action.isPending("decline")}
                 disabled={!note.trim()}

@@ -167,7 +167,8 @@ export function ContractSheet({
               <ActionFeedback action={action} />
               {status === "draft" ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <Button changes
+                  <Button
+                    changes
                     variant="secondary"
                     size="lg"
                     loading={action.isPending("save")}
@@ -197,7 +198,8 @@ export function ContractSheet({
                 </Button>
               )}
               {contract && status === "draft" && (
-                <Button changes
+                <Button
+                  changes
                   variant="ghost"
                   fullWidth
                   className="text-danger-fg"

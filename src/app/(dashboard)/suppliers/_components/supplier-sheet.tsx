@@ -124,7 +124,8 @@ export function SupplierSheet({
             </Button>
             {supplier && (
               <div className="grid grid-cols-2 gap-2">
-                <Button changes
+                <Button
+                  changes
                   variant="ghost"
                   loading={action.isPending("archive")}
                   disabled={action.busy}
@@ -132,7 +133,8 @@ export function SupplierSheet({
                 >
                   <Archive /> {supplier.archived ? "Unarchive" : "Archive"}
                 </Button>
-                <Button changes
+                <Button
+                  changes
                   variant="ghost"
                   className="text-danger-fg"
                   disabled={action.busy}

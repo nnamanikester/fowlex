@@ -167,7 +167,13 @@ export function InventoryBoard({
               </Button>
             )}
             {canWrite && (
-              <Button changes size="sm" variant="secondary" className="hidden lg:inline-flex" onClick={() => setEditing(BLANK)}>
+              <Button
+                changes
+                size="sm"
+                variant="secondary"
+                className="hidden lg:inline-flex"
+                onClick={() => setEditing(BLANK)}
+              >
                 <Plus /> Add item
               </Button>
             )}
@@ -405,7 +411,8 @@ export function ItemSheet({
             </Button>
             {current && (
               <div className="grid grid-cols-2 gap-2">
-                <Button changes
+                <Button
+                  changes
                   variant="ghost"
                   onClick={async () => {
                     try {

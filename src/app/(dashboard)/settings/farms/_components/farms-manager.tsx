@@ -186,7 +186,13 @@ function FarmSheet({
             <ActionFeedback action={{ failure }} />
             <div className="flex items-center gap-2">
               {current?.status === "active" && (
-                <Button changes variant="ghost" className="text-danger-fg" disabled={busy} onClick={() => setClosing(true)}>
+                <Button
+                  changes
+                  variant="ghost"
+                  className="text-danger-fg"
+                  disabled={busy}
+                  onClick={() => setClosing(true)}
+                >
                   Close farm
                 </Button>
               )}

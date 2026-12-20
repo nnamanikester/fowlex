@@ -78,7 +78,8 @@ export function PaymentsList({
                 </span>
               </span>
               {canPay && (
-                <Button changes
+                <Button
+                  changes
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove the ${formatNaira(p.amountKobo)} payment`}

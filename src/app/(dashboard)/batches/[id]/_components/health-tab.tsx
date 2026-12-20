@@ -162,7 +162,12 @@ export function HealthTab({
         flush
         actions={
           canLog ? (
-            <Button changes size="sm" variant="secondary" onClick={() => setSheet({ draft: blank({ kind: "medication" }) })}>
+            <Button
+              changes
+              size="sm"
+              variant="secondary"
+              onClick={() => setSheet({ draft: blank({ kind: "medication" }) })}
+            >
               <Plus /> Add
             </Button>
           ) : undefined

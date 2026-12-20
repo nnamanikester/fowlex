@@ -167,7 +167,8 @@ export function ShopPanel({ shop, canWrite }: { shop: ShopSettings; canWrite: bo
                 />
                 We deliver
               </label>
-              <Button changes
+              <Button
+                changes
                 variant="ghost"
                 size="sm"
                 loading={action.isPending("off")}

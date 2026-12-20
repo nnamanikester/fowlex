@@ -188,7 +188,8 @@ export function EmployeeDetail({
                     </Link>
                   )}
                   {canWrite && a.repaidKobo === 0 && (
-                    <Button changes
+                    <Button
+                      changes
                       variant="ghost"
                       size="sm"
                       aria-label={`Remove the ${formatNaira(a.amountKobo)} advance`}
@@ -223,7 +224,8 @@ export function EmployeeDetail({
                 </span>
                 <span className="num shrink-0 font-semibold text-fg">{formatNaira(p.netKobo)}</span>
                 {canWrite && e.email && (
-                  <Button changes
+                  <Button
+                    changes
                     variant="ghost"
                     size="sm"
                     aria-label={`Email the ${monthName(p.period)} payslip`}
