@@ -165,7 +165,8 @@ function queueFilter(queue: SupportQueue, me: string | null): Record<string, unk
     case "unassigned":
       return { status: { $ne: "resolved" }, assignee: null };
     case "mine":
-      return { status: { $ne: "resolved" }, "assignee.id": me ? new Types.ObjectId(me) : null };
+      // Nobody signed in has nothing of their own (a null id would match every unassigned one).
+      return me ? { status: { $ne: "resolved" }, "assignee.id": new Types.ObjectId(me) } : { _id: null };
     case "open":
       return { status: "open" };
     case "waiting":
@@ -415,12 +416,13 @@ const taken = (e: unknown) => {
 export async function createMacro(input: Record<string, unknown>) {
   const values = macroInput(input);
   await connectDb();
-  const admin = currentAdmin();
+  // adminAction below refuses anyone not signed in, so there is a staff member here.
+  const admin = currentAdmin()!;
   return adminAction(
     { action: "support.reply", kind: "macro_create", target: { type: "support_macro" }, after: values },
     async (session) => {
       const [m] = await SupportMacroModel.create(
-        [{ ...values, createdByName: admin?.name ?? "", updatedByName: admin?.name ?? "" }],
+        [{ ...values, createdByName: admin.name, updatedByName: admin.name }],
         { session },
       ).catch(taken);
       return macroOf(m.toObject());
@@ -439,7 +441,7 @@ async function macroOrNotFound(id: string) {
 export async function updateMacro(id: string, input: Record<string, unknown>) {
   const before = await macroOrNotFound(id);
   const values = macroInput(input);
-  const admin = currentAdmin();
+  const admin = currentAdmin()!;
   return adminAction(
     {
       action: "support.reply",
@@ -452,7 +454,7 @@ export async function updateMacro(id: string, input: Record<string, unknown>) {
       macroOf(
         (await SupportMacroModel.findOneAndUpdate(
           { _id: id },
-          { $set: { ...values, updatedByName: admin?.name ?? "" } },
+          { $set: { ...values, updatedByName: admin.name } },
           { session, returnDocument: "after" },
         )
           .lean()

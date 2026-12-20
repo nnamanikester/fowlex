@@ -312,6 +312,77 @@ describe("saved replies", () => {
   });
 });
 
+describe("older messages and the edges", () => {
+  it("reads a message from before the inbox (no priority, tags, timer or note ids) and works without a staff member", async () => {
+    const { sade } = await team();
+    const who = await ada();
+    const at = new Date(Date.now() - 3 * HOUR);
+    const [legacy] = Object.values(
+      (
+        await SupportRequestModel.collection.insertMany([
+          {
+            businessId: new Types.ObjectId(who.businessId),
+            number: "SUP-OLD",
+            accountId: new Types.ObjectId(),
+            userId: new Types.ObjectId(),
+            name: "",
+            email: "old@farm.ng",
+            role: "owner",
+            businessName: "Fowlex Farms",
+            plan: { key: "", name: "" },
+            page: "",
+            topic: "retired-topic",
+            appVersion: "",
+            userAgent: "",
+            status: "open",
+            assignee: null,
+            messages: [{ _id: new Types.ObjectId(), from: "person", byName: "", text: "Old question", at }],
+            notes: [{ byName: "Sade", text: "An old note without an id", at }],
+            lastMessageAt: at,
+            createdAt: at,
+            deletedAt: null,
+          },
+        ])
+      ).insertedIds,
+    ).map(String);
+
+    // Outside any staff member: no "mine", nothing marked read; still listed, timer-less, last.
+    const desk = await asPlatform(() => supportDesk({ queue: "mine", size: Number.NaN }));
+    expect(desk).toMatchObject({ size: 50, total: 0 });
+    const open = await asPlatform(() => supportDesk({ queue: "open" }));
+    expect(open.rows.find((r) => r.id === legacy)).toMatchObject({
+      priority: "normal",
+      tags: [],
+      topic: "retired-topic",
+      sla: null,
+      unread: true,
+    });
+    const ticket = await asPlatform(() => supportTicket(legacy));
+    expect(ticket.events.find((e) => e.kind === "note")).toMatchObject({ id: "note-0" });
+    expect(ticket.context.others).toEqual([]);
+    expect((await SupportRequestModel.collection.findOne({ number: "SUP-OLD" }))!.seenBy).toBeUndefined();
+
+    // Its other messages, from a retired topic, read as written; saved replies used outside a staff
+    // member sign as Fowlex and greet "there" when the name is missing.
+    const fresh = await ask(who, "A newer question about the reports page.");
+    expect((await asAdmin(sade, () => supportTicket(fresh.id))).context.others[0]).toMatchObject({
+      topic: "retired-topic",
+    });
+    const m = await asAdmin(sade, () => createMacro({ title: "Hello", body: "Hi {{name}}, {{agent}} here." }));
+    expect(await asPlatform(() => useMacro(m.id, legacy))).toEqual({ text: "Hi there, Fowlex here." });
+    // Changing them takes a staff member: nobody signed in is refused.
+    expect(await refusal(asPlatform(() => createMacro({ title: "No author", body: "Hi" })))).toMatchObject({
+      status: 401,
+    });
+    expect(await refusal(asAdmin(sade, () => createMacro({ title: 5, body: "Hi" })))).toMatchObject({
+      field: "title",
+    });
+    expect(await refusal(asAdmin(sade, () => saveSlaTargets({ ...SLA_DEFAULTS, reason: 5 })))).toMatchObject({
+      code: "reason_required",
+    });
+  });
+});
+
 describe("the support desk migration", () => {
   it("gives older messages their fields, the timer where it's Fowlex's turn, once", async () => {
     const who = await ada();
