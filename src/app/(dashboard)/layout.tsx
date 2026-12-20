@@ -8,7 +8,9 @@ import { OfflineReady } from "@/components/offline-ready";
 import { DashboardShell } from "@/components/shell";
 import { navFor } from "@/components/shell/nav";
 import { requireUser } from "@/lib/auth/current-user";
-import { paymentDueNow, readOnlyNow } from "@/lib/billing/subscriptions";
+import { paymentDueNow } from "@/lib/billing/subscriptions";
+import { readOnlyOffer } from "@/lib/billing/offer";
+import { ReadOnlyGate } from "@/components/read-only/read-only-gate";
 import { can } from "@/lib/auth/permissions";
 import { paletteFor } from "@/lib/brand/palette";
 import { loadBatchSummaries, loadEntitlements, loadItems, loadSettings } from "@/lib/page-data";
@@ -69,7 +71,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     });
   };
   // The batches the switcher offers; roles that can't see batches get none.
-  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, readOnly, due, maintenance] =
+  const [batches, items, waiting, settings, counts, farms, businesses, entitlements, offer, due, maintenance] =
     await Promise.all([
       can(role, "batch.read") ? batchesInView() : [],
       can(role, "inventory.read") ? each(loadItems) : [],
@@ -82,7 +84,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       farmOptions(businessId),
       membershipsOf(accountId),
       loadEntitlements(businessId),
-      readOnlyNow(businessId),
+      readOnlyOffer(businessId),
       paymentDueNow(businessId),
       maintenanceNow(),
     ]);
@@ -99,8 +101,8 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
     <VisitBanner byName={user.visit.byName} readOnly={user.visit.readOnly} endsAt={user.visit.endsAt} />
   ) : maintenance ? (
     <MaintenanceBanner message={maintenance.message} until={maintenance.until} />
-  ) : readOnly ? (
-    <ReadOnlyBanner canPay={can(role, "settings.manage")} />
+  ) : offer ? (
+    <ReadOnlyBanner canPay={can(role, "settings.manage")} reason={offer.reason} />
   ) : due ? (
     <PaymentDueBanner canPay={can(role, "settings.manage")} due={due} />
   ) : can(role, "expense.read") && (mode === "test" || mode === "simulated") ? (
@@ -124,10 +126,13 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <ReportHomeScreen known={onHomeScreen} />
       {/* No farm in particular, until something on the page says whose it is. */}
       <OnFarm farmId={null}>
-        <DashboardShell banner={banner} nudge={<InstallBanner />}>
-          <Notices />
-          {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}
-        </DashboardShell>
+        {/* A business that didn't pay: the plans on each page, then views only. */}
+        <ReadOnlyGate offer={offer} canPay={can(role, "settings.manage")}>
+          <DashboardShell banner={banner} nudge={<InstallBanner />}>
+            <Notices />
+            {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}
+          </DashboardShell>
+        </ReadOnlyGate>
       </OnFarm>
     </WorkspaceProvider>
   );

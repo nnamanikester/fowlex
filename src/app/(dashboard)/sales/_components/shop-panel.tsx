@@ -105,7 +105,7 @@ export function ShopPanel({ shop, canWrite }: { shop: ShopSettings; canWrite: bo
           <CopyButton value={link} label="Copy the order link" />
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button onClick={() => void share()}>
+          <Button changes={false} onClick={() => void share()}>
             <Share2 /> Share
           </Button>
           <a
@@ -168,6 +168,7 @@ export function ShopPanel({ shop, canWrite }: { shop: ShopSettings; canWrite: bo
                 We deliver
               </label>
               <Button
+                changes
                 variant="ghost"
                 size="sm"
                 loading={action.isPending("off")}

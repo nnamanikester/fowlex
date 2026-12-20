@@ -152,7 +152,7 @@ export function SavedViews({
                   className="min-h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-fg outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
                 />
                 <p className="text-xs text-fg-subtle">Kept in this browser, for you.</p>
-                <Button type="submit" size="sm" fullWidth disabled={!name.trim()}>
+                <Button changes={false} type="submit" size="sm" fullWidth disabled={!name.trim()}>
                   Save view
                 </Button>
               </form>

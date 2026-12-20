@@ -177,7 +177,7 @@ function CategorySheet({
             {category ? "Save changes" : "Add category"}
           </Button>
           {category && !SYSTEM_CATEGORIES.includes(category.key) && (
-            <Button variant="ghost" fullWidth onClick={() => void save(!category.archived)}>
+            <Button changes variant="ghost" fullWidth onClick={() => void save(!category.archived)}>
               <Archive /> {category.archived ? "Use it again" : "Archive"}
             </Button>
           )}

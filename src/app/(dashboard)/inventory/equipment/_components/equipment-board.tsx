@@ -79,7 +79,7 @@ export function EquipmentBoard({
           <Button size="sm" onClick={buy}>
             <ShoppingCart /> Buy equipment
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+          <Button changes size="sm" variant="secondary" onClick={() => setEditing("new")}>
             <Plus /> Add what you already have
           </Button>
         </div>
@@ -126,7 +126,7 @@ export function EquipmentBoard({
                   <Button size="sm" onClick={buy}>
                     <ShoppingCart /> Buy equipment
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+                  <Button changes size="sm" variant="secondary" onClick={() => setEditing("new")}>
                     <Plus /> Add what you already have
                   </Button>
                 </div>
@@ -223,11 +223,11 @@ function AssetSheet({
             </Button>
             {asset && asset.status === "in-use" && (
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="ghost" onClick={() => setDisposing(true)}>
+                <Button changes variant="ghost" onClick={() => setDisposing(true)}>
                   Sold or scrapped
                 </Button>
                 {!locked && (
-                  <Button variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
+                  <Button changes variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
                     <Trash2 /> Delete
                   </Button>
                 )}

@@ -82,6 +82,7 @@ export function PayrollBoard({
         <div className="flex flex-col gap-2 sm:flex-row">
           {startable.map((p, i) => (
             <Button
+              changes
               key={p}
               size="lg"
               variant={i === 0 ? "primary" : "secondary"}

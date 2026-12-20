@@ -162,7 +162,12 @@ export function HealthTab({
         flush
         actions={
           canLog ? (
-            <Button size="sm" variant="secondary" onClick={() => setSheet({ draft: blank({ kind: "medication" }) })}>
+            <Button
+              changes
+              size="sm"
+              variant="secondary"
+              onClick={() => setSheet({ draft: blank({ kind: "medication" }) })}
+            >
               <Plus /> Add
             </Button>
           ) : undefined
@@ -339,7 +344,7 @@ function HealthSheet({
             {event ? "Save changes" : "Save"}
           </Button>
           {event && canDelete && (
-            <Button variant="ghost" fullWidth onClick={() => setDeleting(true)}>
+            <Button changes variant="ghost" fullWidth onClick={() => setDeleting(true)}>
               <Trash2 /> Delete record
             </Button>
           )}
