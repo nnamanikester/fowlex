@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FeeSettings } from "./fee-settings";
@@ -45,10 +45,30 @@ describe("the console's fee schedule", () => {
     expect((screen.getByLabelText("Plus (₦)") as HTMLInputElement).value).toBe("100");
     expect((screen.getByLabelText("At most (₦)") as HTMLInputElement).value).toBe("2,000");
     expect((screen.getByLabelText("Band 1: up to (₦)") as HTMLInputElement).value).toBe("5,000");
-    expect((screen.getByLabelText("Above that") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Growth payments (%)") as HTMLInputElement).value).toBe("0.5");
-    expect((screen.getByLabelText("Growth payouts, plus (₦)") as HTMLInputElement).value).toBe("20");
-    expect((screen.getByLabelText("Starter payments (%)") as HTMLInputElement).value).toBe("0");
+    // The last band has no upper limit: it says so, from the band before it.
+    expect(screen.getByText("Above ₦50,000")).toBeTruthy();
+    expect(screen.queryByLabelText("Band 3: up to (₦)")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Band 2: up to (₦)"), { target: { value: "60,000" } });
+    expect(screen.getByText("Above ₦60,000")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Band 2: up to (₦)"), { target: { value: " " } });
+    expect(screen.getByText("Above ₦…")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Band 2: up to (₦)"), { target: { value: "50,000" } });
+    // Fowlex's charge: a table, a row per plan, the columns named once.
+    const table = within(screen.getByRole("table", { name: "Fowlex's charge, by plan" }));
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Plan",
+      "Payments %",
+      "Payments + ₦",
+      "Payouts %",
+      "Payouts + ₦",
+    ]);
+    expect(table.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Starter", "Growth"]);
+    expect((table.getByLabelText("Growth: Payments %") as HTMLInputElement).value).toBe("0.5");
+    expect((table.getByLabelText("Growth: Payouts + ₦") as HTMLInputElement).value).toBe("20");
+    expect((table.getByLabelText("Starter: Payments %") as HTMLInputElement).value).toBe("0");
+    // Nothing changed: no reason asked, nothing to save.
+    expect(screen.queryByRole("button", { name: "Save fees" })).toBeNull();
+    expect(screen.queryByLabelText("Why the fees changed")).toBeNull();
     // Who pays Paystack's fee: the customer, on top, as Fowlex's Paystack is set; it must match it.
     const payer = screen.getByRole("radiogroup", { name: "Who pays Paystack's fee" });
     expect(screen.getByRole("radio", { name: "The customer, on top" }).getAttribute("aria-checked")).toBe("true");
@@ -63,8 +83,8 @@ describe("the console's fee schedule", () => {
     fireEvent.change(screen.getByLabelText("At most (₦)"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Band 3: fee (₦)"), { target: { value: "60" } });
     fireEvent.change(screen.getByLabelText("Band 1: up to (₦)"), { target: { value: "4,000" } });
-    fireEvent.change(screen.getByLabelText("Starter payments (%)"), { target: { value: "0.25" } });
-    fireEvent.change(screen.getByLabelText("Starter payouts, plus (₦)"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("Starter: Payments %"), { target: { value: "0.25" } });
+    fireEvent.change(screen.getByLabelText("Starter: Payouts + ₦"), { target: { value: "15" } });
     fireEvent.change(screen.getByLabelText("Why the fees changed"), { target: { value: "Paystack's new rates" } });
     fireEvent.click(screen.getByRole("button", { name: "Save fees" }));
     expect(await screen.findByText("Saved. New charges use it from now on.")).toBeTruthy();
@@ -88,7 +108,64 @@ describe("the console's fee schedule", () => {
         },
       },
     ]);
-    expect((screen.getByLabelText("Why the fees changed") as HTMLTextAreaElement).value).toBe("");
+    // Saved: nothing left to save.
+    expect(screen.queryByLabelText("Why the fees changed")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save fees" })).toBeNull();
+  });
+
+  it("shows what the fees being typed do to a ₦10,000 payment and a ₦100,000 payout, as they're typed", async () => {
+    server(() => ok());
+    const dirty = vi.fn();
+    render(<FeeSettings onDirty={dirty} />);
+    const example = within(await screen.findByRole("complementary", { name: "Example" }));
+    const payment = () => example.getByLabelText("Payment example").textContent;
+    const payout = () => example.getByLabelText("Payout example").textContent;
+    // Growth (the plan with a charge) first; the customer pays Paystack's fee on top.
+    expect(example.getByRole("radio", { name: "Growth" }).getAttribute("aria-checked")).toBe("true");
+    expect(payment()).toBe(
+      "A ₦10,000.00 payment: the customer pays ₦10,253.81, the business gets ₦9,950.00, Paystack keeps ₦253.81, Fowlex ₦50.00.",
+    );
+    expect(payout()).toBe(
+      "A ₦100,000.00 payout: ₦100,070.00 leaves the wallet, the person paid gets ₦100,000.00, Paystack keeps ₦50.00, Fowlex ₦20.00.",
+    );
+    // A change shows at once: Fowlex's 0.5% typed as 5% is ₦500.
+    fireEvent.change(screen.getByLabelText("Growth: Payments %"), { target: { value: "5" } });
+    expect(payment()).toContain("the business gets ₦9,500.00");
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole("button", { name: "Save fees" })).toBeTruthy();
+    // The business paying Paystack's fee: it comes off what it gets.
+    fireEvent.click(screen.getByRole("radio", { name: "The business" }));
+    expect(payment()).toBe(
+      "A ₦10,000.00 payment: the customer pays ₦10,000.00, the business gets ₦9,250.00, Paystack keeps ₦250.00, Fowlex ₦500.00.",
+    );
+    // Another plan's example; and nothing while a value isn't a number.
+    fireEvent.click(example.getByRole("radio", { name: "Starter" }));
+    expect(payout()).toContain("Fowlex ₦0.00");
+    fireEvent.change(screen.getByLabelText("Percentage (%)"), { target: { value: "a lot" } });
+    expect(example.getByText("Fix the values marked to see an example.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Percentage (%)"), { target: { value: "1.5" } });
+    fireEvent.change(screen.getByLabelText("Band 1: fee (₦)"), { target: { value: "" } });
+    expect(example.getByText("Fix the values marked to see an example.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Band 1: fee (₦)"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Starter: Payouts %"), { target: { value: "x" } });
+    expect(example.getByText("Fix the values marked to see an example.")).toBeTruthy();
+  });
+
+  it("names a lone band as any amount, and needs no plan choice with one plan", async () => {
+    server(
+      () => ok(),
+      () =>
+        new Response(
+          JSON.stringify({
+            schedules: [{ ...SCHEDULE, transfer: [{ upToMinor: null, feeMinor: 1_000 }], fowlex: {} }],
+            plans: [PLANS[0]],
+          }),
+        ),
+    );
+    render(<FeeSettings />);
+    expect(await screen.findByText("Any amount")).toBeTruthy();
+    expect(screen.queryByRole("radiogroup", { name: "Example for a business on" })).toBeNull();
+    expect(screen.getByLabelText("Payout example").textContent).toContain("Paystack keeps ₦10.00, Fowlex ₦0.00");
   });
 
   it("sends what isn't a percentage as nothing, and shows the refusal where it belongs", async () => {
@@ -115,7 +192,8 @@ describe("the console's fee schedule", () => {
         new Response(JSON.stringify({ error: { code: "invalid", message: `Bad ${field}.`, field } }), { status: 400 }),
     );
     render(<FeeSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Save fees" }));
+    fireEvent.change(await screen.findByLabelText("Band 1: fee (₦)"), { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fees" }));
     expect(await screen.findByText("Bad transfer.")).toBeTruthy();
     field = "fowlex.growth.payout";
     fireEvent.click(screen.getByRole("button", { name: "Save fees" }));
