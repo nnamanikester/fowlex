@@ -14,7 +14,12 @@ import type { SubscriptionStatus } from "@/lib/billing/status";
 import { createPlan } from "@/lib/plans/service";
 import { CustomerModel } from "@/models/customer";
 import { SubscriptionModel } from "@/models/subscription";
-import { actor, seatActors } from "@/test/actors";
+import { actor, seatActors, seatMember } from "@/test/actors";
+import { outbox } from "@/lib/email";
+import { clearBankCache } from "@/lib/paystack/banks";
+import { WalletSecurityModel } from "@/models/wallet-security";
+
+const PASSWORD = "a long farm password";
 import { setupTestDb } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
@@ -119,15 +124,50 @@ describe("a read-only business's own money", () => {
     expect(await codeOf(pin)).not.toBe("read_only");
   });
 
-  it("can't be topped up, nor its bank account or withdrawal settings changed", async () => {
+  it("can't be topped up, nor its withdrawal settings changed", async () => {
     await subscription("read_only");
     for (const res of [
       await topUp(at("/api/wallet/top-up", "POST", { amountKobo: 100_000, method: "card" })),
-      await setBank(at("/api/wallet/bank", "POST", { bankCode: "058", accountNumber: "0123456789" })),
       await setSecurity(at("/api/wallet/security", "PATCH", { financeMayWithdraw: true })),
     ]) {
       expect(res.status).toBe(403);
       expect(await codeOf(res)).toBe("read_only");
     }
+  });
+
+  it("adds its first bank account (password, code, every owner told, 48 hours' wait), but can't change it", async () => {
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "");
+    vi.stubEnv("PAYSTACK_SIMULATE", "1");
+    clearBankCache();
+    outbox().length = 0;
+    await seatMember(ada, { password: PASSWORD });
+    await subscription("read_only");
+    const ask = async (accountNumber: string) => {
+      await sendCode(at("/api/wallet/code", "POST", { purpose: "bank" }));
+      const code = /\b(\d{6})\b/.exec(
+        outbox()
+          .filter((m) => m.to === ada.email)
+          .at(-1)?.subject ?? "",
+      )?.[1];
+      return setBank(at("/api/wallet/bank", "POST", { bankCode: "058", accountNumber, password: PASSWORD, code }));
+    };
+    // Without the password and a code, it's still refused as ever (not for reading only).
+    expect(await codeOf(await setBank(at("/api/wallet/bank", "POST", { bankCode: "058" })))).not.toBe("read_only");
+
+    const first = await ask("0123456781");
+    expect(first.status).toBe(200);
+    const security = await WalletSecurityModel.findOne({ businessId: ada.businessId }).lean();
+    expect(security!.bank).toMatchObject({ bankCode: "058", accountNumber: "0123456781" });
+    expect(security!.bankChangedAt).not.toBeNull();
+    expect(outbox().some((m) => m.to === ada.email && /bank account for withdrawals/i.test(m.subject))).toBe(true);
+
+    // Changing it waits until the subscription is paid.
+    const change = await ask("0123456782");
+    expect(change.status).toBe(403);
+    expect(await codeOf(change)).toBe("read_only");
+    expect((await WalletSecurityModel.findOne({ businessId: ada.businessId }).lean())!.bank).toMatchObject({
+      accountNumber: "0123456781",
+    });
+    vi.unstubAllEnvs();
   });
 });

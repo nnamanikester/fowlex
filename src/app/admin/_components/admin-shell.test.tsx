@@ -65,6 +65,7 @@ describe("the admin shell's navigation, by permission", () => {
       "Plans",
       "Data requests",
       "Operations",
+      "Feature usage",
       "Settings",
       "Staff",
       "Audit",
@@ -73,7 +74,16 @@ describe("the admin shell's navigation, by permission", () => {
     billing: ["Dashboard", "Businesses", "Subscriptions", "Deals", "Treasury", "Withdrawals", "Plans"],
     support: ["Dashboard", "Businesses", "Support", "Messages", "Help centre", "Settings"],
     sales: ["Dashboard", "Businesses", "Deals"],
-    read_only: ["Dashboard", "Businesses", "Subscriptions", "Treasury", "Withdrawals", "Operations", "Audit"],
+    read_only: [
+      "Dashboard",
+      "Businesses",
+      "Subscriptions",
+      "Treasury",
+      "Withdrawals",
+      "Operations",
+      "Feature usage",
+      "Audit",
+    ],
   };
 
   it.each(ADMIN_ROLES)("shows %s only the pages it may open", (role) => {
