@@ -619,6 +619,18 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
 
+## Feature usage
+
+- `src/lib/usage`: one count per business, area and Lagos day (`FeatureUse`, unique, one `$inc`
+  upsert, TTL ~13 months, tenant-guarded, deleted with the business's data, not audited). Nothing
+  else is kept: no person, record, page or amount.
+- Areas (`USAGE_AREAS`, `areas.ts`) map API path prefixes to a label and the plan feature they
+  belong to. A new feature's routes get an area here (a test checks each names a real feature).
+- Counted in `apiRoute` after a request goes through (status < 400), by a person or customer of the
+  business (never a support visit, a job or Paystack), handed to `waitUntil` so the answer never
+  waits; `countUse` never throws.
+- The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
+  area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
 ## Scheduled jobs at scale
 
 - Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in

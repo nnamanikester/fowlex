@@ -6,8 +6,11 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { type CurrentUser, getSessionUser } from "./current-user";
-import { setActor, withAuditContext } from "@/lib/audit/context";
-import { setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
+import { waitUntil } from "@vercel/functions";
+
+import { currentActor, setActor, withAuditContext } from "@/lib/audit/context";
+import { recordRequest } from "@/lib/usage/service";
+import { currentBusiness, setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
 import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
@@ -198,11 +201,25 @@ export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Pro
   };
 }
 
+/**
+ * A request that went through, by a person or customer of a business (never Fowlex's support on a
+ * visit, a job or Paystack): counted for its area's usage (src/lib/usage), after the answer.
+ */
+function countUsage(response: Response) {
+  const request = requests.getStore();
+  const origin = currentActor()?.origin;
+  if (!request || response.status >= 400 || (origin !== "person" && origin !== "customer")) return;
+  const counting = recordRequest(currentBusiness(), request.path);
+  if (counting) waitUntil(counting);
+}
+
 function handled<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>, args: Args) {
   return withAuditContext(() =>
     withTenantContext(async () => {
       try {
-        return await handler(...args);
+        const response = await handler(...args);
+        countUsage(response);
+        return response;
       } catch (error) {
         if (error instanceof HttpError) return errorResponse(error);
         if (error instanceof TenantError) {
