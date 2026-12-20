@@ -5,7 +5,7 @@ import Link from "next/link";
 import { MoreHorizontal, UserPlus } from "lucide-react";
 
 import { Field, FormAlert } from "@/components/auth";
-import { ConfirmDialog, CopyButton, PageHeader } from "@/components/kit";
+import { ConfirmDialog, ConfirmSheet, CopyButton, PageHeader } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -141,7 +141,7 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
         >
           <MenuItem onSelect={() => setPending({ kind: "role", member: m })}>Change role</MenuItem>
           {m.enrolled && (
-            <MenuItem onSelect={() => setPending({ kind: "reset", member: m })}>Reset authenticator</MenuItem>
+            <MenuItem onSelect={() => setPending({ kind: "reset", member: m })}>Reset sign-in methods</MenuItem>
           )}
           {m.status === "active" ? (
             <MenuItem tone="danger" onSelect={() => setPending({ kind: "off", member: m })}>
@@ -208,13 +208,17 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
         destructive={false}
         onConfirm={() => send(`/api/staff/${member!.id}`, "PATCH", { status: "active" })}
       />
-      <ConfirmDialog
+      <ConfirmSheet
         open={pending?.kind === "reset"}
-        onOpenChange={(open) => !open && setPending(null)}
-        title={`Reset ${member?.name ?? ""}'s authenticator?`}
-        description="For a lost phone. They're signed out, their recovery codes stop working, and they set up a new authenticator at their next sign-in."
-        confirmLabel="Reset authenticator"
-        onConfirm={() => send(`/api/staff/${member!.id}/authenticator`, "DELETE")}
+        onClose={() => setPending(null)}
+        title={`Reset ${member?.name ?? ""}'s sign-in methods?`}
+        consequences={[
+          "Their authenticator app and passkeys stop working, and so do their recovery codes.",
+          "They're signed out everywhere, and set up a passkey or an app at their next sign-in.",
+        ]}
+        confirmLabel="Reset sign-in methods"
+        destructive
+        onConfirm={(reason) => send(`/api/staff/${member!.id}/authenticator`, "DELETE", { reason })}
       />
     </>
   );
