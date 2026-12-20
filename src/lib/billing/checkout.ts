@@ -106,7 +106,8 @@ export async function startCheckout(actor: CurrentUser, input: Record<string, un
   const { plan, interval, farms } = await chosenPlan(businessId, input);
   await connectDb();
   const sub = await subscriptionOf(businessId);
-  if (sub && (sub.status === "active" || sub.status === "trialing")) {
+  // A trial that's over (or waiting for its card) only reads: paying for its own plan is what it needs.
+  if (sub && (sub.status === "active" || sub.status === "trialing") && !isReadOnly(sub)) {
     // What it has already: nothing to pay for, and nothing recorded (each click used to add a payment).
     if (String(sub.planId) === plan.id && sub.interval === interval && (sub.farmsPaidFor ?? 1) === farms)
       throw new HttpError(409, "nothing_to_change", "That's your plan now: there's nothing to change.", "plan");

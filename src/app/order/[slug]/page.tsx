@@ -2,6 +2,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { UnavailablePage } from "@/components/kit/unavailable-page";
+import { BusyPage } from "@/components/kit/busy-page";
+import { RULES } from "@/lib/rate-limit";
+import { pageWait } from "@/lib/rate-limit/page";
 
 import { OrderPage } from "./_components/order-page";
 import { BrandStyle } from "@/components/brand-style";
@@ -34,6 +37,8 @@ async function Offer({ params }: Pick<PageProps<"/order/[slug]">, "params">) {
   // Birds sell by the hour: always what's there now.
   await connection();
   const { slug } = await params;
+  const wait = await pageWait(RULES.shopPageIp);
+  if (wait) return <BusyPage retryAfter={wait} />;
   const closed = await shopUnavailable(slug);
   if (closed) return <UnavailablePage name={closed} />;
   const offer = await shopOffer(slug);

@@ -240,7 +240,8 @@ function PlanCard({
 }) {
   const sub = data.subscription;
   const isCurrent = !!current && plan.key === current.key;
-  const running = sub?.status === "active" || sub?.status === "trialing";
+  // A trial that's over, or waiting for its card, only reads: its own plan is there to pay for.
+  const running = (sub?.status === "active" || sub?.status === "trialing") && !data.readOnly;
   const higher = !current || plan.monthlyKobo > current.monthlyKobo;
   const adds = addsOver(plan, current);
   const covered = price.afterDeal === 0 && price.base > 0;

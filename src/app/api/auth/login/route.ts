@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { carryOnSigningUp, signInto } from "@/lib/auth/memberships";
 import { LOCK_AFTER, login } from "@/lib/auth/service";
+import { count1, ipOf, refusal429, RULES } from "@/lib/rate-limit";
 
 /**
  * Signs in: checks the email and password, then sets the session cookie for their business, or,
@@ -13,7 +14,13 @@ export async function POST(request: Request) {
   const password = typeof body?.password === "string" ? body.password : "";
   if (!email || !password) return error(400, "missing_fields", "Enter your email and password.");
 
+  // Only wrong passwords count: ten from one address in ten minutes, and it waits out the rest.
+  const ip = ipOf(request);
+  const busy = await refusal429(RULES.signInIp, ip, { count: false });
+  if (busy) return busy;
+
   const result = await login(email, password);
+  if (!result.ok && (result.reason === "invalid" || result.reason === "locked")) await count1(RULES.signInIp, ip);
   if (!result.ok) {
     if (result.reason === "locked")
       return error(
