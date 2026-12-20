@@ -1,3 +1,4 @@
+import type { Types } from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PATCH as rename } from "./me/account/route";
@@ -44,7 +45,7 @@ function keep(response: Response) {
   if (raw) jar.set(ADMIN_COOKIE, raw.split(";")[0].split("=")[1]);
   return response;
 }
-const passkey = (ownerId: unknown) =>
+const passkey = (ownerId: Types.ObjectId) =>
   PasskeyModel.create({
     ownerType: "platform",
     ownerId,
