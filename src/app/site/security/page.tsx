@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/security" },
   title: "Security",
   description:
     "How Fowlex keeps your money and records safe: Paystack payments, withdrawals that need a PIN and a code, two-step sign-in, and backups.",

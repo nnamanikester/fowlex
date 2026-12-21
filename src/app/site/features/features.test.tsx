@@ -44,7 +44,11 @@ describe("the features pages", () => {
           .getAllByRole("link")
           .map((a) => a.getAttribute("href")),
       ).not.toContain(`/features/${job.slug}`);
-      expect(await generateMetadata(params(job.slug))).toEqual({ title: job.name, description: job.lede });
+      expect(await generateMetadata(params(job.slug))).toEqual({
+        title: job.name,
+        description: job.lede,
+        alternates: { canonical: `/features/${job.slug}` },
+      });
       cleanup();
     }
   });

@@ -4,6 +4,7 @@ import { Prose } from "@/components/site/prose";
 import { legalDoc, versionDate } from "@/lib/site/legal";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/privacy" },
   title: "Privacy policy",
   description:
     "What personal data Fowlex keeps, why, who else sees it, and your rights under the Nigeria Data Protection Act 2023.",

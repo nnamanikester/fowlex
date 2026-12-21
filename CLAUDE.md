@@ -692,6 +692,18 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   checkout. The console's plan, VAT and feature-switch saves call `pricingChanged()`, so a change
   shows on the next visit. Monthly or yearly is two radio buttons and CSS (`:has`), no script;
   `?interval=yearly` opens on yearly; each button opens sign-up with `?plan=&interval=`.
+- Found, shared, measured (9.5, `src/lib/site/seo.ts`): every page names its canonical address on
+  fowlex.com (`alternates.canonical`, never in the layout, or children inherit it); `SITE_PAGES` is
+  the sitemap (`/sitemap.xml`; a test walks the page files so a new page can't be left out);
+  `/robots.txt` allows fowlex.com and blocks `site.` previews (the app's blocks everything);
+  structured data (`JsonLd`): Organization in the layout, SoftwareApplication with naira prices from
+  the live plans (home, pricing), FAQPage on pricing, BreadcrumbList on job pages. Share images are
+  `opengraph-image.tsx` per page through `siteOgImage` (Urbanist and real screens read from disk,
+  so listed in `outputFileTracingIncludes`). On the site's hosts the proxy serves `/site/...`
+  paths as they are (Next's own files for the pages). `SiteTracking` (the site's layout) loads
+  Vercel Web Analytics and Speed Insights (cookieless) and counts "Sign-up click" (plan,
+  interval, source), "Plan chosen" and "WhatsApp click"; it keeps the visit's `utm_*` tags and adds
+  them to sign-up links, and sign-up saves them on `Onboarding.source` (`sourceOf`).
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 

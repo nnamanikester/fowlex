@@ -5,10 +5,12 @@ import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { JsonLd } from "@/components/site/json-ld";
 import { PlansWith } from "@/components/site/plans-with";
 import { ProductShot } from "@/components/site/product-shot";
 import { JOBS, jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
+import { breadcrumbLd } from "@/lib/site/seo";
 
 export function generateStaticParams() {
   return JOBS.map((j) => ({ job: j.slug }));
@@ -16,7 +18,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/site/features/[job]">): Promise<Metadata> {
   const job = jobBySlug((await params).job);
-  return job ? { title: job.name, description: job.lede } : {};
+  return job ? { title: job.name, description: job.lede, alternates: { canonical: `/features/${job.slug}` } } : {};
 }
 
 /** One job Fowlex does (9.4): what it is in the farmer's words, real screens, what it records, and its plans. */
@@ -34,6 +36,12 @@ export async function Job({ params }: Pick<PageProps<"/site/features/[job]">, "p
   const others = JOBS.filter((j) => j.slug !== job.slug).slice(0, 3);
   return (
     <>
+      <JsonLd
+        data={breadcrumbLd([
+          { name: "Features", path: "/features" },
+          { name: job.name, path: `/features/${job.slug}` },
+        ])}
+      />
       <section className="s-feature-hero">
         <div className="s-wrap s-feature-grid">
           <div>

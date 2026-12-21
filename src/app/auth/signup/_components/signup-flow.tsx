@@ -34,6 +34,7 @@ import type { PublicPlan } from "@/lib/plans/service";
 import { PlanPicker } from "./plan-picker";
 import { COUNTRIES, DEFAULT_COUNTRY, phoneOf } from "@/lib/regions";
 import { cn } from "@/lib/utils";
+import type { Source } from "@/lib/onboarding/source";
 
 /** The screens of sign-up, in order. Until the password, nothing is sent: it's kept on the phone. */
 export const ORDER = [
@@ -88,6 +89,7 @@ export function SignupFlow({
   interval,
   plans = [],
   vat = { vatOn: false, vatRate: 0 },
+  source = null,
 }: {
   /** Where someone who already signed up stopped; null for someone new. */
   view: SignupView | null;
@@ -98,6 +100,8 @@ export function SignupFlow({
   plans?: PublicPlan[];
   /** VAT as Fowlex charges it, for what "Pay" will take. */
   vat?: PriceSettings;
+  /** The campaign tags on the link they came by (utm_source…), kept with the account. */
+  source?: Source | null;
 }) {
   const router = useRouter();
   const [view, setView] = React.useState<SignupView | null>(initial);
@@ -231,6 +235,7 @@ export function SignupFlow({
             terms,
             plan,
             interval,
+            ...(source && { source }),
           });
           writeDraft(null);
           setView(made);

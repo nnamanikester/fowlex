@@ -3,10 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { JsonLd } from "@/components/site/json-ld";
 import { EVERY_PLAN, type PlanCard, planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
+import { faqLd, softwareLd } from "@/lib/site/seo";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/pricing" },
   title: "Pricing",
   description:
     "Fowlex plans in naira, monthly or yearly, with a free trial. Prices before VAT, every plan with the daily log, stock, sales and invoices.",
@@ -67,6 +70,8 @@ export async function Plans({ searchParams }: Pick<PageProps<"/site/pricing">, "
         </div>
       </section>
       <EveryPlan />
+      <JsonLd data={softwareLd(plans)} />
+      <JsonLd data={faqLd(faqItems(vat))} />
       <Faq vat={vat} />
     </>
   );
@@ -172,9 +177,9 @@ function NoPlans() {
   );
 }
 
-/** What people ask before they pay, answered from how billing really works. */
-function Faq({ vat }: { vat: { vatOn: boolean; vatRate: number } }) {
-  const items = [
+/** What people ask before they pay, answered from how billing really works (and VAT as charged). */
+export function faqItems(vat: { vatOn: boolean; vatRate: number }) {
+  return [
     {
       q: "How does the free trial work?",
       a: "Plans with a trial are free for its days, with every feature of the plan. Some ask for a card first: we check it with ₦50 and give it back. We remind you 7, 3 and 1 days before it ends; then the card you saved is charged, or your records wait, read-only, until you pay.",
@@ -203,6 +208,10 @@ function Faq({ vat }: { vat: { vatOn: boolean; vatRate: number } }) {
       a: "Your business becomes read-only: you can still see and export everything, but not add or change records, until you pay. Nothing is deleted for a year.",
     },
   ];
+}
+
+function Faq({ vat }: { vat: { vatOn: boolean; vatRate: number } }) {
+  const items = faqItems(vat);
   return (
     <section className="s-section s-faq" aria-labelledby="faq-title">
       <div className="s-wrap s-split">

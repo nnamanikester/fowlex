@@ -7,6 +7,7 @@ import { COMPANY, phoneForPeople, whatsappLink } from "@/lib/site/company";
 import { appUrl } from "@/lib/site/links";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/contact" },
   title: "Contact and help",
   description: "Talk to Fowlex on WhatsApp, by phone or by email. Real people who run a poultry farm.",
 };

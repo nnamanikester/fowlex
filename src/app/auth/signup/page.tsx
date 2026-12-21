@@ -11,6 +11,7 @@ import { INTERVALS, type SignupInterval } from "@/lib/onboarding/rules";
 import { signupAccount, signupView } from "@/lib/onboarding/signup";
 import { platformSettings } from "@/lib/billing/platform";
 import { publicPlans } from "@/lib/plans/service";
+import { sourceFromParams } from "@/lib/onboarding/source";
 
 export const metadata: Metadata = { title: "Sign up", description: "Set up your farm business on Fowlex." };
 
@@ -36,7 +37,8 @@ async function Signup({ searchParams }: Pick<PageProps<"/auth/signup">, "searchP
   if (await verifySession(jar.get(SESSION_COOKIE)?.value)) redirect("/setup");
   const account = await signupAccount(await verifySignup(jar.get(SIGNUP_COOKIE)?.value));
   const view = account ? await signupView(account._id) : null;
-  const [{ plan, interval }, plans, settings] = await Promise.all([searchParams, publicPlans(), platformSettings()]);
+  const [query, plans, settings] = await Promise.all([searchParams, publicPlans(), platformSettings()]);
+  const { plan, interval } = query;
   return (
     <SignupFlow
       view={view}
@@ -44,6 +46,7 @@ async function Signup({ searchParams }: Pick<PageProps<"/auth/signup">, "searchP
       interval={INTERVALS.includes(interval as SignupInterval) ? (interval as SignupInterval) : null}
       plans={plans}
       vat={{ vatOn: settings.vatOn, vatRate: settings.vatRate }}
+      source={sourceFromParams(query)}
     />
   );
 }

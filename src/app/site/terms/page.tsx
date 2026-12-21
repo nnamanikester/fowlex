@@ -4,6 +4,7 @@ import { Prose } from "@/components/site/prose";
 import { legalDoc, versionDate } from "@/lib/site/legal";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/terms" },
   title: "Terms of service",
   description: "The agreement between your business and Fowlex Farms Ltd: plans, paying, your wallet and your records.",
 };

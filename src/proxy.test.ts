@@ -26,8 +26,9 @@ async function visit(path: string, role?: Role) {
 }
 
 describe("proxy", () => {
-  it("lets the uptime monitor reach the health check, signed out", async () => {
+  it("lets the uptime monitor reach the health check, and search engines robots.txt, signed out", async () => {
     expect((await visit("/api/healthz")).passes).toBe(true);
+    expect((await visit("/robots.txt")).passes).toBe(true);
   });
 
   it("refuses a change sent from another site, fowlex.com included, and lets this host's and origin-less ones through", async () => {
@@ -117,6 +118,7 @@ describe("proxy", () => {
     expect(runs("/3d/farm.glb")).toBe(false);
     expect(runs("/3d/basis/basis_transcoder.wasm")).toBe(false);
     expect(runs("/marketing/app/overview.webp")).toBe(false);
+    expect(runs("/_vercel/insights/script.js")).toBe(false);
     expect(runs("/3dx")).toBe(true);
     expect(runs("/help")).toBe(true);
     expect(runs("/help/book-a-batch")).toBe(true);
@@ -263,6 +265,15 @@ describe("the marketing site's host", () => {
     // Signed in or not, it's the same site.
     expect((await onSite("/", { role: "owner" })).rewrite).toBe("/site");
     expect((await onSite("/", { role: "customer" })).rewrite).toBe("/site");
+  });
+
+  it("serves the site's own generated files, which already name /site, as they are", async () => {
+    expect((await onSite("/site/opengraph-image")).rewrite).toBe("/site/opengraph-image");
+    expect((await onSite("/site/features/hatchery/opengraph-image?abc")).rewrite).toBe(
+      "/site/features/hatchery/opengraph-image?abc",
+    );
+    expect((await onSite("/sitemap.xml")).rewrite).toBe("/site/sitemap.xml");
+    expect((await onSite("/robots.txt")).rewrite).toBe("/site/robots.txt");
   });
 
   it("sends www on to the main domain, keeping the path", async () => {
