@@ -127,9 +127,12 @@ describe("Fowlex's own withdrawal", () => {
       message: expect.stringContaining("nothing of its own"),
     });
     // The Treasury panel lists it, with who and why.
-    expect((await asAdmin(() => ownWithdrawalView(clock))).withdrawals).toMatchObject([
-      { amountKobo: N(124_950), status: "success", byName: "Tola", reason: REASON },
-    ]);
+    expect((await asAdmin(() => ownWithdrawalView(clock))).withdrawals).toMatchObject({
+      rows: [{ amountKobo: N(124_950), status: "success", byName: "Tola", reason: REASON }],
+      total: 1,
+      page: 1,
+      size: 5,
+    });
     // Paystack agrees to the kobo, and it's audited with its reason.
     expect((await reconcileTreasury())!.differences).toEqual([]);
     const audit = await AdminAuditModel.find({ action: "treasury.withdraw", kind: "withdraw" }).lean();
@@ -294,4 +297,50 @@ describe("Fowlex's own withdrawal", () => {
     expect(largestWithdrawal(0, s)).toBe(0);
     expect(ownReference("abc").length).toBeLessThanOrEqual(50);
   });
+});
+
+describe("Fowlex's own withdrawals, paged", () => {
+  /** `n` withdrawals in this mode, a minute apart, oldest first. */
+  async function past(n: number) {
+    const mode = (await platformWallet(PAYSTACK_REGION)).mode;
+    const user = await makePlatformUser({ role: "treasury", email: "tola@fowlex.com", name: "Tola" });
+    admin = { id: user.id, name: "Tola", email: "tola@fowlex.com", role: "treasury" };
+    const base = Date.now() - n * 60_000;
+    await PlatformWithdrawalModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        mode,
+        key: `k${i}`,
+        reference: `fwx-own-${i}`,
+        amountKobo: N(1_000 + i),
+        feeKobo: N(50),
+        status: "success",
+        walletTxId: user._id,
+        bank: { recipientCode: "RCP_1", bankName: "GTBank", accountNumber: "0123456785", accountName: "FOWLEX" },
+        by: { id: user._id, name: "Tola" },
+        reason: REASON,
+        failure: "",
+        createdAt: new Date(base + i * 60_000),
+        updatedAt: new Date(base + i * 60_000),
+      })),
+    );
+    await PlatformWithdrawalModel.syncIndexes();
+  }
+
+  it("pages them newest first, five at a time unless asked", async () => {
+    await past(12);
+    const first = (await asAdmin(() => ownWithdrawalView(clock))).withdrawals;
+    expect(first).toMatchObject({ total: 12, page: 1, size: 5 });
+    expect(first.rows.map((w) => w.amountKobo)).toEqual([11, 10, 9, 8, 7].map((i) => N(1_000 + i)));
+    const last = (await asAdmin(() => ownWithdrawalView(clock, { page: 3 }))).withdrawals;
+    expect(last.rows.map((w) => w.amountKobo)).toEqual([N(1_001), N(1_000)]);
+  });
+
+  it("opens the first page of 10,000 in under a second", async () => {
+    await past(10_000);
+    const started = performance.now();
+    const view = await asAdmin(() => ownWithdrawalView(clock, { size: 50 }));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(view.withdrawals).toMatchObject({ total: 10_000, size: 50 });
+    expect(view.withdrawals.rows).toHaveLength(50);
+  }, 60_000);
 });

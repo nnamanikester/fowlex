@@ -196,7 +196,7 @@ export type DataRequestView = {
 export async function listDataRequests({ kind = "", ...ask }: Partial<PageAsk> & { kind?: string } = {}) {
   await connectDb();
   const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
-  const filter = (DATA_REQUEST_KINDS as readonly string[]).includes(kind) ? { kind } : {};
+  const filter = (DATA_REQUEST_KINDS as readonly string[]).includes(kind) ? { kind: kind as DataRequest["kind"] } : {};
   return asPlatform(async () => {
     const [rows, total, exports, deletions] = await Promise.all([
       DataRequestModel.find(filter).sort({ at: -1, _id: -1 }).skip(skipOf(want)).limit(want.size).lean(),
