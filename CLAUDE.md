@@ -665,7 +665,21 @@ fowlex.com is served from this codebase (`src/app/site`), the way the console is
 `site.dev.fowlex.com`, `site.localhost:3000`). It runs before the session check, so nobody is asked
 to sign in; it has no APIs (`/api/*` is 404 there), and `/site` is 404 on the app and console hosts.
 Only the main domain is indexed: `site.` hosts, the app and the console send `X-Robots-Tag: noindex`.
-Its buttons lead into the app with `appUrl()` (`src/lib/site/links.ts`, from `APP_URL`).
+
+- Its own look (`src/app/site/site.css`, `.site` and `s-` classes, always light): the 3D palette's
+  laterite, Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are
+  Fowlex's own renders in `public/marketing` (credited in `public/3d/CREDITS.md`) and the help
+  centre's real screenshots.
+- Server components only, no script of its own: the header's phone menu is a `<details>`. The app's
+  client providers (theme, server state, toasts) and its error screen live in each app section's
+  layout and `error.tsx`, never the root, so the site ships only React and Next. Keep it that way: a
+  client component in the root layout lands on every site page.
+- Its buttons lead into the app with `appUrl()`/`signUpUrl()` (`src/lib/site/links.ts`, from
+  `APP_URL`): with a plan and interval when the button is for one, else sign-up picks the plan.
+- Company details (`COMPANY`, `src/lib/site/company.ts`: Fowlex Farms Ltd, RC 10042758, the phone);
+  WhatsApp and email come from the console (`supportContacts`).
+- `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
+  file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 
 ## Feature usage
 

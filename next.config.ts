@@ -9,8 +9,13 @@ const nextConfig: NextConfig = {
   // The PDF fonts are read from disk at runtime (src/lib/pdf.ts): ship them with every route.
   outputFileTracingIncludes: { "/**": ["./src/lib/pdf-fonts/*.ttf"] },
   partialPrefetching: true,
-  // The admin console runs on its own host; locally that's admin.localhost (see src/proxy.ts).
-  allowedDevOrigins: ["admin.localhost"],
+  // Pictures as AVIF where the browser takes it (about a third smaller than WebP), else WebP: the
+  // marketing site's farm on mobile data, and the app's screenshots.
+  // 60 is for large photos on mobile data (the site's hero), 75 Next's default for everything else.
+  images: { formats: ["image/avif", "image/webp"], qualities: [60, 75] },
+  // The admin console and the marketing site run on their own hosts; locally admin.localhost and
+  // site.localhost (see src/proxy.ts).
+  allowedDevOrigins: ["admin.localhost", "site.localhost"],
   cacheLife: {
     // Per-person data in the browser: reused for 30 s while moving between pages (the least that
     // keeps prefetching), refreshed in the background after a minute, never older than 5.
