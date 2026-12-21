@@ -5,13 +5,18 @@ import { canAdmin } from "@/lib/admin/permissions";
 import { exportZip } from "@/lib/admin/data-export";
 import { deletionForBusiness, exportForBusiness, listDataRequests } from "@/lib/admin/data-requests";
 import { HttpError } from "@/lib/auth/guard";
+import { pageAsk } from "@/lib/paging";
 
-/** Every request about a business's data, newest first (data.export or data.delete). */
-export const GET = adminRoute(async () => {
+/**
+ * A page of the requests about a business's data, newest first (`?kind=` export or deletion), with
+ * the total and counts by kind (data.export or data.delete).
+ */
+export const GET = adminRoute(async (request: Request) => {
   const admin = await requireAdmin();
   if (!canAdmin(admin.role, "data.export") && !canAdmin(admin.role, "data.delete"))
     throw new HttpError(403, "forbidden", "Your role can't do this.");
-  return NextResponse.json({ requests: await listDataRequests() });
+  const p = new URL(request.url).searchParams;
+  return NextResponse.json(await listDataRequests({ kind: p.get("kind") ?? "", ...pageAsk(p) }));
 });
 
 const slug = (name: string) =>

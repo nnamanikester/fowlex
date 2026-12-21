@@ -156,27 +156,27 @@ function api(handle: (c: Call) => unknown = () => undefined) {
         own ??
         (c.path.startsWith("/api/support?")
           ? DESK
-          : c.path === "/api/support/macros"
-            ? c.method === "GET"
-              ? { macros: MACROS }
-              : { macro: { id: "m3" } }
-            : c.path.startsWith("/api/support/macros/")
-              ? c.method === "POST"
-                ? { text: "Hi Tunde, switch to yearly in Billing." }
-                : c.method === "DELETE"
-                  ? null
-                  : { macro: {} }
-              : c.path.startsWith("/api/support/t")
-                ? {
-                    request: ticket(
-                      c.method === "PATCH" && c.body?.priority
-                        ? { priority: c.body.priority }
-                        : c.method !== "GET"
-                          ? { status: c.body?.resolve ? "resolved" : "open" }
-                          : {},
-                    ),
-                  }
-                : {});
+          : c.path.startsWith("/api/support/macros?")
+            ? { rows: MACROS, total: MACROS.length, page: 1, size: 25 }
+            : c.path === "/api/support/macros"
+              ? { macro: { id: "m3" } }
+              : c.path.startsWith("/api/support/macros/")
+                ? c.method === "POST"
+                  ? { text: "Hi Tunde, switch to yearly in Billing." }
+                  : c.method === "DELETE"
+                    ? null
+                    : { macro: {} }
+                : c.path.startsWith("/api/support/t")
+                  ? {
+                      request: ticket(
+                        c.method === "PATCH" && c.body?.priority
+                          ? { priority: c.body.priority }
+                          : c.method !== "GET"
+                            ? { status: c.body?.resolve ? "resolved" : "open" }
+                            : {},
+                      ),
+                    }
+                  : {});
       return out === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(out));
     }),
   );
@@ -447,10 +447,45 @@ describe("the Support inbox (the support redo)", () => {
     expect(calls.find((c) => c.method === "DELETE")!.path).toBe("/api/support/macros/m1");
   });
 
+  it("pages saved replies and searches them, in the address", async () => {
+    const calls = api((c) =>
+      c.path.startsWith("/api/support/macros?page")
+        ? { rows: MACROS, total: 60, page: 2, size: 25 }
+        : c.path.startsWith("/api/support/macros?")
+          ? { rows: MACROS, total: 2, page: 1, size: 50 }
+          : undefined,
+    );
+    nav.query = "tab=replies&repliesPage=2&repliesQ=pay";
+    render(<SupportDesk />);
+    await screen.findByRole("list", { name: "Saved replies" });
+    // The reply's picker asks for the most used; the tab asks for its page.
+    expect(calls.map((c) => c.path)).toEqual(
+      expect.arrayContaining(["/api/support/macros?size=50", "/api/support/macros?page=2&size=25&q=pay"]),
+    );
+    expect(await screen.findByText("26–50")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/support?tab=replies&repliesPage=3&repliesQ=pay", {
+      scroll: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/support?tab=replies&repliesQ=pay", { scroll: false });
+    fireEvent.change(screen.getByLabelText("Search saved replies"), { target: { value: "feed" } });
+    await waitFor(() =>
+      expect(nav.replace).toHaveBeenLastCalledWith("/support?tab=replies&repliesQ=feed", { scroll: false }),
+    );
+  });
+
+  it("says when no saved reply matches the search", async () => {
+    api((c) => (c.path.startsWith("/api/support/macros?page") ? { rows: [], total: 0, page: 1, size: 25 } : undefined));
+    nav.query = "tab=replies&repliesQ=zzz";
+    render(<SupportDesk />);
+    expect(await screen.findByText(/No saved reply has/)).toBeTruthy();
+  });
+
   it("shows saving errors, and an empty list", async () => {
     api((c) =>
-      c.path === "/api/support/macros" && c.method === "GET"
-        ? { macros: [] }
+      c.path.startsWith("/api/support/macros?")
+        ? { rows: [], total: 0, page: 1, size: 25 }
         : c.path === "/api/support/macros"
           ? new Response(
               JSON.stringify({ error: { code: "invalid", message: "Give it a short title.", field: "title" } }),

@@ -13,6 +13,9 @@ const schema = new Schema(
   { timestamps: true },
 );
 schema.index({ key: 1 }, { unique: true });
+// The console's Operations: every event, or those not handled, newest first.
+schema.index({ createdAt: -1 });
+schema.index({ handledAt: 1, createdAt: -1 });
 
 export type WebhookEvent = InferSchemaType<typeof schema>;
 export const WebhookEventModel = (models.WebhookEvent as Model<WebhookEvent>) ?? model("WebhookEvent", schema);

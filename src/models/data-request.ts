@@ -33,6 +33,8 @@ const schema = new Schema(
 );
 schema.index({ at: -1 });
 schema.index({ businessId: 1, at: -1 });
+// The console's requests of one kind, newest first.
+schema.index({ kind: 1, at: -1 });
 
 export type DataRequest = InferSchemaType<typeof schema> & { _id: Types.ObjectId };
 export const DataRequestModel = (models.DataRequest as Model<DataRequest>) ?? model("DataRequest", schema);

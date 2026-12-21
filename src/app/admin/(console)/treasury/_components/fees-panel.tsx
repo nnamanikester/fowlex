@@ -9,10 +9,14 @@ import { Panel } from "@/components/kit/panel";
 import { TableSkeleton } from "@/components/kit/skeletons";
 import { Badge } from "@/components/ui/badge";
 import type { FeeRate, LedgerRow } from "@/lib/wallets/explorer";
-import { type AuthError, authRequest } from "@/lib/auth/client";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded } from "@/components/tables/use-paged";
 import { formatNaira } from "@/lib/money";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 
-type Fees = { from: string; to: string; rates: FeeRate[]; failed: LedgerRow[] };
+type Fees = { from: string; to: string; rates: FeeRate[]; failed: Paged<LedgerRow> };
+const SIZE = 25;
 const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const day = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -23,17 +27,11 @@ const day = (iso: string) =>
  * (plan step 7.6).
  */
 export function FeesPanel() {
-  const [data, setData] = React.useState<Fees | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  React.useEffect(() => {
-    let live = true;
-    authRequest<Fees>("/api/treasury/fees", "GET")
-      .then((d) => live && setData(d))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const { params, go } = useAddress();
+  const page = pageIn(params, "failedPage");
+  const { data, stale, failure } = useLoaded<Fees>(
+    `/api/treasury/fees?${new URLSearchParams({ page: String(page), size: String(SIZE) })}`,
+  );
 
   if (failure) return <FormAlert title={failure.message} />;
   if (!data) return <TableSkeleton rows={4} columns={5} />;
@@ -116,11 +114,21 @@ export function FeesPanel() {
             Withdrawals and freezes
           </Link>
         }
+        footer={
+          data.failed.total > data.failed.size && (
+            <ServerPager
+              page={data.failed.page}
+              size={data.failed.size}
+              total={data.failed.total}
+              onPage={(p) => go({ failedPage: p })}
+            />
+          )
+        }
         flush
       >
-        {data.failed.length ? (
-          <ul className="divide-y divide-line">
-            {data.failed.map((f) => (
+        {data.failed.rows.length ? (
+          <ul className={cn("divide-y divide-line", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
+            {data.failed.rows.map((f) => (
               <li key={f.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="block font-semibold text-fg">

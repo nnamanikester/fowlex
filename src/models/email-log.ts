@@ -22,6 +22,8 @@ const schema = new Schema(
   { minimize: false },
 );
 schema.index({ at: -1 });
+// The console's email log narrowed to a status, newest first.
+schema.index({ status: 1, at: -1 });
 schema.index({ providerId: 1 }, { sparse: true });
 schema.index({ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60, name: "expires" });
 

@@ -13,9 +13,17 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false;
 };
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/treasury",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.query = "";
+  nav.replace.mockReset();
 });
 
 const VIEW: TreasuryView = {
@@ -80,18 +88,23 @@ const OWN: OwnWithdrawalView = {
   bankReadyAt: null,
   pinSet: true,
   can: true,
-  withdrawals: [
-    {
-      id: "w1",
-      amountKobo: 5_000_000,
-      feeKobo: 2_500,
-      status: "success",
-      byName: "Tola",
-      reason: "November earnings",
-      failure: "",
-      createdAt: "2026-12-01T09:00:00Z",
-    },
-  ],
+  withdrawals: {
+    rows: [
+      {
+        id: "w1",
+        amountKobo: 5_000_000,
+        feeKobo: 2_500,
+        status: "success",
+        byName: "Tola",
+        reason: "November earnings",
+        failure: "",
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+    ],
+    total: 1,
+    page: 1,
+    size: 5,
+  },
 };
 
 type Sent = { path: string; method: string; body: Record<string, unknown> };
@@ -286,7 +299,14 @@ describe("the treasury overview (plan step 7.6)", () => {
         funding: { bankName: "Wema Bank", accountNumber: "0123456789", accountName: "Fowlex" },
         can: { open: false, change: false, testMoney: false, check: false },
       },
-      "/api/treasury/own": { ...OWN, can: false, bank: null, pinSet: false, withdrawals: [], oursKobo: -150_000 },
+      "/api/treasury/own": {
+        ...OWN,
+        can: false,
+        bank: null,
+        pinSet: false,
+        withdrawals: { rows: [], total: 0, page: 1, size: 5 },
+        oursKobo: -150_000,
+      },
     });
     render(<TreasuryBoard />);
     const accounts = await screen.findByRole("region", { name: "Accounts" });
@@ -309,6 +329,21 @@ describe("the treasury overview (plan step 7.6)", () => {
     ])
       expect(within(accounts).queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reconcile" })).toBeNull();
+  });
+
+  it("pages Fowlex's withdrawals, keeping the page in the address", async () => {
+    nav.query = "ownPage=2";
+    const sent = server({
+      "/api/treasury/own?page=2": { ...OWN, withdrawals: { ...OWN.withdrawals, total: 12, page: 2 } },
+    });
+    render(<TreasuryBoard />);
+    const card = await screen.findByRole("region", { name: "Fowlex's own money" });
+    expect(await within(card).findByText("6–10")).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/treasury/own?page=2")).toBe(true);
+    fireEvent.click(within(card).getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/treasury?ownPage=3", { scroll: false });
+    fireEvent.click(within(card).getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/treasury", { scroll: false });
   });
 
   it("explains why Withdraw waits, says when Paystack or the page can't answer", async () => {
