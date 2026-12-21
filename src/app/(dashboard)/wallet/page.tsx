@@ -11,7 +11,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { formatMoney } from "@/lib/money";
 import { feePayerOf } from "@/lib/money/schedule";
 import { settleWallets } from "@/lib/wallets/jobs";
-import { walletLines, walletOverview } from "@/lib/wallets/statement";
+import { oneParam, pageParam } from "@/lib/paging";
+import { walletOverview, walletPage, walletRange } from "@/lib/wallets/statement";
 
 export const metadata: Metadata = { title: "Wallet" };
 
@@ -36,13 +37,33 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
   const user = await requireUser();
   // Anything paid or sent whose webhook never came is settled before the wallet is shown.
   await settleWallets(new Date(), { businessId: user.businessId }).catch(() => undefined);
+  const params = await searchParams;
+  const kind = oneParam(params.kind) ?? "";
+  const direction = oneParam(params.direction) ?? "";
+  // Days that can't be (typed into the address by hand) show this month instead.
+  const range = (() => {
+    try {
+      return walletRange({ from: oneParam(params.from), to: oneParam(params.to) });
+    } catch {
+      return walletRange({});
+    }
+  })();
   const [wallet, lines, feePaidBy] = await Promise.all([
     walletOverview(user.businessId),
-    walletLines(user.businessId),
+    walletPage(
+      user.businessId,
+      {
+        ...range,
+        kind: kind || undefined,
+        direction: direction === "credit" || direction === "debit" ? direction : undefined,
+        q: oneParam(params.q),
+      },
+      { page: pageParam(params.page), size: 50 },
+    ),
     feePayerOf(user.businessId),
   ]);
   const money = (minor: number) => formatMoney(minor, wallet.currency);
-  const topup = (await searchParams).topup;
+  const topup = params.topup;
   return (
     <>
       <PageHeader
@@ -66,7 +87,7 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
           <StatCard label="Out this month" value={money(wallet.monthOut)} hint="With charges" />
         </section>
         <WalletWithdraw />
-        <WalletTransactions currency={wallet.currency} initial={lines} month={wallet.month} />
+        <WalletTransactions currency={wallet.currency} lines={lines} range={range} kind={kind} direction={direction} />
       </div>
     </>
   );

@@ -6,11 +6,14 @@ import {
   deleteCustomer,
   getCustomer,
   listCustomers,
+  pageCustomers,
   setCustomerStatus,
   updateCustomer,
   walkInCustomer,
 } from "./service";
 import { getSettings } from "@/lib/settings/service";
+import { CustomerModel } from "@/models/customer";
+import { Types } from "mongoose";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -122,6 +125,70 @@ describe("customers", () => {
       "Zed Hotel",
     ]);
   });
+});
+
+describe("a page of customers", () => {
+  const ask = (page = 1, size = 50) => ({ page, size });
+
+  it("pages as the list orders them, with the total, and filters in the database", async () => {
+    const owner = await someone();
+    const zed = await createCustomer(owner, { ...grill, name: "Zed Hotel", type: "hotel" });
+    await createCustomer(owner, { ...grill, name: "abuja suya", type: "restaurant", contactName: "Bola" });
+    await setCustomerStatus(owner, zed.id, "archived");
+    await createCustomer(owner, { ...grill, name: "Bukka Hut", type: "restaurant", phone: "0705 555 1212" });
+    await walkInCustomer(owner.businessId);
+    const names = async (filters = {}, page = 1, size = 50) =>
+      (await pageCustomers(owner.businessId, filters, ask(page, size))).rows.map((c) => c.name);
+
+    expect(await pageCustomers(owner.businessId, {}, ask(1, 2))).toMatchObject({ total: 4, page: 1, size: 2 });
+    expect(await names({}, 1, 2)).toEqual(["Walk-in customers", "abuja suya"]);
+    expect(await names({}, 2, 2)).toEqual(["Bukka Hut", "Zed Hotel"]);
+    expect(await names({}, 3, 2)).toEqual([]);
+    expect(await names({ status: "archived" })).toEqual(["Zed Hotel"]);
+    expect(await names({ status: "active", type: "restaurant" })).toEqual(["abuja suya", "Bukka Hut"]);
+    // Search: the name, the contact, or the phone's digits however they're typed.
+    expect(await names({ q: "BUKKA" })).toEqual(["Bukka Hut"]);
+    expect(await names({ q: "bola" })).toEqual(["abuja suya"]);
+    expect(await names({ q: "0705 555" })).toEqual(["Bukka Hut"]);
+    expect(await names({ q: "+234 705" })).toEqual(["Bukka Hut"]);
+    expect(await names({ q: "(.*" })).toEqual([]);
+    expect(await names({ ids: [zed.id, "nope"] })).toEqual(["Zed Hotel"]);
+    // Another business's page is its own.
+    const other = actor({ email: "b@f.com" });
+    await seatActors();
+    expect((await pageCustomers(other.businessId, {}, ask())).total).toBe(0);
+  });
+
+  it("opens the first page of 10,000 customers in under a second", async () => {
+    const owner = await someone();
+    await CustomerModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        name: `Customer ${String(i).padStart(5, "0")}`,
+        type: "restaurant",
+        contactName: "",
+        phone: "",
+        email: "",
+        address: "",
+        creditLimitKobo: null,
+        termsDays: 7,
+        notes: "",
+        status: i % 10 ? "active" : "archived",
+        userId: null,
+        walkIn: false,
+        deletedAt: null,
+        __v: 0,
+      })),
+    );
+    await CustomerModel.syncIndexes();
+    const started = performance.now();
+    const page = await pageCustomers(owner.businessId, {}, ask());
+    const active = await pageCustomers(owner.businessId, { status: "active", q: "customer 09" }, ask());
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows[0].name).toBe("Customer 00001");
+    expect(active.total).toBe(900);
+  }, 60_000);
 });
 
 describe("customer rules", () => {

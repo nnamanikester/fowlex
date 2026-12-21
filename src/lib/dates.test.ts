@@ -56,6 +56,7 @@ describe("isISODate", () => {
   it("accepts real calendar dates only", () => {
     expect(isISODate("2026-11-26")).toBe(true);
     expect(isISODate("2026-02-30")).toBe(false);
+    expect(isISODate("2026-13-45")).toBe(false);
     expect(isISODate("26/11/2026")).toBe(false);
   });
 });

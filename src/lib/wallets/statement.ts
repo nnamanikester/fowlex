@@ -10,6 +10,7 @@ import { addDays, type DateRange, isISODate, today as lagosToday } from "@/lib/d
 import { connectDb } from "@/lib/db";
 import { COLORS, naira, newDoc, pdfDay } from "@/lib/pdf";
 import { entitlementsOf } from "@/lib/plans/entitlements";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import { type WalletDoc, type WalletMode } from "@/models/wallet";
 import { type WalletTransactionDoc, WalletTransactionModel } from "@/models/wallet-transaction";
@@ -91,22 +92,64 @@ const movedBetween = (walletId: Types.ObjectId, after: Date | null, before: Date
     .sort({ settledAt: 1, _id: 1 })
     .lean<WalletTransactionDoc[]>();
 
+export type WalletLineFilters = Partial<DateRange> & {
+  /** One kind of movement (its category: payment, payout, withdrawal…). */
+  kind?: string;
+  direction?: "credit" | "debit";
+  /** Words in what it was for, its reference or who it was with. */
+  q?: string;
+};
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * Every movement of the business's wallet in a range of days (by when it moved, or was asked for
- * while still held), newest first, with its charges.
+ * A page of the wallet's movements in a range of days, newest first (by when it moved the balance,
+ * or was asked for while still held), filtered by kind, direction and words in the database, with
+ * the total that match: the wallet page's table.
  */
-export async function walletLines(businessId: string, range: Partial<DateRange> = {}, today = lagosToday()) {
+export async function walletPage(
+  businessId: string,
+  { kind, direction, q, ...range }: WalletLineFilters,
+  ask: PageAsk,
+  today = lagosToday(),
+): Promise<Paged<WalletLine>> {
   const { from, to } = walletRange(range, today);
+  if (direction && direction !== "credit" && direction !== "debit")
+    throw new HttpError(400, "invalid", "Choose money in or money out.", "direction");
   const wallet = await walletOf(businessId);
-  const [moved, held] = await Promise.all([
-    movedBetween(wallet._id, startOf(from), startOf(addDays(to, 1))),
-    WalletTransactionModel.find({
-      walletId: wallet._id,
-      status: { $nin: MOVED },
-      createdAt: { $gte: startOf(from), $lt: startOf(addDays(to, 1)) },
-    }).lean<WalletTransactionDoc[]>(),
+  const start = startOf(from);
+  const end = startOf(addDays(to, 1));
+  const words = q?.trim();
+  const [found] = await WalletTransactionModel.aggregate<{ rows: WalletTransactionDoc[]; total: { n: number }[] }>([
+    {
+      $match: {
+        walletId: wallet._id,
+        $or: [
+          { status: { $in: MOVED }, balanceAfter: { $ne: null }, settledAt: { $gte: start, $lt: end } },
+          { status: { $nin: MOVED }, createdAt: { $gte: start, $lt: end } },
+        ],
+        ...(kind && { category: kind }),
+        ...(direction && { direction }),
+        ...(words && {
+          $and: [
+            {
+              $or: ["purpose", "reference", "counterparty.name"].map((field) => ({
+                [field]: { $regex: escape(words), $options: "i" },
+              })),
+            },
+          ],
+        }),
+      },
+    },
+    { $addFields: { at: { $ifNull: ["$settledAt", "$createdAt"] } } },
+    {
+      $facet: {
+        rows: [{ $sort: { at: -1, _id: -1 } }, { $skip: skipOf(ask) }, { $limit: ask.size }],
+        total: [{ $count: "n" }],
+      },
+    },
   ]);
-  return [...moved, ...held].map(line).sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+  return pagedOf(found.rows.map(line), found.total[0]?.n ?? 0, ask);
 }
 
 export type WalletOverview = {

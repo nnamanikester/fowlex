@@ -79,8 +79,13 @@ function renderLog(props: Partial<React.ComponentProps<typeof LogForm>> = {}) {
 }
 
 let sent: Record<string, unknown>[] = [];
+let asked: string[] = [];
+/** Logs the server has, found by the day asked for. */
+let onServer: Record<string, unknown>[] = [];
 beforeEach(() => {
   sent = [];
+  asked = [];
+  onServer = [];
   window.localStorage.clear();
   vi.stubGlobal(
     "fetch",
@@ -90,7 +95,9 @@ beforeEach(() => {
         sent.push(body);
         return new Response(JSON.stringify({ ...body, id: "l".repeat(24), version: 0, sold: 0 }), { status: 201 });
       }
-      return new Response("[]", { status: 200 });
+      asked.push(url);
+      const rows = url.startsWith("/api/logs?") ? onServer.filter((l) => url.includes(`date=${l.date}`)) : [];
+      return new Response(JSON.stringify({ rows, total: rows.length, page: 1, size: 50 }), { status: 200 });
     }),
   );
 });
@@ -169,6 +176,41 @@ describe("the detailed log", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ feedSource: "kg", feedKg: 87.5, feedBags: null, bagLeft: null });
+  });
+
+  it("asks the server for a past day's log, a page of one, and opens it to edit", async () => {
+    const past = addDays(TODAY, -5);
+    onServer = [
+      {
+        id: "l".repeat(24),
+        version: 2,
+        batchId: "b".repeat(24),
+        date: past,
+        endDate: null,
+        deaths: 6,
+        sick: 0,
+        culls: 0,
+        sold: 0,
+        cockDeaths: 0,
+        feedKg: 70,
+        feedSource: "kg",
+        feedBags: null,
+        bagLeftBefore: null,
+        bagLeft: null,
+        feedType: "",
+        feedItemId: null,
+        waterLitres: null,
+        avgWeightGrams: null,
+        notes: "",
+        supplies: [],
+        eggs: null,
+      },
+    ];
+    renderLog();
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: past } });
+    await waitFor(() => expect(screen.getByText(/is already logged for/)).toBeTruthy());
+    expect(asked).toContain(`/api/logs?batchId=${"b".repeat(24)}&date=${past}`);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
   });
 
   it("offers only finished weeks, from last week", () => {

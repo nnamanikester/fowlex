@@ -1,13 +1,41 @@
 import { NextResponse } from "next/server";
 
-import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { createExpense, listExpenses } from "@/lib/expenses/service";
+import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
+import { isISODate } from "@/lib/dates";
+import { createExpense, EXPENSE_SHOWS, type ExpenseShow, pageExpenses } from "@/lib/expenses/service";
+import { pageAsk } from "@/lib/paging";
 
-/** The farm's expenses (`?supplierId=` for one supplier's). */
+/**
+ * A page of the business's expenses, newest first (`?page=&size=`), with what all that match come
+ * to: `from`/`to` days, `show` (owed, paid, waiting, approved), `category`, `batch` (an id or
+ * "shared"), `farm` (an id or "shared"), `supplierId`, and `q` words.
+ */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("expense.read");
-  const supplierId = new URL(request.url).searchParams.get("supplierId") ?? undefined;
-  return NextResponse.json(await listExpenses(actor.businessId, { supplierId }));
+  const params = new URL(request.url).searchParams;
+  const ask = pageAsk(params);
+  const get = (name: string) => params.get(name)?.trim() || undefined;
+  for (const name of ["from", "to"])
+    if (get(name) && !isISODate(get(name)!)) throw new HttpError(400, "invalid", "Use a date like 2026-12-01.", name);
+  const show = get("show");
+  if (show && !EXPENSE_SHOWS.includes(show as ExpenseShow))
+    throw new HttpError(400, "invalid", `Show one of: ${EXPENSE_SHOWS.join(", ")}.`, "show");
+  return NextResponse.json(
+    await pageExpenses(
+      actor.businessId,
+      {
+        from: get("from"),
+        to: get("to"),
+        show: show as ExpenseShow | undefined,
+        category: get("category"),
+        batch: get("batch"),
+        farm: get("farm"),
+        supplierId: get("supplierId"),
+        q: get("q"),
+      },
+      ask,
+    ),
+  );
 });
 
 /** Records an expense or a purchase of stock. A resent one (same `requestId`) returns 200. */

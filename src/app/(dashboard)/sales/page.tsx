@@ -10,7 +10,7 @@ import { readView } from "@/components/analytics";
 import { PageHeader } from "@/components/kit";
 import { readRange } from "@/lib/analytics/period";
 import { comingSales, paymentMix } from "@/lib/sales/analytics";
-import { salesInsights } from "@/lib/sales/insights";
+import { CHANNELS, type Channel, salesInsights } from "@/lib/sales/insights";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listBatches } from "@/lib/batches/service";
@@ -19,7 +19,9 @@ import { eggTrayPrice } from "@/lib/layers/price";
 import { listCustomers } from "@/lib/customers/service";
 import { breakEvens } from "@/lib/batches/costs";
 import { requestToday } from "@/lib/page-data";
-import { listOrders } from "@/lib/sales/service";
+import { oneParam, pageParam } from "@/lib/paging";
+import { ORDER_STATUSES, type OrderStatus } from "@/lib/sales/rules";
+import { getOrder, ordersForInsights, pageOrders } from "@/lib/sales/service";
 import { paystackMode } from "@/lib/paystack/client";
 import { sellable as freeBirds, shopSettings } from "@/lib/shop/service";
 
@@ -45,18 +47,35 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
   const now = await requestToday();
   const query = await searchParams;
   const period = readRange(query, now);
-  const [orders, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] = await Promise.all([
-    listOrders(user.businessId),
-    listCustomers(user.businessId),
-    listBatches(user.farmId, now),
-    shopSettings(user.businessId),
-    freeBirds(user.farmId, now),
-    paymentMix(user.businessId, period.from, period.to),
-    comingSales(user, now),
-    eggTraysInStock(user.farmId),
-    chicksInStock(user.farmId),
-    eggTrayPrice(user.businessId, now),
-  ]);
+  // The list's search, filters and page, from the address (anything unknown is left off).
+  const status = oneParam(query.status);
+  const channel = oneParam(query.channel);
+  const filters = {
+    status: ORDER_STATUSES.includes(status as OrderStatus) ? (status as OrderStatus) : undefined,
+    channel: CHANNELS.includes(channel as Channel) ? (channel as Channel) : undefined,
+    farm: oneParam(query.farm),
+    q: oneParam(query.q),
+  };
+  const openId = oneParam(query.open);
+  const [orders, forInsights, opened, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] =
+    await Promise.all([
+      pageOrders(
+        user.businessId,
+        { ...filters, farmId: filters.farm, period: { from: period.from, to: period.to } },
+        { page: pageParam(query.page), size: 50 },
+      ),
+      ordersForInsights(user.businessId, { from: period.previous.from, to: period.to }),
+      openId ? getOrder(user.businessId, openId) : null,
+      listCustomers(user.businessId),
+      listBatches(user.farmId, now),
+      shopSettings(user.businessId),
+      freeBirds(user.farmId, now),
+      paymentMix(user.businessId, period.from, period.to),
+      comingSales(user, now),
+      eggTraysInStock(user.farmId),
+      chicksInStock(user.farmId),
+      eggTrayPrice(user.businessId, now),
+    ]);
   const canSell = can(user.role, "sales.write");
   // What each batch must sell at to make back its costs: for those allowed to see what it cost.
   const floors =
@@ -68,10 +87,15 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
         )
       : {};
   const walkInIds = customers.filter((c) => c.walkIn).map((c) => c.id);
+  // An empty page says "No orders yet" only when there are none at all.
+  const anyOrders = orders.total > 0 || (await pageOrders(user.businessId, {}, { page: 1, size: 1 })).total > 0;
   return (
     <SalesBoard
-      insights={salesInsights(orders, walkInIds, period)}
+      insights={salesInsights(forInsights, walkInIds, period)}
       orders={orders}
+      anyOrders={anyOrders}
+      filters={filters}
+      opened={opened}
       walkInIds={walkInIds}
       methods={methods}
       coming={coming}
@@ -84,7 +108,6 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
       chicksInStock={Math.max(0, chicks)}
       today={now}
       canWrite={canSell}
-      openId={typeof query.open === "string" ? query.open : undefined}
       top={
         canSell ? (
           <SellNow

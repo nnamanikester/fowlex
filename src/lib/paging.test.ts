@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PAGE_MAX, pageAsk, pagedOf, skipOf } from "./paging";
+import { oneParam, PAGE_MAX, pageAsk, pageParam, pagedOf, skipOf } from "./paging";
 
 const ask = (query: string, size?: number) => pageAsk(new URLSearchParams(query), size ? { size } : undefined);
 
@@ -30,5 +30,15 @@ describe("paging", () => {
     expect(skipOf({ page: 1, size: 50 })).toBe(0);
     expect(skipOf({ page: 4, size: 25 })).toBe(75);
     expect(pagedOf(["a", "b"], 12, { page: 2, size: 2 })).toEqual({ rows: ["a", "b"], total: 12, page: 2, size: 2 });
+  });
+
+  it("reads a screen's page and filters from its address, never refusing", () => {
+    expect(oneParam("paid")).toBe("paid");
+    expect(oneParam(["a", "b"])).toBe("a");
+    expect(oneParam("")).toBeUndefined();
+    expect(oneParam(undefined)).toBeUndefined();
+    expect(pageParam("3")).toBe(3);
+    expect(pageParam(["2", "5"])).toBe(2);
+    for (const bad of [undefined, "", "0", "-2", "1.5", "two", "9999999"]) expect(pageParam(bad)).toBe(1);
   });
 });
