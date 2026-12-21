@@ -4,12 +4,12 @@
 import bpy
 sc=bpy.context.scene
 SKIP=globals().get("SKIP",("Floor",))
-palette=bpy.data.materials["Palette"]
+palette=bpy.data.materials.get(globals().get("MATERIAL","Palette"))
 bpy.ops.object.select_all(action="DESELECT")
 for o in sc.objects:
     if o.name.startswith(SKIP): continue
     if o.type=="MESH":
-        o.data.materials[0]=palette
+        if palette: o.data.materials[0]=palette
         if "Light" in o.data.color_attributes: o.data.color_attributes.active_color=o.data.color_attributes["Light"]
         o.select_set(True)
     elif o.type in ("ARMATURE","EMPTY"): o.select_set(True)

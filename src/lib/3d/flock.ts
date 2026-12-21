@@ -62,3 +62,33 @@ export function clipFor(clip: AnimationClip, root: Object3D) {
   const tracks = clip.tracks.filter((t) => names.has(PropertyBinding.parseTrackName(t.name).nodeName));
   return new AnimationClip(clip.name, clip.duration, tracks);
 }
+
+/** How a bird is drawn: 0 skinned and animated (LOD0), 1 a lighter instance that bobs (LOD1), 2 the lightest (LOD2). */
+export type Tier = 0 | 1 | 2;
+export type TierRules = { near: number; mid: number; maxNear: number };
+/** Within 14 m a bird is animated (at most 48 of them, nearest first); within 32 m it bobs; beyond, it's LOD2. */
+export const TIERS: TierRules = { near: 14, mid: 32, maxNear: 48 };
+
+/** Each bird's tier from its distance to the camera, keeping the animated ones to the nearest `maxNear`. */
+export function assignTiers(distances: number[], rules: TierRules = TIERS): Tier[] {
+  const tiers: Tier[] = distances.map((d) => (d <= rules.near ? 0 : d <= rules.mid ? 1 : 2));
+  const near = distances.map((d, i) => [d, i] as const).filter(([, i]) => tiers[i] === 0);
+  if (near.length > rules.maxNear) {
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, i] of near.slice(rules.maxNear)) tiers[i] = 1;
+  }
+  return tiers;
+}
+
+export const CLIPS = ["Idle", "Peck", "Walk", "Flap"] as const;
+export type ClipName = (typeof CLIPS)[number];
+export function clipOf(value: string | null | undefined): ClipName {
+  return CLIPS.includes(value as ClipName) ? (value as ClipName) : "Idle";
+}
+
+/** A middle-tier bird's cheap life: a little peck-bob on its own phase (height in metres, pitch in radians). */
+export function bob(time: number, offset: number) {
+  const t = (time + offset * 3.7) % 2.4;
+  const peck = t < 0.5 ? Math.sin((t / 0.5) * Math.PI) : 0;
+  return { lift: 0.006 * Math.sin((time + offset) * 3.1), pitch: 0.55 * peck };
+}

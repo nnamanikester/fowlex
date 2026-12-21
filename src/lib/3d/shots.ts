@@ -4,8 +4,8 @@
 
 type Vec3 = readonly [number, number, number];
 export type Framing = { position: Vec3; target: Vec3; fov: number };
-export type ShotName = "hero" | "inside" | "yard";
-export const SHOT_NAMES: ShotName[] = ["hero", "inside", "yard"];
+export type ShotName = "hero" | "inside" | "yard" | "birds";
+export const SHOT_NAMES: ShotName[] = ["hero", "inside", "yard", "birds"];
 
 export const SHOTS: Record<ShotName, { desktop: Framing; phone: Framing }> = {
   hero: {
@@ -23,6 +23,11 @@ export const SHOTS: Record<ShotName, { desktop: Framing; phone: Framing }> = {
     // High over the gate: the office, the yard, both houses, the store, the generator and the tank.
     desktop: { position: [-38, 16, 34], target: [-6, 0, -4], fov: 42 },
     phone: { position: [-30, 22, 30], target: [-10, 0, -2], fov: 62 },
+  },
+  birds: {
+    // The birds' stage: the family on its disc, at a hen's eye height, a little above.
+    desktop: { position: [0, 0.55, 1.9], target: [0, 0.2, 0], fov: 34 },
+    phone: { position: [0, 0.75, 3.1], target: [0, 0.22, 0], fov: 40 },
   },
 };
 

@@ -32,32 +32,63 @@ if not MAT:
 
 def link(o): sc.collection.objects.link(o); return o
 
+def cell(color):
+    """A stand-in material per palette colour: faces keep it through any reduction, unlike UVs."""
+    m=bpy.data.materials.get("cell_"+color) or bpy.data.materials.new("cell_"+color)
+    return m
+
 def paint_all(me, color):
     uvl=me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
     u=uv(color)
     for l in uvl.data: l.uv=u
+    me.materials.clear(); me.materials.append(cell(color))
 
 def evaluated_mesh(o, name):
     dg=bpy.context.evaluated_depsgraph_get(); ev=o.evaluated_get(dg)
     return bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
 
 def blob_mesh(name, elements, resolution=0.008):
-    """Metaball elements [(type, co, radius, size_xyz, rotation_euler), ...] melted into one mesh."""
-    mb=bpy.data.metaballs.new(name+"_mb"); mb.resolution=resolution; mb.render_resolution=resolution; mb.threshold=0.6
+    """Soft forms fused into one: each element an ellipsoid (half-axes = radius × size) or a capsule,
+    fused by a voxel remesh and smoothed, so body, breast, neck and head melt into one rounded mesh."""
+    bm=bmesh.new()
     for kind,co,r,size,rot in elements:
-        e=mb.elements.new(type=kind); e.co=co; e.radius=r
-        if kind=="ELLIPSOID": e.size_x,e.size_y,e.size_z=size
-        if kind=="CAPSULE": e.size_x=size[0]
-        e.rotation=Euler(rot).to_quaternion()
-    o=link(bpy.data.objects.new(name+"_mbo", mb))
+        if kind=="CAPSULE":   # a rod of length 2 × size[0] along its local x, rounded ends
+            n=6; L=size[0]
+            for k in range(n+1):
+                g=bmesh.new(); bmesh.ops.create_uvsphere(g,u_segments=12,v_segments=8,radius=r)
+                bmesh.ops.translate(g,vec=(-L+2*L*k/n,0,0),verts=g.verts)
+                bmesh.ops.rotate(g,cent=(0,0,0),matrix=Euler(rot).to_matrix(),verts=g.verts)
+                bmesh.ops.translate(g,vec=co,verts=g.verts)
+                tmp=bpy.data.meshes.new("tmp"); g.to_mesh(tmp); g.free(); bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+            continue
+        g=bmesh.new(); bmesh.ops.create_uvsphere(g,u_segments=20,v_segments=14,radius=1.0)
+        bmesh.ops.scale(g,vec=(r*size[0],r*size[1],r*size[2]),verts=g.verts)
+        bmesh.ops.rotate(g,cent=(0,0,0),matrix=Euler(rot).to_matrix(),verts=g.verts)
+        bmesh.ops.translate(g,vec=co,verts=g.verts)
+        tmp=bpy.data.meshes.new("tmp"); g.to_mesh(tmp); g.free(); bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+    me=bpy.data.meshes.new(name+"_raw"); bm.to_mesh(me); bm.free()
+    o=link(bpy.data.objects.new(name+"_raw", me))
+    rm=o.modifiers.new("Remesh","REMESH"); rm.mode="VOXEL"; rm.voxel_size=resolution; rm.adaptivity=0
+    sm=o.modifiers.new("Smooth","SMOOTH"); sm.factor=0.9; sm.iterations=6
     bpy.context.view_layer.update()
-    me=evaluated_mesh(o, name); bpy.data.objects.remove(o, do_unlink=True); bpy.data.metaballs.remove(mb)
-    me.name=name; return me
+    out=evaluated_mesh(o, name); bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
+    out.name=name; return out
 
 def part(name, me, color):
     paint_all(me, color)
-    me.materials.clear(); me.materials.append(MAT)
     return link(bpy.data.objects.new(name, me))
+
+def finish(o):
+    """Every face's UV from its colour slot, then the one palette material on everything."""
+    me=o.data; uvl=me.uv_layers["UVMap"].data
+    names=[m.name[5:] if m and m.name.startswith("cell_") else None for m in me.materials]
+    for p in me.polygons:
+        c=names[p.material_index] if p.material_index<len(names) else None
+        if c is None: continue
+        u=uv(c)
+        for li in p.loop_indices: uvl[li].uv=u
+    me.materials.clear(); me.materials.append(MAT)
+    for p in me.polygons: p.material_index=0
 
 def prim(kind, name, color, loc=(0,0,0), scale=(1,1,1), rot=(0,0,0), seg=8, rings=6, r1=0.5, r2=0.5, depth=1.0):
     bm=bmesh.new()
@@ -74,11 +105,20 @@ def join(objs, name):
         bpy.ops.object.join()
     objs[0].name=name; objs[0].data.name=name; return objs[0]
 
+def outward(o):
+    """Every face wound to face out. Collapsing can flip a few; three.js, drawing a double-sided
+    material, then turns their normals in and they render black."""
+    bm=bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+
 def decimate(o, target):
     tris=sum(len(p.vertices)-2 for p in o.data.polygons)
     if tris<=target: return o
     mod=o.modifiers.new("Decimate","DECIMATE"); mod.decimate_type="COLLAPSE"; mod.ratio=target/tris; mod.use_collapse_triangulate=True
     with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.modifier_apply(modifier=mod.name)
+    o.data.validate(clean_customdata=False)
+    outward(o)
     return o
 
 # ---------------------------------------------------------------- the forms (metres, +y forward, +z up)
@@ -91,7 +131,7 @@ def adult_parts(prefix, feather, slim=1.0):
         E((0,-0.11,0.25),0.11,(0.55*slim,0.8,0.65),(0.7,0,0)),  # the rump rising to the tail
         ("CAPSULE",(0,0.115,0.295),0.06,(0.06,0,0),(0,math.pi/2,0)),  # the neck
         E((0,0.13,0.355),0.075,(0.8,1.0,0.9)),                   # the head
-        E((0,-0.18,0.33),0.08,(0.35,0.85,0.9),(-0.9,0,0)),      # the tail, raised
+        E((0,-0.165,0.33),0.09,(0.2,0.95,1.05),(-0.55,0,0)),    # the tail: a raised fan, thin side to side
     ])
     obj=decimate(part(prefix+"_Body", body, feather), 1600)   # reduce before weighting: fast, and the facets we want
     head=[]
@@ -180,6 +220,17 @@ def skin(body, wings, legs, arm, name):
     for o,bn in wings+legs:
         g=o.vertex_groups.new(name=bn); g.add([v.index for v in o.data.vertices],1.0,"REPLACE")
     bird=join([body]+[o for o,_ in wings+legs], name)
+    outward(bird)
+    # Small separate pieces (eyes, glints, comb lobes) can miss the automatic weights: give each such
+    # vertex wholly to its nearest bone, so the eyes turn with the head.
+    segs={b.name:(arm.matrix_world@b.head_local, arm.matrix_world@b.tail_local) for b in arm.data.bones}
+    def dist(p,a,b):
+        ab=b-a; t=max(0,min(1,(p-a).dot(ab)/max(ab.length_squared,1e-9))); return (p-(a+ab*t)).length
+    for v in bird.data.vertices:
+        if any(g.weight>0.01 for g in v.groups): continue
+        p=bird.matrix_world@v.co
+        bn=min((n for n in segs if n not in ("Root",)), key=lambda n: dist(p,*segs[n]))
+        (bird.vertex_groups.get(bn) or bird.vertex_groups.new(name=bn)).add([v.index],1.0,"REPLACE")
     bird.parent=arm
     if not any(m.type=="ARMATURE" for m in bird.modifiers):
         m=bird.modifiers.new("Armature","ARMATURE"); m.object=arm
@@ -190,25 +241,29 @@ def tint(bird, back, breast):
     """The feathers' gradient: warmer and darker on the back, lighter on the breast (vertex colour 'Tint')."""
     me=bird.data; ca=me.color_attributes.get("Tint") or me.color_attributes.new("Tint","BYTE_COLOR","CORNER")
     zs=[v.co.z for v in me.vertices]; top=max(zs); low=min(zs)
-    uvl=me.uv_layers["UVMap"].data; feather_uvs=set()
+    slot=[m.name[5:] if m else "" for m in me.materials]
+    face_of=[0]*len(me.loops)
+    for p in me.polygons:
+        for li in p.loop_indices: face_of[li]=p.material_index
     for l_i,l in enumerate(me.loops):
-        u=tuple(round(x,3) for x in uvl[l_i].uv)
         co=me.vertices[l.vertex_index].co
         t=min(max((co.z-low)/(top-low+1e-6),0),1)
         front=min(max((co.y+0.05)/0.2,0),1)
-        is_feather=u in FEATHER_UVS
+        is_feather=slot[face_of[l_i]] in FEATHERS
         w=(t*0.8+0.2)*(1-front*0.6) if is_feather else 0
         c=[breast[i]+(back[i]-breast[i])*w for i in range(3)] if is_feather else [1,1,1]
         ca.data[l_i].color=(*c,1)
 
-FEATHER_UVS={tuple(round(x,3) for x in uv(c)) for c in ("broiler","layer-brown","beak")}
+FEATHERS={"broiler","layer-brown","beak"}
 
 def lods(bird, targets):
     """LOD0 is the bird; LOD1 and LOD2 are reduced copies on the same skeleton."""
-    out=[decimate(bird, targets[0])]
+    copies=[]
     for k,t in enumerate(targets[1:], start=1):
         c=bird.copy(); c.data=bird.data.copy(); link(c); c.name=bird.name.replace("_LOD0","")+f"_LOD{k}"; c.data.name=c.name
-        c.parent=bird.parent; decimate(c, t); out.append(c)
+        c.parent=bird.parent; copies.append((c,t))
+    out=[decimate(bird, targets[0])]+[decimate(c,t) for c,t in copies]
+    for o in out: finish(o)
     return out
 
 # ---------------------------------------------------------------- the clips
@@ -265,8 +320,7 @@ for tr in src_arm.animation_data.nla_tracks:
     t=g_arm.animation_data.nla_tracks.new(); t.name=tr.name; t.strips.new(tr.name,1,tr.strips[0].action)
 for o in src_lods:
     c=bpy.data.objects.new(o.name.replace("Broiler","Grower"), o.data); link(c); c.parent=g_arm
-    m=c.modifiers.new("Armature","ARMATURE"); m.object=g_arm
-    for vg in o.vertex_groups: c.vertex_groups.new(name=vg.name)
+    m=c.modifiers.new("Armature","ARMATURE"); m.object=g_arm   # vertex groups live on the shared mesh
 g_arm.scale=(0.65,)*3; g_arm.location.x=-0.25
 made["Grower"]=(g_arm,[o for o in sc.objects if o.name.startswith("Grower_")])
 # LOD1 and LOD2 off to the side for review; the site picks one per bird by distance.

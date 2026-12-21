@@ -351,13 +351,33 @@ Renders in `design/site/kit-birds-egg/`.
 | `props/drinker.glb`   | A red bell drinker on its cord                                                                  | 17 KB, 188      |
 | `props/pickup.glb`    | A generic teal single-cab pickup, no badges or make                                             | 21 KB, 552      |
 
-**The birds.** Each is a skinned mesh on a 9-bone rig (`Root`, `Body`, `Neck`, `Head`, `Tail`,
-`Wing.L`/`R`, `Leg.L`/`R`; the chick has no tail or comb), at real size: an adult broiler stands
-about 0.4 m. Three clips at 24 fps: `Idle` (2 s, a loop: breathing, head turns, tail), `Peck` (1 s:
-forward and down into the litter, and up), `Walk` (1 s, a loop: legs, a bob, the head forward and
-back). Each clip holds all four rigs' tracks under the same bone names, so it plays on whichever rig
-it's given (`mixer = new AnimationMixer(broilerRig)`). For a flock, clone a rig with
-`SkeletonUtils.clone` and offset each one's clip time so they don't move as one.
+**The birds** (rebuilt in 9.9b, part C): one family. Bodies are soft forms (body, breast, rump,
+neck, head, tail fan) fused by a voxel remesh and reduced to a few large facets; wings are shells
+on the body's curve; combs and wattles have volume; eyes are small dark spheres with a highlight;
+legs have three toes forward and one back. Each is a skinned mesh on a 9-bone rig (`Root`, `Body`,
+`Neck`, `Head`, `Tail`, `Wing.L`/`R`, `Leg.L`/`R`) in three levels of detail on the same skeleton:
+`Broiler_LOD0`–`2`, `Layer_…` (1,500 / 440 / 99 triangles) and `Chick_…` (1,000 / 292 / 87).
+`GrowerRig` is the broiler's own meshes at 0.65 scale, so the family is one shape. Four clips at
+24 fps with anticipation and easing: `Idle` (2 s, loop), `Peck` (1.25 s: a small rise, a strike
+forward and down, a pause, back), `Walk` (1 s, loop) and `Flap` (1.5 s: a crouch, two beats, a
+fold). Each clip carries every rig's tracks under the same bone names; `clipFor` keeps one rig's.
+
+The birds carry no texture: each corner's whole colour (its palette swatch × the feathers'
+gradient, warmer on the back and lighter on the breast × baked occlusion) is in `COLOR_0`, under a
+plain white material, lit on the site. `birds.glb`: 279 KB and 7,496 triangles (budget 450 KB and
+9,000).
+
+**The flock** (`src/lib/3d/flock.ts`, `flock-driver.ts`): birds within 14 m of the camera are
+skinned and animated from a pool of at most 48 (`TIERS`), each on its own clip, offset and pace;
+within 32 m one instanced LOD1 mesh with a cheap peck-bob; beyond, one instanced LOD2 mesh, still.
+Tiers are re-chosen every 0.3 s. Instanced rings use `restGeometry`, the mesh as its bones hold it
+(never `skeleton.pose()`: compression folds a scale into the bind matrices). 200 birds in house A:
+60 fps at 1440 × 900, and 55–60 fps at 390 × 844 under 4× CPU slowdown.
+
+**Rebuild the birds** in Blender (5.3), headless or through the MCP: `scripts/3d/blender/birds.py`
+(with `ATLAS_PATH`), `bake-birds.py` (`BAKE_SAMPLES = 64; FLOOR = 0.4`), `export-animated.py`
+(`GLB_PATH = …; SKIP = ("Floor",); MATERIAL = "BirdColour"`), then compress with meshopt only
+(no texture, no `yarn 3d:prepare`).
 
 **The egg.** `Egg` (the root) holds `EggCup`, `EggShard0`–`2` (the top, which sits on the cup and
 looks whole until it breaks), `EggCrack` (a dark zigzag; its `Crack` morph grows it from nothing to
@@ -389,7 +409,9 @@ screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside&flock=60&chrome=0`.
 postprocessing; the renderer itself does none), one warm key light with PCSS soft shadows (4096² map
 over the compound), a hemisphere fill (sky colour over the red earth's bounce), the bake kept as
 ambient occlusion (`src/lib/3d/materials.ts`), distance fog in the haze colour, bloom on highlights only,
-a light grade (saturation, contrast, vignette) and SMAA. Golden hour: the sun `#ffc07a` at 3.4, 13° up,
+a light grade (saturation, contrast, vignette) and SMAA. The order matters: tone mapping comes before
+the grade, which works in display range; grading the raw HDR image turns bright saturated colours
+(the chick in the sun, red feeders) into NaN, which shows as black. Golden hour: the sun `#ffc07a` at 3.4, 13° up,
 from −150° so it rakes the long side the camera sees; fog `#eebd8c` from 110 to 360 m.
 
 **The sky:** a dome that rises from the horizon colour to the top colour within 16° of the horizon, a
