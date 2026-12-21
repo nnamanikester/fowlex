@@ -8,6 +8,8 @@ import {
   lineAmount,
   type OrderInput,
   type OrderLine,
+  ORDER_STATUSES,
+  type OrderSort,
   type OrderStatus,
   orderTotal,
   orderChicks,
@@ -23,7 +25,7 @@ import type { Pricing } from "@/lib/contracts/rules";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import {
   assertDeliveryCoversPaid,
@@ -216,8 +218,9 @@ async function orderFilter(businessId: string, f: OrderFilters): Promise<Record<
   const bad = (id?: string) => !!id && !Types.ObjectId.isValid(id);
   if (bad(f.customerId) || bad(f.batchId) || bad(f.farmId)) return null;
   const and: Record<string, unknown>[] = [];
-  if (f.customerId) and.push({ customerId: f.customerId });
-  if (f.batchId) and.push({ "lines.batchId": f.batchId });
+  // Ids as ObjectIds: the filter is used by an aggregation too, which doesn't cast.
+  if (f.customerId) and.push({ customerId: new Types.ObjectId(f.customerId) });
+  if (f.batchId) and.push({ "lines.batchId": new Types.ObjectId(f.batchId) });
   if (f.status) and.push({ status: f.status });
   if (f.farmId) {
     const batches = await BatchModel.find({ businessId, farmId: f.farmId }, { _id: 1 })
@@ -257,15 +260,56 @@ async function orderFilter(businessId: string, f: OrderFilters): Promise<Record<
   return and;
 }
 
+/** Every order matching, in the order asked for, `_id` breaking ties so pages never repeat or skip. */
+async function sortedOrders(match: Record<string, unknown>, sort: SortAsk<OrderSort>, ask: PageAsk) {
+  // Stored fields sort straight after the match (an index can serve them); the day and the
+  // status's place are worked out first.
+  const stored = { number: "number", total: "totalKobo" } as Record<OrderSort, string | undefined>;
+  const worked = {
+    date: { $ifNull: ["$deliveredOn", "$deliveryDate"] },
+    status: { $indexOfArray: [ORDER_STATUSES, "$status"] },
+  } as Record<OrderSort, unknown>;
+  const field = stored[sort.sort] ?? "_key";
+  const [found] = await SalesOrderModel.aggregate<{ rows: Doc[]; total: { n: number }[] }>([
+    { $match: match },
+    ...(field === "_key" ? [{ $addFields: { _key: worked[sort.sort] } }] : []),
+    { $sort: { [field]: sort.dir, _id: sort.dir } },
+    {
+      $facet: {
+        rows: [{ $skip: skipOf(ask) }, { $limit: ask.size }, { $unset: "_key" }],
+        total: [{ $count: "n" }],
+      },
+    },
+  ]);
+  return { docs: found.rows, total: found.total[0]?.n ?? 0 };
+}
+
 /**
  * A page of orders in `listOrders`'s order: those still to deliver first (soonest first), then the
  * rest newest first. Read from the database a page at a time: the ones to deliver, then the rest
- * from where they end. A period keeps every order still to deliver, whatever its day.
+ * from where they end. A period keeps every order still to deliver, whatever its day. With a
+ * `sort` (one of `ORDER_SORTS`), every order matching is in that order instead.
  */
-export async function pageOrders(businessId: string, f: OrderFilters, ask: PageAsk): Promise<Paged<OrderView>> {
+export async function pageOrders(
+  businessId: string,
+  f: OrderFilters,
+  ask: PageAsk,
+  sort?: SortAsk<OrderSort>,
+): Promise<Paged<OrderView>> {
   await connectDb();
   const and = await orderFilter(businessId, f);
   if (!and) return pagedOf([], 0, ask);
+  if (sort) {
+    const period = f.period
+      ? [{ $or: [{ status: "pending" }, { status: { $ne: "pending" }, ...wentIn(f.period.from, f.period.to) }] }]
+      : [];
+    const { docs, total } = await sortedOrders(
+      { businessId: new Types.ObjectId(businessId), ...(and.length + period.length && { $and: [...and, ...period] }) },
+      sort,
+      ask,
+    );
+    return pagedOf(await views(businessId, docs), total, ask);
+  }
   const pendingQ = { businessId, $and: [...and, { status: "pending" }] };
   const restQ = {
     businessId,

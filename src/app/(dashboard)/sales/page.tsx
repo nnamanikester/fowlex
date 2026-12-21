@@ -19,8 +19,8 @@ import { eggTrayPrice } from "@/lib/layers/price";
 import { listCustomers } from "@/lib/customers/service";
 import { breakEvens } from "@/lib/batches/costs";
 import { requestToday } from "@/lib/page-data";
-import { oneParam, pageParam } from "@/lib/paging";
-import { ORDER_STATUSES, type OrderStatus } from "@/lib/sales/rules";
+import { oneParam, pageParam, sortParam } from "@/lib/paging";
+import { ORDER_SORTS, ORDER_STATUSES, type OrderStatus } from "@/lib/sales/rules";
 import { getOrder, ordersForInsights, pageOrders } from "@/lib/sales/service";
 import { paystackMode } from "@/lib/paystack/client";
 import { sellable as freeBirds, shopSettings } from "@/lib/shop/service";
@@ -63,6 +63,8 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
         user.businessId,
         { ...filters, farmId: filters.farm, period: { from: period.from, to: period.to } },
         { page: pageParam(query.page), size: 50 },
+        // A column's order from the address (anything it can't sort by is left off).
+        sortParam(query.sort, query.dir, ORDER_SORTS),
       ),
       ordersForInsights(user.businessId, { from: period.previous.from, to: period.to }),
       openId ? getOrder(user.businessId, openId) : null,
