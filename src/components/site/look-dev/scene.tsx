@@ -18,6 +18,7 @@ import { ToneMappingMode } from "postprocessing";
 import { Suspense, useMemo, useRef } from "react";
 
 import { Flock } from "./flock";
+import { EggStage } from "./egg";
 import { BirdStage } from "./stage";
 import { BackSide, Color, MathUtils } from "three";
 
@@ -39,6 +40,11 @@ function useAsset(url: string) {
 function FarmFlock({ count }: { count: number }) {
   const gltf = useAsset(ASSETS.birds);
   return <Flock gltf={gltf} count={count} />;
+}
+
+function Egg({ progress }: { progress?: number }) {
+  const gltf = useAsset(ASSETS.egg);
+  return <EggStage gltf={gltf} progress={progress} />;
 }
 
 function Stage({ clip, angle, time }: { clip: ClipName; angle?: number; time?: number }) {
@@ -204,7 +210,7 @@ function Farm({ flock }: { flock: number }) {
   );
 }
 
-export type StageOptions = { clip: ClipName; angle?: number; time?: number };
+export type StageOptions = { clip: ClipName; angle?: number; time?: number; progress?: number };
 
 export function LookDevScene({
   mood,
@@ -225,9 +231,15 @@ export function LookDevScene({
       <SoftShadows size={14} samples={12} focus={0.4} />
       <Camera shot={shot} />
       <Sky look={look} />
-      <Lights look={look} extent={shot === "birds" ? 1.5 : 70} />
+      <Lights look={look} extent={shot === "egg" ? 0.4 : shot === "birds" ? 1.5 : 70} />
       <Suspense fallback={null}>
-        {shot === "birds" ? <Stage clip={stage.clip} angle={stage.angle} time={stage.time} /> : <Farm flock={flock} />}
+        {shot === "egg" ? (
+          <Egg progress={stage.progress} />
+        ) : shot === "birds" ? (
+          <Stage clip={stage.clip} angle={stage.angle} time={stage.time} />
+        ) : (
+          <Farm flock={flock} />
+        )}
       </Suspense>
       <Meter onFps={onFps} />
 

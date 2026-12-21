@@ -179,15 +179,15 @@ Sizes are the GLB on disk after compression (KB = 1,024 bytes); triangles are wh
 (an instanced mesh counts once per instance). They live in `src/lib/3d/budget.ts`, and
 `scripts/3d/budget.mts` checks every GLB under `public/3d` against them.
 
-| Section            | File(s)                   | Size     | Triangles | Textures                                  |
-| ------------------ | ------------------------- | -------- | --------- | ----------------------------------------- |
-| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap     |
-| The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each |
-| The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | the atlas; shell pieces and a crack morph |
-| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                             |
-| Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                           |
-| The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12) |
-| The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)     |
+| Section            | File(s)                   | Size     | Triangles | Textures                                           |
+| ------------------ | ------------------------- | -------- | --------- | -------------------------------------------------- |
+| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap              |
+| The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each          |
+| The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | vertex colours; shell pieces and a crack attribute |
+| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                                      |
+| Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                                    |
+| The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12)          |
+| The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)              |
 
 The light version isn't 3D and isn't checked by this script; Lighthouse CI holds it (9.16). A new
 kind of file gets its budget in `BUDGETS` first, or the check fails.
@@ -343,7 +343,7 @@ Renders in `design/site/kit-birds-egg/`.
 | File                  | What it is                                                                                      | Size, triangles |
 | --------------------- | ----------------------------------------------------------------------------------------------- | --------------- |
 | `birds.glb`           | `ChickRig`, `GrowerRig`, `BroilerRig`, `LayerRig`: chick, grower and white broiler, brown layer | 102 KB, 1,794   |
-| `egg.glb`             | The hero egg (6 cm) and the chick that hatches from it                                          | 39 KB, 1,002    |
+| `egg.glb`             | The hero egg (6 cm), its four cap pieces and the chick that hatches                             | 106 KB, 4,918   |
 | `props/egg-tray.glb`  | A paper pulp tray of 30 brown eggs (30 cm square)                                               | 35 KB, 1,692    |
 | `props/egg-crate.glb` | A green plastic tray of 30                                                                      | 39 KB, 1,740    |
 | `props/feed-bag.glb`  | A 25 kg woven feed bag, cream with a green band, no brand                                       | 17 KB, 228      |
@@ -379,18 +379,50 @@ Tiers are re-chosen every 0.3 s. Instanced rings use `restGeometry`, the mesh as
 (`GLB_PATH = …; SKIP = ("Floor",); MATERIAL = "BirdColour"`), then compress with meshopt only
 (no texture, no `yarn 3d:prepare`).
 
-**The egg.** `Egg` (the root) holds `EggCup`, `EggShard0`–`2` (the top, which sits on the cup and
-looks whole until it breaks), `EggCrack` (a dark zigzag; its `Crack` morph grows it from nothing to
-the whole line) and `EggChick`. One clip, `Hatch` (3 s, play once): the egg wobbles while the crack
-grows (to 1.2 s), the shards lift, tip out and land beside the cup (1.25–1.9 s), and the chick,
-curled small inside, rises with a soft squash and stretch and stands in the cup (to 3 s). Scale the
-root up for the hero shot. Animated meshes sit in unnamed child nodes of their named nodes; the
-`Crack` weights target `EggCrack`'s mesh.
+**The hero egg** (rebuilt in 9.9b, part D). A 6 cm brown egg: `EggCup` (the bottom, below a zigzag
+ring at 62% of its height), `EggPiece0`–`3` (the cap, in four pieces that part along meridians) and
+`EggChick` (birds.py's chick, skinned, with a `Blink` shape key). The shell is solid (0.7 mm, cream on
+its inside and cut edges, the inner membrane) and cut exactly along the crack lines, with the egg's
+own normals on its outside, so the pieces shade as one egg until they part. The cracks are thin
+ribbons on the shell; each corner's `_CRACKT` says when it shows (0–1, spreading from the impact
+point; −1 the outside, −2 the inside and cut edges).
 
-**Made by** `scripts/3d/blender/birds.py`, `egg.py` (after `birds.py`: it copies the chick) and
-`props.py`, baked by `bake-objects.py` and exported by `export-animated.py` (the props one file each,
-centred), then step 8. Bake the birds in rest pose (the script does), the egg's shell at frame 1 and
-its chick at frame 72, standing in the open: baked inside the closed shell it comes out dark.
+One clip, `Hatch` (24 fps, 168 frames, 7 s), driven by progress, never played:
+
+| Frames  | What happens                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| 6–47    | three wobbles, each stronger, and the cracks spread a third further with each                             |
+| 48–62   | the chick pushes the cap up (still whole: the pieces move together), then shoves it off                   |
+| 62–168  | the pieces fall under a rigid-body simulation, baked to keys: they bounce once and settle, never floating |
+| 62–96   | the chick climbs onto the rim on the camera's right, then unfolds there to about the egg's height         |
+| 96–112  | it hops down beside the egg                                                                               |
+| 112–168 | it shakes (112–130), blinks (136, 151) and looks left, then right                                         |
+
+The script checks every other frame that no chick vertex is inside the cup's wall or (before the
+cap goes) above the ring outside the lifted cap, and prints any frame that clips (none today).
+
+**On the site** (`src/lib/3d/hatch.ts`, `hatch-driver.ts`, `egg-shell.ts`): `hatchAt(progress)` maps
+0–1 evenly onto the clip and gives the crack's reach (stepped with the wobbles: 0.34, 0.68, 1), whether
+it has broken, and how much dust to show. 9.11 passes scroll progress; without it the egg plays an
+idle loop (`loopProgress`: the hatch, two seconds on the chick, again). `HatchDriver` copies the
+scene with `SkeletonUtils.clone` (a plain copy leaves the chick bound to the original's bones), holds
+the clip at that time with `mixer.setTime`, and gives the shell its material: the loaded one plus, in
+its shader, the cracks (a crack corner is discarded until the reach passes its `_CRACKT`), fine brown
+speckles (a few cells of a 3D grid at 1,400 per metre, darkened by 35%), a wrap term that warms the
+side away from the light (the shell colour × (1, 0.82, 0.62) × 0.35, growing toward the silhouette), and a warm fresnel rim (`#ffc78c` × 1.6, cubed) bright
+enough to bloom, on the outside only: the cut edges sit side-on to the eye and would glow at every
+seam. Dust: 70 soft points in a slanting beam over the egg, additive, never bright enough to bloom,
+that drift in once the shell gives.
+
+**Made by** `scripts/3d/blender/birds.py`, `egg.py` (after `birds.py`: it runs birds.py's helpers
+for the chick) and `props.py`, baked by `bake-objects.py` and exported by `export-animated.py` (the
+props one file each, centred), then step 8. The egg: run `egg.py`, then `bake-egg.py` (with
+`BAKE_BIRDS` set to `bake-birds.py`'s path; it bakes at frame 1 with the chick in rest pose, and gives
+the outside corners on each cut the colour of their neighbours, since occlusion at a cut is wrong),
+then `export-animated.py` with `MATERIAL = ""` (keep each mesh's own material: `EggShell` and
+`BirdColour`), then compress with `--resample false` as well: resampling thins the keys to a
+tolerance that opens gaps between the pieces at this scale. Headless works:
+`Blender -b --factory-startup --python <a runner that execs the three>`.
 
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
@@ -403,7 +435,9 @@ The kits are judged as the site will show them, on the real web stack, not in fl
 React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt, and KTX2
 through the Basis transcoder served from `public/3d/basis`). It shows the farm, a flock of broilers in
 house A, the pickup and props; pick the time of day and the shot, and it shows the frame rate. For
-screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside&flock=60&chrome=0`.
+screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside|yard|birds|egg&flock=60&chrome=0`; the
+birds take `clip`, `angle` and `t` (seconds), and the egg `p` (its progress, 0–1; without it, the
+idle loop).
 
 **The recipe** (`src/lib/3d/look.ts`, exact values for each time of day): AgX tone mapping (through
 postprocessing; the renderer itself does none), one warm key light with PCSS soft shadows (4096² map
