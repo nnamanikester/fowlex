@@ -26,6 +26,7 @@ const NOT_A_LIST: Record<string, string> = {
   "activity/unread": SUMMARY,
   "admin/announcements/[id]": ONE,
   "admin/audit/[id]": ONE,
+  "admin/businesses/export": FILE,
   "admin/businesses/[id]/billing": ONE,
   "admin/businesses/[id]/features": ONE,
   "admin/businesses/[id]/people/[userId]/photo": FILE,
@@ -49,6 +50,7 @@ const NOT_A_LIST: Record<string, string> = {
   "admin/settings/support/sla": SUMMARY,
   "admin/staff/[id]": ONE,
   "admin/subscriptions/[businessId]": ONE,
+  "admin/subscriptions/desk/export": FILE,
   "admin/subscriptions/forecast": SUMMARY,
   "admin/support/[id]": ONE,
   "admin/support/[id]/screenshot": FILE,
@@ -144,7 +146,7 @@ const BY_CURSOR: Record<string, string> = {
  * Lists still to page. Each is moved to paging in its own PR, and leaves this list when it does:
  * the test fails if one here already pages, so the list only shrinks.
  */
-const NOT_YET: string[] = ["admin/businesses", "admin/subscriptions/desk"];
+const NOT_YET: string[] = [];
 
 const API = join(process.cwd(), "src/app/api");
 function routes(dir = API): string[] {
@@ -186,6 +188,9 @@ describe("list APIs (7.12)", () => {
       expect.arrayContaining([
         "admin/announcements",
         "admin/audit",
+        "admin/businesses",
+        "admin/deals",
+        "admin/subscriptions/desk",
         "admin/businesses/[id]/timeline",
         "admin/data-requests",
         "admin/deals",

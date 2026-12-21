@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DELETE as remove } from "./businesses/[id]/features/[key]/route";
 import { GET as read, POST as set } from "./businesses/[id]/features/route";
+import { GET as exportCsv } from "./businesses/export/route";
 import { GET as list } from "./businesses/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
@@ -74,6 +75,41 @@ describe("the businesses routes", () => {
     expect(found.businesses.map((b: { name: string }) => b.name)).toEqual(["Harbour Birds"]);
     // Search text is taken literally.
     expect((await (await list(json("GET", "/api/businesses?q=.*"))).json()).businesses).toEqual([]);
+  });
+
+  it("answer a page of businesses with the total, and refuse a page that can't be", async () => {
+    await businesses();
+    await signInAs("read_only");
+    const second = await (await list(json("GET", "/api/businesses?page=2&size=1"))).json();
+    expect(second).toMatchObject({ total: 2, page: 2, size: 1, counts: { all: 2 } });
+    expect(second.businesses.map((b: { name: string }) => b.name)).toEqual(["Harbour Birds"]);
+    expect((await list(json("GET", "/api/businesses?size=500"))).status).toBe(400);
+  });
+
+  it("sort the whole list by a field the database orders, and refuse one it can't", async () => {
+    await businesses();
+    await signInAs("read_only");
+    const desc = await (await list(json("GET", "/api/businesses?sort=name&dir=desc&size=1"))).json();
+    expect(desc.businesses.map((b: { name: string }) => b.name)).toEqual(["Harbour Birds"]);
+    expect(desc.total).toBe(2);
+    const refused = await list(json("GET", "/api/businesses?sort=mrr"));
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error.field).toBe("sort");
+  });
+
+  it("export every business that matches as CSV, in its order, and keep the export in the audit log", async () => {
+    await businesses();
+    expect((await exportCsv(json("GET", "/api/businesses/export"))).status).toBe(401);
+    const staff = await signInAs("sales");
+    const res = await exportCsv(json("GET", "/api/businesses/export?sort=name&dir=desc&q=a"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("Content-Disposition")).toContain("fowlex-businesses.csv");
+    const lines = (await res.text()).trim().split("\r\n");
+    expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(['"Harbour Birds"', '"Green Acres"']);
+    const audit = await AdminAuditModel.findOne({ action: "businesses.read", kind: "export" }).lean();
+    expect(audit).toMatchObject({ adminId: staff._id, after: { list: "businesses", q: "a", sort: "name", dir: -1 } });
+    expect((await exportCsv(json("GET", "/api/businesses/export?sort=owner"))).status).toBe(400);
   });
 
   it("let staff with features.override switch payroll on for a Starter business, with a reason, and audit it", async () => {

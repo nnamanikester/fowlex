@@ -31,7 +31,7 @@ function sources(dir = path.join(process.cwd(), "src")): string[] {
  * `feature: "analytics"` in a nav item.
  */
 const FEATURE_NAMES = [
-  /\b(?:requireFeature|requireSessionWith|planAllows|allows|hasFeature|featureLocked)\(\s*(?:[^,()"'`]+,\s*)?["'`]([A-Za-z_]+)["'`]/g,
+  /\b(?:requireFeatureOrPaused|requireFeature|requireSessionWith|planAllows|allows|hasFeature|featureLocked)\(\s*(?:[^,()"'`]+,\s*)?["'`]([A-Za-z_]+)["'`]/g,
   /\bfeature=["']([A-Za-z_]+)["']/g,
   /\bfeature:\s*["']([A-Za-z_]+)["']/g,
 ];

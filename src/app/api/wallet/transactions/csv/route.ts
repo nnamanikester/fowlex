@@ -1,7 +1,7 @@
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
 import { csvDownload } from "@/lib/csv-stream";
 import { sortAsk } from "@/lib/paging";
-import { requireFeature } from "@/lib/plans/guard";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
 import {
   categoryLabel,
   WALLET_SORTS,
@@ -17,7 +17,7 @@ import {
  */
 export const GET = apiRoute(async (request: Request) => {
   const user = await requirePermission("wallet.read");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const params = new URL(request.url).searchParams;
   const sort = sortAsk(params, WALLET_SORTS);
   const filters = walletFiltersOf(params);

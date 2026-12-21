@@ -87,6 +87,8 @@ const DESK = {
   size: 50,
   total: 3,
   counts: { all: 3, active: 1, scheduled: 1, ending: 1, ended: 1 },
+  // Over every deal in the view (more than this page), so not what the rows shown add up to.
+  sums: { forgoneMonthlyKobo: 2_400_000, forgoneTotalKobo: 99_000_000 },
   strip: { active: 1, forgoneMonthlyKobo: 2_400_000, forgoneTotalKobo: 28_800_000, endingSoon: 1, byMonth: months },
 };
 const TERMS = {
@@ -195,6 +197,8 @@ describe("the Deals desk (the deals redo)", () => {
     expect(stripMonth).toBe("₦24,000");
     expect(within(totals).getByText(stripMonth!)).toBeTruthy();
     expect(within(totals).queryByText("₦34,000")).toBeNull();
+    // Forgone in all: the server's total over the whole view, not the page's rows added up.
+    expect(within(totals).getByText("₦990,000")).toBeTruthy();
     expect(table.getByText("Yearly payments")).toBeTruthy();
     expect(table.getByText("1 Dec 2026 – 30 Dec 2026")).toBeTruthy();
     expect(table.getByText(/ended 10 Dec 2026/)).toBeTruthy();

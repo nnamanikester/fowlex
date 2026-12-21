@@ -124,6 +124,13 @@ describe("the Deals desk", () => {
     expect(after.strip.byMonth.at(-1)).toMatchObject({ kobo: 14_400_000 });
     expect(after.strip.byMonth.at(-2)).toMatchObject({ kobo: 12_000_000 });
     expect(after.strip.byMonth.at(0)!.kobo).toBe(0);
+    // The table's totals row covers every deal in the view, not just the page: on a page past
+    // the last, with no rows shown, it's the same.
+    expect(after.sums.forgoneTotalKobo).toBe(26_401_000);
+    const past = await asAdmin(() => dealDesk({ size: 5, page: 9 }));
+    expect(past.rows).toEqual([]);
+    expect(past.sums).toEqual(after.sums);
+    expect(past.sums.forgoneMonthlyKobo).toBe(after.strip.forgoneMonthlyKobo);
   });
 
   it("gives a business's terms to price a new deal against", async () => {

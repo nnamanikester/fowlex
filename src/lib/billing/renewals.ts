@@ -1,6 +1,7 @@
 import "server-only";
 
 import { chargeDue } from "./charge";
+import { refreshHealth } from "@/lib/admin/businesses";
 import { takeMetricSnapshot } from "@/lib/admin/snapshots";
 import { withoutSuspended } from "@/lib/businesses/standing";
 import { sendDealEndingNotices } from "./deals";
@@ -71,6 +72,8 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
   const deletionsScheduled = await scheduleDeletions(now, origin);
   // Fowlex's income into the platform wallet: any paid subscription not posted yet.
   const posted = await postBillingPayments(now);
+  // Every business's health for the console's Businesses list: its last charge, its use falling.
+  const health = await refreshHealth(undefined, now);
   // How Fowlex stands today, for the console's dashboard (after the day's charges).
   const snapshot = await takeMetricSnapshot(now);
   return {
@@ -84,6 +87,7 @@ export async function runBilling(now = new Date(), origin = appOrigin()) {
     invoicesSent,
     deletionsScheduled,
     posted,
+    health,
     snapshot: snapshot.day,
   };
 }

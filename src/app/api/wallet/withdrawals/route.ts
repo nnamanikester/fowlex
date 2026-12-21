@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { bodyOf } from "@/lib/request-body";
 import { apiRoute, requireRole } from "@/lib/auth/guard";
-import { requireFeature } from "@/lib/plans/guard";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
 import { deviceOf } from "@/lib/wallets/security";
 import { requestWithdrawal, WITHDRAWALS_PAGE, withdrawPanel } from "@/lib/wallets/withdrawals";
 import { pageAsk } from "@/lib/paging";
@@ -13,7 +13,7 @@ import { pageAsk } from "@/lib/paging";
  */
 export const GET = apiRoute(async (request: Request) => {
   const user = await requireRole("owner", "finance");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const ask = pageAsk(new URL(request.url).searchParams, { size: WITHDRAWALS_PAGE });
   return NextResponse.json(await withdrawPanel(user, new Date(), ask));
 });
@@ -24,7 +24,7 @@ export const GET = apiRoute(async (request: Request) => {
  */
 export const POST = apiRoute(async (request: Request) => {
   const user = await requireRole("owner", "finance");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const body = await bodyOf(request);
   return NextResponse.json(await requestWithdrawal(user, body, deviceOf(request)), { status: 201 });
 });

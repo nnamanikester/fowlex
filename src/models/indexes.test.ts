@@ -47,6 +47,7 @@ const ALLOWED: Record<string, string> = {
   'Subscription {"status":1,"graceEndsAt":1}': "The billing job: grace ending, across businesses.",
   'Subscription {"status":1,"nextRetryAt":1}': "The billing job: retries due, across businesses.",
   'Subscription {"status":1,"trialEndsAt":1}': "The billing job: trials ending, across businesses.",
+  'Subscription {"nextChargeAt":1}': "The console's Subscriptions desk, sorted by next charge, across businesses.",
   'Deal {"endsAt":1,"endNoticeSentAt":1}': "The billing job: deals ending, across businesses.",
   'BillingInvoice {"emailedAt":1}': "The billing job: invoices still to email, across businesses.",
   'RecurringExpense {"active":1,"nextDue":1}': "The recurring job: repeats due, across businesses.",

@@ -1,11 +1,11 @@
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { requireFeature } from "@/lib/plans/guard";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
 import { walletStatement, walletStatementCsv, walletStatementPdf } from "@/lib/wallets/statement";
 
 /** The wallet's statement for `?from=…&to=…`, as a PDF in the business's brand, or `&format=csv`. */
 export const GET = apiRoute(async (request: Request) => {
   const user = await requirePermission("wallet.read");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const params = new URL(request.url).searchParams;
   const range = { from: params.get("from") ?? undefined, to: params.get("to") ?? undefined };
   const headers = { "Cache-Control": "private, no-store" };

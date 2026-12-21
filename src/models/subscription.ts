@@ -86,6 +86,8 @@ schema.index({ status: 1, trialEndsAt: 1 });
 // Its retries and grace days running out.
 schema.index({ status: 1, nextRetryAt: 1 });
 schema.index({ status: 1, graceEndsAt: 1 });
+// The console's Subscriptions desk, sorted by next charge across businesses.
+schema.index({ nextChargeAt: 1 });
 
 export type Subscription = InferSchemaType<typeof schema> & BusinessBase;
 export type SubscriptionDocument = HydratedDocument<Subscription, SoftDeleteMethods>;
