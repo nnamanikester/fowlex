@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Generated reports.
     "coverage/**",
     "playwright-report/**",
+    // Vendored: three.js's Basis transcoder, served as it ships (public/3d/basis).
+    "public/3d/basis/**",
   ]),
 ]);
 
