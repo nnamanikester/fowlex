@@ -850,3 +850,68 @@ the best consoles.
 
 - The page needs `plans.edit` or `support.reply`, and each section shows only to the role that may change it.
 - Saving checks the same permissions on the server.
+
+### Audit (7.12)
+
+**Jobs.**
+
+- **When something looks wrong:** who changed this, when, from where, and why.
+- **Tracing:** everything one person did, everything about one business or record, and everything one action did, including what it changed in the business's own records.
+- **Answering an auditor:** a page they can filter, search and export.
+
+**Audit of the old page.**
+
+- It showed raw JSON ("{"priceKobo":1} → {"priceKobo":2}") in a cut-off column.
+- At most 500 rows, read all at once and searched in the browser.
+- Filtering by business meant pasting its id.
+- No views, no way to open a row, and nothing linked to the person, business or record.
+- Rows didn't say which request wrote them.
+
+**Layout.**
+
+- **Views with counts:** Everything, Changes, Sign-ins, Risky (the changes `RISKY` lists).
+- **Filters, all in the address:**
+  - Days (any day until chosen).
+  - Person.
+  - Action.
+  - Business, found by name.
+  - Record, request and business arriving from a trace; each shows as a chip you can clear.
+- **Search:** names, emails, reasons, kinds, records, addresses and request ids.
+- Saved views keep any mix of filters.
+- **Rows in words:** "Sade Admin changed the billing settings", "who@x.ng failed to sign in (password)", "Ada Obi refunded a payment (partial) for Harbour Birds". A kind with words of its own replaces the permission's words, since Settings is done under `plans.edit`. The reason sits under the sentence, the record has its own column, and From shows the device in words ("Chrome on macOS") and the address.
+- **A row's panel:**
+  - **What happened, and when.**
+  - **Why:** the reason.
+  - **Who:** links to their staff page and to everything they did.
+  - **The business:** links to its page and to everything about it.
+  - **The record:** links to its page when it has one (a message, a guide, a support thread, a staff member, Settings) and to everything about it.
+  - **From:** the device, the address and the full user agent.
+  - **The request id:** with a copy button.
+  - **Before and after, side by side** (stacked on a phone): the JSON in colour, with each changed field's lines marked red before and green after, and a copy button on each.
+  - **The same action:** the other rows it wrote (a link to them all), and what it changed in the business's own records, read from the activity log by the same id ("Changed billing payment “FWX-2026-000012” (refundedKobo)").
+- **Paging:**
+  - From the server, 50 a page, with the total ("1–50 of 1,240").
+  - Next follows a cursor (the last row's time and id), so new rows arriving don't shift the pages; Previous goes back to the cursor it came from.
+  - A page opened from a link goes by its number.
+
+**Data.**
+
+- **`AdminAudit.requestId`:** the console request's `opId` (`currentOp()`), written by `adminAction` and `logAdminEvent`.
+  - Every row one request writes shares it, as do the business's activity-log rows it changed.
+  - Rows from before have none: the panel says so. Nothing to migrate.
+- **Indexes:**
+  - `AdminAudit {target.type, target.id, at}` and `{requestId}`.
+  - `AuditLog {opId}`, for the trace.
+- **The device and address** were already kept (`ip`, `userAgent`).
+
+**API.**
+
+- **`GET /api/admin/audit`:**
+  - Takes `view`, `admin`, `action`, `business`, `type`, `record`, `request`, `q`, `from` and `to`, then `cursor` or `page`, and `size` (50 by default, at most 200).
+  - Returns `rows` (without the values), `total`, `size`, `page`, `next`, `counts` and `staff`.
+- **`GET /api/admin/audit/[id]`:** one row with `before`, `after`, `sameRequest` and `records`.
+- Both need `audit.read`.
+
+**Speed.** A test fills the log with 10,000 rows and checks that the first page, with its total and the views' counts, comes back in under a second.
+
+**What's new (from 7.11).** The sheet has a × at the top and Skip beside the dots before the last slide, so a phone always has a way out. Both put it away, like Got it.

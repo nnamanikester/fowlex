@@ -15,9 +15,9 @@ import {
 import { takeMetricSnapshot } from "./snapshots";
 import { defaultMetricOf } from "./dashboard-keys";
 import { customRange, periodRange } from "@/lib/analytics/period";
-import { today as lagosToday } from "@/lib/dates";
 import { listSubscriptions, monthlyKobo } from "@/lib/billing/admin";
 import { priceOf } from "@/lib/billing/price";
+import { today as lagosToday } from "@/lib/dates";
 import { createBusiness } from "@/lib/businesses/service";
 import { createPlan, type PlanView } from "@/lib/plans/service";
 import { credit } from "@/lib/wallets/ledger";
@@ -163,6 +163,7 @@ describe("the dashboard's monthly revenue (plan step 7.1)", () => {
     // ₦25,000 + Growth yearly for 3 farms (₦650,000) × 80% ÷ 12 + ₦10,000 + ₦50,000 + ₦0 + ₦25,000.
     expect(expected).toBe(2_500_000 + 4_333_333 + 1_000_000 + 5_000_000 + 2_500_000);
 
+    // Lagos's day, as the dashboard's: from 23:00 UTC it's already tomorrow there.
     const today = lagosToday();
     const { metrics, byPlan } = await companyMetrics(periodRange("last-30", today));
     expect(metrics.mrr.value).toBe(expected);

@@ -47,6 +47,8 @@ schema.index({ farmId: 1, createdAt: -1 });
 schema.index({ businessId: 1, createdAt: -1 });
 schema.index({ farmId: 1, model: 1, docId: 1 });
 schema.index({ farmId: 1, opId: 1 });
+// The console's audit trace: what one console request (its `opId`) changed, in any business.
+schema.index({ opId: 1 });
 
 export type AuditLog = InferSchemaType<typeof schema> & {
   _id: Types.ObjectId;
