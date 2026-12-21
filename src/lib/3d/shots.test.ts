@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { framingFor, horizonAt, PHONE_ASPECT, SHOTS } from "./shots";
+import { framingFor, horizonAt, PHONE_ASPECT, SHOT_NAMES, shotOf, SHOTS } from "./shots";
 
 describe("the camera for each shot", () => {
   it("gives a phone held upright its own framing, and anything wider the desktop one", () => {
@@ -30,5 +30,13 @@ describe("where the horizon falls", () => {
     expect(horizonAt(level)).toBeCloseTo(0.5, 6);
     expect(horizonAt({ ...level, target: [0, 0, -10] })).toBeLessThan(0.5);
     expect(horizonAt({ ...level, target: [0, 4, -10] })).toBeGreaterThan(0.5);
+  });
+});
+
+describe("choosing a shot", () => {
+  it("takes a known shot and falls back to the hero", () => {
+    for (const name of SHOT_NAMES) expect(shotOf(name)).toBe(name);
+    expect(shotOf("drone")).toBe("hero");
+    expect(shotOf(undefined)).toBe("hero");
   });
 });
