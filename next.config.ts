@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-import { securityHeaders } from "./src/lib/security/headers";
+import { headerRules } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   // The plan lives on Billing now (with what it includes, how much is used, and paying).
   // HSTS, no framing, nosniff, a content security policy and the browser features a page may use.
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders({ dev: process.env.NODE_ENV !== "production" }) }];
+    return headerRules({ dev: process.env.NODE_ENV !== "production" });
   },
   async redirects() {
     return [{ source: "/settings/plan", destination: "/settings/billing", permanent: false }];

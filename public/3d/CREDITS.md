@@ -39,3 +39,17 @@ Not served. Recraft images are made on Fowlex's Recraft account, Recraft V4.1 ra
 
 Not used: a Recraft V3 custom style made from three of the mood renders, and one frame made with it;
 it copied the blockout too literally. It was replaced by the V4 style made from the concept frames.
+
+## Look development (`design/site/look-dev/`, 9.9b)
+
+The comparison with the reference sites is kept outside the repo: their frames are other studios' work.
+
+| File                                      | What it is                                                   | Source                          | Licence |
+| ----------------------------------------- | ------------------------------------------------------------ | ------------------------------- | ------- |
+| `before-hero-*.webp`, `after-hero-*.webp` | The golden-hour hero on the look-dev page, desktop and phone | Made by Fowlex: `/dev/look-dev` | Fowlex  |
+
+## Code served with the 3D
+
+| File                       | What it is                                        | Source                                                | Licence    |
+| -------------------------- | ------------------------------------------------- | ----------------------------------------------------- | ---------- |
+| `basis/basis_transcoder.*` | The Basis Universal transcoder, for KTX2 textures | three.js 0.187 (`examples/jsm/libs/basis`), unchanged | Apache-2.0 |
