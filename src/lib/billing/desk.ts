@@ -1,46 +1,75 @@
 import "server-only";
 
-import { type BookEntry, monthlyOf, subscriptionBook } from "./book";
+import { Types } from "mongoose";
+
+import {
+  type BookEntry,
+  type DealsInForce,
+  dealsInForce,
+  EARNING,
+  monthlyFor,
+  monthlyOf,
+  subscriptionBook,
+} from "./book";
 import { manageSubscription } from "./admin";
 import { businessBilling } from "./console";
-import { platformSettings } from "./platform";
+import { platformSettings, type PlatformSettingsView } from "./platform";
 import { priceOf } from "./price";
 import { quoteFor } from "./quote";
-import { isPastDue } from "./status";
+import { type Interval, PAST_DUE_STATUSES, type SubscriptionStatus } from "./status";
 import { REASON_MIN } from "@/lib/admin/audit";
 import { consoleTitle } from "@/lib/admin/business-profile";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, pagedOf, skipOf } from "@/lib/paging";
+import { type PlanView, toPlanView } from "@/lib/plans/service";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BillingInvoiceModel } from "@/models/billing-invoice";
+import { BusinessModel } from "@/models/business";
+import { PlanModel } from "@/models/plan";
+import { SubscriptionModel } from "@/models/subscription";
 
 /**
- * The console's Subscriptions desk (the subscriptions redo): every subscription priced now (the
- * subscription book), in views with counts, narrowed by filters in the address, with the revenue
- * of what's shown; the renewals due in the next 30 days, priced as each will be charged; changes to
- * many at once; and one subscription in full.
+ * The console's Subscriptions desk (the subscriptions redo): every subscription, in views with
+ * counts, narrowed by filters in the address and read a page at a time from the database (7.12),
+ * with the revenue of everything shown; the renewals due in the next 30 days, priced as each will
+ * be charged; changes to many at once; and one subscription in full.
  */
 
 const DAY = 86_400_000;
 
-/** Each view: which subscriptions it holds. */
+type Filter = Record<string, unknown>;
+const and = (...filters: Filter[]): Filter => {
+  const kept = filters.filter((f) => Object.keys(f).length);
+  return kept.length === 0 ? {} : kept.length === 1 ? kept[0] : { $and: kept };
+};
+const oid = (id: string) => new Types.ObjectId(id);
+
+/** Each view: which subscriptions it holds, as a query (with the deals in force now). */
 export const VIEWS = {
-  all: () => true,
-  active: (e: BookEntry) => e.status === "active" && !e.paused,
-  trialing: (e: BookEntry) => e.status === "trialing",
-  trial_ending: (e: BookEntry, now: Date) =>
-    e.status === "trialing" && !!e.trialEndsAt && e.trialEndsAt.getTime() - now.getTime() <= 7 * DAY,
+  all: () => ({}),
+  active: () => ({ status: "active", pausedAt: null }),
+  trialing: () => ({ status: "trialing" }),
+  trial_ending: (now: Date) => ({
+    status: "trialing",
+    trialEndsAt: { $ne: null, $lte: new Date(now.getTime() + 7 * DAY) },
+  }),
   // As the dashboard and the Businesses view count it: past due or in grace.
-  past_due: (e: BookEntry) => isPastDue(e.status),
-  grace: (e: BookEntry) => e.status === "grace",
-  read_only: (e: BookEntry) => e.status === "read_only",
-  paused: (e: BookEntry) => e.paused,
-  cancelling: (e: BookEntry) => e.cancelAtPeriodEnd && e.status !== "cancelled",
-  cancelled: (e: BookEntry) => e.status === "cancelled",
-  deal_ending: (e: BookEntry, now: Date) =>
-    !!e.deal?.endsAt && e.deal.endsAt.getTime() > now.getTime() && e.deal.endsAt.getTime() - now.getTime() <= 14 * DAY,
-} satisfies Record<string, (e: BookEntry, now: Date) => boolean>;
+  past_due: () => ({ status: { $in: [...PAST_DUE_STATUSES] } }),
+  grace: () => ({ status: "grace" }),
+  read_only: () => ({ status: "read_only" }),
+  paused: () => ({ pausedAt: { $ne: null } }),
+  cancelling: () => ({ cancelAtPeriodEnd: true, status: { $ne: "cancelled" } }),
+  cancelled: () => ({ status: "cancelled" }),
+  deal_ending: (now: Date, deals: DealsInForce) => ({
+    businessId: {
+      $in: [...deals]
+        .filter(([, d]) => !!d.endsAt && d.endsAt > now && d.endsAt.getTime() - now.getTime() <= 14 * DAY)
+        .map(([id]) => oid(id)),
+    },
+  }),
+} satisfies Record<string, (now: Date, deals: DealsInForce) => Filter>;
 export type DeskView = keyof typeof VIEWS;
 export const isView = (v: unknown): v is DeskView => typeof v === "string" && v in VIEWS;
 
@@ -84,24 +113,77 @@ export type DeskRow = {
 const lagosDay = (iso: string, end = false) => new Date(`${iso}T${end ? "23:59:59.999" : "00:00:00"}+01:00`);
 const naira = (v: string | undefined) => (v && Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) : null);
 
-/** Whether an entry matches the filters (everything but the view). */
-function matches(e: BookEntry, f: DeskFilters) {
-  if (f.q && !e.business.toLowerCase().includes(f.q.trim().toLowerCase())) return false;
-  if (f.plan && e.plan.key !== f.plan) return false;
-  if (f.version && String(e.plan.version) !== f.version) return false;
-  if (f.interval && e.interval !== f.interval) return false;
-  if (f.status && e.status !== f.status) return false;
-  if (f.from && (!e.nextChargeAt || e.nextChargeAt < lagosDay(f.from))) return false;
-  if (f.to && (!e.nextChargeAt || e.nextChargeAt > lagosDay(f.to, true))) return false;
+type Ctx = { plans: Map<string, PlanView>; deals: DealsInForce; settings: PlatformSettingsView };
+
+/**
+ * The subscriptions whose monthly revenue (kobo) is from `min` to `max`, as a query: those not
+ * earning bring in nothing; those earning without a deal are priced once for each plan version,
+ * interval and farms there are; those with a deal (a few) each with its own.
+ */
+async function monthlyBetween(min: number | null, max: number | null, { plans, deals, settings }: Ctx) {
+  const within = (n: number) => (min == null || n >= min) && (max == null || n <= max);
+  const or: Filter[] = [];
+  if (within(0)) or.push({ status: { $nin: EARNING } }, { pausedAt: { $ne: null } });
+  const dealt = [...deals.keys()].map(oid);
+  const earning = { status: { $in: EARNING }, pausedAt: null };
+  const kinds = await SubscriptionModel.aggregate<{
+    _id: { planId: Types.ObjectId; interval: Interval; farms?: number | null };
+  }>([
+    { $match: { ...earning, businessId: { $nin: dealt } } },
+    { $group: { _id: { planId: "$planId", interval: "$interval", farms: "$farmsPaidFor" } } },
+  ]);
+  const priced = kinds.filter(({ _id: k }) => {
+    const plan = plans.get(String(k.planId));
+    return !!plan && within(monthlyFor({ plan, interval: k.interval, farms: k.farms, deal: null, settings }));
+  });
+  if (priced.length)
+    or.push({
+      ...earning,
+      businessId: { $nin: dealt },
+      $or: priced.map(({ _id: k }) => ({ planId: k.planId, interval: k.interval, farmsPaidFor: k.farms ?? null })),
+    });
+  const withDeals = await SubscriptionModel.find(
+    { ...earning, businessId: { $in: dealt } },
+    { businessId: 1, planId: 1, interval: 1, farmsPaidFor: 1 },
+  ).lean();
+  const dealtWithin = withDeals.filter((s) => {
+    const plan = plans.get(String(s.planId));
+    const deal = deals.get(String(s.businessId)) ?? null;
+    return (
+      !!plan && within(monthlyFor({ plan, interval: s.interval as Interval, farms: s.farmsPaidFor, deal, settings }))
+    );
+  });
+  if (dealtWithin.length) or.push({ businessId: { $in: dealtWithin.map((s) => s.businessId) } });
+  return or.length ? { $or: or } : { _id: { $in: [] } };
+}
+
+/** The filters (everything but the view), as a query on subscriptions. */
+async function matching(f: DeskFilters, ctx: Ctx): Promise<Filter> {
+  // Only subscriptions on a plan version Fowlex has, as the subscription book prices them.
+  const versions = [...ctx.plans.values()].filter(
+    (p) => (!f.plan || p.key === f.plan) && (!f.version || String(p.version) === f.version),
+  );
+  const parts: Filter[] = [{ planId: { $in: versions.map((p) => oid(p.id)) } }];
+  const words = f.q?.trim().slice(0, 100);
+  if (words) {
+    const like = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    parts.push({ businessId: { $in: await BusinessModel.distinct("_id", { name: like }) } });
+  }
+  if (f.interval) parts.push({ interval: f.interval });
+  if (f.status) parts.push({ status: f.status });
+  if (f.from || f.to)
+    parts.push({
+      nextChargeAt: { ...(f.from && { $gte: lagosDay(f.from) }), ...(f.to && { $lte: lagosDay(f.to, true) }) },
+    });
   const min = naira(f.min);
   const max = naira(f.max);
-  if (min != null && e.monthlyKobo < min) return false;
-  if (max != null && e.monthlyKobo > max) return false;
-  if (f.deal === "yes" && !e.deal) return false;
-  if (f.deal === "no" && e.deal) return false;
-  if (f.card === "yes" && !e.hasCard) return false;
-  if (f.card === "no" && e.hasCard) return false;
-  return true;
+  if (min != null || max != null) parts.push(await monthlyBetween(min, max, ctx));
+  const dealt = [...ctx.deals.keys()].map(oid);
+  if (f.deal === "yes") parts.push({ businessId: { $in: dealt } });
+  if (f.deal === "no") parts.push({ businessId: { $nin: dealt } });
+  if (f.card === "yes") parts.push({ authorizationCode: { $nin: [null, ""] } });
+  if (f.card === "no") parts.push({ authorizationCode: { $in: [null, ""] } });
+  return and(...parts);
 }
 
 function rowOf(e: BookEntry): DeskRow {
@@ -129,42 +211,118 @@ function rowOf(e: BookEntry): DeskRow {
   };
 }
 
-/**
- * The desk: the rows in the view that match the filters (newest charge first), how many each view
- * holds with these filters, the strip for what's shown (subscriptions, paying, monthly revenue,
- * revenue per paying business, trials), and the plans to filter by.
- */
-export async function subscriptionDesk(filters: DeskFilters = {}, now = new Date()) {
-  const book = await subscriptionBook(now);
-  const view: DeskView = isView(filters.view) ? filters.view : "all";
-  const matching = book.filter((e) => matches(e, filters));
-  const counts = Object.fromEntries(
-    (Object.keys(VIEWS) as DeskView[]).map((v) => [v, matching.filter((e) => VIEWS[v](e, now)).length]),
-  ) as Record<DeskView, number>;
-  const shown = matching.filter((e) => VIEWS[view](e, now));
-  const paying = shown.filter((e) => e.monthlyKobo > 0);
-  const mrrKobo = paying.reduce((n, e) => n + e.monthlyKobo, 0);
-  const plans = new Map<string, { key: string; name: string; versions: Set<number> }>();
-  for (const e of book) {
-    const p = plans.get(e.plan.key) ?? { key: e.plan.key, name: e.plan.name, versions: new Set<number>() };
-    p.versions.add(e.plan.version);
-    plans.set(e.plan.key, p);
-  }
-  return {
-    rows: shown.map(rowOf).sort((a, b) => a.business.localeCompare(b.business)),
-    counts,
-    strip: {
-      subscriptions: shown.length,
-      paying: paying.length,
-      mrrKobo,
-      // In whole naira: an average, not a price.
-      arpuKobo: paying.length ? Math.round(mrrKobo / paying.length / 100) * 100 : 0,
-      trialing: shown.filter((e) => e.status === "trialing").length,
-    },
-    plans: [...plans.values()]
-      .map((p) => ({ key: p.key, name: p.name, versions: [...p.versions].sort((a, b) => b - a) }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+type Group = {
+  _id: {
+    planId: Types.ObjectId;
+    interval: Interval;
+    farms?: number | null;
+    status: SubscriptionStatus;
+    paused: boolean;
+    dealt: Types.ObjectId | null;
   };
+  n: number;
+};
+
+/**
+ * The desk: a page of the rows in the view that match the filters (by business name) with the
+ * total, how many each view holds with these filters, the strip for everything shown, not only the
+ * page (subscriptions, paying, monthly revenue, revenue per paying business, trials), and the plans
+ * to filter by. Filtered, counted and paged in the database: only the page's rows are priced one by
+ * one; the strip prices each plan version, interval, farms and deal there are once.
+ */
+export async function subscriptionDesk(filters: DeskFilters & Partial<PageAsk> = {}, now = new Date()) {
+  const ask: PageAsk = { page: filters.page ?? 1, size: filters.size ?? PAGE_SIZE };
+  await connectDb();
+  return asPlatform(async () => {
+    const [versions, deals, settings] = await Promise.all([
+      PlanModel.find({}).lean(),
+      dealsInForce(now),
+      platformSettings(),
+    ]);
+    const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
+    const base = await matching(filters, { plans, deals, settings });
+    const view: DeskView = isView(filters.view) ? filters.view : "all";
+    const shown = and(base, VIEWS[view](now, deals));
+    const dealt = [...deals.keys()].map(oid);
+    const [counts, ids, groups, onPlans] = await Promise.all([
+      Promise.all(
+        (Object.keys(VIEWS) as DeskView[]).map(
+          async (v) => [v, await SubscriptionModel.countDocuments(and(base, VIEWS[v](now, deals)))] as const,
+        ),
+      ),
+      SubscriptionModel.distinct("businessId", shown),
+      SubscriptionModel.aggregate<Group>([
+        { $match: shown },
+        {
+          $group: {
+            _id: {
+              planId: "$planId",
+              interval: "$interval",
+              farms: "$farmsPaidFor",
+              status: "$status",
+              paused: { $gt: ["$pausedAt", null] },
+              dealt: { $cond: [{ $in: ["$businessId", dealt] }, "$businessId", null] },
+            },
+            n: { $sum: 1 },
+          },
+        },
+      ]),
+      SubscriptionModel.distinct("planId"),
+    ]);
+    const page = await BusinessModel.find({ _id: { $in: ids } }, { _id: 1 })
+      .sort({ name: 1, _id: 1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean();
+    const book = new Map(
+      (await subscriptionBook(now, { businessIds: page.map((b) => b._id as Types.ObjectId) })).map((e) => [
+        e.businessId,
+        e,
+      ]),
+    );
+    const rows = page.flatMap((b) => {
+      const e = book.get(String(b._id));
+      return e ? [rowOf(e)] : [];
+    });
+
+    const strip = { subscriptions: 0, paying: 0, mrrKobo: 0, trialing: 0 };
+    for (const { _id: g, n } of groups) {
+      const monthly = monthlyFor({
+        plan: plans.get(String(g.planId))!,
+        interval: g.interval,
+        farms: g.farms,
+        status: g.status,
+        paused: g.paused,
+        deal: g.dealt ? (deals.get(String(g.dealt)) ?? null) : null,
+        settings,
+      });
+      strip.subscriptions += n;
+      strip.mrrKobo += monthly * n;
+      if (monthly > 0) strip.paying += n;
+      if (g.status === "trialing") strip.trialing += n;
+    }
+
+    const byKey = new Map<string, { key: string; name: string; versions: Set<number> }>();
+    for (const id of onPlans) {
+      const p = plans.get(String(id));
+      if (!p) continue;
+      const entry = byKey.get(p.key) ?? { key: p.key, name: p.name, versions: new Set<number>() };
+      entry.versions.add(p.version);
+      byKey.set(p.key, entry);
+    }
+    return {
+      ...pagedOf(rows, ids.length, ask),
+      counts: Object.fromEntries(counts) as Record<DeskView, number>,
+      strip: {
+        ...strip,
+        // In whole naira: an average, not a price.
+        arpuKobo: strip.paying ? Math.round(strip.mrrKobo / strip.paying / 100) * 100 : 0,
+      },
+      plans: [...byKey.values()]
+        .map((p) => ({ key: p.key, name: p.name, versions: [...p.versions].sort((a, b) => b - a) }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  });
 }
 
 /** The Lagos day of a moment, "2026-12-16". */

@@ -17,6 +17,7 @@ import { StatCardSkeleton, TableSkeleton } from "@/components/kit/skeletons";
 import { StatCard } from "@/components/kit/stat-card";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { SavedViews } from "@/components/tables/saved-views";
+import { ServerPager } from "@/components/tables/server-pager";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,10 +30,15 @@ import { counted } from "@/lib/words";
 
 type Desk = {
   rows: DeskRow[];
+  total: number;
+  page: number;
+  size: number;
   counts: Record<string, number>;
   strip: { subscriptions: number; paying: number; mrrKobo: number; arpuKobo: number; trialing: number };
   plans: { key: string; name: string; versions: number[] }[];
 };
+/** Rows a page. */
+export const PAGE_SIZE = 50;
 const FILTER_KEYS = [
   "view",
   "q",
@@ -111,7 +117,14 @@ export function SubscriptionsDesk({
   }, [params]);
   const tab = params.get("tab") === "forecast" ? "forecast" : "list";
   const open = params.get("open");
-  const key = new URLSearchParams(filters).toString();
+  const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  const key = new URLSearchParams({
+    ...filters,
+    ...(page > 1 && { page: String(page) }),
+    size: String(PAGE_SIZE),
+  }).toString();
+  const q = filters.q ?? "";
+  const [search, setSearch] = React.useState(q);
   const [loaded, setLoaded] = React.useState<{ key: string; data: Desk } | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [turn, setTurn] = React.useState(0);
@@ -124,7 +137,7 @@ export function SubscriptionsDesk({
   React.useEffect(() => {
     if (tab !== "list") return;
     let live = true;
-    authRequest<Desk>(`/api/subscriptions/desk${key ? `?${key}` : ""}`, "GET")
+    authRequest<Desk>(`/api/subscriptions/desk?${key}`, "GET")
       .then((data) => {
         if (!live) return;
         setLoaded({ key, data });
@@ -136,17 +149,27 @@ export function SubscriptionsDesk({
     };
   }, [key, tab, turn]);
 
-  const go = (next: Record<string, string | undefined>) => {
-    const q = new URLSearchParams();
-    for (const [k, v] of Object.entries({
-      ...filters,
-      ...(tab === "forecast" && { tab }),
-      ...(open && { open }),
-      ...next,
-    }))
-      if (v) q.set(k, v);
-    router.replace(q.size ? `${path}?${q}` : path, { scroll: false });
-  };
+  // A new view, filter or search starts at the first page; opening a subscription keeps the page.
+  const go = React.useCallback(
+    (next: Record<string, string | undefined>) => {
+      const query = new URLSearchParams();
+      for (const [k, v] of Object.entries({
+        ...filters,
+        ...(tab === "forecast" && { tab }),
+        ...(open && { open }),
+        ...(page > 1 && Object.keys(next).every((k) => k === "open") && { page: String(page) }),
+        ...next,
+      }))
+        if (v) query.set(k, v);
+      router.replace(query.size ? `${path}?${query}` : path, { scroll: false });
+    },
+    [filters, tab, open, page, router, path],
+  );
+  React.useEffect(() => {
+    if (search.trim() === q) return;
+    const t = setTimeout(() => go({ q: search.trim() || undefined }), 300);
+    return () => clearTimeout(t);
+  }, [search, q, go]);
   const data = loaded?.data;
   const stale = loaded && loaded.key !== key;
   const plan = data?.plans.find((p) => p.key === filters.plan);
@@ -328,18 +351,18 @@ export function SubscriptionsDesk({
             <TableSkeleton rows={10} columns={6} />
           ) : (
             data && (
-              <div className={stale ? "opacity-60 transition-opacity" : undefined} aria-busy={!!stale}>
+              <div className={stale ? "space-y-3 opacity-60 transition-opacity" : "space-y-3"} aria-busy={!!stale}>
                 <DataTable
                   label="Subscriptions"
                   rows={data.rows}
                   columns={columns}
                   getRowId={(r) => r.businessId}
-                  searchPlaceholder="Search by business"
+                  search={false}
                   rowLabel={(r) => `Open ${r.business}`}
                   onRowClick={(r) => go({ open: r.businessId })}
                   keyboard
                   filterCount={activeFilters.length}
-                  pageSize={50}
+                  pageSize={PAGE_SIZE}
                   filtered={Object.keys(filters).length > 0}
                   csv={{ filename: "fowlex-subscriptions" }}
                   initialSort={{ id: "business", dir: "asc" }}
@@ -356,6 +379,16 @@ export function SubscriptionsDesk({
                   }}
                   toolbar={
                     <>
+                      <label className="relative block min-w-0 flex-1 sm:max-w-xs">
+                        <span className="sr-only">Search subscriptions</span>
+                        <input
+                          type="search"
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          placeholder="Search by business"
+                          className="focus-ring h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+                        />
+                      </label>
                       <FilterMenu
                         label="Plan"
                         value={filters.plan ?? ""}
@@ -395,6 +428,12 @@ export function SubscriptionsDesk({
                       description="Each business's subscription shows here once it signs up: its plan, what it pays and when it's next charged."
                     />
                   }
+                />
+                <ServerPager
+                  page={data.page}
+                  size={data.size}
+                  total={data.total}
+                  onPage={(p) => go({ page: p > 1 ? String(p) : undefined })}
                 />
               </div>
             )
