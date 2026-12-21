@@ -7,7 +7,8 @@ import { PageSkeleton, RequirePermission } from "../../_components/require-permi
 import { RequireFeature } from "../../_components/require-feature";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadBatches, loadCategories, loadExpenses, loadItems, loadSuppliers } from "@/lib/page-data";
+import { listExpenses } from "@/lib/expenses/service";
+import { loadBatches, loadCategories, loadItems, loadSuppliers } from "@/lib/page-data";
 import { getRun } from "@/lib/payroll/service";
 
 export const metadata: Metadata = { title: "Pay" };
@@ -30,20 +31,21 @@ async function Run({ params }: Pick<PageProps<"/payroll/[id]">, "params">) {
   const run = await getRun(user.businessId, id);
   if (!run) notFound();
   const showMoney = can(user.role, "expense.read");
-  const [expenses, suppliers, items, batches, categories] = showMoney
+  const mine = run.lines.map((l) => l.expense?.id).filter((id): id is string => !!id);
+  const [payslips, suppliers, items, batches, categories] = showMoney
     ? await Promise.all([
-        loadExpenses(user.businessId),
+        // The run's own pay expenses only.
+        listExpenses(user.businessId, { ids: mine }),
         loadSuppliers(user.businessId),
         loadItems(user.farmId),
         loadBatches(user.farmId),
         loadCategories(user.businessId),
       ])
     : [[], [], [], [], []];
-  const mine = new Set(run.lines.map((l) => l.expense?.id).filter(Boolean));
   return (
     <RunDetail
       run={run}
-      payslips={expenses.filter((e) => mine.has(e.id))}
+      payslips={payslips}
       context={{ suppliers, items, categories, batches: batches.map((b) => ({ id: b.id, code: b.code })) }}
       canAdjust={can(user.role, "people.write")}
       canApprove={can(user.role, "payroll.run")}

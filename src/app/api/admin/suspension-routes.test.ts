@@ -113,7 +113,7 @@ describe("suspending and restoring a business (plan step 7.5)", () => {
     // The open session ends at once, and signing in again is refused, calmly.
     host.value = "app.fowlex.com";
     expect(await getSessionUser()).toBeNull();
-    expect((await listCustomers()).status).toBe(401);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(401);
     jar.delete(SESSION_COOKIE);
     const refused = await chikaSignsIn();
     expect(refused.status).toBe(403);
@@ -127,8 +127,8 @@ describe("suspending and restoring a business (plan step 7.5)", () => {
     );
     expect((await chikaSignsIn()).status).toBe(200);
     expect((await getSessionUser())?.id).toBe(owner.id);
-    const customers = await (await listCustomers()).json();
-    expect(customers.map((c: { name: string }) => c.name)).toContain("Mama Chidi");
+    const customers = await (await listCustomers(new Request("https://app.fowlex.com/api/customers"))).json();
+    expect(customers.rows.map((c: { name: string }) => c.name)).toContain("Mama Chidi");
     expect((await BusinessModel.findById(owner.businessId).setOptions(ALL_BUSINESSES).lean())!.suspension).toBeNull();
 
     // Both are in the admin audit log, with why.

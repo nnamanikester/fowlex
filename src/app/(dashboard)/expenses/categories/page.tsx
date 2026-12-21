@@ -7,7 +7,8 @@ import { ExpensesTabs } from "../_components/expenses-tabs";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadCategories, loadExpenses, requestToday } from "@/lib/page-data";
+import { listExpenses } from "@/lib/expenses/service";
+import { loadCategories, requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Expense categories" };
 
@@ -26,7 +27,11 @@ export default function CategoriesPage() {
 async function Categories() {
   const user = await requireUser();
   const now = await requestToday();
-  const [categories, expenses] = await Promise.all([loadCategories(user.businessId), loadExpenses(user.businessId)]);
+  // This month's spending is all the budgets need.
+  const [categories, expenses] = await Promise.all([
+    loadCategories(user.businessId),
+    listExpenses(user.businessId, { from: `${now.slice(0, 7)}-01`, to: now }),
+  ]);
   return (
     <CategoriesBoard
       categories={categories}

@@ -31,3 +31,60 @@ export const skipOf = ({ page, size }: PageAsk) => (page - 1) * size;
 
 /** A page of rows, with the total and where it is. */
 export const pagedOf = <T>(rows: T[], total: number, ask: PageAsk): Paged<T> => ({ rows, total, ...ask });
+
+/** One value of a page's `searchParams` (the first when repeated), undefined when empty. */
+export const oneParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+/**
+ * The page a screen's address asks for (`searchParams.page`), for a server-rendered list: 1 when
+ * unsaid or not a whole number from 1 (a screen never refuses, it opens the first page).
+ */
+export const pageParam = (v: string | string[] | undefined) => {
+  const n = Number(oneParam(v));
+  return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1;
+};
+
+export type SortAsk<K extends string = string> = { sort: K; dir: 1 | -1 };
+
+/**
+ * The order asked for (`?sort=` one of the list's `sortable` columns, `?dir=asc|desc`), or none
+ * (the list's own order); 400 on a column the list can't sort by or a direction that isn't one.
+ */
+export function sortAsk<K extends string>(params: URLSearchParams, sortable: readonly K[]): SortAsk<K> | undefined {
+  const sort = params.get("sort")?.trim();
+  const dir = params.get("dir")?.trim();
+  if (dir && dir !== "asc" && dir !== "desc")
+    throw new HttpError(400, "invalid", "Sort up (asc) or down (desc).", "dir");
+  if (!sort) return undefined;
+  if (!(sortable as readonly string[]).includes(sort))
+    throw new HttpError(400, "invalid", `Sort by one of: ${sortable.join(", ")}.`, "sort");
+  return { sort: sort as K, dir: dir === "desc" ? -1 : 1 };
+}
+
+/** The order a screen's address asks for: none when it isn't one of the list's (never refusing). */
+export function sortParam<K extends string>(
+  sort: string | string[] | undefined,
+  dir: string | string[] | undefined,
+  sortable: readonly K[],
+): SortAsk<K> | undefined {
+  const id = oneParam(sort);
+  if (!id || !(sortable as readonly string[]).includes(id)) return undefined;
+  return { sort: id as K, dir: oneParam(dir) === "desc" ? -1 : 1 };
+}
+
+/**
+ * A MongoDB sort for an order asked for: its field(s) that way, then `_id` the same way, so rows
+ * that tie keep one order and pages never repeat or skip one. `fields` maps each sortable column
+ * to the stored field(s) it orders by; with nothing asked, `fallback` (which should end in `_id`).
+ */
+export function mongoSort<K extends string>(
+  ask: SortAsk<K> | undefined,
+  fields: Record<K, string | string[]>,
+  fallback: Record<string, 1 | -1>,
+): Record<string, 1 | -1> {
+  if (!ask) return fallback;
+  const out: Record<string, 1 | -1> = {};
+  for (const f of ([] as string[]).concat(fields[ask.sort])) out[f] = ask.dir;
+  out._id = ask.dir;
+  return out;
+}

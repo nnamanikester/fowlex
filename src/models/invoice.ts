@@ -53,6 +53,8 @@ schema.plugin(basePlugin, { level: "business", audit: { label: (i) => String(i.n
 schema.index({ payToken: 1 }, { unique: true, partialFilterExpression: { payToken: { $type: "string" } } });
 schema.index({ businessId: 1, number: 1 }, { unique: true });
 schema.index({ businessId: 1, customerId: 1, state: 1 });
+// Lists, newest first (pageInvoices).
+schema.index({ businessId: 1, issueDate: -1, number: -1 });
 
 export type Invoice = InferSchemaType<typeof schema> & BusinessBase;
 export const InvoiceModel = (models.Invoice as Model<Invoice, object, SoftDeleteMethods>) ?? model("Invoice", schema);

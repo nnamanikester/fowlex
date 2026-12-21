@@ -1,15 +1,16 @@
 "use client";
 
-import * as React from "react";
 import { FileDown } from "lucide-react";
 
 import { DateRangePicker, FilterMenu, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
-import { apiRequest } from "@/lib/auth/client";
+import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
 import type { DateRange } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 import type { WalletLine } from "@/lib/wallets/statement";
 
 const TYPES = [
@@ -35,47 +36,29 @@ const day = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
- * Every movement of the wallet in the days chosen, as the app's data table: when, what, the money
- * and its charges, and the balance after it. Filter by kind and direction; download the statement
- * for the same days as a PDF or CSV.
+ * A page of the wallet's movements in the days chosen, as the app's data table: when, what, the
+ * money and its charges, and the balance after it. The days, kind, direction, search and page are
+ * kept in the address and read by the server a page at a time; download the statement for the
+ * same days as a PDF or CSV.
  */
 export function WalletTransactions({
   currency,
-  initial,
-  month,
+  lines,
+  range,
+  kind,
+  direction,
 }: {
   currency: string;
-  initial: WalletLine[];
-  month: DateRange;
+  /** The page of movements the address asks for, with the total that match. */
+  lines: Paged<WalletLine>;
+  range: DateRange;
+  kind: string;
+  direction: string;
 }) {
-  const [range, setRange] = React.useState<DateRange>(month);
-  const [lines, setLines] = React.useState<WalletLine[]>(initial);
-  const [type, setType] = React.useState<TypeKey | "">("");
-  const [direction, setDirection] = React.useState<"credit" | "debit" | "">("");
-  const [failed, setFailed] = React.useState(false);
-  const first = React.useRef(true);
-
-  React.useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    let live = true;
-    apiRequest<WalletLine[]>(`/api/wallet/transactions?from=${range.from}&to=${range.to}`, "GET").then(
-      (l) => {
-        if (!live) return;
-        setLines(l);
-        setFailed(false);
-      },
-      () => live && setFailed(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, [range]);
-
+  const { go, pending } = useListParams();
+  const type = TYPES.some((t) => t.value === kind) ? (kind as TypeKey) : "";
+  const way = direction === "credit" || direction === "debit" ? direction : "";
   const money = (minor: number) => formatMoney(minor, currency);
-  const shown = lines.filter((l) => (!type || l.category === type) && (!direction || l.direction === direction));
   const columns: Column<WalletLine>[] = [
     {
       id: "what",
@@ -168,36 +151,35 @@ export function WalletTransactions({
         </div>
       }
     >
-      <div className="px-5 py-4">
-        {failed && (
-          <p role="alert" className="pb-3 text-sm text-danger-fg">
-            Couldn&apos;t load those days. Try again.
-          </p>
-        )}
+      <div className={cn("space-y-3 px-5 py-4", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
         <DataTable
           label="Wallet transactions"
-          rows={shown}
+          rows={lines.rows}
           columns={columns}
           getRowId={(l) => l.id}
+          search={false}
           filtered
+          pageSize={lines.size}
           initialSort={{ id: "when", dir: "desc" }}
           empty={<p className="py-6 text-center text-sm text-fg-muted">Nothing moved in these days.</p>}
           toolbar={
             <>
-              <DateRangePicker value={range} onChange={setRange} label="Days" />
-              <FilterMenu label="Kind" value={type} options={TYPES} onChange={setType} />
+              <ListSearch label="Search wallet transactions" placeholder="Search by what or reference" />
+              <DateRangePicker value={range} onChange={(r) => go({ from: r.from, to: r.to })} label="Days" />
+              <FilterMenu label="Kind" value={type} options={TYPES} onChange={(v) => go({ kind: v || undefined })} />
               <FilterMenu
                 label="In or out"
-                value={direction}
+                value={way}
                 options={[
                   { value: "credit", label: "Money in" },
                   { value: "debit", label: "Money out" },
                 ]}
-                onChange={setDirection}
+                onChange={(v) => go({ direction: v || undefined })}
               />
             </>
           }
         />
+        <ListPager page={lines.page} size={lines.size} total={lines.total} />
       </div>
     </Panel>
   );

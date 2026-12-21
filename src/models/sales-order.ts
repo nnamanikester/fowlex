@@ -97,6 +97,8 @@ schema.index(
 );
 schema.index({ businessId: 1, number: 1 }, { unique: true });
 schema.index({ businessId: 1, customerId: 1, status: 1 });
+// The Sales list's pages: still to deliver by day, then the rest newest first.
+schema.index({ businessId: 1, status: 1, deliveryDate: 1, number: 1 });
 schema.index({ businessId: 1, "lines.batchId": 1, status: 1 });
 schema.index(
   { businessId: 1, requestId: 1 },
