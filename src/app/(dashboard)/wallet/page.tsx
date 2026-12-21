@@ -11,8 +11,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { formatMoney } from "@/lib/money";
 import { feePayerOf } from "@/lib/money/schedule";
 import { settleWallets } from "@/lib/wallets/jobs";
-import { oneParam, pageParam } from "@/lib/paging";
-import { walletOverview, walletPage, walletRange } from "@/lib/wallets/statement";
+import { oneParam, pageParam, sortParam } from "@/lib/paging";
+import { WALLET_SORTS, walletOverview, walletPage, walletRange } from "@/lib/wallets/statement";
 
 export const metadata: Metadata = { title: "Wallet" };
 
@@ -59,6 +59,8 @@ async function Wallet({ searchParams }: Pick<PageProps<"/wallet">, "searchParams
         q: oneParam(params.q),
       },
       { page: pageParam(params.page), size: 50 },
+      undefined,
+      sortParam(params.sort, params.dir, WALLET_SORTS),
     ),
     feePayerOf(user.businessId),
   ]);

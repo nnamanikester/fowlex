@@ -4,15 +4,19 @@ import { Types } from "mongoose";
 
 import {
   type Approval,
+  APPROVAL_LABELS,
   CATEGORY_FOR_ITEM,
   describeLines,
   type ExpenseCategory,
   type ExpenseInput,
+  type ExpenseSort,
   expenseTotal,
+  PAYMENT_STATUS_LABELS,
   type PaymentStatus,
   validateExpense,
 } from "./rules";
 import { checkAssetFromExpense, createAssetFromExpense } from "@/lib/assets/service";
+import { categoryName } from "./categories";
 import { assertCategory, listCategories } from "./categories-service";
 import { repeatMonthly } from "@/lib/recurring/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -21,7 +25,7 @@ import { requireFeature } from "@/lib/plans/guard";
 import { can } from "@/lib/auth/permissions";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
 import { approvalNeeded, expenseDecided } from "@/lib/emails/templates";
 import { readSettings } from "@/lib/settings/service";
@@ -204,7 +208,19 @@ export type ExpenseQuery = {
   supplierId?: string;
   /** Words found in the number, description, category, payee or notes (any order, any case). */
   q?: string;
+  /** A column the database orders by (`EXPENSE_SORTS`); newest first when unsaid. */
+  sort?: SortAsk<ExpenseSort>;
 };
+
+/** The stored fields each sortable column (`EXPENSE_SORTS`) orders by. */
+const SORT_FIELDS: Record<ExpenseSort, string | string[]> = {
+  date: ["date", "createdAt"],
+  number: "number",
+  amount: "amountKobo",
+  paidOn: "paidOn",
+};
+/** Newest first; `_id` last, so expenses that tie keep one order and pages never repeat or skip one. */
+const NEWEST: Record<string, 1 | -1> = { date: -1, createdAt: -1, _id: -1 };
 
 export type ExpensePage = Paged<ExpenseView> & {
   /** What every expense the filters match comes to, not only this page's. */
@@ -256,7 +272,7 @@ async function expenseMatch(businessId: string, f: ExpenseQuery) {
 }
 
 /**
- * A page of the business's expenses, newest first, filtered and counted in the database, with what
+ * A page of the business's expenses, newest first or in the order asked, filtered and counted in the database, with what
  * all of them come to and the period's categories and batches for the filters.
  */
 export async function pageExpenses(businessId: string, f: ExpenseQuery, ask: PageAsk): Promise<ExpensePage> {
@@ -273,7 +289,11 @@ export async function pageExpenses(businessId: string, f: ExpenseQuery, ask: Pag
   };
   if (!match) return { ...pagedOf([], 0, ask), amountKobo: 0, used };
   const [docs, total, [sum]] = await Promise.all([
-    ExpenseModel.find(match).sort({ date: -1, createdAt: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    ExpenseModel.find(match)
+      .sort(mongoSort(f.sort, SORT_FIELDS, NEWEST))
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
     ExpenseModel.countDocuments(match),
     ExpenseModel.aggregate<{ kobo: number }>([
       { $match: match },
@@ -282,6 +302,53 @@ export async function pageExpenses(businessId: string, f: ExpenseQuery, ask: Pag
   ]);
   const rows = docs.map((d) => view(d as unknown as Doc));
   return { ...pagedOf(rows, total, ask), amountKobo: sum?.kobo ?? 0, used };
+}
+
+/**
+ * The Expenses list as a spreadsheet's columns, the same as its table's: each expense's words
+ * (category, who it was paid to, batch, farm, status) looked up once for the whole download.
+ */
+export async function expenseCsvColumns(businessId: string) {
+  await connectDb();
+  const [categories, suppliers, batches, farms] = await Promise.all([
+    listCategories(businessId),
+    SupplierModel.find({ businessId }, { name: 1 }).lean(),
+    BatchModel.find({ businessId }, { code: 1 }).lean(),
+    FarmModel.find({ businessId }, { name: 1 }).lean(),
+  ]);
+  const names = (docs: { _id: unknown }[], field: string) =>
+    new Map(docs.map((d) => [String(d._id), String((d as Record<string, unknown>)[field] ?? "")]));
+  const supplierName = names(suppliers, "name");
+  const batchCode = names(batches, "code");
+  const farmName = names(farms, "name");
+  return {
+    header: [
+      "Expense",
+      "Number",
+      "Date",
+      "Category",
+      "Paid to",
+      "Batch",
+      "Farm",
+      "Amount",
+      "Status",
+      "Paid on",
+      "Notes",
+    ],
+    line: (e: ExpenseView) => [
+      e.description || categoryName(categories, e.category),
+      e.number,
+      e.date,
+      categoryName(categories, e.category),
+      e.supplierId ? (supplierName.get(e.supplierId) ?? "") : e.payeeName,
+      e.batchId ? (batchCode.get(e.batchId) ?? "") : "Shared",
+      e.farmId ? (farmName.get(e.farmId) ?? "") : "Whole business",
+      e.amountKobo / 100,
+      e.approval === "approved" ? PAYMENT_STATUS_LABELS[e.paymentStatus] : APPROVAL_LABELS[e.approval],
+      e.paidOn,
+      e.notes,
+    ],
+  };
 }
 
 export async function getExpense(businessId: string, id: string) {

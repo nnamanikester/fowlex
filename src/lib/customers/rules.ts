@@ -4,6 +4,13 @@ import { normalisePhone } from "@/lib/suppliers/rules";
 /** Who buys: the bulk buyers the farm sells to, and anyone else. */
 export const CUSTOMER_TYPES = ["restaurant", "lounge", "hotel", "retailer", "individual", "other"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];
+
+/**
+ * What the customer list can be ordered by, in the database: what's kept on each customer. What
+ * they bought, owe or how fast they pay is worked out, so the list doesn't sort by it.
+ */
+export const CUSTOMER_SORTS = ["name", "type", "terms"] as const;
+export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
 export const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = {
   restaurant: "Restaurant",
   lounge: "Lounge or bar",

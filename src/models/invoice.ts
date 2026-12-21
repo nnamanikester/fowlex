@@ -55,6 +55,10 @@ schema.index({ businessId: 1, number: 1 }, { unique: true });
 schema.index({ businessId: 1, customerId: 1, state: 1 });
 // Lists, newest first (pageInvoices).
 schema.index({ businessId: 1, issueDate: -1, number: -1 });
+// The list sorted by a column (INVOICE_SORTS), `_id` breaking ties: either way, an index walk.
+schema.index({ businessId: 1, dueDate: 1, _id: 1 });
+schema.index({ businessId: 1, totalKobo: 1, _id: 1 });
+schema.index({ businessId: 1, paidKobo: 1, _id: 1 });
 
 export type Invoice = InferSchemaType<typeof schema> & BusinessBase;
 export const InvoiceModel = (models.Invoice as Model<Invoice, object, SoftDeleteMethods>) ?? model("Invoice", schema);

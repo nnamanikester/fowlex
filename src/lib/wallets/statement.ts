@@ -10,7 +10,8 @@ import { addDays, type DateRange, isISODate, today as lagosToday } from "@/lib/d
 import { connectDb } from "@/lib/db";
 import { COLORS, naira, newDoc, pdfDay } from "@/lib/pdf";
 import { entitlementsOf } from "@/lib/plans/entitlements";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import type { WalletSort } from "./sorts";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import { type WalletDoc, type WalletMode } from "@/models/wallet";
 import { type WalletTransactionDoc, WalletTransactionModel } from "@/models/wallet-transaction";
@@ -100,18 +101,35 @@ export type WalletLineFilters = Partial<DateRange> & {
   q?: string;
 };
 
+export { WALLET_SORTS } from "./sorts";
+const SORT_FIELDS: Record<WalletSort, string> = { what: "purpose", when: "at", amount: "amount", charges: "charge" };
+
+/** The wallet list's filters as its address and API name them (`from`, `to`, `kind`, `direction`, `q`). */
+export function walletFiltersOf(params: URLSearchParams): WalletLineFilters {
+  const value = (name: string) => params.get(name)?.trim() || undefined;
+  return {
+    from: value("from"),
+    to: value("to"),
+    kind: value("kind"),
+    direction: value("direction") as WalletLineFilters["direction"],
+    q: value("q"),
+  };
+}
+
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * A page of the wallet's movements in a range of days, newest first (by when it moved the balance,
  * or was asked for while still held), filtered by kind, direction and words in the database, with
- * the total that match: the wallet page's table.
+ * the total that match: the wallet page's table. `sort` orders the whole match by a column instead,
+ * `_id` breaking ties so pages never repeat or skip a line.
  */
 export async function walletPage(
   businessId: string,
   { kind, direction, q, ...range }: WalletLineFilters,
   ask: PageAsk,
   today = lagosToday(),
+  sort?: SortAsk<WalletSort>,
 ): Promise<Paged<WalletLine>> {
   const { from, to } = walletRange(range, today);
   if (direction && direction !== "credit" && direction !== "debit")
@@ -144,7 +162,11 @@ export async function walletPage(
     { $addFields: { at: { $ifNull: ["$settledAt", "$createdAt"] } } },
     {
       $facet: {
-        rows: [{ $sort: { at: -1, _id: -1 } }, { $skip: skipOf(ask) }, { $limit: ask.size }],
+        rows: [
+          { $sort: mongoSort(sort, SORT_FIELDS, { at: -1, _id: -1 }) },
+          { $skip: skipOf(ask) },
+          { $limit: ask.size },
+        ],
         total: [{ $count: "n" }],
       },
     },

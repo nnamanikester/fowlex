@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { ServerPager } from "./server-pager";
+import type { Sort } from "./table-model";
 
 /**
  * A list the server pages keeps its filters, search and page in the address (`?page=&show=&q=`),
@@ -74,4 +75,25 @@ export function ListPager({ page, size, total }: { page: number; size: number; t
   return (
     <ServerPager page={page} size={size} total={total} onPage={(p) => go({ page: p > 1 ? String(p) : undefined })} />
   );
+}
+
+/**
+ * The order of a list the server pages, kept in the address (`?sort=&dir=`), for DataTable's
+ * `server` prop: `sortable` are the columns the database can order by; choosing one goes back to
+ * page 1, and the server is asked in that order. `csvHref` is the list's CSV route with the
+ * address's filters, search and order (not its page): every row they match.
+ */
+export function useListSort(sortable: readonly string[], csvPath?: string) {
+  const { params, go } = useListParams();
+  const id = params.get("sort");
+  const sort: Sort | undefined =
+    id && sortable.includes(id) ? { id, dir: params.get("dir") === "desc" ? "desc" : "asc" } : undefined;
+  const query = new URLSearchParams(params.toString());
+  query.delete("page");
+  return {
+    sort,
+    sortable,
+    onSort: (next: Sort | undefined) => go({ sort: next?.id, dir: next?.dir }),
+    csvHref: csvPath ? `${csvPath}${query.size ? `?${query}` : ""}` : undefined,
+  };
 }

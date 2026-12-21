@@ -12,8 +12,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { paystackMode } from "@/lib/paystack/client";
 import { can } from "@/lib/auth/permissions";
 import { listCustomers } from "@/lib/customers/service";
-import { getInvoice, hasInvoices, isInvoiceShow, pageInvoices } from "@/lib/invoices/service";
-import { oneParam, pageParam } from "@/lib/paging";
+import { getInvoice, hasInvoices, INVOICE_SORTS, isInvoiceShow, pageInvoices } from "@/lib/invoices/service";
+import { oneParam, pageParam, sortParam } from "@/lib/paging";
 import { requestToday } from "@/lib/page-data";
 import { readSettings } from "@/lib/settings/service";
 import { aging } from "@/lib/statements/service";
@@ -50,7 +50,15 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
     // The period's invoices and every one still to be paid, a page at a time.
     pageInvoices(
       user.businessId,
-      { show: filters.show, farmId: filters.farm, q: filters.q, from: period.from, to: period.to },
+      {
+        show: filters.show,
+        farmId: filters.farm,
+        q: filters.q,
+        from: period.from,
+        to: period.to,
+        // A column's order from the address (`?sort=&dir=`), else newest first.
+        sort: sortParam(params.sort, params.dir, INVOICE_SORTS),
+      },
       { page: pageParam(params.page), size: INVOICES_PAGE },
       now,
     ),

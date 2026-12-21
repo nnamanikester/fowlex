@@ -12,7 +12,7 @@ import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, StackChart, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
-import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
@@ -30,7 +30,7 @@ import {
   type SalesInsights,
   soldOn,
 } from "@/lib/sales/insights";
-import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
+import { ORDER_SORTS, ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
 import type { OrderView } from "@/lib/sales/service";
 import type { Paged } from "@/lib/paging";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
@@ -330,8 +330,9 @@ function Analytics({
 export type OrderFilterValues = { status?: OrderStatus; channel?: Channel; farm?: string; q?: string };
 
 /**
- * One page of orders, in the server's order (still to deliver first, soonest first, then newest).
- * Its search and filters are the server's: each change asks for page 1 of what matches.
+ * One page of orders, in the server's order (still to deliver first, soonest first, then newest,
+ * or the column chosen). Its search, filters and order are the server's: each change asks for
+ * page 1 of what matches, and Export CSV downloads every order that matches.
  */
 export function OrderTable({
   orders,
@@ -347,6 +348,8 @@ export function OrderTable({
   filters: OrderFilterValues;
 }) {
   const { go } = useListParams();
+  // Number, day, total and status sort every order on the server; Export CSV is every one that matches.
+  const server = useListSort(ORDER_SORTS, "/api/sales/csv");
   // With more than one farm, each order says whose birds it sells (its batch lines' farms).
   const { farms } = useWorkspace();
   const farmsOf = (o: OrderView) =>
@@ -474,6 +477,7 @@ export function OrderTable({
       search={false}
       pageSize={Math.max(orders.length, 1)}
       csv={{ filename: "fowlex-orders" }}
+      server={server}
       onRowClick={onOpen}
       rowLabel={(o) => `Open ${o.number}, ${o.customerName}`}
       filtered={!!(filters.status || filters.channel || filters.farm || filters.q)}
