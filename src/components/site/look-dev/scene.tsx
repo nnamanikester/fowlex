@@ -3,7 +3,7 @@
 // The look-dev scene (9.9b): the kits on the real web stack (R3F, drei, meshopt, KTX2) under the
 // look recipe (src/lib/3d/look.ts). A workbench for approving the look; the scroll scenes take
 // their lighting and loaders from the same modules.
-import { PerspectiveCamera, SoftShadows, useAnimations, useGLTF } from "@react-three/drei";
+import { ContactShadows, PerspectiveCamera, SoftShadows, useAnimations, useGLTF } from "@react-three/drei";
 import { Canvas, type ThreeElements, useFrame, useThree } from "@react-three/fiber";
 import {
   Bloom,
@@ -23,13 +23,9 @@ import { clipFor, type FlockBird, layFlock, startClip } from "@/lib/3d/flock";
 import { ASSETS, configureLoader } from "@/lib/3d/loaders";
 import { type Look, LOOKS, type Mood, sunDirection } from "@/lib/3d/look";
 import { lightScene } from "@/lib/3d/materials";
+import { framingFor, type ShotName } from "@/lib/3d/shots";
 
-/** Where the camera stands for each shot (glTF space: +y up; Blender's (x, y, z) is (x, z, −y)). */
-export const SHOTS = {
-  hero: { position: [22, 5.5, 19], target: [-6, 1.2, -3], fov: 40 },
-  inside: { position: [16.2, 1.4, 2], target: [-6, 0.6, -1], fov: 62 },
-} as const;
-export type Shot = keyof typeof SHOTS;
+export type Shot = ShotName;
 
 function useAsset(url: string) {
   const gl = useThree((s) => s.gl);
@@ -80,26 +76,47 @@ function Bird({ object, spot, animations }: { object: Object3D; spot: FlockBird;
   return <primitive object={object} />;
 }
 
-/** A sky dome: the horizon colour rising to the top, never fogged. */
+/** The sky: horizon colour rising to the top, haze along the horizon, and a glow round the sun. Never fogged. */
 function Sky({ look }: { look: Look }) {
   const uniforms = useMemo(
-    () => ({ top: { value: new Color(look.sky.top) }, horizon: { value: new Color(look.sky.horizon) } }),
+    () => ({
+      top: { value: new Color(look.sky.top) },
+      horizon: { value: new Color(look.sky.horizon) },
+      haze: { value: new Color(look.fog.color) },
+      sunColor: { value: new Color(look.sun.color) },
+      sunDir: { value: sunDirection(look.sun.elevation, look.sun.azimuth) },
+      glow: { value: look.lamps.on ? 0.25 : 1 },
+    }),
     [look],
   );
   return (
     <mesh scale={400} renderOrder={-1}>
-      <sphereGeometry args={[1, 32, 16]} />
+      <sphereGeometry args={[1, 48, 24]} />
       <shaderMaterial
         side={BackSide}
         depthWrite={false}
         fog={false}
         uniforms={uniforms}
-        vertexShader="varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }"
-        fragmentShader="uniform vec3 top; uniform vec3 horizon; varying vec3 vDir; void main(){ float t = smoothstep(-0.05, 0.6, vDir.y); gl_FragColor = vec4(mix(horizon, top, t), 1.0); }"
+        vertexShader={SKY_VERTEX}
+        fragmentShader={SKY_FRAGMENT}
       />
     </mesh>
   );
 }
+
+const SKY_VERTEX = `varying vec3 vDir;
+void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+const SKY_FRAGMENT = `uniform vec3 top; uniform vec3 horizon; uniform vec3 haze; uniform vec3 sunColor; uniform vec3 sunDir; uniform float glow;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 sky = mix(horizon, top, smoothstep(0.0, 0.28, d.y));
+  sky = mix(sky, haze, exp(-abs(d.y) * 24.0) * 0.8);           // haze hugging the horizon
+  float s = max(dot(d, normalize(sunDir)), 0.0);
+  sky += sunColor * (pow(s, 900.0) * 1.6 + pow(s, 48.0) * 0.4 + pow(s, 3.0) * 0.45) * glow;  // disc, glow, the sky warming toward the sun
+  gl_FragColor = vec4(sky, 1.0);
+}`;
 
 function Lights({ look }: { look: Look }) {
   const [x, y, z] = sunDirection(look.sun.elevation, look.sun.azimuth);
@@ -140,16 +157,17 @@ function Lights({ look }: { look: Look }) {
 }
 
 function Camera({ shot }: { shot: Shot }) {
-  const s = SHOTS[shot];
+  const aspect = useThree((st) => st.size.width / st.size.height);
+  const f = framingFor(shot, aspect);
   return (
     <PerspectiveCamera
-      key={shot}
+      key={`${shot}-${f.fov}`}
       makeDefault
-      position={[s.position[0], s.position[1], s.position[2]]}
-      fov={s.fov}
+      position={[f.position[0], f.position[1], f.position[2]]}
+      fov={f.fov}
       near={0.1}
       far={900}
-      onUpdate={(camera) => camera.lookAt(s.target[0], s.target[1], s.target[2])}
+      onUpdate={(camera) => camera.lookAt(f.target[0], f.target[1], f.target[2])}
     />
   );
 }
@@ -205,6 +223,17 @@ export function LookDevScene({
         {[0, 1, 2, 3].map((i) => (
           <Lit key={`crate${i}`} url={ASSETS.eggTray} position={[-11.5 + (i % 2) * 0.34, (i >> 1) * 0.07, 12.4]} />
         ))}
+        {/* Grounding: soft contact shadows under walls, trees, the pickup and the props, rendered once. */}
+        <ContactShadows
+          frames={1}
+          position={[0, 0.09, 4]}
+          scale={[96, 84]}
+          resolution={2048}
+          far={5}
+          blur={2.2}
+          opacity={0.6}
+          color="#0e212a"
+        />
       </Suspense>
       <Meter onFps={onFps} />
       <EffectComposer multisampling={0}>

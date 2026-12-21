@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { contentSecurityPolicy, securityHeaders } from "./headers";
+import { contentSecurityPolicy, type HeaderRule, headerRules, MARKETING_HOSTS, securityHeaders } from "./headers";
 import { isWhatItSays, sniffType } from "./sniff";
 import { resendSignatureValid } from "@/lib/operations/service";
 import { realFile } from "@/test/files";
@@ -46,9 +46,29 @@ describe("security headers", () => {
       expect(csp).toContain(rule);
     expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).toContain("upgrade-insecure-requests");
-    // The 3D: WebAssembly for the Basis transcoder and blob URLs for unpacked textures, both local.
-    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
-    expect(csp).toMatch(/connect-src 'self' blob: https:\/\/\*\.ingest\.sentry\.io/);
+    // The app and the console never run WebAssembly or read blob: URLs.
+    expect(csp).not.toContain("wasm-unsafe-eval");
+    expect(csp).not.toMatch(/connect-src[^;]*blob:/);
+  });
+
+  it("the 3D pages, and only they, may compile WebAssembly and read blob: textures", () => {
+    const csp = (rule: HeaderRule) => rule.headers.find((h) => h.key === "Content-Security-Policy")!.value;
+    const [app, ...threeD] = headerRules();
+    expect(app.source).toBe("/:path*");
+    expect(app.has).toBeUndefined();
+    expect(csp(app)).not.toContain("wasm-unsafe-eval");
+    expect(app.headers.map((h) => h.key)).toContain("Strict-Transport-Security");
+    expect(threeD.map((r) => r.has?.[0].value ?? r.source)).toEqual([
+      ...MARKETING_HOSTS,
+      "/dev/look-dev",
+      "/dev/look-dev/:path*",
+    ]);
+    for (const rule of threeD) {
+      expect(csp(rule)).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+      expect(csp(rule)).toMatch(/connect-src 'self' blob: /);
+      expect(csp(rule)).toContain("frame-ancestors 'none'");
+    }
+    expect(csp(headerRules({ dev: true })[3])).toContain("'unsafe-eval'");
   });
 
   it("in development: no HSTS, and what the dev server needs", () => {

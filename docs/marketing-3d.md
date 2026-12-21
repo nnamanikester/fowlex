@@ -138,11 +138,11 @@ the work so it can be checked at each step.
    world uses one material. A TRELLIS texture is baked down to the palette or replaced by it.
 5. **Rig** (birds only). 6–10 bones (body, neck, head, two legs, two wings), weights painted, the
    clips (idle, peck, walk) as NLA actions named for what they are.
-6. **Bake.** Light baked in Cycles, so the browser draws no real lights or shadows (day to night is a
-   tint): into vertex colours on every object, and into a 1024² lightmap on the ground's second UV
-   set, where the shadows of houses and trees fall. Bake neutral daylight, then lift it (light =
-   0.3 + 0.7 × baked) so the inside of a house is never black. `scripts/3d/blender/bake.py` does
-   all of it. Animations are baked to keyframes on export.
+6. **Bake.** In Cycles. For a lit asset (the farm, since 9.9b): ambient occlusion only, into vertex
+   colours and, for the ground, a 1024² lightmap on its second UV set; the site's key light and sky do
+   the rest (`scripts/3d/blender/bake.py`). For a baked, unlit asset (kit 2 until its passes): neutral
+   daylight into vertex colours, lifted so nothing is black (`bake-objects.py`). Animations are baked
+   to keyframes on export.
 7. **Export.** glTF 2.0, **GLB**, the active scene only, +Y up, apply modifiers, the active colour
    attribute as `COLOR_0`, no cameras or lights; animations on (birds) with "Group by NLA track".
    `scripts/3d/blender/export.py` does it for a baked kit. Name the file for what it is (`farm.glb`,
@@ -275,36 +275,64 @@ two 36 × 9 m houses 14 m apart, ridge 4.1 m, eaves 2.6 m, a 0.9 m block wall, p
 office and store by the gate; the pickup on the yard. Gaps with no reference (the gable end, the
 pickup, the birds' scale, the pot brooder, egg buckets) are modelled from general knowledge.
 
-## The farm kit (9.8)
+## The farm kit (9.8, detail pass 9.9b)
 
-`public/3d/farm.glb`: 441 KB and 33,544 triangles (budget 600 KB and 60,000), one 1024² palette atlas
-and one 1024² lightmap, both ETC1S KTX2. Renders in `design/site/kit-farm/`.
+`public/3d/farm.glb`: 527 KB and 44,472 triangles (budget 600 KB and 60,000), one 1024² palette atlas
+and one 1024² ambient-occlusion lightmap, both ETC1S KTX2. Renders on the look-dev page, every mood and
+the yard and inside shots, in `design/site/look-dev/farm-*.webp` (the 9.8 flat previews are in
+`design/site/kit-farm/`).
 
-**Built** by `scripts/3d/blender/farm-kit.py`, baked by `bake.py` and exported by `export.py`, then
-prepared and compressed (step 8). Every part is modelled by Fowlex in Blender through the Blender MCP;
-nothing comes from a library. The layout is the 9.7 blockout's.
+**Rebuild it** in Blender (5.3) through the Blender MCP, in this order: `scripts/3d/blender/farm-kit.py`
+(with `ATLAS_PATH` set), `bake.py` (`BAKE_SAMPLES = 48; AO_DISTANCE = 1.5; FLOOR = 0.3;
+LIGHTMAP_PATH = …`), `export.py` (`GLB_PATH = …`), then compress (step 8, but no `yarn 3d:prepare`: the
+farm is lit now) with `--instance true --instance-min 30`, so the scatter becomes GPU instances while
+bays and trees stay their own nodes.
+
+**Lit, not unlit.** Since 9.9b the farm is lit by the site's real key light and sky (see Look
+development): it keeps its normals (weighted, so bevels catch the light), and only ambient occlusion is
+baked: into vertex colours (`COLOR_0`) and into the ground's lightmap (its occlusion texture, `uv1`).
+Kit 2 is still baked and unlit until its own passes.
+
+**The detail rules:**
+
+- **Bevels:** 1.5 cm, one segment, by angle (35°), weighted normals, on the forms you see (walls,
+  coping, ridge, slabs, buildings, props); never on wire, ribs, streaks, posts or fittings, which are
+  flat strips or plain boxes. Strips are one-sided: the palette material is double-sided in glTF.
+- **Gradients and wear:** occlusion never below 0.3 (the fill still reaches into a house); a dust grade
+  darkens everything within 0.8 m of the ground toward its foot; block courses every 22.5 cm on block
+  walls; a darker plinth on gables and the office; rust streaks running down the roof; dust along the
+  eaves; translucent skylight sheets (their own material, alpha 0.55) instead of orange squares.
+- **Ground:** a 60 × 60 grid jittered so its cells read as earth, gentle roll (8 cm inside the wall,
+  up to a metre beyond), laterite and lighter earth inside, dry grass with green and bare patches
+  outside; the road, footpaths and the pickup's tyre tracks as ribbons (their own object, never
+  occluded); glassy puddles where the drinkers drain (their own material).
+- **Scatter:** stones, darker stones, grass tufts and fallen leaves, instanced (one mesh each), denser
+  beyond the wall and kept off the houses.
+- **Sharing:** bays come in four variants (plain, skylight, curtain part-way, curtain down) and trees in
+  four, each built once and linked to every bay or spot that uses it: the file holds 37 meshes for 782
+  objects.
 
 **What's in it**, by node name:
 
-| Node                                     | What it is                                                                                                                                                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HouseA_Bay00`–`11`, `HouseB_Bay00`–`11` | 3 m bays: litter floor, block wall and mesh both sides, a post, rolled tarpaulin, roof with ribs and rust, rafters, three tube feeders and bell drinkers. House A's last two bays have a curtain let down. |
-| `HouseA_GableWest`/`East`, `HouseB_…`    | The gable ends: block wall to the ridge, mesh vents, the door on the west end, the roof's overhang.                                                                                                        |
-| `Ground`                                 | 160 × 160 m, a 40 × 40 patchwork of laterite, dust and dry grass; the lightmap's surface.                                                                                                                  |
-| `Road`                                   | The road past the gate and the yard track.                                                                                                                                                                 |
-| `Office`, `Store`                        | Block, zinc and veranda; the store with 25 kg bags (cream, a green band) on a pallet.                                                                                                                      |
-| `Boundary`                               | The block wall with pillars every 3 m, and the green steel gate.                                                                                                                                           |
-| `Trees`                                  | Savanna trees and shrubs.                                                                                                                                                                                  |
+| Node                                                                       | What it is                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HouseA_Bay00`–`11`, `HouseB_Bay00`–`11`                                   | 3 m bays: litter in patches, block wall with courses and coping, flat wire mesh, a post, the tarpaulin rolled or let down, the roof with ribs, rust and dust, skylights on every third, rafters, two tube feeders (pans 35 cm across) hung on lines, three nipple drinker lines, a bulb on its wire. |
+| `HouseA_GableWest`/`East`, `HouseB_…`                                      | Gable ends: block to the ridge with courses and a darker plinth, vents, the door (west), the roof overhang.                                                                                                                                                                                          |
+| `HouseA_Apron`, `HouseB_Apron`                                             | The concrete slab round each house's base.                                                                                                                                                                                                                                                           |
+| `Ground`, `Paths`, `Puddles`                                               | The ground; the road, footpaths and tyre tracks; the puddles.                                                                                                                                                                                                                                        |
+| `Scatter_*`                                                                | Stones, darker stones, grass tufts and leaves (GPU instances).                                                                                                                                                                                                                                       |
+| `Office`, `Store`, `Boundary`                                              | The office with its veranda and barred windows, the block store, the wall with pillars, courses and the green gate.                                                                                                                                                                                  |
+| `Tree00`–`34`, `ShadeTree`                                                 | Savanna trees, and the big shade tree by the office.                                                                                                                                                                                                                                                 |
+| `FeedBags`, `FeedBags2`                                                    | 25 kg woven bags on pallets by the store (cream with a green band: an invented mark, never a brand).                                                                                                                                                                                                 |
+| `GeneratorShed`, `WaterTank`                                               | A generator under a zinc shed; a black 2,000-litre tank on a steel stand.                                                                                                                                                                                                                            |
+| `Wheelbarrow`, `FootbathA`/`B`, `EggCrates`, `WashingLine`, `PlasticChair` | The farm's small things: a barrow, footbaths at the doors, crates of eggs, a washing line, a white monobloc chair under the shade tree.                                                                                                                                                              |
 
-The birds, eggs, crates and the pickup are kit 2 (9.9).
+The birds, the egg and the props are kit 2 (9.9, and parts C–E of 9.9b).
 
-**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader`. Every material is
-unlit (`KHR_materials_unlit`, so `MeshBasicMaterial`) with `vertexColors` (the baked light). The
-ground's material carries the lightmap as its occlusion texture on `uv1`: move it to `lightMap` (and
-clear `aoMap`). Time of day is one colour multiplied over everything (`material.color`), as the
-renders show: dawn about `#ebdbdb`, golden hour `#ffc78c`, night `#4d6194`, with the sky colours in
-"Light and time of day". A house builds by bringing its bays in, in order, then its gables; the ground
-under a house is baked in the house's shadow, so bring the bays in quickly or fade the footprint.
+**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader` (`src/lib/3d/loaders.ts`).
+Materials are standard and lit; `vertexColors` carry the occlusion; the ground's occlusion texture on
+`uv1` is its `aoMap`. Light it with the look recipe (`src/lib/3d/look.ts`). A house builds by bringing
+its bays in, in order, then its gables and apron.
 
 ## Kit 2: the birds, the hero egg and props (9.9)
 
@@ -346,6 +374,57 @@ its chick at frame 72, standing in the open: baked inside the closed shell it co
 
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
+
+## Look development (9.9b)
+
+The kits are judged as the site will show them, on the real web stack, not in flat Blender previews.
+
+**The workbench:** `/dev/look-dev` (in development and previews; 404 in production, never indexed).
+React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt, and KTX2
+through the Basis transcoder served from `public/3d/basis`). It shows the farm, a flock of broilers in
+house A, the pickup and props; pick the time of day and the shot, and it shows the frame rate. For
+screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside&flock=60&chrome=0`.
+
+**The recipe** (`src/lib/3d/look.ts`, exact values for each time of day): AgX tone mapping (through
+postprocessing; the renderer itself does none), one warm key light with PCSS soft shadows (4096² map
+over the compound), a hemisphere fill (sky colour over the red earth's bounce), the bake kept as
+ambient occlusion (`src/lib/3d/materials.ts`), distance fog in the haze colour, bloom on highlights only,
+a light grade (saturation, contrast, vignette) and SMAA. Golden hour: the sun `#ffc07a` at 3.4, 13° up,
+from −150° so it rakes the long side the camera sees; fog `#eebd8c` from 110 to 360 m.
+
+**The sky:** a dome that rises from the horizon colour to the top colour within 16° of the horizon, a
+band of haze along the horizon in the fog's colour, and the sun's disc, a glow round it and the sky
+warming toward it (none of that at night but a faint moon glow).
+
+**Grounding:** every mesh casts and takes the key light's shadows (trees too), and one contact-shadow
+pass under the whole compound, rendered once after the models load, darkens the ground where walls,
+trees, the pickup and props stand on it.
+
+**Cameras:** each shot has a desktop framing and a phone framing of its own (`src/lib/3d/shots.ts`),
+chosen by the canvas's shape (narrower than 0.8 wide ÷ tall is a phone). On a phone the subject fills
+the frame and the horizon sits in the top third (`horizonAt` checks it).
+
+**Frame rate:** the workbench reports it (`window.__lookdev.fps`). Today's kits: 60 fps at 1440 × 900,
+and 60 fps at 390 × 844 (dpr 3) under Chrome's 4× CPU slowdown, on an Apple-silicon GPU; a real
+mid-range phone's GPU is slower, which 9.10's levels handle.
+
+**Security:** the 3D pages only (the marketing host and `/dev/look-dev`) get a content security policy
+with `'wasm-unsafe-eval'` (the transcoder's WebAssembly) and `blob:` in `connect-src` (textures the GLTF
+loader unpacks); the app and the console keep the stricter one (`headerRules`,
+`src/lib/security/headers.ts`). `/3d/` files skip the sign-in proxy: they're public.
+
+**Compared with the references** (our golden-hour hero beside Canadian Dairy Farm Discovery,
+Messenger and Explore Primland, at the same size; the sheet is kept outside the repo because those
+frames are other studios' work). The light and mood hold up. The gaps, for the detail pass:
+
+1. Density and life: the references are full (trees, fields, vehicles, animals, birds in the sky);
+   ours is two houses on open ground.
+2. The ground: flat colour and blotches, where theirs has bands, paths, crops and soft gradients.
+3. Materials: hard grey boxes with no bevels, gradients or wear; the roof squares read as mistakes.
+4. Palette in this light: our ground runs dark and heavy; theirs are lighter with more greens.
+5. Motion and atmosphere: no birds in the sky, dust, clouds or particles yet.
+
+Before and after frames are in `design/site/look-dev/`.
 
 ## First run (9.6)
 

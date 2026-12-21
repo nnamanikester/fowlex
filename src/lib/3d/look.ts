@@ -27,7 +27,7 @@ export type Look = {
 export const LOOKS: Record<Mood, Look> = {
   dawn: {
     sun: { color: "#f2b38a", intensity: 1.6, elevation: 9, azimuth: -60 },
-    fill: { sky: "#c3d7df", ground: "#8e3b1f", intensity: 1.5 },
+    fill: { sky: "#c3d7df", ground: "#8a5a46", intensity: 1.5 },
     sky: { top: "#9fb9c9", horizon: "#f2c9a8" },
     fog: { color: "#e6cdb8", near: 100, far: 340 },
     exposure: 1.0,
@@ -37,7 +37,7 @@ export const LOOKS: Record<Mood, Look> = {
   },
   noon: {
     sun: { color: "#fff6e8", intensity: 3.0, elevation: 72, azimuth: -30 },
-    fill: { sky: "#9cc7de", ground: "#b5532b", intensity: 1.3 },
+    fill: { sky: "#9cc7de", ground: "#9a6a52", intensity: 1.3 },
     sky: { top: "#6fa7cc", horizon: "#cfe3ec" },
     fog: { color: "#d6e2e6", near: 120, far: 380 },
     exposure: 0.95,
@@ -47,7 +47,7 @@ export const LOOKS: Record<Mood, Look> = {
   },
   golden: {
     sun: { color: "#ffc07a", intensity: 3.4, elevation: 13, azimuth: -150 },
-    fill: { sky: "#9fb6c8", ground: "#b5532b", intensity: 1.6 },
+    fill: { sky: "#9fb6c8", ground: "#9a6a52", intensity: 1.6 },
     sky: { top: "#7f9fb4", horizon: "#f6b77c" },
     fog: { color: "#eebd8c", near: 110, far: 360 },
     exposure: 1.05,
