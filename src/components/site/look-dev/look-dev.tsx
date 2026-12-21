@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 
 import { type Mood, MOODS } from "@/lib/3d/look";
+import { SHOT_NAMES } from "@/lib/3d/shots";
 
 import type { Shot } from "./scene";
 
@@ -46,7 +47,7 @@ export function LookDev({
             ))}
           </div>
           <div role="group" aria-label="Shot" className="flex gap-1">
-            {(["hero", "inside"] as Shot[]).map((s) => (
+            {SHOT_NAMES.map((s) => (
               <button
                 key={s}
                 type="button"

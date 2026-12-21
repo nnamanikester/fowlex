@@ -4,7 +4,8 @@
 
 type Vec3 = readonly [number, number, number];
 export type Framing = { position: Vec3; target: Vec3; fov: number };
-export type ShotName = "hero" | "inside";
+export type ShotName = "hero" | "inside" | "yard";
+export const SHOT_NAMES: ShotName[] = ["hero", "inside", "yard"];
 
 export const SHOTS: Record<ShotName, { desktop: Framing; phone: Framing }> = {
   hero: {
@@ -18,7 +19,17 @@ export const SHOTS: Record<ShotName, { desktop: Framing; phone: Framing }> = {
     desktop: { position: [16.2, 1.4, 2], target: [-6, 0.6, -1], fov: 62 },
     phone: { position: [16.2, 1.5, 1.2], target: [-6, 0.3, -0.6], fov: 78 },
   },
+  yard: {
+    // High over the gate: the office, the yard, both houses, the store, the generator and the tank.
+    desktop: { position: [-38, 16, 34], target: [-6, 0, -4], fov: 42 },
+    phone: { position: [-30, 22, 30], target: [-10, 0, -2], fov: 62 },
+  },
 };
+
+/** A shot name from a query string, or the hero. */
+export function shotOf(value: string | null | undefined): ShotName {
+  return SHOT_NAMES.includes(value as ShotName) ? (value as ShotName) : "hero";
+}
 
 /** Below this width ÷ height a screen is held upright and gets the phone framing. */
 export const PHONE_ASPECT = 0.8;
