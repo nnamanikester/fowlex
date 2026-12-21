@@ -5,10 +5,11 @@ import { Types } from "mongoose";
 import {
   type BookEntry,
   type DealsInForce,
-  dealsInForce,
   EARNING,
   monthlyFor,
   monthlyOf,
+  earningOf,
+  pricing,
   subscriptionBook,
 } from "./book";
 import { manageSubscription } from "./admin";
@@ -16,7 +17,7 @@ import { businessBilling } from "./console";
 import { platformSettings, type PlatformSettingsView } from "./platform";
 import { priceOf } from "./price";
 import { quoteFor } from "./quote";
-import { type Interval, PAST_DUE_STATUSES, type SubscriptionStatus } from "./status";
+import { type Interval, PAST_DUE_STATUSES } from "./status";
 import { REASON_MIN } from "@/lib/admin/audit";
 import { consoleTitle } from "@/lib/admin/business-profile";
 import { HttpError } from "@/lib/auth/guard";
@@ -24,12 +25,11 @@ import { connectDb } from "@/lib/db";
 import type { DeskSort } from "./desk-sorts";
 import type { CsvValue } from "@/lib/csv";
 import { PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
-import { type PlanView, toPlanView } from "@/lib/plans/service";
+import type { PlanView } from "@/lib/plans/service";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BillingInvoiceModel } from "@/models/billing-invoice";
 import { BusinessModel } from "@/models/business";
-import { PlanModel } from "@/models/plan";
 import { SubscriptionModel } from "@/models/subscription";
 
 /**
@@ -238,12 +238,7 @@ export type DeskAsk = DeskFilters & Partial<PageAsk> & { order?: SortAsk<DeskSor
 
 /** The plans, deals and settings it's priced with, and the queries for the filters and the view. */
 async function deskQuery(filters: DeskFilters, now: Date) {
-  const [versions, deals, settings] = await Promise.all([
-    PlanModel.find({}).lean(),
-    dealsInForce(now),
-    platformSettings(),
-  ]);
-  const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
+  const { plans, deals, settings } = await pricing(now);
   const base = await matching(filters, { plans, deals, settings });
   const view: DeskView = isView(filters.view) ? filters.view : "all";
   return { plans, deals, settings, base, shown: and(base, VIEWS[view](now, deals)) };
@@ -263,6 +258,31 @@ async function pageOf(shown: Filter, order: SortAsk<DeskSort> | undefined, skip:
       .limit(limit)
       .lean();
     return page.map((b) => b._id as Types.ObjectId);
+  }
+  if (sort === "next") {
+    // Those with no next charge (cancelled, read-only, in grace) come last whichever way it's
+    // sorted, so the next charges asked for lead: the dated ones in order, then the rest.
+    const dated = { $and: [shown, { nextChargeAt: { $ne: null } }] } as Filter;
+    const undated = { $and: [shown, { nextChargeAt: null }] } as Filter;
+    const datedCount = await SubscriptionModel.countDocuments(dated);
+    const first =
+      skip < datedCount
+        ? await SubscriptionModel.find(dated, { businessId: 1 })
+            .sort({ nextChargeAt: dir, _id: dir })
+            .skip(skip)
+            .limit(limit)
+            .lean()
+        : [];
+    const left = limit - first.length;
+    const then =
+      left > 0
+        ? await SubscriptionModel.find(undated, { businessId: 1 })
+            .sort({ _id: dir })
+            .skip(Math.max(0, skip - datedCount))
+            .limit(left)
+            .lean()
+        : [];
+    return [...first, ...then].map((s) => s.businessId as Types.ObjectId);
   }
   const page = await SubscriptionModel.find(shown, { businessId: 1 })
     .sort({ [SORT_FIELD[sort]]: dir, _id: dir })
@@ -329,18 +349,6 @@ const csvLine = (r: DeskRow): CsvValue[] => [
   r.pending ?? "",
 ];
 
-type Group = {
-  _id: {
-    planId: Types.ObjectId;
-    interval: Interval;
-    farms?: number | null;
-    status: SubscriptionStatus;
-    paused: boolean;
-    dealt: Types.ObjectId | null;
-  };
-  n: number;
-};
-
 /**
  * The desk: a page of the rows in the view that match the filters (by business name) with the
  * total, how many each view holds with these filters, the strip for everything shown, not only the
@@ -353,50 +361,17 @@ export async function subscriptionDesk(filters: DeskAsk = {}, now = new Date()) 
   await connectDb();
   return asPlatform(async () => {
     const { plans, deals, settings, base, shown } = await deskQuery(filters, now);
-    const dealt = [...deals.keys()].map(oid);
-    const [counts, total, groups, onPlans] = await Promise.all([
+    const [counts, total, strip, onPlans] = await Promise.all([
       Promise.all(
         (Object.keys(VIEWS) as DeskView[]).map(
           async (v) => [v, await SubscriptionModel.countDocuments(and(base, VIEWS[v](now, deals)))] as const,
         ),
       ),
       SubscriptionModel.countDocuments(shown),
-      SubscriptionModel.aggregate<Group>([
-        { $match: shown },
-        {
-          $group: {
-            _id: {
-              planId: "$planId",
-              interval: "$interval",
-              farms: "$farmsPaidFor",
-              status: "$status",
-              paused: { $gt: ["$pausedAt", null] },
-              dealt: { $cond: [{ $in: ["$businessId", dealt] }, "$businessId", null] },
-            },
-            n: { $sum: 1 },
-          },
-        },
-      ]),
+      earningOf(shown, now, { plans, deals, settings }),
       SubscriptionModel.distinct("planId"),
     ]);
     const rows = await rowsFor(await pageOf(shown, filters.order, skipOf(ask), ask.size), now);
-
-    const strip = { subscriptions: 0, paying: 0, mrrKobo: 0, trialing: 0 };
-    for (const { _id: g, n } of groups) {
-      const monthly = monthlyFor({
-        plan: plans.get(String(g.planId))!,
-        interval: g.interval,
-        farms: g.farms,
-        status: g.status,
-        paused: g.paused,
-        deal: g.dealt ? (deals.get(String(g.dealt)) ?? null) : null,
-        settings,
-      });
-      strip.subscriptions += n;
-      strip.mrrKobo += monthly * n;
-      if (monthly > 0) strip.paying += n;
-      if (g.status === "trialing") strip.trialing += n;
-    }
 
     const byKey = new Map<string, { key: string; name: string; versions: Set<number> }>();
     for (const id of onPlans) {

@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { getOrder, ordersForInsights, pageOrders } from "./service";
+import { getOrder, orderSums, ordersForInsights, pageOrders } from "./service";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 import { BatchModel } from "@/models/batch";
@@ -258,6 +258,59 @@ describe("a page of orders in a column's order", () => {
     const other = actor({ email: "b@f.com" });
     await seatActors();
     expect((await pageOrders(other.businessId, {}, ALL, { sort: "number", dir: 1 })).total).toBe(0);
+  });
+});
+
+describe("the Sales table's totals", () => {
+  /** Every page's rows added up: what the totals row must equal, however many pages there are. */
+  const pagesAddUp = async (businessId: string, f: Parameters<typeof pageOrders>[1]) => {
+    let birds = 0;
+    let totalKobo = 0;
+    for (let page = 1; ; page++) {
+      const { rows } = await pageOrders(businessId, f, { page, size: 7 });
+      for (const o of rows) {
+        birds += o.lines.reduce((n, l) => n + l.birds, 0);
+        totalKobo += o.totalKobo;
+      }
+      if (rows.length < 7) return { birds, totalKobo };
+    }
+  };
+
+  it("are every order the filters match, across pages, not the page shown", async () => {
+    const { owner, walkIn, order } = await shop();
+    for (let i = 0; i < 30; i++)
+      await order({
+        status: i % 3 ? "delivered" : "pending",
+        deliveryDate: `2026-11-${String(1 + i).padStart(2, "0")}`,
+        deliveredOn: i % 3 ? `2026-11-${String(1 + i).padStart(2, "0")}` : null,
+        totalKobo: 100_000 * (i + 1),
+        ...(i % 4 === 0 && { customerId: walkIn }),
+        lines: [{ batchId: oid(), birds: i + 1, weightGrams: 0, priceKobo: 1, pricing: "perBird", weighed: true }],
+      });
+    const all = await orderSums(owner.businessId, {});
+    expect(all).toEqual({ birds: 465, totalKobo: 46_500_000 });
+    expect(all).toEqual(await pagesAddUp(owner.businessId, {}));
+    expect((await pageOrders(owner.businessId, {}, ALL)).rows.length).toBe(30);
+    for (const f of [
+      { status: "delivered" as const },
+      { channel: "walkIn" as const },
+      { period: { from: "2026-11-10", to: "2026-11-20" } },
+      { q: "SO-2026-001" },
+    ]) {
+      const sums = await orderSums(owner.businessId, f);
+      expect(sums).toEqual(await pagesAddUp(owner.businessId, f));
+      expect(sums.birds).toBeLessThan(465);
+    }
+    // A period keeps every order still to deliver, as the list does.
+    const period = await orderSums(owner.businessId, { period: { from: "2026-12-01", to: "2026-12-31" } });
+    expect(period.birds).toBe([1, 4, 7, 10, 13, 16, 19, 22, 25, 28].reduce((n, b) => n + b, 0));
+  });
+
+  it("are nothing for an id that can't be, or another business's orders", async () => {
+    const { order } = await shop();
+    await order();
+    expect(await orderSums(actor({ email: "b@f.com" }).businessId, {})).toEqual({ birds: 0, totalKobo: 0 });
+    expect(await orderSums(String(oid()), { customerId: "nope" })).toEqual({ birds: 0, totalKobo: 0 });
   });
 });
 

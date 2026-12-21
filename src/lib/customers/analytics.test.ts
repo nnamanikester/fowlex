@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { customerAnalytics, customerListOf, pageCustomerRows } from "./analytics";
+import { customerAnalytics, customerListOf, customerSums, pageCustomerRows } from "./analytics";
 import { createCustomer } from "./service";
 import { periodRange } from "@/lib/analytics/period";
 import { income } from "@/lib/finance/pnl";
@@ -221,6 +221,46 @@ describe("customerAnalytics", () => {
     expect(page.rows).toHaveLength(50);
     expect(owes.total).toBe(2);
   }, 60_000);
+});
+
+describe("the customer list's totals", () => {
+  /** Every page's rows added up, a customer at a time: what the totals row must equal. */
+  const pagesAddUp = async (businessId: string, f: Parameters<typeof customerSums>[1], period: never) => {
+    const sums = { boughtKobo: 0, orders: 0, owesKobo: 0 };
+    for (let page = 1; ; page++) {
+      const { rows } = await pageCustomerRows(businessId, f, { page, size: 1 }, period, TODAY);
+      for (const r of rows) {
+        sums.boughtKobo += r.boughtKobo;
+        sums.orders += r.orders;
+        sums.owesKobo += r.owesKobo;
+      }
+      if (!rows.length) return sums;
+    }
+  };
+
+  it("are every customer the filters match, across pages, worked out as each row is", async () => {
+    const { owner } = await farm();
+    const period = periodRange("month", TODAY) as never;
+    const all = await customerSums(owner.businessId, {}, period, TODAY);
+    // November: ₦1,450,000 + ₦350,000 invoiced, less ₦50,000 VAT; three orders delivered; ₦1,190,000 owed
+    // (the unpaid draft too, as each row counts it).
+    expect(all).toEqual({ boughtKobo: 175_000_000, orders: 3, owesKobo: 119_000_000 });
+    expect(all).toEqual(await pagesAddUp(owner.businessId, {}, period));
+    for (const f of [
+      { type: "restaurant" as const },
+      { q: "grill" },
+      { show: "owes" as const },
+      { show: "overdue" as const },
+    ])
+      expect(await customerSums(owner.businessId, f, period, TODAY)).toEqual(
+        await pagesAddUp(owner.businessId, f, period),
+      );
+    expect(await customerSums(owner.businessId, { type: "hotel" }, period, TODAY)).toEqual({
+      boughtKobo: 0,
+      orders: 0,
+      owesKobo: 0,
+    });
+  });
 });
 
 describe("the customer list's address", () => {

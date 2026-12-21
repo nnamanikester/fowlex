@@ -17,6 +17,7 @@ const OWN = "The signed-in person's or business's own few.";
 const CHOICES = "Choices for a form: a fixed, short set.";
 const PUBLIC = "A public link's own page.";
 const DEV = "Development and tests only.";
+const HEALTH = "The health check uptime monitors call: ok or not.";
 
 /** GETs that answer no list that grows, and why. */
 const NOT_A_LIST: Record<string, string> = {
@@ -26,6 +27,7 @@ const NOT_A_LIST: Record<string, string> = {
   "activity/unread": SUMMARY,
   "admin/announcements/[id]": ONE,
   "admin/audit/[id]": ONE,
+  "admin/healthz": HEALTH,
   "admin/businesses/export": FILE,
   "admin/businesses/[id]/billing": ONE,
   "admin/businesses/[id]/features": ONE,
@@ -93,6 +95,7 @@ const NOT_A_LIST: Record<string, string> = {
   farms: OWN,
   "hatchery/settings/[id]/hatch-cost": ONE,
   health: SUMMARY,
+  healthz: HEALTH,
   "help/contact": OWN,
   "help/guides/[slug]": ONE,
   "help/images/[id]": FILE,

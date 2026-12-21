@@ -144,6 +144,32 @@ describe("a list's filters and page in the address", () => {
     expect(replace).toHaveBeenLastCalledWith("/invoices", { scroll: false });
   });
 
+  it("shows a column hidden by default while the list is sorted by it, so its arrow says the order", () => {
+    const WITH_JOINED: Column<Row>[] = [
+      COLUMNS[0],
+      { id: "joined", header: "Joined", cell: () => "1 Dec", sortValue: () => 0, defaultHidden: true },
+    ];
+    function Joined() {
+      const server = useListSort(["name", "joined"]);
+      return (
+        <DataTable
+          label="Businesses"
+          rows={ROWS}
+          columns={WITH_JOINED}
+          getRowId={(r) => r.id}
+          search={false}
+          server={server}
+        />
+      );
+    }
+    const { unmount } = render(<Joined />);
+    expect(screen.queryByRole("columnheader", { name: /Joined/ })).toBeNull();
+    unmount();
+    query.params = "sort=joined&dir=desc";
+    render(<Joined />);
+    expect(screen.getByRole("columnheader", { name: /Joined/ }).getAttribute("aria-sort")).toBe("descending");
+  });
+
   it("ignores an order the list can't sort by", () => {
     query.params = "sort=owed&dir=desc";
     render(<ServerTable />);
