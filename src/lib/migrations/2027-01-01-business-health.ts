@@ -1,4 +1,4 @@
-import { refreshHealth } from "@/lib/admin/businesses";
+import { workOutHealth } from "@/lib/admin/health";
 import { BusinessModel } from "@/models/business";
 
 import type { Migration } from "./runner";
@@ -16,7 +16,7 @@ export const businessHealthMigration: Migration = {
     const missing = (await BusinessModel.collection.find({ health: null }, { projection: { _id: 1 } }).toArray()).map(
       (b) => b._id,
     );
-    if (!dryRun && missing.length) await refreshHealth(missing);
+    if (!dryRun && missing.length) await workOutHealth(missing);
     log(`${missing.length} businesses ${dryRun ? "would have" : "now have"} their health worked out`);
     return { businesses: missing.length };
   },
