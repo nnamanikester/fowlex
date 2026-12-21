@@ -235,9 +235,9 @@ describe("the admin audit log (7.12)", () => {
     const after = diff.getByLabelText("After values");
     const marked = (pane: HTMLElement) =>
       [...pane.querySelectorAll("[data-changed]")].map((l) => l.textContent?.trim());
-    expect(marked(before)).toEqual(['"refundedKobo": 0,', '"nested": {', '"a": 1', "}"]);
-    expect(marked(after)).toContain('"flag": true,');
-    expect(marked(after)).not.toContain('"status": "paid",');
+    // Only the lines that changed: inside "nested", only "a"; the braces and "status" stay plain.
+    expect(marked(before)).toEqual(['"refundedKobo": 0,', '"a": 1']);
+    expect(marked(after)).toEqual(['"refundedKobo": 500000,', '"a": 2', '"flag": true,', '"gone": null']);
     expect(after.querySelector('[data-token="key"]')!.textContent).toBe('"refundedKobo"');
     expect(after.querySelector('[data-token="number"]')!.textContent).toBe("500000");
     expect(after.querySelector('[data-token="string"]')!.textContent).toBe('"paid"');

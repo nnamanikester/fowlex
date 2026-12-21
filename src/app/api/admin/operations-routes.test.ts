@@ -284,11 +284,13 @@ describe("email delivery", () => {
   const signed = (body: unknown, secret = SECRET) => {
     const raw = JSON.stringify(body);
     const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-    const sig = createHmac("sha256", key).update(`msg_1.1700000000.${raw}`).digest("base64");
+    // Signed just now: an old report is refused as a replay.
+    const at = Math.floor(Date.now() / 1000);
+    const sig = createHmac("sha256", key).update(`msg_1.${at}.${raw}`).digest("base64");
     return new Request("https://app.fowlex.com/api/webhooks/resend", {
       method: "POST",
       body: raw,
-      headers: { "svix-id": "msg_1", "svix-timestamp": "1700000000", "svix-signature": `v1,nope v1,${sig}` },
+      headers: { "svix-id": "msg_1", "svix-timestamp": String(at), "svix-signature": `v1,nope v1,${sig}` },
     });
   };
 
@@ -367,12 +369,13 @@ describe("email delivery", () => {
     expect(resendSignatureValid("{}", new Headers(), "")).toBe(false);
     const raw = "{not json";
     const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "base64");
-    const sig = createHmac("sha256", key).update(`m.1.${raw}`).digest("base64");
+    const at = Math.floor(Date.now() / 1000);
+    const sig = createHmac("sha256", key).update(`m.${at}.${raw}`).digest("base64");
     const res = await resendWebhook(
       new Request("https://app.fowlex.com/api/webhooks/resend", {
         method: "POST",
         body: raw,
-        headers: { "svix-id": "m", "svix-timestamp": "1", "svix-signature": `v1,${sig}` },
+        headers: { "svix-id": "m", "svix-timestamp": String(at), "svix-signature": `v1,${sig}` },
       }),
     );
     expect(res.status).toBe(400);

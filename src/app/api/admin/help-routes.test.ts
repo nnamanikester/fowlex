@@ -16,6 +16,7 @@ import { AdminAuditModel } from "@/models/admin-audit";
 import { HelpArticleModel } from "@/models/help-article";
 import { makePlatformUser } from "@/test/admin";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -297,7 +298,7 @@ describe("the console's help centre", () => {
   it("uploads a guide's picture and shows it in the console's preview", async () => {
     await signInAs("support");
     const form = new FormData();
-    form.set("file", new File([new Uint8Array([1, 2, 3])], "shot.png", { type: "image/png" }));
+    form.set("file", realFile("image/png", 16, "shot.png"));
     const res = await UPLOAD(new Request(url("/help/images"), { method: "POST", body: form }));
     expect(res.status).toBe(201);
     const { url: address } = await res.json();

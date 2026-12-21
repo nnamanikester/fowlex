@@ -20,6 +20,7 @@ import { UserModel } from "@/models/user";
 import { makeMember } from "@/test/actors";
 import { makeFarm } from "@/test/farm";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -68,7 +69,9 @@ describe("changing the password", () => {
     jar.clear();
     await signIn();
 
-    const wrong = await changePassword(req("/api/account/password", "POST", { current: "nope", next: "a-new-password-2" }));
+    const wrong = await changePassword(
+      req("/api/account/password", "POST", { current: "nope", next: "a-new-password-2" }),
+    );
     expect(wrong.status).toBe(401);
     expect((await json(wrong)).error.field).toBe("current");
     expect((await changePassword(req("/x", "POST", { current: PASSWORD, next: "short" }))).status).toBe(400);
@@ -144,11 +147,15 @@ describe("forgot password", () => {
     };
     await inviteUser(owner, { email: "bola@fowlex.com", role: "staff" }, ORIGIN);
     const token = new URL(lastTo("bola@fowlex.com")!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    expect((await accept(req("/api/auth/invite", "POST", { token, name: "Bola", password: "bola-password-1" }))).status).toBe(200);
+    expect(
+      (await accept(req("/api/auth/invite", "POST", { token, name: "Bola", password: "bola-password-1" }))).status,
+    ).toBe(200);
     jar.clear();
     await forgot(req("/api/auth/forgot", "POST", { email: "bola@fowlex.com" }));
     const resetToken = linkTo("bola@fowlex.com");
-    expect((await reset(req("/api/auth/reset", "POST", { token: resetToken, password: "bola-password-2" }))).status).toBe(200);
+    expect(
+      (await reset(req("/api/auth/reset", "POST", { token: resetToken, password: "bola-password-2" }))).status,
+    ).toBe(200);
   });
 });
 
@@ -168,9 +175,9 @@ describe("changing the email", () => {
     const done = await confirmEmail(req("/x", "POST", { code: codeIn("ada.new@fowlex.com") }));
     expect(await json(done)).toEqual({ email: "ada.new@fowlex.com" });
     expect((await AccountModel.findById(accountId).lean())!.email).toBe("ada.new@fowlex.com");
-    expect((await UserModel.findById(member._id).setOptions({ withDeleted: true, allBusinesses: true }).lean())?.email).toBe(
-      "ada.new@fowlex.com",
-    );
+    expect(
+      (await UserModel.findById(member._id).setOptions({ withDeleted: true, allBusinesses: true }).lean())?.email,
+    ).toBe("ada.new@fowlex.com");
     expect(lastTo("ada@fowlex.com")?.subject).toBe("Your Fowlex email was changed");
     // Signing in uses the new address.
     jar.clear();
@@ -201,7 +208,9 @@ describe("profile and photo", () => {
   it("changes the name (on every membership) and phone, and checks them", async () => {
     const { member } = await seed();
     await signIn();
-    const saved = await json(await updateProfile(req("/api/account", "PATCH", { name: "  Ada   Okafor ", phone: "0803 123 4567" })));
+    const saved = await json(
+      await updateProfile(req("/api/account", "PATCH", { name: "  Ada   Okafor ", phone: "0803 123 4567" })),
+    );
     expect(saved).toMatchObject({ name: "Ada Okafor", phone: "+2348031234567" });
     expect((await UserModel.findById(member._id).setOptions({ allBusinesses: true }).lean())?.name).toBe("Ada Okafor");
     expect((await updateProfile(req("/x", "PATCH", { name: "A" }))).status).toBe(400);
@@ -214,11 +223,19 @@ describe("profile and photo", () => {
     await signIn();
     expect((await photo()).status).toBe(404);
     const form = new FormData();
-    form.set("photo", new File([new Uint8Array([1, 2, 3])], "me.jpg", { type: "image/jpeg" }));
-    expect((await uploadPhoto(new Request(`${ORIGIN}/api/account/photo`, { method: "POST", body: form }))).status).toBe(204);
+    form.set("photo", realFile("image/jpeg", 8, "me.jpg"));
+    expect((await uploadPhoto(new Request(`${ORIGIN}/api/account/photo`, { method: "POST", body: form }))).status).toBe(
+      204,
+    );
     const served = await photo();
     expect(served.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(
+      new Uint8Array(await realFile("image/jpeg", 8).arrayBuffer()),
+    );
+    // A "photo" that's really a page is refused.
+    const page = new FormData();
+    page.set("photo", new File(["<html><script>alert(1)</script>"], "me.jpg", { type: "image/jpeg" }));
+    expect((await uploadPhoto(new Request(`${ORIGIN}/x`, { method: "POST", body: page }))).status).toBe(400);
     expect((await json(await profile())).photoAt).toBeTruthy();
 
     const wrong = new FormData();

@@ -39,6 +39,8 @@ function business(overrides = true) {
       features: overrides ? [...CORE_FEATURES, "payroll"] : CORE_FEATURES,
       limits: { farms: 1, team: 5, houses: 10, active_batches: 10 },
       everything: false,
+      // Fowlex has paused the what-if planner for everyone.
+      paused: ["what_if"],
     },
     planFeatures: CORE_FEATURES,
     planLimits: { farms: 1, team: 5, houses: 10, active_batches: 10 },
@@ -220,6 +222,7 @@ describe("a business's features and limits", () => {
       within(panel).getByText(/Switched by Ada Obi on 14 Dec 2026, until changed: “Trying payroll for a month”/),
     ).toBeTruthy();
     expect(within(panel).getAllByText("Off").length).toBeGreaterThan(0);
+    expect(within(panel).getAllByText("Paused by Fowlex")).toHaveLength(1);
   });
 
   it("switches the hatchery on until a date, with a reason, and reads the business again", async () => {

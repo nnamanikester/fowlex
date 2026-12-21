@@ -36,6 +36,7 @@ import { AnnouncementDismissalModel, AnnouncementModel, AnnouncementReceiptModel
 import { AnnouncementEmailOpenModel } from "@/models/announcement-email-open";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
+import { realFile } from "@/test/files";
 import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors, seatMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -130,7 +131,7 @@ const inApp = async (user: CurrentUser) => {
 /** Uploads a picture as staff: its address. */
 async function picture1() {
   const form = new FormData();
-  form.set("file", new File([new Uint8Array([137, 80, 78, 71])], "slide.png", { type: "image/png" }));
+  form.set("file", realFile("image/png", 16, "slide.png"));
   const r = await upload(
     new Request("https://admin.fowlex.com/api/announcements/images", { method: "POST", body: form }),
   );

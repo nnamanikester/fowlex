@@ -161,11 +161,18 @@ export async function emailLog({ status = "", ...ask }: { status?: string } & Pa
  * Whether a Resend webhook is Resend's: Svix signs `id.timestamp.body` with the endpoint's secret
  * (RESEND_WEBHOOK_SECRET, "whsec_…", base64), and sends one or more `v1,<base64>` signatures.
  */
-export function resendSignatureValid(body: string, headers: Headers, secret = process.env.RESEND_WEBHOOK_SECRET) {
+export function resendSignatureValid(
+  body: string,
+  headers: Headers,
+  secret = process.env.RESEND_WEBHOOK_SECRET,
+  now = Date.now(),
+) {
   const id = headers.get("svix-id");
   const timestamp = headers.get("svix-timestamp");
   const signatures = headers.get("svix-signature");
   if (!secret || !id || !timestamp || !signatures) return false;
+  // A report signed more than five minutes from now is a replay (or a clock far off): refused.
+  if (!(Math.abs(now / 1000 - Number(timestamp)) <= 300)) return false;
   const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
   const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest();
   return signatures.split(" ").some((s) => {
