@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 
+import { ProductShot } from "@/components/site/product-shot";
 import { COMPANY } from "@/lib/site/company";
 import { signUpUrl } from "@/lib/site/links";
 
@@ -57,13 +57,10 @@ export default function AboutPage() {
               </a>
             </div>
           </div>
-          <Image
-            className="s-aside-img"
-            src="/marketing/farm-dawn.webp"
-            alt="A poultry farm at dawn: two long houses on red earth among trees"
-            width={1200}
-            height={750}
-            sizes="(min-width: 64rem) 26rem, 100vw"
+          <ProductShot
+            className="s-aside-shot"
+            screen={{ src: "/marketing/app/finance.webp", alt: "Finance in Fowlex: a year's income, costs and profit" }}
+            phone={{ src: "/marketing/app/phone-log.webp", alt: "The simple daily log on a phone" }}
           />
         </div>
       </div>

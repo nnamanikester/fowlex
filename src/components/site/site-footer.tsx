@@ -2,19 +2,21 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { COMPANY } from "@/lib/site/company";
+import { JOBS } from "@/lib/site/jobs";
 
 const COLUMNS = [
   {
-    title: "Fowlex",
+    title: "Features",
     links: [
-      { href: "/#day", label: "Features" },
-      { href: "/pricing", label: "Pricing" },
-      { href: "/security", label: "Security" },
+      ...JOBS.map((j) => ({ href: `/features/${j.slug}`, label: j.name })),
+      { href: "/features", label: "All features" },
     ],
   },
   {
-    title: "Company",
+    title: "Fowlex",
     links: [
+      { href: "/pricing", label: "Pricing" },
+      { href: "/security", label: "Security" },
       { href: "/about", label: "About" },
       { href: "/contact", label: "Contact" },
     ],
@@ -26,7 +28,7 @@ const COLUMNS = [
       { href: "/privacy", label: "Privacy policy" },
     ],
   },
-] as const;
+];
 
 /** The site's foot: its pages, and who sells Fowlex, how payments are taken and how prices are given. */
 export function SiteFooter() {
@@ -34,8 +36,9 @@ export function SiteFooter() {
     <footer className="s-footer">
       <div className="s-wrap">
         <div className="s-footer-cols">
-          <div>
-            <Image src="/brand/fowlex-mark-color.svg" alt="" width={40} height={41} />
+          <div className="s-footer-brand">
+            <Image src="/brand/fowlex-logo-horizontal-color.svg" alt="Fowlex" width={125} height={44} />
+            <p>Records, sales and money for poultry farms in Nigeria, on any phone.</p>
           </div>
           {COLUMNS.map((column) => (
             <nav key={column.title} aria-label={column.title}>

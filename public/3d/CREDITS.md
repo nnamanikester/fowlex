@@ -13,14 +13,10 @@ MIT, CC-BY (credited on the site), or made by Fowlex.
 | `birds.glb`              | The birds (9.9b, part C): broiler, layer, grower and chick, three LODs each, with Idle, Peck, Walk and Flap                                                                                                           | Modelled, rigged and animated by Fowlex in Blender 5.3 (`scripts/3d/blender/birds.py`), occlusion and colour baked into vertex colours (`bake-birds.py`), compressed with gltf-transform (meshopt), 21 Dec 2026. No library assets.                                                 | Fowlex  |
 | `egg.glb`, `props/*.glb` | Kit 2 (9.9): the hero egg and its Hatch clip; an egg tray, a plastic egg crate, a feed bag, a tube feeder, a bell drinker and a pickup                                                                                | Modelled, rigged and animated by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/birds.py`, `egg.py`, `props.py`), coloured from the palette atlas, light baked in Cycles (`bake-objects.py`), compressed with gltf-transform, 20 Dec 2026. No library assets.   | Fowlex  |
 
-## Served on the site (`public/marketing`, 9.2)
+## Served on the site (`public/marketing`)
 
-Stills of the farm kit, shown on fowlex.com until its 3D arrives.
-
-| File                                                                           | What it is                                                           | Source and steps                                                                                  | Licence |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
-| `farm-golden-1440.webp`                                                        | The home page's hero: the houses at golden hour                      | The look-dev render of `farm.glb` (`design/site/look-dev/before-hero-1440x900.webp`), 20 Dec 2026 | Fowlex  |
-| `farm-dawn.webp`, `farm-noon.webp`, `farm-golden-mood.webp`, `farm-night.webp` | The farm at four times of day: the home page's day, About, the close | The 9.7 blockout renders (`design/site/moods/`), resized to 1200 × 750 WebP                       | Fowlex  |
+Screens of the app itself (`public/marketing/app`), taken at 2x from a demo farm the app filled
+through its own services (Sunrise Poultry: made-up names, not a customer). Fowlex's own.
 
 ## Not served
 

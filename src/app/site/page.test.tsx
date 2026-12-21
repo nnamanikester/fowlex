@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import SiteHome from "./page";
+import SiteHome, { DAY, PlansTeaser } from "./page";
+import type { PublicPlan } from "@/lib/plans/service";
+
+vi.mock("next/server", () => ({ connection: async () => {} }));
+const data = vi.hoisted(() => ({ plans: [] as unknown[], vat: { vatOn: true, vatRate: 7.5 } }));
+vi.mock("@/lib/site/pricing", () => ({ pricingPlans: async () => data }));
 
 describe("the site's home", () => {
   afterEach(() => {
@@ -10,40 +15,96 @@ describe("the site's home", () => {
     vi.unstubAllEnvs();
   });
 
-  it("says what Fowlex is, then walks a day on the farm in order", () => {
+  it("leads with what Fowlex is, on the real product", () => {
     render(<SiteHome />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Every bird, bag and naira, counted.");
-    const day = screen.getByRole("heading", { name: "A day on the farm, kept for you" }).closest("section")!;
+    expect(screen.getByAltText(/^The overview of a poultry farm/)).toBeTruthy();
+    expect(screen.getByAltText(/^Sell now on a phone/)).toBeTruthy();
+  });
+
+  it("tours every job with tabs that work without script, each leading to its page", () => {
+    render(<SiteHome />);
+    const tour = screen.getByRole("heading", { name: "Everything the farm does, in one place" }).closest("section")!;
+    const tabs = within(tour).getAllByRole("radio") as HTMLInputElement[];
+    expect(tabs.map((t) => t.value)).toEqual([
+      "broilers",
+      "stock-feed",
+      "sales-invoices",
+      "payments-wallet",
+      "reports",
+      "staff-payroll",
+    ]);
+    expect(tabs[0].checked).toBe(true);
+    fireEvent.click(within(tour).getByLabelText("Reports and finance"));
+    expect(tabs[4].checked).toBe(true);
     expect(
-      within(day)
-        .getAllByRole("heading", { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(["Log the morning", "Know what's in the store", "Sell 200 birds", "See where the money went"]);
+      within(tour)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(tabs.map((t) => `/features/${t.value}`));
+  });
+
+  it("walks a day on the farm in order, each hour on a real phone screen", () => {
+    render(<SiteHome />);
+    const day = screen.getByRole("heading", { name: "A day on the farm, kept for you" }).closest("section")!;
     expect(Array.from(day.querySelectorAll("time")).map((t) => t.textContent)).toEqual([
       "6:30",
       "11:00",
       "15:00",
       "20:00",
     ]);
-    // Each hour shows the real screen, described for someone who can't see it.
-    for (const alt of ["The daily log", "The store's stock list", "Sell now", "The overview"])
-      expect(screen.getByAltText(new RegExp(`^${alt}`))).toBeTruthy();
+    expect(
+      within(day)
+        .getAllByRole("img")
+        .map((i) => i.getAttribute("alt")),
+    ).toEqual(DAY.map((d) => d.phone.alt));
   });
 
-  it("shows what one sale records without typing it twice", () => {
-    render(<SiteHome />);
-    const band = screen.getByRole("heading", { name: "Do it once. Fowlex records the rest." }).closest("section")!;
-    expect(within(band).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(band).getByText("The payment lands in your wallet.")).toBeTruthy();
-  });
-
-  it("leads into the app's sign-up and to the prices", () => {
+  it("leads into the app's sign-up, the features, the prices and the security page", () => {
     vi.stubEnv("APP_URL", "https://dev.fowlex.com/");
     render(<SiteHome />);
     const starts = screen.getAllByRole("link", { name: "Start free" });
     expect(starts).toHaveLength(2);
     for (const link of starts) expect(link.getAttribute("href")).toBe("https://dev.fowlex.com/auth/signup");
-    for (const link of screen.getAllByRole("link", { name: "See prices" }))
-      expect(link.getAttribute("href")).toBe("/pricing");
+    expect(screen.getByRole("link", { name: "See what it does" }).getAttribute("href")).toBe("/features");
+    expect(screen.getByRole("link", { name: /How we keep it safe/ }).getAttribute("href")).toBe("/security");
+    const farms = screen.getByRole("heading", { name: "Made for the farm you run" }).closest("section")!;
+    expect(
+      within(farms)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/features/broilers", "/features/layers", "/features/hatchery", "/features/reports"]);
+  });
+});
+
+describe("the home's plans in brief", () => {
+  afterEach(cleanup);
+
+  it("shows each public plan's monthly price, before VAT, leading to sign-up and the full prices", async () => {
+    data.plans = [
+      {
+        key: "starter",
+        name: "Starter",
+        description: "One farm.",
+        monthlyKobo: 2_500_000,
+        yearlyKobo: 25_000_000,
+        yearlySavingPercent: 17,
+        farmsIncluded: 1,
+        extraFarmKobo: null,
+        limits: { farms: 1, team: 5, houses: 10, active_batches: 10 },
+        features: ["broilers"],
+        isDefault: true,
+        trial: { days: 14, cardNeeded: false },
+      },
+    ] as PublicPlan[];
+    render((await PlansTeaser())!);
+    expect(screen.getByText("₦25,000")).toBeTruthy();
+    expect(screen.getByText("Before VAT at 7.5%. Monthly or yearly, and yearly costs less.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Start my 14-day free trial/ }).getAttribute("href")).toContain(
+      "/auth/signup?plan=starter&interval=monthly",
+    );
+    expect(screen.getByRole("link", { name: /Compare plans/ }).getAttribute("href")).toBe("/pricing");
+    data.plans = [];
+    expect(await PlansTeaser()).toBeNull();
   });
 });

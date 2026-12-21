@@ -116,7 +116,7 @@ describe("proxy", () => {
     expect(runs("/help/shots/batches.webp")).toBe(false);
     expect(runs("/3d/farm.glb")).toBe(false);
     expect(runs("/3d/basis/basis_transcoder.wasm")).toBe(false);
-    expect(runs("/marketing/farm-golden-1440.webp")).toBe(false);
+    expect(runs("/marketing/app/overview.webp")).toBe(false);
     expect(runs("/3dx")).toBe(true);
     expect(runs("/help")).toBe(true);
     expect(runs("/help/book-a-batch")).toBe(true);
