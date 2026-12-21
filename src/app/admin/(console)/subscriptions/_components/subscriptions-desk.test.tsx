@@ -264,12 +264,14 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     const calls = api(fromServer);
     render(<SubscriptionsDesk canChange canRefund canCheck />);
     const table = await screen.findByRole("table", { name: "Subscriptions" });
+    // The rows are there before any key is pressed (on a busy machine they can come a moment later).
+    await within(table).findAllByRole("row", { name: "Open Harbour Birds" });
     // j moves to the first row, j again to the next, x ticks it; / goes to the search.
     act(() => {
       fireEvent.keyDown(document.body, { key: "j" });
       fireEvent.keyDown(document.body, { key: "j" });
     });
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Harbour Birds");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Harbour Birds"));
     fireEvent.keyDown(document.activeElement!, { key: "x" });
     fireEvent.keyDown(document.body, { key: "k" });
     fireEvent.click(within(table).getByRole("checkbox", { name: "Tick Kano Hatchery" }));

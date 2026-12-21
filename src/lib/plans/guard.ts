@@ -2,6 +2,8 @@ import "server-only";
 
 import { allows, entitlementsOf } from "./entitlements";
 import { type FeatureKey, FEATURES, type LimitKey } from "./features";
+import { switchedOn } from "./paused";
+import { PAUSED_MESSAGE, type PlatformFeatureKey } from "./switches";
 import { HttpError, requireSession } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
 import { currentBusiness } from "@/lib/tenancy/context";
@@ -22,14 +24,28 @@ export const featureLocked = (feature: FeatureKey) =>
   );
 
 /**
+ * Fowlex has paused a feature for every business (Settings → Features): upgrading wouldn't help,
+ * so it says so, calmly, and that nothing recorded is lost.
+ */
+export const featurePaused = (feature: FeatureKey | PlatformFeatureKey) =>
+  new HttpError(403, "feature_paused", PAUSED_MESSAGE, undefined, { feature });
+
+/**
  * For API routes, after requireSession() (or inBusiness for a public page): a 403
  * `feature_locked`, naming the feature, unless the business's plan (with its overrides) includes
- * it. Nothing is lost when a feature locks: its records stay, and come back with it.
+ * it; `feature_paused` when Fowlex has paused it for everyone, whatever the plan. Nothing is lost
+ * when a feature locks or pauses: its records stay, and come back with it.
  */
 export async function requireFeature(feature: FeatureKey, businessId: unknown = currentBusiness()) {
   const entitlements = await entitlementsOf(businessId == null ? null : String(businessId));
-  if (!allows(entitlements, feature)) throw featureLocked(feature);
+  if (!allows(entitlements, feature))
+    throw entitlements.paused.includes(feature) ? featurePaused(feature) : featureLocked(feature);
   return entitlements;
+}
+
+/** For a part of Fowlex no plan sells (the market): a 403 `feature_paused` while it's switched off. */
+export async function requireSwitchedOn(feature: PlatformFeatureKey) {
+  if (!(await switchedOn(feature))) throw featurePaused(feature);
 }
 
 /** The signed-in person, when their business's plan includes `feature` (the customer portal). */

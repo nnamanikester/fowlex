@@ -58,7 +58,8 @@ describe("the levels repair", () => {
       "2026-12-28-help-guides",
       "2026-12-29-support-desk",
       "2026-12-30-messages",
-      "2026-12-31-business-health",
+      "2026-12-31-feature-switches",
+      "2027-01-01-business-health",
     ]);
   });
 

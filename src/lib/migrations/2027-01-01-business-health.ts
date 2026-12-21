@@ -10,7 +10,7 @@ import type { Migration } from "./runner";
  * job keeps it current from then on.
  */
 export const businessHealthMigration: Migration = {
-  id: "2026-12-31-business-health",
+  id: "2027-01-01-business-health",
   description: "Work out each business's health for the console's Businesses list",
   async up({ dryRun, log }) {
     const missing = (await BusinessModel.collection.find({ health: null }, { projection: { _id: 1 } }).toArray()).map(

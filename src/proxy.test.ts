@@ -26,6 +26,23 @@ async function visit(path: string, role?: Role) {
 }
 
 describe("proxy", () => {
+  it("refuses a change sent from another site, fowlex.com included, and lets this host's and origin-less ones through", async () => {
+    const send = (origin?: string, method = "POST") =>
+      proxy(
+        new NextRequest(`${BASE}/api/auth/login`, {
+          method,
+          headers: origin ? { origin } : {},
+        }),
+      );
+    expect((await send("https://fowlex.com")).status).toBe(403);
+    expect((await send("https://evil.example")).status).toBe(403);
+    expect((await send("not a url")).status).toBe(403);
+    expect((await send(BASE)).status).toBe(200);
+    // A webhook or Vercel's cron sends no Origin; a read from anywhere is fine.
+    expect((await send()).status).toBe(200);
+    expect((await send("https://evil.example", "GET")).status).toBe(200);
+  });
+
   it("lets anyone reach sign-in, the design system and the auth APIs", async () => {
     for (const path of ["/auth/login", "/auth/forgot-password", "/design", "/api/auth/login", "/api/dev/outbox"])
       expect((await visit(path)).passes).toBe(true);

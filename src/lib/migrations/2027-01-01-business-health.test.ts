@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { businessHealthMigration } from "./2026-12-31-business-health";
+import { businessHealthMigration } from "./2027-01-01-business-health";
 import { MIGRATIONS } from "./index";
 import { setupTestDb } from "@/test/db";
 
@@ -11,9 +11,9 @@ const run = (dryRun = false) => businessHealthMigration.up({ dryRun, log: () => 
 const businesses = () => mongoose.connection.collection("businesses");
 
 describe("the business health migration", () => {
-  it("is listed after the messages migration", () => {
+  it("is listed after the feature switches migration", () => {
     const ids = MIGRATIONS.map((m) => m.id);
-    expect(ids.indexOf("2026-12-31-business-health")).toBe(ids.indexOf("2026-12-30-messages") + 1);
+    expect(ids.indexOf("2027-01-01-business-health")).toBe(ids.indexOf("2026-12-31-feature-switches") + 1);
   });
 
   it("works out the health of every business without it, once, and changes nothing in a dry run", async () => {

@@ -14,7 +14,8 @@ import { setUpMigration } from "./2026-12-27-set-up";
 import { helpGuidesMigration } from "./2026-12-28-help-guides";
 import { supportDeskMigration } from "./2026-12-29-support-desk";
 import { messagesMigration } from "./2026-12-30-messages";
-import { businessHealthMigration } from "./2026-12-31-business-health";
+import { featureSwitchesMigration } from "./2026-12-31-feature-switches";
+import { businessHealthMigration } from "./2027-01-01-business-health";
 import type { Migration } from "./runner";
 
 /**
@@ -38,5 +39,6 @@ export const MIGRATIONS: Migration[] = [
   helpGuidesMigration,
   supportDeskMigration,
   messagesMigration,
+  featureSwitchesMigration,
   businessHealthMigration,
 ];
