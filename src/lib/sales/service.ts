@@ -260,6 +260,37 @@ async function orderFilter(businessId: string, f: OrderFilters): Promise<Record<
   return and;
 }
 
+/** The orders a list's filters match (and its period's rule: every one still to deliver), for an aggregation. */
+function orderMatch(businessId: string, and: Record<string, unknown>[], period?: { from: string; to: string }) {
+  const within = period
+    ? [{ $or: [{ status: "pending" }, { status: { $ne: "pending" }, ...wentIn(period.from, period.to) }] }]
+    : [];
+  return {
+    businessId: new Types.ObjectId(businessId),
+    ...(and.length + within.length && { $and: [...and, ...within] }),
+  };
+}
+
+export type OrderSums = { birds: number; totalKobo: number };
+
+/** The birds and money of every order the filters match (not one page): the Sales table's totals row. */
+export async function orderSums(businessId: string, f: OrderFilters): Promise<OrderSums> {
+  await connectDb();
+  const and = await orderFilter(businessId, f);
+  if (!and) return { birds: 0, totalKobo: 0 };
+  const [sums] = await SalesOrderModel.aggregate<OrderSums>([
+    { $match: orderMatch(businessId, and, f.period) },
+    {
+      $group: {
+        _id: null,
+        birds: { $sum: { $sum: "$lines.birds" } },
+        totalKobo: { $sum: "$totalKobo" },
+      },
+    },
+  ]);
+  return { birds: sums?.birds ?? 0, totalKobo: sums?.totalKobo ?? 0 };
+}
+
 /** Every order matching, in the order asked for, `_id` breaking ties so pages never repeat or skip. */
 async function sortedOrders(match: Record<string, unknown>, sort: SortAsk<OrderSort>, ask: PageAsk) {
   // Stored fields sort straight after the match (an index can serve them); the day and the
@@ -300,14 +331,7 @@ export async function pageOrders(
   const and = await orderFilter(businessId, f);
   if (!and) return pagedOf([], 0, ask);
   if (sort) {
-    const period = f.period
-      ? [{ $or: [{ status: "pending" }, { status: { $ne: "pending" }, ...wentIn(f.period.from, f.period.to) }] }]
-      : [];
-    const { docs, total } = await sortedOrders(
-      { businessId: new Types.ObjectId(businessId), ...(and.length + period.length && { $and: [...and, ...period] }) },
-      sort,
-      ask,
-    );
+    const { docs, total } = await sortedOrders(orderMatch(businessId, and, f.period), sort, ask);
     return pagedOf(await views(businessId, docs), total, ask);
   }
   const pendingQ = { businessId, $and: [...and, { status: "pending" }] };

@@ -80,11 +80,20 @@ const row = (i: number): CustomerRow => ({
   isNew: false,
 });
 
+/** Every customer the filters match, more than the page shows (the server's aggregate). */
+const SUMS = { boughtKobo: 123_456_789, orders: 2_345, owesKobo: 45_600_000 };
+
 const board = (page = 2) =>
   render(
     <CustomersBoard
       data={data}
-      list={{ rows: Array.from({ length: 50 }, (_, i) => row((page - 1) * 50 + i + 1)), total: 120, page, size: 50 }}
+      list={{
+        rows: Array.from({ length: 50 }, (_, i) => row((page - 1) * 50 + i + 1)),
+        total: 120,
+        page,
+        size: 50,
+        sums: SUMS,
+      }}
       period={period}
       view="list"
       query={{ view: "list" }}
@@ -105,6 +114,14 @@ describe("the customer list, a page at a time", () => {
     expect(replace).toHaveBeenLastCalledWith("/customers?view=list&type=hotel&page=3", { scroll: false });
     fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
     expect(replace).toHaveBeenLastCalledWith("/customers?view=list&type=hotel", { scroll: false });
+  });
+
+  it("totals every customer the filters match, not just the page shown", () => {
+    board();
+    const footer = screen.getAllByRole("row").at(-1)!;
+    expect(footer.textContent).toContain("₦1,234,567.89");
+    expect(footer.textContent).toContain("2,345");
+    expect(footer.textContent).toContain("₦456,000.00");
   });
 
   it("keeps its filters in the address, active customers unless asked, from page 1", () => {

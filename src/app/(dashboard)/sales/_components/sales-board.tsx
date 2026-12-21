@@ -31,7 +31,7 @@ import {
   soldOn,
 } from "@/lib/sales/insights";
 import { ORDER_SORTS, ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
-import type { OrderView } from "@/lib/sales/service";
+import type { OrderSums, OrderView } from "@/lib/sales/service";
 import type { Paged } from "@/lib/paging";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useWorkspace } from "@/lib/workspace";
@@ -52,6 +52,7 @@ const n = (x: number) => x.toLocaleString("en-NG");
 export function SalesBoard({
   insights: s,
   orders,
+  sums,
   anyOrders,
   filters,
   opened,
@@ -73,6 +74,8 @@ export function SalesBoard({
   insights: SalesInsights;
   /** The page of orders shown: the period's, and every one still to deliver. */
   orders: Paged<OrderView>;
+  /** Birds and money over every order the filters match, for the table's totals row. */
+  sums: OrderSums;
   /** Whether the business has any order at all (an empty list then says "No orders yet"). */
   anyOrders: boolean;
   filters: OrderFilterValues;
@@ -130,6 +133,7 @@ export function SalesBoard({
         <>
           <OrderTable
             orders={orders.rows}
+            sums={sums}
             walkIn={new Set(walkInIds)}
             onOpen={setOpen}
             filters={filters}
@@ -336,12 +340,15 @@ export type OrderFilterValues = { status?: OrderStatus; channel?: Channel; farm?
  */
 export function OrderTable({
   orders,
+  sums,
   walkIn,
   onOpen,
   empty,
   filters,
 }: {
   orders: OrderView[];
+  /** Birds and money over every order the filters match (the totals row), not the page. */
+  sums: OrderSums;
   walkIn: Set<string>;
   onOpen: (o: OrderView) => void;
   empty: React.ReactNode;
@@ -408,8 +415,8 @@ export function OrderTable({
       ),
       sortValue: (o) => orderBirds(o),
       csv: (o) => orderBirds(o),
-      total: (rows) => n(rows.reduce((t, o) => t + orderBirds(o), 0)),
-      totalCsv: (rows) => rows.reduce((t, o) => t + orderBirds(o), 0),
+      total: () => n(sums.birds),
+      totalCsv: () => sums.birds,
     },
     {
       id: "channel",
@@ -457,8 +464,8 @@ export function OrderTable({
       ),
       sortValue: (o) => o.totalKobo,
       csv: (o) => o.totalKobo / 100,
-      total: (rows) => formatNaira(rows.reduce((t, o) => t + o.totalKobo, 0)),
-      totalCsv: (rows) => rows.reduce((t, o) => t + o.totalKobo, 0) / 100,
+      total: () => formatNaira(sums.totalKobo),
+      totalCsv: () => sums.totalKobo / 100,
     },
     {
       id: "status",

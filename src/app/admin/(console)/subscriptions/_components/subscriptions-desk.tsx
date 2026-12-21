@@ -236,7 +236,9 @@ export function SubscriptionsDesk({
       ),
       csv: (r) => r.monthlyKobo / 100,
       align: "right",
-      total: (rows) => naira(rows.reduce((n, r) => n + r.monthlyKobo, 0)),
+      // Every subscription shown, from the server, not only this page.
+      total: () => naira(data?.strip.mrrKobo ?? 0),
+      totalCsv: () => (data?.strip.mrrKobo ?? 0) / 100,
     },
     {
       id: "pays",
@@ -297,7 +299,8 @@ export function SubscriptionsDesk({
                 <StatCard label="Paying" value={data.strip.paying.toLocaleString("en-NG")} />
                 <StatCard
                   label="Monthly revenue"
-                  value={naira(data.strip.mrrKobo)}
+                  // To the naira, so it fits on one line; the table's total keeps the kobo.
+                  value={naira(Math.round(data.strip.mrrKobo / 100) * 100)}
                   hint="Before VAT; yearly ÷ 12"
                   className="col-span-2 lg:col-span-1"
                 />
