@@ -18,6 +18,9 @@ export function toCsv(header: string[], rows: CsvValue[][]) {
   return "﻿" + [header, ...rows].map((row) => row.map(field).join(",")).join("\r\n") + "\r\n";
 }
 
+/** One line of CSV, ending in its line break (for a file written a few rows at a time). */
+export const csvLine = (row: CsvValue[]) => row.map(field).join(",") + "\r\n";
+
 /** Starts a download of `csv` as `filename` in the browser. */
 export function downloadCsv(filename: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

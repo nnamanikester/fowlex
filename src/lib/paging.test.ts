@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { oneParam, PAGE_MAX, pageAsk, pageParam, pagedOf, skipOf } from "./paging";
+import { mongoSort, oneParam, PAGE_MAX, pageAsk, pageParam, pagedOf, skipOf, sortAsk, sortParam } from "./paging";
 
 const ask = (query: string, size?: number) => pageAsk(new URLSearchParams(query), size ? { size } : undefined);
 
@@ -40,5 +40,35 @@ describe("paging", () => {
     expect(pageParam("3")).toBe(3);
     expect(pageParam(["2", "5"])).toBe(2);
     for (const bad of [undefined, "", "0", "-2", "1.5", "two", "9999999"]) expect(pageParam(bad)).toBe(1);
+  });
+
+  const SORTABLE = ["number", "total"] as const;
+  it("reads the order asked for, refusing a column the list can't sort by, on its field", () => {
+    const sort = (query: string) => sortAsk(new URLSearchParams(query), SORTABLE);
+    expect(sort("")).toBeUndefined();
+    expect(sort("dir=desc")).toBeUndefined();
+    expect(sort("sort=total")).toEqual({ sort: "total", dir: 1 });
+    expect(sort("sort=total&dir=asc")).toEqual({ sort: "total", dir: 1 });
+    expect(sort("sort=number&dir=desc")).toEqual({ sort: "number", dir: -1 });
+    expect(() => sort("sort=balance")).toThrow(expect.objectContaining({ status: 400, field: "sort" }));
+    expect(() => sort("sort=total&dir=up")).toThrow(expect.objectContaining({ status: 400, field: "dir" }));
+  });
+
+  it("reads a screen's order from its address, never refusing", () => {
+    expect(sortParam("total", "desc", SORTABLE)).toEqual({ sort: "total", dir: -1 });
+    expect(sortParam(["number"], undefined, SORTABLE)).toEqual({ sort: "number", dir: 1 });
+    expect(sortParam("balance", "desc", SORTABLE)).toBeUndefined();
+    expect(sortParam(undefined, "desc", SORTABLE)).toBeUndefined();
+  });
+
+  it("orders by the column's fields then _id the same way, or the list's own order", () => {
+    const fields = { number: "number", total: ["totalKobo", "number"] };
+    expect(mongoSort(undefined, fields, { issueDate: -1, _id: -1 })).toEqual({ issueDate: -1, _id: -1 });
+    expect(mongoSort({ sort: "number", dir: 1 }, fields, { _id: -1 })).toEqual({ number: 1, _id: 1 });
+    expect(Object.entries(mongoSort({ sort: "total", dir: -1 }, fields, { _id: -1 }))).toEqual([
+      ["totalKobo", -1],
+      ["number", -1],
+      ["_id", -1],
+    ]);
   });
 });

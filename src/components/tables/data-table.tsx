@@ -75,7 +75,19 @@ export function DataTable<T>({
   selectable,
   keyboard = false,
   filterCount = 0,
+  server,
 }: {
+  /**
+   * A list the server pages (`rows` is one page): it's shown in the server's order, only the
+   * `sortable` columns sort (each click asks the server, through `onSort`), and Export CSV
+   * downloads `csvHref`, every row the filters and search match, not just this page.
+   */
+  server?: {
+    sort?: Sort;
+    sortable: readonly string[];
+    onSort: (sort: Sort | undefined) => void;
+    csvHref?: string;
+  };
   /** How many of the toolbar's filters are on: the phone's Filters button says so. */
   filterCount?: number;
   /**
@@ -145,16 +157,33 @@ export function DataTable<T>({
     store(JSON.stringify([...next]));
   };
 
-  const view = tableView(rows, columns as ModelColumn<T>[], { query, sort, page, pageSize });
+  const view = server
+    ? tableView(rows, columns as ModelColumn<T>[], { query: "", page: 0, pageSize: Math.max(1, rows.length) })
+    : tableView(rows, columns as ModelColumn<T>[], { query, sort, page, pageSize });
+  const shownSort = server ? server.sort : sort;
+  const sortable = (c: Column<T>) => (server ? server.sortable.includes(c.id) : !!c.sortValue);
   const { kept, shown, pages } = view;
   const current = view.page;
   const totals = visible.some((c) => c.total);
 
-  const toggleSort = (id: string) => {
-    setSort((s) => (s?.id !== id ? { id, dir: "asc" } : s.dir === "asc" ? { id, dir: "desc" } : undefined));
+  const nextSort = (s: Sort | undefined, id: string): Sort | undefined =>
+    s?.id !== id ? { id, dir: "asc" } : s.dir === "asc" ? { id, dir: "desc" } : undefined;
+  const chooseSort = (next: Sort | undefined) => {
+    if (server) return server.onSort(next);
+    setSort(next);
     setPage(0);
   };
-  const exportCsv = () => downloadCsv(`${csv!.filename}.csv`, tableCsv(kept, visible as ModelColumn<T>[]));
+  const toggleSort = (id: string) => chooseSort(nextSort(shownSort, id));
+  const exportCsv = () => {
+    if (server?.csvHref) {
+      const a = Object.assign(document.createElement("a"), { href: server.csvHref, download: "" });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    downloadCsv(`${csv!.filename}.csv`, tableCsv(kept, visible as ModelColumn<T>[]));
+  };
 
   // Ticked rows: only those still listed count (a filter can hide some).
   const keptIds = kept.map(getRowId);
@@ -261,29 +290,26 @@ export function DataTable<T>({
               <SlidersHorizontal /> Filters{filterCount ? ` (${filterCount})` : ""}
             </Button>
           )}
-          {cards && columns.some((c) => c.sortValue) && (
+          {cards && columns.some(sortable) && (
             // Cards have no headers to tap: a phone sorts from here.
             <Select
               aria-label="Sort by"
               className="h-9 w-auto min-w-[10rem] sm:hidden"
-              value={sort ? `${sort.id}:${sort.dir}` : ""}
+              value={shownSort ? `${shownSort.id}:${shownSort.dir}` : ""}
               onChange={(e) => {
                 const [id, dir] = e.target.value.split(":");
-                setSort(id ? { id, dir: dir as Sort["dir"] } : undefined);
-                setPage(0);
+                chooseSort(id ? { id, dir: dir as Sort["dir"] } : undefined);
               }}
             >
               <option value="">Sort: as listed</option>
-              {columns
-                .filter((c) => c.sortValue)
-                .flatMap((c) => [
-                  <option key={`${c.id}:asc`} value={`${c.id}:asc`}>
-                    {`${c.header}, ${c.align === "right" ? "low to high" : "A to Z"}`}
-                  </option>,
-                  <option key={`${c.id}:desc`} value={`${c.id}:desc`}>
-                    {`${c.header}, ${c.align === "right" ? "high to low" : "Z to A"}`}
-                  </option>,
-                ])}
+              {columns.filter(sortable).flatMap((c) => [
+                <option key={`${c.id}:asc`} value={`${c.id}:asc`}>
+                  {`${c.header}, ${c.align === "right" ? "low to high" : "A to Z"}`}
+                </option>,
+                <option key={`${c.id}:desc`} value={`${c.id}:desc`}>
+                  {`${c.header}, ${c.align === "right" ? "high to low" : "Z to A"}`}
+                </option>,
+              ])}
             </Select>
           )}
           <div className="ml-auto flex items-center gap-2">
@@ -507,7 +533,7 @@ export function DataTable<T>({
                   </th>
                 )}
                 {visible.map((c) => {
-                  const dir = sort?.id === c.id ? sort.dir : undefined;
+                  const dir = shownSort?.id === c.id ? shownSort.dir : undefined;
                   return (
                     <th
                       key={c.id}
@@ -519,7 +545,7 @@ export function DataTable<T>({
                         c.hideBelow && HIDE[c.hideBelow],
                       )}
                     >
-                      {c.sortValue ? (
+                      {sortable(c) ? (
                         <button
                           type="button"
                           onClick={() => toggleSort(c.id)}
