@@ -6,6 +6,7 @@ import { get, put } from "@vercel/blob";
 
 import { HttpError } from "@/lib/auth/guard";
 import { farmsOf, wholeBusiness } from "@/lib/finance/scope";
+import { isWhatItSays } from "@/lib/security/sniff";
 
 export const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -28,6 +29,10 @@ export async function storeUpload(businessId: string, file: unknown) {
   if (!UPLOAD_TYPES.includes(file.type))
     throw new HttpError(400, "invalid_upload", "Attach a photo (JPEG, PNG, WebP, HEIC) or a PDF.", "file");
   if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(400, "invalid_upload", "Keep it under 5 MB.", "file");
+  // The bytes must be what the type says: a "photo" that's really a page is refused.
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isWhatItSays(bytes, file.type))
+    throw new HttpError(400, "invalid_upload", "That file isn't a photo or PDF it says it is. Try another.", "file");
   const name = file.name.replace(/[^\w.\- ]+/g, "").slice(-80) || "receipt";
   const id = randomUUID();
   if (process.env.BLOB_READ_WRITE_TOKEN) {
@@ -35,7 +40,7 @@ export async function storeUpload(businessId: string, file: unknown) {
     return { url: `/api/uploads/${id}`, name };
   }
   if (!local()) throw new HttpError(503, "uploads_off", "Receipt uploads aren't set up yet: add the Blob store.");
-  localUploads().set(id, { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name, businessId });
+  localUploads().set(id, { bytes, type: file.type, name, businessId });
   return { url: `/api/uploads/${id}`, name };
 }
 
@@ -69,18 +74,16 @@ async function storePicture(folder: string, serveAt: string, file: unknown) {
   if (!HELP_IMAGE_TYPES.includes(file.type))
     throw new HttpError(400, "invalid_upload", "Attach a picture (JPEG, PNG or WebP).", "file");
   if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(400, "invalid_upload", "Keep it under 5 MB.", "file");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isWhatItSays(bytes, file.type))
+    throw new HttpError(400, "invalid_upload", "That file isn't the picture it says it is. Try another.", "file");
   const id = randomUUID();
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     await put(`${folder}/${id}`, file, { access: "private", contentType: file.type });
     return { url: `${serveAt}/${id}` };
   }
   if (!local()) throw new HttpError(503, "uploads_off", "Uploads aren't set up yet: add the Blob store.");
-  localUploads().set(id, {
-    bytes: new Uint8Array(await file.arrayBuffer()),
-    type: file.type,
-    name: "",
-    businessId: folder,
-  });
+  localUploads().set(id, { bytes, type: file.type, name: "", businessId: folder });
   return { url: `${serveAt}/${id}` };
 }
 
