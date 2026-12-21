@@ -143,10 +143,11 @@ describe("webhook replay (plan step 7.7)", () => {
 
     await signInAs("super_admin");
     const failed = await (await operations(get("/api/operations?webhooks=failed"))).json();
-    expect(failed.webhooks).toEqual([
+    expect(failed.webhooks).toMatchObject({ total: 1, page: 1, size: 25 });
+    expect(failed.webhooks.rows).toEqual([
       expect.objectContaining({ event: "charge.success", reference, state: "failed", error: "Paystack timed out" }),
     ]);
-    const id = failed.webhooks[0].id;
+    const id = failed.webhooks.rows[0].id;
 
     // Replayed from the console: the payment is recorded, once.
     const res = await replay(send("POST", `/api/operations/webhooks/${id}`), ctx({ id }));
@@ -162,7 +163,9 @@ describe("webhook replay (plan step 7.7)", () => {
     expect(await PaymentModel.countDocuments({ businessId: owner.businessId })).toBe(1);
 
     const all = await (await operations(get("/api/operations"))).json();
-    expect(all.webhooks[0]).toMatchObject({ state: "handled", error: "" });
+    expect(all.webhooks.rows[0]).toMatchObject({ state: "handled", error: "" });
+    // The handled one has left the failed list.
+    expect((await (await operations(get("/api/operations?webhooks=failed"))).json()).webhooks.total).toBe(0);
     expect(await AdminAuditModel.countDocuments({ action: "operations.run", kind: "replay_webhook" })).toBe(1);
   });
 
@@ -180,7 +183,7 @@ describe("webhook replay (plan step 7.7)", () => {
     expect((await replay(send("POST", "/x"), ctx({ id: "6750000000000000000000aa" }))).status).toBe(404);
     // A waiting event (never finished, no error) is listed as waiting.
     await WebhookEventModel.create({ key: "transfer.success::", event: "transfer.success", payload: {} });
-    const list = (await (await operations(get("/api/operations?webhooks=failed"))).json()).webhooks;
+    const list = (await (await operations(get("/api/operations?webhooks=failed"))).json()).webhooks.rows;
     expect(list.map((w: { state: string }) => w.state).sort()).toEqual(["failed", "waiting"]);
     expect(list.find((w: { state: string }) => w.state === "waiting").reference).toBeNull();
   });
@@ -338,16 +341,22 @@ describe("email delivery", () => {
     await signInAs("read_only");
     const { email } = await (await operations(get("/api/operations"))).json();
     expect(email.lastMonth).toEqual({ sent: 2, bounced: 1, complained: 0, failed: 1 });
-    expect(email.emails.map((e: { to: string; status: string }) => [e.to, e.status])).toEqual([
+    expect(email.emails).toMatchObject({ total: 4, page: 1, size: 25 });
+    expect(email.emails.rows.map((e: { to: string; status: string }) => [e.to, e.status])).toEqual([
       ["bad@", "failed"],
       ["c@f.com", "bounced"],
       ["b@f.com", "delivered"],
       ["a@f.com", "outbox"],
     ]);
-    const bounced = (await (await operations(get("/api/operations?email=bounced"))).json()).email.emails;
+    const bounced = (await (await operations(get("/api/operations?email=bounced"))).json()).email.emails.rows;
     expect(bounced.map((e: { to: string }) => e.to)).toEqual(["c@f.com"]);
     // An unknown status filter shows everything.
-    expect((await (await operations(get("/api/operations?email=lost"))).json()).email.emails).toHaveLength(4);
+    expect((await (await operations(get("/api/operations?email=lost"))).json()).email.emails.total).toBe(4);
+    // Each list pages by its own page and size.
+    const paged = (await (await operations(get("/api/operations?emailsPage=2&emailsSize=3"))).json()).email.emails;
+    expect(paged).toMatchObject({ total: 4, page: 2, size: 3 });
+    expect(paged.rows.map((e: { to: string }) => e.to)).toEqual(["a@f.com"]);
+    expect((await operations(get("/api/operations?webhooksSize=1000"))).status).toBe(400);
     expect(await EmailLogModel.countDocuments({ to: "b@f.com", reportedAt: { $ne: null } })).toBe(1);
   });
 

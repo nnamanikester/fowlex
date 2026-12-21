@@ -6,11 +6,12 @@ import { DateRangePicker, FilterMenu, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
-import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import type { DateRange } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { Paged } from "@/lib/paging";
 import { cn } from "@/lib/utils";
+import { WALLET_SORTS } from "@/lib/wallets/sorts";
 import type { WalletLine } from "@/lib/wallets/statement";
 
 const TYPES = [
@@ -56,6 +57,7 @@ export function WalletTransactions({
   direction: string;
 }) {
   const { go, pending } = useListParams();
+  const server = useListSort(WALLET_SORTS, "/api/wallet/transactions/csv");
   const type = TYPES.some((t) => t.value === kind) ? (kind as TypeKey) : "";
   const way = direction === "credit" || direction === "debit" ? direction : "";
   const money = (minor: number) => formatMoney(minor, currency);
@@ -160,7 +162,8 @@ export function WalletTransactions({
           search={false}
           filtered
           pageSize={lines.size}
-          initialSort={{ id: "when", dir: "desc" }}
+          csv={{ filename: "fowlex-wallet" }}
+          server={server}
           empty={<p className="py-6 text-center text-sm text-fg-muted">Nothing moved in these days.</p>}
           toolbar={
             <>

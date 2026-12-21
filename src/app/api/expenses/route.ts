@@ -3,17 +3,20 @@ import { NextResponse } from "next/server";
 import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
 import { isISODate } from "@/lib/dates";
 import { createExpense, EXPENSE_SHOWS, type ExpenseShow, pageExpenses } from "@/lib/expenses/service";
-import { pageAsk } from "@/lib/paging";
+import { EXPENSE_SORTS } from "@/lib/expenses/rules";
+import { pageAsk, sortAsk } from "@/lib/paging";
 
 /**
- * A page of the business's expenses, newest first (`?page=&size=`), with what all that match come
- * to: `from`/`to` days, `show` (owed, paid, waiting, approved), `category`, `batch` (an id or
- * "shared"), `farm` (an id or "shared"), `supplierId`, and `q` words.
+ * A page of the business's expenses, newest first or by `sort` (date, number, amount, paidOn) and
+ * `dir` (`?page=&size=`), with what all that match come to: `from`/`to` days, `show` (owed, paid,
+ * waiting, approved), `category`, `batch` (an id or "shared"), `farm` (an id or "shared"),
+ * `supplierId`, and `q` words.
  */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("expense.read");
   const params = new URL(request.url).searchParams;
   const ask = pageAsk(params);
+  const sort = sortAsk(params, EXPENSE_SORTS);
   const get = (name: string) => params.get(name)?.trim() || undefined;
   for (const name of ["from", "to"])
     if (get(name) && !isISODate(get(name)!)) throw new HttpError(400, "invalid", "Use a date like 2026-12-01.", name);
@@ -32,6 +35,7 @@ export const GET = apiRoute(async (request: Request) => {
         farm: get("farm"),
         supplierId: get("supplierId"),
         q: get("q"),
+        sort,
       },
       ask,
     ),

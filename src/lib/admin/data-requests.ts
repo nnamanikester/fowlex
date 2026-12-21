@@ -8,10 +8,11 @@ import { requestDeletion } from "@/lib/admin/suspension";
 import { HttpError } from "@/lib/auth/guard";
 import { DELETED_COLLECTIONS, KEPT_ON_DELETION } from "@/lib/billing/retention";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, pagedOf, skipOf } from "@/lib/paging";
 import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { DataDeletionModel } from "@/models/data-deletion";
-import { DataRequestModel } from "@/models/data-request";
+import { DATA_REQUEST_KINDS, type DataRequest, DataRequestModel } from "@/models/data-request";
 
 /**
  * A business's requests about its data (plan step 7.9): a copy of everything it keeps on Fowlex,
@@ -188,40 +189,59 @@ export type DataRequestView = {
   deletion: { status: string; scheduledFor: string } | null;
 };
 
-/** Every request, newest first, with each deletion's state now. */
-export async function listDataRequests(): Promise<DataRequestView[]> {
+/**
+ * A page of the requests, newest first (`kind`: export or deletion, else both), with each
+ * deletion's state now, the total, and how many of each kind there are.
+ */
+export async function listDataRequests({ kind = "", ...ask }: Partial<PageAsk> & { kind?: string } = {}) {
   await connectDb();
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const filter = (DATA_REQUEST_KINDS as readonly string[]).includes(kind) ? { kind: kind as DataRequest["kind"] } : {};
   return asPlatform(async () => {
-    const rows = await DataRequestModel.find({}).sort({ at: -1 }).limit(200).lean();
-    const deletions = new Map(
-      (
-        await DataDeletionModel.find(
-          { _id: { $in: rows.map((r) => r.deletionId).filter(Boolean) } },
-          { status: 1, scheduledFor: 1 },
-        ).lean()
-      ).map((d) => [String(d._id), d]),
-    );
-    const names = new Map(
-      (
-        await BusinessModel.find({ _id: { $in: rows.map((r) => r.businessId) } }, { name: 1 })
-          .setOptions(ALL_BUSINESSES)
-          .lean()
-      ).map((b) => [String(b._id), b.name]),
-    );
-    return rows.map((r) => {
-      const d = r.deletionId ? deletions.get(String(r.deletionId)) : null;
-      return {
-        id: String(r._id),
-        businessId: String(r.businessId),
-        businessName: names.get(String(r.businessId)) ?? r.businessName,
-        kind: r.kind,
-        requestedBy: r.requestedBy,
-        note: r.note,
-        byName: r.byName,
-        at: r.at.toISOString(),
-        records: r.records ? Object.values(r.records as Record<string, number>).reduce((a, b) => a + b, 0) : null,
-        deletion: d ? { status: d.status, scheduledFor: d.scheduledFor.toISOString() } : null,
-      };
-    });
+    const [rows, total, exports, deletions] = await Promise.all([
+      DataRequestModel.find(filter).sort({ at: -1, _id: -1 }).skip(skipOf(want)).limit(want.size).lean(),
+      DataRequestModel.countDocuments(filter),
+      DataRequestModel.countDocuments({ kind: "export" }),
+      DataRequestModel.countDocuments({ kind: "deletion" }),
+    ]);
+    const views = await viewsOf(rows);
+    return {
+      ...pagedOf(views, total, want),
+      counts: { all: exports + deletions, export: exports, deletion: deletions },
+    };
+  });
+}
+
+/** The requests as the console shows them: each business's name now and each deletion's state. */
+async function viewsOf(rows: DataRequest[]): Promise<DataRequestView[]> {
+  const deletions = new Map(
+    (
+      await DataDeletionModel.find(
+        { _id: { $in: rows.map((r) => r.deletionId).filter(Boolean) } },
+        { status: 1, scheduledFor: 1 },
+      ).lean()
+    ).map((d) => [String(d._id), d]),
+  );
+  const names = new Map(
+    (
+      await BusinessModel.find({ _id: { $in: rows.map((r) => r.businessId) } }, { name: 1 })
+        .setOptions(ALL_BUSINESSES)
+        .lean()
+    ).map((b) => [String(b._id), b.name]),
+  );
+  return rows.map((r) => {
+    const d = r.deletionId ? deletions.get(String(r.deletionId)) : null;
+    return {
+      id: String(r._id),
+      businessId: String(r.businessId),
+      businessName: names.get(String(r.businessId)) ?? r.businessName,
+      kind: r.kind,
+      requestedBy: r.requestedBy,
+      note: r.note,
+      byName: r.byName,
+      at: r.at.toISOString(),
+      records: r.records ? Object.values(r.records as Record<string, number>).reduce((a, b) => a + b, 0) : null,
+      deletion: d ? { status: d.status, scheduledFor: d.scheduledFor.toISOString() } : null,
+    };
   });
 }

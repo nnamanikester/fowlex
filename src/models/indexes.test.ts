@@ -56,6 +56,7 @@ const ALLOWED: Record<string, string> = {
   'SupportRequest {"status":1,"assignee.id":1,"awaitingSince":1}':
     "The console's support queues (who's on it, due first), across businesses.",
   'ExportJob {"status":1,"createdAt":1}': "The export job: exports waiting to be built, across businesses.",
+  'WalletSecurity {"frozen.at":-1}': "The console's frozen businesses, across businesses (only the frozen are in it).",
 };
 
 /** Every index whose first key isn't the model's tenant key, as `Model {key: dir}`. */

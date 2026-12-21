@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
+import { EXPENSE_SORTS } from "./rules";
 import { expensesForInsights, listExpenses, pageExpenses } from "./service";
 import { ExpenseModel } from "@/models/expense";
 import { SupplierModel } from "@/models/supplier";
@@ -142,6 +143,46 @@ describe("a page of expenses", () => {
     for (const f of [{ supplierId: "nope" }, { batch: "nope" }, { farm: "nope" }])
       expect(await pageExpenses(me.businessId, f, ask())).toMatchObject({ rows: [], total: 0, amountKobo: 0 });
     expect((await pageExpenses(String(new Types.ObjectId()), {}, ask())).total).toBe(0);
+  });
+
+  it("orders the whole list by a column, either way, before it pages", async () => {
+    const { me, add } = await business();
+    await add([
+      { date: "2026-12-03", amountKobo: 500, paidOn: "2026-12-04" },
+      { date: "2026-12-01", amountKobo: 900, paidOn: null, paymentStatus: "unpaid" },
+      { date: "2026-12-02", amountKobo: 100, paidOn: "2026-12-02" },
+    ]);
+    const order = async (sort: (typeof EXPENSE_SORTS)[number], dir: 1 | -1, field: "date" | "number" | "amountKobo") =>
+      (await pageExpenses(me.businessId, { sort: { sort, dir } }, ask())).rows.map((e) => e[field]);
+    expect(await order("date", 1, "date")).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(await order("date", -1, "date")).toEqual(["2026-12-03", "2026-12-02", "2026-12-01"]);
+    expect(await order("amount", 1, "amountKobo")).toEqual([100, 500, 900]);
+    expect(await order("amount", -1, "amountKobo")).toEqual([900, 500, 100]);
+    expect(await order("number", 1, "number")).toEqual(["EXP-2026-00001", "EXP-2026-00002", "EXP-2026-00003"]);
+    expect(await order("number", -1, "number")).toEqual(["EXP-2026-00003", "EXP-2026-00002", "EXP-2026-00001"]);
+    // Not paid yet sorts before any day going up, after going down.
+    expect(await order("paidOn", 1, "amountKobo")).toEqual([900, 100, 500]);
+    expect(await order("paidOn", -1, "amountKobo")).toEqual([500, 100, 900]);
+    // The page only: the second page of the amounts, high to low.
+    const second = await pageExpenses(me.businessId, { sort: { sort: "amount", dir: -1 } }, ask(2, 2));
+    expect(second.rows.map((e) => e.amountKobo)).toEqual([100]);
+  });
+
+  it("pages through expenses that tie, each once", async () => {
+    const { me, add } = await business();
+    await add(
+      Array.from({ length: 25 }, (_, i) => ({ description: `#${i}`, createdAt: new Date(Date.UTC(2026, 11, 1)) })),
+    );
+    for (const sort of [
+      undefined,
+      { sort: "amount" as const, dir: 1 as const },
+      { sort: "date" as const, dir: -1 as const },
+    ]) {
+      const seen: string[] = [];
+      for (let page = 1; page <= 3; page++)
+        seen.push(...(await pageExpenses(me.businessId, { sort }, ask(page, 10))).rows.map((e) => e.id));
+      expect(new Set(seen).size).toBe(25);
+    }
   });
 
   it("opens the first page of 10,000 expenses in under a second", async () => {

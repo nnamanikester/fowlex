@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createLog, deleteLog, listLogs, logTotals, pageLogs, updateLog } from "./service";
+import { createLog, deleteLog, listLogs, logFilters, logTotals, pageLogs, updateLog } from "./service";
 import { Types } from "mongoose";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
@@ -78,6 +78,39 @@ describe("a page of a batch's logs", () => {
       page: 1,
       size: 50,
     });
+  });
+
+  it("orders a batch's logs by day, deaths or feed, either way, ties kept in one order", async () => {
+    const { actor, batch, log } = await farm();
+    await createLog(actor, log({ date: "2026-11-21", deaths: 5, feedKg: 70 }), {}, TODAY);
+    await createLog(actor, log({ date: "2026-11-22", deaths: 1, feedKg: 90 }), {}, TODAY);
+    await createLog(actor, log({ date: "2026-11-23", deaths: 5, feedKg: 80 }), {}, TODAY);
+    const days = async (sort: "date" | "deaths" | "feed", dir: 1 | -1, page = 1, size = 50) =>
+      (await pageLogs(actor.farmId, batch.id, { sort: { sort, dir } }, { page, size })).rows.map((l) => l.date);
+    expect(await days("date", 1)).toEqual(["2026-11-21", "2026-11-22", "2026-11-23"]);
+    expect(await days("date", -1)).toEqual(["2026-11-23", "2026-11-22", "2026-11-21"]);
+    // Equal deaths fall back to the day, the same way.
+    expect(await days("deaths", 1)).toEqual(["2026-11-22", "2026-11-21", "2026-11-23"]);
+    expect(await days("deaths", -1)).toEqual(["2026-11-23", "2026-11-21", "2026-11-22"]);
+    expect(await days("feed", 1)).toEqual(["2026-11-21", "2026-11-23", "2026-11-22"]);
+    expect(await days("feed", -1)).toEqual(["2026-11-22", "2026-11-23", "2026-11-21"]);
+    // Across pages, nothing repeats or is skipped.
+    expect([...(await days("deaths", -1, 1, 2)), ...(await days("deaths", -1, 2, 2))]).toEqual(
+      await days("deaths", -1),
+    );
+  });
+
+  it("reads a batch's filters and order from an address, refusing what can't be", () => {
+    const read = (q: string) => logFilters(new URLSearchParams(q));
+    expect(read("batchId=b1&date=2026-11-21&sort=feed&dir=desc")).toEqual({
+      batchId: "b1",
+      date: "2026-11-21",
+      sort: { sort: "feed", dir: -1 },
+    });
+    expect(read("")).toEqual({ batchId: "", date: undefined, sort: undefined });
+    expect(() => read("date=21/11/2026")).toThrow(expect.objectContaining({ status: 400, field: "date" }));
+    expect(() => read("sort=sick")).toThrow(expect.objectContaining({ status: 400, field: "sort" }));
+    expect(() => read("sort=date&dir=up")).toThrow(expect.objectContaining({ status: 400, field: "dir" }));
   });
 
   it("opens the first page of a batch's 10,000 logs in under a second", async () => {

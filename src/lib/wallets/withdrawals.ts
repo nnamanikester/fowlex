@@ -27,6 +27,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { appOrigin } from "@/lib/emails/send";
 import { withdrawalAsked, withdrawalOutcome } from "@/lib/emails/templates";
 import { formatMoney } from "@/lib/money";
@@ -803,14 +804,20 @@ export async function settleWaitingWithdrawals(now = new Date(), { businessId }:
 
 export type QueueRow = WithdrawalView & { businessId: string; businessName: string; frozen: boolean };
 
+export type FrozenBusiness = { businessId: string; businessName: string; at: string; byName: string; reason: string };
 export type WithdrawalQueue = {
-  review: QueueRow[];
-  recent: QueueRow[];
+  /** What waits for review, oldest first. */
+  review: Paged<QueueRow>;
+  /** The latest decided or on their way, newest first. */
+  recent: Paged<QueueRow>;
   frozenAll: { at: string; byName: string; reason: string } | null;
-  frozenBusinesses: { businessId: string; businessName: string; at: string; byName: string; reason: string }[];
+  /** Businesses frozen one by one, the latest first. */
+  frozenBusinesses: Paged<FrozenBusiness>;
   rules: WithdrawalRules[];
   can: { review: boolean; freeze: boolean };
 };
+/** Which page of each of the Withdrawals page's lists. */
+export type QueueAsk = { review?: Partial<PageAsk>; recent?: Partial<PageAsk>; frozen?: Partial<PageAsk> };
 
 async function namesOf(ids: string[]) {
   const businesses = await asPlatform(() =>
@@ -819,22 +826,53 @@ async function namesOf(ids: string[]) {
   return new Map(businesses.map((b) => [String(b._id), b.name]));
 }
 
-/** The console's Withdrawals page: what waits for review, the latest, what's frozen, and the rules. */
-export async function withdrawalQueue(): Promise<WithdrawalQueue> {
+const FROZEN = { "frozen.at": { $exists: true } };
+const asked = (ask: Partial<PageAsk> = {}): PageAsk => ({ page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE });
+
+/**
+ * The console's Withdrawals page: a page each of what waits for review, the latest and the
+ * businesses frozen, each with its total; whether every business is frozen; and the rules.
+ */
+export async function withdrawalQueue(ask: QueueAsk = {}): Promise<WithdrawalQueue> {
   await connectDb();
-  const [review, recent, settings, frozen] = await asPlatform(() =>
+  const want = { review: asked(ask.review), recent: asked(ask.recent), frozen: asked(ask.frozen) };
+  const waiting = { status: "review" as const };
+  const decided = { status: { $ne: "review" as const } };
+  const [review, reviewTotal, recent, recentTotal, settings, frozen, frozenTotal] = await asPlatform(() =>
     Promise.all([
-      WithdrawalModel.find({ status: "review" }).sort({ createdAt: 1 }).limit(100).lean<Lean[]>(),
-      WithdrawalModel.find({ status: { $ne: "review" } })
-        .sort({ createdAt: -1 })
-        .limit(50)
+      WithdrawalModel.find(waiting)
+        .sort({ createdAt: 1, _id: 1 })
+        .skip(skipOf(want.review))
+        .limit(want.review.size)
         .lean<Lean[]>(),
+      WithdrawalModel.countDocuments(waiting),
+      WithdrawalModel.find(decided)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skipOf(want.recent))
+        .limit(want.recent.size)
+        .lean<Lean[]>(),
+      WithdrawalModel.countDocuments(decided),
       platformSettings(),
-      WalletSecurityModel.find({ frozen: { $ne: null } }, { businessId: 1, frozen: 1 }).lean(),
+      WalletSecurityModel.find(FROZEN, { businessId: 1, frozen: 1 })
+        .sort({ "frozen.at": -1, _id: -1 })
+        .skip(skipOf(want.frozen))
+        .limit(want.frozen.size)
+        .lean(),
+      WalletSecurityModel.countDocuments(FROZEN),
     ]),
   );
-  const names = await namesOf([...new Set([...review, ...recent, ...frozen].map((d) => String(d.businessId)))]);
-  const frozenIds = new Set(frozen.map((f) => String(f.businessId)));
+  const onPage = [...new Set([...review, ...recent].map((w) => String(w.businessId)))];
+  const [names, frozenNow] = await Promise.all([
+    namesOf([...new Set([...onPage, ...frozen.map((f) => String(f.businessId))])]),
+    // Which of the withdrawals' businesses are frozen, wherever they are in the frozen list.
+    asPlatform(() =>
+      WalletSecurityModel.find(
+        { businessId: { $in: onPage.map((id) => new Types.ObjectId(id)) }, ...FROZEN },
+        { businessId: 1 },
+      ).lean(),
+    ),
+  ]);
+  const frozenIds = new Set(frozenNow.map((f) => String(f.businessId)));
   const row = (w: Lean): QueueRow => ({
     ...withdrawalView(w),
     businessId: String(w.businessId),
@@ -844,16 +882,20 @@ export async function withdrawalQueue(): Promise<WithdrawalQueue> {
   const admin = currentAdmin();
   const all = settings?.withdrawalsFrozen;
   return {
-    review: review.map(row),
-    recent: recent.map(row),
+    review: pagedOf(review.map(row), reviewTotal, want.review),
+    recent: pagedOf(recent.map(row), recentTotal, want.recent),
     frozenAll: all ? { at: all.at.toISOString(), byName: all.byName as string, reason: all.reason as string } : null,
-    frozenBusinesses: frozen.map((f) => ({
-      businessId: String(f.businessId),
-      businessName: names.get(String(f.businessId)) ?? "",
-      at: f.frozen!.at.toISOString(),
-      byName: f.frozen!.byName as string,
-      reason: f.frozen!.reason as string,
-    })),
+    frozenBusinesses: pagedOf(
+      frozen.map((f) => ({
+        businessId: String(f.businessId),
+        businessName: names.get(String(f.businessId)) ?? "",
+        at: f.frozen!.at.toISOString(),
+        byName: f.frozen!.byName as string,
+        reason: f.frozen!.reason as string,
+      })),
+      frozenTotal,
+      want.frozen,
+    ),
     rules: await allWithdrawalRules(),
     can: {
       review: !!admin && canAdmin(admin.role, "withdrawal.review"),

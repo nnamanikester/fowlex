@@ -13,11 +13,11 @@ import { PeriodPicker, type View } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
-import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatRange } from "@/lib/dates";
-import { APPROVAL_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
+import { APPROVAL_LABELS, EXPENSE_SORTS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { budgetRows } from "@/lib/expenses/budget";
 import type { ExpensePage, ExpenseView } from "@/lib/expenses/service";
@@ -364,6 +364,8 @@ export function ExpenseTable({
 }) {
   const { categories } = props;
   const { params, go, pending } = useListParams();
+  // Headers sort the whole list on the server; Export CSV is every expense that matches.
+  const server = useListSort(EXPENSE_SORTS, "/api/expenses/csv");
   const status = (SHOW.find((s) => s.value === params.get("show"))?.value ?? "") as (typeof SHOW)[number]["value"] | "";
   const category = params.get("category") ?? "";
   // `inBatch`: the page's `batch` is Spend money's batch (`?spend=1&batch=`).
@@ -523,8 +525,8 @@ export function ExpenseTable({
         getRowId={(e) => e.id}
         search={false}
         pageSize={list.size}
-        initialSort={{ id: "date", dir: "desc" }}
         csv={{ filename: `fowlex-expenses-${props.today}` }}
+        server={server}
         onRowClick={onOpen}
         rowLabel={(e) => `Open ${e.number}, ${e.description || categoryName(categories, e.category)}`}
         filtered={filtered}

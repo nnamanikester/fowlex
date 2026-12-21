@@ -11,17 +11,33 @@ import { done } from "@/components/kit/notify";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded, useSearchBox } from "@/components/tables/use-paged";
 import { asProblem, authRequest } from "@/lib/auth/client";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 
+const SIZE = 25;
 type Saved = Macro & { updatedByName?: string; updatedAt?: string };
 
 /**
  * The team's saved replies: each a title to find it by and the words, with blanks filled in when
  * it's used in a reply. The most used first. Adding, changing and removing are audited.
  */
-export function MacrosManager({ macros, onChanged }: { macros: Saved[]; onChanged: () => void }) {
+export function MacrosManager({ onChanged }: { onChanged: () => void }) {
+  const { params, go } = useAddress();
+  const page = pageIn(params, "repliesPage");
+  const q = params.get("repliesQ") ?? "";
+  const url = `/api/support/macros?${new URLSearchParams({ page: String(page), size: String(SIZE), ...(q && { q }) })}`;
+  const { data, stale, failure, reload } = useLoaded<Paged<Saved>>(url);
+  const [search, setSearch] = useSearchBox(q, (next) => go({ repliesQ: next, repliesPage: undefined }));
   const [editing, setEditing] = React.useState<Saved | "new" | null>(null);
   const [removing, setRemoving] = React.useState<Saved | null>(null);
+  const changed = () => {
+    void reload();
+    onChanged();
+  };
+  const macros = data?.rows ?? [];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -34,10 +50,27 @@ export function MacrosManager({ macros, onChanged }: { macros: Saved[]; onChange
           <Plus aria-hidden /> Add a saved reply
         </Button>
       </div>
-      {macros.length ? (
+      <label className="relative block max-w-xs">
+        <span className="sr-only">Search saved replies</span>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by title"
+          className="focus-ring h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+        />
+      </label>
+      {failure && <FormAlert title={failure.message} />}
+      {!data ? (
+        !failure && <p className="text-sm text-fg-muted">Loading the saved replies…</p>
+      ) : macros.length ? (
         <ul
           aria-label="Saved replies"
-          className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-card"
+          aria-busy={stale}
+          className={cn(
+            "divide-y divide-line rounded-2xl border border-line bg-surface shadow-card",
+            stale && "opacity-60 transition-opacity",
+          )}
         >
           {macros.map((m) => (
             <li key={m.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start">
@@ -60,12 +93,17 @@ export function MacrosManager({ macros, onChanged }: { macros: Saved[]; onChange
             </li>
           ))}
         </ul>
+      ) : q ? (
+        <p className="text-sm text-fg-muted">No saved reply has &ldquo;{q}&rdquo; in its title.</p>
       ) : (
         <EmptyState
           icon={<MessageSquareText />}
           title="No saved replies yet"
           description="Save an answer the team writes often, and use it in any reply in two clicks."
         />
+      )}
+      {data && (
+        <ServerPager page={data.page} size={data.size} total={data.total} onPage={(p) => go({ repliesPage: p })} />
       )}
 
       {editing && (
@@ -74,7 +112,7 @@ export function MacrosManager({ macros, onChanged }: { macros: Saved[]; onChange
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            onChanged();
+            changed();
           }}
         />
       )}
@@ -91,7 +129,7 @@ export function MacrosManager({ macros, onChanged }: { macros: Saved[]; onChange
             await authRequest(`/api/support/macros/${removing.id}`, "DELETE");
             done("Saved reply removed");
             setRemoving(null);
-            onChanged();
+            changed();
           }}
         />
       )}

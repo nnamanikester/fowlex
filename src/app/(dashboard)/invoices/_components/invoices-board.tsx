@@ -12,7 +12,7 @@ import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
-import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { daysBetween } from "@/lib/batches/rules";
@@ -20,7 +20,7 @@ import { delta, pointsDelta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
-import { INVOICE_STATUS_LABELS, INVOICE_TONE, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
+import { INVOICE_SORTS, INVOICE_STATUS_LABELS, INVOICE_TONE, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
 import type { InvoiceShow, InvoiceSums, InvoiceView } from "@/lib/invoices/service";
 import type { Paged } from "@/lib/paging";
 import { cn } from "@/lib/utils";
@@ -308,6 +308,8 @@ export function InvoiceTable({
   empty: React.ReactNode;
 }) {
   const { go, pending } = useListParams();
+  // Headers sort every invoice that matches, on the server; Export CSV is every one of them too.
+  const server = useListSort(INVOICE_SORTS, "/api/invoices/csv");
   // With more than one farm, each invoice says whose birds it bills (its orders' batch lines' farms).
   const { farms } = useWorkspace();
   const { sums } = invoices;
@@ -430,6 +432,7 @@ export function InvoiceTable({
         search={false}
         pageSize={invoices.size}
         csv={{ filename: "fowlex-invoices" }}
+        server={server}
         onRowClick={onOpen}
         rowLabel={(i) => `Open ${i.number}, ${i.customerName}`}
         filtered={filterCount > 0 || !!filters.q}

@@ -1,21 +1,20 @@
 import { NextResponse } from "next/server";
 
-import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
-import { createLog, pageLogs } from "@/lib/logs/service";
+import { apiRoute, requirePermission } from "@/lib/auth/guard";
+import { createLog, logFilters, pageLogs } from "@/lib/logs/service";
 import { pageAsk } from "@/lib/paging";
 
 /**
  * A page of a batch's logs, newest first, with the total (`?batchId=…&page=&size=`); with
- * `&date=YYYY-MM-DD`, the one covering that day (its own, or the week's or month's).
+ * `&date=YYYY-MM-DD`, the one covering that day (its own, or the week's or month's). `?sort=` one
+ * of `LOG_SORTS` and `?dir=asc|desc` order it.
  */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("batch.read");
   const params = new URL(request.url).searchParams;
   const ask = pageAsk(params);
-  const date = params.get("date") || undefined;
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
-    throw new HttpError(400, "invalid", "Ask for a day as YYYY-MM-DD.", "date");
-  return NextResponse.json(await pageLogs(actor.farmId, params.get("batchId") ?? "", { date }, ask));
+  const { batchId, ...filters } = logFilters(params);
+  return NextResponse.json(await pageLogs(actor.farmId, batchId, filters, ask));
 });
 
 /** Records a batch's day. A resent log (same `requestId`) returns the saved one with 200. */

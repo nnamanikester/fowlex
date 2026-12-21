@@ -4,6 +4,7 @@ import { credit, hold, release, settle } from "./ledger";
 import { businessWallet } from "./service";
 import {
   categoryLabel,
+  walletFiltersOf,
   walletOverview,
   walletPage,
   walletRange,
@@ -104,6 +105,55 @@ describe("the wallet page's numbers", () => {
     expect((await page({ from: "2026-11-01", to: "2026-11-30" })).rows.map((l) => l.reference)).toEqual(["fund-1"]);
     await expect(page({ direction: "up" as "credit" })).rejects.toMatchObject({ status: 400, field: "direction" });
     await expect(page({ from: "nope" })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("orders the whole match by a column either way, ties kept in one order across pages", async () => {
+    const owner = await history();
+    const sorted = async (sort: Parameters<typeof walletPage>[4]) =>
+      (await walletPage(owner.businessId, {}, ASK, "2026-12-10", sort)).rows.map((l) => l.reference);
+    expect(await sorted({ sort: "amount", dir: 1 })).toEqual(["wd-2", "wd-1", "out-1", "pay-1"]);
+    expect(await sorted({ sort: "amount", dir: -1 })).toEqual(["pay-1", "out-1", "wd-1", "wd-2"]);
+    // wd-1 and wd-2 both carry ₦10: the older line first, the same way every time.
+    expect(await sorted({ sort: "charges", dir: 1 })).toEqual(["wd-1", "wd-2", "out-1", "pay-1"]);
+    expect(await sorted({ sort: "when", dir: 1 })).toEqual(["pay-1", "out-1", "wd-1", "wd-2"]);
+    expect((await sorted({ sort: "what", dir: -1 }))[0]).toBe("out-1");
+
+    const wallet = await businessWallet(owner.businessId);
+    const at = new Date("2026-12-06T10:00:00Z");
+    await WalletTransactionModel.collection.insertMany(
+      Array.from({ length: 30 }, (_, i) => ({
+        walletId: wallet._id,
+        businessId: wallet.businessId,
+        currency: "NGN",
+        direction: "credit",
+        category: "payment",
+        reference: `same-${i}`,
+        status: "success",
+        amount: 777,
+        charge: 0,
+        balanceAfter: 1,
+        settledAt: at,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
+    for (const dir of [1, -1] as const) {
+      const seen: string[] = [];
+      for (let page = 1; page <= 5; page++)
+        seen.push(
+          ...(
+            await walletPage(owner.businessId, {}, { page, size: 7 }, "2026-12-10", { sort: "amount", dir })
+          ).rows.map((l) => l.reference),
+        );
+      expect(seen).toHaveLength(34);
+      expect(new Set(seen).size).toBe(34);
+    }
+  });
+
+  it("reads its filters from an address", () => {
+    expect(
+      walletFiltersOf(new URLSearchParams("from=2026-12-01&to=&kind=payout&direction=debit&q=%20mill%20")),
+    ).toEqual({ from: "2026-12-01", to: undefined, kind: "payout", direction: "debit", q: "mill" });
   });
 
   it("opens the first page of 10,000 movements in under a second", async () => {
