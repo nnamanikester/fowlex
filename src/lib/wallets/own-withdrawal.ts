@@ -15,6 +15,7 @@ import { confirmWithAuthenticator } from "@/lib/admin/service";
 import { HttpError } from "@/lib/auth/guard";
 import { hashPassword, verifyPassword } from "@/lib/auth/hash";
 import { connectDb, withTransaction } from "@/lib/db";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { chargesFor, type FeeSchedule } from "@/lib/money/charges";
 import { feeSchedule } from "@/lib/money/schedule";
 import { formatMoney } from "@/lib/money";
@@ -107,7 +108,8 @@ export type OwnWithdrawalView = {
   bankReadyAt: string | null;
   pinSet: boolean;
   can: boolean;
-  withdrawals: {
+  /** A page of Fowlex's own withdrawals, newest first, with the total. */
+  withdrawals: Paged<{
     id: string;
     amountKobo: number;
     feeKobo: number;
@@ -116,8 +118,11 @@ export type OwnWithdrawalView = {
     reason: string;
     failure: string;
     createdAt: string;
-  }[];
+  }>;
 };
+
+/** Own withdrawals a page, unless asked for more: the Treasury card's few. */
+export const OWN_PAGE = 5;
 
 const bankReadyAt = (state: TreasuryDoc | null, now: Date) => {
   const at = state?.companyBankChangedAt;
@@ -126,15 +131,21 @@ const bankReadyAt = (state: TreasuryDoc | null, now: Date) => {
 };
 
 /** Fowlex's own withdrawal, as the Treasury page shows it. */
-export async function ownWithdrawalView(now = new Date()): Promise<OwnWithdrawalView> {
+export async function ownWithdrawalView(now = new Date(), ask: Partial<PageAsk> = {}): Promise<OwnWithdrawalView> {
   await connectDb();
   const mode = walletMode();
   const admin = currentAdmin();
-  const [state, r, schedule, recent, me] = await Promise.all([
+  const want = { page: ask.page ?? 1, size: ask.size ?? OWN_PAGE };
+  const [state, r, schedule, recent, total, me] = await Promise.all([
     stateOf(mode),
     room(mode),
     feeSchedule(PAYSTACK_REGION),
-    PlatformWithdrawalModel.find({ mode }).sort({ createdAt: -1 }).limit(20).lean<PlatformWithdrawalDoc[]>(),
+    PlatformWithdrawalModel.find({ mode })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skipOf(want))
+      .limit(want.size)
+      .lean<PlatformWithdrawalDoc[]>(),
+    PlatformWithdrawalModel.countDocuments({ mode }),
     admin ? PlatformUserModel.findById(admin.id).select("+withdrawalPinHash").lean() : null,
   ]);
   const bank = state?.companyBank;
@@ -155,16 +166,20 @@ export async function ownWithdrawalView(now = new Date()): Promise<OwnWithdrawal
     bankReadyAt: ready ? ready.toISOString() : null,
     pinSet: !!me?.withdrawalPinHash,
     can: !!admin && canAdmin(admin.role, "treasury.withdraw"),
-    withdrawals: recent.map((w) => ({
-      id: String(w._id),
-      amountKobo: w.amountKobo,
-      feeKobo: w.feeKobo as number,
-      status: w.status as string,
-      byName: w.by!.name as string,
-      reason: w.reason,
-      failure: w.failure as string,
-      createdAt: w.createdAt.toISOString(),
-    })),
+    withdrawals: pagedOf(
+      recent.map((w) => ({
+        id: String(w._id),
+        amountKobo: w.amountKobo,
+        feeKobo: w.feeKobo as number,
+        status: w.status as string,
+        byName: w.by!.name as string,
+        reason: w.reason,
+        failure: w.failure as string,
+        createdAt: w.createdAt.toISOString(),
+      })),
+      total,
+      want,
+    ),
   };
 }
 

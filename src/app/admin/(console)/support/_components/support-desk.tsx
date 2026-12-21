@@ -106,8 +106,9 @@ export function SupportDesk() {
   }, [key, turn]);
   React.useEffect(() => {
     let live = true;
-    authRequest<{ macros: Macro[] }>("/api/support/macros", "GET")
-      .then((r) => live && setMacros(r.macros))
+    // The reply's picker: the 50 most used (the Saved replies tab pages through them all).
+    authRequest<{ rows: Macro[] }>("/api/support/macros?size=50", "GET")
+      .then((r) => live && setMacros(r.rows))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -223,7 +224,7 @@ export function SupportDesk() {
       <PageTabs tabs={TABS} tab={tab} path="/support" />
 
       {tab === "replies" ? (
-        <MacrosManager macros={macros} onChanged={refresh} />
+        <MacrosManager onChanged={refresh} />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
           <nav

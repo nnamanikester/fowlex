@@ -169,10 +169,45 @@ describe("changing staff", () => {
   it("lists the staff, marking who's looking", async () => {
     const ada = await makePlatformUser();
     await makePlatformUser({ email: "bo@fowlex.com", role: "sales", enrolled: false, mustChangePassword: true });
-    const list = await as(ada, () => listStaff());
+    const list = (await as(ada, () => listStaff())).rows;
     expect(list.map((s) => [s.email, s.isYou, s.enrolled, s.invited])).toEqual([
       ["ada@fowlex.com", true, true, false],
       ["bo@fowlex.com", false, false, true],
     ]);
   });
+
+  it("pages the staff, active first then by name, and searches name and email", async () => {
+    const ada = await makePlatformUser();
+    await makePlatformUser({ email: "cy@fowlex.com", name: "Cy Eze" });
+    await makePlatformUser({ email: "bo@fowlex.com", name: "Bo Bello", status: "disabled" });
+    const first = await as(ada, () => listStaff({ size: 2 }));
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(first.rows.map((s) => s.name)).toEqual(["Ada Obi", "Cy Eze"]);
+    const second = await as(ada, () => listStaff({ page: 2, size: 2 }));
+    expect(second.rows.map((s) => s.name)).toEqual(["Bo Bello"]);
+    expect((await as(ada, () => listStaff({ q: "EZE" }))).rows.map((s) => s.email)).toEqual(["cy@fowlex.com"]);
+    expect((await as(ada, () => listStaff({ q: "bo@" }))).total).toBe(1);
+    expect((await as(ada, () => listStaff({ q: "(" }))).total).toBe(0);
+  });
+
+  it("opens the first page of 10,000 staff in under a second", async () => {
+    const ada = await makePlatformUser();
+    await PlatformUserModel.collection.insertMany(
+      Array.from({ length: 9_999 }, (_, i) => ({
+        name: `Person ${String(i).padStart(5, "0")}`,
+        email: `p${i}@fowlex.com`,
+        role: "read_only",
+        status: i % 3 ? "active" : "disabled",
+        mustChangePassword: false,
+        totpEnabledAt: null,
+        lastLoginAt: null,
+      })),
+    );
+    await PlatformUserModel.syncIndexes();
+    const started = performance.now();
+    const page = await as(ada, () => listStaff({}));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

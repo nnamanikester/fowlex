@@ -46,6 +46,8 @@ const schema = new Schema(
   },
   { timestamps: true },
 );
+// The Staff page: active first, then by name.
+schema.index({ status: 1, name: 1 });
 
 export type PlatformUser = InferSchemaType<typeof schema>;
 export type PlatformUserDocument = HydratedDocument<PlatformUser>;

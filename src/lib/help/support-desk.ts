@@ -10,6 +10,7 @@ import { currentAdmin } from "@/lib/admin/context";
 import { type AdminRole, canAdmin } from "@/lib/admin/permissions";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, pagedOf, skipOf } from "@/lib/paging";
 import { ALL_BUSINESSES, asPlatform } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { PlatformSettingsModel } from "@/models/platform-settings";
@@ -391,10 +392,17 @@ const macroOf = (m: {
   updatedAt: m.updatedAt ? new Date(m.updatedAt).toISOString() : "",
 });
 
-/** Every saved reply, the most used first. */
-export async function listMacros() {
+/** A page of the saved replies, the most used first, matching `q` (in the title), with the total. */
+export async function listMacros({ q = "", ...ask }: Partial<PageAsk> & { q?: string } = {}) {
   await connectDb();
-  return (await SupportMacroModel.find({}).sort({ uses: -1, title: 1 }).lean()).map(macroOf);
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const words = q.trim();
+  const filter = words ? { title: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") } : {};
+  const [rows, total] = await Promise.all([
+    SupportMacroModel.find(filter).sort({ uses: -1, title: 1 }).skip(skipOf(want)).limit(want.size).lean(),
+    SupportMacroModel.countDocuments(filter),
+  ]);
+  return pagedOf(rows.map(macroOf), total, want);
 }
 
 function macroInput(input: Record<string, unknown>) {

@@ -8,9 +8,10 @@ import { ConsoleProvider } from "../../../_components/console-context";
 import { CORE_FEATURES } from "@/lib/plans/features";
 
 const push = vi.hoisted(() => vi.fn());
-const nav = vi.hoisted(() => ({ query: "tab=usage" }));
+const nav = vi.hoisted(() => ({ query: "tab=usage", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push, replace: nav.replace }),
+  usePathname: () => "/businesses/b1",
   useSearchParams: () => new URLSearchParams(nav.query),
 }));
 
@@ -198,7 +199,10 @@ function server(reply: (call: Call) => Response = () => new Response("{}")) {
       calls.push(call);
       if (call.method === "GET" && path.endsWith("/billing")) return new Response(JSON.stringify(BILLING));
       if (call.method === "GET" && path.endsWith("/profile")) return new Response(JSON.stringify(PROFILE));
-      if (call.method === "GET" && path.endsWith("/timeline")) return new Response(JSON.stringify({ events: EVENTS }));
+      if (call.method === "GET" && /\/timeline(\?|$)/.test(path)) {
+        const page = Number(new URL(path, "https://x").searchParams.get("page") ?? 1);
+        return new Response(JSON.stringify({ rows: EVENTS, total: page > 1 ? 120 : EVENTS.length, page, size: 50 }));
+      }
       if (call.method === "GET" && path.endsWith("/visit")) return new Response(JSON.stringify({ visits: [] }));
       if (call.method === "GET") return new Response(JSON.stringify(business()));
       return reply(call);
@@ -433,6 +437,19 @@ describe("a business's page (plan step 7.3)", () => {
     expect(panel.getByText("Ada Obi (Fowlex)")).toBeTruthy();
     expect(panel.getByText("Asked by the owner")).toBeTruthy();
     expect(panel.getByText("Paid ₦26,875.00")).toBeTruthy();
+  });
+
+  it("pages its timeline, keeping the page in the address", async () => {
+    nav.query = "tab=timeline&timelinePage=2";
+    const calls = server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const panel = within(await screen.findByRole("region", { name: "Timeline" }));
+    expect(await panel.findByText("51–100")).toBeTruthy();
+    expect(calls.some((c) => c.path === "/api/businesses/b1/timeline?page=2")).toBe(true);
+    fireEvent.click(panel.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses/b1?tab=timeline&timelinePage=3", { scroll: false });
+    fireEvent.click(panel.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses/b1?tab=timeline", { scroll: false });
   });
 
   it("says what went wrong when the business can't be read", async () => {

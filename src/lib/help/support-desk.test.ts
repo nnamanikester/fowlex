@@ -21,6 +21,7 @@ import { supportDeskMigration } from "@/lib/migrations/2026-12-29-support-desk";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BusinessModel } from "@/models/business";
+import { SupportMacroModel } from "@/models/support-macro";
 import { SupportRequestModel } from "@/models/support-request";
 import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors, seatMember } from "@/test/actors";
@@ -291,7 +292,7 @@ describe("saved replies", () => {
       text: `Hi Ada, Fowlex Farms can pay yearly from Billing. Tunde, ${t.number} {{other}}`,
     });
     // The most used first.
-    expect((await asAdmin(sade, () => listMacros())).map((x) => [x.title, x.uses])).toEqual([
+    expect((await asAdmin(sade, () => listMacros())).rows.map((x) => [x.title, x.uses])).toEqual([
       ["Paying yearly", 1],
       ["Feed missing", 0],
     ]);
@@ -306,10 +307,42 @@ describe("saved replies", () => {
       status: 404,
     });
     await asAdmin(tunde, () => deleteMacro(other.id));
-    expect((await asAdmin(sade, () => listMacros())).map((x) => x.title)).toEqual(["Paying yearly"]);
+    expect((await asAdmin(sade, () => listMacros())).rows.map((x) => x.title)).toEqual(["Paying yearly"]);
     const kinds = (await AdminAuditModel.find({ action: "support.reply", kind: /^macro/ }).lean()).map((a) => a.kind);
     expect(kinds.sort()).toEqual(["macro_create", "macro_create", "macro_delete", "macro_update"]);
   });
+});
+
+describe("saved replies, paged", () => {
+  it("pages the most used first and finds them by title", async () => {
+    const { sade } = await team();
+    await SupportMacroModel.insertMany([
+      { title: "Paying yearly", body: "x", uses: 5 },
+      { title: "Feed missing", body: "x", uses: 9 },
+      { title: "Adding a farm", body: "x", uses: 5 },
+    ]);
+    const first = await asAdmin(sade, () => listMacros({ size: 2 }));
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(first.rows.map((m) => m.title)).toEqual(["Feed missing", "Adding a farm"]);
+    expect((await asAdmin(sade, () => listMacros({ page: 2, size: 2 }))).rows.map((m) => m.title)).toEqual([
+      "Paying yearly",
+    ]);
+    expect((await asAdmin(sade, () => listMacros({ q: "YEAR" }))).rows.map((m) => m.title)).toEqual(["Paying yearly"]);
+    expect((await asAdmin(sade, () => listMacros({ q: "[" }))).total).toBe(0);
+  });
+
+  it("opens the first page of 10,000 in under a second", async () => {
+    const { sade } = await team();
+    await SupportMacroModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({ title: `Reply ${i}`, body: "Hi {{name}}", uses: i % 97 })),
+    );
+    await SupportMacroModel.syncIndexes();
+    const started = performance.now();
+    const page = await asAdmin(sade, () => listMacros());
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });
 
 describe("older messages and the edges", () => {

@@ -18,6 +18,8 @@ const schema = new Schema(
   { timestamps: true },
 );
 schema.index({ title: 1 }, { unique: true });
+// Saved replies, the most used first.
+schema.index({ uses: -1, title: 1 });
 
 export type SupportMacro = InferSchemaType<typeof schema>;
 

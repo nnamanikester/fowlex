@@ -53,6 +53,7 @@ import { AuditLogModel } from "@/models/audit-log";
 import { ExpenseModel } from "@/models/expense";
 import { PlatformSettingsModel } from "@/models/platform-settings";
 import { VerificationCodeModel } from "@/models/verification-code";
+import { WalletSecurityModel } from "@/models/wallet-security";
 import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { WithdrawalModel } from "@/models/withdrawal";
 import { WithdrawalPinModel } from "@/models/withdrawal-pin";
@@ -348,7 +349,8 @@ describe("withdrawals: Fowlex's review", () => {
     // Every owner heard it was asked for.
     expect(outbox().filter((m) => /Withdrawal of ₦10,000.00 by Ada/.test(m.subject))).toHaveLength(2);
     const queue = await asAdmin(() => withdrawalQueue());
-    expect(queue.review.map((r) => r.id)).toEqual([w.id]);
+    expect(queue.review.rows.map((r) => r.id)).toEqual([w.id]);
+    expect(queue.review).toMatchObject({ total: 1, page: 1, size: 50 });
     expect(queue.can).toEqual({ review: true, freeze: true });
 
     const before = await position({ countryCode: "NG", currency: "NGN" });
@@ -614,7 +616,10 @@ describe("withdrawals: freezing", () => {
     );
     expect(await refusal(withdraw(owner, N(5_000)))).toMatchObject({ status: 423, code: "frozen" });
     const queue = await asAdmin(() => withdrawalQueue());
-    expect(queue.frozenBusinesses).toMatchObject([{ businessId: owner.businessId, reason: "Reported stolen phone" }]);
+    expect(queue.frozenBusinesses).toMatchObject({
+      rows: [{ businessId: owner.businessId, reason: "Reported stolen phone" }],
+      total: 1,
+    });
     expect((await withdrawPanel(owner, clock)).frozen).toContain("paused withdrawals for your business");
     await asAdmin(() =>
       freezeWithdrawals({ businessId: owner.businessId, frozen: false, reason: "Owner confirmed by phone" }),
@@ -906,4 +911,72 @@ describe("withdrawals: the edges", () => {
     expect(errors).toHaveBeenCalledWith("[withdrawals] checking", expect.any(Error));
     expect(await statusOf(lost.id)).toBe("pending");
   });
+});
+
+describe("the console's withdrawal lists, paged", () => {
+  /** `n` withdrawals and businesses' wallet security straight in the database, a minute apart, oldest first. */
+  async function many(n: number) {
+    const base = Date.now() - n * 60_000;
+    const at = (i: number) => new Date(base + i * 60_000);
+    const ids = Array.from({ length: n }, () => new Types.ObjectId());
+    await WithdrawalModel.collection.insertMany(
+      ids.map((businessId, i) => ({
+        businessId,
+        key: `k${i}`,
+        reference: `fwx-wd-${i}`,
+        amountKobo: N(1_000),
+        currency: "NGN",
+        charges: { amount: N(1_000), paystackFee: N(10), fowlexCharge: 0, total: N(1_010) },
+        status: i % 2 ? "review" : "success",
+        requestedBy: { id: new Types.ObjectId(), name: "Ada" },
+        bank: { recipientCode: "RCP_1", bankName: "GTBank", accountNumber: "0123456785", accountName: "ADA" },
+        approval: null,
+        reviewReasons: i % 2 ? ["large"] : [],
+        decision: null,
+        failure: "",
+        settledAt: null,
+        deletedAt: null,
+        createdAt: at(i),
+        updatedAt: at(i),
+      })),
+    );
+    await WalletSecurityModel.collection.insertMany(
+      ids.map((businessId, i) => ({
+        businessId,
+        bank: null,
+        frozen: i % 2 ? { at: at(i), byName: "Sade", reason: `Frozen ${i}` } : null,
+        deletedAt: null,
+      })),
+    );
+    await Promise.all([WithdrawalModel.syncIndexes(), WalletSecurityModel.syncIndexes()]);
+    return ids;
+  }
+
+  it("pages each list with its own page and total, and marks what's frozen beyond the page", async () => {
+    const ids = await many(6);
+    const queue = await asAdmin(() =>
+      withdrawalQueue({ review: { size: 2 }, recent: { page: 2, size: 2 }, frozen: { size: 1 } }),
+    );
+    // Waiting oldest first; the rest newest first; frozen the latest first.
+    expect(queue.review).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(queue.review.rows.map((r) => r.reference)).toEqual(["fwx-wd-1", "fwx-wd-3"]);
+    expect(queue.recent).toMatchObject({ total: 3, page: 2, size: 2 });
+    expect(queue.recent.rows.map((r) => r.reference)).toEqual(["fwx-wd-0"]);
+    expect(queue.frozenBusinesses).toMatchObject({ total: 3, size: 1, rows: [{ reason: "Frozen 5" }] });
+    // Both waiting ones' businesses are frozen, though not on the frozen list's page.
+    expect(queue.review.rows.map((r) => r.frozen)).toEqual([true, true]);
+    expect(queue.recent.rows[0]).toMatchObject({ businessId: String(ids[0]), frozen: false });
+  });
+
+  it("opens the first page of each of 10,000 in under a second", async () => {
+    await many(10_000);
+    const started = performance.now();
+    const queue = await asAdmin(() => withdrawalQueue());
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(queue.review).toMatchObject({ total: 5_000, size: 50 });
+    expect(queue.recent).toMatchObject({ total: 5_000, size: 50 });
+    expect(queue.frozenBusinesses).toMatchObject({ total: 5_000, size: 50 });
+    expect(queue.review.rows).toHaveLength(50);
+    expect(queue.frozenBusinesses.rows).toHaveLength(50);
+  }, 60_000);
 });
