@@ -291,6 +291,8 @@ describe("the businesses list in pages (7.12)", () => {
 
     const first = await businessDirectory({ page: 1, size: 2 }, NOW);
     expect(first).toMatchObject({ total: 5, page: 1, size: 2 });
+    // The totals row is all five, not the page's two.
+    expect(first.totals).toEqual({ mrrKobo: 5 * 5_000_000 });
     expect(first.rows.map((r) => r.name)).toEqual(["Acacia", "Baobab"]);
     const last = await businessDirectory({ page: 3, size: 2 }, NOW);
     expect(last.rows.map((r) => r.name)).toEqual(["Ebony"]);
@@ -301,6 +303,7 @@ describe("the businesses list in pages (7.12)", () => {
     // The row names its first owner.
     expect(found.rows[0].owner).toEqual({ name: "First Owner", email: "first.owner@farm.ng" });
     expect(found.total).toBe(1);
+    expect(found.totals).toEqual({ mrrKobo: 5_000_000 });
   });
 
   it("sorts the whole list by name or when each joined, either way, before paging", async () => {

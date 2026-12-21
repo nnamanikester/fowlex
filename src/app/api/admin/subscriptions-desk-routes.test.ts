@@ -329,11 +329,22 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     await business("Cedar Farms", { inDays: 5 });
     await business("Acacia Farms", { inDays: 20 });
     await business("Baobab Farms", { status: "trialing", inDays: 10 });
+    // Cancelled: no next charge. It comes last whichever way next charge is sorted.
+    await business("Ziziphus Farms", { status: "cancelled" });
     await signInAs("billing");
     const names = async (query: string) => (await get(desk, query)).rows.map((r: { business: string }) => r.business);
-    expect(await names("?sort=business&dir=desc&size=2")).toEqual(["Cedar Farms", "Baobab Farms"]);
-    expect(await names("?sort=next")).toEqual(["Cedar Farms", "Baobab Farms", "Acacia Farms"]);
-    expect(await names("?sort=next&dir=desc&page=2&size=2")).toEqual(["Cedar Farms"]);
+    expect(await names("?sort=business&dir=desc&size=2")).toEqual(["Ziziphus Farms", "Cedar Farms"]);
+    expect(await names("?sort=next")).toEqual(["Cedar Farms", "Baobab Farms", "Acacia Farms", "Ziziphus Farms"]);
+    expect(await names("?sort=next&dir=desc")).toEqual([
+      "Acacia Farms",
+      "Baobab Farms",
+      "Cedar Farms",
+      "Ziziphus Farms",
+    ]);
+    // A page across the line between those with a next charge and those without, and one past it.
+    expect(await names("?sort=next&page=2&size=2")).toEqual(["Acacia Farms", "Ziziphus Farms"]);
+    expect(await names("?sort=next&dir=desc&page=2&size=2")).toEqual(["Cedar Farms", "Ziziphus Farms"]);
+    expect(await names("?sort=next&page=3&size=2")).toEqual([]);
     expect(await names("?sort=status&dir=desc&size=1")).toEqual(["Baobab Farms"]);
     const refused = await desk(new Request("https://admin.fowlex.com/api/subscriptions/desk?sort=mrr"));
     expect(refused.status).toBe(400);

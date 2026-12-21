@@ -49,6 +49,8 @@ type Listing = {
   size: number;
   counts: Record<Views, number>;
   plans: string[];
+  /** Over every business that matches, not only the page. */
+  totals: { mrrKobo: number };
 };
 
 export const SUB_TONES: Record<SubscriptionStatus, BadgeTone> = {
@@ -109,18 +111,30 @@ const COLUMNS: Column<BusinessRow>[] = [
   {
     id: "status",
     header: "Status",
-    cell: (b) => (
-      <span className="flex flex-wrap gap-1">
-        {b.status !== "active" && <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>}
-        {b.subscription ? (
-          <Badge tone={SUB_TONES[b.subscription.status]}>
-            {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
-          </Badge>
-        ) : (
-          <Badge>No subscription</Badge>
-        )}
-      </span>
-    ),
+    cell: (b) =>
+      // Suspended or closed wins: one badge, with the subscription's own status in its tooltip,
+      // as the business page's header shows it.
+      b.status !== "active" ? (
+        <span
+          title={
+            b.subscription
+              ? `Subscription: ${b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}`
+              : "No subscription"
+          }
+        >
+          <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>
+        </span>
+      ) : (
+        <span className="flex flex-wrap gap-1">
+          {b.subscription ? (
+            <Badge tone={SUB_TONES[b.subscription.status]}>
+              {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
+            </Badge>
+          ) : (
+            <Badge>No subscription</Badge>
+          )}
+        </span>
+      ),
     csv: (b) => [b.status, b.subscription?.status ?? "none"].join(" / "),
   },
   {
@@ -139,7 +153,8 @@ const COLUMNS: Column<BusinessRow>[] = [
     cell: (b) => b.people,
     csv: (b) => b.people,
     align: "right",
-    hideBelow: "lg",
+    // Below xl it's under Columns, so the list fits at 1280 with no sideways scroll.
+    hideBelow: "xl",
   },
   {
     id: "active",
@@ -147,7 +162,7 @@ const COLUMNS: Column<BusinessRow>[] = [
     header: "Last active",
     cell: (b) => lastSeen(b.lastActiveAt),
     csv: (b) => b.lastActiveAt ?? "",
-    hideBelow: "md",
+    hideBelow: "xl",
   },
   {
     id: "mrr",
@@ -155,8 +170,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     cell: (b) => formatNaira(b.mrrKobo),
     csv: (b) => b.mrrKobo / 100,
     align: "right",
-    total: (rows) => formatNaira(rows.reduce((s, r) => s + r.mrrKobo, 0)),
-    totalCsv: (rows) => rows.reduce((s, r) => s + r.mrrKobo, 0) / 100,
   },
   {
     id: "trial",
@@ -269,6 +282,16 @@ export function BusinessList() {
   const data = listing?.data;
   const stale = !!listing && listing.key !== key;
   const counts = data?.counts;
+  // The totals row is every business that matches, from the server, not the page shown.
+  const columns = React.useMemo(
+    () =>
+      COLUMNS.map((c): Column<BusinessRow> =>
+        c.id === "mrr" && data
+          ? { ...c, total: () => formatNaira(data.totals.mrrKobo), totalCsv: () => data.totals.mrrKobo / 100 }
+          : c,
+      ),
+    [data],
+  );
 
   return (
     <div className="space-y-4">
@@ -290,7 +313,7 @@ export function BusinessList() {
           <DataTable
             label="Businesses"
             rows={data.businesses}
-            columns={COLUMNS}
+            columns={columns}
             getRowId={(b) => b.id}
             search={false}
             rowLabel={(b) => `Open ${b.name}`}

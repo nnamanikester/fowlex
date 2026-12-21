@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange, periodWords } from "@/lib/analytics/period";
-import type { CustomerAnalytics, CustomerRow } from "@/lib/customers/analytics";
+import type { CustomerAnalytics, CustomerRow, CustomerSums } from "@/lib/customers/analytics";
 import {
   CUSTOMER_SORTS,
   CUSTOMER_TYPE_LABELS,
@@ -55,7 +55,8 @@ export function CustomersBoard({
 }: {
   data: CustomerAnalytics;
   /** The page of the list the address asks for. */
-  list: Paged<CustomerRow>;
+  /** A page of customers, with the totals row over every one the filters match. */
+  list: Paged<CustomerRow> & { sums: CustomerSums };
   period: PeriodRange;
   view: View;
   query: Record<string, string | string[] | undefined>;
@@ -252,7 +253,13 @@ const OWING = [
   { value: "bought", label: "Bought this period" },
 ] as const;
 
-function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; periodLabel: string }) {
+function CustomerTable({
+  list,
+  periodLabel,
+}: {
+  list: Paged<CustomerRow> & { sums: CustomerSums };
+  periodLabel: string;
+}) {
   const router = useRouter();
   const { params, go, pending } = useListParams();
   // Name, kind and terms sort the whole list on the server; the figures are worked out, so don't.
@@ -348,8 +355,8 @@ function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; period
       cell: (r) => (r.boughtKobo ? formatNaira(r.boughtKobo) : <span className="text-fg-subtle">–</span>),
       sortValue: (r) => r.boughtKobo,
       csv: (r) => r.boughtKobo / 100,
-      total: (rs) => formatNaira(rs.reduce((s, r) => s + r.boughtKobo, 0)),
-      totalCsv: (rs) => rs.reduce((s, r) => s + r.boughtKobo, 0) / 100,
+      total: () => formatNaira(list.sums.boughtKobo),
+      totalCsv: () => list.sums.boughtKobo / 100,
     },
     {
       id: "orders",
@@ -363,8 +370,8 @@ function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; period
       ),
       sortValue: (r) => r.orders,
       csv: (r) => r.orders,
-      total: (rs) => n(rs.reduce((s, r) => s + r.orders, 0)),
-      totalCsv: (rs) => rs.reduce((s, r) => s + r.orders, 0),
+      total: () => n(list.sums.orders),
+      totalCsv: () => list.sums.orders,
       hideBelow: "md",
     },
     {
@@ -408,8 +415,8 @@ function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; period
         ),
       sortValue: (r) => r.owesKobo,
       csv: (r) => r.owesKobo / 100,
-      total: (rs) => formatNaira(rs.reduce((s, r) => s + r.owesKobo, 0)),
-      totalCsv: (rs) => rs.reduce((s, r) => s + r.owesKobo, 0) / 100,
+      total: () => formatNaira(list.sums.owesKobo),
+      totalCsv: () => list.sums.owesKobo / 100,
     },
     {
       id: "last",

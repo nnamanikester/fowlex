@@ -1,7 +1,14 @@
 "use client";
 
+import { useEffect } from "react";
+
+import { reportError } from "@/lib/observability/report";
+
 /** The last resort, when even the app's frame failed: plain HTML, no styles to depend on. */
-export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    void reportError(error);
+  }, [error]);
   return (
     <html lang="en">
       <body style={{ fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100dvh" }}>

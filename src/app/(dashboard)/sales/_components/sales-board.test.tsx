@@ -86,10 +86,19 @@ const order = (number: string, customerName: string, farmIds: string[], over: Pa
     ...over,
   }) as unknown as OrderView;
 
+/** Every order the filters match, more than the page shows (the server's aggregate). */
+const SUMS = { birds: 4_321, totalKobo: 987_654_321 };
 const ORDERS = [order("SO-1", "Mama Chi", ["f1", "f2"]), order("SO-2", "Bisi", ["f2"]), order("SO-3", "Eggs only", [])];
 const table = (filters = {}, farms = FARMS) =>
   inWorkspace(
-    <OrderTable orders={ORDERS} walkIn={new Set()} onOpen={vi.fn()} empty={<p>No orders yet</p>} filters={filters} />,
+    <OrderTable
+      orders={ORDERS}
+      sums={SUMS}
+      walkIn={new Set()}
+      onOpen={vi.fn()}
+      empty={<p>No orders yet</p>}
+      filters={filters}
+    />,
     farms,
   );
 
@@ -122,6 +131,7 @@ describe("the Sales list, a page at a time", () => {
     inWorkspace(
       <OrderTable
         orders={[]}
+        sums={{ birds: 0, totalKobo: 0 }}
         walkIn={new Set()}
         onOpen={vi.fn()}
         empty={<p>No orders yet</p>}
@@ -171,6 +181,14 @@ describe("the Sales list, a page at a time", () => {
     click.mockRestore();
   });
 
+  it("totals every order the filters match, not just the page shown", () => {
+    table();
+    const footer = screen.getAllByRole("row").at(-1)!;
+    expect(footer.textContent).toContain("Total");
+    expect(footer.textContent).toContain("4,321");
+    expect(footer.textContent).toContain("₦9,876,543.21");
+  });
+
   it("has no farm column or filter with one farm", () => {
     table({}, FARMS.slice(0, 1));
     expect(within(screen.getByRole("table")).queryByRole("columnheader", { name: /Farm/ })).toBeNull();
@@ -184,6 +202,7 @@ const board = (over: Partial<React.ComponentProps<typeof SalesBoard>> = {}) => {
     <SalesBoard
       insights={salesInsights([], [], period)}
       orders={{ rows: ORDERS, total: 120, page: 2, size: 50 }}
+      sums={SUMS}
       anyOrders
       filters={{}}
       walkInIds={[]}

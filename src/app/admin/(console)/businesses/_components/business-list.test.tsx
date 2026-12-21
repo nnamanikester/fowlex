@@ -44,7 +44,15 @@ const ROWS = [
     subscription: { status: "past_due", interval: "monthly", trialEndsAt: null, nextChargeAt: null, paused: false },
     health: ["payment_failing", "use_falling"],
   }),
-  row({ id: "b2", name: "Green Acres", status: "suspended", subscription: null, mrrKobo: 0, plan: null }),
+  // Suspended while on trial: suspension wins in Status.
+  row({
+    id: "b2",
+    name: "Green Acres",
+    status: "suspended",
+    subscription: { status: "trialing", interval: "monthly", trialEndsAt: null, nextChargeAt: null, paused: false },
+    mrrKobo: 0,
+    plan: null,
+  }),
 ];
 const COUNTS = { all: 2, past_due: 1, trialing: 0, at_risk: 1, suspended: 1 };
 
@@ -62,6 +70,7 @@ function server(rows = ROWS, total = rows.length) {
           size: 50,
           counts: COUNTS,
           plans: ["Growth"],
+          totals: { mrrKobo: 600_000_000 },
         }),
       );
     }),
@@ -74,6 +83,9 @@ describe("the console's businesses list (plan step 7.2)", () => {
     const asked = server();
     render(<BusinessList />);
     const table = await screen.findByRole("table", { name: "Businesses" });
+    // People and Last active wait under Columns below xl, so the list fits at 1280.
+    for (const name of ["People", "Last active"])
+      expect(within(table).getByRole("columnheader", { name }).className).toContain("hidden xl:table-cell");
     expect(asked).toEqual(["/api/businesses?size=50"]);
     const harbour = within(table).getAllByRole("row", { name: "Open Harbour Birds" })[0];
     expect(within(harbour).getByText("chika@harbour.ng")).toBeTruthy();
@@ -83,8 +95,11 @@ describe("the console's businesses list (plan step 7.2)", () => {
     expect(within(harbour).getByText("3 days ago")).toBeTruthy();
     expect(within(harbour).getByText("₦50,000.00")).toBeTruthy();
     const green = within(table).getAllByRole("row", { name: "Open Green Acres" })[0];
-    expect(within(green).getByText("Suspended")).toBeTruthy();
-    expect(within(green).getByText("No subscription")).toBeTruthy();
+    // Only "Suspended": the trial is in its tooltip, not a second badge.
+    const suspended = within(green).getByText("Suspended");
+    expect(within(green).queryByText("On trial")).toBeNull();
+    expect(suspended.closest("[title]")!.getAttribute("title")).toMatch(/^Subscription: /);
+    expect(suspended.closest("[title]")!.getAttribute("title")).not.toBe("Subscription: Suspended");
     expect(within(green).getByText("Fine")).toBeTruthy();
     fireEvent.click(green);
     expect(nav.push).toHaveBeenCalledWith("/businesses/b2");
@@ -122,6 +137,8 @@ describe("the console's businesses list (plan step 7.2)", () => {
     await waitFor(() => expect(asked).toEqual(["/api/businesses?view=at_risk&page=2&size=50"]));
     const pages = await screen.findByRole("navigation", { name: "Pages" });
     expect(within(pages).getByText("51–100")).toBeTruthy();
+    // The totals row is all 120 that match, from the server, not the two on this page.
+    expect(within(screen.getByRole("table", { name: "Businesses" })).getByText("₦6,000,000.00")).toBeTruthy();
     expect(within(pages).getByText("120")).toBeTruthy();
     fireEvent.click(within(pages).getByRole("button", { name: /Next/ }));
     expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk&page=3", { scroll: false });

@@ -15,10 +15,10 @@ import { pageAsk, sortAsk } from "@/lib/paging";
 export const GET = adminRoute(async (request: Request) => {
   await requireAdminPermission("businesses.read");
   const params = new URL(request.url).searchParams;
-  const { rows, total, page, size, counts, plans } = await businessDirectory({
+  const { rows, total, page, size, counts, plans, totals } = await businessDirectory({
     ...directoryFilters(params),
     order: sortAsk(params, DIRECTORY_SORTABLE),
     ...pageAsk(params, { size: 50 }),
   });
-  return NextResponse.json({ businesses: rows, total, page, size, counts, plans });
+  return NextResponse.json({ businesses: rows, total, page, size, counts, plans, totals });
 });
