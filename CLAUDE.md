@@ -704,6 +704,17 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   Vercel Web Analytics and Speed Insights (cookieless) and counts "Sign-up click" (plan,
   interval, source), "Plan chosen" and "WhatsApp click"; it keeps the visit's `utm_*` tags and adds
   them to sign-up links, and sign-up saves them on `Onboarding.source` (`sourceOf`).
+- Copy: plain, warm, first person plural, a farmer talking to a farmer; the reader's own problems
+  first (the home's `PAINS`), every claim true of the product today, outside figures only with their
+  source and date linked (pricing's feed bag, about's farms closing). Pricing sells with who each
+  plan is for (`AUDIENCES` in `plan-cards.ts`), the promises that take the risk out (free trial,
+  cancel any time, export any time, a walkthrough), what not knowing costs, `compareRows` side by
+  side, and a deal for many farms.
+- Contact (enterprise): the reply promise (`HOURS`: same working day, Monday to Saturday, 8am to
+  6pm Lagos time), three doors (thinking of it, already using it, partners and press), what happens
+  next, and the walkthrough form: a Server Action (`enquire`; the site has no APIs) through
+  `saveEnquiry` (`src/lib/site/enquiries.ts`: checked field by field, `RULES.siteEnquiryIp` five an
+  hour, kept as a `SiteEnquiry` with the visit's tags, emailed to the console's support email).
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 

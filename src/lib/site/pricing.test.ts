@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { describe, expect, it, vi } from "vitest";
 
-import { EVERY_PLAN, planCards } from "./plan-cards";
+import { compareRows, planCards } from "./plan-cards";
 import { PRICING_TAG, pricingChanged, pricingPlans } from "./pricing";
 import { priceOf } from "@/lib/billing/price";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
@@ -129,9 +129,37 @@ describe("a plan's card", () => {
     expect(free.trial).toBeNull();
     expect(free.prices.monthly.action).toBe("Pay ₦0");
   });
+});
 
-  it("lists what every plan has: the catalog's core", () => {
-    expect(EVERY_PLAN.map((f) => f.key)).toEqual([...CORE_FEATURES]);
+describe("every plan side by side", () => {
+  it("lists room to grow and what each does, cheapest first, from the plans themselves", async () => {
+    await launch();
+    const { plans } = await pricingPlans();
+    const { plans: head, limits, features } = compareRows(plans, { vatOn: true, vatRate: 7.5 });
+    expect(head.map((p) => p.key)).toEqual(["starter", "growth", "pro"]);
+    const row = (label: string) => [...limits, ...features].find((r) => r.label === label)!.values;
+    expect(row("Farms included")).toEqual(["1", "2", "5"]);
+    // Before VAT, at the monthly price, from priceOf; none where a plan sells no extra farms.
+    expect(row("Each farm more, a month")).toEqual([false, "₦20,000", "₦15,000"]);
+    expect(row("People on your team")).toEqual(["5", "15", "No limit"]);
+    expect(row("Batches, daily log, stock, sales, invoices, expenses and reports")).toEqual([true, true, true]);
+    expect(row("Payroll")).toEqual([false, true, true]);
+    expect(row("Hatchery")).toEqual([false, false, true]);
+    // A plan with no limit on farms says so.
+    const open = compareRows([{ ...plans[0], farmsIncluded: null }], { vatOn: false, vatRate: 0 });
+    expect(open.limits[0].values).toEqual(["As many as you run"]);
+    expect(open.limits[1].values).toEqual([false]);
+  });
+
+  it("says who each launch plan is for; a plan of the console's own stands on its description", async () => {
+    await launch();
+    const { plans, vat } = await pricingPlans();
+    expect(planCards(plans, vat).map((c) => c.audience)).toEqual([
+      "For one farm getting its records in order.",
+      "For farms that sell on credit, get paid online and pay a team.",
+      "For businesses with many farms, layers or a hatchery.",
+    ]);
+    expect(planCards([{ ...plans[0], key: "custom" }], vat)[0].audience).toBeNull();
   });
 });
 

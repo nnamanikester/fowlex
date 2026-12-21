@@ -4,7 +4,11 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { JsonLd } from "@/components/site/json-ld";
-import { EVERY_PLAN, type PlanCard, planCards } from "@/lib/site/plan-cards";
+import { Check } from "lucide-react";
+
+import { type CompareRow, compareRows, type PlanCard, planCards } from "@/lib/site/plan-cards";
+import type { PriceSettings } from "@/lib/billing/price";
+import type { PublicPlan } from "@/lib/plans/service";
 import { pricingPlans } from "@/lib/site/pricing";
 import { faqLd, softwareLd } from "@/lib/site/seo";
 
@@ -24,10 +28,10 @@ export default function PricingPage({ searchParams }: PageProps<"/site/pricing">
     <>
       <section className="s-page s-pricing-head">
         <div className="s-wrap">
-          <h1>Pay for the farm you run</h1>
+          <h1>One clear price. Every record.</h1>
           <p className="s-intro">
-            One price a month or a year, in naira. Start free, change plan whenever the farm grows, and keep every
-            record you make.
+            In naira, monthly or yearly. Try it with your own birds before you pay, change plan as the farm grows, and
+            leave whenever you like with everything you recorded.
           </p>
         </div>
       </section>
@@ -69,7 +73,10 @@ export async function Plans({ searchParams }: Pick<PageProps<"/site/pricing">, "
           </p>
         </div>
       </section>
-      <EveryPlan />
+      <Promises />
+      <Value cheapest={cards[0]} />
+      <Compare plans={plans} vat={vat} />
+      <ManyFarms />
       <JsonLd data={softwareLd(plans)} />
       <JsonLd data={faqLd(faqItems(vat))} />
       <Faq vat={vat} />
@@ -84,7 +91,10 @@ function Plan({ card }: { card: PlanCard }) {
         <h2>{card.name}</h2>
         {card.recommended && <span className="s-plan-tag">Recommended</span>}
       </div>
-      {card.description && <p className="s-plan-desc">{card.description}</p>}
+      <p className="s-plan-desc">
+        {card.audience && <strong className="s-plan-for">{card.audience} </strong>}
+        {card.description}
+      </p>
       {(["monthly", "yearly"] as const).map((interval) => {
         const price = card.prices[interval];
         return (
@@ -128,22 +138,171 @@ function Plan({ card }: { card: PlanCard }) {
   );
 }
 
-/** The catalog's core: what no plan leaves out. */
-function EveryPlan() {
+/** What makes trying it safe, in plain promises. */
+function Promises() {
+  const items = [
+    {
+      title: "Try it with your own birds",
+      body: "Start free and log real batches. You see what it does on your farm before you pay a naira.",
+    },
+    {
+      title: "Leave whenever you like",
+      body: "Cancel in Settings, Billing: no calls, no forms. Your plan runs to the end of what you paid for.",
+    },
+    {
+      title: "Your records stay yours",
+      body: "Export everything any time, even after you stop paying. We keep it a year in case you come back.",
+    },
+    {
+      title: "We set it up with you",
+      body: "Book a free walkthrough and we'll set up your first farm with you on a call.",
+    },
+  ];
   return (
-    <section className="s-section s-every" aria-labelledby="every-title">
+    <section className="s-section s-promises" aria-labelledby="promises-title">
       <div className="s-wrap">
-        <h2 className="s-h2" id="every-title">
-          Every plan includes
+        <h2 className="s-h2" id="promises-title">
+          Try it before you trust it
         </h2>
-        <dl className="s-facts">
-          {EVERY_PLAN.map((f) => (
-            <div key={f.key}>
-              <dt>{f.label}</dt>
-              <dd>{f.description}</dd>
-            </div>
+        <ul className="s-points">
+          {items.map((i) => (
+            <li key={i.title}>
+              <h3>{i.title}</h3>
+              <p>{i.body}</p>
+            </li>
           ))}
-        </dl>
+        </ul>
+        <p className="s-faq-more">
+          <Link href="/contact#enquiry">Book a free walkthrough</Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** A 25 kg bag of broiler feed in December 2024 (Nairametrics, 9 February 2025), in kobo. */
+const FEED_BAG_KOBO = 2_780_000;
+
+/** What not knowing costs: a farm's real losses, beside the price of knowing. */
+function Value({ cheapest }: { cheapest: PlanCard }) {
+  const cheaper = cheapest.prices.monthly.totalKobo < FEED_BAG_KOBO;
+  return (
+    <section className="s-section s-earth" aria-labelledby="value-title">
+      <div className="s-wrap s-split">
+        <div>
+          <h2 className="s-h2" id="value-title">
+            What does not knowing cost?
+          </h2>
+          <p className="s-intro">
+            Feed is most of what a batch costs. One bag that leaves the store unrecorded, one buyer who never pays, one
+            batch sold below its cost: any of them costs more than a month of knowing.
+          </p>
+        </div>
+        <ol className="s-chain">
+          <li>
+            ₦27,800 for one bag of feed.
+            <span>
+              A 25 kg bag of broiler feed in December 2024, as reported by{" "}
+              <a href="https://nairametrics.com/2025/02/09/nigerian-poultry-farmers-struggle-to-make-profit-as-rising-cost-of-feed-threatens-livelihood/">
+                Nairametrics
+              </a>
+              .
+            </span>
+          </li>
+          {cheaper && (
+            <li>
+              {cheapest.prices.monthly.total} for a month of {cheapest.name}.
+              <span>With VAT. The store, the sales, the money and every batch&apos;s profit, recorded.</span>
+            </li>
+          )}
+          <li>
+            Know your true cost per bird.
+            <span>So you set your price with confidence, and never sell a batch at a loss without knowing it.</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** Every plan side by side, from the plans themselves. */
+function Compare({ plans, vat }: { plans: PublicPlan[]; vat: PriceSettings }) {
+  const { plans: head, limits, features } = compareRows(plans, vat);
+  const cell = (v: string | boolean, plan: string) =>
+    v === true ? (
+      <Check aria-label={`In ${plan}`} className="s-yes" />
+    ) : v === false ? (
+      <span aria-label={`Not in ${plan}`} className="s-no">
+        –
+      </span>
+    ) : (
+      v
+    );
+  const body = (rows: CompareRow[]) =>
+    rows.map((r) => (
+      <tr key={r.label}>
+        <th scope="row">{r.label}</th>
+        {r.values.map((v, i) => (
+          <td key={head[i].key}>{cell(v, head[i].name)}</td>
+        ))}
+      </tr>
+    ));
+  return (
+    <section className="s-section" aria-labelledby="compare-title">
+      <div className="s-wrap">
+        <h2 className="s-h2" id="compare-title">
+          Every plan, side by side
+        </h2>
+        <div className="s-compare-wrap">
+          <table className="s-compare">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="sr-only">What it includes</span>
+                </th>
+                {head.map((p) => (
+                  <th scope="col" key={p.key}>
+                    {p.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="s-compare-group">
+                <th colSpan={head.length + 1}>Room to grow</th>
+              </tr>
+              {body(limits)}
+              <tr className="s-compare-group">
+                <th colSpan={head.length + 1}>What it does</th>
+              </tr>
+              {body(features)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A deal for the whole business, for those who've outgrown a plan. */
+function ManyFarms() {
+  return (
+    <section className="s-section s-close" aria-labelledby="deal-title">
+      <div className="s-wrap s-close-grid">
+        <div>
+          <h2 className="s-h2" id="deal-title">
+            Running many farms?
+          </h2>
+          <p className="s-intro">
+            We&apos;ll agree one price for your whole business, set up every farm with you, and help your managers
+            start.
+          </p>
+        </div>
+        <div className="s-actions">
+          <Link className="s-btn s-btn-go" href="/contact#enquiry">
+            Talk to us about a deal
+          </Link>
+        </div>
       </div>
     </section>
   );
@@ -202,6 +361,14 @@ export function faqItems(vat: { vatOn: boolean; vatRate: number }) {
     {
       q: "How do my customers pay me?",
       a: "On plans with online payments, by card or bank transfer through Paystack, into your Fowlex wallet, with every charge shown first. Otherwise they pay into your own bank account and you record it in a tap.",
+    },
+    {
+      q: "Can you help me move my records from a notebook or Excel?",
+      a: "Yes: book a free walkthrough and we'll set up your farm with you on a call, starting from the batches in your houses today, your stock and your prices. There's no file import yet; most farms find starting from today the cleanest.",
+    },
+    {
+      q: "Is my money safe in the wallet?",
+      a: "Customers pay through Paystack, and every naira in your wallet is on its statement. It leaves only for your own bank account, with your PIN and a code each time, and owners are told of every withdrawal.",
     },
     {
       q: "What happens if I stop paying?",

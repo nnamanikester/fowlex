@@ -96,10 +96,12 @@ describe("the pricing page", () => {
       "Can I change plan later?",
       "What if I run more farms than a plan includes?",
       "How do my customers pay me?",
+      "Can you help me move my records from a notebook or Excel?",
+      "Is my money safe in the wallet?",
       "What happens if I stop paying?",
     ]);
     expect(screen.getByText(/There's no VAT to add today/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Every plan includes" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Every plan, side by side" })).toBeTruthy();
     data.vat = { vatOn: true, vatRate: 7.5 };
   });
 
@@ -112,6 +114,64 @@ describe("the pricing page", () => {
 
   it("leads with what the page is for", () => {
     render(<PricingPage searchParams={Promise.resolve({})} params={Promise.resolve({})} />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Pay for the farm you run");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("One clear price. Every record.");
+  });
+});
+
+describe("how the pricing page sells", () => {
+  afterEach(cleanup);
+
+  it("says who each plan is for, then takes the risk out of trying", async () => {
+    data.plans = [STARTER, GROWTH];
+    data.vat = { vatOn: true, vatRate: 7.5 };
+    await show();
+    expect(screen.getByText("For one farm getting its records in order.")).toBeTruthy();
+    expect(screen.getByText("For farms that sell on credit, get paid online and pay a team.")).toBeTruthy();
+    const promises = screen.getByRole("heading", { name: "Try it before you trust it" }).closest("section")!;
+    expect(
+      within(promises)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual([
+      "Try it with your own birds",
+      "Leave whenever you like",
+      "Your records stay yours",
+      "We set it up with you",
+    ]);
+    expect(within(promises).getByRole("link", { name: "Book a free walkthrough" }).getAttribute("href")).toBe(
+      "/contact#enquiry",
+    );
+  });
+
+  it("sets a month of the cheapest plan beside one bag of feed, with its source, when it really is cheaper", async () => {
+    data.plans = [STARTER, GROWTH];
+    await show();
+    const value = screen.getByRole("heading", { name: "What does not knowing cost?" }).closest("section")!;
+    expect(within(value).getByText(/₦27,800 for one bag of feed/)).toBeTruthy();
+    expect(within(value).getByText("₦26,875 for a month of Starter.")).toBeTruthy();
+    expect(within(value).getByRole("link", { name: "Nairametrics" }).getAttribute("href")).toContain(
+      "nairametrics.com/2025/02/09",
+    );
+    cleanup();
+    // A plan dearer than a bag: no comparison it can't win.
+    data.plans = [GROWTH];
+    await show();
+    expect(screen.queryByText(/for a month of Growth/)).toBeNull();
+  });
+
+  it("puts every plan side by side, and offers a deal for many farms", async () => {
+    data.plans = [GROWTH, STARTER];
+    data.vat = { vatOn: false, vatRate: 0 };
+    await show();
+    const table = screen.getByRole("table");
+    expect(
+      within(table.querySelector("thead")!)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["What it includes", "Starter", "Growth"]);
+    const payroll = within(table).getByRole("rowheader", { name: "Payroll" }).closest("tr")!;
+    expect(within(payroll).getByLabelText("Not in Starter")).toBeTruthy();
+    expect(within(payroll).getByLabelText("In Growth")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Talk to us about a deal" }).getAttribute("href")).toBe("/contact#enquiry");
   });
 });

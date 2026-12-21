@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AboutPage from "./about/page";
-import ContactPage, { ContactWays } from "./contact/page";
+import ContactPage, { DirectLines, HOURS } from "./contact/page";
 import PrivacyPage from "./privacy/page";
 import SecurityPage from "./security/page";
 import TermsPage from "./terms/page";
@@ -22,37 +22,64 @@ afterEach(() => {
 const hrefOf = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");
 
 describe("the contact page", () => {
-  it("offers WhatsApp, the phone and email as set in the console, and help in the app", async () => {
+  it("promises a reply the same working day, offers three doors and says what happens next", () => {
     vi.stubEnv("APP_URL", "https://app.fowlex.com");
-    contacts.whatsapp = "+2348101584839";
-    contacts.email = "support@fowlex.com";
-    render(await ContactWays());
-    expect(hrefOf(/^WhatsApp/)).toBe("https://wa.me/2348101584839?text=Hello%20Fowlex%2C%20I%20have%20a%20question.");
-    expect(hrefOf(/^Call/)).toBe("tel:+2348101584839");
-    expect(screen.getByText("+234 810 158 4839")).toBeTruthy();
-    expect(hrefOf(/^Email/)).toBe("mailto:support@fowlex.com");
-    cleanup();
-    // The page around them: the phone while they load, and help inside the app.
     render(<ContactPage />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Talk to the people who build Fowlex");
+    expect(screen.getByText(/We reply the same working day\./).closest("p")!.textContent).toContain(HOURS);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Thinking of using Fowlex?",
+      "Already using Fowlex?",
+      "Partners and press",
+      "Tell us about your farm",
+    ]);
+    expect(hrefOf(/Book a walkthrough/)).toBe("#enquiry");
+    expect(hrefOf(/Open Help in the app/)).toBe("https://app.fowlex.com/help");
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .filter((li) => li.closest("ol"))
+        .map((li) => li.textContent),
+    ).toEqual([
+      "You send this. It takes a minute.",
+      "We call or WhatsApp you the same working day, at a time that suits the farm.",
+      "We set up your first farm together, with your own houses, batches and prices, so you start on real numbers.",
+    ]);
+    // The phone while the console's lines load.
     expect(hrefOf(/^Call/)).toBe("tel:+2348101584839");
-    expect(hrefOf(/^Already using Fowlex/)).toBe("https://app.fowlex.com/help");
   });
 
-  it("still gives the phone when no WhatsApp or email is set", async () => {
+  it("lists WhatsApp and email as set in the console, the phone always, read as people read them", async () => {
+    contacts.whatsapp = "2348101584839";
+    contacts.email = "support@fowlex.com";
+    render(await DirectLines());
+    expect(hrefOf(/^WhatsApp/)).toBe("https://wa.me/2348101584839?text=Hello%20Fowlex%2C%20I%20have%20a%20question.");
+    expect(screen.getByRole("link", { name: /^WhatsApp/ }).textContent).toBe("WhatsApp +234 810 158 4839");
+    expect(hrefOf(/^Call/)).toBe("tel:+2348101584839");
+    expect(hrefOf("support@fowlex.com")).toBe("mailto:support@fowlex.com");
+    expect(screen.getByText(/Fowlex Farms Ltd, RC 10042758/)).toBeTruthy();
+    cleanup();
     contacts.whatsapp = "";
     contacts.email = "";
-    render(await ContactWays());
-    expect(hrefOf(/^Call/)).toBe("tel:+2348101584839");
+    render(await DirectLines());
     expect(screen.queryByRole("link", { name: /^WhatsApp/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /^Email/ })).toBeNull();
+    expect(hrefOf(/^Call/)).toBe("tel:+2348101584839");
   });
 });
 
 describe("the about page", () => {
-  it("says who makes Fowlex, with its CAC number, and leads to sign-up", () => {
+  it("tells the story, what we believe and never do, and who the company is", () => {
     vi.stubEnv("APP_URL", "https://app.fowlex.com");
     render(<AboutPage />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Built on a farm, for farms");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("We built the record book we couldn't find");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Why we built it",
+      "What we believe",
+      "What we'll never do",
+      "A farm, and a company you can hold to its word",
+    ]);
+    // Its one figure from outside, with where it came from.
+    expect(hrefOf("Nairametrics")).toMatch(/^https:\/\/nairametrics\.com\/2024\/01\/26\//);
     expect(screen.getByText(/made and sold by Fowlex Farms Ltd, RC 10042758/)).toBeTruthy();
     expect(hrefOf("Start free")).toBe("https://app.fowlex.com/auth/signup");
   });
