@@ -6,6 +6,9 @@ import { POST as addCategory } from "./expense-categories/route";
 import { POST as addFarm } from "./farms/route";
 import { POST as addHouse } from "./houses/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
+import { POST as topUp } from "./wallet/top-up/route";
+import { GET as walletLines } from "./wallet/transactions/route";
+import { GET as withdrawals } from "./wallet/withdrawals/route";
 import { POST as invite } from "./users/invites/route";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createEmployee } from "@/lib/people/service";
@@ -46,14 +49,20 @@ beforeEach(async () => {
   await seatActors();
 });
 
-/** Every route a feature outside the core owns: its file says so with requireFeature or requireSessionWith. */
+/**
+ * Every route a feature outside the core owns: its file says so with requireFeature,
+ * requireFeatureOrPaused (the wallet's own money) or requireSessionWith.
+ */
 const SOURCES = import.meta.glob<string>("./**/route.ts", { query: "?raw", import: "default", eager: true });
 const MODULES = import.meta.glob<Record<string, unknown>>("./**/route.ts");
 const OWNED = Object.entries(SOURCES)
-  .filter(([, text]) => /await require(Feature|SessionWith)\("/.test(text) && !text.includes("monthlyBudgetKobo"))
+  .filter(
+    ([, text]) =>
+      /await require(Feature|FeatureOrPaused|SessionWith)\("/.test(text) && !text.includes("monthlyBudgetKobo"),
+  )
   .map(([path, text]) => ({
     path,
-    features: [...text.matchAll(/require(?:Feature|SessionWith)\("(\w+)"\)/g)].map((m) => m[1]),
+    features: [...text.matchAll(/require(?:FeatureOrPaused|Feature|SessionWith)\("(\w+)"\)/g)].map((m) => m[1]),
   }));
 const anyId = String(new Types.ObjectId());
 const context = { params: Promise.resolve(new Proxy({}, { get: () => anyId })) };
@@ -76,6 +85,7 @@ describe("the app obeys the plan", () => {
       "./forecasts/scenarios/route.ts",
       "./settings/brand/route.ts",
       "./wallet/top-up/route.ts",
+      "./wallet/withdrawals/route.ts",
       "./invoices/[id]/pay-link/route.ts",
       "./invoices/[id]/collect/route.ts",
       "./payouts/[id]/check/route.ts",
@@ -149,6 +159,20 @@ describe("the app obeys the plan", () => {
     expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(403);
     await turn(true);
     expect((await listRuns()).status).toBe(200);
+  });
+
+  it("with online payments paused, the wallet's own money can still be seen and withdrawn; top-ups wait", async () => {
+    await createPlan(GROWTH);
+    await PlatformSettingsModel.updateOne(
+      { key: "platform" },
+      { $set: { "featureSwitches.online_payments": { on: false } } },
+      { upsert: true },
+    );
+    expect((await walletLines(new Request(`${BASE}/api/wallet/transactions`))).status).toBe(200);
+    expect((await withdrawals()).status).toBe(200);
+    const topUpAsked = await topUp(req("POST", { amount: 100_000, channel: "card" }));
+    expect(topUpAsked.status).toBe(403);
+    expect((await topUpAsked.json()).error.code).toBe("feature_paused");
   });
 
   it("refuses a second farm on Starter with a clear message, and allows it on Growth", async () => {

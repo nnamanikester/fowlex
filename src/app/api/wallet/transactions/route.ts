@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
 import { pageAsk, sortAsk } from "@/lib/paging";
-import { requireFeature } from "@/lib/plans/guard";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
 import { WALLET_SORTS, walletFiltersOf, walletPage } from "@/lib/wallets/statement";
 
 /**
@@ -12,7 +12,7 @@ import { WALLET_SORTS, walletFiltersOf, walletPage } from "@/lib/wallets/stateme
  */
 export const GET = apiRoute(async (request: Request) => {
   const user = await requirePermission("wallet.read");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const params = new URL(request.url).searchParams;
   const ask = pageAsk(params);
   const sort = sortAsk(params, WALLET_SORTS);

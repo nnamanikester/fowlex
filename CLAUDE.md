@@ -120,6 +120,10 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   403 `feature_paused` ("Fowlex has paused this for now. Your records are safe."), `<RequireFeature>`
   shows the calm `PausedSheet` (no way to plans), and plan cards (`planChoices`, `publicPlans`)
   never offer it. A Fowlex-wide one is read with `switchedOn("market")`/`requireSwitchedOn`.
+  What's already a business's own stays reachable while a feature is paused: with `online_payments`
+  paused, the wallet page still shows (no Top up, a note) and its money can be withdrawn
+  (`requireFeatureOrPaused` on the withdrawal, PIN, code, bank, statement and transaction routes;
+  `<RequireFeature whilePaused>`); top-ups and withdrawal settings wait.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
 
