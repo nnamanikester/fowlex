@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/pricing" },
   title: "Pricing",
   description:
-    "Fowlex plans in naira, monthly or yearly, with a free trial. Prices before VAT, every plan with the daily log, stock, sales and invoices.",
+    "Fowlex plans, monthly or yearly, with a free trial. Prices before VAT, every plan with the daily log, stock, sales and invoices.",
 };
 
 /**
@@ -30,8 +30,8 @@ export default function PricingPage({ searchParams }: PageProps<"/site/pricing">
         <div className="s-wrap">
           <h1>One clear price. Every record.</h1>
           <p className="s-intro">
-            In naira, monthly or yearly. Try it with your own birds before you pay, change plan as the farm grows, and
-            leave whenever you like with everything you recorded.
+            Monthly or yearly. Try it with your own birds before you pay, change plan as the farm grows, and leave
+            whenever you like with everything you recorded.
           </p>
         </div>
       </section>
@@ -143,7 +143,7 @@ function Promises() {
   const items = [
     {
       title: "Try it with your own birds",
-      body: "Start free and log real batches. You see what it does on your farm before you pay a naira.",
+      body: "Start free and log real batches. You see what it does on your farm before you pay anything.",
     },
     {
       title: "Leave whenever you like",
@@ -368,7 +368,7 @@ export function faqItems(vat: { vatOn: boolean; vatRate: number }) {
     },
     {
       q: "Is my money safe in the wallet?",
-      a: "Customers pay through Paystack, and every naira in your wallet is on its statement. It leaves only for your own bank account, with your PIN and a code each time, and owners are told of every withdrawal.",
+      a: "Customers pay through Paystack, and every payment in your wallet is on its statement. It leaves only for your own bank account, with your PIN and a code each time, and owners are told of every withdrawal.",
     },
     {
       q: "What happens if I stop paying?",

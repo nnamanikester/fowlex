@@ -276,7 +276,7 @@
   margin-top: 0.25rem;
 }
 
-/* Made for here: plain facts in two columns. */
+/* Plain facts in two columns. */
 .s-facts {
   display: grid;
   gap: 2rem 3rem;

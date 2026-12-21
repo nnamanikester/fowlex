@@ -53,7 +53,7 @@ export type ItemInput = {
 /** Kinds of item that can carry a withdrawal period. */
 export const WITHDRAWAL_CATEGORIES: readonly Category[] = ["medication", "vaccine"];
 
-/** Items most Nigerian broiler farms keep, one tap to add. */
+/** Items most broiler farms keep, one tap to add. */
 export const COMMON_ITEMS: ItemInput[] = [
   { name: "Starter feed", category: "feed", unit: "bag", unitKg: 25, reorderLevel: 10, notes: "" },
   { name: "Grower feed", category: "feed", unit: "bag", unitKg: 25, reorderLevel: 10, notes: "" },

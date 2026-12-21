@@ -28,8 +28,8 @@ export function EnquiryForm() {
         <CheckCircle2 aria-hidden />
         <h3>Thank you{state.name ? `, ${state.name}` : ""}. We have it.</h3>
         <p>
-          Someone from Fowlex will call or WhatsApp you the same working day (Monday to Saturday, 8am to 6pm, Lagos
-          time). Have your farm in mind: how many houses, birds and staff, and what you most want to fix.
+          Someone from Fowlex will call or WhatsApp you the same working day (Monday to Saturday, 8am to 6pm WAT). Have
+          your farm in mind: how many houses, birds and staff, and what you most want to fix.
         </p>
       </div>
     );

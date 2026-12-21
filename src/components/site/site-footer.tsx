@@ -38,7 +38,7 @@ export function SiteFooter() {
         <div className="s-footer-cols">
           <div className="s-footer-brand">
             <Image src="/brand/fowlex-logo-horizontal-color.svg" alt="Fowlex" width={125} height={44} />
-            <p>Records, sales and money for poultry farms in Nigeria, on any phone.</p>
+            <p>Records, sales and money for poultry farms, on any phone.</p>
           </div>
           {COLUMNS.map((column) => (
             <nav key={column.title} aria-label={column.title}>
@@ -57,7 +57,7 @@ export function SiteFooter() {
           <p>
             {COMPANY.name}, RC {COMPANY.rcNumber}, registered with the Corporate Affairs Commission.
           </p>
-          <p>Payments by Paystack. Prices in naira, with VAT added at checkout.</p>
+          <p>Payments by Paystack. VAT added at checkout.</p>
         </div>
       </div>
     </footer>

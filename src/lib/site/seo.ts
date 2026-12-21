@@ -56,7 +56,7 @@ export function softwareLd(plans: Pick<PublicPlan, "monthlyKobo">[]) {
     operatingSystem: "Web, Android, iOS",
     url: SITE_URL,
     description:
-      "Poultry farm management for Nigeria: the daily log, stock and feed, sales and invoices, payments, staff and profit by batch.",
+      "Poultry farm management: the daily log, stock and feed, sales and invoices, payments, staff and profit by batch.",
     offers: {
       "@type": "AggregateOffer",
       priceCurrency: "NGN",

@@ -86,7 +86,7 @@ describe("the site's footer", () => {
     expect(
       screen.getByText(/Fowlex Farms Ltd, RC 10042758, registered with the Corporate Affairs Commission/),
     ).toBeTruthy();
-    expect(screen.getByText("Payments by Paystack. Prices in naira, with VAT added at checkout.")).toBeTruthy();
+    expect(screen.getByText("Payments by Paystack. VAT added at checkout.")).toBeTruthy();
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual([
       ...JOBS.map((j) => `/features/${j.slug}`),

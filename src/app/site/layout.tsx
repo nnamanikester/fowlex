@@ -19,8 +19,7 @@ import "./site.css";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "Fowlex: run your poultry business in one place", template: "%s · Fowlex" },
-  description:
-    "Birds, feed, eggs, sales, money and staff for Nigerian poultry farms, recorded as the day goes, on any phone. Prices in naira.",
+  description: "Birds, feed, eggs, sales, money and staff for poultry farms, recorded as the day goes, on any phone.",
   openGraph: { type: "website", siteName: "Fowlex", locale: "en_NG" },
   twitter: { card: "summary_large_image" },
 };
