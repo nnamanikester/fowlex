@@ -18,6 +18,9 @@ import { makePlatformUser } from "@/test/admin";
 import { setupTestDb } from "@/test/db";
 
 const jar = vi.hoisted(() => new Map<string, string>());
+// The pricing page reads the plans afresh after each save (src/lib/site/pricing.ts).
+const pricingChanged = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/lib/site/pricing", () => ({ pricingChanged }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
   headers: async () => new Headers({ host: "admin.fowlex.com" }),
@@ -94,7 +97,10 @@ describe("Settings (the settings redo)", () => {
     expect(
       await refused(section("company", { values: { companyName: "Fowlex" }, reason: "No real change" })),
     ).toMatchObject({ status: 409, code: "nothing_to_change" });
+    expect(pricingChanged).not.toHaveBeenCalled();
     const saved = await (await section("company", { values: COMPANY, reason: "We registered the company" })).json();
+    // VAT is on the pricing page: it reads it afresh.
+    expect(pricingChanged).toHaveBeenCalledOnce();
     expect(saved.company.values).toEqual(COMPANY);
     expect(saved.company.lastChanged).toMatchObject({
       companyName: { byName: "Sade" },
@@ -201,6 +207,8 @@ describe("Settings (the settings redo)", () => {
       await features({ values: { payroll: false, market: false }, reason: "Paystack transfers are failing" })
     ).json();
     expect(await pausedFeatures()).toEqual(["payroll", "market"]);
+    // A paused feature is no longer offered on the pricing page.
+    expect(pricingChanged).toHaveBeenCalledOnce();
     expect(paused.features.values).toMatchObject({ payroll: false, market: false, hatchery: true });
     expect(paused.features.lastChanged.payroll).toMatchObject({ byName: "Tunde" });
     expect(paused.features.lastChanged.hatchery).toBeUndefined();

@@ -17,6 +17,9 @@ import { makePlatformUser } from "@/test/admin";
 import { setupTestDb } from "@/test/db";
 
 const jar = vi.hoisted(() => new Map<string, string>());
+// The pricing page reads the plans afresh after each save (src/lib/site/pricing.ts).
+const pricingChanged = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/lib/site/pricing", () => ({ pricingChanged }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
   headers: async () => new Headers({ host: "admin.fowlex.com" }),
@@ -71,6 +74,7 @@ describe("the plans editor", () => {
     );
     expect(saved.status).toBe(200);
     expect((await publicPlans()).find((p) => p.key === "pro")!.trial).toBeNull();
+    expect(pricingChanged).toHaveBeenCalledOnce();
     // A trial isn't what businesses pay or get: no new version.
     expect((await saved.json()).versioned).toBe(false);
   });
@@ -165,6 +169,7 @@ describe("the plans editor", () => {
     );
     expect(made.status).toBe(201);
     expect(await made.json()).toMatchObject({ key: "hatchery-only", version: 1 });
+    expect(pricingChanged).toHaveBeenCalledTimes(1);
 
     expect((await shown(json("POST", { public: false, reason: "Not selling Growth now" }), ctx("growth"))).status).toBe(
       204,
@@ -177,6 +182,8 @@ describe("the plans editor", () => {
     const keys = ["pro", "growth", "starter", "enterprise", "hatchery-only"];
     expect((await reorder(json("POST", { keys, reason: "Pro first on the page" }))).status).toBe(204);
     expect((await (await list()).json()).plans.map((p: { key: string }) => p.key)).toEqual(keys);
+    // Added, hidden, shown and reordered: the pricing page followed each.
+    expect(pricingChanged).toHaveBeenCalledTimes(4);
   });
 
   it("refuses without a reason, with a bad order or move, for an unknown plan, and for roles without plans.edit", async () => {

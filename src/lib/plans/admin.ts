@@ -10,6 +10,7 @@ import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
 import { PlanModel } from "@/models/plan";
 import { SubscriptionModel } from "@/models/subscription";
+import { pricingChanged } from "@/lib/site/pricing";
 
 /** What happens to businesses on a plan when a change to its terms makes a new version. */
 export const MOVES = ["now", "renewal", "never"] as const;
@@ -30,7 +31,7 @@ export async function addPlan(input: Record<string, unknown>) {
   const reason = reasonOf(input.reason);
   validatePlan((input.plan ?? {}) as Record<string, unknown>);
   const admin = currentAdmin();
-  return adminAction(
+  const done = await adminAction(
     {
       action: "plans.edit",
       kind: "create",
@@ -40,6 +41,9 @@ export async function addPlan(input: Record<string, unknown>) {
     },
     (session) => createPlan((input.plan ?? {}) as Record<string, unknown>, { by: admin?.id ?? null, session }),
   );
+  // The pricing page shows the plans as they are now.
+  pricingChanged();
+  return done;
 }
 
 /**
@@ -60,7 +64,7 @@ export async function editPlan(key: string, input: Record<string, unknown>) {
   const before = (await listPlans()).find((p) => p.key === key);
   if (!before) throw new HttpError(404, "not_found", "That plan doesn't exist.");
   const admin = currentAdmin();
-  return adminAction(
+  const done = await adminAction(
     {
       action: "plans.edit",
       kind: priceChanged(before, values) ? "price" : "edit",
@@ -91,6 +95,9 @@ export async function editPlan(key: string, input: Record<string, unknown>) {
       return { plan: saved, versioned, moved };
     },
   );
+  // The pricing page shows the plans as they are now.
+  pricingChanged();
+  return done;
 }
 
 /** Shows a plan on the sign-up and pricing pages, or hides it (plans.edit), with a reason. */
@@ -98,7 +105,7 @@ export async function setShown(key: string, input: Record<string, unknown>) {
   const reason = reasonOf(input.reason);
   if (typeof input.public !== "boolean") throw new HttpError(400, "invalid", "Choose shown or hidden.", "public");
   const shown = input.public;
-  return adminAction(
+  const done = await adminAction(
     {
       action: "plans.edit",
       kind: shown ? "show" : "hide",
@@ -111,6 +118,9 @@ export async function setShown(key: string, input: Record<string, unknown>) {
       if (!changed.matchedCount) throw new HttpError(404, "not_found", "That plan doesn't exist.");
     },
   );
+  // The pricing page shows the plans as they are now.
+  pricingChanged();
+  return done;
 }
 
 /** Puts the plans in this order (their keys, first to last), with a reason. */
@@ -120,7 +130,7 @@ export async function reorderPlans(input: Record<string, unknown>) {
   const current = await listPlans();
   if (keys.length !== current.length || current.some((p) => !keys.includes(p.key)))
     throw new HttpError(400, "invalid", "Put every plan in the order, once.", "keys");
-  return adminAction(
+  const done = await adminAction(
     {
       action: "plans.edit",
       kind: "order",
@@ -134,4 +144,7 @@ export async function reorderPlans(input: Record<string, unknown>) {
         await PlanModel.updateOne({ key, current: true }, { sortOrder: i + 1 }, { session });
     },
   );
+  // The pricing page shows the plans as they are now.
+  pricingChanged();
+  return done;
 }
