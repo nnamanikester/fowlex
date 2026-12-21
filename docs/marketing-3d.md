@@ -347,6 +347,57 @@ its chick at frame 72, standing in the open: baked inside the closed shell it co
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
 
+## Look development (9.9b)
+
+The kits are judged as the site will show them, on the real web stack, not in flat Blender previews.
+
+**The workbench:** `/dev/look-dev` (in development and previews; 404 in production, never indexed).
+React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt, and KTX2
+through the Basis transcoder served from `public/3d/basis`). It shows the farm, a flock of broilers in
+house A, the pickup and props; pick the time of day and the shot, and it shows the frame rate. For
+screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside&flock=60&chrome=0`.
+
+**The recipe** (`src/lib/3d/look.ts`, exact values for each time of day): AgX tone mapping (through
+postprocessing; the renderer itself does none), one warm key light with PCSS soft shadows (4096² map
+over the compound), a hemisphere fill (sky colour over the red earth's bounce), the bake kept as
+ambient occlusion (`src/lib/3d/materials.ts`), distance fog in the haze colour, bloom on highlights only,
+a light grade (saturation, contrast, vignette) and SMAA. Golden hour: the sun `#ffc07a` at 3.4, 13° up,
+from −150° so it rakes the long side the camera sees; fog `#eebd8c` from 110 to 360 m.
+
+**The sky:** a dome that rises from the horizon colour to the top colour within 16° of the horizon, a
+band of haze along the horizon in the fog's colour, and the sun's disc, a glow round it and the sky
+warming toward it (none of that at night but a faint moon glow).
+
+**Grounding:** every mesh casts and takes the key light's shadows (trees too), and one contact-shadow
+pass under the whole compound, rendered once after the models load, darkens the ground where walls,
+trees, the pickup and props stand on it.
+
+**Cameras:** each shot has a desktop framing and a phone framing of its own (`src/lib/3d/shots.ts`),
+chosen by the canvas's shape (narrower than 0.8 wide ÷ tall is a phone). On a phone the subject fills
+the frame and the horizon sits in the top third (`horizonAt` checks it).
+
+**Frame rate:** the workbench reports it (`window.__lookdev.fps`). Today's kits: 60 fps at 1440 × 900,
+and 60 fps at 390 × 844 (dpr 3) under Chrome's 4× CPU slowdown, on an Apple-silicon GPU; a real
+mid-range phone's GPU is slower, which 9.10's levels handle.
+
+**Security:** the 3D pages only (the marketing host and `/dev/look-dev`) get a content security policy
+with `'wasm-unsafe-eval'` (the transcoder's WebAssembly) and `blob:` in `connect-src` (textures the GLTF
+loader unpacks); the app and the console keep the stricter one (`headerRules`,
+`src/lib/security/headers.ts`). `/3d/` files skip the sign-in proxy: they're public.
+
+**Compared with the references** (our golden-hour hero beside Canadian Dairy Farm Discovery,
+Messenger and Explore Primland, at the same size; the sheet is kept outside the repo because those
+frames are other studios' work). The light and mood hold up. The gaps, for the detail pass:
+
+1. Density and life: the references are full (trees, fields, vehicles, animals, birds in the sky);
+   ours is two houses on open ground.
+2. The ground: flat colour and blotches, where theirs has bands, paths, crops and soft gradients.
+3. Materials: hard grey boxes with no bevels, gradients or wear; the roof squares read as mistakes.
+4. Palette in this light: our ground runs dark and heavy; theirs are lighter with more greens.
+5. Motion and atmosphere: no birds in the sky, dust, clouds or particles yet.
+
+Before and after frames are in `design/site/look-dev/`.
+
 ## First run (9.6)
 
 - The Blender MCP answered: a low-poly egg on a straw patch (a 12×8 sphere, a disc and 70 straws,
