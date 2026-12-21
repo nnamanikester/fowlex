@@ -657,6 +657,16 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   declared type alone; tests make real ones with `realFile()` (`src/test/files.ts`).
 - The app's proxy refuses a change whose `Origin` isn't its own host, like the console's.
 
+## Marketing site
+
+fowlex.com is served from this codebase (`src/app/site`), the way the console is: `src/proxy.ts`'s
+`siteProxy` serves `/x` from `/site/x` on the site's hosts (`isSiteHost`, `src/lib/site/host.ts`:
+`SITE_URL`'s host, its `www.` (308 to it), and any `site.` host for a look before it ships:
+`site.dev.fowlex.com`, `site.localhost:3000`). It runs before the session check, so nobody is asked
+to sign in; it has no APIs (`/api/*` is 404 there), and `/site` is 404 on the app and console hosts.
+Only the main domain is indexed: `site.` hosts, the app and the console send `X-Robots-Tag: noindex`.
+Its buttons lead into the app with `appUrl()` (`src/lib/site/links.ts`, from `APP_URL`).
+
 ## Feature usage
 
 ## Speed with many businesses

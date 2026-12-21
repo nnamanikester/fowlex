@@ -220,6 +220,12 @@ describe("the admin console's host", () => {
     expect((await onAdmin("/api/staff", { cookie, origin: "https://evil.example" })).rewrite).toBe("/api/admin/staff");
   });
 
+  it("has no marketing site", async () => {
+    const cookie = `${ADMIN_COOKIE}=${await adminToken()}`;
+    // The console's own (missing) page, never the site.
+    expect((await onAdmin("/site", { cookie })).rewrite).toBe("/admin/site");
+  });
+
   it("works on admin.localhost while developing", async () => {
     const response = await proxy(
       new NextRequest("http://admin.localhost:3000/", { headers: { host: "admin.localhost:3000" } }),
@@ -228,7 +234,78 @@ describe("the admin console's host", () => {
   });
 });
 
+describe("the marketing site's host", () => {
+  async function onSite(path: string, { host = "fowlex.com", role }: { host?: string; role?: Role } = {}) {
+    const headers = new Headers({ host });
+    if (role)
+      headers.set(
+        "cookie",
+        `${SESSION_COOKIE}=${await signSession({ userId: "u1", accountId: "a1", sessionVersion: 0, memberVersion: 0, role })}`,
+      );
+    const origin = `https://${host}`;
+    const response = await proxy(new NextRequest(`${origin}${path}`, { headers }));
+    return {
+      status: response.status,
+      rewrite: response.headers.get("x-middleware-rewrite")?.replace(origin, ""),
+      location: response.headers.get("location"),
+      robots: response.headers.get("x-robots-tag"),
+      body: response.headers.get("content-type")?.includes("json") ? await response.json() : null,
+    };
+  }
+
+  it("serves the site from /site to a signed-out visitor, never asking anyone to sign in", async () => {
+    expect(await onSite("/")).toMatchObject({ status: 200, rewrite: "/site", location: null, robots: null });
+    expect(await onSite("/pricing?interval=yearly")).toMatchObject({
+      rewrite: "/site/pricing?interval=yearly",
+      location: null,
+    });
+    // Signed in or not, it's the same site.
+    expect((await onSite("/", { role: "owner" })).rewrite).toBe("/site");
+    expect((await onSite("/", { role: "customer" })).rewrite).toBe("/site");
+  });
+
+  it("sends www on to the main domain, keeping the path", async () => {
+    expect(await onSite("/pricing?plan=growth", { host: "www.fowlex.com" })).toMatchObject({
+      status: 308,
+      location: "https://fowlex.com/pricing?plan=growth",
+    });
+  });
+
+  it("has nothing of the app, the console, the portal or the APIs", async () => {
+    // Every page path is the site's, so the app's own are pages the site doesn't have.
+    for (const path of ["/admin", "/dashboard", "/batches", "/portal", "/auth/login"])
+      expect((await onSite(path, { role: "owner" })).rewrite).toBe(`/site${path}`);
+    for (const path of ["/api/billing", "/api/auth/login", "/api/healthz"])
+      expect(await onSite(path)).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
+  });
+
+  it("shows itself on site. hosts before it ships, kept out of search", async () => {
+    for (const host of ["site.dev.fowlex.com", "site.localhost:3000"])
+      expect(await onSite("/", { host })).toMatchObject({ rewrite: "/site", robots: "noindex, nofollow" });
+  });
+});
+
 describe("the app's host", () => {
+  it("has no marketing site: /site is 404 for everyone", async () => {
+    for (const role of [undefined, "owner", "customer"] as const)
+      for (const path of ["/site", "/site/pricing"]) {
+        const page = await visit(path, role);
+        expect(page.status, path).toBe(200);
+        expect(page.passes).toBe(false);
+      }
+    const response = await proxy(new NextRequest(`${BASE}/site`));
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`${BASE}/_not-found`);
+    // Only the site's own path: anything that merely starts with the same letters is the app's.
+    expect((await visit("/sites")).status).toBe(307);
+  });
+
+  it("is never indexed", async () => {
+    for (const path of ["/", "/auth/login", "/order/fowlex-farms", "/api/healthz"]) {
+      const response = await proxy(new NextRequest(`${BASE}${path}`));
+      expect(response.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
+    }
+  });
+
   it("has no admin console: /admin and /api/admin are 404 for everyone", async () => {
     for (const role of [undefined, "owner"] as const) {
       for (const path of ["/admin", "/admin/audit", "/admin/sign-in"]) {
