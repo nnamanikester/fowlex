@@ -6,7 +6,7 @@ import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 
 import { TrendChart } from "@/components/charts";
 import { Panel, StatCard } from "@/components/kit";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/auth/client";
@@ -269,7 +269,7 @@ export function WhatIf({
         )}
         {scenarios.total > scenarios.size && (
           <div className="border-t border-line px-5 py-3">
-            <UrlPager page={scenarios.page} size={scenarios.size} total={scenarios.total} />
+            <ListPager page={scenarios.page} size={scenarios.size} total={scenarios.total} />
           </div>
         )}
       </Panel>

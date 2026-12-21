@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { AdvanceSheet } from "./advance-sheet";
 import { EmployeeSheet, payLine } from "../../_components/employee-sheet";
 import { EmptyState, Panel } from "@/components/kit";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -212,7 +212,7 @@ export function EmployeeDetail({
         )}
         {page.total > page.size && (
           <div className="border-t border-line px-5 py-3">
-            <UrlPager page={page.page} size={page.size} total={page.total} />
+            <ListPager page={page.page} size={page.size} total={page.total} />
           </div>
         )}
       </Panel>

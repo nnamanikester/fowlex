@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PeopleBoard } from "./people-board";
 import type { EmployeeView } from "@/lib/people/service";
 
-const nav = vi.hoisted(() => ({ push: vi.fn(), params: new URLSearchParams() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: nav.push, replace: nav.replace, refresh: vi.fn() }),
   usePathname: () => "/people",
   useSearchParams: () => nav.params,
 }));
@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   nav.push.mockReset();
+  nav.replace.mockReset();
   nav.params = new URLSearchParams();
 });
 
@@ -76,7 +77,7 @@ describe("the People board", () => {
     });
     expect(screen.getByText("1–50")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/people?left=1&page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/people?left=1&page=2", { scroll: false });
   });
 
   it("shows those who left through the address, and hides them again", () => {

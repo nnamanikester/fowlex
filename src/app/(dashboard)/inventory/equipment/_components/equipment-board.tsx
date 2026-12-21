@@ -16,7 +16,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import {
   ASSET_KIND_LABELS,
   ASSET_KINDS,
@@ -113,7 +113,7 @@ export function EquipmentBoard({
               ))}
             </ul>
           </Panel>
-          <UrlPager page={assets.page} size={assets.size} total={assets.total} />
+          <ListPager page={assets.page} size={assets.size} total={assets.total} />
         </>
       ) : (
         <Panel>

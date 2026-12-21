@@ -16,10 +16,10 @@ import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { UrlPager } from "@/components/tables/url-pager";
-import { UrlSearch, useUrlFilters } from "@/components/tables/url-search";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import type { SupplierAnalytics, SupplierListFilters, SupplierListPage, SupplierRow } from "@/lib/suppliers/analytics";
 import { formatPhone, maskAccount, SUPPLIES, SUPPLY_LABELS, type Supply } from "@/lib/suppliers/rules";
+import { SUPPLIER_SORTS } from "@/lib/suppliers/sorts";
 import { Figure } from "../../reports/_components/reports-board";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -318,7 +318,8 @@ function SupplierTable({
   money: boolean;
 }) {
   const router = useRouter();
-  const set = useUrlFilters();
+  const { go: set } = useListParams();
+  const sorting = useListSort(SUPPLIER_SORTS, "/api/suppliers/csv");
   const rows = list.rows;
   const supply = (filters.supply ?? "") as Supply | "";
   const status = filters.status === "all" ? "" : (filters.status ?? "active");
@@ -340,14 +341,11 @@ function SupplierTable({
           </span>
         </span>
       ),
-      sortValue: (r) => r.name,
-      csv: (r) => r.name,
     },
     {
       id: "supplies",
       header: "Supplies",
       cell: (r) => r.supplies.map((x) => SUPPLY_LABELS[x]).join(", "),
-      csv: (r) => r.supplies.map((x) => SUPPLY_LABELS[x]).join(", "),
       defaultHidden: true,
     },
     {
@@ -365,7 +363,6 @@ function SupplierTable({
         ) : (
           <span className="text-fg-subtle">–</span>
         ),
-      csv: (r) => r.phone,
       hideBelow: "md",
     },
     {
@@ -382,8 +379,6 @@ function SupplierTable({
         ) : (
           <span className="text-xs text-fg-subtle">No bank</span>
         ),
-      sortValue: (r) => (r.bank?.payable ? 0 : r.bank ? 1 : 2),
-      csv: (r) => (r.bank?.payable ? "Can pay" : r.bank ? "Check account" : "No bank"),
       hideBelow: "lg",
     },
     ...(money
@@ -394,20 +389,14 @@ function SupplierTable({
             align: "right",
             className: "whitespace-nowrap",
             cell: (r) => (r.spentKobo ? formatNaira(r.spentKobo) : <span className="text-fg-subtle">–</span>),
-            sortValue: (r) => r.spentKobo,
-            csv: (r) => r.spentKobo / 100,
             total: () => formatNaira(list.sums.spentKobo),
-            totalCsv: () => list.sums.spentKobo / 100,
           },
           {
             id: "purchases",
             header: "Purchases",
             align: "right",
             cell: (r) => n(r.purchases),
-            sortValue: (r) => r.purchases,
-            csv: (r) => r.purchases,
             total: () => n(list.sums.purchases),
-            totalCsv: () => list.sums.purchases,
             hideBelow: "md",
           },
           {
@@ -428,10 +417,7 @@ function SupplierTable({
               ) : (
                 <span className="text-fg-subtle">–</span>
               ),
-            sortValue: (r) => r.owedKobo,
-            csv: (r) => r.owedKobo / 100,
             total: () => formatNaira(list.sums.owedKobo),
-            totalCsv: () => list.sums.owedKobo / 100,
           },
           {
             id: "last",
@@ -442,8 +428,6 @@ function SupplierTable({
               ) : (
                 <span className="text-fg-subtle">–</span>
               ),
-            sortValue: (r) => r.lastPurchase,
-            csv: (r) => r.lastPurchase,
             hideBelow: "md",
           },
         ] satisfies Column<SupplierRow>[])
@@ -459,17 +443,14 @@ function SupplierTable({
         search={false}
         pageSize={list.size}
         csv={{ filename: "fowlex-suppliers" }}
+        server={sorting}
         onRowClick={(r) => router.push(`/suppliers/${r.id}`)}
         rowLabel={(r) => `Open ${r.name}`}
         filtered={filtering}
         filterCount={[supply, status !== "active", show].filter(Boolean).length}
         toolbar={
           <>
-            <UrlSearch
-              value={filters.q ?? ""}
-              label="Search suppliers"
-              placeholder="Search by name, contact or what they supply"
-            />
+            <ListSearch label="Search suppliers" placeholder="Search by name, contact or what they supply" />
             <FilterMenu
               label="Supplies"
               value={supply}
@@ -479,7 +460,7 @@ function SupplierTable({
             <FilterMenu
               label="Status"
               value={status}
-              onChange={(v) => set({ status: v === "active" ? null : v || "all" })}
+              onChange={(v) => set({ status: v === "active" ? undefined : v || "all" })}
               options={STATUS}
               anyLabel="All"
             />
@@ -495,7 +476,7 @@ function SupplierTable({
           </>
         }
       />
-      <UrlPager page={list.page} size={list.size} total={list.total} />
+      <ListPager page={list.page} size={list.size} total={list.total} />
     </div>
   );
 }

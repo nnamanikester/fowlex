@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { readSupplierFilters, supplierAnalytics, supplierList } from "./analytics";
+import { askSupplierFilters, readSupplierFilters, supplierAnalytics, supplierList } from "./analytics";
+import { supplierCsvHeader, supplierCsvLine } from "./csv";
 import { createSupplier } from "./service";
 import { SupplierModel } from "@/models/supplier";
 import { periodRange } from "@/lib/analytics/period";
@@ -291,6 +292,59 @@ describe("supplierList", () => {
     const feed = await list(1, { supply: "feed" });
     expect(names(feed)).toEqual(["Top Feeds"]);
     expect(feed.sums).toEqual({ spentKobo: 29_700_000, purchases: 2, owedKobo: 19_800_000 });
+  });
+
+  it("sorts the whole list by name when asked, with no one put first, each page in that order", async () => {
+    const { owner } = await farm();
+    await createSupplier(owner, { name: "Bolt Fuel", supplies: ["fuel"] });
+    const list = (page: number, money: boolean) =>
+      supplierList(owner.businessId, {
+        period: month,
+        today: TODAY,
+        money,
+        filters: {},
+        ask: ask(page, 3),
+        sort: { sort: "name", dir: -1 },
+      });
+    expect(names(await list(1, true))).toEqual(["Vet Plus", "Top Feeds", "Bolt Fuel"]);
+    expect(names(await list(2, true))).toEqual(["Amo Hatchery"]);
+    expect(names(await list(1, false))).toEqual(["Vet Plus", "Top Feeds", "Bolt Fuel"]);
+  });
+
+  it("writes a supplier's CSV line, with the money only for those who see it", async () => {
+    const { owner } = await farm();
+    const [top] = (
+      await supplierList(owner.businessId, { period: month, today: TODAY, money: true, filters: {}, ask: ask() })
+    ).rows;
+    expect(supplierCsvHeader(false)).toEqual(["Supplier", "Supplies", "Phone", "Paystack"]);
+    expect(supplierCsvLine(top, false)).toHaveLength(4);
+    expect(supplierCsvLine(top, true)).toEqual([
+      top.name,
+      "Feed",
+      top.phone,
+      top.bank?.payable ? "Can pay" : top.bank ? "Check account" : "No bank",
+      top.spentKobo / 100,
+      top.purchases,
+      top.owedKobo / 100,
+      top.lastPurchase ?? "",
+    ]);
+  });
+
+  it("reads the filters an API is asked for, refusing one that can't be on its field", () => {
+    const ask = (q: string) => askSupplierFilters(new URLSearchParams(q));
+    expect(ask("")).toEqual({ q: "", supply: undefined, status: "active", show: undefined });
+    expect(ask("q= amo &supply=feed&status=all&show=nobank")).toEqual({
+      q: "amo",
+      supply: "feed",
+      status: "all",
+      show: "nobank",
+    });
+    for (const [q, field] of [
+      ["supply=gold", "supply"],
+      ["status=gone", "status"],
+      ["show=all", "show"],
+    ])
+      expect(() => ask(q)).toThrow(expect.objectContaining({ status: 400, field }));
   });
 
   it("filters by words, what they supply, status and what to show", async () => {

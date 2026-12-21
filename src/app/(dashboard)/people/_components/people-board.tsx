@@ -7,7 +7,7 @@ import { Landmark, Phone, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, Fab, Panel } from "@/components/kit";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmployeeSheet, payLine } from "./employee-sheet";
@@ -124,7 +124,7 @@ export function PeopleBoard({
           ))}
         </ul>
       )}
-      <UrlPager page={employees.page} size={employees.size} total={employees.total} />
+      <ListPager page={employees.page} size={employees.size} total={employees.total} />
       {summary.left > 0 && (
         <Link
           href={showLeft ? "/people" : "/people?left=1"}

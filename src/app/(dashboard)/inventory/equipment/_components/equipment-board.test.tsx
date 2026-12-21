@@ -7,16 +7,16 @@ import { EquipmentBoard } from "./equipment-board";
 import type { AssetPage, AssetView } from "@/lib/assets/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 
-const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push }),
+  useRouter: () => ({ refresh: vi.fn(), replace }),
   usePathname: () => "/inventory/equipment",
   useSearchParams: () => new URLSearchParams("farm=f2"),
 }));
 
 afterEach(() => {
   cleanup();
-  push.mockReset();
+  replace.mockReset();
 });
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -70,7 +70,7 @@ describe("the equipment list", () => {
     expect(screen.getByText("Sold")).toBeTruthy();
     expect(screen.getByText("1–50")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(push).toHaveBeenCalledWith("/inventory/equipment?farm=f2&page=2", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/inventory/equipment?farm=f2&page=2", { scroll: false });
   });
 
   it("asks for the first piece with none, and has no pager when all fit", () => {

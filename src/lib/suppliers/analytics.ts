@@ -3,12 +3,14 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { SUPPLIES, type Supply } from "./rules";
+import type { SupplierSort } from "./sorts";
 import { pageSuppliers, type SupplierFilters, supplierFilter, type SupplierView } from "./service";
 import type { PeriodRange } from "@/lib/analytics/period";
 import { daysBetween } from "@/lib/batches/rules";
 import { connectDb } from "@/lib/db";
 import type { PAYMENT_STATUSES } from "@/lib/expenses/rules";
-import { type PageAsk, type Paged, pagedOf } from "@/lib/paging";
+import { HttpError } from "@/lib/auth/guard";
+import { type PageAsk, type Paged, pagedOf, type SortAsk } from "@/lib/paging";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { PayoutModel } from "@/models/payout";
@@ -105,6 +107,23 @@ const SHOWS: SupplierShow[] = ["owed", "bought", "nobank"];
  * The supplier list's filters from the page's address: `q`, `supply`, `status` (active unless it
  * says archived or all) and `show`; anything it doesn't know is left out.
  */
+/**
+ * The supplier list's filters an API is asked for (`q`, `supply`, `status`, `show`): 400 on one
+ * that can't be, on its field.
+ */
+export function askSupplierFilters(params: URLSearchParams): SupplierListFilters {
+  const supply = params.get("supply") || undefined;
+  if (supply && !SUPPLIES.includes(supply as Supply))
+    throw new HttpError(400, "invalid", "Choose something suppliers supply.", "supply");
+  const status = params.get("status") || "active";
+  if (status !== "active" && status !== "archived" && status !== "all")
+    throw new HttpError(400, "invalid", "Choose active, archived or all.", "status");
+  const show = params.get("show") || undefined;
+  if (show && !SHOWS.includes(show as SupplierShow))
+    throw new HttpError(400, "invalid", "Choose owed, bought or nobank.", "show");
+  return { q: (params.get("q") ?? "").trim(), supply, status, show: show as SupplierShow | undefined };
+}
+
 export function readSupplierFilters(query: Record<string, string | string[] | undefined>): SupplierListFilters {
   const one = (k: string) => (typeof query[k] === "string" ? (query[k] as string) : "");
   const status = one("status");
@@ -324,11 +343,20 @@ export async function supplierList(
     money,
     filters,
     ask,
-  }: { period: PeriodRange; today: string; money: boolean; filters: SupplierListFilters; ask: PageAsk },
+    sort,
+  }: {
+    period: PeriodRange;
+    today: string;
+    money: boolean;
+    filters: SupplierListFilters;
+    ask: PageAsk;
+    /** A column's order for the whole list; without one, owed most first, then A to Z. */
+    sort?: SortAsk<SupplierSort>;
+  },
 ): Promise<SupplierListPage> {
   await connectDb();
   if (!money) {
-    const page = await pageSuppliers(businessId, filters, ask);
+    const page = await pageSuppliers(businessId, filters, ask, { sort });
     return {
       ...page,
       rows: page.rows.map((s) => ({ ...s, ...NOTHING, oldestDays: null, lastPurchase: null })),
@@ -353,7 +381,7 @@ export async function supplierList(
   const counted = [...new Set([...by.spent.keys(), ...by.owing.keys()])];
   const filter = supplierFilter(businessId, filters);
   const [page, matching] = await Promise.all([
-    pageSuppliers(businessId, filters, ask, { first: owedFirst, extra }),
+    pageSuppliers(businessId, filters, ask, { first: owedFirst, extra, sort }),
     counted.length
       ? SupplierModel.find({ ...filter, $and: [...(extra ? [extra] : []), { _id: { $in: counted } }] } as never, {
           _id: 1,

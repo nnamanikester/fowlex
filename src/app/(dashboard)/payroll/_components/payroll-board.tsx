@@ -7,7 +7,7 @@ import { ChevronRight, Plus, Wallet } from "lucide-react";
 
 import { FormAlert } from "@/components/auth";
 import { EmptyState, Panel } from "@/components/kit";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -123,7 +123,7 @@ export function PayrollBoard({
           </ul>
         </Panel>
       )}
-      <UrlPager page={page.page} size={page.size} total={page.total} />
+      <ListPager page={page.page} size={page.size} total={page.total} />
     </div>
   );
 }

@@ -7,9 +7,9 @@ import { WithdrawSection } from "./withdraw-section";
 import { CanChangeProvider } from "@/lib/read-only";
 import type { WithdrawalView, WithdrawPanel } from "@/lib/wallets/withdrawals";
 
-const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: nav.push, refresh: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, refresh: vi.fn() }),
   usePathname: () => "/wallet",
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
@@ -18,7 +18,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   nav.search = "";
-  nav.push.mockReset();
+  nav.replace.mockReset();
 });
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -242,7 +242,7 @@ describe("withdrawing from the wallet", () => {
     expect(sent[0].path).toBe("/api/wallet/withdrawals?page=2");
     expect(screen.queryByRole("region", { name: "Waiting for you" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/wallet?view=all&withdrawals=3", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/wallet?view=all&withdrawals=3", { scroll: false });
   });
 });
 

@@ -7,9 +7,9 @@ import { CountsToCheck } from "./counts-to-check";
 import type { CountView } from "@/lib/inventory/counts";
 
 const refresh = vi.fn();
-const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh, push }),
+  useRouter: () => ({ refresh, replace }),
   usePathname: () => "/inventory",
   useSearchParams: () => new URLSearchParams("view=stock"),
 }));
@@ -123,7 +123,7 @@ describe("store counts to check", () => {
     expect(screen.getByText("1–10")).toBeTruthy();
     expect(screen.getByText("23")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(push).toHaveBeenCalledWith("/inventory?view=stock&counts-f1=2", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/inventory?view=stock&counts-f1=2", { scroll: false });
   });
 
   it("marks a count that matches as checked", async () => {

@@ -15,7 +15,8 @@ import {
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { type PageAsk, type Paged, pagedOf } from "@/lib/paging";
+import { mongoSort, type PageAsk, type Paged, pagedOf, type SortAsk } from "@/lib/paging";
+import { SUPPLIER_SORT_FIELDS, type SupplierSort } from "./sorts";
 import { pinnedPage } from "@/lib/pinned-page";
 import { checkedBank, type SavedAccount } from "@/lib/paystack/accounts";
 import { createRecipient } from "@/lib/paystack/banks";
@@ -95,15 +96,16 @@ export async function pageSuppliers(
   businessId: string,
   filters: SupplierFilters,
   ask: PageAsk,
-  { first = [], extra }: { first?: string[]; extra?: Record<string, unknown> } = {},
+  { first = [], extra, sort }: { first?: string[]; extra?: Record<string, unknown>; sort?: SortAsk<SupplierSort> } = {},
 ): Promise<Paged<SupplierView>> {
   await connectDb();
   const filter = supplierFilter(businessId, filters);
   const { docs, total } = await pinnedPage(
     SupplierModel as never,
     extra ? { ...filter, $and: [extra] } : filter,
-    first,
-    { sort: { name: 1, _id: 1 }, collation: { locale: "en" }, ask },
+    // An order asked for is the whole list's: nothing goes first then.
+    sort ? [] : first,
+    { sort: mongoSort(sort, SUPPLIER_SORT_FIELDS, { name: 1, _id: 1 }), collation: { locale: "en" }, ask },
   );
   return pagedOf(
     docs.map((d) => view(d as unknown as Doc)),

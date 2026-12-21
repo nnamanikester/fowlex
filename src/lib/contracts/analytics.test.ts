@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { contractAnalytics, contractList, readContractFilters } from "./analytics";
+import { askContractFilters, contractAnalytics, contractList, readContractFilters } from "./analytics";
+import { contractCsvLine, shortfall } from "./csv";
 import { contractDashboard } from "./dashboard";
 import { countContracts, createContract, pageContracts, pageTemplates } from "./service";
 import { ContractModel, ContractTemplateModel } from "@/models/contract";
@@ -145,6 +146,40 @@ describe("contractList", () => {
     expect(ids(second)).toEqual([bukkaDeal.id]);
     expect(second.rows[0]).toMatchObject({ atRisk: false, endsIn: 22 });
     expect(second.rows[0].fulfilment).not.toBeNull();
+  });
+
+  it("sorts the whole list by a column when asked, those at risk no longer first", async () => {
+    const { owner, grillDeal, bukkaDeal, draft } = await farm();
+    const list = (page: number, sort: Parameters<typeof contractList>[1]["sort"]) =>
+      contractList(owner.businessId, { today: TODAY, filters: {}, ask: ask(page, 2), sort });
+    const byEnd = [...[grillDeal, bukkaDeal, draft]].sort(
+      (a, b) => b.endDate.localeCompare(a.endDate) || b.id.localeCompare(a.id),
+    );
+    expect([
+      ...ids(await list(1, { sort: "runs", dir: -1 })),
+      ...ids(await list(2, { sort: "runs", dir: -1 })),
+    ]).toEqual(byEnd.map((c) => c.id));
+    const byStatus = await list(1, { sort: "status", dir: 1 });
+    expect(byStatus.rows[0].status).toBe("active");
+  });
+
+  it("writes a contract's CSV line as the table shows it", async () => {
+    const { owner, grillDeal } = await farm();
+    const page = await contractList(owner.businessId, { today: TODAY, filters: {}, ask: ask() });
+    const grill = page.rows.find((r) => r.id === grillDeal.id)!;
+    const line = contractCsvLine(grill);
+    expect(line.slice(0, 3)).toEqual([`The Grill ${grill.number}`, "Active", grill.priceKobo / 100]);
+    expect(line[6]).toBe(shortfall(grill) ?? "Both sides");
+    expect(shortfall({ ...grill, fulfilment: null })).toBeNull();
+    expect(contractCsvLine({ ...grill, status: "draft", fulfilment: null })[6]).toBe("");
+  });
+
+  it("reads the filters an API is asked for, refusing one that can't be", () => {
+    const ask = (q: string) => askContractFilters(new URLSearchParams(q));
+    expect(ask("q= grill &status=active&health=risk")).toEqual({ q: "grill", status: "active", health: "risk" });
+    expect(ask("")).toEqual({ q: "", status: undefined, health: undefined });
+    expect(() => ask("status=lost")).toThrow(expect.objectContaining({ status: 400, field: "status" }));
+    expect(() => ask("health=fine")).toThrow(expect.objectContaining({ status: 400, field: "health" }));
   });
 
   it("filters by where each stands, how it's kept and words, in the query", async () => {

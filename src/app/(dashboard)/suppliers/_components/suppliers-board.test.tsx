@@ -111,7 +111,28 @@ describe("the supplier list", () => {
     expect(within(table).getByText("₦213,000.00")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Pages" }).textContent).toContain("1–50 of 120");
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/suppliers?view=list&supply=feed&page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/suppliers?view=list&supply=feed&page=2", { scroll: false });
+  });
+
+  it("sorts the whole list by name in the address, and exports every supplier the filters keep", () => {
+    nav.search = "view=list&supply=feed&page=2";
+    show();
+    const table = screen.getByRole("table", { name: "Suppliers" });
+    // Worked-out columns don't sort: no button on their headers.
+    expect(within(table).queryByRole("button", { name: /^Owed/ })).toBeNull();
+    expect(within(table).queryByRole("button", { name: /^Spent/ })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: /^Supplier/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/suppliers?view=list&supply=feed&sort=name&dir=asc", {
+      scroll: false,
+    });
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/suppliers/csv?view=list&supply=feed"]);
+    click.mockRestore();
+    nav.search = "view=list&supply=feed";
   });
 
   it("puts filters and the search in the address, back on the first page", async () => {

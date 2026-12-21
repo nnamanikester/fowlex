@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatMoney } from "@/lib/money";
@@ -235,7 +235,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
             ))}
           </ul>
           <div className="px-5 py-3 empty:hidden">
-            <UrlPager
+            <ListPager
               page={panel.withdrawals.page}
               size={panel.withdrawals.size}
               total={panel.withdrawals.total}

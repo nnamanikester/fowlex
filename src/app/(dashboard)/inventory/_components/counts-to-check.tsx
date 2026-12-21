@@ -6,7 +6,7 @@ import { ChevronRight, ClipboardCheck, Trash2 } from "lucide-react";
 
 import { counted } from "../count/_components/store-count";
 import { Field } from "@/components/auth";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,7 @@ export function CountsToCheck({ counts, param = "counts" }: { counts: Paged<Coun
           })}
         </ul>
         <div className="px-5 py-3 empty:hidden">
-          <UrlPager page={counts.page} size={counts.size} total={counts.total} param={param} />
+          <ListPager page={counts.page} size={counts.size} total={counts.total} param={param} />
         </div>
       </Panel>
       {open && <CountReview count={open} onClose={() => setOpen(null)} />}

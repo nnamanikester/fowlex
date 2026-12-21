@@ -25,7 +25,8 @@ import { connectDb } from "@/lib/db";
 import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { contractAgreed, contractChangeAsked, contractChangeDecided, contractEnding } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
+import { CONTRACT_SORT_FIELDS, type ContractSort } from "./sorts";
 import { pinnedPage } from "@/lib/pinned-page";
 import { nextSequence } from "@/models/counter";
 import { can } from "@/lib/auth/permissions";
@@ -229,7 +230,8 @@ export async function pageContracts(
     today = lagosToday(),
     first = [],
     extra,
-  }: { today?: string; first?: string[]; extra?: Record<string, unknown> } = {},
+    sort,
+  }: { today?: string; first?: string[]; extra?: Record<string, unknown>; sort?: SortAsk<ContractSort> } = {},
 ): Promise<Paged<ContractView>> {
   await connectDb();
   const filter = await contractFilter(businessId, filters, today);
@@ -237,8 +239,9 @@ export async function pageContracts(
   const { docs, total } = await pinnedPage(
     ContractModel as never,
     extra ? { ...filter, $and: [extra] } : filter,
-    first,
-    { sort: { startDate: -1, number: -1 }, ask },
+    // An order asked for is the whole list's: nothing goes first then.
+    sort ? [] : first,
+    { sort: mongoSort(sort, CONTRACT_SORT_FIELDS, { startDate: -1, number: -1, _id: -1 }), ask },
   );
   return pagedOf(await viewsOf(businessId, docs, today), total, ask);
 }

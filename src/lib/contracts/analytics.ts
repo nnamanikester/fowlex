@@ -3,12 +3,14 @@ import "server-only";
 import { contractDashboard } from "./dashboard";
 import type { Fulfilment } from "./fulfilment";
 import { type ContractStatus, RENEWAL_DAYS } from "./rules";
+import type { ContractSort } from "./sorts";
 import { type ContractFilters, contractsWhere, type ContractView, pageContracts } from "./service";
 import { monthIn, type PeriodRange } from "@/lib/analytics/period";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { daysBetween } from "@/lib/batches/rules";
-import { type PageAsk, type Paged, pagedOf } from "@/lib/paging";
+import { HttpError } from "@/lib/auth/guard";
+import { type PageAsk, type Paged, pagedOf, type SortAsk } from "@/lib/paging";
 
 /** A contract with how it's being kept, as its own page works it out. */
 export type ContractRow = ContractView & {
@@ -134,6 +136,21 @@ export type ContractListFilters = Omit<ContractFilters, "customerId"> & { health
 const STATUSES: ContractStatus[] = ["active", "draft", "expired", "terminated"];
 
 /** The contract list's filters from the page's address (`q`, `status`, `health`); the rest left out. */
+/** The contract list's filters an API is asked for (`q`, `status`, `health`): 400 on one that can't be. */
+export function askContractFilters(params: URLSearchParams): ContractListFilters {
+  const status = params.get("status") || undefined;
+  if (status && !STATUSES.includes(status as ContractStatus))
+    throw new HttpError(400, "invalid", "Choose active, draft, expired or terminated.", "status");
+  const health = params.get("health") || undefined;
+  if (health && !HEALTHS.includes(health as ContractHealth))
+    throw new HttpError(400, "invalid", "Choose risk, keeping or ending.", "health");
+  return {
+    q: (params.get("q") ?? "").trim(),
+    status: status as ContractStatus | undefined,
+    health: health as ContractHealth | undefined,
+  };
+}
+
 export function readContractFilters(query: Record<string, string | string[] | undefined>): ContractListFilters {
   const one = (k: string) => (typeof query[k] === "string" ? (query[k] as string) : "");
   return {
@@ -150,7 +167,18 @@ export function readContractFilters(query: Record<string, string | string[] | un
  */
 export async function contractList(
   businessId: string,
-  { today, filters, ask }: { today: string; filters: ContractListFilters; ask: PageAsk },
+  {
+    today,
+    filters,
+    ask,
+    sort,
+  }: {
+    today: string;
+    filters: ContractListFilters;
+    ask: PageAsk;
+    /** A column's order for the whole list; without one, those at risk first, then newest start. */
+    sort?: SortAsk<ContractSort>;
+  },
 ): Promise<Paged<ContractRow>> {
   await connectDb();
   const running = await runningRows(businessId, today);
@@ -167,6 +195,7 @@ export async function contractList(
     today,
     first: atRisk,
     extra,
+    sort,
   });
   const known = new Map(running.map((r) => [r.id, r]));
   const rest = page.rows.filter((c) => !known.has(c.id));

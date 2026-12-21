@@ -121,7 +121,28 @@ describe("the contract list", () => {
     expect(rows[1].textContent).toContain("Ordering under the minimum");
     expect(screen.getByRole("navigation", { name: "Pages" }).textContent).toContain("1–50 of 75");
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/contracts?view=list&page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/contracts?view=list&page=2", { scroll: false });
+  });
+
+  it("sorts the whole list by a stored column in the address, and exports every contract the filters keep", () => {
+    nav.search = "view=list&status=active&sort=price&dir=asc&page=2";
+    show();
+    const table = screen.getByRole("table", { name: "Contracts" });
+    expect(within(table).getByRole("columnheader", { name: /Price/ }).getAttribute("aria-sort")).toBe("ascending");
+    expect(within(table).queryByRole("button", { name: /^Contract/ })).toBeNull();
+    expect(within(table).queryByRole("button", { name: /^Owed/ })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: /^Price/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/contracts?view=list&status=active&sort=price&dir=desc", {
+      scroll: false,
+    });
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/contracts/csv?view=list&status=active&sort=price&dir=asc"]);
+    click.mockRestore();
+    nav.search = "view=list";
   });
 
   it("puts filters and the search in the address, back on the first page", async () => {
@@ -182,7 +203,7 @@ describe("the templates", () => {
     expect(screen.getByText("Template 21")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Pages" }).textContent).toContain("21–22 of 22");
     fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
-    expect(nav.push).toHaveBeenCalledWith("/contracts?view=list&page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/contracts?view=list&page=2", { scroll: false });
   });
 
   it("shows nothing with no templates", () => {

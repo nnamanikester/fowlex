@@ -7,9 +7,9 @@ import { EmployeeDetail } from "./employee-detail";
 import type { AdvanceView } from "@/lib/people/advances";
 import type { EmployeeView } from "@/lib/people/service";
 
-const nav = vi.hoisted(() => ({ push: vi.fn() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: nav.push, replace: nav.replace, refresh: vi.fn() }),
   usePathname: () => "/people/e1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   nav.push.mockReset();
+  nav.replace.mockReset();
 });
 
 const MUSA: EmployeeView = {
@@ -71,7 +72,7 @@ describe("one person's page", () => {
     expect(screen.getByText(/₦90,000(\.00)? still to come out of their pay\./)).toBeTruthy();
     expect(screen.getByText("1–50")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/people/e1?page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/people/e1?page=2", { scroll: false });
   });
 
   it("shows no pager when the advances fit on one page, and calm words when there are none", () => {

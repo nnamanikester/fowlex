@@ -4,13 +4,15 @@ import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
 import { requireFeature } from "@/lib/plans/guard";
 import type { ContractStatus } from "@/lib/contracts/rules";
 import { createContract, pageContracts } from "@/lib/contracts/service";
-import { pageAsk } from "@/lib/paging";
+import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
+import { pageAsk, sortAsk } from "@/lib/paging";
 
 const STATUSES: ContractStatus[] = ["active", "draft", "expired", "terminated"];
 
 /**
  * A page of contracts, newest start first (`?page=`, `?size=`): one customer's (`customerId`),
- * those standing at `status` today, matching `q` (number or customer).
+ * those standing at `status` today, matching `q` (number or customer); `sort=&dir=` orders the
+ * whole list by status, price, minimum or when it runs to.
  */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("contract.read");
@@ -29,6 +31,7 @@ export const GET = apiRoute(async (request: Request) => {
         q: p.get("q") ?? "",
       },
       ask,
+      { sort: sortAsk(p, CONTRACT_SORTS) },
     ),
   );
 });

@@ -8,9 +8,9 @@ import type { PlanInput } from "@/lib/forecast/planner";
 import type { ScenarioView } from "@/lib/forecast/scenarios";
 import type { Paged } from "@/lib/paging";
 
-const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push }),
+  useRouter: () => ({ refresh: vi.fn(), replace }),
   usePathname: () => "/forecasts/what-if",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -19,7 +19,7 @@ vi.mock("@/components/charts", () => ({ TrendChart: () => null }));
 
 afterEach(() => {
   cleanup();
-  push.mockReset();
+  replace.mockReset();
 });
 
 const BASELINE = {
@@ -43,7 +43,7 @@ describe("plans kept", () => {
     expect(screen.getByText("Plan 12")).toBeTruthy();
     expect(screen.getByText("1–12")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(push).toHaveBeenCalledWith("/forecasts/what-if?page=2", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/forecasts/what-if?page=2", { scroll: false });
   });
 
   it("has no pager when every plan fits, and says when there are none", () => {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 
 import { Panel } from "@/components/kit";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
 import { DELIVERY_LABELS, PER_UNIT } from "@/lib/contracts/rules";
@@ -63,7 +63,7 @@ export function TemplatesPanel({ templates: page, canWrite }: { templates: Paged
         ))}
       </ul>
       <div className="border-t border-line px-5 py-3 empty:hidden">
-        <UrlPager page={page.page} size={page.size} total={page.total} param="templates" />
+        <ListPager page={page.page} size={page.size} total={page.total} param="templates" />
       </div>
     </Panel>
   );

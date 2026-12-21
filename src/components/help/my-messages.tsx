@@ -4,7 +4,7 @@ import { ChevronLeft, Inbox, Send } from "lucide-react";
 
 import { MarkSeen, WriteBack } from "./write-back";
 import { Badge } from "@/components/ui/badge";
-import { UrlPager } from "@/components/tables/url-pager";
+import { ListPager } from "@/components/tables/list-params";
 import { LinkButton } from "@/components/ui/button";
 import { STATUS_LABELS, type SupportStatus } from "@/lib/help/support-topics";
 import type { MyThreads } from "@/lib/help/support";
@@ -109,7 +109,7 @@ export function MyMessages({ threads }: { threads: MyThreads }) {
           ))}
         </ul>
       )}
-      <UrlPager page={threads.page} size={threads.size} total={threads.total} />
+      <ListPager page={threads.page} size={threads.size} total={threads.total} />
     </div>
   );
 }

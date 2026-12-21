@@ -15,8 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
-import { UrlPager } from "@/components/tables/url-pager";
-import { UrlSearch, useUrlFilters } from "@/components/tables/url-search";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
+import { shortfall } from "@/lib/contracts/csv";
+import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
 import type { ContractAnalytics, ContractListFilters, ContractRow } from "@/lib/contracts/analytics";
 import type { Paged } from "@/lib/paging";
 import { type ContractStatus, PER_UNIT, RENEWAL_DAYS, STATUS_LABELS } from "@/lib/contracts/rules";
@@ -31,14 +32,6 @@ const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
 
 /** Who is short: the farm, the customer, or both; null when both are keeping to it. */
-function shortfall(r: ContractRow) {
-  const f = r.fulfilment;
-  if (!f) return null;
-  const farm = f.farm.state === "behind";
-  const customer = f.customer.state === "behind";
-  return farm && customer ? "Both behind" : farm ? f.farm.headline : customer ? f.customer.headline : null;
-}
-
 /**
  * Contracts: first how they're being kept (running contracts, delivered against promised, those
  * at risk and due for renewal, promised and delivered by month), then every contract in a table.
@@ -281,7 +274,8 @@ const STATUSES: { value: ContractStatus; label: string }[] = (
  */
 function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: ContractListFilters }) {
   const router = useRouter();
-  const set = useUrlFilters();
+  const { go: set } = useListParams();
+  const sorting = useListSort(CONTRACT_SORTS, "/api/contracts/csv");
   const status = filters.status ?? "";
   const health = filters.health ?? "";
   const columns: Column<ContractRow>[] = [
@@ -294,8 +288,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           <span className="block text-xs text-fg-muted">{r.number}</span>
         </span>
       ),
-      sortValue: (r) => r.customerName,
-      csv: (r) => `${r.customerName} ${r.number}`,
     },
     {
       id: "status",
@@ -306,8 +298,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           {r.pendingChange && <Badge tone="warning">Change waiting</Badge>}
         </span>
       ),
-      sortValue: (r) => STATUS_LABELS[r.status],
-      csv: (r) => STATUS_LABELS[r.status],
     },
     {
       id: "price",
@@ -320,16 +310,12 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           <span className="block text-xs text-fg-muted">{PER_UNIT[r.pricing]}</span>
         </span>
       ),
-      sortValue: (r) => r.priceKobo,
-      csv: (r) => r.priceKobo / 100,
       hideBelow: "md",
     },
     {
       id: "minimum",
       header: "Minimum",
       cell: (r) => (r.minBirds ? `${n(r.minBirds)} a ${r.minPer}` : <span className="text-fg-subtle">None</span>),
-      sortValue: (r) => r.minBirds,
-      csv: (r) => (r.minBirds ? `${r.minBirds} a ${r.minPer}` : ""),
       hideBelow: "lg",
       defaultHidden: true,
       onPhone: false,
@@ -351,8 +337,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           )}
         </span>
       ),
-      sortValue: (r) => r.terminatedOn ?? r.endDate,
-      csv: (r) => `${r.startDate} to ${r.terminatedOn ?? r.endDate}`,
       hideBelow: "md",
     },
     {
@@ -371,8 +355,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
         ) : (
           <span className="text-fg-subtle">–</span>
         ),
-      sortValue: (r) => r.fulfilment?.rate ?? null,
-      csv: (r) => r.fulfilment?.deliveredToDate ?? null,
     },
     {
       id: "keeping",
@@ -387,8 +369,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           <Badge tone="success">Both sides</Badge>
         );
       },
-      sortValue: (r) => (r.atRisk ? 0 : 1),
-      csv: (r) => (r.status !== "active" ? "" : (shortfall(r) ?? "Both sides")),
     },
     {
       id: "owed",
@@ -408,8 +388,6 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
         ) : (
           <span className="text-fg-subtle">–</span>
         ),
-      sortValue: (r) => r.fulfilment?.outstandingKobo ?? 0,
-      csv: (r) => (r.fulfilment?.outstandingKobo ?? 0) / 100,
       hideBelow: "md",
     },
   ];
@@ -423,13 +401,14 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
         search={false}
         pageSize={list.size}
         csv={{ filename: "fowlex-contracts" }}
+        server={sorting}
         onRowClick={(r) => router.push(`/contracts/${r.id}`)}
         rowLabel={(r) => `Open ${r.number}, ${r.customerName}`}
         filtered={!!(filters.q || status || health)}
         filterCount={[status, health].filter(Boolean).length}
         toolbar={
           <>
-            <UrlSearch value={filters.q ?? ""} label="Search contracts" placeholder="Search by customer or number" />
+            <ListSearch label="Search contracts" placeholder="Search by customer or number" />
             <FilterMenu label="Status" value={status} onChange={(v) => set({ status: v })} options={STATUSES} />
             <FilterMenu
               label="Show"
@@ -441,7 +420,7 @@ function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: C
           </>
         }
       />
-      <UrlPager page={list.page} size={list.size} total={list.total} />
+      <ListPager page={list.page} size={list.size} total={list.total} />
     </div>
   );
 }

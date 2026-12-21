@@ -9,7 +9,8 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
 import { requestToday } from "@/lib/page-data";
-import { pageOfQuery } from "@/lib/paging";
+import { pageOfQuery, sortParam } from "@/lib/paging";
+import { SUPPLIER_SORTS } from "@/lib/suppliers/sorts";
 import { readSupplierFilters, supplierAnalytics, supplierList } from "@/lib/suppliers/analytics";
 import { countSuppliers } from "@/lib/suppliers/service";
 
@@ -41,7 +42,16 @@ async function Suppliers({ searchParams }: Pick<PageProps<"/suppliers">, "search
   // Without the money, the list of suppliers alone: no spending leaves the server.
   const [analytics, list, count] = await Promise.all([
     money && view === "analytics" ? supplierAnalytics(user.businessId, period, today) : null,
-    view === "list" ? supplierList(user.businessId, { period, today, money, filters, ask: pageOfQuery(query) }) : null,
+    view === "list"
+      ? supplierList(user.businessId, {
+          period,
+          today,
+          money,
+          filters,
+          ask: pageOfQuery(query),
+          sort: sortParam(query.sort, query.dir, SUPPLIER_SORTS),
+        })
+      : null,
     countSuppliers(user.businessId),
   ]);
   return (

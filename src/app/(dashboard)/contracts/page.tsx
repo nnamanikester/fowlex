@@ -13,7 +13,8 @@ import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
 import { contractAnalytics, contractList, readContractFilters } from "@/lib/contracts/analytics";
 import { countContracts, listTemplates, pageTemplates } from "@/lib/contracts/service";
-import { pageOfQuery } from "@/lib/paging";
+import { pageOfQuery, sortParam } from "@/lib/paging";
+import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
 import { hasFeature } from "@/lib/plans/guard";
 import { listCustomers } from "@/lib/customers/service";
 import { requestToday } from "@/lib/page-data";
@@ -50,7 +51,14 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   // The analysis, or a page of the list and a page of the templates: what the view shows.
   const [analytics, list, count, customers, templates, kept] = await Promise.all([
     view === "analytics" ? contractAnalytics(user.businessId, period, now) : null,
-    view === "list" ? contractList(user.businessId, { today: now, filters, ask: pageOfQuery(query) }) : null,
+    view === "list"
+      ? contractList(user.businessId, {
+          today: now,
+          filters,
+          ask: pageOfQuery(query),
+          sort: sortParam(query.sort, query.dir, CONTRACT_SORTS),
+        })
+      : null,
     countContracts(user.businessId),
     listCustomers(user.businessId),
     listTemplates(user.businessId),

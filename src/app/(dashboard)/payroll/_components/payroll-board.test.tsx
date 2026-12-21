@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PayrollBoard } from "./payroll-board";
 import type { RunView } from "@/lib/payroll/service";
 
-const nav = vi.hoisted(() => ({ push: vi.fn() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: nav.push, replace: nav.replace, refresh: vi.fn() }),
   usePathname: () => "/payroll",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   nav.push.mockReset();
+  nav.replace.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -46,7 +47,7 @@ describe("the Payroll board", () => {
     expect(screen.getByText("1–50")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Work out/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(nav.push).toHaveBeenCalledWith("/payroll?page=2", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith("/payroll?page=2", { scroll: false });
   });
 
   it("offers the months the server says can be started, and starts one", async () => {

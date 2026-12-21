@@ -11,9 +11,10 @@ import type { MyThread } from "@/lib/help/support";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 const push = vi.fn();
+const replace = vi.fn();
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, refresh }),
+  useRouter: () => ({ push, replace, refresh }),
   usePathname: () => "/inventory",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -226,7 +227,7 @@ describe("your messages", () => {
     render(<MyMessages threads={paged([thread], 45, 1)} />);
     expect(screen.getByText("1–20")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(push).toHaveBeenCalledWith("/inventory?page=2", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/inventory?page=2", { scroll: false });
     await waitFor(() =>
       expect(calls.find((c) => c.path === "/api/help/support/unread")).toMatchObject({ method: "POST" }),
     );

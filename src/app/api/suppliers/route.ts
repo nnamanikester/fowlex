@@ -1,30 +1,23 @@
 import { NextResponse } from "next/server";
 
-import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
-import { pageAsk } from "@/lib/paging";
-import { SUPPLIES, type Supply } from "@/lib/suppliers/rules";
+import { apiRoute, requirePermission } from "@/lib/auth/guard";
+import { pageAsk, sortAsk } from "@/lib/paging";
+import { askSupplierFilters } from "@/lib/suppliers/analytics";
 import { createSupplier, pageSuppliers } from "@/lib/suppliers/service";
-
-const STATUSES = ["active", "archived", "all"] as const;
-type Status = (typeof STATUSES)[number];
+import { SUPPLIER_SORTS } from "@/lib/suppliers/sorts";
 
 /**
  * A page of the farm's suppliers, A to Z (`?page=`, `?size=`): matching `q` (name, contact or what
- * they supply), `supply`, and `status` (active, the default; archived; or all).
+ * they supply), `supply`, and `status` (active, the default; archived; or all); `sort=name&dir=`
+ * orders the whole list.
  */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("supplier.read");
   const p = new URL(request.url).searchParams;
   const ask = pageAsk(p);
-  const supply = p.get("supply") || undefined;
-  if (supply && !SUPPLIES.includes(supply as Supply))
-    throw new HttpError(400, "invalid", "Choose something suppliers supply.", "supply");
-  const status = p.get("status") || "active";
-  if (!STATUSES.includes(status as Status))
-    throw new HttpError(400, "invalid", "Choose active, archived or all.", "status");
-  return NextResponse.json(
-    await pageSuppliers(actor.businessId, { q: p.get("q") ?? "", supply, status: status as Status }, ask),
-  );
+  const { q, supply, status } = askSupplierFilters(p);
+  const sort = sortAsk(p, SUPPLIER_SORTS);
+  return NextResponse.json(await pageSuppliers(actor.businessId, { q, supply, status }, ask, { sort }));
 });
 
 /** Adds a supplier; a bank account is checked with the bank first. */
