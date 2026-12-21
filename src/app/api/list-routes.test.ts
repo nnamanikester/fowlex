@@ -145,15 +145,6 @@ const BY_CURSOR: Record<string, string> = {
  * the test fails if one here already pages, so the list only shrinks.
  */
 const NOT_YET: string[] = [
-  "admin/businesses/[id]/timeline",
-  "admin/data-requests",
-  "admin/help",
-  "admin/operations",
-  "admin/staff",
-  "admin/support/macros",
-  "admin/treasury/fees",
-  "admin/treasury/own",
-  "admin/withdrawals",
   "advances",
   "assets",
   "contract-templates",
