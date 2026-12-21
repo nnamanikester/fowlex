@@ -17,6 +17,7 @@ export * from "./sparkline";
 export * from "./stat-card";
 export * from "./test-mode-banner";
 export * from "./theme-toggle";
+export * from "./paused-sheet";
 export * from "./upgrade-sheet";
 export * from "./confirm-sheet";
 export * from "./detail-layout";

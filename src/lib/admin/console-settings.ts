@@ -12,7 +12,12 @@ import { connectDb } from "@/lib/db";
 import { DEFAULT_FROM, sendEmail } from "@/lib/email";
 import { slaTargets } from "@/lib/help/support-desk";
 import { supportContacts } from "@/lib/help/support";
+import { featureSwitches } from "@/lib/plans/paused";
+import { isOn, isSwitch, SWITCH_KEYS, SWITCHES, type SwitchEntry, type SwitchKey } from "@/lib/plans/switches";
+import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
+import { BusinessModel } from "@/models/business";
+import { PlanModel } from "@/models/plan";
 import { PlatformSettingsModel } from "@/models/platform-settings";
 import { SupportMacroModel } from "@/models/support-macro";
 
@@ -26,10 +31,11 @@ import { SupportMacroModel } from "@/models/support-macro";
  * - Fees (plans.edit): the fee schedules (src/lib/money/schedule.ts), saved as they were.
  * - Support (support.reply): contacts, reply targets, and the team's saved replies.
  * - Email, Security: what's set where it's set (the server's environment, the code), shown here.
- * - Market: not yet.
+ * - Features (plans.edit): Fowlex-wide switches above every plan (src/lib/plans/switches.ts), the
+ *   market among them.
  */
 
-export const SECTIONS = ["company", "billing", "fees", "support", "email", "security", "market"] as const;
+export const SECTIONS = ["company", "billing", "fees", "support", "email", "security", "features"] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /** The audit entries each section's history is made of. */
@@ -38,12 +44,22 @@ const KINDS: Record<string, { action: string; kinds: string[] }> = {
   billing: { action: "plans.edit", kinds: ["billing_rules", "billing_settings"] },
   fees: { action: "plans.edit", kinds: ["fee_schedule"] },
   support: { action: "support.reply", kinds: ["contacts", "sla", "macro_create", "macro_update", "macro_delete"] },
+  features: { action: "plans.edit", kinds: ["feature_switches"] },
 };
 
 const COMPANY_FIELDS = ["companyName", "address", "taxNumber", "vatOn", "vatRate"] as const;
 const BILLING_FIELDS = ["graceDays", "retryDays", "retentionDays"] as const;
 
-export type Change = { id: string; at: string; byName: string; kind: string; reason: string; fields: string[] };
+export type Change = {
+  id: string;
+  at: string;
+  byName: string;
+  kind: string;
+  reason: string;
+  fields: string[];
+  /** For a feature switch change: what each changed switch was set to (true is on). */
+  turned?: Record<string, boolean>;
+};
 export type LastChanged = Record<string, { byName: string; at: string }>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -69,7 +85,56 @@ async function historyOf(section: string, limit = 25): Promise<Change[]> {
     kind: r.kind ?? "",
     reason: r.reason ?? "",
     fields: changedFields(r.before, r.after),
+    ...(r.kind === "feature_switches" && { turned: (r.after ?? {}) as Record<string, boolean> }),
   }));
+}
+
+/** One switch as the Features section shows it: the catalog's words, where it's on now, and its reach. */
+export type FeatureRow = SwitchEntry & {
+  on: boolean;
+  /** The plans (current names, cheapest first) whose versions include it; empty for Fowlex-wide ones. */
+  plans: string[];
+  /** Businesses (not closed) it reaches: on a plan version that includes it, or every one. */
+  businesses: number;
+  /** It reaches every business: a Fowlex-wide switch, or no plans exist yet. */
+  everyone: boolean;
+};
+
+/**
+ * Every switch with how far it reaches: for a plan feature, the plans that include it and how many
+ * businesses are on a version of them that does; for a Fowlex-wide one, every business. With no
+ * plans at all, everything is allowed, so every business has every feature.
+ */
+async function featureRows(): Promise<FeatureRow[]> {
+  await connectDb();
+  const open = { status: { $ne: "closed" as const } };
+  const [switches, versions, onPlans, total] = await Promise.all([
+    featureSwitches(),
+    PlanModel.find({}, { key: 1, name: 1, features: 1, current: 1, monthlyKobo: 1 }).lean(),
+    asPlatform(() =>
+      BusinessModel.aggregate<{ _id: unknown; n: number }>([
+        { $match: { ...open, planId: { $ne: null } } },
+        { $group: { _id: "$planId", n: { $sum: 1 } } },
+      ]),
+    ),
+    asPlatform(() => BusinessModel.countDocuments(open)),
+  ]);
+  const onVersion = new Map(onPlans.map((r) => [String(r._id), r.n]));
+  // A plan's name and order: its current version's.
+  const current = new Map(versions.filter((v) => v.current).map((v) => [v.key, v]));
+  return SWITCHES.map((s) => {
+    const base = { ...s, on: isOn(switches, s.key), everyone: false };
+    if (s.group === "platform" || !versions.length) return { ...base, plans: [], businesses: total, everyone: true };
+    const including = versions.filter((v) => (v.features as string[]).includes(s.key));
+    const keys = [...new Set(including.map((v) => v.key))].sort(
+      (a, b) => (current.get(a)?.monthlyKobo ?? 0) - (current.get(b)?.monthlyKobo ?? 0),
+    );
+    return {
+      ...base,
+      plans: keys.map((k) => current.get(k)?.name ?? including.find((v) => v.key === k)!.name),
+      businesses: including.reduce((n, v) => n + (onVersion.get(String(v._id)) ?? 0), 0),
+    };
+  });
 }
 
 /** For each field, who changed it last and when (from the history, newest first). */
@@ -92,7 +157,7 @@ export async function settingsOverview() {
     billing: !!admin && canAdmin(role, "plans.edit"),
     support: !!admin && canAdmin(role, "support.reply"),
   };
-  const [platform, contacts, targets, macros, company, billing, fees, support] = await Promise.all([
+  const [platform, contacts, targets, macros, company, billing, fees, support, features, rows] = await Promise.all([
     platformSettings(),
     supportContacts(),
     slaTargets(),
@@ -101,6 +166,8 @@ export async function settingsOverview() {
     historyOf("billing"),
     historyOf("fees"),
     historyOf("support"),
+    historyOf("features"),
+    featureRows(),
   ]);
   return {
     can,
@@ -128,6 +195,12 @@ export async function settingsOverview() {
       sending: !!process.env.RESEND_API_KEY,
     },
     security: { idleMinutes: ADMIN_IDLE_MINUTES, rememberDays: ADMIN_REMEMBER_DAYS },
+    features: {
+      rows,
+      values: Object.fromEntries(rows.map((r) => [r.key, r.on])) as Record<SwitchKey, boolean>,
+      lastChanged: lastChangedOf(features, SWITCH_KEYS),
+      history: features,
+    },
   };
 }
 
@@ -166,6 +239,53 @@ export async function saveSection(section: "company" | "billing", input: Record<
       PlatformSettingsModel.updateOne(
         { key: "platform" },
         { $set: { ...pick(next), updatedBy: new Types.ObjectId(admin.id) } },
+        { upsert: true, session, runValidators: true },
+      ),
+  );
+  return settingsOverview();
+}
+
+/**
+ * Saves Fowlex-wide feature switches (plans.edit): `{ values: { key: on }, reason }`, only the
+ * switches named, each a key in the catalog. Audited as `feature_switches` with what the changed
+ * switches were and became, so each says who changed it last. Takes effect at once: entitlements
+ * read the switches fresh.
+ */
+export async function saveFeatures(input: Record<string, unknown>) {
+  const reason = reasonOf(input);
+  const given = input.values;
+  if (!given || typeof given !== "object" || Array.isArray(given))
+    throw new HttpError(400, "invalid", "Say which features to switch.", "values");
+  for (const [key, on] of Object.entries(given)) {
+    if (!isSwitch(key)) throw new HttpError(400, "invalid", "That isn't a feature Fowlex can switch.", "values");
+    if (typeof on !== "boolean") throw new HttpError(400, "invalid", "Switch each feature on or off.", "values");
+  }
+  await connectDb();
+  const saved = await featureSwitches();
+  const now = Object.fromEntries(SWITCH_KEYS.map((k) => [k, isOn(saved, k)])) as Record<SwitchKey, boolean>;
+  const next = { ...now, ...(given as Record<SwitchKey, boolean>) };
+  const changed = SWITCH_KEYS.filter((k) => next[k] !== now[k]);
+  if (!changed.length) throw new HttpError(409, "nothing_to_change", "Nothing has changed.");
+  const pick = (v: Record<SwitchKey, boolean>) => Object.fromEntries(changed.map((k) => [k, v[k]]));
+  const admin = currentAdmin()!;
+  await adminAction(
+    {
+      action: "plans.edit",
+      kind: "feature_switches",
+      target: { type: "platform_settings" },
+      reason,
+      before: pick(now),
+      after: pick(next),
+    },
+    (session) =>
+      PlatformSettingsModel.updateOne(
+        { key: "platform" },
+        {
+          $set: {
+            ...Object.fromEntries(changed.map((k) => [`featureSwitches.${k}`, { on: next[k] }])),
+            updatedBy: new Types.ObjectId(admin.id),
+          },
+        },
         { upsert: true, session, runValidators: true },
       ),
   );

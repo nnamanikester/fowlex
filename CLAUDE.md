@@ -111,6 +111,15 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
   (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
   when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- Fowlex-wide switches sit above every plan (`src/lib/plans/switches.ts`, the one catalog: every
+  non-core feature, plus Fowlex-wide ones no plan sells, the `market`; core features have none; a
+  test fails if code names a key it doesn't have). Saved as `PlatformSettings.featureSwitches`
+  (key → `{ on }`, missing is on) from the console's Settings → Features (plans.edit, a reason,
+  audited as `feature_switches`). `entitlementsOf()` leaves a paused feature out whatever the plan
+  or an override says (`Entitlements.paused`), so every check above honours it: the API answers
+  403 `feature_paused` ("Fowlex has paused this for now. Your records are safe."), `<RequireFeature>`
+  shows the calm `PausedSheet` (no way to plans), and plan cards (`planChoices`, `publicPlans`)
+  never offer it. A Fowlex-wide one is read with `switchedOn("market")`/`requireSwitchedOn`.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
 
@@ -621,43 +630,17 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
 
-## Backups and restoring one business
+## Security
 
-- Atlas Cloud Backup (continuous, point in time) on production; the steps are in `docs/restore.md`.
-- `restoreBusiness` (`src/lib/backups/restore.ts`, `yarn restore:business --from <copy> --business
-<id> [--apply] [--exact]`, a dry run by default) copies one business's records from a restored
-  copy into the live database: `RESTORED` collections put back by `_id`, records made since kept
-  unless `--exact`, the business itself only if it's gone or closed, missing accounts added,
-  counters only moved up. `NOT_RESTORED` (money through Paystack, the subscription, withdrawal
-  security, support visits) never comes back. A new collection with `businessId` goes on
-  `DELETED_COLLECTIONS` and on one of these two lists (a test fails otherwise).
+- The review, its findings and the penetration-test brief: `docs/security-review.md`.
+- Every response carries `securityHeaders()` (`src/lib/security/headers.ts`, via `next.config.ts`):
+  CSP, HSTS, no framing, nosniff, referrer and permissions policies. A new outside origin (a script,
+  an API the browser calls) goes in the CSP there, with its test.
+- Uploads are checked by their first bytes (`isWhatItSays`, `src/lib/security/sniff.ts`), never the
+  declared type alone; tests make real ones with `realFile()` (`src/test/files.ts`).
+- The app's proxy refuses a change whose `Origin` isn't its own host, like the console's.
 
 ## Feature usage
-
-- `src/lib/usage`: one count per business, area and Lagos day (`FeatureUse`, unique, one `$inc`
-  upsert, TTL ~13 months, tenant-guarded, deleted with the business's data, not audited). Nothing
-  else is kept: no person, record, page or amount.
-- Areas (`USAGE_AREAS`, `areas.ts`) map API path prefixes to a label and the plan feature they
-  belong to. A new feature's routes get an area here (a test checks each names a real feature).
-- Counted in `apiRoute` after a request goes through (status < 400), by a person or customer of the
-  business (never a support visit, a job or Paystack), handed to `waitUntil` so the answer never
-  waits; `countUse` never throws.
-- The console's Feature usage page (`/usage`, `operations.read`): how many businesses used each
-  area in the last 30 days, and how many uses (`usageLast30Days`). Counts only.
-
-## Scheduled jobs at scale
-
-- Jobs run per business through `everyBusiness` (`src/lib/tenancy/jobs.ts`): businesses read in
-  chunks of `CHUNK` (50), oldest first; one business's error is caught and noted, never stopping
-  the rest (`noteJobFailure` for jobs that walk their own list, like billing).
-- `runJob`/`runJobOutcome` (`src/lib/operations/jobs.ts`) run a job inside `asJobRun` with a time
-  budget (`JOB_BUDGET_SECONDS`, 45 by default, under Hobby's 60-second limit). Out of time, the
-  pass keeps its place in `JobCursor` (`<job>:<pass>:<Lagos day>`); the cron route then calls
-  itself again (`?hop=`, the same `CRON_SECRET`, after answering, via `waitUntil`) up to `MAX_HOPS`,
-  and a run later the same day carries on from the cursor; the next day starts afresh.
-- `JobRun` keeps `businesses`, `failures` (the first 50, by business id) and `more`; a run with a
-  failure is `ok: false` with the ids in `error`, and Operations shows it and "carries on".
-- Every job stays safe to run twice: what it sends or makes it marks first or checks for.
 
 ## Speed with many businesses
 

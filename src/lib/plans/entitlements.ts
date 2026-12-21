@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import { FEATURE_KEYS, type FeatureKey, isFeature, isLimit, type Limits, UNLIMITED } from "./features";
+import { pausedFeatures } from "./paused";
 import { planOf, type PlanView } from "./service";
 import { connectDb } from "@/lib/db";
 import { FeatureOverrideModel } from "@/models/feature-override";
@@ -29,6 +30,11 @@ export type Entitlements = {
   extras: FeatureKey[];
   /** Features its plan includes that were switched off for it. */
   removed: FeatureKey[];
+  /**
+   * Features Fowlex has paused for every business (Settings → Features): never in `features`,
+   * whatever the plan or an override says. A check that finds one answers `feature_paused`.
+   */
+  paused: FeatureKey[];
   overrides: OverrideView[];
   /** No plans exist anywhere (a fresh database, a test): everything is allowed, nothing limited. */
   everything: boolean;
@@ -71,21 +77,23 @@ export async function activeOverrides(businessId: unknown, now = new Date()) {
 
 /**
  * Works out what a business may use, fresh: its plan version (or the default plan while it has
- * none), then its overrides that haven't ended.
+ * none), then its overrides that haven't ended, then Fowlex-wide pauses, which win over both.
  *
  * With no plans in the database at all (a fresh database, and every test that doesn't make
  * some), everything is allowed and nothing is limited, so nothing is locked before plans exist.
  * A business that finds no plan while others exist (no default set) is treated the same way.
  */
 export async function workOutEntitlements(businessId: unknown, now = new Date()): Promise<Entitlements> {
-  const plan = businessId ? await planOf(businessId) : null;
+  const [plan, switchedOff] = await Promise.all([businessId ? planOf(businessId) : null, pausedFeatures()]);
+  const paused = FEATURE_KEYS.filter((k) => (switchedOff as string[]).includes(k));
   if (!plan)
     return {
       plan: null,
-      features: [...FEATURE_KEYS],
+      features: FEATURE_KEYS.filter((k) => !paused.includes(k)),
       limits: { ...UNLIMITED },
       extras: [],
       removed: [],
+      paused,
       overrides: [],
       everything: true,
     };
@@ -99,13 +107,14 @@ export async function workOutEntitlements(businessId: unknown, now = new Date())
     }
     if (o.kind === "limit" && isLimit(o.key)) limits[o.key] = o.value;
   }
-  const has = FEATURE_KEYS.filter((k) => features.has(k));
+  const has = FEATURE_KEYS.filter((k) => features.has(k) && !paused.includes(k));
   return {
     plan: { id: plan.id, key: plan.key, name: plan.name, version: plan.version },
     features: has,
     limits,
     extras: has.filter((k) => !plan.features.includes(k)),
     removed: plan.features.filter((k) => !features.has(k)),
+    paused,
     overrides,
     everything: false,
   };
