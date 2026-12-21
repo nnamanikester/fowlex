@@ -14,7 +14,8 @@ import { can } from "@/lib/auth/permissions";
 import { listIncubators } from "@/lib/hatchery/service";
 import { EXPENSE_SHOWS, expensesForInsights, getExpense, pageExpenses } from "@/lib/expenses/service";
 import { loadBatches, loadCategories, loadItems, loadRecurring, loadSuppliers, requestToday } from "@/lib/page-data";
-import { oneParam, PAGE_MAX, PAGE_SIZE, pageParam } from "@/lib/paging";
+import { EXPENSE_SORTS } from "@/lib/expenses/rules";
+import { oneParam, PAGE_MAX, PAGE_SIZE, pageParam, sortParam } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Expenses" };
 
@@ -60,6 +61,7 @@ async function Expenses({ searchParams }: Pick<PageProps<"/expenses">, "searchPa
           batch: one(params.inBatch),
           farm: one(params.farm),
           q: one(params.q),
+          sort: sortParam(params.sort, params.dir, EXPENSE_SORTS),
         },
         { page: pageParam(params.page), size: PAGE_SIZE },
       ),
