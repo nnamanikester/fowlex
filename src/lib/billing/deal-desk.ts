@@ -161,6 +161,11 @@ export async function dealDesk(
       page: at,
       size: pageSize,
       total: inView.length,
+      // The table's totals row: over every deal in the view and filters, not just the page.
+      sums: {
+        forgoneMonthlyKobo: forgoneNow(inView),
+        forgoneTotalKobo: inView.reduce((n, r) => n + r.forgoneTotalKobo, 0),
+      },
       counts: Object.fromEntries(DEAL_VIEWS.map((v) => [v, matching.filter((r) => isIn(r, v)).length])) as Record<
         DealDeskView,
         number
