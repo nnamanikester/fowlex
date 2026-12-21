@@ -4,6 +4,7 @@ import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
 import { appOrigin } from "@/lib/emails/send";
 import { audienceChoices, messagesDesk, saveMessage } from "@/lib/messages/service";
 import { bodyOf } from "@/lib/request-body";
+import { pageAsk } from "@/lib/paging";
 
 /**
  * The Messages desk: one page of a view (`view`: all, draft, scheduled, live, ended; `q`), with counts,
@@ -16,8 +17,7 @@ export const GET = adminRoute(async (request: Request) => {
     messagesDesk({
       view: p.get("view") ?? undefined,
       q: p.get("q") ?? "",
-      page: Number(p.get("page") ?? 1),
-      size: Number(p.get("size") ?? 25),
+      ...pageAsk(p, { size: 25 }),
     }),
     audienceChoices(),
   ]);

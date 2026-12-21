@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { searchAudit, staffChoices } from "@/lib/admin/audit-search";
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
+import { pageAsk } from "@/lib/paging";
 
 /**
  * The admin audit log, a page at a time: `?view=&admin=&action=&business=&type=&record=&request=&q=
@@ -12,7 +13,6 @@ export const GET = adminRoute(async (request: Request) => {
   await requireAdminPermission("audit.read");
   const params = new URL(request.url).searchParams;
   const get = (name: string) => params.get(name)?.trim() || undefined;
-  const number = (name: string) => (get(name) ? Number(get(name)) : undefined);
   const [result, staff] = await Promise.all([
     searchAudit({
       view: get("view"),
@@ -26,8 +26,7 @@ export const GET = adminRoute(async (request: Request) => {
       from: get("from"),
       to: get("to"),
       cursor: get("cursor"),
-      page: number("page"),
-      size: number("size"),
+      ...pageAsk(params),
     }),
     staffChoices(),
   ]);
