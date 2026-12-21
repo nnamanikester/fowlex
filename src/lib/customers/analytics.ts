@@ -3,7 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { CUSTOMER_SORTS, CUSTOMER_TYPES, type CustomerType } from "./rules";
-import { type CustomerFilters, type CustomerView, pageCustomers } from "./service";
+import { type CustomerFilters, customerQuery, type CustomerView, pageCustomers } from "./service";
 import type { PeriodRange } from "@/lib/analytics/period";
 import { connectDb } from "@/lib/db";
 import { oneParam, type PageAsk, type Paged, sortParam } from "@/lib/paging";
@@ -329,4 +329,42 @@ export async function pageCustomerRows(
     };
   });
   return { ...page, rows };
+}
+
+export type CustomerSums = { boughtKobo: number; orders: number; owesKobo: number };
+
+/**
+ * What every customer the filters match bought and ordered in the period, and owes now (not one
+ * page): the Customers table's totals row, worked out the way each row's figures are.
+ */
+export async function customerSums(
+  businessId: string,
+  { show, ...filters }: CustomerFilters & { show?: CustomerShow },
+  period: PeriodRange,
+  today: string,
+): Promise<CustomerSums> {
+  await connectDb();
+  const shown = show ? await shownIds(businessId, show, period, today) : undefined;
+  const ids = (
+    await CustomerModel.distinct("_id", customerQuery(businessId, { ...filters, ...(shown && { ids: shown }) }))
+  ).map((id) => new Types.ObjectId(String(id)));
+  const business = new Types.ObjectId(businessId);
+  const mine = { businessId: business, deletedAt: null, customerId: { $in: ids } };
+  const [bought, orders, owes] = await Promise.all([
+    InvoiceModel.aggregate<{ n: number }>([
+      { $match: { ...mine, ...INVOICED, issueDate: { $gte: period.from, $lte: period.to } } },
+      { $group: { _id: null, n: { $sum: { $subtract: ["$totalKobo", "$vatKobo"] } } } },
+    ]),
+    SalesOrderModel.countDocuments({
+      businessId,
+      customerId: { $in: ids },
+      status: { $in: ["delivered", "invoiced"] },
+      deliveryDate: { $gte: period.from, $lte: period.to },
+    }),
+    InvoiceModel.aggregate<{ n: number }>([
+      { $match: { ...mine, ...UNPAID } },
+      { $group: { _id: null, n: { $sum: { $subtract: ["$totalKobo", "$paidKobo"] } } } },
+    ]),
+  ]);
+  return { boughtKobo: bought[0]?.n ?? 0, orders, owesKobo: owes[0]?.n ?? 0 };
 }

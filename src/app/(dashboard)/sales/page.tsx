@@ -21,7 +21,7 @@ import { breakEvens } from "@/lib/batches/costs";
 import { requestToday } from "@/lib/page-data";
 import { oneParam, pageParam, sortParam } from "@/lib/paging";
 import { ORDER_SORTS, ORDER_STATUSES, type OrderStatus } from "@/lib/sales/rules";
-import { getOrder, ordersForInsights, pageOrders } from "@/lib/sales/service";
+import { getOrder, orderSums, ordersForInsights, pageOrders } from "@/lib/sales/service";
 import { paystackMode } from "@/lib/paystack/client";
 import { sellable as freeBirds, shopSettings } from "@/lib/shop/service";
 
@@ -57,15 +57,18 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
     q: oneParam(query.q),
   };
   const openId = oneParam(query.open);
-  const [orders, forInsights, opened, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] =
+  const listed = { ...filters, farmId: filters.farm, period: { from: period.from, to: period.to } };
+  const [orders, sums, forInsights, opened, customers, batches, shop, free, methods, coming, trays, chicks, trayPrice] =
     await Promise.all([
       pageOrders(
         user.businessId,
-        { ...filters, farmId: filters.farm, period: { from: period.from, to: period.to } },
+        listed,
         { page: pageParam(query.page), size: 50 },
         // A column's order from the address (anything it can't sort by is left off).
         sortParam(query.sort, query.dir, ORDER_SORTS),
       ),
+      // The totals row: every order the filters match, not the page.
+      orderSums(user.businessId, listed),
       ordersForInsights(user.businessId, { from: period.previous.from, to: period.to }),
       openId ? getOrder(user.businessId, openId) : null,
       listCustomers(user.businessId),
@@ -95,6 +98,7 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
     <SalesBoard
       insights={salesInsights(forInsights, walkInIds, period)}
       orders={orders}
+      sums={sums}
       anyOrders={anyOrders}
       filters={filters}
       opened={opened}

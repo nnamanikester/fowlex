@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 
 import { platformSettings, type PlatformSettingsView } from "./platform";
 import { type Price, type PriceDeal, priceOf } from "./price";
@@ -82,6 +82,81 @@ export function monthlyFor({
 }) {
   if (!earns(status, paused)) return 0;
   return monthlyOf(priceOf({ plan, interval, farms: farms ?? 1, deal, settings }).afterDeal, interval);
+}
+
+/** What the subscriptions a query matches bring in, in all: never only a page of them. */
+export type Earning = { subscriptions: number; paying: number; mrrKobo: number; trialing: number };
+
+/**
+ * The totals of every subscription that matches `match` (a query on subscriptions), priced as the
+ * book prices each one (monthlyFor), in one aggregate: grouped by plan version, interval, farms,
+ * status, paused and deal, each group priced once. Subscriptions on a plan version Fowlex doesn't
+ * have are left out, as the book leaves them out. For the console's strips and totals rows.
+ */
+export async function earningOf(
+  match: Record<string, unknown>,
+  now = new Date(),
+  priced?: { plans: Map<string, PlanView>; deals: DealsInForce; settings: PlatformSettingsView },
+): Promise<Earning> {
+  await connectDb();
+  return asPlatform(async () => {
+    const { plans, deals, settings } = priced ?? (await pricing(now));
+    const dealt = [...deals.keys()].map((id) => new Types.ObjectId(id));
+    const groups = await SubscriptionModel.aggregate<{
+      _id: {
+        planId: Types.ObjectId;
+        interval: Interval;
+        farms?: number | null;
+        status: SubscriptionStatus;
+        paused: boolean;
+        dealt: Types.ObjectId | null;
+      };
+      n: number;
+    }>([
+      { $match: { $and: [match, { planId: { $in: [...plans.keys()].map((id) => new Types.ObjectId(id)) } }] } },
+      {
+        $group: {
+          _id: {
+            planId: "$planId",
+            interval: "$interval",
+            farms: "$farmsPaidFor",
+            status: "$status",
+            paused: { $gt: ["$pausedAt", null] },
+            dealt: { $cond: [{ $in: ["$businessId", dealt] }, "$businessId", null] },
+          },
+          n: { $sum: 1 },
+        },
+      },
+    ]);
+    const out: Earning = { subscriptions: 0, paying: 0, mrrKobo: 0, trialing: 0 };
+    for (const { _id: g, n } of groups) {
+      const monthly = monthlyFor({
+        plan: plans.get(String(g.planId))!,
+        interval: g.interval,
+        farms: g.farms,
+        status: g.status,
+        paused: g.paused,
+        deal: g.dealt ? (deals.get(String(g.dealt)) ?? null) : null,
+        settings,
+      });
+      out.subscriptions += n;
+      out.mrrKobo += monthly * n;
+      if (monthly > 0) out.paying += n;
+      if (g.status === "trialing") out.trialing += n;
+    }
+    return out;
+  });
+}
+
+/** Every plan version, the deals in force at `now` and the settings: what a price needs. */
+export async function pricing(now = new Date()) {
+  const [versions, deals, settings] = await Promise.all([
+    asPlatform(() => PlanModel.find({}).lean()),
+    dealsInForce(now),
+    platformSettings(),
+  ]);
+  const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
+  return { plans, deals, settings };
 }
 
 /** One subscription, priced now: what the console's lists, strips and forecasts read. */
