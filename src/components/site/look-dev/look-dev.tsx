@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type Mood, MOODS } from "@/lib/3d/look";
 import { SHOT_NAMES } from "@/lib/3d/shots";
 
-import type { Shot } from "./scene";
+import type { Shot, StageOptions } from "./scene";
 
 // WebGL only in the browser: the scene never renders on the server.
 const Scene = dynamic(() => import("./scene").then((m) => m.LookDevScene), { ssr: false });
@@ -18,11 +18,13 @@ export function LookDev({
   mood: initialMood,
   shot: initialShot,
   flock,
+  stage,
   chrome = true,
 }: {
   mood: Mood;
   shot: Shot;
   flock: number;
+  stage?: StageOptions;
   chrome?: boolean;
 }) {
   const [mood, setMood] = useState(initialMood);
@@ -30,7 +32,7 @@ export function LookDev({
   const [fps, setFps] = useState<number | null>(null);
   return (
     <div className="fixed inset-0 bg-charcoal">
-      <Scene mood={mood} shot={shot} flock={flock} onFps={setFps} />
+      <Scene mood={mood} shot={shot} flock={flock} stage={stage} onFps={setFps} />
       {chrome && (
         <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2 rounded-lg bg-charcoal/70 p-2 text-sm text-nav-fg">
           <div role="group" aria-label="Time of day" className="flex gap-1">

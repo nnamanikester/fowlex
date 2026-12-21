@@ -3,7 +3,7 @@
 // The look-dev scene (9.9b): the kits on the real web stack (R3F, drei, meshopt, KTX2) under the
 // look recipe (src/lib/3d/look.ts). A workbench for approving the look; the scroll scenes take
 // their lighting and loaders from the same modules.
-import { ContactShadows, PerspectiveCamera, SoftShadows, useAnimations, useGLTF } from "@react-three/drei";
+import { ContactShadows, PerspectiveCamera, SoftShadows, useGLTF } from "@react-three/drei";
 import { Canvas, type ThreeElements, useFrame, useThree } from "@react-three/fiber";
 import {
   Bloom,
@@ -15,11 +15,13 @@ import {
   Vignette,
 } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { Suspense, useEffect, useMemo, useRef } from "react";
-import { type AnimationClip, BackSide, Color, MathUtils, type Object3D } from "three";
-import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { Suspense, useMemo, useRef } from "react";
 
-import { clipFor, type FlockBird, layFlock, startClip } from "@/lib/3d/flock";
+import { Flock } from "./flock";
+import { BirdStage } from "./stage";
+import { BackSide, Color, MathUtils } from "three";
+
+import type { ClipName } from "@/lib/3d/flock";
 import { ASSETS, configureLoader } from "@/lib/3d/loaders";
 import { type Look, LOOKS, type Mood, sunDirection } from "@/lib/3d/look";
 import { lightScene } from "@/lib/3d/materials";
@@ -33,6 +35,17 @@ function useAsset(url: string) {
 }
 
 /** A loaded GLB, lit by the recipe (its bake kept as occlusion). */
+/** The flock in house A, from birds.glb. */
+function FarmFlock({ count }: { count: number }) {
+  const gltf = useAsset(ASSETS.birds);
+  return <Flock gltf={gltf} count={count} />;
+}
+
+function Stage({ clip, angle, time }: { clip: ClipName; angle?: number; time?: number }) {
+  const gltf = useAsset(ASSETS.birds);
+  return <BirdStage gltf={gltf} clip={clip} angle={angle} time={time} />;
+}
+
 function Lit({ url, ...props }: { url: string } & Omit<ThreeElements["primitive"], "object">) {
   const { scene } = useAsset(url);
   const lit = useMemo(() => {
@@ -41,39 +54,6 @@ function Lit({ url, ...props }: { url: string } & Omit<ThreeElements["primitive"
     return copy;
   }, [scene]);
   return <primitive object={lit} {...props} />;
-}
-
-/** A flock of broilers inside house A, each on its own clip and time, so none move together. */
-function Flock({ count }: { count: number }) {
-  const { scene, animations } = useAsset(ASSETS.birds);
-  const birds = useMemo(() => {
-    const source = scene.getObjectByName("BroilerRig")!;
-    return layFlock(count).map((spot) => {
-      const bird = cloneSkinned(source);
-      lightScene(bird);
-      bird.position.set(spot.x, 0.06, spot.z);
-      bird.rotation.y = spot.heading;
-      bird.scale.setScalar(spot.scale);
-      return { bird, spot };
-    });
-  }, [scene, count]);
-  return (
-    <group>
-      {birds.map(({ bird, spot }, i) => (
-        <Bird key={i} object={bird} spot={spot} animations={animations} />
-      ))}
-    </group>
-  );
-}
-
-function Bird({ object, spot, animations }: { object: Object3D; spot: FlockBird; animations: AnimationClip[] }) {
-  const own = useMemo(() => animations.map((clip) => clipFor(clip, object)), [animations, object]);
-  const { actions } = useAnimations(own, object);
-  useEffect(() => {
-    const action = actions[spot.clip];
-    if (action) startClip(action, spot.offset, spot.speed);
-  }, [actions, spot]);
-  return <primitive object={object} />;
 }
 
 /** The sky: horizon colour rising to the top, haze along the horizon, and a glow round the sun. Never fogged. */
@@ -118,7 +98,8 @@ void main() {
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
-function Lights({ look }: { look: Look }) {
+/** extent: half the width the key light's shadow covers (70 m for the farm, 1.5 m for the birds' stage). */
+function Lights({ look, extent = 70 }: { look: Look; extent?: number }) {
   const [x, y, z] = sunDirection(look.sun.elevation, look.sun.azimuth);
   return (
     <>
@@ -130,12 +111,12 @@ function Lights({ look }: { look: Look }) {
         intensity={look.sun.intensity * look.exposure}
         position={[x * 120, y * 120, z * 120]}
         shadow-mapSize={[4096, 4096]}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.09}
-        shadow-camera-left={-70}
-        shadow-camera-right={70}
-        shadow-camera-top={70}
-        shadow-camera-bottom={-70}
+        shadow-bias={extent < 10 ? -0.0004 : -0.0006}
+        shadow-normalBias={extent < 10 ? 0.012 : 0.09}
+        shadow-camera-left={-extent}
+        shadow-camera-right={extent}
+        shadow-camera-top={extent}
+        shadow-camera-bottom={-extent}
         shadow-camera-near={1}
         shadow-camera-far={300}
       />
@@ -190,15 +171,52 @@ function Meter({ onFps }: { onFps: (fps: number) => void }) {
   return null;
 }
 
+/** The farm, its flock, the pickup and props, and the contact shadows under them. */
+function Farm({ flock }: { flock: number }) {
+  return (
+    <>
+      <Lit url={ASSETS.farm} />
+      <FarmFlock count={flock} />
+      <Lit url={ASSETS.pickup} position={[-21, 0, 5]} rotation={[0, MathUtils.degToRad(-18), 0]} />
+      {[0, 1, 2].map((i) => (
+        <Lit
+          key={`bag${i}`}
+          url={ASSETS.feedBag}
+          position={[-10.7, 0.02 + i * 0.17, -21.2 + (i % 2) * 0.05]}
+          rotation={[0, Math.PI / 2 + i * 0.08, 0]}
+        />
+      ))}
+      {[0, 1, 2, 3].map((i) => (
+        <Lit key={`crate${i}`} url={ASSETS.eggTray} position={[-11.5 + (i % 2) * 0.34, (i >> 1) * 0.07, 12.4]} />
+      ))}
+      {/* Grounding: soft contact shadows under walls, trees, the pickup and the props, rendered once. */}
+      <ContactShadows
+        frames={1}
+        position={[0, 0.09, 4]}
+        scale={[96, 84]}
+        resolution={2048}
+        far={5}
+        blur={2.2}
+        opacity={0.6}
+        color="#0e212a"
+      />
+    </>
+  );
+}
+
+export type StageOptions = { clip: ClipName; angle?: number; time?: number };
+
 export function LookDevScene({
   mood,
   shot,
   flock,
+  stage = { clip: "Idle" },
   onFps,
 }: {
   mood: Mood;
   shot: Shot;
   flock: number;
+  stage?: StageOptions;
   onFps: (fps: number) => void;
 }) {
   const look = LOOKS[mood];
@@ -207,35 +225,12 @@ export function LookDevScene({
       <SoftShadows size={14} samples={12} focus={0.4} />
       <Camera shot={shot} />
       <Sky look={look} />
-      <Lights look={look} />
+      <Lights look={look} extent={shot === "birds" ? 1.5 : 70} />
       <Suspense fallback={null}>
-        <Lit url={ASSETS.farm} />
-        <Flock count={flock} />
-        <Lit url={ASSETS.pickup} position={[-21, 0, 5]} rotation={[0, MathUtils.degToRad(-18), 0]} />
-        {[0, 1, 2].map((i) => (
-          <Lit
-            key={`bag${i}`}
-            url={ASSETS.feedBag}
-            position={[-10.7, 0.02 + i * 0.17, -21.2 + (i % 2) * 0.05]}
-            rotation={[0, Math.PI / 2 + i * 0.08, 0]}
-          />
-        ))}
-        {[0, 1, 2, 3].map((i) => (
-          <Lit key={`crate${i}`} url={ASSETS.eggTray} position={[-11.5 + (i % 2) * 0.34, (i >> 1) * 0.07, 12.4]} />
-        ))}
-        {/* Grounding: soft contact shadows under walls, trees, the pickup and the props, rendered once. */}
-        <ContactShadows
-          frames={1}
-          position={[0, 0.09, 4]}
-          scale={[96, 84]}
-          resolution={2048}
-          far={5}
-          blur={2.2}
-          opacity={0.6}
-          color="#0e212a"
-        />
+        {shot === "birds" ? <Stage clip={stage.clip} angle={stage.angle} time={stage.time} /> : <Farm flock={flock} />}
       </Suspense>
       <Meter onFps={onFps} />
+
       <EffectComposer multisampling={0}>
         <SMAA />
         <Bloom
@@ -244,9 +239,10 @@ export function LookDevScene({
           intensity={look.bloom.intensity}
           radius={look.bloom.radius}
         />
+        {/* Tone map first, then grade in display range: grading raw HDR turns bright saturated colours to NaN (black). */}
+        <ToneMapping mode={ToneMappingMode.AGX} />
         <HueSaturation saturation={look.grade.saturation} />
         <BrightnessContrast brightness={look.grade.brightness} contrast={look.grade.contrast} />
-        <ToneMapping mode={ToneMappingMode.AGX} />
         <Vignette offset={0.3} darkness={look.grade.vignette} />
       </EffectComposer>
     </Canvas>

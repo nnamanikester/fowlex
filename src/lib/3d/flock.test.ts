@@ -1,7 +1,7 @@
 import { AnimationClip, Bone, Group, VectorKeyframeTrack } from "three";
 import { describe, expect, it, vi } from "vitest";
 
-import { clipFor, HOUSE_A, layFlock, seeded, startClip } from "./flock";
+import { assignTiers, bob, clipFor, clipOf, CLIPS, HOUSE_A, layFlock, seeded, startClip, TIERS } from "./flock";
 
 describe("seeded randomness", () => {
   it("gives the same numbers for the same seed, between 0 and 1", () => {
@@ -67,5 +67,41 @@ describe("a rig's own clip", () => {
     expect(own.name).toBe("Idle");
     expect(own.duration).toBe(2);
     expect(own.tracks.map((t) => t.name)).toEqual(["Root_2.position", "Head_2.position"]);
+  });
+});
+
+describe("drawing a flock by distance", () => {
+  it("animates the near birds, bobs the middle ones and simplifies the far ones", () => {
+    expect(assignTiers([2, 13.9, 14.1, 31, 33, 200])).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+
+  it("never animates more than its limit: the nearest keep it, the rest drop a tier", () => {
+    const distances = Array.from({ length: 60 }, (_, i) => 13 - i * 0.2);
+    const tiers = assignTiers(distances, { near: 14, mid: 32, maxNear: 10 });
+    expect(tiers.filter((t) => t === 0)).toHaveLength(10);
+    const animated = distances.filter((_, i) => tiers[i] === 0);
+    const bobbing = distances.filter((_, i) => tiers[i] === 1);
+    expect(Math.max(...animated)).toBeLessThan(Math.min(...bobbing));
+  });
+
+  it("uses the default rules", () => {
+    expect(TIERS.maxNear).toBe(48);
+    expect(assignTiers([])).toEqual([]);
+  });
+});
+
+describe("a bird's clip and a middle bird's bob", () => {
+  it("takes a known clip and falls back to Idle", () => {
+    for (const c of CLIPS) expect(clipOf(c)).toBe(c);
+    expect(clipOf("Dance")).toBe("Idle");
+    expect(clipOf(null)).toBe("Idle");
+  });
+
+  it("bobs gently and pecks now and then, each bird on its own phase", () => {
+    const samples = Array.from({ length: 240 }, (_, i) => bob(i / 60, 0.3));
+    expect(Math.max(...samples.map((s) => Math.abs(s.lift)))).toBeLessThanOrEqual(0.006);
+    expect(Math.max(...samples.map((s) => s.pitch))).toBeGreaterThan(0.5);
+    expect(samples.filter((s) => s.pitch === 0).length).toBeGreaterThan(samples.length / 2);
+    expect(bob(1, 0.1)).not.toEqual(bob(1, 0.9));
   });
 });
