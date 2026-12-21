@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { daysIn, periodEnd, settle, totals, validateAdjustment } from "./rules";
@@ -11,6 +12,7 @@ import {
   payRun,
   payRunPreview,
   reopenRun,
+  startablePeriods,
   startRun,
 } from "./service";
 import { createBatch } from "@/lib/batches/service";
@@ -19,11 +21,12 @@ import { createHouse } from "@/lib/houses/service";
 import { clearBankCache } from "@/lib/paystack/banks";
 import * as payouts from "@/lib/payouts/service";
 import { configureSimulator, resetSimulator } from "@/lib/paystack/simulator";
-import { createAdvance, listAdvances } from "@/lib/people/advances";
+import { advanceBalances, createAdvance, getAdvance } from "@/lib/people/advances";
 import { saveAttendance } from "@/lib/people/attendance";
 import { createEmployee, setEmployeeStatus } from "@/lib/people/service";
 import { BatchModel } from "@/models/batch";
 import { ExpenseModel } from "@/models/expense";
+import { PayrollRunModel } from "@/models/payroll-run";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 import { fundWallet } from "@/test/money";
@@ -125,7 +128,7 @@ describe("working out a month's pay", () => {
     });
     expect(line(now, "Musa").grossKobo).toBe(1_400_000);
     expect(now.totals).toMatchObject({ grossKobo: 23_900_000, advanceKobo: 1_500_000, netKobo: 22_400_000, people: 4 });
-    expect(await listRuns(owner.businessId)).toHaveLength(1);
+    expect(await listRuns(owner.businessId)).toMatchObject({ total: 1, rows: [{ id: run.id }] });
     expect(await getRun(owner.businessId, "nope")).toBeNull();
   });
 
@@ -194,7 +197,7 @@ describe("approving and paying", () => {
     expect(
       (await ExpenseModel.findOne({ _id: line(approved, "Kemi").expense!.id, farmId: owner.farmId }).lean())?.method,
     ).toBe("later");
-    expect((await listAdvances(owner.businessId, bola.id))[0]).toMatchObject({ id: advance.id, balanceKobo: 0 });
+    expect(await getAdvance(owner.businessId, advance.id)).toMatchObject({ balanceKobo: 0 });
 
     // The month is done: attendance and advances for it can't change, and it can't be approved again.
     expect(await attendanceLock(owner.businessId, "2026-11-03")).toMatch(/November 2026's pay is approved/);
@@ -294,11 +297,11 @@ describe("approving and paying", () => {
     expect(
       await ExpenseModel.findOne({ _id: line(approved, "Bola").expense!.id, farmId: owner.farmId }).lean(),
     ).toBeNull();
-    expect((await listAdvances(owner.businessId, bola.id))[0].balanceKobo).toBe(1_000_000);
+    expect(await advanceBalances(owner.businessId, [bola.id])).toEqual({ [bola.id]: 1_000_000 });
     expect(await attendanceLock(owner.businessId, "2026-11-03")).toBeNull();
     expect(await refusal(reopenRun(owner, run.id))).toMatchObject({ code: "draft" });
     await deleteRun(owner, run.id);
-    expect(await listRuns(owner.businessId)).toEqual([]);
+    expect(await listRuns(owner.businessId)).toMatchObject({ total: 0, rows: [] });
   });
 
   it("pays a share for a month someone left part-way; skips who's left out; reports a transfer that throws", async () => {
@@ -310,7 +313,7 @@ describe("approving and paying", () => {
     const out = await adjustLine(owner, run.id, kemi.id, { excluded: true }, run.version);
     const approved = await approveRun(owner, run.id, out.version, TODAY);
     expect(line(approved, "Kemi").expense).toBeNull();
-    expect((await listAdvances(owner.businessId, kemi.id))[0].balanceKobo).toBe(100_000);
+    expect(await advanceBalances(owner.businessId, [kemi.id])).toEqual({ [kemi.id]: 100_000 });
     vi.spyOn(payouts, "payExpense").mockRejectedValueOnce(new Error("Paystack is busy."));
     expect((await payRun(owner, run.id)).results[0]).toEqual({
       name: "Bola",
@@ -319,6 +322,56 @@ describe("approving and paying", () => {
     });
     expect(await refusal(reopenRun(owner, "nope"))).toMatchObject({ status: 404 });
   });
+
+  it("pages the runs newest month first, and says which months can be started", async () => {
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    expect(await startablePeriods(owner.businessId, TODAY)).toEqual(["2026-11", "2026-10"]);
+    await createEmployee(owner, { name: "Musa", payType: "daily", rateKobo: 400_000 }, TODAY);
+    const sept = await startRun(owner, { period: "2026-09" }, TODAY);
+    expect(await startablePeriods(owner.businessId, TODAY)).toEqual(["2026-11", "2026-10"]);
+    const oct = await startRun(owner, { period: "2026-10" }, TODAY);
+    expect(await startablePeriods(owner.businessId, TODAY)).toEqual(["2026-11"]);
+    const nov = await startRun(owner, { period: "2026-11" }, TODAY);
+    expect(await startablePeriods(owner.businessId, TODAY)).toEqual([]);
+    // January's pay is due in a new year; December was never started but nothing later was either.
+    expect(await startablePeriods(owner.businessId, "2027-01-05")).toEqual(["2027-01", "2026-12"]);
+    await PayrollRunModel.collection.deleteOne({ _id: new Types.ObjectId(oct.id) });
+    // Last month was skipped and this month's started: last month isn't offered.
+    expect(await startablePeriods(owner.businessId, TODAY)).toEqual([]);
+    expect(await listRuns(owner.businessId, { page: 1, size: 1 })).toMatchObject({
+      total: 2,
+      page: 1,
+      size: 1,
+      rows: [{ id: nov.id, period: "2026-11" }],
+    });
+    expect(await listRuns(owner.businessId, { page: 2, size: 1 })).toMatchObject({ rows: [{ id: sept.id }] });
+  });
+
+  it("opens the first page of 10,000 runs in under a second", async () => {
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    await PayrollRunModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => {
+        const period = `${String(1000 + Math.floor(i / 12))}-${String((i % 12) + 1).padStart(2, "0")}`;
+        return {
+          businessId: new Types.ObjectId(owner.businessId),
+          number: `PAY-${period}`,
+          period,
+          status: "approved",
+          adjustments: [],
+          lines: [],
+          deletedAt: null,
+        };
+      }),
+    );
+    await PayrollRunModel.syncIndexes();
+    const started = performance.now();
+    const page = await listRuns(owner.businessId);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 
   it("has nothing to approve with no pay", async () => {
     const owner = actor({ email: "a@f.com" });

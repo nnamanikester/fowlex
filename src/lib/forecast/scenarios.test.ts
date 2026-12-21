@@ -12,6 +12,7 @@ import { recordMovement } from "@/lib/inventory/movements";
 import { createLog } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
+import { ScenarioModel } from "@/models/scenario";
 import { SettingsModel } from "@/models/settings";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -149,12 +150,12 @@ describe("scenarios", () => {
     // The same name (any case) updates it.
     await saveScenario(a, { name: "feed UP 10%", input: { ...input, deathPct: 8 } });
     const list = await listScenarios(a.businessId);
-    expect(list).toHaveLength(1);
-    expect(list[0].input.deathPct).toBe(8);
+    expect(list).toMatchObject({ total: 1, page: 1, size: MAX_SCENARIOS });
+    expect(list.rows[0].input.deathPct).toBe(8);
     // Another business's plans are its own.
-    expect(await listScenarios((await owner()).businessId)).toEqual([]);
+    expect((await listScenarios((await owner()).businessId)).rows).toEqual([]);
     await deleteScenario(a, kept.id);
-    expect(await listScenarios(a.businessId)).toEqual([]);
+    expect(await listScenarios(a.businessId)).toEqual({ rows: [], total: 0, page: 1, size: MAX_SCENARIOS });
     await expect(deleteScenario(a, kept.id)).rejects.toMatchObject({ status: 404 });
     await expect(deleteScenario(a, "nope")).rejects.toMatchObject({ status: 404 });
   });
@@ -175,4 +176,35 @@ describe("scenarios", () => {
     for (let i = 1; i < MAX_SCENARIOS; i++) await saveScenario(a, { name: `Plan ${i}`, input });
     await expect(saveScenario(a, { name: "One more", input })).rejects.toMatchObject({ status: 409 });
   });
+
+  it("lists newest first, a page at a time with the total", async () => {
+    const a = await owner();
+    for (const name of ["First", "Second", "Third"]) await saveScenario(a, { name, input });
+    const first = await listScenarios(a.businessId, { page: 1, size: 2 });
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(first.rows.map((s) => s.name)).toEqual(["Third", "Second"]);
+    expect((await listScenarios(a.businessId, { page: 2, size: 2 })).rows.map((s) => s.name)).toEqual(["First"]);
+  });
+
+  it("opens the first page of 10,000 with the total in under a second", async () => {
+    const a = await owner();
+    const base = Date.now() - 10_000 * 60_000;
+    await ScenarioModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(a.businessId),
+        name: `Plan ${i}`,
+        input,
+        deletedAt: null,
+        createdBy: null,
+        createdAt: new Date(base + i * 60_000),
+        updatedAt: new Date(base + i * 60_000),
+      })),
+    );
+    await ScenarioModel.syncIndexes();
+    const started = performance.now();
+    const page = await listScenarios(a.businessId);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: MAX_SCENARIOS });
+    expect(page.rows[0].name).toBe("Plan 9999");
+  }, 60_000);
 });

@@ -121,7 +121,7 @@ describe("the app obeys the plan", () => {
       "2026-11-27",
     );
     const starter = await createPlan(CORE_ONLY);
-    const locked = await listRuns();
+    const locked = await listRuns(req("GET"));
     expect(locked.status).toBe(403);
     expect((await locked.json()).error).toMatchObject({
       code: "feature_locked",
@@ -135,7 +135,7 @@ describe("the app obeys the plan", () => {
     await createPlan({ ...GROWTH, isDefault: false });
     const { currentPlan } = await import("@/lib/plans/service");
     await assignPlan(session.user!.businessId, (await currentPlan("growth"))!.id);
-    expect((await listRuns()).status).toBe(200);
+    expect((await listRuns(req("GET"))).status).toBe(200);
     expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(201);
     expect(starter.key).toBe("starter");
   });
@@ -149,7 +149,7 @@ describe("the app obeys the plan", () => {
         { upsert: true },
       );
     await turn(false);
-    const paused = await listRuns();
+    const paused = await listRuns(req("GET"));
     expect(paused.status).toBe(403);
     expect((await paused.json()).error).toMatchObject({
       code: "feature_paused",
@@ -158,7 +158,7 @@ describe("the app obeys the plan", () => {
     });
     expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(403);
     await turn(true);
-    expect((await listRuns()).status).toBe(200);
+    expect((await listRuns(req("GET"))).status).toBe(200);
   });
 
   it("with online payments paused, the wallet's own money can still be seen and withdrawn; top-ups wait", async () => {
@@ -169,7 +169,7 @@ describe("the app obeys the plan", () => {
       { upsert: true },
     );
     expect((await walletLines(new Request(`${BASE}/api/wallet/transactions`))).status).toBe(200);
-    expect((await withdrawals()).status).toBe(200);
+    expect((await withdrawals(new Request(`${BASE}/api/wallet/withdrawals`))).status).toBe(200);
     const topUpAsked = await topUp(req("POST", { amount: 100_000, channel: "card" }));
     expect(topUpAsked.status).toBe(403);
     expect((await topUpAsked.json()).error.code).toBe("feature_paused");

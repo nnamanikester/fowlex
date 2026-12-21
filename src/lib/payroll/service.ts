@@ -24,6 +24,7 @@ import { advanceDeductions } from "@/lib/people/advances";
 import { daysWorked } from "@/lib/people/attendance";
 import { formatDays } from "@/lib/people/attendance-rules";
 import { sumCharges } from "@/lib/money/charges";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { payExpense } from "@/lib/payouts/service";
 import { available, businessWallet } from "@/lib/wallets/service";
@@ -221,11 +222,38 @@ async function view(businessId: string, run: RunDoc): Promise<RunView> {
   };
 }
 
-/** The farm's payroll runs, newest month first. */
-export async function listRuns(businessId: string): Promise<RunView[]> {
+/** A page of the farm's payroll runs, newest month first, with how many there are. */
+export async function listRuns(
+  businessId: string,
+  ask: PageAsk = { page: 1, size: PAGE_SIZE },
+): Promise<Paged<RunView>> {
   await connectDb();
-  const runs = (await PayrollRunModel.find({ businessId }).sort({ period: -1 }).lean()) as unknown as RunDoc[];
-  return Promise.all(runs.map((r) => view(businessId, r)));
+  const [runs, total] = await Promise.all([
+    PayrollRunModel.find({ businessId }).sort({ period: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    PayrollRunModel.countDocuments({ businessId }),
+  ]);
+  return pagedOf(await Promise.all((runs as unknown as RunDoc[]).map((r) => view(businessId, r))), total, ask);
+}
+
+const monthBefore = (period: string) => {
+  const [y, m] = period.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+
+/**
+ * The months whose pay can be started from the Payroll board: this month, and last month if it
+ * was never started and nothing later has been.
+ */
+export async function startablePeriods(businessId: string, today = lagosToday()): Promise<string[]> {
+  await connectDb();
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = monthBefore(thisMonth);
+  const [started, latest] = await Promise.all([
+    PayrollRunModel.find({ businessId, period: { $in: [thisMonth, lastMonth] } }, { period: 1 }).lean(),
+    PayrollRunModel.findOne({ businessId }, { period: 1 }).sort({ period: -1 }).lean(),
+  ]);
+  const has = new Set(started.map((r) => r.period));
+  return [thisMonth, lastMonth].filter((p) => !has.has(p) && !(p === lastMonth && latest && latest.period > lastMonth));
 }
 
 export async function getRun(businessId: string, id: string) {

@@ -7,12 +7,14 @@ import { PageSkeleton, RequirePermission } from "../_components/require-permissi
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadBatches, loadEmployees, requestToday } from "@/lib/page-data";
-import { listAdvances } from "@/lib/people/advances";
+import { loadBatches, requestToday } from "@/lib/page-data";
+import { pageOfQuery } from "@/lib/paging";
+import { advanceBalances } from "@/lib/people/advances";
+import { pageEmployees, peopleSummary } from "@/lib/people/service";
 
 export const metadata: Metadata = { title: "People" };
 
-export default function PeoplePage() {
+export default function PeoplePage({ searchParams }: PageProps<"/people">) {
   return (
     <RequirePermission permission="people.read">
       <PageHeader
@@ -22,25 +24,31 @@ export default function PeoplePage() {
       />
       <PeopleTabs current="people" />
       <Suspense fallback={<PageSkeleton />}>
-        <People />
+        <People searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
 }
 
-async function People() {
+async function People({ searchParams }: Pick<PageProps<"/people">, "searchParams">) {
+  const query = await searchParams;
   const user = await requireUser();
   const now = await requestToday();
-  const [employees, batches, advances] = await Promise.all([
-    loadEmployees(user.businessId),
+  const showLeft = query.left === "1";
+  const [employees, summary, batches] = await Promise.all([
+    pageEmployees(user.businessId, pageOfQuery(query), { left: showLeft }),
+    peopleSummary(user.businessId),
     loadBatches(user.farmId),
-    listAdvances(user.businessId),
   ]);
-  const owing: Record<string, number> = {};
-  for (const a of advances) owing[a.employeeId] = (owing[a.employeeId] ?? 0) + a.balanceKobo;
+  const owing = await advanceBalances(
+    user.businessId,
+    employees.rows.map((e) => e.id),
+  );
   return (
     <PeopleBoard
       employees={employees}
+      summary={summary}
+      showLeft={showLeft}
       owing={owing}
       batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}
       today={now}

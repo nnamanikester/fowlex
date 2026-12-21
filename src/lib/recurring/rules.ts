@@ -1,5 +1,8 @@
 // Safe for the browser: no model or database imports here.
 
+/** Monthly repeats shown a page at a time on the expenses page. */
+export const REPEATS_A_PAGE = 10;
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 

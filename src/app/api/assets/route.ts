@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { addEquipment } from "@/lib/assets/add";
-import { listAssets } from "@/lib/assets/service";
+import { pageAssets } from "@/lib/assets/service";
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
+import { pageAsk } from "@/lib/paging";
 
-/** The farm's equipment, with book values. */
-export const GET = apiRoute(async () => {
+/** The farm's equipment, with book values, a page at a time (`?page=`, `?size=`), and what it all comes to. */
+export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("expense.read");
-  return NextResponse.json(await listAssets(actor.businessId));
+  return NextResponse.json(await pageAssets(actor.businessId, pageAsk(new URL(request.url).searchParams)));
 });
 
 /** Adds equipment the farm already has, with the purchase that paid for it. */

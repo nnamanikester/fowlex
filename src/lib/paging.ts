@@ -32,6 +32,17 @@ export const skipOf = ({ page, size }: PageAsk) => (page - 1) * size;
 /** A page of rows, with the total and where it is. */
 export const pagedOf = <T>(rows: T[], total: number, ask: PageAsk): Paged<T> => ({ rows, total, ...ask });
 
+/**
+ * The page a server-rendered screen shows, from its address (`searchParams`): `?page=` by default,
+ * or its own key when a screen has several lists. Never refuses: a page that can't be is the first.
+ */
+export function pageOfQuery(
+  query: Record<string, string | string[] | undefined>,
+  { key = "page", size = PAGE_SIZE }: { key?: string; size?: number } = {},
+): PageAsk {
+  return { page: pageParam(query[key]), size: Math.min(size, PAGE_MAX) };
+}
+
 /** One value of a page's `searchParams` (the first when repeated), undefined when empty. */
 export const oneParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 

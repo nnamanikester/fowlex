@@ -519,7 +519,9 @@ describe("withdrawals: a second owner", () => {
     expect(await refusal(approveWithdrawal(owner, w.id, {}, clock))).toMatchObject({ code: "own_withdrawal" });
     expect(await refusal(approveWithdrawal(second, w.id, { pin: PIN }, clock))).toMatchObject({ code: "wrong_code" });
     const panel = await withdrawPanel(second, clock);
-    expect(panel.withdrawals.find((x) => x.id === w.id)?.canApprove).toBe(true);
+    expect(panel.withdrawals.rows.find((x) => x.id === w.id)?.canApprove).toBe(true);
+    expect(panel.waiting.map((x) => x.id)).toEqual([w.id]);
+    expect((await withdrawPanel(owner, clock)).waiting).toEqual([]);
     const done = await approveWithdrawal(second, w.id, { pin: PIN, code: await code(second, "approve") }, clock);
     expect(done).toMatchObject({ status: "success", approval: { byName: "Bola" } });
     expect(await refusal(approveWithdrawal(second, w.id, {}, clock))).toMatchObject({ code: "not_waiting" });
@@ -911,6 +913,42 @@ describe("withdrawals: the edges", () => {
     expect(errors).toHaveBeenCalledWith("[withdrawals] checking", expect.any(Error));
     expect(await statusOf(lost.id)).toBe("pending");
   });
+});
+
+describe("withdrawals: the wallet page's list", () => {
+  it("opens the first page of 10,000 withdrawals in under a second, with the total", async () => {
+    const { owner } = await business();
+    const base = Date.now() - 10_000 * 60_000;
+    await WithdrawalModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        reference: `fwx-wd-speed-${i}`,
+        key: `speed-key-${i}`,
+        amountKobo: N(1_000 + i),
+        currency: "NGN",
+        charges: { amount: N(1_000 + i), paystackFee: 1_000, fowlexCharge: 0, total: N(1_000 + i) + 1_000 },
+        status: i % 2 ? "success" : "failed",
+        requestedBy: { id: new Types.ObjectId(owner.id), name: "Ada" },
+        bank: { bankCode: "058", bankName: "GTBank", accountNumber: "0123456781", accountName: "ADA" },
+        approval: null,
+        reviewReasons: [],
+        decision: null,
+        failure: "",
+        createdAt: new Date(base + i * 60_000),
+        settledAt: null,
+        deletedAt: null,
+      })),
+    );
+    await WithdrawalModel.syncIndexes();
+    const started = performance.now();
+    const panel = await withdrawPanel(owner, clock);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(panel.withdrawals).toMatchObject({ total: 10_000, page: 1, size: 20 });
+    expect(panel.withdrawals.rows[0].amountKobo).toBe(N(10_999));
+    expect((await withdrawPanel(owner, clock, { page: 500, size: 20 })).withdrawals.rows.at(-1)!.amountKobo).toBe(
+      N(1_000),
+    );
+  }, 60_000);
 });
 
 describe("the console's withdrawal lists, paged", () => {

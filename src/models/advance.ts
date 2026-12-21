@@ -34,6 +34,8 @@ const schema = new Schema(
 
 schema.plugin(basePlugin, { level: "business", audit: { label: (a) => `${String(a.date)} ${String(a.amountKobo)}` } });
 schema.index({ businessId: 1, employeeId: 1, date: -1 });
+// The business's advances a page at a time, newest first.
+schema.index({ businessId: 1, date: -1, createdAt: -1 });
 
 export type Advance = InferSchemaType<typeof schema> & BusinessBase;
 export const AdvanceModel = (models.Advance as Model<Advance, object, SoftDeleteMethods>) ?? model("Advance", schema);
