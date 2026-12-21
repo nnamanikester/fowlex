@@ -111,18 +111,30 @@ const COLUMNS: Column<BusinessRow>[] = [
   {
     id: "status",
     header: "Status",
-    cell: (b) => (
-      <span className="flex flex-wrap gap-1">
-        {b.status !== "active" && <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>}
-        {b.subscription ? (
-          <Badge tone={SUB_TONES[b.subscription.status]}>
-            {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
-          </Badge>
-        ) : (
-          <Badge>No subscription</Badge>
-        )}
-      </span>
-    ),
+    cell: (b) =>
+      // Suspended or closed wins: one badge, with the subscription's own status in its tooltip,
+      // as the business page's header shows it.
+      b.status !== "active" ? (
+        <span
+          title={
+            b.subscription
+              ? `Subscription: ${b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}`
+              : "No subscription"
+          }
+        >
+          <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>
+        </span>
+      ) : (
+        <span className="flex flex-wrap gap-1">
+          {b.subscription ? (
+            <Badge tone={SUB_TONES[b.subscription.status]}>
+              {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
+            </Badge>
+          ) : (
+            <Badge>No subscription</Badge>
+          )}
+        </span>
+      ),
     csv: (b) => [b.status, b.subscription?.status ?? "none"].join(" / "),
   },
   {
@@ -141,7 +153,8 @@ const COLUMNS: Column<BusinessRow>[] = [
     cell: (b) => b.people,
     csv: (b) => b.people,
     align: "right",
-    hideBelow: "lg",
+    // Below xl it's under Columns, so the list fits at 1280 with no sideways scroll.
+    hideBelow: "xl",
   },
   {
     id: "active",
@@ -149,7 +162,7 @@ const COLUMNS: Column<BusinessRow>[] = [
     header: "Last active",
     cell: (b) => lastSeen(b.lastActiveAt),
     csv: (b) => b.lastActiveAt ?? "",
-    hideBelow: "md",
+    hideBelow: "xl",
   },
   {
     id: "mrr",
