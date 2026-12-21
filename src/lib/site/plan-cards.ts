@@ -102,3 +102,17 @@ export function planCards(plans: PublicPlan[], vat: PriceSettings): PlanCard[] {
 export const EVERY_PLAN = (Object.keys(FEATURES) as FeatureKey[])
   .filter((key) => FEATURES[key].core)
   .map((key) => ({ key, label: FEATURES[key].label, description: FEATURES[key].description }));
+
+/**
+ * Which public plans include every one of `features`, in words: "In every plan", "On Growth and
+ * Pro", or null when none does (or there are no plans), so a page never names a plan that lacks it.
+ */
+export function plansWith(plans: PublicPlan[], features: FeatureKey[]): string | null {
+  if (!plans.length) return null;
+  const sorted = ladder(plans);
+  const having = sorted.filter((p) => features.every((f) => p.features.includes(f)));
+  if (!having.length) return null;
+  if (having.length === sorted.length) return "In every plan";
+  const names = having.map((p) => p.name);
+  return `On ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+}

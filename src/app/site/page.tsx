@@ -1,110 +1,212 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
+import { JobIcon } from "@/components/site/job-icon";
+import { ProductShot } from "@/components/site/product-shot";
+import { jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
+import { planCards } from "@/lib/site/plan-cards";
+import { pricingPlans } from "@/lib/site/pricing";
 
-/** A day on a farm with Fowlex, in the order it happens, each hour with the real screen. */
+const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
+
+/** A day on a farm with Fowlex, in the order it happens, each hour with the real screen on a phone. */
 export const DAY = [
   {
     hour: "6:30",
-    scene: "/marketing/farm-dawn.webp",
     title: "Log the morning",
-    body: "Deaths, sick birds and bags of feed, one question a screen. Made for the farm hand in the house, not for an accountant.",
-    shot: "/help/shots/simple-log.webp",
-    alt: "The daily log asking which batch, with two batches to choose from",
+    body: "Deaths, sick birds and bags of feed, one question a screen. Made for the farm hand in the house.",
+    phone: shot("phone-log", "The simple daily log asking which batch, with each batch's house, day and birds"),
   },
   {
     hour: "11:00",
-    scene: "/marketing/farm-noon.webp",
     title: "Know what's in the store",
-    body: "Feed, drugs and vaccines go down as they're used. Fowlex tells you what's running low before it runs out.",
-    shot: "/help/shots/inventory.webp",
-    alt: "The store's stock list, with what's running low marked",
+    body: "Feed and vaccines go down as they're used, with a warning before anything runs out.",
+    phone: shot("phone-inventory", "The store on a phone, with feed, vaccines and what's running low"),
   },
   {
     hour: "15:00",
-    scene: "/marketing/farm-golden-mood.webp",
-    title: "Sell 200 birds",
-    body: "Birds, price and how they pay: cash, transfer or later. The birds leave the flock and the invoice is made in the same tap.",
-    shot: "/help/shots/sell-now.webp",
-    alt: "Sell now: the number of birds, the price per bird and how the buyer pays",
+    title: "Sell 20 birds",
+    body: "Birds, price and how they pay. The flock and the invoice update in the same tap.",
+    phone: shot("phone-sell", "Sell now: 20 birds at ₦8,000 each, ₦160,000 in cash"),
   },
   {
     hour: "20:00",
-    scene: "/marketing/farm-night.webp",
     title: "See where the money went",
-    body: "What came in, what went out and what needs you tomorrow, for one farm or the whole business.",
-    shot: "/help/shots/overview.webp",
-    alt: "The overview, listing the batches that need attention",
+    body: "Income, costs and what needs you tomorrow, for one farm or the whole business.",
+    phone: shot("phone-overview", "The overview on a phone: income and costs this month"),
   },
 ] as const;
 
-/** What one sale records, without anyone typing it twice. */
+/** The jobs the home page's tour shows, in order. */
+const TOUR = ["broilers", "stock-feed", "sales-invoices", "payments-wallet", "reports", "staff-payroll"]
+  .map(jobBySlug)
+  .filter((j) => j !== null);
+
 const CHAIN = [
   { what: "You sell 200 birds to a restaurant.", then: "" },
   { what: "The flock goes down by 200.", then: "Its numbers, its feed per bird and its profit move with it." },
   { what: "The invoice is made and sent.", then: "By email, with a link to pay, in your business's name." },
-  { what: "The payment lands in your wallet.", then: "Paystack's charge shown first, then booked as your expense." },
+  {
+    what: "The payment lands in your wallet.",
+    then: "Every charge shown first, and any you carry booked as an expense.",
+  },
   { what: "This month's profit is up to date.", then: "On the overview, the reports and the forecast." },
 ] as const;
 
-/** fowlex.com's home: the farm at golden hour, a day on it with Fowlex, and the way in. */
+const FARMS = [
+  {
+    slug: "broilers",
+    title: "Broiler farms",
+    body: "Batches from day-old chicks to sale, every six weeks, with the cost of each bird.",
+  },
+  {
+    slug: "layers",
+    title: "Layer farms",
+    body: "Eggs collected each day, stock in trays and crates, and production you can trust.",
+  },
+  {
+    slug: "hatchery",
+    title: "Hatcheries",
+    body: "Breeder flocks, incubators, candling and hatch day, straight into new batches.",
+  },
+  {
+    slug: "reports",
+    title: "Many farms",
+    body: "Each farm on its own and the whole business together, with shared costs split fairly.",
+  },
+] as const;
+
+/** fowlex.com's home: the product first, then every job, a day on the farm, money, and the prices. */
 export default function SiteHome() {
   return (
     <>
-      <section className="s-hero" aria-labelledby="hero-title">
-        <div className="s-wrap s-hero-copy">
-          <h1 id="hero-title">Every bird, bag and naira, counted.</h1>
-          <p className="s-hero-lede">
-            Fowlex is where a poultry business keeps its day: deaths and feed in the morning, sales in the afternoon,
-            the money at night. On any phone, in naira.
-          </p>
-          <div className="s-actions">
-            <a className="s-btn s-btn-go" href={signUpUrl()}>
-              Start free
-            </a>
-            <Link className="s-btn s-btn-quiet" href="/pricing">
-              See prices
-            </Link>
+      <section className="s-home-hero" aria-labelledby="hero-title">
+        <div className="s-wrap s-home-hero-grid">
+          <div className="s-hero-copy">
+            <h1 id="hero-title">Every bird, bag and naira, counted.</h1>
+            <p className="s-hero-lede">
+              Fowlex runs a poultry business from any phone: the daily log, the store, sales and invoices, payments,
+              staff and the profit of every batch, in one place and in naira.
+            </p>
+            <div className="s-actions">
+              <a className="s-btn s-btn-go" href={signUpUrl()}>
+                Start free
+              </a>
+              <Link className="s-btn s-btn-quiet" href="/features">
+                See what it does
+              </Link>
+            </div>
+            <ul className="s-hero-ticks">
+              <li>Start with a free trial</li>
+              <li>Your records stay yours</li>
+              <li>Set up one question at a time</li>
+            </ul>
           </div>
+          <ProductShot
+            screen={shot(
+              "overview",
+              "The overview of a poultry farm: income, costs, profit, live birds and what customers owe",
+            )}
+            phone={shot("phone-sell", "Sell now on a phone: 20 birds at ₦8,000, ₦160,000 in cash")}
+            priority
+            className="s-home-shot"
+          />
         </div>
-        <Image
-          className="s-hero-img"
-          src="/marketing/farm-golden-1440.webp"
-          alt="Two poultry houses with red feeders on laterite earth, at golden hour"
-          width={1440}
-          height={900}
-          sizes="100vw"
-          quality={60}
-          preload
-          loading="eager"
-          fetchPriority="high"
-        />
       </section>
 
-      <section className="s-section" id="day" aria-labelledby="day-title">
+      <section className="s-facts-strip" aria-label="Made for farms in Nigeria">
+        <ul className="s-wrap">
+          <li>
+            <Banknote aria-hidden />
+            <span>
+              <strong>Naira, with VAT done</strong> Prices, invoices and reports in naira
+            </span>
+          </li>
+          <li>
+            <BadgeCheck aria-hidden />
+            <span>
+              <strong>Payments by Paystack</strong> Card and bank transfer, charges shown first
+            </span>
+          </li>
+          <li>
+            <ShieldCheck aria-hidden />
+            <span>
+              <strong>Two-step sign-in</strong> Owners and accounts staff, by passkey or app
+            </span>
+          </li>
+          <li>
+            <Smartphone aria-hidden />
+            <span>
+              <strong>Any phone</strong> On the home screen like an app, even on a poor network
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <section className="s-section s-tour" id="tour" aria-labelledby="tour-title">
+        <div className="s-wrap">
+          <h2 className="s-h2" id="tour-title">
+            Everything the farm does, in one place
+          </h2>
+          <p className="s-intro">
+            Each part works on its own and records into the others, so the numbers always agree.
+          </p>
+          <div className="s-tabs">
+            <div className="s-tab-list" role="radiogroup" aria-label="Choose a part of Fowlex">
+              {TOUR.map((job, i) => (
+                <label key={job.slug} className="s-tab">
+                  <input type="radio" name="tour" value={job.slug} defaultChecked={i === 0} />
+                  <JobIcon slug={job.slug} />
+                  <span>{job.name}</span>
+                </label>
+              ))}
+            </div>
+            {TOUR.map((job) => (
+              <div key={job.slug} className="s-tab-panel" data-tab={job.slug}>
+                <div className="s-tab-text">
+                  <h3>{job.headline}</h3>
+                  <ul>
+                    {job.points.slice(0, 3).map((p) => (
+                      <li key={p.title}>
+                        <strong>{p.title}.</strong> {p.body}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href={`/features/${job.slug}`} className="s-mega-link">
+                    More about {job.name.toLowerCase()} <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </div>
+                <ProductShot screen={job.screen} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="s-section s-day-band" id="day" aria-labelledby="day-title">
         <div className="s-wrap">
           <h2 className="s-h2" id="day-title">
             A day on the farm, kept for you
           </h2>
           <p className="s-intro">
-            The farm hand logs from the house, the manager watches the store, and you see the money. Each on their own
+            The farm hand logs from the house, the manager watches the store and you see the money: each on their own
             phone, each seeing only what their job needs.
           </p>
-          <ol className="s-day">
+          <ol className="s-day4">
             {DAY.map((moment) => (
-              <li key={moment.hour} className="s-moment">
-                <div className="s-scene">
+              <li key={moment.hour}>
+                <div className="s-device s-device-flat">
                   <Image
-                    className="s-scene-img"
-                    src={moment.scene}
-                    alt=""
-                    fill
-                    sizes="(min-width: 52rem) 50vw, 100vw"
+                    src={moment.phone.src}
+                    alt={moment.phone.alt}
+                    width={720}
+                    height={1558}
+                    sizes="(min-width: 64rem) 15rem, 60vw"
                   />
-                  <div className="s-phone">
-                    <Image src={moment.shot} alt={moment.alt} width={585} height={1266} sizes="14rem" />
-                  </div>
                 </div>
                 <div className="s-hour">
                   <time>{moment.hour}</time>
@@ -136,58 +238,116 @@ export default function SiteHome() {
         </div>
       </section>
 
-      <section className="s-section" aria-labelledby="here-title">
+      <section className="s-section" aria-labelledby="farms-title">
         <div className="s-wrap">
-          <h2 className="s-h2" id="here-title">
-            Made on a Nigerian farm
+          <h2 className="s-h2" id="farms-title">
+            Made for the farm you run
           </h2>
-          <p className="s-intro">
-            Fowlex started as the records of our own broiler farm. It still runs it, so it fits how farms here work.
-          </p>
-          <dl className="s-facts">
-            <div>
-              <dt>Naira, with VAT done for you</dt>
-              <dd>Prices, invoices and reports in naira. Your subscription comes with a proper VAT invoice.</dd>
-            </div>
-            <div>
-              <dt>Paid by card or transfer</dt>
-              <dd>
-                Customers pay your invoices through Paystack, and the money waits in your Fowlex wallet until you pay
-                staff, suppliers or yourself.
-              </dd>
-            </div>
-            <div>
-              <dt>Any phone, even on bad network</dt>
-              <dd>
-                It opens in the browser and sits on the home screen like an app. Pages you&apos;ve opened still show
-                when the network drops.
-              </dd>
-            </div>
-            <div>
-              <dt>Broilers, layers and the hatchery</dt>
-              <dd>Batches, egg trays and crates, incubators and hatch days, on one farm or many.</dd>
-            </div>
-          </dl>
+          <ul className="s-job-cards s-job-cards-all">
+            {FARMS.map((f) => (
+              <li key={f.title}>
+                <Link href={`/features/${f.slug}`} className="s-job-card">
+                  <JobIcon slug={f.slug} />
+                  <strong>{f.title}</strong>
+                  <span>{f.body}</span>
+                  <span className="s-job-card-go">
+                    See how <ArrowRight aria-hidden className="size-4" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <section className="s-section s-night" aria-labelledby="close-title">
-        <Image className="s-night-img" src="/marketing/farm-night.webp" alt="" fill sizes="100vw" />
-        <div className="s-wrap">
-          <h2 className="s-h2" id="close-title">
-            Start with one farm. Grow to many.
-          </h2>
-          <p className="s-intro">Try it free with your own batches, and keep everything you record.</p>
+      <section className="s-section s-money" aria-labelledby="money-title">
+        <div className="s-wrap s-money-grid">
+          <div>
+            <h2 className="s-h2" id="money-title">
+              Your money, kept carefully
+            </h2>
+            <ul className="s-ticks">
+              <li>Customers pay by card or transfer through Paystack, into your Fowlex wallet.</li>
+              <li>Pay suppliers and the month&apos;s wages from it, with every charge shown before you confirm.</li>
+              <li>Withdraw only to your own bank account, with a PIN and a code each time.</li>
+              <li>Each business sees only its own records, and every naira in the wallet is on its statement.</li>
+            </ul>
+            <Link href="/security" className="s-mega-link">
+              How we keep it safe <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </div>
+          <ProductShot
+            screen={shot(
+              "wallet",
+              "The wallet: what's in it, what's held, what can be spent, and withdrawing to the bank",
+            )}
+          />
+        </div>
+      </section>
+
+      <Suspense fallback={null}>
+        <PlansTeaser />
+      </Suspense>
+
+      <section className="s-section s-close" aria-labelledby="close-title">
+        <div className="s-wrap s-close-grid">
+          <div>
+            <h2 className="s-h2" id="close-title">
+              Start with one farm. Grow to many.
+            </h2>
+            <p className="s-intro">Try it free with your own batches, and keep everything you record.</p>
+          </div>
           <div className="s-actions">
             <a className="s-btn s-btn-go" href={signUpUrl()}>
               Start free
             </a>
-            <Link className="s-btn s-btn-quiet" href="/pricing">
-              See prices
+            <Link className="s-btn s-btn-quiet" href="/contact">
+              Talk to us
             </Link>
           </div>
         </div>
       </section>
     </>
+  );
+}
+
+/** The plans in brief, from the console: name, a month's price and what it's for, then the full page. */
+export async function PlansTeaser() {
+  await connection();
+  const { plans, vat } = await pricingPlans();
+  const cards = planCards(plans, vat);
+  if (!cards.length) return null;
+  return (
+    <section className="s-section s-teaser" aria-labelledby="plans-title">
+      <div className="s-wrap">
+        <div className="s-teaser-head">
+          <h2 className="s-h2" id="plans-title">
+            Prices in naira, from one farm to many
+          </h2>
+          <Link href="/pricing" className="s-mega-link">
+            Compare plans <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </div>
+        <ul className="s-teaser-plans">
+          {cards.map((c) => (
+            <li key={c.key}>
+              <strong>{c.name}</strong>
+              <span className="s-teaser-price">
+                {c.prices.monthly.amount}
+                <small> {c.prices.monthly.per}</small>
+              </span>
+              <span>{c.description}</span>
+              <a href={c.prices.monthly.href} className="s-mega-link">
+                {c.prices.monthly.action} <ArrowRight aria-hidden className="size-4" />
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="s-plans-note">
+          {vat.vatOn && vat.vatRate > 0 ? `Before VAT at ${vat.vatRate}%. ` : ""}Monthly or yearly, and yearly costs
+          less.
+        </p>
+      </div>
+    </section>
   );
 }

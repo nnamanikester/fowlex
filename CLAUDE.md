@@ -667,10 +667,14 @@ to sign in; it has no APIs (`/api/*` is 404 there), and `/site` is 404 on the ap
 Only the main domain is indexed: `site.` hosts, the app and the console send `X-Robots-Tag: noindex`.
 
 - Its own look (`src/app/site/site.css`, `.site` and `s-` classes, always light): the 3D palette's
-  laterite, Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are
-  Fowlex's own renders in `public/marketing` (credited in `public/3d/CREDITS.md`) and the help
-  centre's real screenshots.
-- Server components only, no script of its own: the header's phone menu is a `<details>`. The app's
+  laterite, Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are the
+  app's own screens (`public/marketing/app`, taken at 2x from a demo farm the app filled through
+  its own services), framed by `ProductShot` (a browser, a phone in front).
+- Pages: home, `/features` and a page per job (`/features/<slug>`, 9.4, from `JOBS` in
+  `src/lib/site/jobs.ts`: the farmer's words, real screens, what one action records, and which plans
+  include it from the catalog's keys, `plansWith`), `/pricing`, about, contact, security, legal.
+- Server components, with one small script: the header's Features menu (`MenuButton`, open, Escape,
+  click outside). The home page's tour is radio buttons and CSS; the phone menu is a `<details>`. The app's
   client providers (theme, server state, toasts) and its error screen live in each app section's
   layout and `error.tsx`, never the root, so the site ships only React and Next. Keep it that way: a
   client component in the root layout lands on every site page.
