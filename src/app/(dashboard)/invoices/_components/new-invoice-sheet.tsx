@@ -16,6 +16,7 @@ import { formatRange } from "@/lib/dates";
 import { invoiceTotals } from "@/lib/invoices/rules";
 import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
+import type { Paged } from "@/lib/paging";
 import type { OrderView } from "@/lib/sales/service";
 import { useAction } from "@/lib/use-action";
 
@@ -58,8 +59,9 @@ export function NewInvoiceSheet({
   React.useEffect(() => {
     if (!customerId) return;
     let live = true;
-    apiRequest<OrderView[]>(`/api/sales?customerId=${customerId}`, "GET").then(
-      (all) => live && setOrders({ key: customerId, list: all.filter((o) => o.status === "delivered" && !o.locked) }),
+    // Only what can be billed (delivered, on no locked invoice), the most a page holds (PAGE_MAX).
+    apiRequest<Paged<OrderView>>(`/api/sales?customerId=${customerId}&billable=1&size=200`, "GET").then(
+      (page) => live && setOrders({ key: customerId, list: page.rows }),
       (e: { message: string }) => live && setOrders({ key: customerId, list: [], error: e.message }),
     );
     return () => {
@@ -151,6 +153,7 @@ export function NewInvoiceSheet({
           <ActionFeedback action={action} />
           <div className="grid grid-cols-2 gap-2">
             <Button
+              changes
               variant="secondary"
               size="lg"
               loading={action.isPending("draft")}

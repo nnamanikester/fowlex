@@ -25,6 +25,8 @@ const PUBLIC = [
   "/api/webhooks",
   "/api/cron",
   "/api/public",
+  // For the uptime monitor: is the app up and its database answering (no secrets).
+  "/api/healthz",
 ];
 /** Where customers may go, and nobody else. */
 const PORTAL = ["/portal", "/api/portal"];
@@ -35,7 +37,7 @@ const under = (pathname: string, prefixes: string[]) =>
 /** The admin console's own pages and APIs, which exist only on its host. */
 const ADMIN = ["/admin", "/api/admin"];
 /** On the admin host, what anyone may reach: signing in, and clearing an ended session. */
-const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired"];
+const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired", "/api/healthz"];
 
 const notFound = (pathname: string, request: NextRequest) =>
   pathname.startsWith("/api/")
@@ -95,6 +97,11 @@ function hostOf(origin: string) {
 export async function proxy(request: NextRequest) {
   if (isAdminHost(hostOfRequest(request))) return adminProxy(request);
   const { pathname, search } = request.nextUrl;
+  // A change sent from another site (even fowlex.com, which a browser counts as the same site and
+  // so sends the session cookie to) is refused. Webhooks and cron send no Origin.
+  const origin = request.headers.get("origin");
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && origin && hostOf(origin) !== hostOfRequest(request))
+    return NextResponse.json({ error: { code: "forbidden", message: "Not from here." } }, { status: 403 });
   // The console doesn't exist here: a business person never learns it's there.
   if (under(pathname, ADMIN)) return notFound(pathname, request);
   const isPublic = under(pathname, PUBLIC);

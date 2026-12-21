@@ -2,10 +2,11 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { type CustomerInput, type CustomerType, tidyName, validateCustomer } from "./rules";
+import { type CustomerInput, type CustomerSort, type CustomerType, tidyName, validateCustomer } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { CustomerModel } from "@/models/customer";
@@ -105,6 +106,75 @@ export async function listCustomers(businessId: string): Promise<CustomerView[]>
   ]);
   const views = docs.map((d) => view(d as unknown as Doc, invited));
   return [...views.filter((c) => c.walkIn), ...views.filter((c) => !c.walkIn)];
+}
+
+export type CustomerFilters = {
+  status?: "active" | "archived";
+  type?: CustomerType;
+  /** Words in the name or contact, or digits of the phone. */
+  q?: string;
+  /** Only these customers (a filter worked out elsewhere: who owes, who bought). */
+  ids?: string[];
+  /** The order asked for; the walk-in account first, then active, then A to Z when unsaid. */
+  sort?: SortAsk<CustomerSort>;
+};
+
+const CUSTOMER_SORT_FIELDS: Record<CustomerSort, string | string[]> = {
+  name: "name",
+  type: ["type", "name"],
+  terms: ["termsDays", "name"],
+};
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The query for a page of customers: the filters, in MongoDB. */
+export function customerQuery(businessId: string, { status, type, q, ids }: CustomerFilters) {
+  const words = q?.trim();
+  const digits = words?.replace(/\D/g, "") ?? "";
+  // A phone is kept as +234…: "0803 123" is searched as "803123".
+  const phone = digits.replace(/^0|^234/, "");
+  return {
+    businessId,
+    ...(status && { status }),
+    ...(type && { type }),
+    ...(ids && { _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } }),
+    ...(words && {
+      $or: [
+        { name: { $regex: escapeRegex(words), $options: "i" } },
+        { contactName: { $regex: escapeRegex(words), $options: "i" } },
+        ...(phone.length >= 3 ? [{ phone: { $regex: escapeRegex(phone) } }] : []),
+      ],
+    }),
+  };
+}
+
+/**
+ * A page of the farm's customers, as `listCustomers` orders them (the walk-in account first, then
+ * active before archived, A to Z) or in the order asked for, filtered and paged in the database,
+ * with how many match. Names sort as people read them (case aside), `_id` breaking ties.
+ */
+export async function pageCustomers(
+  businessId: string,
+  filters: CustomerFilters,
+  ask: PageAsk,
+): Promise<Paged<CustomerView>> {
+  await connectDb();
+  const query = customerQuery(businessId, filters);
+  const [docs, total, invited] = await Promise.all([
+    CustomerModel.find(query)
+      .collation({ locale: "en" })
+      .sort(mongoSort(filters.sort, CUSTOMER_SORT_FIELDS, { walkIn: -1, status: 1, name: 1, _id: 1 }))
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
+    CustomerModel.countDocuments(query),
+    waiting(businessId),
+  ]);
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Doc, invited)),
+    total,
+    ask,
+  );
 }
 
 export async function getCustomer(businessId: string, id: string): Promise<CustomerView | null> {

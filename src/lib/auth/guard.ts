@@ -6,12 +6,16 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { type CurrentUser, getSessionUser } from "./current-user";
-import { setActor, withAuditContext } from "@/lib/audit/context";
-import { setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
+import { waitUntil } from "@vercel/functions";
+
+import { currentActor, setActor, withAuditContext } from "@/lib/audit/context";
+import { recordRequest } from "@/lib/usage/service";
+import { currentBusiness, setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
 import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
 import { readOnlyNow } from "@/lib/billing/subscriptions";
+import { tagRequest } from "@/lib/observability/tags";
 
 /** A refusal an API route turns into a JSON error. */
 export class HttpError extends Error {
@@ -26,6 +30,17 @@ export class HttpError extends Error {
   ) {
     super(message);
   }
+
+  /** Headers to answer with too (a 429's `Retry-After`). */
+  headers?: Record<string, string>;
+}
+
+/** A refusal as the JSON answer every route gives: `{ error: { code, message, field, details } }`. */
+export function errorResponse(error: HttpError) {
+  return NextResponse.json(
+    { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
+    { status: error.status, headers: error.headers },
+  );
 }
 
 /** The signed-in person, or a 401. */
@@ -40,7 +55,10 @@ export async function requireSession(): Promise<CurrentUser> {
       : { id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" },
   );
   setBusiness(user.businessId);
+  // What this request reports to Sentry (when it's on) carries their ids, never their name.
+  await tagRequest({ businessId: user.businessId, userId: user.id, route: requests.getStore()?.path, app: "app" });
   refuseOnReadOnlyVisit(user);
+  refuseUntilTwoStep(user);
   await refuseWhenReadOnly(user);
   return actOn(user, await namedFarm());
 }
@@ -57,6 +75,8 @@ const requests = new AsyncLocalStorage<{ method: string; path: string }>();
  */
 export const READ_ONLY_ALLOWED = [
   "/api/billing",
+  // The person's own sign-in: two-step, passkeys and devices.
+  "/api/account",
   "/api/farms/current",
   "/api/activity/seen",
   "/api/home-screen",
@@ -64,7 +84,33 @@ export const READ_ONLY_ALLOWED = [
   "/api/help",
   // Putting Fowlex's message away changes nothing of the business's.
   "/api/announcements",
+  // The business's own money stays its own: it can still withdraw it (asking, an owner's approval
+  // or calling one off, the two-step code and the withdrawal PIN). Topping up, changing the bank
+  // account or the withdrawal settings, and paying suppliers wait until it's paid.
+  "/api/wallet/withdrawals",
+  "/api/wallet/code",
+  "/api/wallet/pin",
+  // Its first bank account only, so a withdrawal has somewhere to go: the route refuses a change
+  // to one already set (readOnlyRefusal).
+  "/api/wallet/bank",
 ];
+
+/**
+ * Someone who must use two-step sign-in and is past their "Not now" days: nothing but setting it
+ * up (their own account's routes) until it's done. Reads are refused too: the app shows the setup.
+ */
+export const TWO_STEP_ALLOWED = ["/api/account", "/api/auth"];
+
+function refuseUntilTwoStep(user: CurrentUser) {
+  const request = requests.getStore();
+  if (user.twoStep !== "due") return;
+  if (request && TWO_STEP_ALLOWED.some((p) => request.path === p || request.path.startsWith(`${p}/`))) return;
+  throw new HttpError(
+    403,
+    "two_step_required",
+    "Set up two-step sign-in to carry on. It keeps your business's money safe, and takes a minute.",
+  );
+}
 
 /**
  * A change (anything but a read) during a read-only support visit: a 403, whatever the business.
@@ -161,17 +207,27 @@ export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Pro
   };
 }
 
+/**
+ * A request that went through, by a person or customer of a business (never Fowlex's support on a
+ * visit, a job or Paystack): counted for its area's usage (src/lib/usage), after the answer.
+ */
+function countUsage(response: Response) {
+  const request = requests.getStore();
+  const origin = currentActor()?.origin;
+  if (!request || response.status >= 400 || (origin !== "person" && origin !== "customer")) return;
+  const counting = recordRequest(currentBusiness(), request.path);
+  if (counting) waitUntil(counting);
+}
+
 function handled<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>, args: Args) {
   return withAuditContext(() =>
     withTenantContext(async () => {
       try {
-        return await handler(...args);
+        const response = await handler(...args);
+        countUsage(response);
+        return response;
       } catch (error) {
-        if (error instanceof HttpError)
-          return NextResponse.json(
-            { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-            { status: error.status },
-          );
+        if (error instanceof HttpError) return errorResponse(error);
         if (error instanceof TenantError) {
           console.error(error);
           return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });

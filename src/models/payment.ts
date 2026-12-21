@@ -18,7 +18,8 @@ const schema = new Schema({
 });
 
 schema.plugin(basePlugin, { level: "business", audit: { label: (p) => `Payment of ${String(p.amountKobo)} kobo` } });
-schema.index({ businessId: 1, invoiceId: 1 });
+// An invoice's payments, newest first (pagePayments).
+schema.index({ businessId: 1, invoiceId: 1, date: -1, _id: -1 });
 schema.index({ businessId: 1, customerId: 1, date: 1 });
 
 export type Payment = InferSchemaType<typeof schema> & BusinessBase;

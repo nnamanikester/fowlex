@@ -9,9 +9,12 @@ import { type AdminUser, ipOf, setAdmin, withAdminContext } from "./context";
 import { type AdminAction, canAdmin } from "./permissions";
 import { ADMIN_COOKIE, isAdminHost, verifyAdminSession } from "./session";
 import { setActor, withAuditContext } from "@/lib/audit/context";
-import { HttpError } from "@/lib/auth/guard";
+import { errorResponse, HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { tagRequest } from "@/lib/observability/tags";
 import { asPlatform, TenantError } from "@/lib/tenancy/context";
+import { PasskeyModel } from "@/models/passkey";
+import { adminDeviceOpen } from "./devices";
 import { type AdminRole, PlatformUserModel } from "@/models/platform-user";
 
 export type { AdminUser };
@@ -42,8 +45,11 @@ async function lookUpAdmin(): Promise<AdminUser | null> {
     sessionVersion: 1,
     totpEnabledAt: 1,
   }).lean();
-  if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion || !user.totpEnabledAt)
-    return null;
+  if (!user || user.status !== "active" || user.sessionVersion !== claims.sessionVersion) return null;
+  // A device signed out from My account holds no session.
+  if (!(await adminDeviceOpen(claims.sessionId, String(user._id)))) return null;
+  // A strong second step in use: an authenticator, or a passkey.
+  if (!user.totpEnabledAt && !(await PasskeyModel.exists({ ownerType: "platform", ownerId: user._id }))) return null;
   return { id: String(user._id), name: user.name, email: user.email, role: user.role as AdminRole };
 }
 
@@ -58,6 +64,8 @@ export async function requireAdmin(): Promise<AdminUser> {
   // records are logged in its trail as Fowlex's.
   setAdmin(admin);
   setActor({ id: null, name: `${admin.name} (Fowlex)`, origin: "system" });
+  // What this request reports to Sentry (when it's on): the staff member's id, from the console.
+  await tagRequest({ userId: admin.id, app: "console" });
   return admin;
 }
 
@@ -106,11 +114,7 @@ export function adminRoute<Args extends unknown[]>(handler: (...args: Args) => P
             if (!isAdminHost(request.get("host"))) throw new HttpError(404, "not_found", "Not found.");
             return await handler(...args);
           } catch (error) {
-            if (error instanceof HttpError)
-              return NextResponse.json(
-                { error: { code: error.code, message: error.message, field: error.field, details: error.details } },
-                { status: error.status },
-              );
+            if (error instanceof HttpError) return errorResponse(error);
             if (error instanceof TenantError) {
               console.error(error);
               return NextResponse.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });

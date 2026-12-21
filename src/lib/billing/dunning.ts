@@ -1,8 +1,10 @@
 import { withoutSuspended } from "@/lib/businesses/standing";
+import { noteJobFailure } from "@/lib/tenancy/jobs";
 import "server-only";
 
 import { platformSettings } from "./platform";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
+import { noteHealth } from "@/lib/admin/businesses";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
@@ -13,7 +15,8 @@ import { UserModel } from "@/models/user";
 
 /**
  * When a charge for the subscription fails (a renewal, or a trial's end), it is tried again after
- * 1, 3 and 5 days, counted from the first failure's day in Lagos; each retry has its own reference
+ * PlatformSettings.retryDays (1, 3 and 5 days unless the console changes them), counted from the first
+ * failure's day in Lagos; each retry has its own reference
  * (`sub_<id>_<yyyymmdd>_r<n>`, src/lib/billing/charge.ts), so none charges twice. The owners are
  * emailed each time, with the way to pay now; the app shows a banner while it's due.
  *
@@ -21,7 +24,6 @@ import { UserModel } from "@/models/user";
  * (read_only). Paying at any point (a retry that works, or checkout on the billing page) makes it
  * active at once (applyPaid clears all of this).
  */
-export const RETRY_DAYS = [1, 3, 5] as const;
 
 /** The start of a Lagos day (UTC+1, no daylight saving), so the daily job meets it whatever minute it runs. */
 export const lagosDayStart = (day: string) => new Date(`${day}T00:00:00+01:00`);
@@ -67,6 +69,8 @@ export async function onChargeFailed(
   await connectDb();
   const sub = await subscriptionOf(businessId);
   if (!sub) return null;
+  // Its last charge failed: at risk in the console's Businesses list.
+  await noteHealth(businessId, now);
   const tell = (nextTry: string | null, readOnlyOn: string | null) =>
     tellOwners(
       businessId,
@@ -74,10 +78,12 @@ export async function onChargeFailed(
       origin,
     );
 
+  // When to try again: the console's days (Settings, Billing), else 1, 3 and 5.
+  const { retryDays } = await platformSettings();
   if (attempt === 0) {
     if (sub.status === "past_due" || sub.status === "grace" || sub.status === "read_only") return null;
     const firstDay = lagosToday(now);
-    const nextTry = addDays(firstDay, RETRY_DAYS[0]);
+    const nextTry = addDays(firstDay, retryDays[0]);
     const moved = await moveSubscription(
       businessId,
       "past_due",
@@ -90,8 +96,8 @@ export async function onChargeFailed(
 
   if (sub.status !== "past_due" || (sub.retriesDone ?? 0) >= attempt) return null;
   const firstDay = lagosToday(sub.pastDueSince ?? now);
-  if (attempt < RETRY_DAYS.length) {
-    const nextTry = addDays(firstDay, RETRY_DAYS[attempt]);
+  if (attempt < retryDays.length) {
+    const nextTry = addDays(firstDay, retryDays[attempt]);
     const moved = await moveSubscription(
       businessId,
       "past_due",
@@ -150,10 +156,10 @@ export async function runDunning(
     await inBusiness(sub.businessId, async () => {
       await retry(sub.businessId, (sub.retriesDone ?? 0) + 1);
       retried++;
-    }).catch((error) => console.error("[billing] retrying", String(sub.businessId), error));
+    }).catch((error) => noteJobFailure(String(sub.businessId), error, "billing: retrying"));
   for (const sub of await withoutSuspended(overdue))
     await inBusiness(sub.businessId, async () => {
       if (await endGrace(sub.businessId, now, origin)) readOnly++;
-    }).catch((error) => console.error("[billing] ending grace", String(sub.businessId), error));
+    }).catch((error) => noteJobFailure(String(sub.businessId), error, "billing: ending grace"));
   return { retried, readOnly };
 }

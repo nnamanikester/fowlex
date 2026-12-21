@@ -6,6 +6,7 @@ import { adminAction } from "./audit";
 import { currentAdmin } from "./context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { SUPPORT_TOPICS, type SupportTopic } from "@/lib/help/support-topics";
 import { workOutEntitlements } from "@/lib/plans/entitlements";
 import { LIMIT_KEYS, LIMITS } from "@/lib/plans/features";
@@ -22,6 +23,8 @@ import { FarmModel } from "@/models/farm";
 import { HouseModel } from "@/models/house";
 import { SupportRequestModel } from "@/models/support-request";
 import { UserModel } from "@/models/user";
+import { AccountModel } from "@/models/account";
+import { twoStepOn } from "./two-step-reset";
 import { WalletSecurityModel } from "@/models/wallet-security";
 
 /**
@@ -50,7 +53,10 @@ export async function businessProfile(id: string) {
     const business = await businessOrNotFound(id);
     const businessId = String(business._id);
     const [people, farms, houses, support, notes, invoices, security, entitlements, wallet] = await Promise.all([
-      UserModel.find({ businessId, role: { $ne: "customer" } }, { name: 1, email: 1, role: 1, status: 1, createdAt: 1 })
+      UserModel.find(
+        { businessId, role: { $ne: "customer" } },
+        { name: 1, email: 1, role: 1, status: 1, createdAt: 1, accountId: 1 },
+      )
         .sort({ createdAt: 1 })
         .lean(),
       FarmModel.find({ businessId }, { name: 1, status: 1, createdAt: 1 }).sort({ createdAt: 1 }).lean(),
@@ -74,7 +80,15 @@ export async function businessProfile(id: string) {
       workOutEntitlements(businessId),
       businessWallet(businessId),
     ]);
-    const lines = await transactionsOf(wallet._id, 20);
+    const [lines, twoStep, withPhotos] = await Promise.all([
+      transactionsOf(wallet._id, 20),
+      twoStepOn(people.map((p) => p.accountId)),
+      AccountModel.find(
+        { _id: { $in: people.map((p) => p.accountId) }, photoAt: { $ne: null } },
+        { photoAt: 1 },
+      ).lean(),
+    ]);
+    const photos = new Map(withPhotos.map((a) => [String(a._id), a.photoAt as Date]));
     const housesOf = new Map<string, number>();
     for (const h of houses) housesOf.set(String(h.farmId), (housesOf.get(String(h.farmId)) ?? 0) + 1);
     const usage = await Promise.all(
@@ -109,6 +123,10 @@ export async function businessProfile(id: string) {
         role: p.role,
         status: p.status,
         since: iso(p.createdAt),
+        twoStep: twoStep.has(String(p.accountId)),
+        photo: photos.get(String(p.accountId))
+          ? `/api/businesses/${businessId}/people/${String(p._id)}/photo?v=${photos.get(String(p.accountId))!.getTime()}`
+          : null,
       })),
       farms: farms.map((f) => ({
         id: String(f._id),
@@ -255,29 +273,35 @@ const TONES: Record<string, TimelineEntry["tone"]> = {
 };
 
 /**
- * Everything that happened to a business, newest first: every change Fowlex's staff made in the
- * console (with who and why), its payments to Fowlex (paid, failed, refunded), its invoices, its
- * support messages, and its sign-up. At most `limit`.
+ * A page of everything that happened to a business, newest first, with the total: every change
+ * Fowlex's staff made in the console (with who and why), its payments to Fowlex (paid, failed,
+ * refunded), its invoices, its support messages, and its sign-up. Each source is read newest first
+ * only as far as the page reaches, and the four are merged.
  */
-export async function businessTimeline(id: string, limit = 200): Promise<TimelineEntry[]> {
+export async function businessTimeline(id: string, ask: Partial<PageAsk> = {}): Promise<Paged<TimelineEntry>> {
   await connectDb();
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  // The newest rows of each source that could be on this page.
+  const reach = skipOf(want) + want.size;
   return asPlatform(async () => {
     const business = await businessOrNotFound(id);
     const businessId = business._id;
-    const [audits, payments, invoices, support] = await Promise.all([
-      AdminAuditModel.find({ "target.businessId": businessId }).sort({ at: -1 }).limit(limit).lean(),
-      BillingPaymentModel.find({ businessId, kind: "subscription", status: { $ne: "pending" } })
-        .sort({ createdAt: -1 })
-        .limit(limit)
-        .lean(),
+    const paid = { businessId, kind: "subscription" as const, status: { $ne: "pending" as const } };
+    const [audits, payments, invoices, support, ...counts] = await Promise.all([
+      AdminAuditModel.find({ "target.businessId": businessId }).sort({ at: -1, _id: -1 }).limit(reach).lean(),
+      BillingPaymentModel.find(paid).sort({ createdAt: -1, _id: -1 }).limit(reach).lean(),
       BillingInvoiceModel.find({ businessId }, { number: 1, totalKobo: 1, issuedAt: 1 })
-        .sort({ issuedAt: -1 })
-        .limit(limit)
+        .sort({ issuedAt: -1, _id: -1 })
+        .limit(reach)
         .lean(),
       SupportRequestModel.find({ businessId }, { number: 1, topic: 1, name: 1, createdAt: 1 })
-        .sort({ createdAt: -1 })
-        .limit(limit)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(reach)
         .lean(),
+      AdminAuditModel.countDocuments({ "target.businessId": businessId }),
+      BillingPaymentModel.countDocuments(paid),
+      BillingInvoiceModel.countDocuments({ businessId }),
+      SupportRequestModel.countDocuments({ businessId }),
     ]);
     const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
     const entries: TimelineEntry[] = [
@@ -341,6 +365,8 @@ export async function businessTimeline(id: string, limit = 200): Promise<Timelin
           ]
         : []),
     ];
-    return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit);
+    const total = counts.reduce((n, c) => n + c, 0) + (business.createdAt ? 1 : 0);
+    const sorted = entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return pagedOf(sorted.slice(skipOf(want), reach), total, want);
   });
 }

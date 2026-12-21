@@ -2,9 +2,11 @@ import { type HydratedDocument, type InferSchemaType, model, models, Schema, typ
 
 import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
-import { SUPPORT_STATUSES, SUPPORT_TOPICS } from "@/lib/help/support-topics";
+import { SUPPORT_PRIORITIES, SUPPORT_STATUSES, SUPPORT_TOPICS } from "@/lib/help/support-topics";
 
 export {
+  SUPPORT_PRIORITIES,
+  type SupportPriority,
   SUPPORT_STATUSES,
   SUPPORT_TOPIC_KEYS,
   SUPPORT_TOPICS,
@@ -66,10 +68,33 @@ const schema = new Schema({
   },
   lastMessageAt: { type: Date, default: () => new Date() },
   resolvedAt: { type: Date, default: null },
+  /** How soon it needs an answer (src/lib/help/sla.ts): urgent, high, normal or low. */
+  priority: { type: String, enum: SUPPORT_PRIORITIES, default: "normal" },
+  /** Staff's own labels, lowercase ("paystack", "bug"). */
+  tags: { type: [String], default: [] },
+  /** When Fowlex first answered; null until then. */
+  firstResponseAt: { type: Date, default: null },
+  /**
+   * When it became Fowlex's turn to answer: the person's last message while it's open, so the
+   * reply timer runs from there. Null when it's the person's turn or it's resolved.
+   */
+  awaitingSince: { type: Date, default: null },
+  /** Which staff have read it, and when: newer messages from the person make it unread again. */
+  seenBy: {
+    type: [new Schema({ adminId: Schema.Types.ObjectId, at: Date }, { _id: false })],
+    default: [],
+  },
+  /** When the person last read the conversation in the app: Fowlex's replies after it are new to them. */
+  personSeenAt: { type: Date, default: null },
 });
 schema.plugin(basePlugin, { level: "business", audit: false });
 schema.index({ status: 1, lastMessageAt: -1 });
+schema.index({ status: 1, "assignee.id": 1, awaitingSince: 1 });
 schema.index({ businessId: 1, accountId: 1, createdAt: -1 });
+/** A person's own conversations, newest first (Help → Your messages). */
+schema.index({ businessId: 1, accountId: 1, lastMessageAt: -1, _id: -1 });
+// A business's messages, newest first (the console's timeline of the business).
+schema.index({ businessId: 1, createdAt: -1 });
 schema.index({ number: 1 }, { unique: true });
 
 export type SupportRequest = InferSchemaType<typeof schema> & BusinessBase;

@@ -167,24 +167,35 @@ describe("when the banner shows", () => {
   const NOW = Date.UTC(2026, 11, 15);
   const phone: BannerState = {
     env: at(UA.iphone26),
-    known: false,
+    installedHere: false,
     now: NOW,
     snoozedUntil: null,
-    visits: 2,
     pages: 2,
     shownOn: null,
     path: "/batches",
   };
 
-  it("on a later visit, after the first page, on a phone that hasn't added it", () => {
+  it("from the second page of the first visit, on a phone that hasn't added it", () => {
     expect(bannerShows(phone)).toBe(true);
-    expect(bannerShows({ ...phone, visits: 1 })).toBe(false);
+    // Never the first thing they see.
     expect(bannerShows({ ...phone, pages: 1 })).toBe(false);
+    expect(bannerShows({ ...phone, pages: 7 })).toBe(true);
     expect(bannerShows({ ...phone, env: null })).toBe(false);
     expect(bannerShows({ ...phone, env: at(UA.desktopChrome) })).toBe(false);
+    // Running from the home screen now.
     expect(bannerShows({ ...phone, env: at(UA.iphone26, { standalone: true }) })).toBe(false);
-    // They've opened it from a home screen before (on this phone or another).
-    expect(bannerShows({ ...phone, known: true })).toBe(false);
+  });
+
+  it("on every Safari and iOS browser that can add it: Safari 26, older Safari, iPad, Chrome", () => {
+    for (const ua of [UA.iphone26, UA.iphone26_2, UA.iphone18, UA.ipad, UA.chromeIos])
+      expect(bannerShows({ ...phone, env: at(ua, { maxTouchPoints: 5 }) })).toBe(true);
+  });
+
+  it("per phone: hidden where Fowlex already runs from the home screen, shown on another phone", () => {
+    // This phone has run it from its home screen.
+    expect(bannerShows({ ...phone, installedHere: true })).toBe(false);
+    // The person installed it on another phone: this one has no icon yet, so it still shows.
+    expect(bannerShows({ ...phone, installedHere: false })).toBe(true);
   });
 
   it("not for 14 days after Not now", () => {
@@ -207,10 +218,10 @@ describe("when the banner shows", () => {
     expect(bannerShows({ ...phone, path: "/logbook" })).toBe(true);
   });
 
-  it("after a saved log: on a later visit, once, and not while snoozed", () => {
-    const rest = { env: phone.env, known: false, now: NOW, snoozedUntil: null, visits: 2, shownOn: null };
+  it("after a saved log: once, not where it's installed, and not while snoozed", () => {
+    const rest = { env: phone.env, installedHere: false, now: NOW, snoozedUntil: null, shownOn: null };
     expect(afterLogShows(rest)).toBe(true);
-    expect(afterLogShows({ ...rest, visits: 1 })).toBe(false);
+    expect(afterLogShows({ ...rest, installedHere: true })).toBe(false);
     expect(afterLogShows({ ...rest, shownOn: "/batches" })).toBe(false);
     expect(afterLogShows({ ...rest, shownOn: AFTER_LOG })).toBe(true);
     expect(afterLogShows({ ...rest, snoozedUntil: snoozeUntil(NOW) })).toBe(false);

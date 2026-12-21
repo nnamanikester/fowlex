@@ -12,6 +12,7 @@ import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, StackChart, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
@@ -29,8 +30,9 @@ import {
   type SalesInsights,
   soldOn,
 } from "@/lib/sales/insights";
-import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
-import type { OrderView } from "@/lib/sales/service";
+import { ORDER_SORTS, ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
+import type { OrderSums, OrderView } from "@/lib/sales/service";
+import type { Paged } from "@/lib/paging";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
@@ -44,11 +46,16 @@ const n = (x: number) => x.toLocaleString("en-NG");
 /**
  * Sales: first what was sold (birds and money against the period before, prices, how orders came
  * in and how customers paid, what's still to deliver, and the next 30 days from the batches
- * heading to sale), then every order in the period, and every one still to deliver, in a table.
+ * heading to sale), then every order in the period, and every one still to deliver, in a table
+ * the server pages (its filters and page in the address).
  */
 export function SalesBoard({
   insights: s,
   orders,
+  sums,
+  anyOrders,
+  filters,
+  opened,
   walkInIds,
   methods,
   coming,
@@ -61,12 +68,19 @@ export function SalesBoard({
   chicksInStock = 0,
   today,
   canWrite,
-  openId,
   top,
   bottom,
 }: {
   insights: SalesInsights;
-  orders: OrderView[];
+  /** The page of orders shown: the period's, and every one still to deliver. */
+  orders: Paged<OrderView>;
+  /** Birds and money over every order the filters match, for the table's totals row. */
+  sums: OrderSums;
+  /** Whether the business has any order at all (an empty list then says "No orders yet"). */
+  anyOrders: boolean;
+  filters: OrderFilterValues;
+  /** An order to open at once (from the new-order email), fetched on its own. */
+  opened?: OrderView | null;
   walkInIds: string[];
   methods: Record<PaymentMethod, number>;
   coming: ComingSale[];
@@ -80,8 +94,6 @@ export function SalesBoard({
   chicksInStock?: number;
   today: string;
   canWrite: boolean;
-  /** An order to open at once (from the new-order email). */
-  openId?: string;
   /** Sell now, above both views. */
   top?: React.ReactNode;
   /** The order page and price list, under the list. */
@@ -90,7 +102,7 @@ export function SalesBoard({
   // Without analytics in the plan, the list is the page.
   view = useAnalyticsView(view);
   const router = useRouter();
-  const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
+  const [open, setOpen] = React.useState<OrderView | "new" | null>(opened ?? null);
   const reason = !customers.length
     ? "Add a customer first."
     : !batches.length && !eggTrays && !chicksInStock
@@ -101,8 +113,6 @@ export function SalesBoard({
       <Plus /> New order
     </Button>
   ) : undefined;
-  // The period's orders, and every one still to deliver whatever its day.
-  const listed = orders.filter((o) => o.status === "pending" || (soldOn(o) >= period.from && soldOn(o) <= period.to));
 
   return (
     <div className="space-y-4">
@@ -122,16 +132,18 @@ export function SalesBoard({
       ) : (
         <>
           <OrderTable
-            orders={listed}
+            orders={orders.rows}
+            sums={sums}
             walkIn={new Set(walkInIds)}
             onOpen={setOpen}
+            filters={filters}
             empty={
               <Panel>
                 <EmptyState
                   icon={<ShoppingCart />}
-                  title={orders.length ? "No orders in this period" : "No orders yet"}
+                  title={anyOrders ? "No orders in this period" : "No orders yet"}
                   description={
-                    orders.length
+                    anyOrders
                       ? "Choose a longer period to see more."
                       : "Book what a customer is buying: which batch, how many birds and the day. Delivered, the birds come off the batch."
                   }
@@ -140,6 +152,7 @@ export function SalesBoard({
               </Panel>
             }
           />
+          <ListPager page={orders.page} size={orders.size} total={orders.total} />
           {bottom}
         </>
       )}
@@ -317,33 +330,40 @@ function Analytics({
   );
 }
 
+/** The Sales list's search and filters, as the address has them. */
+export type OrderFilterValues = { status?: OrderStatus; channel?: Channel; farm?: string; q?: string };
+
+/**
+ * One page of orders, in the server's order (still to deliver first, soonest first, then newest,
+ * or the column chosen). Its search, filters and order are the server's: each change asks for
+ * page 1 of what matches, and Export CSV downloads every order that matches.
+ */
 export function OrderTable({
   orders,
+  sums,
   walkIn,
   onOpen,
   empty,
+  filters,
 }: {
   orders: OrderView[];
+  /** Birds and money over every order the filters match (the totals row), not the page. */
+  sums: OrderSums;
   walkIn: Set<string>;
   onOpen: (o: OrderView) => void;
   empty: React.ReactNode;
+  filters: OrderFilterValues;
 }) {
-  const [status, setStatus] = React.useState<OrderStatus | "">("");
-  const [channel, setChannel] = React.useState<Channel | "">("");
+  const { go } = useListParams();
+  // Number, day, total and status sort every order on the server; Export CSV is every one that matches.
+  const server = useListSort(ORDER_SORTS, "/api/sales/csv");
   // With more than one farm, each order says whose birds it sells (its batch lines' farms).
   const { farms } = useWorkspace();
-  const [farm, setFarm] = React.useState("");
   const farmsOf = (o: OrderView) =>
     (o.farmIds ?? [])
       .map((id) => farmNameOf(farms, id))
       .filter(Boolean)
       .join(", ");
-  const shown = orders.filter(
-    (o) =>
-      (!status || o.status === status) &&
-      (!channel || channelOf(o, walkIn) === channel) &&
-      (!farm || (o.farmIds ?? []).includes(farm)),
-  );
   const columns: Column<OrderView>[] = [
     {
       id: "customer",
@@ -395,8 +415,8 @@ export function OrderTable({
       ),
       sortValue: (o) => orderBirds(o),
       csv: (o) => orderBirds(o),
-      total: (rows) => n(rows.reduce((t, o) => t + orderBirds(o), 0)),
-      totalCsv: (rows) => rows.reduce((t, o) => t + orderBirds(o), 0),
+      total: () => n(sums.birds),
+      totalCsv: () => sums.birds,
     },
     {
       id: "channel",
@@ -444,8 +464,8 @@ export function OrderTable({
       ),
       sortValue: (o) => o.totalKobo,
       csv: (o) => o.totalKobo / 100,
-      total: (rows) => formatNaira(rows.reduce((t, o) => t + o.totalKobo, 0)),
-      totalCsv: (rows) => rows.reduce((t, o) => t + o.totalKobo, 0) / 100,
+      total: () => formatNaira(sums.totalKobo),
+      totalCsv: () => sums.totalKobo / 100,
     },
     {
       id: "status",
@@ -458,30 +478,33 @@ export function OrderTable({
   return (
     <DataTable
       label="Orders"
-      rows={shown}
+      rows={orders}
       columns={columns}
       getRowId={(o) => o.id}
-      searchPlaceholder="Search by customer or number"
-      initialSort={{ id: "date", dir: "desc" }}
+      search={false}
+      pageSize={Math.max(orders.length, 1)}
       csv={{ filename: "fowlex-orders" }}
+      server={server}
       onRowClick={onOpen}
       rowLabel={(o) => `Open ${o.number}, ${o.customerName}`}
-      filtered={shown.length < orders.length}
+      filtered={!!(filters.status || filters.channel || filters.farm || filters.q)}
+      filterCount={[filters.status, filters.channel, filters.farm].filter(Boolean).length}
       toolbar={
         <>
+          <ListSearch label="Search orders" placeholder="Search by customer or number" />
           <FilterMenu
             label="Status"
-            value={status}
-            onChange={setStatus}
+            value={filters.status ?? ""}
+            onChange={(v) => go({ status: v || undefined })}
             options={ORDER_STATUSES.map((x) => ({ value: x, label: ORDER_STATUS_LABELS[x] }))}
           />
           <FilterMenu
             label="Came in"
-            value={channel}
-            onChange={setChannel}
+            value={filters.channel ?? ""}
+            onChange={(v) => go({ channel: v || undefined })}
             options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
           />
-          <FarmFilter value={farm} onChange={setFarm} />
+          <FarmFilter value={filters.farm ?? ""} onChange={(v) => go({ farm: v || undefined })} />
         </>
       }
       empty={empty}

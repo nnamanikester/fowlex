@@ -117,7 +117,7 @@ export function csvOf(docs: unknown[], collection = "") {
   );
 }
 
-const README = (file: ExportFile, name: string) =>
+const README = (file: ExportFile, name: string, documents: string[] = []) =>
   [
     `Everything ${name} keeps on Fowlex, exported ${lagosTime(file.exportedAt)} (Lagos time).`,
     "",
@@ -129,17 +129,25 @@ const README = (file: ExportFile, name: string) =>
     ...Object.entries(file.collections).map(
       ([c, docs]) => `  ${fileNameOf(c)}: ${docs.length} record${docs.length === 1 ? "" : "s"}`,
     ),
+    ...(documents.length
+      ? [
+          "",
+          "Documents (PDFs of invoices, statements, payslips and Fowlex's invoices, and the receipts attached to expenses):",
+          ...documents.map((d) => `  ${d}`),
+        ]
+      : []),
     "",
   ].join("\r\n");
 
-/** The .zip a business is sent. */
-export function exportZip(file: ExportFile, name: string) {
+/** The .zip a business is sent, with any `documents` (PDFs, receipts) by their path in it. */
+export function exportZip(file: ExportFile, name: string, documents: Record<string, Uint8Array> = {}) {
   const files: Record<string, Uint8Array> = {
-    "README.txt": strToU8(README(file, name)),
+    "README.txt": strToU8(README(file, name, Object.keys(documents))),
     "business.csv": strToU8(csvOf([file.business])),
   };
   for (const [collection, docs] of Object.entries(file.collections))
     files[fileNameOf(collection)] = strToU8(csvOf(docs, collection));
   files["everything.json"] = strToU8(JSON.stringify(file, null, 2));
+  for (const [path, bytes] of Object.entries(documents)) files[path] = bytes;
   return zipSync(files, { level: 6, mtime: new Date(file.exportedAt) });
 }

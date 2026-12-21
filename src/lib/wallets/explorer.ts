@@ -5,9 +5,15 @@ import { Types } from "mongoose";
 import { netOf } from "./ledger";
 import { walletMode } from "./mode";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { asPlatform } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
-import { TX_CATEGORIES, TX_STATUSES, WalletTransactionModel } from "@/models/wallet-transaction";
+import {
+  TX_CATEGORIES,
+  TX_STATUSES,
+  type WalletTransactionDoc,
+  WalletTransactionModel,
+} from "@/models/wallet-transaction";
 
 /**
  * The money ledger in the console (plan step 7.6), read only, in this server's mode (test money and
@@ -76,33 +82,39 @@ export async function searchLedger(query: LedgerQuery = {}, limit = LEDGER_PAGE)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean();
-    const page = lines.slice(0, limit);
-    const ids = [...new Set(page.map((l) => String(l.businessId ?? "")).filter(Boolean))];
-    const names = new Map(
-      (await BusinessModel.find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, { name: 1 }).lean()).map(
-        (b) => [String(b._id), b.name],
-      ),
-    );
-    const rows: LedgerRow[] = page.map((l) => ({
-      id: String(l._id),
-      at: l.createdAt.toISOString(),
-      owner: l.ownerType as LedgerRow["owner"],
-      ownerName: l.ownerType === "platform" ? "Fowlex" : (names.get(String(l.businessId)) ?? "A business"),
-      businessId: l.businessId ? String(l.businessId) : null,
-      direction: l.direction as LedgerRow["direction"],
-      amountKobo: l.amount,
-      // What the line charged: the gap between the money and what it did to the balance.
-      chargeKobo: Math.abs(netOf(l) - (l.direction === "credit" ? l.amount : -l.amount)),
-      netKobo: netOf(l),
-      category: l.category,
-      status: l.status,
-      reference: l.reference,
-      purpose: l.purpose,
-      counterparty: l.counterparty?.name ?? "",
-      failure: l.failure,
-    }));
+    const rows = await rowsOf(lines.slice(0, limit));
     return { rows, next: lines.length > limit ? rows.at(-1)!.at : null };
   });
+}
+
+type Line = WalletTransactionDoc;
+
+/** Ledger lines as the console shows them, each business by its name. */
+async function rowsOf(page: Line[]): Promise<LedgerRow[]> {
+  const ids = [...new Set(page.map((l) => String(l.businessId ?? "")).filter(Boolean))];
+  const names = new Map(
+    (await BusinessModel.find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, { name: 1 }).lean()).map(
+      (b) => [String(b._id), b.name],
+    ),
+  );
+  return page.map((l) => ({
+    id: String(l._id),
+    at: l.createdAt.toISOString(),
+    owner: l.ownerType as LedgerRow["owner"],
+    ownerName: l.ownerType === "platform" ? "Fowlex" : (names.get(String(l.businessId)) ?? "A business"),
+    businessId: l.businessId ? String(l.businessId) : null,
+    direction: l.direction as LedgerRow["direction"],
+    amountKobo: l.amount,
+    // What the line charged: the gap between the money and what it did to the balance.
+    chargeKobo: Math.abs(netOf(l) - (l.direction === "credit" ? l.amount : -l.amount)),
+    netKobo: netOf(l),
+    category: l.category,
+    status: l.status,
+    reference: l.reference,
+    purpose: l.purpose,
+    counterparty: l.counterparty?.name ?? "",
+    failure: l.failure,
+  }));
 }
 
 export type FeeRate = { category: string; count: number; amountKobo: number; feeKobo: number; ratePercent: number };
@@ -138,8 +150,20 @@ export async function feeRates(from: Date, to: Date): Promise<FeeRate[]> {
   });
 }
 
-/** Payouts and withdrawals Paystack didn't send, newest first, with why. */
-export async function failedTransfers(limit = 50) {
-  const { rows } = await searchLedger({ status: "failed" }, 200);
-  return rows.filter((r) => r.category === "payout" || r.category === "withdrawal").slice(0, limit);
+/** A page of the payouts and withdrawals Paystack didn't send, newest first, with why, and the total. */
+export async function failedTransfers(ask: Partial<PageAsk> = {}): Promise<Paged<LedgerRow>> {
+  await connectDb();
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  return asPlatform(async () => {
+    const filter = {
+      mode: walletMode(),
+      status: "failed" as const,
+      category: { $in: ["payout" as const, "withdrawal" as const] },
+    };
+    const [lines, total] = await Promise.all([
+      WalletTransactionModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skipOf(want)).limit(want.size).lean(),
+      WalletTransactionModel.countDocuments(filter),
+    ]);
+    return pagedOf(await rowsOf(lines), total, want);
+  });
 }

@@ -296,6 +296,17 @@ describe("changing plan", () => {
     expect(await refusal(startCheckout(trial.ada, same, APP))).toMatchObject({ code: "nothing_to_change" });
   });
 
+  it("lets a trial that only reads (over with no card, or waiting for one) pay for its own plan", async () => {
+    mockPaystack();
+    const same = { plan: "starter", interval: "monthly", farms: 1 };
+    const ended = await paying({ status: "trialing", card: false });
+    await SubscriptionModel.updateOne({ businessId: ended.ada.businessId }, { trialEndsAt: new Date(Date.now() - 1) });
+    expect(await startCheckout(ended.ada, same, APP)).toMatchObject({ paid: false, url: expect.any(String) });
+    const waiting = await paying({ status: "trialing", card: false });
+    await SubscriptionModel.updateOne({ businessId: waiting.ada.businessId }, { trialAwaitingCard: true });
+    expect(await startCheckout(waiting.ada, same, APP)).toMatchObject({ paid: false, url: expect.any(String) });
+  });
+
   it("on a trial, the trial carries on with the new choice, charging nothing", async () => {
     const calls = mockPaystack();
     const { ada } = await paying({ status: "trialing" });

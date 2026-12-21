@@ -4,11 +4,21 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WithdrawSection } from "./withdraw-section";
+import { CanChangeProvider } from "@/lib/read-only";
 import type { WithdrawalView, WithdrawPanel } from "@/lib/wallets/withdrawals";
+
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: nav.replace, refresh: vi.fn() }),
+  usePathname: () => "/wallet",
+  useSearchParams: () => new URLSearchParams(nav.search),
+}));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.search = "";
+  nav.replace.mockReset();
 });
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -53,11 +63,18 @@ const PANEL: WithdrawPanel = {
   financeMayWithdraw: false,
   approvalAboveKobo: 5_000_000,
   rules: RULES,
-  withdrawals: [
-    { ...WITHDRAWAL, canApprove: true },
-    { ...WITHDRAWAL, id: "w0", status: "success", canApprove: false },
-  ],
+  waiting: [{ ...WITHDRAWAL, canApprove: true }],
+  withdrawals: {
+    rows: [
+      { ...WITHDRAWAL, canApprove: true },
+      { ...WITHDRAWAL, id: "w0", status: "success", canApprove: false },
+    ],
+    total: 2,
+    page: 1,
+    size: 20,
+  },
 };
+const NONE: WithdrawPanel["withdrawals"] = { rows: [], total: 0, page: 1, size: 20 };
 const CHARGES = {
   kind: "payout",
   currency: "NGN",
@@ -120,15 +137,21 @@ describe("withdrawing from the wallet", () => {
   });
 
   it("says why it can't withdraw yet: the bank's 48 hours, no PIN, frozen", async () => {
-    server({ ...PANEL, bankReadyAt: "2026-12-17T09:00:00.000Z", withdrawals: [] });
+    server({ ...PANEL, bankReadyAt: "2026-12-17T09:00:00.000Z", withdrawals: NONE, waiting: [] });
     render(<WithdrawSection />);
     expect(await screen.findByText(/withdrawals start/, { selector: "p" })).toBeTruthy();
     cleanup();
-    server({ ...PANEL, pin: { set: false, lockedUntil: null }, withdrawals: [] });
+    server({ ...PANEL, pin: { set: false, lockedUntil: null }, withdrawals: NONE, waiting: [] });
     render(<WithdrawSection />);
     expect(await screen.findByText("Set your withdrawal PIN first.", { selector: "p" })).toBeTruthy();
     cleanup();
-    server({ ...PANEL, frozen: "Fowlex has paused withdrawals for your business.", bank: null, withdrawals: [] });
+    server({
+      ...PANEL,
+      frozen: "Fowlex has paused withdrawals for your business.",
+      bank: null,
+      withdrawals: NONE,
+      waiting: [],
+    });
     render(<WithdrawSection />);
     expect(await screen.findByText("Fowlex has paused withdrawals for your business.", { selector: "p" })).toBeTruthy();
     expect(screen.getByText("Not added yet.")).toBeTruthy();
@@ -200,10 +223,74 @@ describe("withdrawing from the wallet", () => {
   });
 
   it("finance without permission sees the account but no Withdraw", async () => {
-    server({ ...PANEL, can: { withdraw: false, manage: false }, withdrawals: [] });
+    server({ ...PANEL, can: { withdraw: false, manage: false }, withdrawals: NONE, waiting: [] });
     render(<WithdrawSection />);
     expect(await screen.findByText("CHIOMA EZE")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Withdraw/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Change the account/ })).toBeNull();
+  });
+
+  it("pages the withdrawals in the address, asking for the page it shows", async () => {
+    nav.search = "view=all&withdrawals=2";
+    const sent = server({
+      ...PANEL,
+      waiting: [],
+      withdrawals: { ...PANEL.withdrawals, rows: [PANEL.withdrawals.rows[1]], total: 41, page: 2 },
+    });
+    render(<WithdrawSection />);
+    expect(await screen.findByText("21–40")).toBeTruthy();
+    expect(sent[0].path).toBe("/api/wallet/withdrawals?page=2");
+    expect(screen.queryByRole("region", { name: "Waiting for you" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenCalledWith("/wallet?view=all&withdrawals=3", { scroll: false });
+  });
+});
+
+describe("while the business only reads", () => {
+  it("still withdraws, approves and sets the PIN; the bank account waits", async () => {
+    const blocked = vi.fn();
+    server();
+    render(
+      <CanChangeProvider value={{ canChange: false, blocked }}>
+        <WithdrawSection />
+      </CanChangeProvider>,
+    );
+    const withdraw = await screen.findByRole("button", { name: /^Withdraw/ });
+    expect(withdraw.getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Look and decide" }).getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reset the PIN" }).getAttribute("aria-disabled")).toBeNull();
+    const bank = screen.getByRole("button", { name: "Change the account" });
+    expect(bank.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(bank);
+    expect(blocked).toHaveBeenCalled();
+    fireEvent.click(withdraw);
+    const sheet = await screen.findByRole("dialog", { name: "Withdraw" });
+    type("Amount", "20,000", sheet);
+    // It asks for the PIN and the code, as ever: the read-only hint never comes up here.
+    fireEvent.click(within(sheet).getByRole("button", { name: /Withdraw ₦20,000.00/ }));
+    expect(within(sheet).getByText("Enter your PIN and the code from your email.")).toBeTruthy();
+    expect(blocked).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds its first bank account, so it can withdraw: the password and a code, as ever", async () => {
+    const blocked = vi.fn();
+    server(
+      { ...PANEL, bank: null, withdrawals: NONE, waiting: [] },
+      { "GET /api/banks": [{ code: "058", name: "GTBank" }] },
+    );
+    render(
+      <CanChangeProvider value={{ canChange: false, blocked }}>
+        <WithdrawSection />
+      </CanChangeProvider>,
+    );
+    const add = await screen.findByRole("button", { name: "Add the account" });
+    expect(add.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(add);
+    const sheet = await screen.findByRole("dialog", { name: "Bank account for withdrawals" });
+    const save = within(sheet).getAllByRole("button").at(-1)!;
+    // Waiting for the account, the password and the code: not for the subscription.
+    fireEvent.click(save);
+    expect(blocked).not.toHaveBeenCalled();
+    expect(within(sheet).getByText("Check the account, then enter your password and the code.")).toBeTruthy();
   });
 });

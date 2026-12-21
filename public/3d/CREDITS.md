@@ -1,0 +1,41 @@
+# 3D credits
+
+Every file under `public/3d`, and every image or model made for the site's 3D (`design/site/`, test
+fixtures): what it is, where it came from and under what licence. Add a row with every new asset
+(see `docs/marketing-3d.md`, step 10 of the pipeline). Only licences that allow commercial use: CC0,
+MIT, CC-BY (credited on the site), or made by Fowlex.
+
+## Served (`public/3d`)
+
+| File                                  | What it is                                                                                                                                                                                        | Source and steps                                                                                                                                                                                                                                                                  | Licence |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `farm.glb`                            | The farm kit (9.8): two houses of 3 m bays, gables, ground, road, office, store with feed bags, wall and gate, trees                                                                              | Modelled by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/farm-kit.py`), coloured from the palette atlas, light baked in Cycles (`bake.py`), compressed with gltf-transform (meshopt, ETC1S KTX2), 20 Dec 2026. No library assets.                           | Fowlex  |
+| `birds.glb`, `egg.glb`, `props/*.glb` | Kit 2 (9.9): chick, grower, broiler and layer with Idle, Peck and Walk; the hero egg and its Hatch clip; an egg tray, a plastic egg crate, a feed bag, a tube feeder, a bell drinker and a pickup | Modelled, rigged and animated by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/birds.py`, `egg.py`, `props.py`), coloured from the palette atlas, light baked in Cycles (`bake-objects.py`), compressed with gltf-transform, 20 Dec 2026. No library assets. | Fowlex  |
+
+## Not served
+
+| File                             | What it is                                                                    | Source and steps                                                                                                                                                                                                                                                                                  | Licence                                       |
+| -------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `src/lib/3d/fixtures/feeder.glb` | Hanging tube feeder: the 9.6 toolkit test, kept as the budget check's fixture | Concept image: Recraft (V4.1 raster), 18 Dec 2026. Model: TRELLIS v1 ([trellis-community/TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS)) from that image, 18 Dec 2026. Reduced in Blender 5.3 through the Blender MCP; compressed with gltf-transform (meshopt, KTX2 at 512²). | TRELLIS and the Space: MIT. Concept: Recraft. |
+
+## Design (`design/site/`, 9.7)
+
+Not served. Recraft images are made on Fowlex's Recraft account, Recraft V4.1 raster, from text prompts.
+
+| File                                  | What it is                                       | Source                                                    | Licence                         |
+| ------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- | ------------------------------- |
+| `board/1-house-interior.webp`         | Style frame: inside a house                      | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/2-birds.webp`                  | Style frame: chick, grower, broiler, brown layer | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/3-hero-egg.webp`               | Style frame: the hero egg and chick              | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/4-eggs.webp`                   | Style frame: trays and crates of 30 eggs         | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/5-feed-store.webp`             | Style frame: feed bags in the store (cropped)    | Recraft V4.1, text prompt; cropped to remove a red barn   | Recraft                         |
+| `board/6-pickup.webp`                 | Style frame: the pickup at golden hour           | Recraft V4.1, text prompt                                 | Recraft                         |
+| `board/7-gable-end.webp`              | Reference for 9.8: the gable end                 | Recraft V4.1 with the Fowlex V4 style, text prompt        | Recraft                         |
+| `palette.png`                         | The palette atlas                                | Made by Fowlex: `yarn 3d:palette`                         | Fowlex                          |
+| `kit-birds-egg/*.webp`                | Review renders of kit 2                          | Made by Fowlex: the baked kit in Blender, EEVEE, unlit    | Fowlex                          |
+| `kit-farm/*.webp`                     | Review renders of the farm kit                   | Made by Fowlex: the baked kit in Blender, EEVEE, unlit    | Fowlex                          |
+| `moods/*.webp`, `storyboard/*.webp`   | Blockout renders: four moods, the flock, aerial  | Made by Fowlex: `scripts/3d/blender/`, Blender 5.3, EEVEE | Fowlex                          |
+| `style-board.webp`, `storyboard.webp` | The boards                                       | Composed from the frames above                            | Recraft (its frames) and Fowlex |
+
+Not used: a Recraft V3 custom style made from three of the mood renders, and one frame made with it;
+it copied the blockout too literally. It was replaced by the V4 style made from the concept frames.

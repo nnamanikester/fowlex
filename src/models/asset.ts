@@ -27,7 +27,8 @@ const schema = new Schema(
 );
 
 schema.plugin(basePlugin, { level: "either", audit: { label: (a) => String(a.name) } });
-schema.index({ businessId: 1, purchasedOn: -1 });
+// The equipment list, newest first, a page at a time.
+schema.index({ businessId: 1, purchasedOn: -1, createdAt: -1 });
 schema.index(
   { expenseId: 1 },
   { unique: true, partialFilterExpression: { expenseId: { $type: "objectId" }, deletedAt: null } },

@@ -13,19 +13,28 @@ import { TableSkeleton } from "@/components/kit/skeletons";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress } from "@/components/tables/use-paged";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
 import { type FoundBusiness, useBusinessSearch } from "../../../_components/use-business-search";
 import type { JobView } from "@/lib/operations/jobs";
 import type { EmailView, Maintenance, RolloutRow, WebhookView } from "@/lib/operations/service";
+import type { Paged } from "@/lib/paging";
 import { FEATURE_KEYS, FEATURES } from "@/lib/plans/features";
 import { counted } from "@/lib/words";
 
 type State = {
   jobs: JobView[];
-  webhooks: WebhookView[];
-  email: { emails: EmailView[]; lastMonth: { sent: number; bounced: number; complained: number; failed: number } };
+  webhooks: Paged<WebhookView>;
+  email: { emails: Paged<EmailView>; lastMonth: { sent: number; bounced: number; complained: number; failed: number } };
   maintenance: Maintenance;
 };
+
+/** The query for one list's filter and page, as the address has them (page 1 left out). */
+const queryOf = (pairs: Record<string, string | number | undefined>) =>
+  new URLSearchParams(
+    Object.entries(pairs).filter((p): p is [string, string | number] => !!p[1] && p[1] !== 1) as [string, string][],
+  ).toString();
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -118,6 +127,11 @@ export function JobsPanel({ canRun }: { canRun: boolean }) {
                   }`}
               </span>
               {job.last?.ok === false && <span className="block text-danger-fg">{job.last.error}</span>}
+              {job.last?.continues && (
+                <span className="block text-fg-muted">
+                  Not finished in its time: it carries on from where it stopped in a follow-up run.
+                </span>
+              )}
               {job.last?.ok !== false && job.lastFailure && (
                 <span className="block text-fg-muted">
                   Last failed {when(job.lastFailure.at)}: {job.lastFailure.error}
@@ -157,8 +171,10 @@ const WEBHOOK_TONES: Record<WebhookView["state"], BadgeTone> = {
 
 /** Paystack's events as they came; the ones that failed or never finished can be replayed. */
 export function WebhooksPanel({ canRun }: { canRun: boolean }) {
-  const [only, setOnly] = React.useState<"" | "failed">("");
-  const { state, failure, reload } = useOperations(only ? "webhooks=failed" : "");
+  const { params, go } = useAddress();
+  const only = params.get("webhooks") === "failed" ? "failed" : "";
+  const page = pageIn(params, "webhooksPage");
+  const { state, failure, reload } = useOperations(queryOf({ webhooks: only, webhooksPage: page }));
   const [busy, setBusy] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   if (!state) return <Loading failure={failure} />;
@@ -185,8 +201,18 @@ export function WebhooksPanel({ canRun }: { canRun: boolean }) {
           label="Show"
           value={only}
           options={[{ value: "failed", label: "Failed or waiting" }]}
-          onChange={setOnly}
+          onChange={(next) => go({ webhooks: next, webhooksPage: undefined })}
         />
+      }
+      footer={
+        state.webhooks.total > state.webhooks.size && (
+          <ServerPager
+            page={state.webhooks.page}
+            size={state.webhooks.size}
+            total={state.webhooks.total}
+            onPage={(p) => go({ webhooksPage: p })}
+          />
+        )
       }
       flush
     >
@@ -195,9 +221,9 @@ export function WebhooksPanel({ canRun }: { canRun: boolean }) {
           <FormAlert title={problem} />
         </div>
       )}
-      {state.webhooks.length ? (
+      {state.webhooks.rows.length ? (
         <ul className="divide-y divide-line">
-          {state.webhooks.map((w) => (
+          {state.webhooks.rows.map((w) => (
             <li key={w.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 text-sm">
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2">
@@ -249,8 +275,10 @@ const EMAIL_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
 
 /** Each email sent and how it went, with the month's bounces and refusals counted. */
 export function EmailPanel() {
-  const [status, setStatus] = React.useState("");
-  const { state, failure } = useOperations(status ? `email=${status}` : "");
+  const { params, go } = useAddress();
+  const status = params.get("email") ?? "";
+  const page = pageIn(params, "emailsPage");
+  const { state, failure } = useOperations(queryOf({ email: status, emailsPage: page }));
   if (!state) return <Loading failure={failure} />;
   const { lastMonth, emails } = state.email;
   const figures = [
@@ -274,20 +302,30 @@ export function EmailPanel() {
       <Panel
         label="Emails"
         title="Emails"
-        description="The latest 100 Fowlex sent, and what Resend reported. Bodies aren't kept."
+        description="Every email Fowlex sent in the last 90 days, newest first, and what Resend reported. Bodies aren't kept."
         actions={
           <FilterMenu
             label="Status"
             value={status}
             options={Object.entries(EMAIL_STATUS).map(([value, s]) => ({ value, label: s.label }))}
-            onChange={setStatus}
+            onChange={(next) => go({ email: next, emailsPage: undefined })}
           />
+        }
+        footer={
+          emails.total > emails.size && (
+            <ServerPager
+              page={emails.page}
+              size={emails.size}
+              total={emails.total}
+              onPage={(p) => go({ emailsPage: p })}
+            />
+          )
         }
         flush
       >
-        {emails.length ? (
+        {emails.rows.length ? (
           <ul className="divide-y divide-line">
-            {emails.map((e) => (
+            {emails.rows.map((e) => (
               <li key={e.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-fg">{e.subject || "No subject"}</span>

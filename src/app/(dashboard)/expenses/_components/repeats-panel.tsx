@@ -13,31 +13,60 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { ServerPager } from "@/components/tables/server-pager";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { formatNaira } from "@/lib/money";
-import type { RecurringView } from "@/lib/recurring/service";
-import { ordinal } from "@/lib/recurring/rules";
+import type { RecurringPage, RecurringView } from "@/lib/recurring/service";
+import { ordinal, REPEATS_A_PAGE } from "@/lib/recurring/rules";
+import { cn } from "@/lib/utils";
 import { useFeature } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
-/** Monthly repeats (rent, security, internet): when each is next made, and changing or stopping it. */
+/** No monthly repeats yet. */
+export const NO_REPEATS: RecurringPage = { rows: [], total: 0, page: 1, size: REPEATS_A_PAGE, monthlyKobo: 0 };
+
+/**
+ * Monthly repeats (rent, security, internet): when each is next made, and changing or stopping it.
+ * The server sends the first page; later pages are read from `/api/recurring` as they're asked for.
+ */
 export function RepeatsPanel({
   recurring,
   categories,
   canWrite,
 }: {
-  recurring: RecurringView[];
+  recurring: RecurringPage;
   categories: CategoryView[];
   canWrite: boolean;
 }) {
   // Monthly repeats are recurring expenses: without them in the plan, there's nothing to show.
   const included = useFeature("recurring");
   const [editing, setEditing] = React.useState<RecurringView | null>(null);
-  if (!included || !recurring.length) return null;
-  const monthly = recurring.filter((r) => r.active).reduce((n, r) => n + r.amountKobo, 0);
+  const [page, setPage] = React.useState(1);
+  const [later, setLater] = React.useState<RecurringPage | null>(null);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  React.useEffect(() => {
+    if (page === 1) return;
+    let live = true;
+    apiRequest<RecurringPage>(`/api/recurring?page=${page}&size=${recurring.size}`, "GET").then(
+      (data) => {
+        if (!live) return;
+        setLater(data);
+        setFailure(null);
+      },
+      (e: AuthError) => live && setFailure(e),
+    );
+    return () => {
+      live = false;
+    };
+    // Read again when the server's page one changes (after a repeat is saved), so a later page is fresh too.
+  }, [page, recurring]);
+  // Page one is the server's; a later page is the one read for it (page one, dimmed, until it comes).
+  const shown = page !== 1 && later?.page === page ? later : recurring;
+  const loading = shown.page !== page && !failure;
+  if (!included || !recurring.total) return null;
   return (
     <>
       <Panel
@@ -46,11 +75,11 @@ export function RepeatsPanel({
             <Repeat className="size-4 text-fg-muted" aria-hidden /> Repeats every month
           </span>
         }
-        description={`${formatNaira(monthly)} a month, made on the day each is due.`}
+        description={`${formatNaira(recurring.monthlyKobo)} a month, made on the day each is due.`}
         flush
       >
-        <ul className="divide-y divide-line">
-          {recurring.map((r) => (
+        <ul className={cn("divide-y divide-line", loading && "opacity-60 transition-opacity")} aria-busy={loading}>
+          {shown.rows.map((r) => (
             <li key={r.id}>
               <button
                 type="button"
@@ -73,6 +102,20 @@ export function RepeatsPanel({
             </li>
           ))}
         </ul>
+        {(failure || recurring.total > recurring.size) && (
+          <div className="space-y-2 border-t border-line px-5 py-3">
+            {failure && <p className="text-sm text-danger-fg">{failure.message}</p>}
+            <ServerPager
+              page={page}
+              size={recurring.size}
+              total={recurring.total}
+              onPage={(p) => {
+                setFailure(null);
+                setPage(p);
+              }}
+            />
+          </div>
+        )}
       </Panel>
       {editing && <RepeatSheet key={editing.id} repeat={editing} onClose={() => setEditing(null)} />}
     </>
@@ -119,6 +162,7 @@ function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () =
             Save changes
           </Button>
           <Button
+            changes
             variant="ghost"
             fullWidth
             disabled={busy}

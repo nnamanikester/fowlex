@@ -16,13 +16,22 @@
     "db": "node scripts/dev-db.mjs",
     "user:create": "tsx scripts/create-user.mts",
     "admin:create": "tsx --conditions=react-server scripts/create-admin.mts",
+    "admin:reset-password": "tsx --conditions=react-server scripts/reset-admin-password.mts",
     "db:indexes": "tsx scripts/db-indexes.mts",
     "db:migrate": "tsx scripts/migrate.mts",
     "db:snapshot": "tsx scripts/db-snapshot.mts",
+    "restore:business": "tsx scripts/restore-business.mts",
+    "load": "LOAD_REPORT=1 vitest run src/lib/load.test.ts",
+    "3d:budget": "tsx scripts/3d/budget.mts",
+    "3d:palette": "tsx scripts/3d/palette.mts",
+    "3d:prepare": "tsx scripts/3d/prepare.mts",
     "vercel-build": "yarn db:migrate && yarn db:indexes && next build"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
+    "@sentry/nextjs": "^11.27.0",
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "@tanstack/react-query": "^5.108.4",
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.11.4",
@@ -47,6 +56,9 @@
     "yup": "^1.7.1"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "4.5.1",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -80,5 +92,9 @@
     "*.{css,json,md,mjs}": [
       "prettier --write"
     ]
+  },
+  "resolutions": {
+    "cross-spawn": "^7.1.2",
+    "zod": "^4.6.7"
   }
 }

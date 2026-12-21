@@ -45,7 +45,6 @@ describe.each(["production", "development"])("page data in %s", (env) => {
       loadBatchSummaries,
       loadCategories,
       loadEmployees,
-      loadExpenses,
       loadHealth,
       loadHouses,
       loadItems,
@@ -73,15 +72,14 @@ describe.each(["production", "development"])("page data in %s", (env) => {
     expect(await loadItems(actor.farmId)).toEqual([]);
     expect(await loadMovements(actor.farmId, actor.id)).toEqual([]);
     expect(await loadSuppliers(actor.businessId)).toEqual([]);
-    expect(await loadExpenses(actor.businessId)).toEqual([]);
     expect(await loadSupplierBalances(actor.businessId)).toEqual(new Map());
-    expect(await loadAssets(actor.businessId)).toEqual([]);
+    expect(await loadAssets(actor.businessId, 1)).toMatchObject({ rows: [], total: 0, page: 1, size: 50 });
     expect((await loadCategories(actor.businessId)).length).toBe(12);
-    expect(await loadRecurring(actor.businessId)).toEqual([]);
+    expect(await loadRecurring(actor.businessId)).toEqual({ rows: [], total: 0, page: 1, size: 10, monthlyKobo: 0 });
     expect((await loadBatchCosts(actor.businessId, actor.farmId, actor.id)).totalKobo).toBe(0);
     expect(await loadEmployees(actor.businessId)).toEqual([]);
     expect((await loadEntitlements(actor.businessId)).everything).toBe(true);
-    expect(cacheLife.mock.calls.length).toBe(env === "production" ? 20 : 0);
+    expect(cacheLife.mock.calls.length).toBe(env === "production" ? 19 : 0);
     if (env === "production") expect(cacheLife).toHaveBeenCalledWith("session");
     cacheLife.mockClear();
   });

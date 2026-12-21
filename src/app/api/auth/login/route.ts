@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 
-import { carryOnSigningUp, signInto } from "@/lib/auth/memberships";
+import { askSecondStep, carryOnSigningUp, signInto } from "@/lib/auth/memberships";
+import { methodsOf, strong } from "@/lib/auth/two-step";
 import { LOCK_AFTER, login } from "@/lib/auth/service";
+import { count1, ipOf, refusal429, RULES } from "@/lib/rate-limit";
 
 /**
  * Signs in: checks the email and password, then sets the session cookie for their business, or,
  * for someone in several, lets them choose which to open (`choose: true`, on to /auth/choose).
+ * Someone with two-step on goes to their second step first (`next: "two-step"`).
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { email?: unknown; password?: unknown } | null;
@@ -13,7 +16,13 @@ export async function POST(request: Request) {
   const password = typeof body?.password === "string" ? body.password : "";
   if (!email || !password) return error(400, "missing_fields", "Enter your email and password.");
 
+  // Only wrong passwords count: ten from one address in ten minutes, and it waits out the rest.
+  const ip = ipOf(request);
+  const busy = await refusal429(RULES.signInIp, ip, { count: false });
+  if (busy) return busy;
+
   const result = await login(email, password);
+  if (!result.ok && (result.reason === "invalid" || result.reason === "locked")) await count1(RULES.signInIp, ip);
   if (!result.ok) {
     if (result.reason === "locked")
       return error(
@@ -37,6 +46,9 @@ export async function POST(request: Request) {
   }
 
   if (result.signup) return carryOnSigningUp(result.account);
+  // Two-step on: the password alone opens nothing, the second step comes next.
+  const methods = await methodsOf(result.account._id);
+  if (strong(methods)) return askSecondStep(result.account, methods);
   return signInto(result.account);
 }
 

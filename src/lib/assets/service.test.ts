@@ -1,6 +1,8 @@
+import { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
-import { createAsset, deleteAsset, disposeAsset, listAssets, updateAsset } from "./service";
+import { bookValue, depreciationFor } from "./rules";
+import { createAsset, deleteAsset, disposeAsset, getAsset, listAssets, pageAssets, updateAsset } from "./service";
 import { createExpense, deleteExpense } from "@/lib/expenses/service";
 import { AssetModel } from "@/models/asset";
 import { ExpenseModel } from "@/models/expense";
@@ -150,4 +152,97 @@ describe("equipment bought through Spend money", () => {
     expect((await createExpense(a, spend(undefined), {}, TODAY)).expense.capital).toBe(false);
     expect(await listAssets(a.businessId, TODAY)).toEqual([]);
   });
+});
+
+describe("the equipment list, a page at a time", () => {
+  const seed = (businessId: string, farmId: string, rows: Record<string, unknown>[]) =>
+    AssetModel.collection.insertMany(
+      rows.map((r, i) => ({
+        businessId: new Types.ObjectId(businessId),
+        farmId: new Types.ObjectId(farmId),
+        name: `Piece ${i}`,
+        kind: "generator",
+        costKobo: 1_200_000,
+        salvageKobo: 0,
+        purchasedOn: "2026-01-10",
+        usefulLifeMonths: 12,
+        status: "in-use",
+        disposedOn: null,
+        proceedsKobo: 0,
+        expenseId: null,
+        notes: "",
+        deletedAt: null,
+        createdBy: null,
+        createdAt: new Date(Date.UTC(2026, 0, 1) + i * 1000),
+        updatedAt: new Date(),
+        ...r,
+      })),
+    );
+
+  it("adds up worth and this month's depreciation in the database exactly as the list does piece by piece", async () => {
+    const a = await owner();
+    await seed(a.businessId, a.farmId, [
+      // In its first month, mid-life, in its last month (the rounding settled), and done.
+      { purchasedOn: "2026-11-02", costKobo: 1_000_001, usefulLifeMonths: 7, salvageKobo: 10 },
+      { purchasedOn: "2026-03-15", costKobo: 60_000_000, usefulLifeMonths: 24 },
+      { purchasedOn: "2025-12-31", costKobo: 1_000_000, usefulLifeMonths: 12, salvageKobo: 333 },
+      { purchasedOn: "2020-01-01", costKobo: 500_000, usefulLifeMonths: 36, salvageKobo: 50_000 },
+      // Not bought yet this month, salvage above cost, sold this month, scrapped months ago.
+      { purchasedOn: "2026-12-01", costKobo: 900_000, usefulLifeMonths: 10 },
+      { purchasedOn: "2026-06-01", costKobo: 100_000, salvageKobo: 200_000, usefulLifeMonths: 5 },
+      { purchasedOn: "2026-02-01", status: "sold", disposedOn: "2026-11-03", proceedsKobo: 1 },
+      { purchasedOn: "2025-02-01", status: "scrapped", disposedOn: "2026-04-30", usefulLifeMonths: 60 },
+    ]);
+    const b = actor({ email: "b@f.com" });
+    await seatActors();
+    await seed(b.businessId, b.farmId, [{}, {}]);
+    const every = await listAssets(a.businessId, TODAY);
+    const page = await pageAssets(a.businessId, { page: 1, size: 3 }, TODAY);
+    expect(page).toMatchObject({ total: 8, page: 1, size: 3 });
+    expect(page.rows.map((r) => r.id)).toEqual(every.slice(0, 3).map((r) => r.id));
+    expect((await pageAssets(a.businessId, { page: 3, size: 3 }, TODAY)).rows.map((r) => r.id)).toEqual(
+      every.slice(6).map((r) => r.id),
+    );
+    const inUse = every.filter((x) => x.status === "in-use");
+    expect(page.totals).toEqual({
+      worthKobo: inUse.reduce((n, x) => n + bookValue(x, TODAY), 0),
+      inUse: inUse.length,
+      monthlyKobo: every.reduce((n, x) => n + depreciationFor(x, TODAY.slice(0, 7)), 0),
+    });
+    expect(page.totals.monthlyKobo).toBeGreaterThan(0);
+    expect(await pageAssets((await owner()).businessId, undefined, TODAY)).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+      size: 50,
+      totals: { worthKobo: 0, inUse: 0, monthlyKobo: 0 },
+    });
+  });
+
+  it("opens one piece by id, only the business's own, and lists a kind for choices", async () => {
+    const a = await owner();
+    const made = await createAsset(a, generator, TODAY);
+    await createAsset(a, { ...generator, name: "Incubator", kind: "incubator" }, TODAY);
+    expect(await getAsset(a.businessId, made.id, TODAY)).toEqual(made);
+    expect(await getAsset(a.businessId, "nope", TODAY)).toBeNull();
+    const b = actor({ email: "b@f.com" });
+    await seatActors();
+    expect(await getAsset(b.businessId, made.id, TODAY)).toBeNull();
+    expect((await listAssets(a.businessId, TODAY, { kind: "incubator" })).map((x) => x.name)).toEqual(["Incubator"]);
+  });
+
+  it("opens the first page of 10,000 with its totals in under a second", async () => {
+    const a = await owner();
+    await seed(
+      a.businessId,
+      a.farmId,
+      Array.from({ length: 10_000 }, () => ({})),
+    );
+    await AssetModel.syncIndexes();
+    const started = performance.now();
+    const page = await pageAssets(a.businessId, undefined, TODAY);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: 50, totals: { inUse: 10_000 } });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

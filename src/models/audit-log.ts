@@ -42,8 +42,13 @@ const schema = new Schema(
 // businessId: the business it belongs to (filled in from the farm when the writer only knows that).
 schema.plugin(businessPlugin);
 schema.index({ farmId: 1, createdAt: -1 });
+// The activity log of the farm in view and the business's own entries (farmId null): by business, so
+// "no farm" never reads other businesses' entries.
+schema.index({ businessId: 1, createdAt: -1 });
 schema.index({ farmId: 1, model: 1, docId: 1 });
 schema.index({ farmId: 1, opId: 1 });
+// The console's audit trace: what one console request (its `opId`) changed, in any business.
+schema.index({ opId: 1 });
 
 export type AuditLog = InferSchemaType<typeof schema> & {
   _id: Types.ObjectId;

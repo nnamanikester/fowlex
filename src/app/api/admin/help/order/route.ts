@@ -1,11 +1,14 @@
-import { NextResponse } from "next/server";
-
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
-import { reorderArticles } from "@/lib/help/admin";
+import { moveArticle, reorderArticles } from "@/lib/help/admin";
 
-/** Puts a category's guides in order: `{ category, ids }`, first to last. */
+/**
+ * Puts guides in order: `{ id, by }` moves one a place up (-1) or down (1) its topic, and
+ * `{ category, ids }` puts a whole topic in order, first to last.
+ */
 export const POST = adminRoute(async (request: Request) => {
   await requireAdminPermission("help.edit");
-  const body = ((await request.json().catch(() => null)) ?? {}) as { category?: unknown; ids?: unknown };
-  return NextResponse.json({ articles: await reorderArticles(body.category, body.ids) });
+  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  if (typeof body.id === "string") await moveArticle(body.id, body.by);
+  else await reorderArticles(body.category, body.ids);
+  return new Response(null, { status: 204 });
 });

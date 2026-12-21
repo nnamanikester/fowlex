@@ -3,12 +3,13 @@ import "server-only";
 import { Types } from "mongoose";
 
 import type { SupportContacts } from "./contact-links";
-import { adminAction } from "@/lib/admin/audit";
+import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { supportArrived, supportReceived } from "@/lib/emails/templates";
 import { BusinessModel } from "@/models/business";
 import { nextPlatformSequence } from "@/models/counter";
@@ -40,6 +41,8 @@ export type MyThread = {
   page: string;
   createdAt: string;
   messages: ThreadMessage[];
+  /** Fowlex's replies not yet read here. */
+  unread: number;
 };
 
 type Stored = {
@@ -50,6 +53,7 @@ type Stored = {
   page: string;
   createdAt: Date;
   messages: { _id: Types.ObjectId; from: string; byName: string; text: string; at: Date }[];
+  personSeenAt?: Date | null;
 };
 
 export const messagesOf = (r: Pick<Stored, "messages">): ThreadMessage[] =>
@@ -70,7 +74,12 @@ const myThread = (r: Stored): MyThread => ({
   page: r.page,
   createdAt: r.createdAt.toISOString(),
   messages: messagesOf(r),
+  unread: unreadOf(r),
 });
+
+/** Fowlex's replies the person hasn't read in the app yet. */
+const unreadOf = (r: Pick<Stored, "messages" | "personSeenAt">) =>
+  r.messages.filter((m) => m.from === "staff" && (!r.personSeenAt || m.at > r.personSeenAt)).length;
 
 /** The console's address, where staff answer (the app's, on its admin host). */
 export const consoleOrigin = () => process.env.ADMIN_URL || appOrigin().replace(/:\/\/(app\.)?/, "://admin.");
@@ -91,8 +100,11 @@ export async function supportContacts(): Promise<SupportContacts> {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-/** Saves Fowlex's support contacts from the console (support.reply), audited with what they were. */
+/** Saves Fowlex's support contacts from the console (support.reply), with a reason, audited with what they were. */
 export async function saveSupportContacts(input: Record<string, unknown>): Promise<SupportContacts> {
+  const reason = text(input.reason);
+  if (reason.length < REASON_MIN)
+    throw new HttpError(400, "reason_required", `Say why, in at least ${REASON_MIN} characters.`, "reason");
   const whatsapp = text(input.whatsapp).replace(/[\s()-]/g, "");
   if (whatsapp && !/^\+?\d{8,15}$/.test(whatsapp))
     throw new HttpError(
@@ -107,7 +119,7 @@ export async function saveSupportContacts(input: Record<string, unknown>): Promi
   const values = { whatsapp: whatsapp.replace(/^\+/, ""), email };
   const before = await supportContacts();
   return adminAction(
-    { action: "support.reply", kind: "contacts", target: { type: "platform_settings" }, before, after: values },
+    { action: "support.reply", kind: "contacts", target: { type: "platform_settings" }, reason, before, after: values },
     async (session) => {
       await PlatformSettingsModel.updateOne(
         { key: "platform" },
@@ -194,6 +206,9 @@ export async function sendSupportRequest(
     appVersion: appVersion(),
     userAgent: text(userAgent).slice(0, 300),
     messages: [{ from: "person", byName: user.name, text: message }],
+    // Fowlex's turn from now: the reply timer runs from here (src/lib/help/sla.ts).
+    awaitingSince: new Date(),
+    personSeenAt: new Date(),
   });
 
   // The receipt and the inbox's note never stop the message itself: it's saved, and the console has it.
@@ -229,16 +244,86 @@ export function isScreenshot(file: unknown) {
   return file instanceof File && ["image/jpeg", "image/png", "image/webp"].includes(file.type);
 }
 
-/** This person's own conversations with Fowlex in this business, newest first. */
-export async function myThreads(user: CurrentUser): Promise<MyThread[]> {
+/** Conversations a page: each is a whole thread. */
+export const MY_THREADS_PAGE = 20;
+
+/** A page of a person's conversations, and how many of Fowlex's replies they haven't read in all. */
+export type MyThreads = Paged<MyThread> & { unread: number };
+
+/** This person's own conversations with Fowlex in this business, newest first, a page at a time. */
+export async function myThreads(
+  user: CurrentUser,
+  ask: PageAsk = { page: 1, size: MY_THREADS_PAGE },
+): Promise<MyThreads> {
   asker(user);
   await connectDb();
+  const filter = { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) };
+  const [rows, total, unread] = await Promise.all([
+    SupportRequestModel.find(filter, {
+      number: 1,
+      topic: 1,
+      status: 1,
+      page: 1,
+      createdAt: 1,
+      messages: 1,
+      personSeenAt: 1,
+    })
+      .sort({ lastMessageAt: -1, _id: -1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean<Stored[]>(),
+    SupportRequestModel.countDocuments(filter),
+    unreadReplies(user),
+  ]);
+  return { ...pagedOf(rows.map(myThread), total, ask), unread };
+}
+
+/** How many of Fowlex's replies this person hasn't read yet, for the Help menu's badge. */
+export async function unreadReplies(user: CurrentUser) {
+  if (user.role === "customer") return 0;
+  await connectDb();
   const rows = await SupportRequestModel.find(
-    { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) },
-    { number: 1, topic: 1, status: 1, page: 1, createdAt: 1, messages: 1 },
+    { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId), firstResponseAt: { $ne: null } },
+    { messages: 1, personSeenAt: 1 },
   )
-    .sort({ lastMessageAt: -1 })
     .limit(50)
     .lean<Stored[]>();
-  return rows.map(myThread);
+  return rows.reduce((n, r) => n + unreadOf(r), 0);
+}
+
+/** The person has read their conversations (Help → Your messages): Fowlex's replies so far aren't new. */
+export async function markRepliesSeen(user: CurrentUser, at = new Date()) {
+  asker(user);
+  await connectDb();
+  await SupportRequestModel.updateMany(
+    { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) },
+    { $set: { personSeenAt: at } },
+  );
+}
+
+/**
+ * The person writes again in a conversation (Help → Your messages): kept in it, and it's Fowlex's
+ * turn again (open, the reply timer from now), reopening it if it was resolved. Staff on it hear of
+ * it in the inbox, where it shows unread.
+ */
+export async function replyAsPerson(user: CurrentUser, id: string, input: Record<string, unknown>) {
+  asker(user);
+  const message = text(input.message);
+  if (message.length < MESSAGE_MIN)
+    throw new HttpError(400, "invalid", `Write at least ${MESSAGE_MIN} characters.`, "message");
+  if (message.length > MESSAGE_MAX) throw new HttpError(400, "invalid", "Keep it under 4,000 characters.", "message");
+  await connectDb();
+  const at = new Date();
+  const updated = Types.ObjectId.isValid(id)
+    ? await SupportRequestModel.findOneAndUpdate(
+        { _id: id, businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) },
+        {
+          $push: { messages: { from: "person", byName: user.name, text: message, at } },
+          $set: { status: "open", resolvedAt: null, lastMessageAt: at, awaitingSince: at, personSeenAt: at },
+        },
+        { returnDocument: "after" },
+      ).lean<Stored>()
+    : null;
+  if (!updated) throw new HttpError(404, "not_found", "That conversation isn't here.");
+  return myThread(updated);
 }

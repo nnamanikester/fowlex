@@ -1,15 +1,39 @@
 import { NextResponse } from "next/server";
 
-import { apiRoute, requirePermission } from "@/lib/auth/guard";
+import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
 import { requireFeature } from "@/lib/plans/guard";
-import { createContract, listContracts } from "@/lib/contracts/service";
+import type { ContractStatus } from "@/lib/contracts/rules";
+import { createContract, pageContracts } from "@/lib/contracts/service";
+import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
+import { pageAsk, sortAsk } from "@/lib/paging";
 
-/** Contracts, or one customer's (`?customerId=`). */
+const STATUSES: ContractStatus[] = ["active", "draft", "expired", "terminated"];
+
+/**
+ * A page of contracts, newest start first (`?page=`, `?size=`): one customer's (`customerId`),
+ * those standing at `status` today, matching `q` (number or customer); `sort=&dir=` orders the
+ * whole list by status, price, minimum or when it runs to.
+ */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("contract.read");
   await requireFeature("contracts");
-  const customerId = new URL(request.url).searchParams.get("customerId") ?? undefined;
-  return NextResponse.json(await listContracts(actor.businessId, { customerId }));
+  const p = new URL(request.url).searchParams;
+  const ask = pageAsk(p);
+  const status = p.get("status") || undefined;
+  if (status && !STATUSES.includes(status as ContractStatus))
+    throw new HttpError(400, "invalid", "Choose active, draft, expired or terminated.", "status");
+  return NextResponse.json(
+    await pageContracts(
+      actor.businessId,
+      {
+        customerId: p.get("customerId") ?? undefined,
+        status: status as ContractStatus | undefined,
+        q: p.get("q") ?? "",
+      },
+      ask,
+      { sort: sortAsk(p, CONTRACT_SORTS) },
+    ),
+  );
 });
 
 /** Writes a contract: a draft, or active at once (`activate: true`). */

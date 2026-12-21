@@ -1,3 +1,4 @@
+import { businessReadOnly } from "@/lib/billing/subscriptions";
 import { businessIsOpen, requireOpen } from "@/lib/businesses/standing";
 import "server-only";
 
@@ -8,6 +9,7 @@ import { ORDER_DAYS, type OnlineOrderInput, readyOn, validateOnlineOrder } from 
 import { setActor } from "@/lib/audit/context";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
+import { limit, RULES } from "@/lib/rate-limit";
 import { layerStage } from "@/lib/batches/rules";
 import type { BrandSetting } from "@/lib/brand/palette";
 import { listBatches } from "@/lib/batches/service";
@@ -212,6 +214,20 @@ export async function shopUnavailable(slug: string): Promise<string | null> {
   return doc && !(await businessIsOpen(doc.businessId)) ? appNameOf(doc) : null;
 }
 
+/**
+ * The business's name and phone while its order page is paused because it only reads (its Fowlex
+ * subscription isn't paid, src/lib/billing/status.ts): no new orders; null otherwise. Invoices it's
+ * already owed are still paid (the pay link, the portal, Paystack settling them).
+ */
+export async function shopPaused(slug: string): Promise<{ name: string; phone: string | null } | null> {
+  const doc = await shopFarm(slug);
+  return doc && (await businessReadOnly(doc.businessId)) ? { name: appNameOf(doc), phone: doc.phone || null } : null;
+}
+
+/** What a customer is told when the order page is paused. */
+export const pausedMessage = (name: string) =>
+  `${name} isn't taking orders here right now. Please contact them directly to order.`;
+
 /** What the public order page shows, or null when there's no such page or it's off. */
 export async function shopOffer(slug: string, today = lagosToday()): Promise<Offer | null> {
   const doc = await shopFarm(slug);
@@ -236,15 +252,6 @@ export async function shopOffer(slug: string, today = lagosToday()): Promise<Off
     readyNow: days[0]?.date === today ? days[0].birds : 0,
     weightGrams,
   };
-}
-
-// A few orders a minute from one address is a person; more is a script.
-const recent = new Map<string, number[]>();
-function throttle(key: string, now = Date.now()) {
-  const times = (recent.get(key) ?? []).filter((t) => now - t < 10 * 60_000);
-  if (times.length >= 5)
-    throw new HttpError(429, "too_many", "That's a lot of orders at once. Wait a few minutes, or call us.");
-  recent.set(key, [...times, now]);
 }
 
 export type Placed = {
@@ -275,6 +282,7 @@ export async function placeOnlineOrder(
   const doc = await shopFarm(slug);
   if (!doc) throw new HttpError(404, "not_found", "This order page isn't taking orders right now.");
   await requireOpen(doc.businessId);
+  if (await businessReadOnly(doc.businessId)) throw new HttpError(403, "orders_paused", pausedMessage(appNameOf(doc)));
   // A field people never see: only scripts fill it in.
   if (typeof input.website === "string" && input.website)
     throw new HttpError(400, "invalid_order", "Something's off with this form. Reload the page.");
@@ -309,7 +317,8 @@ export async function placeOnlineOrder(
     if (again) return placedView(again, farm);
   }
   if (!option) throw new HttpError(400, "invalid_order", "Choose which birds you want.", "priceId");
-  throttle(`${slug}|${ip}`);
+  // A few orders from one address is a person; more is a script.
+  await limit(RULES.shopOrderIp, `${slug}|${ip}`);
   if (v.date < today || v.date > addDays(today, ORDER_DAYS - 1))
     throw new HttpError(400, "invalid_order", "Choose one of the days shown.", "date");
 

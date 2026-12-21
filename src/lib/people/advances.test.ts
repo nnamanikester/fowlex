@@ -1,7 +1,8 @@
+import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { instalment, monthName, nextPeriod, validateAdvance } from "./advance-rules";
-import { advanceDeductions, createAdvance, deleteAdvance, listAdvances } from "./advances";
+import { advanceBalances, advanceDeductions, createAdvance, deleteAdvance, getAdvance, listAdvances } from "./advances";
 import { createEmployee, setEmployeeStatus } from "./service";
 import { deleteExpense } from "@/lib/expenses/service";
 import { clearBankCache } from "@/lib/paystack/banks";
@@ -23,6 +24,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 const TODAY = "2026-11-27";
+const FIRST = { page: 1, size: 50 };
 const refusal = (p: Promise<unknown>) =>
   p.then(
     () => null,
@@ -70,7 +72,10 @@ describe("salary advances", () => {
       paidOn: TODAY,
       approval: "approved",
     });
-    expect(await listAdvances(owner.businessId, musa.id)).toHaveLength(1);
+    expect(await listAdvances(owner.businessId, FIRST, { employeeId: musa.id })).toMatchObject({
+      total: 1,
+      rows: [{ id: a.id }],
+    });
     expect(await refusal(deleteExpense(owner, a.expense!.id))).toMatchObject({ code: "from_advance" });
   });
 
@@ -115,7 +120,7 @@ describe("salary advances", () => {
       advanceId: a.id,
       amountKobo: 333_200,
     });
-    expect((await listAdvances(owner.businessId, musa.id)).find((x) => x.id === a.id)).toMatchObject({
+    expect(await getAdvance(owner.businessId, a.id)).toMatchObject({
       repaidKobo: 666_800,
       balanceKobo: 333_200,
     });
@@ -127,7 +132,7 @@ describe("salary advances", () => {
     const big = await createAdvance(manager, { employeeId: musa.id, amountKobo: 25_000_000 }, TODAY);
     expect((await expenseOf(owner.farmId, big.id))?.approval).toBe("pending");
     await deleteAdvance(owner, big.id);
-    expect(await listAdvances(owner.businessId)).toEqual([]);
+    expect(await listAdvances(owner.businessId, FIRST)).toMatchObject({ rows: [], total: 0 });
     expect(await expenseOf(owner.farmId, big.id)).toBeNull();
     expect(await refusal(deleteAdvance(owner, big.id))).toMatchObject({ status: 404 });
     expect(await refusal(deleteAdvance(owner, "nope"))).toMatchObject({ status: 404 });
@@ -156,6 +161,57 @@ describe("salary advances", () => {
       reason: expect.any(String),
     });
   });
+
+  it("pages the advances, newest first, with the total; one person's; and what each still owes", async () => {
+    const { owner, musa, ngozi } = await farm();
+    const first = await createAdvance(owner, { employeeId: musa.id, amountKobo: 100_000, date: "2026-11-01" }, TODAY);
+    await createAdvance(owner, { employeeId: musa.id, amountKobo: 200_000, date: "2026-11-02" }, TODAY);
+    const latest = await createAdvance(owner, { employeeId: ngozi.id, amountKobo: 300_000, date: "2026-11-03" }, TODAY);
+    expect(await listAdvances(owner.businessId, { page: 1, size: 2 })).toMatchObject({
+      total: 3,
+      page: 1,
+      size: 2,
+      rows: [{ id: latest.id, expense: { paymentStatus: "paid" } }, { amountKobo: 200_000 }],
+    });
+    expect(await listAdvances(owner.businessId, { page: 2, size: 2 })).toMatchObject({
+      total: 3,
+      rows: [{ id: first.id }],
+    });
+    expect(await listAdvances(owner.businessId, FIRST, { employeeId: musa.id })).toMatchObject({ total: 2 });
+    expect(await listAdvances(owner.businessId, FIRST, { employeeId: "nope" })).toMatchObject({ rows: [], total: 0 });
+    await AdvanceModel.updateOne(
+      { _id: first.id, businessId: owner.businessId },
+      { $push: { repayments: { period: "2026-11", amountKobo: 40_000, runId: oid() } } },
+    );
+    expect(await advanceBalances(owner.businessId)).toEqual({ [musa.id]: 260_000, [ngozi.id]: 300_000 });
+    expect(await advanceBalances(owner.businessId, [musa.id, "nope"])).toEqual({ [musa.id]: 260_000 });
+    expect(await getAdvance(owner.businessId, "nope")).toBeNull();
+    expect(await getAdvance(owner.businessId, String(oid()))).toBeNull();
+  });
+
+  it("opens the first page of 10,000 advances in under a second", async () => {
+    const { owner, musa } = await farm();
+    await AdvanceModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        employeeId: new Types.ObjectId(musa.id),
+        date: `2026-${String((i % 11) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
+        amountKobo: 1_000 + i,
+        months: 1,
+        firstPeriod: "2026-12",
+        reason: "",
+        repayments: [],
+        deletedAt: null,
+        createdAt: new Date(Date.now() - i * 1000),
+      })),
+    );
+    await AdvanceModel.syncIndexes();
+    const started = performance.now();
+    const page = await listAdvances(owner.businessId, FIRST);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 
   it("splits, names and steps months", () => {
     expect([instalment(1_000_000, 3), instalment(500_000, 1)]).toEqual([333_400, 500_000]);

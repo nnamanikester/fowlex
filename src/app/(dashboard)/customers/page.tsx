@@ -8,9 +8,13 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
-import { customerAnalytics } from "@/lib/customers/analytics";
+import { customerAnalytics, customerListOf, customerSums, pageCustomerRows } from "@/lib/customers/analytics";
+import { pageParam } from "@/lib/paging";
 import { requestToday } from "@/lib/page-data";
 import { readSettings } from "@/lib/settings/service";
+
+/** Customers a page of the list. */
+const CUSTOMERS_PAGE = 50;
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -34,13 +38,19 @@ async function Customers({ searchParams }: Pick<PageProps<"/customers">, "search
   const user = await requireUser();
   const today = await requestToday();
   const period = readRange(query, today);
-  const [data, settings] = await Promise.all([
+  // The list's filters and order, in the address: active customers unless `status=all` or `archived`.
+  const filters = customerListOf(query);
+  const [data, page, sums, settings] = await Promise.all([
     customerAnalytics(user.businessId, period, today),
+    pageCustomerRows(user.businessId, filters, { page: pageParam(query.page), size: CUSTOMERS_PAGE }, period, today),
+    // The totals row: every customer the filters match, not the page.
+    customerSums(user.businessId, filters, period, today),
     readSettings(user.businessId),
   ]);
   return (
     <CustomersBoard
       data={data}
+      list={{ ...page, sums }}
       period={period}
       view={readView(query.view)}
       query={query}

@@ -41,7 +41,9 @@ describe("monthly repeats", () => {
   it("makes a rent recorded on 1 Dec again on 1 Jan, waiting for approval, and only once", async () => {
     const a = await owner();
     const { expense } = await createExpense(a, rent("2026-12-01"), {}, "2026-12-01");
-    const [repeat] = await listRecurring(a.businessId);
+    const {
+      rows: [repeat],
+    } = await listRecurring(a.businessId);
     expect(repeat).toMatchObject({
       description: "Pen rent",
       amountKobo: 15_000_000,
@@ -67,7 +69,7 @@ describe("monthly repeats", () => {
       method: "later",
       number: "EXP-2027-0001",
     });
-    expect((await listRecurring(a.businessId))[0].nextDue).toBe("2027-02-01");
+    expect((await listRecurring(a.businessId)).rows[0].nextDue).toBe("2027-02-01");
   });
 
   it("makes nothing for a business that only reads, and catches up once it's paid", async () => {
@@ -110,7 +112,9 @@ describe("monthly repeats", () => {
   it("changes amount and day, stops and restarts, and refuses nonsense", async () => {
     const a = await owner();
     await createExpense(a, rent("2026-12-01"), {}, "2026-12-01");
-    const [r] = await listRecurring(a.businessId);
+    const {
+      rows: [r],
+    } = await listRecurring(a.businessId);
     expect(await updateRecurring(a, r.id, { amountKobo: 16_000_000 }, "2026-12-10")).toMatchObject({
       amountKobo: 16_000_000,
       nextDue: "2027-01-01",
@@ -137,10 +141,10 @@ describe("monthly repeats", () => {
   it("only repeats spending that isn't stock, and only when asked", async () => {
     const a = await owner();
     await createExpense(a, { ...rent("2026-12-01"), repeat: false }, {}, "2026-12-01");
-    expect(await listRecurring(a.businessId)).toEqual([]);
+    expect(await listRecurring(a.businessId)).toEqual({ rows: [], total: 0, page: 1, size: 50, monthlyKobo: 0 });
   });
 
-  it("runs from Vercel's cron with the secret, and surfaces real errors", async () => {
+  it("runs from Vercel's cron with the secret, and logs a business's error without stopping", async () => {
     const call = (auth?: string) =>
       cron(new Request("https://app.fowlex.com/api/cron/recurring", { headers: auth ? { authorization: auth } : {} }));
     vi.stubEnv("CRON_SECRET", "s3cret");
@@ -149,6 +153,70 @@ describe("monthly repeats", () => {
     const a = await owner();
     await createExpense(a, rent("2026-11-01"), {}, "2026-11-01");
     vi.spyOn(ExpenseModel, "create").mockRejectedValueOnce(new Error("disk full"));
-    await expect(runRecurring("2026-12-01")).rejects.toThrow("disk full");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // One business's failure is noted (in the run's JobRun when scheduled), and the rest carry on.
+    expect(await runRecurring("2026-12-01")).toBe(0);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("failed for business"),
+      expect.objectContaining({ message: "disk full" }),
+    );
   });
+});
+
+describe("the repeats list, a page at a time", () => {
+  const seed = (
+    businessId: string,
+    farmId: string,
+    n: number,
+    over: (i: number) => Record<string, unknown> = () => ({}),
+  ) =>
+    RecurringExpenseModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        businessId: new Types.ObjectId(businessId),
+        farmId: new Types.ObjectId(farmId),
+        category: "rent",
+        description: `Repeat ${i}`,
+        amountKobo: 100,
+        supplierId: null,
+        payeeName: "",
+        dayOfMonth: 1,
+        nextDue: `2027-${String((i % 12) + 1).padStart(2, "0")}-01`,
+        active: true,
+        lastMadeOn: null,
+        deletedAt: null,
+        createdBy: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...over(i),
+      })),
+    );
+
+  it("puts active ones first and soonest due first, and sums every active one a month", async () => {
+    const a = await owner();
+    await seed(a.businessId, a.farmId, 5, (i) => ({
+      active: i !== 0,
+      amountKobo: (i + 1) * 100,
+      nextDue: `2027-0${5 - i}-01`,
+    }));
+    // Another business's never counts.
+    const b = signedIn({ email: "b@f.com" });
+    await seatActors();
+    await seed(b.businessId, b.farmId, 3);
+    const first = await listRecurring(a.businessId, { page: 1, size: 2 });
+    expect(first).toMatchObject({ total: 5, page: 1, size: 2, monthlyKobo: 200 + 300 + 400 + 500 });
+    expect(first.rows.map((r) => r.description)).toEqual(["Repeat 4", "Repeat 3"]);
+    const last = await listRecurring(a.businessId, { page: 3, size: 2 });
+    expect(last.rows.map((r) => [r.description, r.active])).toEqual([["Repeat 0", false]]);
+  });
+
+  it("opens the first page of 10,000 with the total in under a second", async () => {
+    const a = await owner();
+    await seed(a.businessId, a.farmId, 10_000);
+    await RecurringExpenseModel.syncIndexes();
+    const started = performance.now();
+    const page = await listRecurring(a.businessId);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: 50, monthlyKobo: 1_000_000 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

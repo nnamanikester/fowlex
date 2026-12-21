@@ -5,7 +5,9 @@ import { cacheLife } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { deviceOpen } from "./devices";
 import { SESSION_COOKIE, verifySession } from "./jwt";
+import { twoStepDue } from "./two-step-state";
 import type { Role } from "./permissions";
 import { connectDb } from "@/lib/db";
 import { farmOptions } from "@/lib/farms/options";
@@ -41,11 +43,21 @@ export type CurrentUser = {
   role: Role;
   /** They've opened Fowlex from a phone's home screen before (Account.homeScreenAt). */
   onHomeScreen?: boolean;
+  /** When they set their photo (My account); null or missing with none. */
+  photoAt?: string | null;
   /**
    * Fowlex's support looking as this person (src/lib/admin/impersonate.ts): who, whether they may
    * only read, and when the visit ends.
    */
   visit?: { id: string; byName: string; readOnly: boolean; endsAt: string };
+  /** The signed-in device (Security lists it as "this device"). Missing on older sessions. */
+  sessionId?: string;
+  /**
+   * For someone who must use two-step sign-in and hasn't set it up (owners and finance): "grace"
+   * while they may still say "Not now" (until `twoStepUntil`), "due" after. Missing otherwise.
+   */
+  twoStep?: "grace" | "due";
+  twoStepUntil?: string | null;
 };
 
 /** Reads the session cookie, then checks the membership and its account in the database. Never cached on its own. */
@@ -74,8 +86,13 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     status: 1,
     sessionVersion: 1,
     homeScreenAt: 1,
+    photoAt: 1,
+    totpEnabledAt: 1,
+    twoStepGraceUntil: 1,
   }).lean();
   if (!account || account.status !== "active" || account.sessionVersion !== claims.sessionVersion) return null;
+  // A device signed out from the Security page (or "sign out everywhere") holds no session.
+  if (!(await deviceOpen(claims.sessionId, String(account._id)))) return null;
   // A support visit holds only while it's on: ended in the console or the banner, or run out.
   const visit = claims.visit
     ? await SupportVisitModel.findOne(
@@ -93,6 +110,8 @@ async function lookUpUser(): Promise<CurrentUser | null> {
   }
 
   const role = user.role as Role;
+  // Fowlex's support looking isn't asked to set up the person's two-step.
+  const due = visit ? null : await twoStepDue(account, role);
   const access: FarmAccess = { allFarms: !!user.allFarms, farmIds: (user.farmIds ?? []).map(String) };
   const farms = await farmOptions(String(user.businessId));
   const view = resolveFarm({ role, access }, farms, jar.get(FARM_COOKIE)?.value);
@@ -106,6 +125,9 @@ async function lookUpUser(): Promise<CurrentUser | null> {
     email: account.email,
     role,
     onHomeScreen: !!account.homeScreenAt,
+    photoAt: account.photoAt ? account.photoAt.toISOString() : null,
+    ...(claims.sessionId && { sessionId: claims.sessionId }),
+    ...(due && { twoStep: due.state, twoStepUntil: due.until ? due.until.toISOString() : null }),
     ...(visit && {
       visit: {
         id: String(visit._id),

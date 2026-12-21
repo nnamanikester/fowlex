@@ -6,7 +6,10 @@ import {
   IllegalMove,
   isReadOnly,
   MOVES,
+  monthsOn,
   periodEnd,
+  READ_ONLY_REASONS,
+  readOnlyReason,
   SUBSCRIPTION_STATUSES,
   type SubscriptionStatus,
 } from "./status";
@@ -72,8 +75,48 @@ describe("isReadOnly", () => {
     expect(isReadOnly({ status: "cancelled", currentPeriodEnd: null }, now)).toBe(true);
   });
 
+  it("reads only as soon as a trial with no card ends, before the daily job moves it", () => {
+    const ended = { status: "trialing" as const, trialEndsAt: "2027-03-10T07:00:00Z" };
+    expect(isReadOnly(ended, now)).toBe(true);
+    expect(isReadOnly({ ...ended, trialEndsAt: "2027-03-11T00:00:00Z" }, now)).toBe(false);
+    // A card on file is charged by the job: until then it carries on.
+    expect(isReadOnly({ ...ended, authorizationCode: "AUTH_x" }, now)).toBe(false);
+    // Set to stop at the trial's end: it stops then, card or not.
+    expect(isReadOnly({ ...ended, authorizationCode: "AUTH_x", cancelAtPeriodEnd: true }, now)).toBe(true);
+  });
+
+  it("reads only as soon as the grace days are over", () => {
+    expect(isReadOnly({ status: "grace", graceEndsAt: "2027-03-10T07:59:00Z" }, now)).toBe(true);
+    expect(isReadOnly({ status: "grace", graceEndsAt: "2027-03-12T00:00:00Z" }, now)).toBe(false);
+    expect(isReadOnly({ status: "grace", graceEndsAt: null }, now)).toBe(false);
+  });
+
+  it("says why, in one line", () => {
+    expect(readOnlyReason(null, now)).toBeNull();
+    expect(readOnlyReason({ status: "active" }, now)).toBeNull();
+    expect(readOnlyReason({ status: "trialing", trialAwaitingCard: true }, now)).toBe("no_card");
+    expect(readOnlyReason({ status: "trialing", trialEndsAt: new Date("2027-03-01") }, now)).toBe("trial_ended");
+    expect(readOnlyReason({ status: "read_only", trialEndsAt: new Date("2027-03-01") }, now)).toBe("trial_ended");
+    expect(
+      readOnlyReason({ status: "read_only", trialEndsAt: new Date("2027-03-01"), pastDueSince: new Date() }, now),
+    ).toBe("card_failed");
+    expect(readOnlyReason({ status: "grace", graceEndsAt: new Date("2027-03-01") }, now)).toBe("card_failed");
+    expect(readOnlyReason({ status: "cancelled", currentPeriodEnd: null }, now)).toBe("cancelled");
+    expect(readOnlyReason({ status: "read_only" }, now)).toBe("unpaid");
+    for (const line of Object.values(READ_ONLY_REASONS)) expect(line).toMatch(/\.$/);
+  });
+
   it("reads the clock when none is given", () => {
     expect(isReadOnly({ status: "cancelled", currentPeriodEnd: new Date(Date.now() + 60_000) })).toBe(false);
+  });
+});
+
+describe("monthsOn", () => {
+  it("counts the months in one go, so a short month on the way never cuts the day", () => {
+    expect(monthsOn(new Date("2027-01-31T05:00:00Z"), 2).toISOString()).toBe("2027-03-31T05:00:00.000Z");
+    expect(monthsOn(new Date("2026-12-31T05:00:00Z"), 2).toISOString()).toBe("2027-02-28T05:00:00.000Z");
+    expect(monthsOn(new Date("2027-12-31T05:00:00Z"), 2).toISOString()).toBe("2028-02-29T05:00:00.000Z");
+    expect(monthsOn(new Date("2027-10-15T05:00:00Z"), 24).toISOString()).toBe("2029-10-15T05:00:00.000Z");
   });
 });
 

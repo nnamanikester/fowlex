@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Building2, CircleDollarSign, Lock, NotebookPen, Receipt, Users, Wallet } from "lucide-react";
 
 import { type BillingData, BillingSection } from "./billing-section";
@@ -10,9 +9,11 @@ import { DeletionSection } from "./deletion-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { StandingSection } from "./standing-section";
 import { SubscriptionAdmin } from "./subscription-admin";
+import { TwoStepReset } from "./two-step-reset";
 import { LookAsButton, type Visit, VisitsPanel } from "./visit-section";
 import { SUB_TONES } from "./business-list";
 import { useConsole } from "../../../_components/console-context";
+import { FundBusinessSheet } from "../../treasury/_components/fund-business-sheet";
 import { useCrumb } from "../../../_components/crumb";
 import { FormAlert } from "@/components/auth";
 import { DetailLayout, Facts, readTab } from "@/components/kit/detail-layout";
@@ -21,10 +22,14 @@ import { done } from "@/components/kit/notify";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
 import { Timeline, type TimelineEvent } from "@/components/kit/timeline";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress } from "@/components/tables/use-paged";
+import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import type { BusinessProfile, TimelineEntry } from "@/lib/admin/business-profile";
+import type { Paged } from "@/lib/paging";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { STATUS_LABELS } from "@/lib/billing/status";
@@ -75,16 +80,20 @@ export function BusinessPage({
   /** payments.check: ask Paystack about payments still waiting. */
   canCheck?: boolean;
 }) {
-  const params = useSearchParams();
+  const { params, go } = useAddress();
   const tab = readTab(BUSINESS_TABS, params.get("tab"));
+  // The timeline a page at a time on its tab; the overview shows the latest.
+  const timelinePage = tab === "timeline" ? pageIn(params, "timelinePage") : 1;
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
   const [profile, setProfile] = React.useState<BusinessProfile | null>(null);
-  const [events, setEvents] = React.useState<TimelineEntry[] | null>(null);
+  const [timeline, setTimeline] = React.useState<Paged<TimelineEntry> | null>(null);
+  const events = timeline?.rows ?? null;
   const [visits, setVisits] = React.useState<Visit[]>([]);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const base = `/api/businesses/${businessId}`;
   const featuresPath = `${base}/features`;
+  const timelinePath = timelinePage > 1 ? `${base}/timeline?page=${timelinePage}` : `${base}/timeline`;
   useCrumb(data?.business.name);
 
   const reloadBilling = React.useCallback(async () => {
@@ -97,8 +106,8 @@ export function BusinessPage({
     setVisits((await authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")).visits);
   }, [base]);
   const reloadTimeline = React.useCallback(async () => {
-    setEvents((await authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")).events);
-  }, [base]);
+    setTimeline(await authRequest<Paged<TimelineEntry>>(timelinePath, "GET"));
+  }, [timelinePath]);
   /** After a change: what it changed, and the timeline that now shows it. */
   const after = (fn: () => Promise<void>) => async () => {
     await Promise.all([fn(), reloadTimeline().catch(() => undefined)]);
@@ -115,9 +124,6 @@ export function BusinessPage({
     authRequest<BusinessProfile>(`${base}/profile`, "GET")
       .then((result) => live && setProfile(result))
       .catch(() => {});
-    authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")
-      .then((result) => live && setEvents(result.events))
-      .catch(() => {});
     authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")
       .then((result) => live && setVisits(result.visits))
       .catch(() => {});
@@ -125,6 +131,15 @@ export function BusinessPage({
       live = false;
     };
   }, [base, featuresPath]);
+  React.useEffect(() => {
+    let live = true;
+    authRequest<Paged<TimelineEntry>>(timelinePath, "GET")
+      .then((result) => live && setTimeline(result))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [timelinePath]);
 
   if (failure) return <FormAlert title={failure.message} />;
   if (!data) return <DetailSkeleton />;
@@ -258,7 +273,9 @@ export function BusinessPage({
         ) : (
           <DetailSkeleton />
         ))}
-      {tab === "people" && profile && <PeopleTab profile={profile} />}
+      {tab === "people" && profile && (
+        <PeopleTab profile={profile} businessId={businessId} onChange={() => void after(reloadProfile)()} />
+      )}
       {tab === "usage" && (
         <>
           {profile && <UsagePanel usage={profile.usage} />}
@@ -270,7 +287,9 @@ export function BusinessPage({
           />
         </>
       )}
-      {tab === "wallet" && profile && <WalletTab profile={profile} />}
+      {tab === "wallet" && profile && (
+        <WalletTab profile={profile} business={data.business} onFunded={after(reloadProfile)} />
+      )}
       {tab === "support" && profile && (
         <>
           <SupportTab profile={profile} base={base} onNote={after(reloadProfile)} />
@@ -279,7 +298,19 @@ export function BusinessPage({
       )}
       {tab === "timeline" && (
         <Panel label="Timeline" title="Everything that happened" description="Newest first. Lagos time.">
-          {events ? <Timeline events={toEvents(events)} empty="Nothing has happened here yet." /> : <DetailSkeleton />}
+          {timeline ? (
+            <div className="space-y-4">
+              <Timeline events={toEvents(timeline.rows)} empty="Nothing has happened here yet." />
+              <ServerPager
+                page={timeline.page}
+                size={timeline.size}
+                total={timeline.total}
+                onPage={(p) => go({ timelinePage: p })}
+              />
+            </div>
+          ) : (
+            <DetailSkeleton />
+          )}
         </Panel>
       )}
     </DetailLayout>
@@ -410,7 +441,15 @@ function InvoicesPanel({ invoices }: { invoices: BusinessProfile["invoices"] }) 
   );
 }
 
-function PeopleTab({ profile }: { profile: BusinessProfile }) {
+function PeopleTab({
+  profile,
+  businessId,
+  onChange,
+}: {
+  profile: BusinessProfile;
+  businessId: string;
+  onChange: () => void;
+}) {
   return (
     <>
       <Panel label="Farms" title="Farms" description="Each farm and its houses." flush>
@@ -434,13 +473,17 @@ function PeopleTab({ profile }: { profile: BusinessProfile }) {
         <ul className="divide-y divide-line">
           {profile.people.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
-              <span className="min-w-0">
-                <span className="block truncate font-semibold text-fg">{p.name}</span>
-                <span className="block truncate text-xs text-fg-subtle">{p.email}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Avatar name={p.name} size={32} src={p.photo} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold text-fg">{p.name}</span>
+                  <span className="block truncate text-xs text-fg-subtle">{p.email}</span>
+                </span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <Badge tone={p.role === "owner" ? "brand" : "neutral"}>{ROLE_LABELS[p.role as Role] ?? p.role}</Badge>
                 {p.status !== "active" && <Badge tone="warning">Off</Badge>}
+                {p.twoStep && <TwoStepReset businessId={businessId} person={p} onDone={onChange} />}
               </span>
             </li>
           ))}
@@ -483,10 +526,39 @@ function UsagePanel({ usage }: { usage: BusinessProfile["usage"] }) {
   );
 }
 
-function WalletTab({ profile }: { profile: BusinessProfile }) {
+function WalletTab({
+  profile,
+  business,
+  onFunded,
+}: {
+  profile: BusinessProfile;
+  business: { id: string; name: string };
+  onFunded: () => Promise<void>;
+}) {
   const { wallet, withdrawals } = profile;
+  const { can, why } = useConsole();
+  const [funding, setFunding] = React.useState(false);
   return (
     <>
+      <div className="flex justify-end">
+        <Button
+          variant="secondary"
+          disabled={!can("wallet.fund")}
+          reason={why("wallet.fund") ?? undefined}
+          onClick={() => setFunding(true)}
+        >
+          Fund the wallet
+        </Button>
+      </div>
+      <FundBusinessSheet
+        open={funding}
+        business={business}
+        onClose={() => setFunding(false)}
+        onDone={async ({ amountKobo }) => {
+          done(`${formatNaira(amountKobo)} added to ${business.name}'s wallet.`);
+          await onFunded();
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           ["Balance", wallet.balance],

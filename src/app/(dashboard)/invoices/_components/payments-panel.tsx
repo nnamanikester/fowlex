@@ -11,15 +11,19 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
+import { ServerPager } from "@/components/tables/server-pager";
 import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
+import type { Paged } from "@/lib/paging";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/payments/rules";
 import type { PaymentView } from "@/lib/payments/service";
 import { useAction } from "@/lib/use-action";
 
 const day = (d: string) => formatRange({ from: d, to: d });
+/** Payments a page: an invoice has a few, so the pager rarely shows. */
+const PAYMENTS_PAGE = 50;
 
 /** The payments on an invoice, each removable if recorded by mistake. */
 export function PaymentsList({
@@ -31,21 +35,26 @@ export function PaymentsList({
   canPay: boolean;
   onChanged: (message: string) => void;
 }) {
-  const [state, setState] = React.useState<{ list: PaymentView[] | null; error?: string; attempt: number }>({
+  const [page, setPage] = React.useState(1);
+  const [state, setState] = React.useState<{ list: Paged<PaymentView> | null; error?: string; attempt: number }>({
     list: null,
     attempt: 0,
   });
   const [removing, setRemoving] = React.useState<PaymentView | null>(null);
   React.useEffect(() => {
     let live = true;
-    apiRequest<PaymentView[]>(`/api/invoices/${invoice.id}/payments`, "GET").then(
+    apiRequest<Paged<PaymentView>>(
+      `/api/invoices/${invoice.id}/payments?page=${page}&size=${PAYMENTS_PAGE}`,
+      "GET",
+    ).then(
       (list) => live && setState((s) => ({ ...s, list, error: undefined })),
-      (e: { message: string }) => live && setState((s) => ({ ...s, list: [], error: e.message })),
+      (e: { message: string }) =>
+        live && setState((s) => ({ ...s, list: { rows: [], total: 0, page, size: PAYMENTS_PAGE }, error: e.message })),
     );
     return () => {
       live = false;
     };
-  }, [invoice.id, invoice.paidKobo, state.attempt]);
+  }, [invoice.id, invoice.paidKobo, state.attempt, page]);
 
   if (invoice.paidKobo === 0 && !state.error) return null;
   return (
@@ -68,7 +77,7 @@ export function PaymentsList({
         </p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
-          {state.list.map((p) => (
+          {state.list.rows.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="num block font-semibold text-fg">{formatNaira(p.amountKobo)}</span>
@@ -79,6 +88,7 @@ export function PaymentsList({
               </span>
               {canPay && (
                 <Button
+                  changes
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove the ${formatNaira(p.amountKobo)} payment`}
@@ -90,6 +100,9 @@ export function PaymentsList({
             </li>
           ))}
         </ul>
+      )}
+      {state.list && !state.error && (
+        <ServerPager page={state.list.page} size={state.list.size} total={state.list.total} onPage={setPage} />
       )}
       <ConfirmDialog
         open={!!removing}

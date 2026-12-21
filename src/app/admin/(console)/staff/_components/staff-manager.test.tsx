@@ -5,9 +5,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StaffManager, type StaffMember } from "./staff-manager";
 
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/staff",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.query = "";
+  nav.replace.mockReset();
 });
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -42,10 +50,14 @@ const STAFF: StaffMember[] = [
   },
 ];
 
+/** Every GET the page made, in order. */
+const READS: string[] = [];
 type Call = { method: string; path: string; body: unknown };
 /** The server: GET /api/staff answers the list; changes answer `reply(call)` (204 by default). */
-function server(reply: (call: Call) => Response = () => new Response(null, { status: 204 })) {
+function server(reply: (call: Call) => Response = () => new Response(null, { status: 204 }), total = STAFF.length) {
   const calls: Call[] = [];
+  const reads = READS;
+  reads.length = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
@@ -54,7 +66,11 @@ function server(reply: (call: Call) => Response = () => new Response(null, { sta
         path,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       };
-      if (call.method === "GET") return new Response(JSON.stringify({ staff: STAFF }));
+      if (call.method === "GET") {
+        reads.push(path);
+        const page = Number(new URL(path, "https://x").searchParams.get("page"));
+        return new Response(JSON.stringify({ rows: STAFF, total, page, size: 50 }));
+      }
       calls.push(call);
       return reply(call);
     }),
@@ -78,6 +94,23 @@ describe("the Staff page", () => {
     expect(within(table).getByText("Super admin")).toBeTruthy();
     expect(within(table).getByText("Support")).toBeTruthy();
     expect(within(table).getAllByText("Active")).toHaveLength(2);
+  });
+
+  it("pages from the server and keeps the page and search in the address", async () => {
+    nav.query = "page=2&q=bo";
+    server(undefined, 120);
+    const reads = READS;
+    render(<StaffManager />);
+    await screen.findByRole("table", { name: "Staff" });
+    expect(reads[0]).toBe("/api/staff?page=2&size=50&q=bo");
+    expect(screen.getByText("51–100")).toBeTruthy();
+    expect((screen.getByLabelText("Search staff") as HTMLInputElement).value).toBe("bo");
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/staff?page=3&q=bo", { scroll: false });
+    fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/staff?q=bo", { scroll: false });
+    fireEvent.change(screen.getByLabelText("Search staff"), { target: { value: "cy" } });
+    await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith("/staff?q=cy", { scroll: false }));
   });
 
   it("adds someone and shows their one-time password once", async () => {
@@ -154,13 +187,30 @@ describe("the Staff page", () => {
     await open("Bo Bello", "Turn off");
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    await open("Bo Bello", "Reset authenticator");
-    fireEvent.click(screen.getByRole("button", { name: "Reset authenticator" }));
+    await open("Bo Bello", "Reset sign-in methods");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Lost his phone on the bus" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset sign-in methods" }));
     await waitFor(() =>
       expect(calls).toEqual([
         { method: "PATCH", path: "/api/staff/s2", body: { status: "disabled" } },
-        { method: "DELETE", path: "/api/staff/s2/authenticator", body: undefined },
+        { method: "DELETE", path: "/api/staff/s2/authenticator", body: { reason: "Lost his phone on the bus" } },
       ]),
     );
+  });
+
+  it("gives a colleague a new one-time password, with a reason, and shows it once", async () => {
+    const calls = server((call) =>
+      call.path.endsWith("/password")
+        ? new Response(JSON.stringify({ password: "one-time-Pass-123" }))
+        : new Response(null, { status: 204 }),
+    );
+    render(<StaffManager />);
+    await open("Bo Bello", "Give a new password");
+    fireEvent.change(screen.getByLabelText(/Why/), { target: { value: "Forgot it after leave" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make a one-time password" }));
+    expect(await screen.findByText("one-time-Pass-123")).toBeTruthy();
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/staff/s2/password", body: { reason: "Forgot it after leave" } },
+    ]);
   });
 });

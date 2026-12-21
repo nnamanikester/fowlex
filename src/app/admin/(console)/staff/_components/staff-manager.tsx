@@ -5,7 +5,7 @@ import Link from "next/link";
 import { MoreHorizontal, UserPlus } from "lucide-react";
 
 import { Field, FormAlert } from "@/components/auth";
-import { ConfirmDialog, CopyButton, PageHeader } from "@/components/kit";
+import { ConfirmDialog, ConfirmSheet, CopyButton, PageHeader } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,11 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { ADMIN_ROLE_LABELS, ADMIN_ROLES, type AdminRole } from "@/lib/admin/permissions";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded, useSearchBox } from "@/components/tables/use-paged";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 
 export type StaffMember = {
   id: string;
@@ -28,11 +32,14 @@ export type StaffMember = {
   isYou: boolean;
 };
 
+const SIZE = 50;
+
 type Pending =
   | { kind: "role"; member: StaffMember }
   | { kind: "off"; member: StaffMember }
   | { kind: "on"; member: StaffMember }
-  | { kind: "reset"; member: StaffMember };
+  | { kind: "reset"; member: StaffMember }
+  | { kind: "password"; member: StaffMember };
 
 const seen = (iso: string | null) =>
   iso
@@ -55,29 +62,15 @@ function state(m: StaffMember) {
  */
 /** The People tab: everyone on the staff, adding someone, and each one's changes. */
 export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
-  const [staff, setStaff] = React.useState<StaffMember[] | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const { params, go } = useAddress();
+  const page = pageIn(params);
+  const q = params.get("q") ?? "";
+  const url = `/api/staff?${new URLSearchParams({ page: String(page), size: String(SIZE), ...(q && { q }) })}`;
+  const { data, stale, failure, reload: load } = useLoaded<Paged<StaffMember>>(url);
+  const [search, setSearch] = useSearchBox(q, (next) => go({ q: next, page: undefined }));
   const [inviting, setInviting] = React.useState(false);
   const [pending, setPending] = React.useState<Pending | null>(null);
-
-  const load = React.useCallback(async () => {
-    try {
-      setStaff((await authRequest<{ staff: StaffMember[] }>("/api/staff", "GET")).staff);
-      setFailure(null);
-    } catch (e) {
-      setFailure(e as AuthError);
-    }
-  }, []);
-  // The list on arrival; changes reload it with `load`.
-  React.useEffect(() => {
-    let live = true;
-    authRequest<{ staff: StaffMember[] }>("/api/staff", "GET")
-      .then((result) => live && setStaff(result.staff))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const [issued, setIssued] = React.useState<{ name: string; password: string } | null>(null);
 
   /** Sends a change; a refusal is thrown on for the dialog to show. The list reloads after. */
   const send = async (path: string, method: "PATCH" | "DELETE", body?: unknown) => {
@@ -141,7 +134,10 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
         >
           <MenuItem onSelect={() => setPending({ kind: "role", member: m })}>Change role</MenuItem>
           {m.enrolled && (
-            <MenuItem onSelect={() => setPending({ kind: "reset", member: m })}>Reset authenticator</MenuItem>
+            <MenuItem onSelect={() => setPending({ kind: "reset", member: m })}>Reset sign-in methods</MenuItem>
+          )}
+          {!m.isYou && (
+            <MenuItem onSelect={() => setPending({ kind: "password", member: m })}>Give a new password</MenuItem>
           )}
           {m.status === "active" ? (
             <MenuItem tone="danger" onSelect={() => setPending({ kind: "off", member: m })}>
@@ -171,14 +167,30 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
       />
       {tabs}
       {failure && <FormAlert title={failure.message} className="mb-4" />}
-      {staff ? (
-        <DataTable
-          label="Staff"
-          rows={staff}
-          columns={columns}
-          getRowId={(m) => m.id}
-          searchPlaceholder="Search staff"
-        />
+      {data ? (
+        <div className={cn("space-y-3", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
+          <DataTable
+            label="Staff"
+            rows={data.rows}
+            columns={columns}
+            getRowId={(m) => m.id}
+            search={false}
+            pageSize={SIZE}
+            toolbar={
+              <label className="relative block min-w-0 flex-1 sm:max-w-xs">
+                <span className="sr-only">Search staff</span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by name or email"
+                  className="focus-ring h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+                />
+              </label>
+            }
+          />
+          <ServerPager page={data.page} size={data.size} total={data.total} onPage={(p) => go({ page: p })} />
+        </div>
       ) : (
         !failure && <p className="text-sm text-fg-muted">Loading the staff…</p>
       )}
@@ -208,14 +220,54 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
         destructive={false}
         onConfirm={() => send(`/api/staff/${member!.id}`, "PATCH", { status: "active" })}
       />
-      <ConfirmDialog
+      <ConfirmSheet
         open={pending?.kind === "reset"}
-        onOpenChange={(open) => !open && setPending(null)}
-        title={`Reset ${member?.name ?? ""}'s authenticator?`}
-        description="For a lost phone. They're signed out, their recovery codes stop working, and they set up a new authenticator at their next sign-in."
-        confirmLabel="Reset authenticator"
-        onConfirm={() => send(`/api/staff/${member!.id}/authenticator`, "DELETE")}
+        onClose={() => setPending(null)}
+        title={`Reset ${member?.name ?? ""}'s sign-in methods?`}
+        consequences={[
+          "Their authenticator app and passkeys stop working, and so do their recovery codes.",
+          "They're signed out everywhere, and set up a passkey or an app at their next sign-in.",
+        ]}
+        confirmLabel="Reset sign-in methods"
+        destructive
+        onConfirm={(reason) => send(`/api/staff/${member!.id}/authenticator`, "DELETE", { reason })}
       />
+      <ConfirmSheet
+        open={pending?.kind === "password"}
+        onClose={() => setPending(null)}
+        title={`Give ${member?.name ?? ""} a new password?`}
+        consequences={[
+          "Their old password stops working at once, and they're signed out everywhere.",
+          "You get a one-time password to pass on privately. At their next sign-in they choose their own and set up a passkey or an authenticator app again.",
+        ]}
+        confirmLabel="Make a one-time password"
+        destructive
+        onConfirm={async (reason) => {
+          const who = member!;
+          const { password } = await authRequest<{ password: string }>(`/api/staff/${who.id}/password`, "POST", {
+            reason,
+          });
+          setPending(null);
+          setIssued({ name: who.name, password });
+          await load();
+        }}
+      />
+      <Modal open={!!issued} onClose={() => setIssued(null)} title="Their one-time password">
+        {issued && (
+          <div className="space-y-5 p-5">
+            <p className="text-[15px] leading-6 text-fg-muted">
+              Send this to {issued.name} privately. It works once, and isn&apos;t shown again.
+            </p>
+            <div className="flex items-center gap-1 rounded-lg bg-surface-subtle py-1 pl-3 pr-1">
+              <code className="min-w-0 flex-1 break-all font-mono text-sm text-fg">{issued.password}</code>
+              <CopyButton value={issued.password} label="Copy the password" />
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={() => setIssued(null)}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 
 import { POST as code } from "./sign-in/code/route";
 import { POST as confirm } from "./sign-in/enrol/confirm/route";
@@ -12,6 +12,7 @@ import { base32Decode, hotp, stepAt } from "@/lib/admin/totp";
 import { SESSION_COOKIE, signSession } from "@/lib/auth/jwt";
 import { PlatformUserModel } from "@/models/platform-user";
 import { ADMIN_PASSWORD, codeAt, makePlatformUser, TEST_RECOVERY, ensureTotpKey } from "@/test/admin";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
 
 // The request: its cookies (what the browser sends back) and its host.
@@ -32,6 +33,9 @@ const navigation = vi.hoisted(() => ({
 vi.mock("next/navigation", () => navigation);
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();
@@ -70,7 +74,7 @@ describe("signing in to the console", () => {
     const user = await makePlatformUser();
     const first = await signIn();
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ next: "code" });
+    expect(await first.json()).toEqual({ next: "code", methods: { code: true, passkey: false } });
     // The password alone opens nothing.
     expect(jar.has(ADMIN_COOKIE)).toBe(false);
     expect(jar.has(ADMIN_PENDING_COOKIE)).toBe(true);
@@ -181,10 +185,30 @@ describe("signing in to the console", () => {
   });
 });
 
+describe("rate limits on the console's sign-in", () => {
+  it("refuses an address after ten wrong passwords or codes in ten minutes, with Retry-After", async () => {
+    await makePlatformUser();
+    for (let i = 0; i < 10; i++) expect((await signIn(`staff${i}@fowlex.com`, "wrong")).status).toBe(401);
+    const refused = await signIn();
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await refused.json()).error.code).toBe("rate_limited");
+  });
+
+  it("counts wrong codes too", async () => {
+    await makePlatformUser();
+    await signIn();
+    // Four wrong codes lock nothing yet (the lock is five in a row); the address has had four.
+    for (let i = 0; i < 4; i++) expect((await sendCode({ code: "000000" })).status).toBe(401);
+    for (let i = 0; i < 6; i++) await signIn(`staff${i}@fowlex.com`, "wrong");
+    expect((await sendCode({ code: codeAt(Date.now()) })).status).toBe(429);
+  });
+});
+
 describe("enrolling at first sign-in", () => {
   it("sends someone without an authenticator through it before any access, then shows recovery codes once", async () => {
     const user = await makePlatformUser({ enrolled: false, mustChangePassword: true });
-    expect(await (await signIn()).json()).toEqual({ next: "enrol" });
+    expect(await (await signIn()).json()).toEqual({ next: "enrol", methods: { code: false, passkey: false } });
     // The code step isn't open to them.
     expect((await (await sendCode({ code: "123456" })).json()).error.code).toBe("start_again");
     await signIn();
@@ -218,7 +242,10 @@ describe("enrolling at first sign-in", () => {
     // Done: enrolment is closed, and the new password is the one that works.
     keep(await signOut());
     expect((await signIn("ada@fowlex.com", ADMIN_PASSWORD)).status).toBe(401);
-    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({ next: "code" });
+    expect(await (await signIn("ada@fowlex.com", "a-new-password-1")).json()).toEqual({
+      next: "code",
+      methods: { code: true, passkey: false },
+    });
     expect((await (await enrol()).json()).error.code).toBe("start_again");
   });
 

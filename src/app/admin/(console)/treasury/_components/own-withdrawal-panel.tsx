@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded } from "@/components/tables/use-paged";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import type { OwnWithdrawalView } from "@/lib/wallets/own-withdrawal";
 
@@ -21,29 +23,18 @@ const newKey = () =>
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const digits = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 
-/** Fowlex's own withdrawal state (/api/treasury/own), loaded again on `reload()`. */
+/**
+ * Fowlex's own withdrawal state (/api/treasury/own), its withdrawals at the address's page
+ * (`ownPage`), loaded again on `reload()`; `go` turns the page.
+ */
 export function useOwnWithdrawal() {
-  const [own, setOwn] = React.useState<OwnWithdrawalView | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const reload = React.useCallback(async () => {
-    try {
-      setOwn(await authRequest<OwnWithdrawalView>("/api/treasury/own", "GET"));
-      setFailure(null);
-    } catch (e) {
-      setFailure(e as AuthError);
-    }
-  }, []);
-  React.useEffect(() => {
-    let live = true;
-    authRequest<OwnWithdrawalView>("/api/treasury/own", "GET").then(
-      (v) => live && setOwn(v),
-      (e) => live && setFailure(e as AuthError),
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-  return { own, failure, reload };
+  const { params, go } = useAddress();
+  const page = pageIn(params, "ownPage");
+  const { data, failure, reload } = useLoaded<OwnWithdrawalView>(
+    page > 1 ? `/api/treasury/own?page=${page}` : "/api/treasury/own",
+  );
+  const turn = React.useCallback((p: number) => go({ ownPage: p }), [go]);
+  return { own: data ?? null, failure, reload, turn };
 }
 
 /** Where Fowlex's money goes, in a line. */
@@ -60,11 +51,14 @@ export function OwnMoneyCard({
   failure,
   money,
   onWithdraw,
+  onPage,
 }: {
   own: OwnWithdrawalView | null;
   failure: AuthError | null;
   money: (m: number) => string;
   onWithdraw: () => void;
+  /** Turns the withdrawals' page. */
+  onPage?: (page: number) => void;
 }) {
   const blocked = !own?.bank
     ? "Set the company bank account first."
@@ -112,9 +106,9 @@ export function OwnMoneyCard({
           <p className="text-sm text-fg-muted">
             {bankLine(own) ? `Goes to ${bankLine(own)}.` : "No company bank account yet."}
           </p>
-          {own.withdrawals.length > 0 && (
+          {own.withdrawals.rows.length > 0 && (
             <ul aria-label="Fowlex's withdrawals" className="divide-y divide-line border-t border-line text-sm">
-              {own.withdrawals.slice(0, 5).map((w) => (
+              {own.withdrawals.rows.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="min-w-0 text-fg">
                     {when(w.createdAt)} · {w.byName}: {w.reason}
@@ -137,6 +131,14 @@ export function OwnMoneyCard({
                 </li>
               ))}
             </ul>
+          )}
+          {onPage && (
+            <ServerPager
+              page={own.withdrawals.page}
+              size={own.withdrawals.size}
+              total={own.withdrawals.total}
+              onPage={onPage}
+            />
           )}
         </div>
       )}

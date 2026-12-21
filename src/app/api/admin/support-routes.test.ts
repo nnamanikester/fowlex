@@ -5,6 +5,11 @@ import { GET as THREAD, PATCH } from "./support/[id]/route";
 import { POST as REPLY } from "./support/[id]/reply/route";
 import { GET as SCREENSHOT } from "./support/[id]/screenshot/route";
 import { GET as INBOX } from "./support/route";
+import { DELETE as DELETE_MACRO, PATCH as CHANGE_MACRO, POST as USE_MACRO } from "./support/macros/[id]/route";
+import { GET as MACROS, POST as ADD_MACRO } from "./support/macros/route";
+import { GET as SLA, PATCH as SAVE_SLA } from "./settings/support/sla/route";
+import { POST as WRITE_BACK } from "../help/support/[id]/route";
+import { GET as UNREAD, POST as UNREAD_SEEN } from "../help/support/unread/route";
 import { GET as CONTACTS, PATCH as SAVE_CONTACTS } from "./settings/support/route";
 import { GET as CONTACT } from "../help/contact/route";
 import { POST as SCREENSHOT_UPLOAD } from "../help/support/screenshot/route";
@@ -22,7 +27,9 @@ import { SubscriptionModel } from "@/models/subscription";
 import { SupportRequestModel } from "@/models/support-request";
 import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors } from "@/test/actors";
+import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -36,6 +43,9 @@ vi.mock("@/lib/auth/current-user", () => ({
 }));
 
 setupTestDb();
+// Tries are counted in fixed windows: start each test at a fresh one.
+beforeEach(startAtFreshWindow);
+afterEach(() => vi.useRealTimers());
 process.env.JWT_SECRET = "test-secret-that-is-at-least-32-characters-long";
 beforeEach(() => {
   jar.clear();
@@ -97,22 +107,25 @@ describe("contacting Fowlex", () => {
 
     session.user = null;
     await signInAs("support");
-    const { requests } = await (await (INBOX as Handler)(admin("/support"))).json();
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({
+    const { rows } = await (await (INBOX as Handler)(admin("/support"))).json();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
       number: "SUP-000001",
       businessId: who.businessId,
       businessName: "Fowlex Farms",
-      page: "/inventory",
-      plan: "Growth",
       name: "Ada Obi",
-      role: "Owner",
       status: "open",
+      priority: "normal",
       lastFrom: "person",
       preview: QUESTION.message,
+      unread: true,
+      sla: { state: "ok" },
     });
     const detail = (await (await (THREAD as Handler)(admin(`/support/${thread.id}`), ctx(thread.id))).json()).request;
     expect(detail).toMatchObject({
+      page: "/inventory",
+      plan: "Growth",
+      role: "Owner",
       email: "ada@farm.ng",
       appVersion: "abc1234",
       userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131",
@@ -154,7 +167,7 @@ describe("contacting Fowlex", () => {
 
     jar.clear();
     session.user = who;
-    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).toHaveLength(1);
     expect(mine[0].messages.map((m: { from: string; byName: string }) => [m.from, m.byName])).toEqual([
       ["person", "Ada Obi"],
@@ -172,7 +185,19 @@ describe("contacting Fowlex", () => {
     await ada();
     await send(QUESTION);
     session.user = actor({ role: "staff", name: "Tunde" });
-    expect((await (await (MINE as Handler)(app("/help/support"))).json()).threads).toEqual([]);
+    expect((await (await (MINE as Handler)(app("/help/support"))).json()).rows).toEqual([]);
+  });
+
+  it("pages a person's messages with the total, and refuses a page that can't be", async () => {
+    await ada();
+    await send(QUESTION);
+    await send({ ...QUESTION, topic: "question", message: "How do I add a second farm to my business?" });
+    const page = await (await (MINE as Handler)(app("/help/support?page=2&size=1"))).json();
+    expect(page).toMatchObject({ total: 2, page: 2, size: 1, unread: 0 });
+    expect(page.rows[0].topic).toBe("problem");
+    const bad = await (MINE as Handler)(app("/help/support?page=0"));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.field).toBe("page");
   });
 
   it("checks what's sent, and takes five an hour from one person", async () => {
@@ -222,9 +247,7 @@ describe("contacting Fowlex", () => {
     expect(
       (await (SCREENSHOT_UPLOAD as Handler)(form(new File(["%PDF"], "a.pdf", { type: "application/pdf" })))).status,
     ).toBe(400);
-    const up = await (SCREENSHOT_UPLOAD as Handler)(
-      form(new File([new Uint8Array([1, 2])], "shot.png", { type: "image/png" })),
-    );
+    const up = await (SCREENSHOT_UPLOAD as Handler)(form(realFile("image/png", 16, "shot.png")));
     expect(up.status).toBe(201);
     const shot = await up.json();
     const { thread } = await (await send({ ...QUESTION, screenshot: shot })).json();
@@ -260,13 +283,13 @@ describe("the console's Support inbox", () => {
     await signInAs("support");
     await (PATCH as Handler)(admin(`/support/${a.id}`, "PATCH", { status: "resolved" }), ctx(a.id));
     const list = async (q: string) =>
-      (await (await (INBOX as Handler)(admin(`/support${q}`))).json()).requests.map((r: { id: string }) => r.id);
-    expect(await list("")).toEqual([b.id, a.id]);
-    expect(await list("?status=resolved")).toEqual([a.id]);
-    expect(await list("?status=nonsense")).toEqual([b.id, a.id]);
-    expect(await list("?q=year")).toEqual([b.id]);
-    expect(await list("?q=fowlex%20farms")).toEqual([b.id, a.id]);
-    expect(await list("?q=(")).toEqual([]);
+      (await (await (INBOX as Handler)(admin(`/support${q}`))).json()).rows.map((r: { id: string }) => r.id);
+    expect(await list("")).toEqual([b.id]);
+    expect(await list("?queue=resolved")).toEqual([a.id]);
+    expect(await list("?queue=nonsense")).toEqual([b.id]);
+    expect(await list("?queue=all&q=year")).toEqual([b.id]);
+    expect(await list("?queue=all&q=fowlex%20farms")).toEqual([b.id, a.id]);
+    expect(await list("?queue=all&q=(")).toEqual([]);
     expect((await (THREAD as Handler)(admin("/support/x"), ctx("x"))).status).toBe(404);
     const missing = String(new mongoose.Types.ObjectId());
     expect((await (THREAD as Handler)(admin(`/support/${missing}`), ctx(missing))).status).toBe(404);
@@ -313,7 +336,7 @@ describe("the console's Support inbox", () => {
     expect((await SupportRequestModel.findById(thread.id).lean())!.notes).toHaveLength(1);
     jar.clear();
     session.user = who;
-    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).not.toHaveProperty("notes");
     expect(JSON.stringify(mine)).not.toContain("farm 2");
   });
@@ -322,12 +345,15 @@ describe("the console's Support inbox", () => {
 describe("support contacts", () => {
   it("are set in the console's Settings (support.reply), audited, and offered in the app", async () => {
     await signInAs("support");
-    const save = (body: unknown) => (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", body));
+    const why = { reason: "Support has its own line now" };
+    const save = (body: Record<string, unknown>) =>
+      (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", { ...why, ...body }));
     expect((await (await (CONTACTS as Handler)(admin("/settings/support"))).json()).contacts).toEqual({
       whatsapp: "",
       email: "",
     });
     for (const [body, field] of [
+      [{ reason: "x" }, "reason"],
       [{ whatsapp: "call me" }, "whatsapp"],
       [{ whatsapp: "+234 1" }, "whatsapp"],
       [{ email: "support@" }, "email"],
@@ -338,14 +364,16 @@ describe("support contacts", () => {
     }
     const res = await save({ whatsapp: "+234 (801) 234-5678", email: " Support@Fowlex.com " });
     expect((await res.json()).contacts).toEqual({ whatsapp: "2348012345678", email: "support@fowlex.com" });
+    // A body that isn't JSON has no reason: refused.
     expect(
       (
         await (SAVE_CONTACTS as Handler)(
           new Request("https://admin.fowlex.com/api/settings/support", { method: "PATCH", body: "{" }),
         )
       ).status,
-    ).toBe(200);
-    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(2);
+    ).toBe(400);
+    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(1);
+    expect((await AdminAuditModel.findOne({ kind: "contacts" }).lean())!.reason).toBe("Support has its own line now");
     await save({ whatsapp: "+234 801 234 5678", email: "support@fowlex.com" });
     jar.clear();
     await signInAs("billing");
@@ -389,5 +417,78 @@ describe("support contacts", () => {
     expect(consoleOrigin()).toBe("https://console.example.com");
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
     expect(appVersion()).toBe("");
+  });
+});
+
+describe("the inbox's saved replies, reply targets, and the person writing back", () => {
+  it("manages saved replies and reply targets for the support team only, and lets the person write back and read replies", async () => {
+    const who = await ada();
+    const { thread } = await (await send(QUESTION)).json();
+
+    // The person: nothing new yet; writes back; reads.
+    expect(await (await (UNREAD as Handler)(app("/help/support/unread"))).json()).toEqual({ unread: 0 });
+    const again = await (WRITE_BACK as Handler)(
+      app(`/help/support/${thread.id}`, { message: "It still doesn't show on farm 1." }),
+      ctx(thread.id),
+    );
+    expect(again.status).toBe(200);
+    expect((await again.json()).thread.messages).toHaveLength(2);
+    const seen = await (UNREAD_SEEN as Handler)(
+      new Request("https://app.fowlex.com/api/help/support/unread", { method: "POST" }),
+    );
+    expect(seen.status).toBe(200);
+
+    session.user = null;
+    await signInAs("treasury");
+    expect((await (MACROS as Handler)(admin("/support/macros"))).status).toBe(403);
+    expect((await (SLA as Handler)(admin("/settings/support/sla"))).status).toBe(403);
+    jar.clear();
+    await signInAs("support");
+    const made = await (ADD_MACRO as Handler)(
+      admin("/support/macros", "POST", { title: "Hello", body: "Hi {{name}}" }),
+    );
+    expect(made.status).toBe(201);
+    const { macro } = await made.json();
+    expect(await (await (MACROS as Handler)(admin("/support/macros?q=hel&size=10"))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 10,
+      rows: [{ title: "Hello" }],
+    });
+    expect((await (MACROS as Handler)(admin("/support/macros?page=0"))).status).toBe(400);
+    const used = await (USE_MACRO as Handler)(
+      admin(`/support/macros/${macro.id}`, "POST", { ticketId: thread.id }),
+      ctx(macro.id),
+    );
+    expect(await used.json()).toEqual({ text: "Hi Ada" });
+    const changed = await (CHANGE_MACRO as Handler)(
+      admin(`/support/macros/${macro.id}`, "PATCH", { title: "Hello", body: "Hello {{name}}" }),
+      ctx(macro.id),
+    );
+    expect(changed.status).toBe(200);
+    expect(
+      (await (DELETE_MACRO as Handler)(admin(`/support/macros/${macro.id}`, "DELETE"), ctx(macro.id))).status,
+    ).toBe(204);
+    expect((await (await (SLA as Handler)(admin("/settings/support/sla"))).json()).targets).toMatchObject({
+      urgent: 1,
+    });
+    const saved = await (SAVE_SLA as Handler)(
+      admin("/settings/support/sla", "PATCH", {
+        urgent: 2,
+        high: 4,
+        normal: 8,
+        low: 24,
+        reason: "Smaller team this month",
+      }),
+    );
+    expect((await saved.json()).targets).toMatchObject({ urgent: 2 });
+
+    // Staff reply: the person has one new reply.
+    await (REPLY as Handler)(
+      admin(`/support/${thread.id}/reply`, "POST", { text: "Fixed: it's in the store now." }),
+      ctx(thread.id),
+    );
+    session.user = who;
+    expect(await (await (UNREAD as Handler)(app("/help/support/unread"))).json()).toEqual({ unread: 1 });
   });
 });

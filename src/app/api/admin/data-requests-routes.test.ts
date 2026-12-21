@@ -35,6 +35,7 @@ const post = (body?: unknown) =>
     method: "POST",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+const read = (query = "") => new Request(`https://admin.fowlex.com/api/data-requests${query}`);
 const db = () => mongoose.connection.db!;
 
 /** The rows of a CSV as src/lib/csv.ts writes it (quoted fields, a byte-order mark, CRLF). */
@@ -47,13 +48,21 @@ function parseCsv(text: string) {
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
-      if (ch === '"' && src[i + 1] === '"') ((field += '"'), i++);
-      else if (ch === '"') quoted = false;
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
       else field += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ",") (row.push(field), (field = ""));
-    else if (ch === "\n") (row.push(field.replace(/\r$/, "")), rows.push(row), (row = []), (field = ""));
-    else field += ch;
+    else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field.replace(/\r$/, ""));
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += ch;
   }
   return rows;
 }
@@ -184,7 +193,7 @@ describe("data requests (plan step 7.9)", () => {
     expect(strFromU8(zip["README.txt"])).toContain("invoices.csv: 1 record");
 
     // Recorded, with who asked and how many records, and audited.
-    const { requests } = await (await list()).json();
+    const { rows: requests } = await (await list(read())).json();
     expect(requests).toEqual([
       expect.objectContaining({
         kind: "export",
@@ -222,7 +231,7 @@ describe("data requests (plan step 7.9)", () => {
     expect((await handle(post({ ...ask, confirmName: "Harbour Birds" }))).status).toBe(409);
     expect(await DataRequestModel.countDocuments({ kind: "deletion" })).toBe(1);
 
-    const { requests } = await (await list()).json();
+    const { rows: requests } = await (await list(read())).json();
     expect(requests[0]).toMatchObject({
       kind: "deletion",
       requestedBy: "Ada, owner, by phone",
@@ -232,18 +241,67 @@ describe("data requests (plan step 7.9)", () => {
     });
     // The business since deleted: the request still reads with its name then.
     await BusinessModel.deleteOne({ _id: harbour.businessId }).setOptions(ALL_BUSINESSES);
-    expect((await (await list()).json()).requests[0].businessName).toBe("Harbour Birds");
+    expect((await (await list(read())).json()).rows[0].businessName).toBe("Harbour Birds");
 
     // A note of its own is kept beside the reason.
     const sunrise = await farm("Sunrise Farms", "chi@sunrise.ng");
     await handle(
       post({ ...ask, businessId: sunrise.businessId, confirmName: "Sunrise Farms", note: "Asked twice in writing" }),
     );
-    expect((await (await list()).json()).requests[0]).toMatchObject({
+    expect((await (await list(read())).json()).rows[0]).toMatchObject({
       businessName: "Sunrise Farms",
       note: "Asked twice in writing",
     });
   });
+
+  it("pages the requests newest first, by kind, with counts", async () => {
+    const harbour = await farm("Harbour Birds", "ada@harbour.ng");
+    await signInAs("super_admin");
+    const base = Date.parse("2026-12-01T09:00:00Z");
+    await DataRequestModel.insertMany(
+      ["export", "deletion", "export"].map((kind, i) => ({
+        businessId: harbour.businessId,
+        businessName: "Then",
+        kind,
+        requestedBy: `Ask ${i}`,
+        at: new Date(base + i * 60_000),
+      })),
+    );
+    const first = await (await list(read("?size=2"))).json();
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2, counts: { all: 3, export: 2, deletion: 1 } });
+    expect(first.rows.map((r: { requestedBy: string }) => r.requestedBy)).toEqual(["Ask 2", "Ask 1"]);
+    // The business's name now.
+    expect(first.rows[0].businessName).toBe("Harbour Birds");
+    const exports = await (await list(read("?kind=export&page=2&size=1"))).json();
+    expect(exports).toMatchObject({ total: 2, page: 2, rows: [{ requestedBy: "Ask 0" }] });
+    expect((await (await list(read("?kind=nope"))).json()).total).toBe(3);
+    expect((await list(read("?page=x"))).status).toBe(400);
+  });
+
+  it("opens the first page of 10,000 requests in under a second", async () => {
+    const harbour = await farm("Harbour Birds", "ada@harbour.ng");
+    await signInAs("super_admin");
+    const base = Date.now() - 10_000 * 60_000;
+    await DataRequestModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new mongoose.Types.ObjectId(harbour.businessId),
+        businessName: "Harbour Birds",
+        kind: i % 4 ? "export" : "deletion",
+        requestedBy: "Ada, by email",
+        note: "",
+        byName: "Sade",
+        at: new Date(base + i * 60_000),
+        records: { invoices: 3 },
+        deletionId: null,
+      })),
+    );
+    await DataRequestModel.syncIndexes();
+    const started = performance.now();
+    const page = await (await list(read())).json();
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50, counts: { export: 7_500, deletion: 2_500 } });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 
   it("checks what's asked", async () => {
     const harbour = await farm("Harbour Birds", "ada@harbour.ng");
@@ -274,7 +332,7 @@ describe("data requests (plan step 7.9)", () => {
     const harbour = await farm("Harbour Birds", "ada@harbour.ng");
     for (const role of ["support", "billing", "treasury", "sales", "read_only"] as const) {
       await signInAs(role);
-      expect((await list()).status).toBe(403);
+      expect((await list(read())).status).toBe(403);
       expect(
         (await handle(post({ kind: "export", businessId: harbour.businessId, requestedBy: "Ada, by email" }))).status,
       ).toBe(403);

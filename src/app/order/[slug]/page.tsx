@@ -2,12 +2,16 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { UnavailablePage } from "@/components/kit/unavailable-page";
+import { BusyPage } from "@/components/kit/busy-page";
+import { RULES } from "@/lib/rate-limit";
+import { pageWait } from "@/lib/rate-limit/page";
 
 import { OrderPage } from "./_components/order-page";
+import { OrdersPaused } from "./_components/orders-paused";
 import { BrandStyle } from "@/components/brand-style";
 import { paletteFor } from "@/lib/brand/palette";
 import { today } from "@/lib/dates";
-import { shopOffer, shopUnavailable } from "@/lib/shop/service";
+import { shopOffer, shopPaused, shopUnavailable } from "@/lib/shop/service";
 
 export async function generateMetadata({ params }: PageProps<"/order/[slug]">): Promise<Metadata> {
   await connection();
@@ -34,8 +38,13 @@ async function Offer({ params }: Pick<PageProps<"/order/[slug]">, "params">) {
   // Birds sell by the hour: always what's there now.
   await connection();
   const { slug } = await params;
+  const wait = await pageWait(RULES.shopPageIp);
+  if (wait) return <BusyPage retryAfter={wait} />;
   const closed = await shopUnavailable(slug);
   if (closed) return <UnavailablePage name={closed} />;
+  // Its Fowlex subscription isn't paid: no new orders, said plainly.
+  const paused = await shopPaused(slug);
+  if (paused) return <OrdersPaused name={paused.name} phone={paused.phone} />;
   const offer = await shopOffer(slug);
   if (!offer)
     return (

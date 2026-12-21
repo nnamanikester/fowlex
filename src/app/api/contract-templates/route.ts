@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
 import { requireFeature } from "@/lib/plans/guard";
-import { createTemplate, listTemplates } from "@/lib/contracts/service";
+import { createTemplate, pageTemplates } from "@/lib/contracts/service";
+import { pageAsk } from "@/lib/paging";
 
-/** Terms kept to start contracts from. */
-export const GET = apiRoute(async () => {
+/** A page of the terms kept to start contracts from, A to Z (`?page=`, `?size=`). */
+export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("contract.read");
   await requireFeature("contracts");
-  return NextResponse.json(await listTemplates(actor.businessId));
+  const ask = pageAsk(new URL(request.url).searchParams);
+  return NextResponse.json(await pageTemplates(actor.businessId, ask));
 });
 
 export const POST = apiRoute(async (request: Request) => {

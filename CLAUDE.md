@@ -111,6 +111,19 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
   (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
   when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- Fowlex-wide switches sit above every plan (`src/lib/plans/switches.ts`, the one catalog: every
+  non-core feature, plus Fowlex-wide ones no plan sells, the `market`; core features have none; a
+  test fails if code names a key it doesn't have). Saved as `PlatformSettings.featureSwitches`
+  (key → `{ on }`, missing is on) from the console's Settings → Features (plans.edit, a reason,
+  audited as `feature_switches`). `entitlementsOf()` leaves a paused feature out whatever the plan
+  or an override says (`Entitlements.paused`), so every check above honours it: the API answers
+  403 `feature_paused` ("Fowlex has paused this for now. Your records are safe."), `<RequireFeature>`
+  shows the calm `PausedSheet` (no way to plans), and plan cards (`planChoices`, `publicPlans`)
+  never offer it. A Fowlex-wide one is read with `switchedOn("market")`/`requireSwitchedOn`.
+  What's already a business's own stays reachable while a feature is paused: with `online_payments`
+  paused, the wallet page still shows (no Top up, a note) and its money can be withdrawn
+  (`requireFeatureOrPaused` on the withdrawal, PIN, code, bank, statement and transaction routes;
+  `<RequireFeature whilePaused>`); top-ups and withdrawal settings wait.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
 
@@ -123,11 +136,24 @@ same transaction (`setSubscriptionPlan`, `assignPlan`), so entitlements read one
 - Status moves only by the table in `src/lib/billing/status.ts` (trialing → active → past_due →
   grace → read_only, or cancelled; paying moves any of them to active; nothing goes back to
   trialing). Change it with `moveSubscription()`, never a bare update.
-- A read-only business (`isReadOnly`: read_only, cancelled past its period, or a trial waiting for
-  its card) reads everything and changes nothing: `requireSession()` refuses any non-GET API with
-  403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in view,
-  what it has seen, opened from the home screen, the customer portal, the help centre and contacting support). The shell shows the calm
-  `ReadOnlyBanner`.
+- A read-only business (`isReadOnly`/`readOnlyReason`: read_only, cancelled past its period, a trial
+  waiting for its card, and at once, before the daily job moves them, a trial over with no card or
+  grace days over) reads everything and changes nothing: `requireSession()` refuses any non-GET API
+  with 403 `read_only`, except `READ_ONLY_ALLOWED` in `src/lib/auth/guard.ts` (billing, the farm in
+  view, what it has seen, opened from the home screen, the customer portal, the help centre and
+  contacting support, the person's own sign-in, and withdrawing its own wallet money: asking, an
+  owner's approval or calling one off, the code, the PIN, and adding its first bank account (as
+  ever: password, code, owners told, 48 hours' wait); topping up, changing the bank account, the
+  withdrawal settings and payouts stay blocked); `read-only-walk.test.ts` walks every route. Its
+  public order page is paused (`shopPaused`: a plain "isn't taking orders here right now" page, and
+  403 `orders_paused` from the order API); invoices it's already owed are still paid (pay link,
+  portal, Paystack settling). The shell's `ReadOnlyGate` (`src/components/read-only`) shows the plans
+  in a modal once a visit (a browser session, `SHOWN_KEY`; after the two-step setup ask, `waiting`,
+  is done or put off), then views only: the kit's
+  Button (primary, danger, submit, or `changes`), Fab, MenuItem (`changes`, danger) and ToggleSwitch
+  read `useCanChange()` (`src/lib/read-only.tsx`) and, while it's false, look disabled and reopen the
+  modal; a 403 `read_only` reopens it too. Mark a button that changes something `changes`, and a
+  primary one that doesn't `changes={false}`. The calm `ReadOnlyBanner` says why under it.
 - A business with no subscription (none made yet; every test that doesn't make one) is never
   read-only.
 - One price: `priceOf()` (`src/lib/billing/price.ts`, pure, client-safe) is the only place a
@@ -253,6 +279,12 @@ takes the currency (or the region, `{ countryCode, currency }`; a business's is
   `asPlatform` for totals across businesses, never by a business's query.
 - Wallets aren't in the audit log and are kept when a business's data is deleted
   (`KEPT_ON_DELETION`).
+- Funding (`src/lib/wallets/funding.ts`, `wallet.fund`: super admin, treasury): staff give a
+  business money from Fowlex's own (amount, a reason, its name typed, one console key) as a single
+  business `credit`, category `funding`; the platform wallet doesn't move, so `ours` falls by it, and
+  it's refused above `ours` less what the platform wallet holds, re-checked in the transaction with
+  the platform wallet claimed. Audited with the reason, which stays private; owners are emailed and
+  its activity log says so, with an optional "Message to the owner" (`message`) when given.
 
 The ledger (`src/lib/wallets/ledger.ts`, `src/models/wallet-transaction.ts`):
 
@@ -363,8 +395,8 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
 The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
 `online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after
 charges) and out (with them) this month (`walletOverview`), Top up, the withdraw section, and every
-movement with its charges in the data table (`walletLines`, `GET /api/wallet/transactions?from&to`,
-filters by kind and direction). Lines that moved the balance are ordered by `settledAt`, so the last
+movement with its charges in the data table, a page at a time (`walletPage`,
+`GET /api/wallet/transactions?from&to&kind&direction&q&page`, the filters kept in the address). Lines that moved the balance are ordered by `settledAt`, so the last
 one's `balanceAfter` is the wallet's balance; held ones show with no balance after. The statement
 (`walletStatement`: the balance before the first day, each movement, the balance at the end; to today
 the closing is the wallet's) downloads as a PDF in the business's brand or CSV
@@ -545,3 +577,94 @@ published by Fowlex's staff in the console (Help, `help.edit`), so a fix needs n
   open first, a reply is kept in the thread and emailed from Fowlex (`sendFowlexTemplate`), plus
   status, who's on it and private notes, all through `adminAction`. The person reads the thread at
   `/help/messages`.
+
+## Rate limits
+
+Counts live in MongoDB (`RateLimit`, a TTL collection, one `$inc` per try; no Redis), kept by
+`src/lib/rate-limit`: each rule in `RULES` (limit, window, message) counts by address (`ipOf`) or
+account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with `Retry-After`.
+
+- `limit(rule, who)` counts and refuses; signing in counts only wrong tries (`ensureUnder` before,
+  `count1` after a wrong password or code), on top of the account's own lock (5 in a row, 15 minutes).
+- In `apiRoute`/`adminRoute` a `RateLimited` throw becomes the 429; routes outside them use
+  `refusal429`. Public pages (pay link, order page) use `pageWait` and show `BusyPage`.
+- A new public door (no session, or one that sends email or starts a payment) gets a rule.
+
+## Errors and uptime
+
+- Sentry (`@sentry/nextjs`) runs only when `SENTRY_DSN` (server: app and console) or
+  `NEXT_PUBLIC_SENTRY_DSN` (browser) is set: `src/instrumentation.ts`, `src/instrumentation-client.ts`
+  and `reportError` in the error screens load it on demand; without a DSN nothing is loaded. Source
+  maps upload only with `SENTRY_AUTH_TOKEN`.
+- Every event, transaction and breadcrumb passes `scrubEvent` (`src/lib/observability/scrub.ts`):
+  tags `businessId`, `userId`, `route`, `app` only; no names, emails, phones, amounts, bodies,
+  cookies, queries, extras or stack variables. `requireSession`/`requireAdmin` tag the request
+  (`tagRequest`). Never put personal data in an error's message on purpose all the same.
+- `/api/healthz` (and the console's own, `admin…/api/healthz`) pings the database: 200 `{ ok: true }`
+  or 503, no sign-in, never cached. The owner's monitor and status page: `docs/operations.md`.
+
+## Two-step sign-in, passkeys and devices
+
+- People in the app (`Account`) may use any mix of an authenticator app (TOTP, the console's
+  `src/lib/admin/totp.ts`, secret encrypted with `ADMIN_TOTP_KEY`), passkeys and ten backup codes
+  (hashed, each once, made with the first strong method). Two-step is on with an authenticator or a
+  passkey (`src/lib/auth/two-step.ts`). The last strong method can't be removed (409 `last_method`).
+- Passkeys (`src/lib/webauthn`, `@simplewebauthn/server`; model `Passkey`, owner `account` or
+  `platform`): the relying party is the request's host (`relyingPartyOf`), never a fixed domain, and
+  the origin must be exactly the request's. Discoverable, user verification required, so a passkey
+  is both steps. Challenges (`WebAuthnChallenge`) are spent once and last 5 minutes; a use count
+  that goes backwards is refused and logged (`passkey_refused`; synced passkeys' 0 is fine).
+- Signing in: a password with two-step on answers `next: "two-step"` and the 10-minute
+  `fowlex_two_step` cookie, never a session (`askSecondStep`); `/api/auth/two-step` (code or backup
+  code) and `/api/auth/passkey` (`purpose: "sign-in" | "two-step"`) finish it. Password resets and
+  invite accepts go through the same step. Wrong codes count with wrong passwords.
+- Owners and finance (`TWO_STEP_ROLES`) must have it: `CurrentUser.twoStep` is `grace` (7 days of
+  "Not now", `twoStepGraceUntil`) then `due`. The shell shows `TwoStepGate` in place of the page,
+  and `requireSession` refuses everything but `/api/account` and `/api/auth` once it's due.
+- Devices: each session carries `sid`, a `DeviceSession`; `/security` lists them and signs one or
+  every other out. Account routes (`/api/account/*`, `requireSelf`) are refused on support visits.
+- Console: staff sign in with a passkey alone, or use one instead of the code; a first sign-in can
+  set up a passkey instead of an app. Their own passkeys are at `/security` (account menu). Staff
+  reset a colleague's methods (Staff, reason, `staff.manage:reset_authenticator`) and a business
+  person's two-step (business page → People, `support.reply:reset_two_step`), both audited.
+
+## My account
+
+- App: `/account` (account menu, and a tab in Settings), every role's, never on a support visit
+  (`requireSelf`). Name and phone (`updateProfile`, copied onto memberships), a small photo kept on
+  the `Account` (`photo`, at most 200 KB, shrunk in the browser; `/api/account/photo`), the email
+  (`requestEmailChange`: a code to the new address and a word to the old; `confirmEmailChange`
+  moves the account and every membership only with that code, and tells the old address), the
+  password (`changePassword`: the current one first, sign-up's rules; every other device signed
+  out, this one re-signed; emailed `passwordChanged`), then 8.1's sign-in methods and devices.
+- Forgot password: one link at a time, single use, an hour (`RESET_MINUTES`); the same answer
+  whether or not the email exists; rate-limited (8.2); a reset ends every device and emails the
+  person; then two-step if it's on.
+- Console: `/account` (account menu): name, password (current first, 12+ characters, every other
+  session ends), passkeys, the authenticator app (set up beside a passkey, removed only while a
+  passkey stays) and new recovery codes. A forgotten console password is never reset by email: a
+  super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
+  `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
+  for the last super admin.
+
+## Security
+
+- The review, its findings and the penetration-test brief: `docs/security-review.md`.
+- Every response carries `securityHeaders()` (`src/lib/security/headers.ts`, via `next.config.ts`):
+  CSP, HSTS, no framing, nosniff, referrer and permissions policies. A new outside origin (a script,
+  an API the browser calls) goes in the CSP there, with its test.
+- Uploads are checked by their first bytes (`isWhatItSays`, `src/lib/security/sniff.ts`), never the
+  declared type alone; tests make real ones with `realFile()` (`src/test/files.ts`).
+- The app's proxy refuses a change whose `Origin` isn't its own host, like the console's.
+
+## Feature usage
+
+## Speed with many businesses
+
+- Every index on a business-level model starts with `businessId`, on a farm-level one with
+  `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason (a public token
+  or Paystack reference, a parent record's id, or Fowlex's own scan across businesses). `deletedAt`
+  is never indexed alone. A schema's level is `levelOf(schema)` (basePlugin keeps it).
+- `src/lib/load.test.ts` seeds 200 businesses with a year of records each (`src/test/load.ts`) and
+  holds the Overview and every list's service under a second. `yarn load` runs it and prints the
+  timings (`LOAD_BUSINESSES` for fewer or more).

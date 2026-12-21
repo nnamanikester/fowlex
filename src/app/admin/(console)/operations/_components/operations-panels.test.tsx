@@ -8,9 +8,24 @@ import { MaintenanceBanner } from "@/components/kit/maintenance-banner";
 import type { RolloutRow } from "@/lib/operations/service";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/operations",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.query = "";
+  nav.replace.mockReset();
+});
+const paged = <T,>(rows: T[], over: Record<string, number> = {}) => ({
+  rows,
+  total: rows.length,
+  page: 1,
+  size: 25,
+  ...over,
 });
 
 type Call = { path: string; method: string; body: unknown };
@@ -42,7 +57,17 @@ const STATE = {
       key: "billing",
       label: "Billing: trials, renewals, retries, reminders",
       schedule: "Daily, 06:30 Lagos",
-      last: { at: AT, ok: true, seconds: 2.4, trigger: "schedule", byName: "", error: "", result: {} },
+      last: {
+        at: AT,
+        ok: true,
+        seconds: 2.4,
+        trigger: "schedule",
+        byName: "",
+        error: "",
+        result: {},
+        continues: true,
+        businesses: 480,
+      },
       lastFailure: { at: "2026-12-14T05:30:00.000Z", error: "Paystack timed out" },
       failures: 3,
     },
@@ -64,17 +89,17 @@ const STATE = {
     },
     { key: "monthly", label: "Monthly summaries", schedule: "Monthly", last: null, lastFailure: null, failures: 0 },
   ],
-  webhooks: [
+  webhooks: paged([
     { id: "w1", event: "charge.success", reference: "pay_1", at: AT, state: "failed", error: "Paystack timed out" },
     { id: "w2", event: "transfer.success", reference: null, at: AT, state: "handled", error: "" },
     { id: "w3", event: "", reference: "x", at: AT, state: "waiting", error: "" },
-  ],
+  ]),
   email: {
-    emails: [
+    emails: paged([
       { id: "e1", to: "a@f.com", subject: "Your invoice", status: "bounced", error: "", at: AT },
       { id: "e2", to: "b@f.com", subject: "", status: "failed", error: "invalid address", at: AT },
       { id: "e3", to: "c@f.com", subject: "Hi", status: "weird", error: "", at: AT },
-    ],
+    ]),
     lastMonth: { sent: 40, bounced: 1, complained: 0, failed: 1 },
   },
   maintenance: null,
@@ -98,6 +123,7 @@ describe("scheduled jobs", () => {
     expect(jobs.getByText(/by Sade/)).toBeTruthy();
     expect(jobs.getByText(/Last failed 14 Dec, 06:30: Paystack timed out/)).toBeTruthy();
     expect(jobs.getByText("3 failures in its last 30 runs.")).toBeTruthy();
+    expect(jobs.getByText(/carries on from where it stopped in a follow-up run/)).toBeTruthy();
 
     fireEvent.click(jobs.getByRole("button", { name: "Run Hatchery reminders now" }));
     expect(await jobs.findByText("Hatchery reminders: It failed: Mail down")).toBeTruthy();
@@ -126,7 +152,7 @@ describe("Paystack webhooks", () => {
     let fail = true;
     const calls = api({
       "/api/operations": STATE,
-      "/api/operations?webhooks=failed": { ...STATE, webhooks: [] },
+      "/api/operations?webhooks=failed": { ...STATE, webhooks: paged([]) },
       "POST *": () => (fail ? refused("It failed again: Paystack timed out", undefined, 502) : { outcome: "handled" }),
     });
     render(<WebhooksPanel canRun />);
@@ -147,11 +173,33 @@ describe("Paystack webhooks", () => {
 
     fireEvent.click(hooks.getByRole("button", { name: /^Show/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Failed or waiting/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/operations?webhooks=failed", { scroll: false });
+    cleanup();
+    nav.query = "webhooks=failed";
+    render(<WebhooksPanel canRun />);
     expect(await screen.findByText("Nothing to replay")).toBeTruthy();
   });
 
+  it("pages the events, keeping the filter and page in the address", async () => {
+    nav.query = "webhooks=failed&webhooksPage=2";
+    const calls = api({
+      "/api/operations?webhooks=failed&webhooksPage=2": {
+        ...STATE,
+        webhooks: paged(STATE.webhooks.rows, { total: 60, page: 2 }),
+      },
+    });
+    render(<WebhooksPanel canRun />);
+    const hooks = within(await screen.findByRole("region", { name: "Paystack webhooks" }));
+    expect(await hooks.findByText("26–50")).toBeTruthy();
+    expect(calls[0].path).toBe("/api/operations?webhooks=failed&webhooksPage=2");
+    fireEvent.click(hooks.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/operations?webhooks=failed&webhooksPage=3", { scroll: false });
+    fireEvent.click(hooks.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/operations?webhooks=failed", { scroll: false });
+  });
+
   it("is calm with no events, and offers no replay to readers", async () => {
-    api({ "/api/operations": { ...STATE, webhooks: [] } });
+    api({ "/api/operations": { ...STATE, webhooks: paged([]) } });
     render(<WebhooksPanel canRun={false} />);
     expect(await screen.findByText("No events yet")).toBeTruthy();
   });
@@ -161,7 +209,7 @@ describe("email", () => {
   it("counts the month's trouble and lists each email with how it went", async () => {
     const calls = api({
       "/api/operations": STATE,
-      "/api/operations?email=bounced": { ...STATE, email: { ...STATE.email, emails: [] } },
+      "/api/operations?email=bounced": { ...STATE, email: { ...STATE.email, emails: paged([]) } },
     });
     render(<EmailPanel />);
     const month = within(await screen.findByRole("region", { name: "Last 30 days" }));
@@ -174,15 +222,35 @@ describe("email", () => {
     expect(list.getByText("weird")).toBeTruthy();
     fireEvent.click(list.getByRole("button", { name: /^Status/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Bounced" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/operations?email=bounced", { scroll: false });
+    cleanup();
+    nav.query = "email=bounced";
+    render(<EmailPanel />);
     expect(await screen.findByText("None like that")).toBeTruthy();
     expect(calls.map((c) => c.path)).toContain("/api/operations?email=bounced");
+  });
+
+  it("pages the emails, keeping the status and page in the address", async () => {
+    nav.query = "email=bounced&emailsPage=3";
+    const calls = api({
+      "/api/operations?email=bounced&emailsPage=3": {
+        ...STATE,
+        email: { ...STATE.email, emails: paged(STATE.email.emails.rows, { total: 80, page: 3 }) },
+      },
+    });
+    render(<EmailPanel />);
+    const list = within(await screen.findByRole("region", { name: "Emails" }));
+    expect(await list.findByText("51–75")).toBeTruthy();
+    expect(calls[0].path).toBe("/api/operations?email=bounced&emailsPage=3");
+    fireEvent.click(list.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/operations?email=bounced&emailsPage=2", { scroll: false });
   });
 
   it("teaches what shows here when nothing was sent", async () => {
     api({
       "/api/operations": {
         ...STATE,
-        email: { emails: [], lastMonth: { sent: 0, bounced: 0, complained: 0, failed: 0 } },
+        email: { emails: paged([]), lastMonth: { sent: 0, bounced: 0, complained: 0, failed: 0 } },
       },
     });
     render(<EmailPanel />);
@@ -253,7 +321,7 @@ describe("trying a feature with some businesses first", () => {
       { businessId: "b1", name: "Harbour Birds", byName: "Sade", reason: "Early trial", endsAt: AT },
     ];
     const calls = api({
-      "/api/businesses?q=sun": {
+      "/api/businesses?q=sun&size=6": {
         businesses: [
           { id: "b2", name: "Sunrise Farms" },
           { id: "b1", name: "Harbour Birds" },
@@ -329,7 +397,7 @@ describe("trying a feature with some businesses first", () => {
   it("says why it can't load, and finds nothing on a failed search", async () => {
     api({
       "/api/operations/rollouts/online_payments": refused("Your role can't do this.", undefined, 403),
-      "/api/businesses?q=x": refused("Down", undefined, 500),
+      "/api/businesses?q=x&size=6": refused("Down", undefined, 500),
     });
     render(<RolloutPanel canRun />);
     expect(await screen.findByText("Your role can't do this.")).toBeTruthy();

@@ -27,6 +27,7 @@ import { feeSchedule } from "@/lib/money/schedule";
 import { currentPlan, listPlans, planById, planOf, type PlanView } from "@/lib/plans/service";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { workOutEntitlements } from "@/lib/plans/entitlements";
+import { pausedFeatures } from "@/lib/plans/paused";
 import { LIMIT_KEYS, type Limits } from "@/lib/plans/features";
 import { countOf } from "@/lib/plans/guard";
 import type { Usage } from "./recommend";
@@ -50,7 +51,7 @@ export type PlanChoice = Pick<
   | "limits"
 > & { id: string; current: boolean };
 
-const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
+const choiceOf = (p: PlanView, current: boolean, paused: readonly string[] = []): PlanChoice => ({
   id: p.id,
   key: p.key,
   name: p.name,
@@ -59,21 +60,23 @@ const choiceOf = (p: PlanView, current: boolean): PlanChoice => ({
   yearlyKobo: p.yearlyKobo,
   farmsIncluded: p.farmsIncluded,
   extraFarmKobo: p.extraFarmKobo,
-  features: p.features,
+  features: p.features.filter((f) => !paused.includes(f)),
   limits: p.limits,
   current,
 });
 
 /**
  * The plans a business may pay for: every shown plan's current version, except its own plan, which
- * it keeps at the version (and price) it's on; and its own plan even when it isn't shown.
+ * it keeps at the version (and price) it's on; and its own plan even when it isn't shown. A feature
+ * Fowlex has paused for everyone (Settings → Features) is left out of each, so no plan card offers
+ * it, and nothing recommends a plan for it.
  */
 export async function planChoices(businessId: unknown): Promise<PlanChoice[]> {
-  const [own, plans] = await Promise.all([planOf(businessId), listPlans()]);
+  const [own, plans, paused] = await Promise.all([planOf(businessId), listPlans(), pausedFeatures()]);
   const choices = plans
     .filter((p) => p.public || p.key === own?.key)
-    .map((p) => (own && p.key === own.key ? choiceOf(own, true) : choiceOf(p, false)));
-  if (own && !choices.some((c) => c.key === own.key)) choices.push(choiceOf(own, true));
+    .map((p) => (own && p.key === own.key ? choiceOf(own, true, paused) : choiceOf(p, false, paused)));
+  if (own && !choices.some((c) => c.key === own.key)) choices.push(choiceOf(own, true, paused));
   return choices;
 }
 
@@ -106,7 +109,8 @@ export async function startCheckout(actor: CurrentUser, input: Record<string, un
   const { plan, interval, farms } = await chosenPlan(businessId, input);
   await connectDb();
   const sub = await subscriptionOf(businessId);
-  if (sub && (sub.status === "active" || sub.status === "trialing")) {
+  // A trial that's over (or waiting for its card) only reads: paying for its own plan is what it needs.
+  if (sub && (sub.status === "active" || sub.status === "trialing") && !isReadOnly(sub)) {
     // What it has already: nothing to pay for, and nothing recorded (each click used to add a payment).
     if (String(sub.planId) === plan.id && sub.interval === interval && (sub.farmsPaidFor ?? 1) === farms)
       throw new HttpError(409, "nothing_to_change", "That's your plan now: there's nothing to change.", "plan");

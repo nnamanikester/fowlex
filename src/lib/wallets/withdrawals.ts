@@ -27,6 +27,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { appOrigin } from "@/lib/emails/send";
 import { withdrawalAsked, withdrawalOutcome } from "@/lib/emails/templates";
 import { formatMoney } from "@/lib/money";
@@ -226,20 +227,46 @@ export type WithdrawPanel = {
   financeMayWithdraw: boolean;
   approvalAboveKobo: number | null;
   rules: WithdrawalRules;
-  withdrawals: (WithdrawalView & { canApprove: boolean })[];
+  /** Withdrawals another owner asked for that this person may approve now: every one, never paged. */
+  waiting: (WithdrawalView & { canApprove: boolean })[];
+  /** The business's withdrawals, newest first, a page at a time. */
+  withdrawals: Paged<WithdrawalView & { canApprove: boolean }>;
 };
 
-export async function withdrawPanel(user: CurrentUser, now = new Date()): Promise<WithdrawPanel> {
+/** Withdrawals a page on the wallet page. */
+export const WITHDRAWALS_PAGE = 20;
+
+export async function withdrawPanel(
+  user: CurrentUser,
+  now = new Date(),
+  ask: PageAsk = { page: 1, size: WITHDRAWALS_PAGE },
+): Promise<WithdrawPanel> {
   await connectDb();
   const region = await regionOfBusiness(user.businessId);
-  const [security, wallet, pin, rules, frozen, recent] = await Promise.all([
+  const mine = { businessId: user.businessId };
+  const [security, wallet, pin, rules, frozen, recent, total, approvals] = await Promise.all([
     securityOf(user.businessId),
     businessWallet(user.businessId, { region }),
     pinOf(user),
     withdrawalRules(region),
     frozenWhy(user.businessId),
-    WithdrawalModel.find({ businessId: user.businessId }).sort({ createdAt: -1 }).limit(20).lean<Lean[]>(),
+    WithdrawalModel.find(mine).sort({ createdAt: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean<Lean[]>(),
+    WithdrawalModel.countDocuments(mine),
+    user.role === "owner"
+      ? WithdrawalModel.find({ ...mine, status: "approval", "approval.expiresAt": { $gt: now } })
+          .sort({ createdAt: -1, _id: -1 })
+          .lean<Lean[]>()
+      : Promise.resolve([]),
   ]);
+  const shown = (w: Lean) => ({
+    ...withdrawalView(w),
+    canApprove:
+      w.status === "approval" &&
+      user.role === "owner" &&
+      String(w.requestedBy.id) !== user.id &&
+      !!w.approval &&
+      w.approval.expiresAt > now,
+  });
   const ready = bankReadyAt(security, now);
   return {
     currency: region.currency,
@@ -262,15 +289,8 @@ export async function withdrawPanel(user: CurrentUser, now = new Date()): Promis
     financeMayWithdraw: security.financeMayWithdraw,
     approvalAboveKobo: security.approvalAboveKobo,
     rules,
-    withdrawals: recent.map((w) => ({
-      ...withdrawalView(w),
-      canApprove:
-        w.status === "approval" &&
-        user.role === "owner" &&
-        String(w.requestedBy.id) !== user.id &&
-        !!w.approval &&
-        w.approval.expiresAt > now,
-    })),
+    waiting: approvals.map(shown).filter((w) => w.canApprove),
+    withdrawals: pagedOf(recent.map(shown), total, ask),
   };
 }
 
@@ -803,14 +823,20 @@ export async function settleWaitingWithdrawals(now = new Date(), { businessId }:
 
 export type QueueRow = WithdrawalView & { businessId: string; businessName: string; frozen: boolean };
 
+export type FrozenBusiness = { businessId: string; businessName: string; at: string; byName: string; reason: string };
 export type WithdrawalQueue = {
-  review: QueueRow[];
-  recent: QueueRow[];
+  /** What waits for review, oldest first. */
+  review: Paged<QueueRow>;
+  /** The latest decided or on their way, newest first. */
+  recent: Paged<QueueRow>;
   frozenAll: { at: string; byName: string; reason: string } | null;
-  frozenBusinesses: { businessId: string; businessName: string; at: string; byName: string; reason: string }[];
+  /** Businesses frozen one by one, the latest first. */
+  frozenBusinesses: Paged<FrozenBusiness>;
   rules: WithdrawalRules[];
   can: { review: boolean; freeze: boolean };
 };
+/** Which page of each of the Withdrawals page's lists. */
+export type QueueAsk = { review?: Partial<PageAsk>; recent?: Partial<PageAsk>; frozen?: Partial<PageAsk> };
 
 async function namesOf(ids: string[]) {
   const businesses = await asPlatform(() =>
@@ -819,22 +845,53 @@ async function namesOf(ids: string[]) {
   return new Map(businesses.map((b) => [String(b._id), b.name]));
 }
 
-/** The console's Withdrawals page: what waits for review, the latest, what's frozen, and the rules. */
-export async function withdrawalQueue(): Promise<WithdrawalQueue> {
+const FROZEN = { "frozen.at": { $exists: true } };
+const asked = (ask: Partial<PageAsk> = {}): PageAsk => ({ page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE });
+
+/**
+ * The console's Withdrawals page: a page each of what waits for review, the latest and the
+ * businesses frozen, each with its total; whether every business is frozen; and the rules.
+ */
+export async function withdrawalQueue(ask: QueueAsk = {}): Promise<WithdrawalQueue> {
   await connectDb();
-  const [review, recent, settings, frozen] = await asPlatform(() =>
+  const want = { review: asked(ask.review), recent: asked(ask.recent), frozen: asked(ask.frozen) };
+  const waiting = { status: "review" as const };
+  const decided = { status: { $ne: "review" as const } };
+  const [review, reviewTotal, recent, recentTotal, settings, frozen, frozenTotal] = await asPlatform(() =>
     Promise.all([
-      WithdrawalModel.find({ status: "review" }).sort({ createdAt: 1 }).limit(100).lean<Lean[]>(),
-      WithdrawalModel.find({ status: { $ne: "review" } })
-        .sort({ createdAt: -1 })
-        .limit(50)
+      WithdrawalModel.find(waiting)
+        .sort({ createdAt: 1, _id: 1 })
+        .skip(skipOf(want.review))
+        .limit(want.review.size)
         .lean<Lean[]>(),
+      WithdrawalModel.countDocuments(waiting),
+      WithdrawalModel.find(decided)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skipOf(want.recent))
+        .limit(want.recent.size)
+        .lean<Lean[]>(),
+      WithdrawalModel.countDocuments(decided),
       platformSettings(),
-      WalletSecurityModel.find({ frozen: { $ne: null } }, { businessId: 1, frozen: 1 }).lean(),
+      WalletSecurityModel.find(FROZEN, { businessId: 1, frozen: 1 })
+        .sort({ "frozen.at": -1, _id: -1 })
+        .skip(skipOf(want.frozen))
+        .limit(want.frozen.size)
+        .lean(),
+      WalletSecurityModel.countDocuments(FROZEN),
     ]),
   );
-  const names = await namesOf([...new Set([...review, ...recent, ...frozen].map((d) => String(d.businessId)))]);
-  const frozenIds = new Set(frozen.map((f) => String(f.businessId)));
+  const onPage = [...new Set([...review, ...recent].map((w) => String(w.businessId)))];
+  const [names, frozenNow] = await Promise.all([
+    namesOf([...new Set([...onPage, ...frozen.map((f) => String(f.businessId))])]),
+    // Which of the withdrawals' businesses are frozen, wherever they are in the frozen list.
+    asPlatform(() =>
+      WalletSecurityModel.find(
+        { businessId: { $in: onPage.map((id) => new Types.ObjectId(id)) }, ...FROZEN },
+        { businessId: 1 },
+      ).lean(),
+    ),
+  ]);
+  const frozenIds = new Set(frozenNow.map((f) => String(f.businessId)));
   const row = (w: Lean): QueueRow => ({
     ...withdrawalView(w),
     businessId: String(w.businessId),
@@ -844,16 +901,20 @@ export async function withdrawalQueue(): Promise<WithdrawalQueue> {
   const admin = currentAdmin();
   const all = settings?.withdrawalsFrozen;
   return {
-    review: review.map(row),
-    recent: recent.map(row),
+    review: pagedOf(review.map(row), reviewTotal, want.review),
+    recent: pagedOf(recent.map(row), recentTotal, want.recent),
     frozenAll: all ? { at: all.at.toISOString(), byName: all.byName as string, reason: all.reason as string } : null,
-    frozenBusinesses: frozen.map((f) => ({
-      businessId: String(f.businessId),
-      businessName: names.get(String(f.businessId)) ?? "",
-      at: f.frozen!.at.toISOString(),
-      byName: f.frozen!.byName as string,
-      reason: f.frozen!.reason as string,
-    })),
+    frozenBusinesses: pagedOf(
+      frozen.map((f) => ({
+        businessId: String(f.businessId),
+        businessName: names.get(String(f.businessId)) ?? "",
+        at: f.frozen!.at.toISOString(),
+        byName: f.frozen!.byName as string,
+        reason: f.frozen!.reason as string,
+      })),
+      frozenTotal,
+      want.frozen,
+    ),
     rules: await allWithdrawalRules(),
     can: {
       review: !!admin && canAdmin(admin.role, "withdrawal.review"),
@@ -937,4 +998,162 @@ export async function freezeWithdrawals(input: Record<string, unknown>, now = ne
           ),
   );
   return { businessId, frozen };
+}
+
+/**
+ * Sends a failed withdrawal again, once (withdrawal.review, a reason, audited): a new withdrawal
+ * for the same amount to the same account, its money held again on the wallet in the same
+ * transaction, then sent. Never while frozen, never to a bank account that has changed since, never
+ * twice (the failed one names its retry), and only with the money still in the wallet.
+ */
+export async function retryWithdrawal(id: string, input: Record<string, unknown>, now = new Date()) {
+  const reason = needReason(input);
+  await connectDb();
+  const w = Types.ObjectId.isValid(id)
+    ? await WithdrawalModel.findOne({ _id: id }).setOptions(ALL_BUSINESSES).lean<Lean>()
+    : null;
+  if (!w) throw new HttpError(404, "not_found", "That withdrawal isn't here.");
+  if (w.status !== "failed") throw new HttpError(409, "not_failed", "Only a failed transfer can be sent again.");
+  if (w.retriedAs) throw new HttpError(409, "retried", "It has been sent again already.");
+  if (accountProblem(w.failure as string))
+    throw new HttpError(
+      409,
+      "fix_bank",
+      "It failed because of the bank account itself: the same account would fail again. The owners must fix it first.",
+    );
+  const businessId = String(w.businessId);
+  if (await frozenWhy(businessId))
+    throw new HttpError(423, "frozen", "Withdrawals are frozen for this business: unfreeze them first.");
+  const security = await securityOf(businessId);
+  if (!security.bank || security.bank.recipientCode !== w.bank.recipientCode)
+    throw new HttpError(409, "bank_changed", "The business's bank account has changed since: it should ask again.");
+  const charges = await chargesForBusiness(businessId, "payout", w.amountKobo);
+  const wallet = await businessWallet(businessId);
+  if (available(wallet) < charges.total)
+    throw new HttpError(409, "short", "The wallet doesn't hold enough for it any more.");
+  const admin = currentAdmin();
+  const reference = `${w.reference}-r1`;
+  const made = await adminAction(
+    {
+      action: "withdrawal.review",
+      kind: "retry",
+      target: { businessId: w.businessId, type: "withdrawal", id: w._id },
+      reason,
+      before: { status: w.status, failure: w.failure },
+      after: (r: { id: string }) => ({ retriedAs: r.id, reference }),
+    },
+    async (session) => {
+      // Claimed first: a second retry at the same time finds it taken.
+      const claimed = await WithdrawalModel.updateOne(
+        { _id: w._id, retriedAs: null },
+        { $set: { retriedAs: new Types.ObjectId() } },
+        { session, ...ALL_BUSINESSES },
+      );
+      if (!claimed.modifiedCount) throw new HttpError(409, "retried", "It has been sent again already.");
+      const [again] = await WithdrawalModel.create(
+        [
+          {
+            businessId: w.businessId,
+            createdBy: w.createdBy,
+            key: `${w.key}:retry`,
+            reference,
+            amountKobo: w.amountKobo,
+            currency: w.currency,
+            charges: { paystackFee: charges.paystackFee, fowlexCharge: charges.fowlexCharge, total: charges.total },
+            status: "pending" as WithdrawalStatus,
+            requestedBy: { id: w.requestedBy.id, name: w.requestedBy.name },
+            bank: {
+              recipientCode: w.bank.recipientCode,
+              bankName: w.bank.bankName ?? "",
+              accountNumber: w.bank.accountNumber,
+              accountName: w.bank.accountName,
+            },
+            reviewReasons: [],
+            decision: { by: `${admin?.name} (Fowlex)`, approved: true, reason, at: now },
+            device: {
+              fingerprint: w.device?.fingerprint ?? "",
+              ip: w.device?.ip ?? "",
+              userAgent: w.device?.userAgent ?? "",
+            },
+            retryOf: w._id,
+            createdAt: now,
+          },
+        ],
+        { session },
+      );
+      await WithdrawalModel.updateOne(
+        { _id: w._id },
+        { $set: { retriedAs: again._id } },
+        { session, ...ALL_BUSINESSES },
+      );
+      const line = await holdPayout({
+        businessId,
+        reference,
+        charges,
+        purpose: `Withdrawal to ${accountLabel(w.bank)}, sent again`,
+        counterparty: {
+          name: w.bank.accountName,
+          bankName: w.bank.bankName as string,
+          accountNumber: w.bank.accountNumber,
+        },
+        details: { withdrawalId: String(again._id), retryOf: String(w._id) },
+        category: "withdrawal",
+        session,
+      });
+      await WithdrawalModel.updateOne({ _id: again._id }, { $set: { walletTxId: line._id } }, { session });
+      return { id: String(again._id) };
+    },
+  );
+  await sendWithdrawal(made.id, now);
+  return withdrawalView((await WithdrawalModel.findOne({ _id: made.id }).setOptions(ALL_BUSINESSES).lean<Lean>())!);
+}
+
+/**
+ * Whether a failed transfer failed because of the bank account itself (an invalid number, a name
+ * that doesn't match, a closed or restricted account): sending it again to the same account would
+ * fail again, so only the owners fixing the account helps. A passing failure (the bank down, a
+ * timeout, Paystack busy) can be sent again.
+ */
+export function accountProblem(failure: string) {
+  return /\baccount\b[^.]*\b(invalid|closed|dormant|restricted|blocked|frozen|not found|doesn'?t match|does not match|mismatch)\b|\b(invalid|unknown|closed|dormant)\b[^.]*\baccount\b|resolve (the )?account|name mismatch/i.test(
+    failure,
+  );
+}
+
+/**
+ * Tells the owners again, from the console (withdrawal.review, a reason, audited), that a withdrawal
+ * failed because of their bank account, and that they must fix it on the wallet page before asking
+ * again: the same email that told them it failed, with that step added.
+ */
+export async function remindBankFix(id: string, input: Record<string, unknown>) {
+  const reason = needReason(input);
+  await connectDb();
+  const w = Types.ObjectId.isValid(id)
+    ? await WithdrawalModel.findOne({ _id: id }).setOptions(ALL_BUSINESSES).lean<Lean>()
+    : null;
+  if (!w) throw new HttpError(404, "not_found", "That withdrawal isn't here.");
+  if (w.status !== "failed" || !accountProblem(w.failure as string))
+    throw new HttpError(409, "not_bank", "Only a transfer that failed because of the bank account needs this.");
+  await adminAction(
+    {
+      action: "withdrawal.review",
+      kind: "remind",
+      target: { businessId: w.businessId, type: "withdrawal", id: w._id },
+      reason,
+      after: { told: "owners" },
+    },
+    async () => null,
+  );
+  await notifyOwners(w.businessId, (owner) =>
+    withdrawalOutcome({
+      name: owner.name,
+      amount: w.amountKobo,
+      currency: w.currency,
+      account: accountLabel(w.bank),
+      status: w.status,
+      reason: `${w.failure} Fix the business's bank account on the wallet page, then ask for the withdrawal again: the money is back in the wallet.`,
+      link: `${appOrigin()}/wallet`,
+    }),
+  );
+  return { told: true };
 }

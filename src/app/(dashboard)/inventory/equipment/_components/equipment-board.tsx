@@ -16,6 +16,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
+import { ListPager } from "@/components/tables/list-params";
 import {
   ASSET_KIND_LABELS,
   ASSET_KINDS,
@@ -23,10 +24,9 @@ import {
   type AssetInput,
   type AssetKind,
   DEFAULT_LIFE,
-  depreciationFor,
   validateAsset,
 } from "@/lib/assets/rules";
-import type { AssetView } from "@/lib/assets/service";
+import type { AssetPage, AssetView } from "@/lib/assets/service";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -35,14 +35,17 @@ const day = (d: string) => formatRange({ from: d, to: d });
 export const lifeLabel = (months: number) =>
   months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`;
 
-/** The farm's equipment: what it cost, what it's worth now, and what it costs each month. */
+/**
+ * The farm's equipment: what it cost, what it's worth now, and what it costs each month. The list is
+ * the server's page (`?page=` in the address); the totals are every piece's.
+ */
 export function EquipmentBoard({
   assets,
   today,
   canWrite,
   spending,
 }: {
-  assets: AssetView[];
+  assets: AssetPage;
   today: string;
   canWrite: boolean;
   spending: SpendProps;
@@ -51,7 +54,6 @@ export function EquipmentBoard({
   const buying = useSpending(spending);
   const buy = () => buying.spend({ kind: "other", category: "equipment" });
   const [editing, setEditing] = React.useState<AssetView | "new" | null>(null);
-  const inUse = assets.filter((a) => a.status === "in-use");
   const saved = (message: string) => {
     setEditing(null);
     toast.success(message);
@@ -60,18 +62,14 @@ export function EquipmentBoard({
 
   return (
     <div className="space-y-4 pt-4">
-      {assets.length > 0 && (
+      {assets.total > 0 && (
         <div className="grid grid-cols-2 gap-3">
           <StatCard
             label="Worth now"
-            value={formatNaira(inUse.reduce((n, a) => n + a.bookValueKobo, 0))}
-            hint={`${inUse.length} in use`}
+            value={formatNaira(assets.totals.worthKobo)}
+            hint={`${assets.totals.inUse} in use`}
           />
-          <StatCard
-            label="Costs this month"
-            value={formatNaira(assets.reduce((n, a) => n + depreciationFor(a, today.slice(0, 7)), 0))}
-            hint="Depreciation"
-          />
+          <StatCard label="Costs this month" value={formatNaira(assets.totals.monthlyKobo)} hint="Depreciation" />
         </div>
       )}
       {canWrite && (
@@ -79,41 +77,44 @@ export function EquipmentBoard({
           <Button size="sm" onClick={buy}>
             <ShoppingCart /> Buy equipment
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+          <Button changes size="sm" variant="secondary" onClick={() => setEditing("new")}>
             <Plus /> Add what you already have
           </Button>
         </div>
       )}
-      {assets.length ? (
-        <Panel flush>
-          <ul className="divide-y divide-line">
-            {assets.map((a) => (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  disabled={!canWrite}
-                  onClick={() => setEditing(a)}
-                  className="focus-ring flex w-full items-center gap-3 px-5 py-3.5 text-left enabled:hover:bg-surface-subtle"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-fg">{a.name}</span>
-                      {a.status !== "in-use" && <Badge>{ASSET_STATUS_LABELS[a.status]}</Badge>}
+      {assets.total ? (
+        <>
+          <Panel flush>
+            <ul className="divide-y divide-line">
+              {assets.rows.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => setEditing(a)}
+                    className="focus-ring flex w-full items-center gap-3 px-5 py-3.5 text-left enabled:hover:bg-surface-subtle"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-fg">{a.name}</span>
+                        {a.status !== "in-use" && <Badge>{ASSET_STATUS_LABELS[a.status]}</Badge>}
+                      </span>
+                      <span className="block text-xs text-fg-muted">
+                        {ASSET_KIND_LABELS[a.kind]} · {formatNaira(a.costKobo)} on {day(a.purchasedOn)} · over{" "}
+                        {lifeLabel(a.usefulLifeMonths)}
+                      </span>
                     </span>
-                    <span className="block text-xs text-fg-muted">
-                      {ASSET_KIND_LABELS[a.kind]} · {formatNaira(a.costKobo)} on {day(a.purchasedOn)} · over{" "}
-                      {lifeLabel(a.usefulLifeMonths)}
+                    <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
+                      <span className="block font-semibold text-fg">{formatNaira(a.bookValueKobo)}</span>
+                      <span className="block text-xs text-fg-subtle">{formatNaira(a.monthlyKobo)} a month</span>
                     </span>
-                  </span>
-                  <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
-                    <span className="block font-semibold text-fg">{formatNaira(a.bookValueKobo)}</span>
-                    <span className="block text-xs text-fg-subtle">{formatNaira(a.monthlyKobo)} a month</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <ListPager page={assets.page} size={assets.size} total={assets.total} />
+        </>
       ) : (
         <Panel>
           <EmptyState
@@ -126,7 +127,7 @@ export function EquipmentBoard({
                   <Button size="sm" onClick={buy}>
                     <ShoppingCart /> Buy equipment
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+                  <Button changes size="sm" variant="secondary" onClick={() => setEditing("new")}>
                     <Plus /> Add what you already have
                   </Button>
                 </div>
@@ -223,11 +224,11 @@ function AssetSheet({
             </Button>
             {asset && asset.status === "in-use" && (
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="ghost" onClick={() => setDisposing(true)}>
+                <Button changes variant="ghost" onClick={() => setDisposing(true)}>
                   Sold or scrapped
                 </Button>
                 {!locked && (
-                  <Button variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
+                  <Button changes variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
                     <Trash2 /> Delete
                   </Button>
                 )}

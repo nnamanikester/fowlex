@@ -5,6 +5,7 @@ import { type ClientSession, Types } from "mongoose";
 import { type AdminUser, currentAdmin, requestOrigin } from "./context";
 import type { AdminEvent } from "./labels";
 import { type AdminAction, canAdmin } from "./permissions";
+import { currentOp } from "@/lib/audit/context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
 import { AdminAuditModel } from "@/models/admin-audit";
@@ -22,11 +23,16 @@ export const RISKY = [
   "refund.issue",
   "data.delete",
   "wallet.correct",
+  "wallet.fund",
   "business.suspend",
   "treasury.withdraw",
   "withdrawal.review",
   "withdrawals.freeze",
   "plans.edit:price",
+  // Someone's way of signing in taken away (a lost phone): staff's own, or a business person's.
+  "staff.manage:reset_authenticator",
+  "staff.manage:reset_password",
+  "support.reply:reset_two_step",
 ] as const;
 
 export const isRisky = (action: string, kind?: string | null) =>
@@ -93,6 +99,7 @@ export async function adminAction<T>(
           reason: why,
           ip,
           userAgent,
+          requestId: currentOp(),
           at: new Date(),
         },
       ],
@@ -127,6 +134,7 @@ export async function logAdminEvent(
     kind,
     ip,
     userAgent,
+    requestId: currentOp(),
     at: new Date(),
   });
 }

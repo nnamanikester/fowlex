@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { applyCount, discardCount, submitCount, waitingCounts, waitingCountTotal } from "./counts";
@@ -6,6 +7,7 @@ import { listMovements, recordMovement, stockLevels } from "./movements";
 import { listExpenses } from "@/lib/expenses/service";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { StockCountModel } from "@/models/stock-count";
 
 setupTestDb();
 
@@ -67,7 +69,7 @@ describe("a store count", () => {
     // Sent again from a phone back online: the same count, once.
     const again = await submitCount(staff, { lines: [{ itemId: feed.id, counted: 1 }], requestId: "count-request-1" });
     expect(again.id).toBe(count.id);
-    expect(await waitingCounts(staff.farmId)).toHaveLength(1);
+    expect((await waitingCounts(staff.farmId)).rows).toHaveLength(1);
     expect(await waitingCountTotal(staff.farmId)).toBe(1);
   });
 
@@ -173,7 +175,7 @@ describe("a store count", () => {
       e.lines.some((l) => l.itemId === shavings.id && l.quantity === 2),
     );
     expect(bought).toMatchObject({ amountKobo: 600_000, paymentStatus: "unpaid" });
-    expect(await waitingCounts(owner.farmId)).toEqual([]);
+    expect((await waitingCounts(owner.farmId)).rows).toEqual([]);
     // Checked once.
     expect(await refusal(applyCount(owner, count.id, { version: applied.version }, TODAY))).toMatchObject({
       status: 409,
@@ -189,7 +191,7 @@ describe("a store count", () => {
     expect(await refusal(discardCount(owner, "nope", { version: 0 }))).toMatchObject({ status: 404 });
     await discardCount(owner, count.id, { version: count.version });
     expect(await onHand(feed.id)).toBe(10);
-    expect(await waitingCounts(owner.farmId)).toEqual([]);
+    expect((await waitingCounts(owner.farmId)).rows).toEqual([]);
     expect(await refusal(discardCount(owner, count.id, { version: count.version + 1 }))).toMatchObject({
       code: "decided",
       message: "This count was already thrown away.",
@@ -200,7 +202,45 @@ describe("a store count", () => {
     const { staff, feed } = await store();
     await submitCount(staff, { date: "2026-11-20", lines: [{ itemId: feed.id, counted: 9 }] }, TODAY);
     await submitCount(staff, { lines: [{ itemId: feed.id, counted: 10 }] }, TODAY);
-    expect((await waitingCounts(staff.farmId)).map((c) => c.date)).toEqual([TODAY, "2026-11-20"]);
-    expect(await waitingCounts(String(oid()))).toEqual([]);
+    expect((await waitingCounts(staff.farmId)).rows.map((c) => c.date)).toEqual([TODAY, "2026-11-20"]);
+    expect(await waitingCounts(String(oid()))).toEqual({ rows: [], total: 0, page: 1, size: 50 });
   });
+
+  it("pages the waiting counts with how many wait in all, leaving out those checked", async () => {
+    const { staff, owner, feed } = await store();
+    for (const date of ["2026-11-20", "2026-11-21", "2026-11-22"])
+      await submitCount(staff, { date, lines: [{ itemId: feed.id, counted: 9 }] }, TODAY);
+    const done = await submitCount(staff, { lines: [{ itemId: feed.id, counted: 9 }] }, TODAY);
+    await discardCount(owner, done.id, { version: done.version });
+    const second = await waitingCounts(staff.farmId, { page: 2, size: 2 });
+    expect(second).toMatchObject({ total: 3, page: 2, size: 2 });
+    expect(second.rows.map((c) => c.date)).toEqual(["2026-11-20"]);
+    expect(second.rows[0].lines[0].name).toBe("Starter feed");
+  });
+
+  it("opens the first page of 10,000 waiting counts in under a second", async () => {
+    const { staff, feed } = await store();
+    const id = (x: string) => new Types.ObjectId(x);
+    const farmId = id(staff.farmId);
+    await StockCountModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: id(staff.businessId),
+        farmId,
+        createdBy: id(staff.id),
+        countedByName: "Tunde",
+        date: `2026-${String((i % 11) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
+        status: "waiting",
+        lines: [{ itemId: id(feed.id), counted: 9, expected: 10 }],
+        clientRequestId: null,
+        deletedAt: null,
+        __v: 0,
+      })),
+    );
+    await StockCountModel.syncIndexes();
+    const started = performance.now();
+    const page = await waitingCounts(staff.farmId);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

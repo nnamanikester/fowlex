@@ -75,7 +75,7 @@ export function TeamManager({ team }: { team: Team }) {
         <ul className="divide-y divide-line">
           {team.users.map((member) => (
             <li key={member.id} className="flex items-center gap-3 px-5 py-3.5">
-              <Avatar name={member.name} size={36} />
+              <Avatar name={member.name} size={36} src={member.photo} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 font-semibold text-fg">
                   <span className="truncate">{member.name}</span>
@@ -111,6 +111,7 @@ export function TeamManager({ team }: { team: Team }) {
                   <MenuLabel>Role</MenuLabel>
                   {ROLE_ORDER.filter((r) => r !== member.role).map((role) => (
                     <MenuItem
+                      changes
                       key={role}
                       onSelect={() =>
                         void setMember(member, { role }, `${member.name} is now ${ROLE_LABELS[role].toLowerCase()}.`)
@@ -122,7 +123,7 @@ export function TeamManager({ team }: { team: Team }) {
                   {choosesFarms && (
                     <>
                       <MenuSeparator />
-                      <MenuItem icon={<Warehouse />} onSelect={() => setPlacing(member)}>
+                      <MenuItem changes icon={<Warehouse />} onSelect={() => setPlacing(member)}>
                         Change farms
                       </MenuItem>
                     </>
@@ -134,6 +135,7 @@ export function TeamManager({ team }: { team: Team }) {
                     </MenuItem>
                   ) : (
                     <MenuItem
+                      changes
                       icon={<Power />}
                       onSelect={() => void setMember(member, { status: "active" }, `${member.name} can sign in again.`)}
                     >
@@ -181,6 +183,7 @@ export function TeamManager({ team }: { team: Team }) {
                   )}
                 >
                   <MenuItem
+                    changes
                     icon={<RotateCw />}
                     onSelect={() =>
                       void run(

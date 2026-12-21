@@ -57,11 +57,8 @@ function Shell({
   );
 }
 
-/** A phone that has been here before (this is its second visit). */
-function secondVisit(ua = UA.iphone26) {
-  browseAs(ua);
-  localStorage.setItem(KEYS.visits, "1");
-}
+/** A phone, in its browser (a first visit or a later one: it's the same now). */
+const onPhone = (ua = UA.iphone26) => browseAs(ua);
 
 const banner = () => screen.queryByRole("region", { name: "Add Fowlex to your home screen" });
 
@@ -72,16 +69,8 @@ function go(view: ReturnType<typeof render>, path: string, props: React.Componen
 }
 
 describe("the home-screen banner", () => {
-  it("never on the first visit, nor on the first page of a later one; then on the next page", () => {
+  it("on the very first visit, from its second page: never the first thing they see", () => {
     browseAs(UA.iphone26);
-    const first = render(<Shell />);
-    go(first, "/batches");
-    expect(banner()).toBeNull();
-    cleanup();
-
-    // The next visit.
-    sessionStorage.clear();
-    nav.path = "/";
     const view = render(<Shell />);
     expect(banner()).toBeNull();
     go(view, "/batches");
@@ -91,7 +80,7 @@ describe("the home-screen banner", () => {
   });
 
   it("shows the steps when asked", () => {
-    secondVisit();
+    onPhone();
     const view = render(<Shell />);
     go(view, "/batches");
     fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
@@ -100,7 +89,7 @@ describe("the home-screen banner", () => {
   });
 
   it("Not now hides it for 14 days", () => {
-    secondVisit();
+    onPhone();
     const view = render(<Shell />);
     go(view, "/batches");
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
@@ -127,7 +116,7 @@ describe("the home-screen banner", () => {
   });
 
   it("at most once a visit: gone on the next page, and not back this visit", () => {
-    secondVisit();
+    onPhone();
     const view = render(<Shell />);
     go(view, "/batches");
     expect(banner()).not.toBeNull();
@@ -142,7 +131,7 @@ describe("the home-screen banner", () => {
   });
 
   it("never over the daily log or the store count", () => {
-    secondVisit();
+    onPhone();
     const view = render(<Shell role="staff" />);
     go(view, "/log", { role: "staff" });
     expect(banner()).toBeNull();
@@ -151,13 +140,12 @@ describe("the home-screen banner", () => {
   });
 
   it("is for staff too, after a saved log", () => {
-    secondVisit();
+    onPhone();
     render(<Shell role="staff" placement="after-log" />);
     expect(banner()).not.toBeNull();
   });
 
-  it("never on a computer, from the home screen, or for someone who opened it from one before", () => {
-    localStorage.setItem(KEYS.visits, "1");
+  it("never on a computer, from the home screen, or on a phone that has run it from its home screen", () => {
     const desk = render(<Shell />);
     go(desk, "/batches");
     expect(banner()).toBeNull();
@@ -173,14 +161,23 @@ describe("the home-screen banner", () => {
 
     sessionStorage.clear();
     browseAs(UA.iphone26);
+    localStorage.setItem(KEYS.installedHere, "1");
     nav.path = "/";
-    const known = render(<Shell onHomeScreen />);
-    go(known, "/batches", { onHomeScreen: true });
+    const here = render(<Shell />);
+    go(here, "/batches");
     expect(banner()).toBeNull();
   });
 
+  it("still shows on this phone for someone who installed it on another", () => {
+    browseAs(UA.iphone26);
+    // Their account knows they have it on a home screen: another phone's.
+    const view = render(<Shell onHomeScreen />);
+    go(view, "/batches", { onHomeScreen: true });
+    expect(banner()).not.toBeNull();
+  });
+
   it("on Android with Chrome's offer: Install Fowlex shows Chrome's own box", async () => {
-    secondVisit(UA.androidChrome);
+    onPhone(UA.androidChrome);
     const prompt = vi.fn(async () => undefined);
     window.dispatchEvent(
       Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -224,10 +221,13 @@ describe("reporting the home screen", () => {
     const calls = serve();
     browseAs(UA.iphone26);
     render(<ReportHomeScreen known={false} />);
+    expect(localStorage.getItem(KEYS.installedHere)).toBeNull();
     cleanup();
     browseAs(UA.homeScreenIos, { standalone: true });
     render(<ReportHomeScreen known />);
     expect(calls).toEqual([]);
+    // This phone remembers it all the same: the nudge stops here.
+    expect(localStorage.getItem(KEYS.installedHere)).toBe("1");
   });
 
   it("tries again next time when it couldn't say so (no signal)", async () => {

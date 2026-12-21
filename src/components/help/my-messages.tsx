@@ -2,10 +2,12 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, Inbox, Send } from "lucide-react";
 
+import { MarkSeen, WriteBack } from "./write-back";
 import { Badge } from "@/components/ui/badge";
+import { ListPager } from "@/components/tables/list-params";
 import { LinkButton } from "@/components/ui/button";
 import { STATUS_LABELS, type SupportStatus } from "@/lib/help/support-topics";
-import type { MyThread } from "@/lib/help/support";
+import type { MyThreads } from "@/lib/help/support";
 import { cn } from "@/lib/utils";
 
 const WHEN = new Intl.DateTimeFormat("en-GB", {
@@ -22,12 +24,13 @@ const TONE: Record<SupportStatus, "warning" | "success" | "neutral"> = {
 };
 
 /**
- * Help → Your messages: each conversation with Fowlex, newest first, as a thread (theirs on the
+ * Help → Your messages: each conversation with Fowlex, newest first and a page at a time, as a thread (theirs on the
  * right, Fowlex's answers on the left), with where it stands.
  */
-export function MyMessages({ threads }: { threads: MyThread[] }) {
+export function MyMessages({ threads }: { threads: MyThreads }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      <MarkSeen unread={threads.unread} />
       <Link
         href="/help"
         className="focus-ring inline-flex items-center gap-1 rounded-md text-sm font-semibold text-brand-fg"
@@ -46,7 +49,7 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
         </LinkButton>
       </header>
 
-      {threads.length === 0 ? (
+      {threads.total === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong px-6 py-12 text-center">
           <span className="mx-auto mb-3 grid size-10 place-items-center rounded-xl bg-brand-subtle text-brand-fg">
             <Inbox className="size-5" aria-hidden />
@@ -58,7 +61,7 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
         </div>
       ) : (
         <ul className="space-y-4">
-          {threads.map((t) => (
+          {threads.rows.map((t) => (
             <li key={t.id}>
               <section
                 aria-label={`${t.topicLabel}, ${t.number}`}
@@ -69,9 +72,14 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
                     <p className="font-bold text-fg-heading">{t.topicLabel}</p>
                     <p className="font-mono text-xs text-fg-subtle">{t.number}</p>
                   </div>
-                  <Badge tone={TONE[t.status]} dot>
-                    {STATUS_LABELS[t.status]}
-                  </Badge>
+                  <span className="flex items-center gap-2">
+                    {t.unread > 0 && (
+                      <Badge tone="brand">{t.unread === 1 ? "New reply" : `${t.unread} new replies`}</Badge>
+                    )}
+                    <Badge tone={TONE[t.status]} dot>
+                      {STATUS_LABELS[t.status]}
+                    </Badge>
+                  </span>
                 </header>
                 <ol className="space-y-3 px-4 py-4">
                   {t.messages.map((m) => {
@@ -95,11 +103,13 @@ export function MyMessages({ threads }: { threads: MyThread[] }) {
                     );
                   })}
                 </ol>
+                <WriteBack id={t.id} resolved={t.status === "resolved"} />
               </section>
             </li>
           ))}
         </ul>
       )}
+      <ListPager page={threads.page} size={threads.size} total={threads.total} />
     </div>
   );
 }

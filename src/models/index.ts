@@ -26,6 +26,7 @@ import { ExpenseCategoryModel } from "./expense-category";
 import { ForecastSnapshotModel } from "./forecast-snapshot";
 import { FarmModel } from "./farm";
 import { FeatureOverrideModel } from "./feature-override";
+import { FeatureUseModel } from "./feature-use";
 import { HealthEventModel } from "./health-event";
 import { HelpArticleModel } from "./help-article";
 import { HelpVoteModel } from "./help-vote";
@@ -34,12 +35,19 @@ import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
-import { AnnouncementDismissalModel, AnnouncementModel } from "./announcement";
+import { AnnouncementDismissalModel, AnnouncementModel, AnnouncementReceiptModel } from "./announcement";
+import { AnnouncementEmailOpenModel } from "./announcement-email-open";
 import { DataRequestModel } from "./data-request";
 import { EmailLogModel } from "./email-log";
 import { JobRunModel } from "./job-run";
+import { ExportJobModel } from "./export-job";
+import { JobCursorModel } from "./job-cursor";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
+import { RateLimitModel } from "./rate-limit";
+import { PasskeyModel } from "./passkey";
+import { WebAuthnChallengeModel } from "./webauthn-challenge";
+import { DeviceSessionModel } from "./device-session";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -104,6 +112,7 @@ export const ALL_MODELS = [
   ExpenseModel,
   FarmModel,
   FeatureOverrideModel,
+  FeatureUseModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HelpArticleModel,
@@ -118,8 +127,16 @@ export const ALL_MODELS = [
   DataRequestModel,
   AnnouncementModel,
   AnnouncementDismissalModel,
+  AnnouncementReceiptModel,
+  AnnouncementEmailOpenModel,
   JobRunModel,
+  ExportJobModel,
+  JobCursorModel,
   MigrationRunModel,
+  RateLimitModel,
+  PasskeyModel,
+  WebAuthnChallengeModel,
+  DeviceSessionModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,

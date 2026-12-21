@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { validateEmployee } from "./rules";
@@ -5,7 +6,10 @@ import {
   createEmployee,
   deleteEmployee,
   employeeRecipient,
+  getEmployee,
   listEmployees,
+  pageEmployees,
+  peopleSummary,
   setEmployeeStatus,
   updateEmployee,
 } from "./service";
@@ -14,6 +18,7 @@ import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import * as banks from "@/lib/paystack/banks";
 import { resetSimulator } from "@/lib/paystack/simulator";
+import { EmployeeModel } from "@/models/employee";
 import { actor as signedIn, makeMember, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
@@ -152,6 +157,57 @@ describe("people on the farm", () => {
     await deleteEmployee(a, e.id);
     expect(await listEmployees(a.businessId)).toEqual([]);
   });
+
+  it("pages the People board: those working here A to Z, those who left after them when asked, with counts", async () => {
+    const a = await actor();
+    const zed = await createEmployee(a, { ...musa, name: "Zainab", rateKobo: 5_000_000 }, TODAY);
+    const ada = await createEmployee(a, { ...musa, name: "ada", payType: "daily", rateKobo: 400_000 }, TODAY);
+    const bola = await createEmployee(a, { ...musa, name: "Bola", rateKobo: 7_000_000 }, TODAY);
+    await setEmployeeStatus(a, bola.id, { status: "left" }, TODAY);
+    expect(await pageEmployees(a.businessId, { page: 1, size: 1 })).toMatchObject({
+      rows: [{ id: ada.id }],
+      total: 2,
+      page: 1,
+      size: 1,
+    });
+    expect(await pageEmployees(a.businessId, { page: 2, size: 1 })).toMatchObject({ rows: [{ id: zed.id }] });
+    expect((await pageEmployees(a.businessId, { page: 1, size: 50 }, { left: true })).rows.map((e) => e.id)).toEqual([
+      ada.id,
+      zed.id,
+      bola.id,
+    ]);
+    expect(await peopleSummary(a.businessId)).toEqual({ working: 2, left: 1, monthlyKobo: 5_000_000 });
+    expect(await peopleSummary(String(oid()))).toEqual({ working: 0, left: 0, monthlyKobo: 0 });
+    expect(await getEmployee(a.businessId, zed.id)).toMatchObject({ name: "Zainab" });
+    expect(await getEmployee(a.businessId, "nope")).toBeNull();
+    expect(await getEmployee(a.businessId, String(oid()))).toBeNull();
+  });
+
+  it("opens the first page of 10,000 people in under a second", async () => {
+    const a = await actor();
+    await EmployeeModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(a.businessId),
+        name: `Person ${String(i).padStart(5, "0")}`,
+        startDate: TODAY,
+        payType: "monthly",
+        rateKobo: 100_000,
+        status: i % 10 ? "active" : "left",
+        batchIds: [],
+        deletedAt: null,
+      })),
+    );
+    await EmployeeModel.syncIndexes();
+    const started = performance.now();
+    const [page, summary] = await Promise.all([
+      pageEmployees(a.businessId, { page: 1, size: 50 }),
+      peopleSummary(a.businessId),
+    ]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 9_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(summary).toMatchObject({ working: 9_000, left: 1_000 });
+  }, 60_000);
 
   it("gives Paystack's recipient to pay them, making it if it couldn't be made before", async () => {
     const a = await actor();

@@ -62,6 +62,22 @@ const declined = () =>
   });
 const mailTo = (email: string) => outbox().filter((m) => m.to === email);
 
+describe("failed payments, with the console's retries", () => {
+  it("tries again on the days Settings gives (2 then 4), then grace", async () => {
+    declined();
+    const { ada } = await paying();
+    await PlatformSettingsModel.updateOne({ key: "platform" }, { $set: { retryDays: [2, 4] } }, { upsert: true });
+    await runBilling(on(15), APP);
+    expect((await subscriptionOf(ada.businessId))!.nextRetryAt).toEqual(lagosDayStart("2027-03-17"));
+    expect(await runBilling(on(16), APP)).toMatchObject({ retried: 0 });
+    await runBilling(on(17), APP);
+    expect((await subscriptionOf(ada.businessId))!).toMatchObject({ status: "past_due", retriesDone: 1 });
+    expect((await subscriptionOf(ada.businessId))!.nextRetryAt).toEqual(lagosDayStart("2027-03-19"));
+    await runBilling(on(19), APP);
+    expect((await subscriptionOf(ada.businessId))!).toMatchObject({ status: "grace", retriesDone: 2 });
+  });
+});
+
 describe("failed payments", () => {
   it("a declined card: past due, retried after 1, 3 and 5 days, grace, then read-only; paying restores it", async () => {
     const calls = declined();
@@ -214,6 +230,9 @@ describe("failed payments", () => {
     );
     expect(result).toEqual({ retried: 1, readOnly: 0 });
     expect(tried).toHaveLength(2);
-    expect(log).toHaveBeenCalledWith("[billing] retrying", expect.any(String), expect.any(Error));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("billing: retrying failed for business"),
+      expect.any(Error),
+    );
   });
 });

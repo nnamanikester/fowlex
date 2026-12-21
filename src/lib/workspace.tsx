@@ -15,6 +15,8 @@ export type Me = {
   role: Role;
   /** They've opened Fowlex from a phone's home screen before: no more nudges to add it. */
   onHomeScreen?: boolean;
+  /** Their photo's address, if they set one (My account). */
+  photo?: string | null;
 };
 
 /** What the shell needs to know about a batch: enough for the switcher and the breadcrumb. */
@@ -45,6 +47,8 @@ type Workspace = {
   can: (permission: Permission) => boolean;
   /** Whether the business's plan (with anything switched for it) includes a feature. */
   allows: (feature: FeatureKey) => boolean;
+  /** Whether Fowlex has paused a feature for every business (Settings → Features). */
+  paused: (feature: FeatureKey) => boolean;
   /** Batches on the farm now (active or selling), newest first. */
   batches: BatchSummary[];
   /** The batch the farm pages focus on; null when there are none. */
@@ -59,6 +63,7 @@ const NO_BADGES: Record<string, number> = {};
 const NO_FARMS: FarmOption[] = [];
 const NO_BUSINESSES: MembershipChoice[] = [];
 const EVERY_FEATURE: FeatureKey[] = FEATURE_KEYS;
+const NONE_PAUSED: FeatureKey[] = [];
 
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
@@ -72,6 +77,7 @@ export function WorkspaceProvider({
   batches,
   badges = NO_BADGES,
   features = EVERY_FEATURE,
+  paused = NONE_PAUSED,
   children,
 }: {
   me: Me;
@@ -85,6 +91,8 @@ export function WorkspaceProvider({
   badges?: Record<string, number>;
   /** What the business's plan includes; everything when not given. */
   features?: FeatureKey[];
+  /** What Fowlex has paused for every business (never in `features`); none when not given. */
+  paused?: FeatureKey[];
   children: React.ReactNode;
 }) {
   const [chosen, setChosen] = useStored("fowlex_batch", "");
@@ -100,12 +108,13 @@ export function WorkspaceProvider({
       businesses,
       can: (permission) => roleCan(me.role, permission),
       allows: (feature) => features.includes(feature),
+      paused: (feature) => paused.includes(feature),
       batches,
       batch,
       setBatch: setChosen,
       badges,
     }),
-    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges, features],
+    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges, features, paused],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

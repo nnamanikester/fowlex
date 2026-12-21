@@ -11,8 +11,11 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
-import { contractAnalytics } from "@/lib/contracts/analytics";
-import { listTemplates } from "@/lib/contracts/service";
+import { contractAnalytics, contractList, readContractFilters } from "@/lib/contracts/analytics";
+import { countContracts, listTemplates, pageTemplates } from "@/lib/contracts/service";
+import { pageOfQuery, sortParam } from "@/lib/paging";
+import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
+import { hasFeature } from "@/lib/plans/guard";
 import { listCustomers } from "@/lib/customers/service";
 import { requestToday } from "@/lib/page-data";
 
@@ -42,17 +45,33 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   // Old links (emails, bookmarks) opened a contract on this page: it has its own now.
   if (typeof query.open === "string") redirect(`/contracts/${query.open}`);
   const period = readRange(query, now);
-  const view = readView(query.view);
-  const [data, customers, templates] = await Promise.all([
-    contractAnalytics(user.businessId, period, now),
+  // Without analytics in the plan, the list is the page.
+  const view = (await hasFeature(user.businessId, "analytics")) ? readView(query.view) : "list";
+  const filters = readContractFilters(query);
+  // The analysis, or a page of the list and a page of the templates: what the view shows.
+  const [analytics, list, count, customers, templates, kept] = await Promise.all([
+    view === "analytics" ? contractAnalytics(user.businessId, period, now) : null,
+    view === "list"
+      ? contractList(user.businessId, {
+          today: now,
+          filters,
+          ask: pageOfQuery(query),
+          sort: sortParam(query.sort, query.dir, CONTRACT_SORTS),
+        })
+      : null,
+    countContracts(user.businessId),
     listCustomers(user.businessId),
     listTemplates(user.businessId),
+    view === "list" ? pageTemplates(user.businessId, pageOfQuery(query, { key: "templates", size: 20 })) : null,
   ]);
   const canWrite = can(user.role, "contract.write");
   return (
     <div className="space-y-5">
       <ContractsBoard
-        data={data}
+        analytics={analytics}
+        list={list}
+        count={count}
+        filters={filters}
         period={period}
         view={view}
         query={query}
@@ -61,7 +80,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
         today={now}
         canWrite={canWrite}
       />
-      {view === "list" && <TemplatesPanel templates={templates} canWrite={canWrite} />}
+      {kept && <TemplatesPanel templates={kept} canWrite={canWrite} />}
     </div>
   );
 }

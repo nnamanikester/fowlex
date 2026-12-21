@@ -8,6 +8,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { checkedBank, type SavedAccount } from "@/lib/paystack/accounts";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { createRecipient } from "@/lib/paystack/banks";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { BatchModel } from "@/models/batch";
@@ -72,6 +73,64 @@ export async function listEmployees(businessId: string): Promise<EmployeeView[]>
     loginsOf(businessId),
   ]);
   return docs.map((d) => view(d as unknown as Doc, logins));
+}
+
+/**
+ * A page of the farm's people for the People board: those working here A to Z, and those who left
+ * after them when `left` is asked for, with how many there are.
+ */
+export async function pageEmployees(
+  businessId: string,
+  ask: PageAsk,
+  { left = false }: { left?: boolean } = {},
+): Promise<Paged<EmployeeView>> {
+  await connectDb();
+  const filter = { businessId, ...(left ? {} : { status: "active" as const }) };
+  const [docs, total, logins] = await Promise.all([
+    EmployeeModel.find(filter)
+      .collation({ locale: "en" })
+      .sort({ status: 1, name: 1, _id: 1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
+    EmployeeModel.countDocuments(filter),
+    loginsOf(businessId),
+  ]);
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Doc, logins)),
+    total,
+    ask,
+  );
+}
+
+/** One person on the farm's list, or null. */
+export async function getEmployee(businessId: string, id: string): Promise<EmployeeView | null> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(id)) return null;
+  const [doc, logins] = await Promise.all([
+    EmployeeModel.findOne({ _id: id, businessId }).lean(),
+    loginsOf(businessId),
+  ]);
+  return doc ? view(doc as unknown as Doc, logins) : null;
+}
+
+export type PeopleSummary = { working: number; left: number; monthlyKobo: number };
+
+/** How many work here and have left, and the monthly salaries of those working: counted in the database. */
+export async function peopleSummary(businessId: string): Promise<PeopleSummary> {
+  await connectDb();
+  const rows = await EmployeeModel.aggregate<{ _id: string; people: number; monthly: number }>([
+    { $match: { businessId: new Types.ObjectId(businessId), deletedAt: null } },
+    {
+      $group: {
+        _id: "$status",
+        people: { $sum: 1 },
+        monthly: { $sum: { $cond: [{ $eq: ["$payType", "monthly"] }, "$rateKobo", 0] } },
+      },
+    },
+  ]);
+  const of = (status: string) => rows.find((r) => r._id === status);
+  return { working: of("active")?.people ?? 0, left: of("left")?.people ?? 0, monthlyKobo: of("active")?.monthly ?? 0 };
 }
 
 function clean(input: Record<string, unknown>, today: string) {

@@ -1,6 +1,7 @@
 import { type ClientSession, Types } from "mongoose";
 
 import { FEATURE_KEYS, type FeatureKey, CORE_FEATURES, isFeature, type Limits } from "./features";
+import { pausedFeatures } from "./paused";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb, withTransaction } from "@/lib/db";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
@@ -31,10 +32,15 @@ export type PlanView = {
   isDefault: boolean;
   current: boolean;
   createdAt: string | null;
+  /** When it was retired (offered to nobody new); null while it's in use. */
+  archivedAt: string | null;
 };
 
 /** What makes a plan: everything the console edits. */
-export type PlanInput = Omit<PlanView, "id" | "version" | "yearlySavingPercent" | "current" | "createdAt" | "key"> & {
+export type PlanInput = Omit<
+  PlanView,
+  "id" | "version" | "yearlySavingPercent" | "current" | "createdAt" | "key" | "archivedAt"
+> & {
   key?: string;
 };
 
@@ -82,6 +88,7 @@ export function toPlanView(plan: PlanDoc): PlanView {
     isDefault: !!plan.isDefault,
     current: !!plan.current,
     createdAt: plan.createdAt ? plan.createdAt.toISOString() : null,
+    archivedAt: plan.archivedAt ? new Date(plan.archivedAt).toISOString() : null,
   };
 }
 
@@ -338,10 +345,12 @@ export type PublicPlan = Pick<
 
 /**
  * The plans offered to the public (sign-up and the marketing pages, later): every shown plan's
- * current version, in order, read fresh, so a change in the console shows at once.
+ * current version, in order, read fresh, so a change in the console shows at once. A feature
+ * Fowlex has paused for everyone (Settings → Features) isn't offered.
  */
 export async function publicPlans(): Promise<PublicPlan[]> {
-  return (await listPlans())
+  const [plans, paused] = await Promise.all([listPlans(), pausedFeatures()]);
+  return plans
     .filter((p) => p.public)
     .map((p) => ({
       key: p.key,
@@ -353,7 +362,7 @@ export async function publicPlans(): Promise<PublicPlan[]> {
       farmsIncluded: p.farmsIncluded,
       extraFarmKobo: p.extraFarmKobo,
       limits: p.limits,
-      features: p.features,
+      features: p.features.filter((f) => !(paused as string[]).includes(f)),
       isDefault: p.isDefault,
       trial: p.trial.on ? { days: p.trial.days, cardNeeded: p.trial.cardNeeded } : null,
     }));

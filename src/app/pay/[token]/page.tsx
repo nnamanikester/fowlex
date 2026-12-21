@@ -7,6 +7,9 @@ import { BrandStyle } from "@/components/brand-style";
 import { paletteFor } from "@/lib/brand/palette";
 import { payLinkUnavailable, payPage, returnFromCheckout } from "@/lib/collections/service";
 import { UnavailablePage } from "@/components/kit/unavailable-page";
+import { BusyPage } from "@/components/kit/busy-page";
+import { RULES } from "@/lib/rate-limit";
+import { pageWait } from "@/lib/rate-limit/page";
 import { paystackMode } from "@/lib/paystack/client";
 
 /** The tab says whose bill it is, in the business's own name. */
@@ -35,6 +38,8 @@ async function Pay({ params, searchParams }: Pick<PageProps<"/pay/[token]">, "pa
   await connection();
   const { token } = await params;
   const { reference } = await searchParams;
+  const wait = await pageWait(RULES.payPageIp);
+  if (wait) return <BusyPage retryAfter={wait} />;
   // Back from checkout: Paystack says whether the money came in, never the address bar.
   const closed = await payLinkUnavailable(token);
   if (closed) return <UnavailablePage name={closed} />;

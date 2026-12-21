@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { bodyOf, error, logRefusal, refused, startSession } from "../respond";
 import { adminRoute } from "@/lib/admin/guard";
 import { checkAdminCode } from "@/lib/admin/service";
+import { count1, ensureUnder, ipOf, RULES } from "@/lib/rate-limit";
 import { ADMIN_PENDING_COOKIE, verifyPending } from "@/lib/admin/session";
 
 /**
@@ -19,8 +20,11 @@ export const POST = adminRoute(async (request: Request) => {
     return error(400, "missing_fields", "Enter the code from your authenticator app.", "code");
   const kind = recovery ? "recovery_code" : "code";
 
+  const ip = ipOf(request);
+  await ensureUnder(RULES.consoleSignInIp, ip);
   const result = await checkAdminCode(pending, recovery ? { recoveryCode: body!.recoveryCode } : { code: body!.code });
   if (!result.ok) {
+    if (result.reason !== "start-again") await count1(RULES.consoleSignInIp, ip);
     await logRefusal(result, { adminId: pending.adminId }, kind);
     return refused(
       result,

@@ -9,8 +9,10 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
 import { requestToday } from "@/lib/page-data";
-import { type SupplierAnalytics, supplierAnalytics } from "@/lib/suppliers/analytics";
-import { listSuppliers } from "@/lib/suppliers/service";
+import { pageOfQuery, sortParam } from "@/lib/paging";
+import { SUPPLIER_SORTS } from "@/lib/suppliers/sorts";
+import { readSupplierFilters, supplierAnalytics, supplierList } from "@/lib/suppliers/analytics";
+import { countSuppliers } from "@/lib/suppliers/service";
 
 export const metadata: Metadata = { title: "Suppliers" };
 
@@ -35,38 +37,31 @@ async function Suppliers({ searchParams }: Pick<PageProps<"/suppliers">, "search
   const today = await requestToday();
   const period = readRange(query, today);
   const money = can(user.role, "expense.read");
+  const view = money ? readView(query.view) : "list";
+  const filters = readSupplierFilters(query);
   // Without the money, the list of suppliers alone: no spending leaves the server.
-  const data: SupplierAnalytics = money
-    ? await supplierAnalytics(user.businessId, period, today)
-    : {
-        rows: (await listSuppliers(user.businessId)).map((s) => ({
-          ...s,
-          spentKobo: 0,
-          purchases: 0,
-          paidKobo: 0,
-          owedKobo: 0,
-          sendingKobo: 0,
-          oldestDays: null,
-          lastPurchase: null,
-        })),
-        spentKobo: 0,
-        previousSpentKobo: 0,
-        purchases: 0,
-        previousPurchases: 0,
-        owedKobo: 0,
-        sendingKobo: 0,
-        paidKobo: 0,
-        previousPaidKobo: 0,
-        months: [],
-        series: [],
-        prices: [],
-        payouts: [],
-      };
+  const [analytics, list, count] = await Promise.all([
+    money && view === "analytics" ? supplierAnalytics(user.businessId, period, today) : null,
+    view === "list"
+      ? supplierList(user.businessId, {
+          period,
+          today,
+          money,
+          filters,
+          ask: pageOfQuery(query),
+          sort: sortParam(query.sort, query.dir, SUPPLIER_SORTS),
+        })
+      : null,
+    countSuppliers(user.businessId),
+  ]);
   return (
     <SuppliersBoard
-      data={data}
+      analytics={analytics}
+      list={list}
+      count={count}
+      filters={filters}
       period={period}
-      view={readView(query.view)}
+      view={view}
       query={query}
       canWrite={can(user.role, "supplier.write")}
       money={money}

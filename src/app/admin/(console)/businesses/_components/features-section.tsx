@@ -32,6 +32,8 @@ export type FeaturesData = {
     features: FeatureKey[];
     limits: Record<LimitKey, number | null>;
     everything: boolean;
+    /** Paused by Fowlex for every business (Settings → Features): off whatever an override says. */
+    paused?: FeatureKey[];
   };
   /** What the plan alone gives, before overrides. */
   planFeatures: FeatureKey[];
@@ -84,15 +86,20 @@ export function FeaturesSection({
         {switchable.map((key) => {
           const o = overrideOf(key);
           const on = data.entitlements.features.includes(key);
+          const paused = !!data.entitlements.paused?.includes(key);
           return (
             <Row
               key={key}
               name={FEATURES[key].label}
               state={
-                <Badge tone={on ? "success" : "neutral"}>
-                  {on ? "On" : "Off"}
-                  {o ? "" : data.planFeatures.includes(key) ? " · in plan" : ""}
-                </Badge>
+                paused ? (
+                  <Badge tone="warning">Paused by Fowlex</Badge>
+                ) : (
+                  <Badge tone={on ? "success" : "neutral"}>
+                    {on ? "On" : "Off"}
+                    {o ? "" : data.planFeatures.includes(key) ? " · in plan" : ""}
+                  </Badge>
+                )
               }
               override={o}
               canChange={canChange}

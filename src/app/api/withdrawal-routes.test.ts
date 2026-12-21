@@ -93,7 +93,7 @@ describe("the wallet's withdraw API", () => {
     for (const who of [owner, second]) await seatMember(who, { password: PASSWORD });
     await fundWallet(owner.businessId, N(500_000));
 
-    expect((await panel()).status).toBe(401);
+    expect((await panel(send("GET"))).status).toBe(401);
     session.user = staffer;
     expect((await withdraw(send("POST", {}))).status).toBe(403);
     session.user = owner;
@@ -105,7 +105,7 @@ describe("the wallet's withdraw API", () => {
       send("POST", { bankCode: "058", accountNumber: "0123456781", password: PASSWORD, code: await codeFor("bank") }),
     );
     expect(await bank.json()).toMatchObject({ account: "Guaranty Trust Bank ••••6781 (CHIOMA EZE)" });
-    const shown = await (await panel()).json();
+    const shown = await (await panel(send("GET"))).json();
     expect(shown).toMatchObject({
       pin: { set: true },
       bank: { accountNumber: "••••6781" },
@@ -135,7 +135,9 @@ describe("the wallet's withdraw API", () => {
       403,
     );
     await signInAdmin("treasury");
-    expect((await (await queue()).json()).review).toHaveLength(1);
+    expect(
+      (await (await queue(new Request("https://admin.fowlex.com/api/withdrawals"))).json()).review.rows,
+    ).toHaveLength(1);
     const reviewed = await review(send("POST", { approve: true, reason: "Checked with the owner" }), ctx(made.id));
     expect((await reviewed.json()).status).toBe("success");
 
@@ -172,6 +174,14 @@ describe("the wallet's withdraw API", () => {
       )
     ).json();
     session.user = owner;
+    // Waiting for Ada to approve, whatever page of the list is open.
+    const asked = await (await panel(send("GET", undefined, "/api/x?page=2&size=2"))).json();
+    expect(asked.waiting.map((w: { id: string }) => w.id)).toEqual([other.id]);
+    expect(asked.withdrawals).toMatchObject({ total: 3, page: 2, size: 2 });
+    expect(asked.withdrawals.rows.map((w: { id: string }) => w.id)).toEqual([made.id]);
+    const bad = await panel(send("GET", undefined, "/api/x?size=201"));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.field).toBe("size");
     expect((await (await decide(send("POST", { decision: "decline" }), ctx(other.id))).json()).status).toBe("rejected");
   });
 });
@@ -181,14 +191,20 @@ describe("the console's withdrawals API", () => {
     const owner = actor({ email: "ada@farm.ng" });
     await seatActors();
     await signInAdmin("read_only");
-    expect((await queue()).status).toBe(200);
+    expect((await queue(new Request("https://admin.fowlex.com/api/withdrawals"))).status).toBe(200);
     expect((await freeze(send("POST", { frozen: true, reason: "Incident at Paystack" }))).status).toBe(403);
     await signInAdmin("treasury");
     const frozen = await freeze(
       send("POST", { businessId: owner.businessId, frozen: true, reason: "Owner reported fraud" }),
     );
     expect(await frozen.json()).toEqual({ businessId: owner.businessId, frozen: true });
-    expect((await (await queue()).json()).frozenBusinesses).toHaveLength(1);
+    const listed = await (
+      await queue(new Request("https://admin.fowlex.com/api/withdrawals?frozenSize=1&recentPage=2"))
+    ).json();
+    expect(listed.frozenBusinesses).toMatchObject({ total: 1, size: 1 });
+    expect(listed.frozenBusinesses.rows).toHaveLength(1);
+    expect(listed.recent).toMatchObject({ page: 2, size: 50 });
+    expect((await queue(new Request("https://admin.fowlex.com/api/withdrawals?reviewPage=0"))).status).toBe(400);
     const changed = await rules(
       send("PATCH", {
         countryCode: "NG",

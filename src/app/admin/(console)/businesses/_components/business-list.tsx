@@ -9,10 +9,13 @@ import { FilterMenu } from "@/components/kit/filter-menu";
 import { TableSkeleton } from "@/components/kit/skeletons";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { SavedViews } from "@/components/tables/saved-views";
+import { ServerPager } from "@/components/tables/server-pager";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { STATUS_LABELS, SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
+import { DIRECTORY_SORTABLE } from "@/lib/admin/directory-sorts";
+import { cn } from "@/lib/utils";
 
 /** One business as the console lists it (src/lib/admin/businesses.ts). */
 export type BusinessRow = {
@@ -39,7 +42,16 @@ export type BusinessRow = {
 };
 
 type Views = "all" | "past_due" | "trialing" | "at_risk" | "suspended";
-type Listing = { businesses: BusinessRow[]; counts: Record<Views, number>; plans: string[] };
+type Listing = {
+  businesses: BusinessRow[];
+  total: number;
+  page: number;
+  size: number;
+  counts: Record<Views, number>;
+  plans: string[];
+  /** Over every business that matches, not only the page. */
+  totals: { mrrKobo: number };
+};
 
 export const SUB_TONES: Record<SubscriptionStatus, BadgeTone> = {
   trialing: "info",
@@ -86,7 +98,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Owner",
     cell: (b) => b.owner?.name ?? <span className="text-fg-subtle">None</span>,
-    sortValue: (b) => b.owner?.name ?? "",
     csv: (b) => (b.owner ? `${b.owner.name} <${b.owner.email}>` : ""),
     defaultHidden: true,
   },
@@ -94,26 +105,36 @@ const COLUMNS: Column<BusinessRow>[] = [
     id: "plan",
     header: "Plan",
     cell: (b) => b.plan?.name ?? <span className="text-fg-subtle">None</span>,
-    sortValue: (b) => b.plan?.name ?? "",
     csv: (b) => b.plan?.name ?? "",
     hideBelow: "md",
   },
   {
     id: "status",
     header: "Status",
-    cell: (b) => (
-      <span className="flex flex-wrap gap-1">
-        {b.status !== "active" && <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>}
-        {b.subscription ? (
-          <Badge tone={SUB_TONES[b.subscription.status]}>
-            {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
-          </Badge>
-        ) : (
-          <Badge>No subscription</Badge>
-        )}
-      </span>
-    ),
-    sortValue: (b) => b.subscription?.status ?? "",
+    cell: (b) =>
+      // Suspended or closed wins: one badge, with the subscription's own status in its tooltip,
+      // as the business page's header shows it.
+      b.status !== "active" ? (
+        <span
+          title={
+            b.subscription
+              ? `Subscription: ${b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}`
+              : "No subscription"
+          }
+        >
+          <Badge tone="danger">{b.status === "suspended" ? "Suspended" : "Closed"}</Badge>
+        </span>
+      ) : (
+        <span className="flex flex-wrap gap-1">
+          {b.subscription ? (
+            <Badge tone={SUB_TONES[b.subscription.status]}>
+              {b.subscription.paused ? "Paused" : STATUS_LABELS[b.subscription.status]}
+            </Badge>
+          ) : (
+            <Badge>No subscription</Badge>
+          )}
+        </span>
+      ),
     csv: (b) => [b.status, b.subscription?.status ?? "none"].join(" / "),
   },
   {
@@ -121,7 +142,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Farms",
     cell: (b) => b.farms,
-    sortValue: (b) => b.farms,
     csv: (b) => b.farms,
     align: "right",
     hideBelow: "lg",
@@ -131,37 +151,41 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "People",
     cell: (b) => b.people,
-    sortValue: (b) => b.people,
     csv: (b) => b.people,
     align: "right",
-    hideBelow: "lg",
+    // Below xl it's under Columns, so the list fits at 1280 with no sideways scroll.
+    hideBelow: "xl",
   },
   {
     id: "active",
     onPhone: false,
     header: "Last active",
     cell: (b) => lastSeen(b.lastActiveAt),
-    sortValue: (b) => b.lastActiveAt ?? "",
     csv: (b) => b.lastActiveAt ?? "",
-    hideBelow: "md",
+    hideBelow: "xl",
   },
   {
     id: "mrr",
     header: "Monthly",
     cell: (b) => formatNaira(b.mrrKobo),
-    sortValue: (b) => b.mrrKobo,
     csv: (b) => b.mrrKobo / 100,
     align: "right",
-    total: (rows) => formatNaira(rows.reduce((s, r) => s + r.mrrKobo, 0)),
-    totalCsv: (rows) => rows.reduce((s, r) => s + r.mrrKobo, 0) / 100,
   },
   {
     id: "trial",
     onPhone: false,
     header: "Trial ends",
     cell: (b) => (b.subscription?.status === "trialing" ? day(b.subscription.trialEndsAt) : ""),
-    sortValue: (b) => (b.subscription?.status === "trialing" ? (b.subscription.trialEndsAt ?? "") : ""),
     csv: (b) => (b.subscription?.status === "trialing" ? (b.subscription.trialEndsAt ?? "") : ""),
+    defaultHidden: true,
+  },
+  {
+    id: "joined",
+    onPhone: false,
+    header: "Joined",
+    cell: (b) => day(b.createdAt),
+    sortValue: (b) => b.createdAt ?? "",
+    csv: (b) => b.createdAt ?? "",
     defaultHidden: true,
   },
   {
@@ -179,15 +203,18 @@ const COLUMNS: Column<BusinessRow>[] = [
       ) : (
         <span className="text-fg-subtle">Fine</span>
       ),
-    sortValue: (b) => b.health.length,
     csv: (b) => b.health.map((h) => HEALTH[h]).join("; ") || "Fine",
   },
 ];
 
+/** Rows a page. */
+export const PAGE_SIZE = 50;
+
 /**
  * Every business on Fowlex (plan step 7.2): views (All, Past due, On trial, At risk, Suspended)
  * with their counts, filters by plan and subscription status, search, the columns to show, and
- * CSV of exactly what's listed. The view and filters live in the address.
+ * CSV of what's listed. Read a page at a time from the server (7.12); the view, filters, search
+ * and page live in the address.
  */
 export function BusinessList() {
   const router = useRouter();
@@ -201,13 +228,27 @@ export function BusinessList() {
     }
     return f;
   }, [params]);
-  const key = new URLSearchParams(filters).toString();
+  const q = params.get("q")?.trim() ?? "";
+  const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  // The order the whole list is sorted by, on the server: a column the database can order.
+  const sort = (DIRECTORY_SORTABLE as readonly string[]).includes(params.get("sort") ?? "") ? params.get("sort")! : "";
+  const dir = sort && params.get("dir") === "desc" ? "desc" : sort ? "asc" : "";
+  const order = React.useMemo((): Record<string, string> => (sort ? { sort, dir } : {}), [sort, dir]);
+  const asked = new URLSearchParams({ ...filters, ...(q && { q }), ...order }).toString();
+  const key = new URLSearchParams({
+    ...filters,
+    ...(q && { q }),
+    ...order,
+    ...(page > 1 && { page: String(page) }),
+    size: String(PAGE_SIZE),
+  }).toString();
   const [listing, setListing] = React.useState<{ key: string; data: Listing } | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [search, setSearch] = React.useState(q);
 
   React.useEffect(() => {
     let live = true;
-    authRequest<Listing>(`/api/businesses${key ? `?${key}` : ""}`, "GET")
+    authRequest<Listing>(`/api/businesses?${key}`, "GET")
       .then((data) => {
         if (!live) return;
         setListing({ key, data });
@@ -219,20 +260,45 @@ export function BusinessList() {
     };
   }, [key]);
 
-  const apply = (next: Record<string, string>) => {
-    const query = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
-    const s = query.toString();
-    router.replace(s ? `${path}?${s}` : path, { scroll: false });
-  };
+  // Filters, the search and the page, in the address; a new view, filter or search starts at page 1.
+  const apply = React.useCallback(
+    (next: Record<string, string | undefined>) => {
+      const query = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => !!e[1]));
+      const s = query.toString();
+      router.replace(s ? `${path}?${s}` : path, { scroll: false });
+    },
+    [router, path],
+  );
+  const go = React.useCallback(
+    (next: Record<string, string | undefined>) => apply({ ...filters, ...(q && { q }), ...order, ...next }),
+    [apply, filters, q, order],
+  );
+  React.useEffect(() => {
+    if (search.trim() === q) return;
+    const t = setTimeout(() => go({ q: search.trim() || undefined }), 300);
+    return () => clearTimeout(t);
+  }, [search, q, go]);
+
   const data = listing?.data;
+  const stale = !!listing && listing.key !== key;
   const counts = data?.counts;
+  // The totals row is every business that matches, from the server, not the page shown.
+  const columns = React.useMemo(
+    () =>
+      COLUMNS.map((c): Column<BusinessRow> =>
+        c.id === "mrr" && data
+          ? { ...c, total: () => formatNaira(data.totals.mrrKobo), totalCsv: () => data.totals.mrrKobo / 100 }
+          : c,
+      ),
+    [data],
+  );
 
   return (
     <div className="space-y-4">
       <SavedViews
         storageKey="businesses"
         current={filters}
-        onApply={apply}
+        onApply={(f) => apply({ ...f, ...(q && { q }), ...order })}
         views={[
           { id: "all", label: "All", filters: {}, count: counts?.all },
           { id: "past_due", label: "Past due", filters: { view: "past_due" }, count: counts?.past_due },
@@ -243,34 +309,58 @@ export function BusinessList() {
       />
       {failure && <FormAlert title={failure.message} />}
       {data ? (
-        <DataTable
-          label="Businesses"
-          rows={data.businesses}
-          columns={COLUMNS}
-          getRowId={(b) => b.id}
-          searchPlaceholder="Search by name, owner or email"
-          rowLabel={(b) => `Open ${b.name}`}
-          onRowClick={(b) => router.push(`/businesses/${b.id}`)}
-          filtered={Object.keys(filters).length > 0}
-          csv={{ filename: "fowlex-businesses" }}
-          initialSort={{ id: "name", dir: "asc" }}
-          toolbar={
-            <>
-              <FilterMenu
-                label="Plan"
-                value={filters.plan ?? ""}
-                options={data.plans.map((p) => ({ value: p, label: p }))}
-                onChange={(plan) => apply({ ...filters, plan })}
-              />
-              <FilterMenu
-                label="Subscription"
-                value={(filters.status ?? "") as SubscriptionStatus | ""}
-                options={SUBSCRIPTION_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
-                onChange={(status) => apply({ ...filters, status })}
-              />
-            </>
-          }
-        />
+        <div className={cn("space-y-3", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
+          <DataTable
+            label="Businesses"
+            rows={data.businesses}
+            columns={columns}
+            getRowId={(b) => b.id}
+            search={false}
+            rowLabel={(b) => `Open ${b.name}`}
+            onRowClick={(b) => router.push(`/businesses/${b.id}`)}
+            filtered={Object.keys(filters).length > 0 || !!q}
+            pageSize={PAGE_SIZE}
+            csv={{ filename: "fowlex-businesses" }}
+            server={{
+              sort: sort ? { id: sort, dir: dir === "desc" ? "desc" : "asc" } : undefined,
+              sortable: DIRECTORY_SORTABLE,
+              onSort: (next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined }),
+              csvHref: `/api/businesses/export${asked ? `?${asked}` : ""}`,
+            }}
+            toolbar={
+              <>
+                <label className="relative block min-w-0 flex-1 sm:max-w-xs">
+                  <span className="sr-only">Search businesses</span>
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search by name, owner or email"
+                    className="focus-ring h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+                  />
+                </label>
+                <FilterMenu
+                  label="Plan"
+                  value={filters.plan ?? ""}
+                  options={data.plans.map((p) => ({ value: p, label: p }))}
+                  onChange={(plan) => go({ plan })}
+                />
+                <FilterMenu
+                  label="Subscription"
+                  value={(filters.status ?? "") as SubscriptionStatus | ""}
+                  options={SUBSCRIPTION_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
+                  onChange={(status) => go({ status })}
+                />
+              </>
+            }
+          />
+          <ServerPager
+            page={data.page}
+            size={data.size}
+            total={data.total}
+            onPage={(p) => go({ page: p > 1 ? String(p) : undefined })}
+          />
+        </div>
       ) : (
         !failure && <TableSkeleton rows={8} columns={6} />
       )}

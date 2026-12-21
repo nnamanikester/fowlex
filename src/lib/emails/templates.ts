@@ -36,6 +36,97 @@ export function passwordReset(p: { name: string; link: string; minutes: number }
   };
 }
 
+/** A password changed (from the account page, or a reset link): so a change they didn't make is seen. */
+export function passwordChanged(p: { name: string; link: string }): Built {
+  return {
+    subject: "Your Fowlex password was changed",
+    preheader: "If that was you, there's nothing to do.",
+    title: "Your password was changed",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "The password for your Fowlex account was just changed, and every other device was signed out.",
+      },
+      {
+        kind: "note",
+        tone: "warning",
+        text: "If you didn't change it, reset your password now and write to support@fowlex.com: someone may know your old one.",
+      },
+      { kind: "button", label: "Reset my password", href: p.link },
+    ],
+    reason: "You get this because your Fowlex password was changed.",
+  };
+}
+
+/** The code that moves an account to a new email address, sent to the new address. */
+export function emailChangeCode(p: { name: string; code: string; minutes: number }): Built {
+  return {
+    subject: `${p.code} is your Fowlex code`,
+    preheader: `Enter it in Fowlex to use this email. It works for ${p.minutes} minutes.`,
+    title: "Confirm your new email",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      { kind: "text", text: "Enter this code in Fowlex, under My account, to sign in with this email from now on." },
+      { kind: "code", label: "Your code", value: p.code },
+      {
+        kind: "note",
+        tone: "info",
+        text: `It works once, for ${p.minutes} minutes. If you didn't ask for this, ignore this email: nothing changes.`,
+      },
+    ],
+    reason: "You get this because someone asked to move a Fowlex account to this email.",
+  };
+}
+
+/** Told at the old address: a move to a new email was asked for, or has happened. */
+export function emailChangeNotice(p: { name: string; newEmail: string; done: boolean; link: string }): Built {
+  return {
+    subject: p.done ? "Your Fowlex email was changed" : "Someone asked to change your Fowlex email",
+    preheader: p.done ? `You now sign in with ${p.newEmail}.` : `A code was sent to ${p.newEmail}.`,
+    title: p.done ? "Your email was changed" : "A change of email was asked for",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: p.done
+          ? `Your Fowlex account now uses **${p.newEmail}**. Emails from Fowlex go there from now on.`
+          : `Someone signed in to your Fowlex account asked to use **${p.newEmail}** instead of this address. Nothing changes unless the code sent there is entered.`,
+      },
+      {
+        kind: "note",
+        tone: "warning",
+        text: "If this wasn't you, reset your password now and write to support@fowlex.com.",
+      },
+      { kind: "button", label: "Reset my password", href: p.link },
+    ],
+    reason: "You get this because it's about the Fowlex account for this email.",
+  };
+}
+
+/** A big "Export everything", ready: the link to download it, signed in, for a few days. */
+export function exportReady(p: { name: string; link: string; days: number }): Built {
+  return {
+    subject: "Your Fowlex export is ready",
+    preheader: `Download everything your business keeps on Fowlex. The link works for ${p.days} days.`,
+    title: "Your export is ready",
+    greeting: `Hello ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: "Everything your business keeps on Fowlex is in one file: a spreadsheet for each kind of record, and the PDFs of your invoices, statements and payslips.",
+      },
+      { kind: "button", label: "Download my export", href: p.link },
+      {
+        kind: "note",
+        tone: "info",
+        text: `The link works for ${p.days} days, signed in to Fowlex as you. After that, export again from Settings.`,
+      },
+    ],
+    reason: "You get this because you asked to export everything from Fowlex.",
+  };
+}
+
 /** Confirming the email someone signed up with: the code to type, or the button. */
 export function confirmEmail(p: { name: string; code: string; link: string; minutes: number }): Built {
   return {
@@ -1060,6 +1151,34 @@ const OUTCOME: Record<string, { title: string; text: string }> = {
   },
   cancelled: { title: "Withdrawal cancelled", text: "was cancelled; the money is back in the wallet" },
 };
+
+/** Fowlex added money to the business's wallet, from its own (wallet.fund): every owner hears of it. */
+export function walletFunded(p: {
+  name: string;
+  business: string;
+  amount: number;
+  currency: string;
+  /** Fowlex's word to the owners, when staff gave one (never the audit log's reason). */
+  message?: string;
+  link: string;
+}): Built {
+  const money = formatMoney(p.amount, p.currency);
+  return {
+    subject: `Fowlex added ${money} to your wallet`,
+    preheader: `${money} is in ${p.business}'s wallet now, to spend or withdraw.`,
+    title: "Money added to your wallet",
+    greeting: `Hi ${first(p.name)},`,
+    blocks: [
+      {
+        kind: "text",
+        text: `Fowlex has added **${money}** to ${p.business}'s wallet. It's yours, like any other money there: spend it from the wallet, or withdraw it to your bank.`,
+      },
+      ...(p.message ? [{ kind: "note", tone: "info", title: "From Fowlex", text: p.message } as const] : []),
+      { kind: "button", label: "See the wallet", href: p.link },
+    ],
+    reason: "You get this as an owner: every change to the wallet is told to every owner.",
+  };
+}
 
 /** Where a withdrawal ended up. */
 export function withdrawalOutcome(p: {

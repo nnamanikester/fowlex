@@ -34,6 +34,8 @@ export type SessionClaims = {
    * read. Such a session ends with the visit, an hour at most.
    */
   visit?: { id: string; readOnly: boolean };
+  /** The signed-in device (DeviceSession): signing it out ends this session. Missing on older sessions. */
+  sessionId?: string;
 };
 
 /**
@@ -43,7 +45,12 @@ export type SessionClaims = {
  */
 export const SIGNUP_COOKIE = "fowlex_signup";
 
-export type AccountClaims = { accountId: string; sessionVersion: number };
+export type AccountClaims = {
+  accountId: string;
+  sessionVersion: number;
+  /** How the password was followed up (an account token carries it to the session it opens). */
+  method?: "password" | "two-step" | "passkey";
+};
 
 function key() {
   const secret = process.env.JWT_SECRET;
@@ -53,7 +60,7 @@ function key() {
 }
 
 export async function signSession(
-  { userId, accountId, sessionVersion, memberVersion, role, visit }: SessionClaims,
+  { userId, accountId, sessionVersion, memberVersion, role, visit, sessionId }: SessionClaims,
   { expiresAt }: { expiresAt?: Date } = {},
 ) {
   return new SignJWT({
@@ -62,6 +69,7 @@ export async function signSession(
     role,
     ...(accountId && { acc: accountId }),
     ...(visit && { vis: { id: visit.id, ro: visit.readOnly } }),
+    ...(sessionId && { sid: sessionId }),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
@@ -82,6 +90,7 @@ export async function verifySession(token: string | undefined): Promise<SessionC
     const accountId = typeof payload.acc === "string" ? payload.acc : undefined;
     const vis = payload.vis as { id?: unknown; ro?: unknown } | undefined;
     const visit = vis && typeof vis.id === "string" ? { id: vis.id, readOnly: vis.ro !== false } : undefined;
+    const sessionId = typeof payload.sid === "string" ? payload.sid : undefined;
     return {
       userId: payload.sub,
       ...(accountId && { accountId }),
@@ -89,14 +98,50 @@ export async function verifySession(token: string | undefined): Promise<SessionC
       memberVersion,
       role,
       ...(visit && { visit }),
+      ...(sessionId && { sessionId }),
     };
   } catch {
     return null;
   }
 }
 
-export async function signAccount({ accountId, sessionVersion }: AccountClaims) {
-  return new SignJWT({ typ: "account", sv: sessionVersion })
+/**
+ * Proof of a password just checked, for someone with two-step sign-in on, while they give their
+ * second step (/auth/two-step): a code, a backup code or a passkey. It opens nothing else, and
+ * expires in ten minutes.
+ */
+export const TWO_STEP_COOKIE = "fowlex_two_step";
+export const TWO_STEP_MINUTES = 10;
+
+export async function signTwoStep({ accountId, sessionVersion }: AccountClaims) {
+  return new SignJWT({ typ: "two-step", sv: sessionVersion })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(accountId)
+    .setIssuedAt()
+    .setExpirationTime(`${TWO_STEP_MINUTES}m`)
+    .sign(key());
+}
+
+/** The claims of a valid, unexpired two-step token; null for anything else. */
+export async function verifyTwoStep(token: string | undefined): Promise<AccountClaims | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    if (payload.typ !== "two-step" || !payload.sub || typeof payload.sv !== "number") return null;
+    return { accountId: payload.sub, sessionVersion: payload.sv };
+  } catch {
+    return null;
+  }
+}
+
+export function twoStepCookie(token: string) {
+  return { ...sessionCookie(token), name: TWO_STEP_COOKIE, maxAge: TWO_STEP_MINUTES * 60 };
+}
+
+export const clearedTwoStepCookie = { ...twoStepCookie(""), maxAge: 0 };
+
+export async function signAccount({ accountId, sessionVersion, method }: AccountClaims) {
+  return new SignJWT({ typ: "account", sv: sessionVersion, ...(method && { m: method }) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(accountId)
     .setIssuedAt()
@@ -110,7 +155,8 @@ export async function verifyAccount(token: string | undefined): Promise<AccountC
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     if (payload.typ !== "account" || !payload.sub || typeof payload.sv !== "number") return null;
-    return { accountId: payload.sub, sessionVersion: payload.sv };
+    const method = payload.m === "two-step" || payload.m === "passkey" ? payload.m : undefined;
+    return { accountId: payload.sub, sessionVersion: payload.sv, ...(method && { method }) };
   } catch {
     return null;
   }

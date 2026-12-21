@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { requireFeature } from "@/lib/plans/guard";
-import { walletLines } from "@/lib/wallets/statement";
+import { pageAsk, sortAsk } from "@/lib/paging";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
+import { WALLET_SORTS, walletFiltersOf, walletPage } from "@/lib/wallets/statement";
 
-/** Every movement of the wallet in `?from=…&to=…` (this month when unsaid), newest first. */
+/**
+ * A page of the wallet's movements in `?from=…&to=…` (this month when unsaid), newest first or by
+ * `?sort=what|when|amount|charges&dir=`, filtered by `?kind=`, `?direction=credit|debit` and
+ * `?q=`, with the total (`?page=&size=`).
+ */
 export const GET = apiRoute(async (request: Request) => {
   const user = await requirePermission("wallet.read");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   const params = new URL(request.url).searchParams;
-  return NextResponse.json(
-    await walletLines(user.businessId, {
-      from: params.get("from") ?? undefined,
-      to: params.get("to") ?? undefined,
-    }),
-  );
+  const ask = pageAsk(params);
+  const sort = sortAsk(params, WALLET_SORTS);
+  return NextResponse.json(await walletPage(user.businessId, walletFiltersOf(params), ask, undefined, sort));
 });

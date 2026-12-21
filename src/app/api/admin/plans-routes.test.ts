@@ -93,12 +93,14 @@ describe("the plans editor", () => {
     await signInAs("super_admin");
     const raised = await proWith({ monthlyKobo: 13_000_000 });
     const seen = await (await preview(json("POST", { plan: raised }), ctx("pro"))).json();
-    expect(seen).toEqual({
+    expect(seen).toMatchObject({
       newVersion: true,
       businesses: [
-        { id: green, name: "Green Acres", version: 1 },
-        { id: harbour, name: "Harbour Birds", version: 1 },
+        // Neither has a subscription yet: on the plan, with nothing to price.
+        { id: green, name: "Green Acres", version: 1, status: "none", nowKobo: null, afterKobo: null },
+        { id: harbour, name: "Harbour Birds", version: 1, status: "none", nowKobo: null, afterKobo: null },
       ],
+      monthlyChangeKobo: 0,
     });
     // Nothing saved by looking.
     expect((await currentPlan("pro"))!.monthlyKobo).toBe(12_000_000);

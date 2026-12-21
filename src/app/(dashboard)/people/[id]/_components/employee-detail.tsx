@@ -9,12 +9,14 @@ import { toast } from "sonner";
 import { AdvanceSheet } from "./advance-sheet";
 import { EmployeeSheet, payLine } from "../../_components/employee-sheet";
 import { EmptyState, Panel } from "@/components/kit";
+import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { instalment, monthName } from "@/lib/people/advance-rules";
+import type { Paged } from "@/lib/paging";
 import type { AdvanceView } from "@/lib/people/advances";
 import type { Payslip } from "@/lib/payroll/payslips";
 import { PAY_TYPE_LABELS } from "@/lib/people/rules";
@@ -26,7 +28,8 @@ const formatDate = (d: string) => formatRange({ from: d, to: d });
 /** One person: their pay and bank account, and the advances they're paying back. */
 export function EmployeeDetail({
   employee: e,
-  advances,
+  advances: page,
+  owing,
   payslips = [],
   batches,
   today,
@@ -34,7 +37,10 @@ export function EmployeeDetail({
   canInvite,
 }: {
   employee: EmployeeView;
-  advances: AdvanceView[];
+  /** A page of their advances, newest first. */
+  advances: Paged<AdvanceView>;
+  /** What they still have to pay back, across every advance. */
+  owing: number;
   payslips?: Payslip[];
   batches: { id: string; code: string }[];
   today: string;
@@ -45,7 +51,7 @@ export function EmployeeDetail({
   const [open, setOpen] = React.useState<"edit" | "advance" | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState<string | null>(null);
-  const owing = advances.reduce((n, a) => n + a.balanceKobo, 0);
+  const advances = page.rows;
   const resend = async (p: Payslip) => {
     setSending(p.lineId);
     try {
@@ -98,7 +104,7 @@ export function EmployeeDetail({
         </div>
         {canWrite && (
           <div className="flex w-full gap-2 sm:w-auto">
-            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => setOpen("edit")}>
+            <Button changes variant="secondary" className="flex-1 sm:flex-none" onClick={() => setOpen("edit")}>
               <Pencil /> Edit details
             </Button>
             {e.status === "active" && (
@@ -189,6 +195,7 @@ export function EmployeeDetail({
                   )}
                   {canWrite && a.repaidKobo === 0 && (
                     <Button
+                      changes
                       variant="ghost"
                       size="sm"
                       aria-label={`Remove the ${formatNaira(a.amountKobo)} advance`}
@@ -202,6 +209,11 @@ export function EmployeeDetail({
               );
             })}
           </ul>
+        )}
+        {page.total > page.size && (
+          <div className="border-t border-line px-5 py-3">
+            <ListPager page={page.page} size={page.size} total={page.total} />
+          </div>
         )}
       </Panel>
 
@@ -224,6 +236,7 @@ export function EmployeeDetail({
                 <span className="num shrink-0 font-semibold text-fg">{formatNaira(p.netKobo)}</span>
                 {canWrite && e.email && (
                   <Button
+                    changes
                     variant="ghost"
                     size="sm"
                     aria-label={`Email the ${monthName(p.period)} payslip`}

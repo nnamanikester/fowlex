@@ -6,13 +6,15 @@ import { adminAction } from "./audit";
 import { currentAdmin } from "./context";
 import { actionLabel } from "./labels";
 import { ADMIN_ROLES, type AdminAction, adminActionsOf, type AdminRole, PERMISSION_LABELS } from "./permissions";
-import { normaliseEmail, oneTimePassword } from "./service";
+import { normaliseEmail, oneTimePassword, resetPlatformPassword } from "./service";
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BusinessModel } from "@/models/business";
+import { PasskeyModel } from "@/models/passkey";
 import { PlatformUserModel } from "@/models/platform-user";
 
 /** One member of Fowlex's staff, as the Staff page lists them. */
@@ -30,21 +32,41 @@ export type StaffMember = {
   isYou: boolean;
 };
 
-export async function listStaff(): Promise<StaffMember[]> {
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A page of the staff (active first, then by name), matching `q` (name or email), with the total. */
+export async function listStaff({ q = "", ...ask }: Partial<PageAsk> & { q?: string } = {}): Promise<
+  Paged<StaffMember>
+> {
   await connectDb();
   const me = currentAdmin();
-  const staff = await PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean();
-  return staff.map((s) => ({
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const words = q.trim();
+  const filter = words
+    ? { $or: [{ name: new RegExp(escape(words), "i") }, { email: new RegExp(escape(words), "i") }] }
+    : {};
+  const [staff, total] = await Promise.all([
+    PlatformUserModel.find(filter).sort({ status: 1, name: 1, _id: 1 }).skip(skipOf(want)).limit(want.size).lean(),
+    PlatformUserModel.countDocuments(filter),
+  ]);
+  const withPasskeys = await PasskeyModel.distinct("ownerId", {
+    ownerType: "platform",
+    ownerId: { $in: staff.map((s) => s._id) },
+  });
+  const passkeyOwners = new Set(withPasskeys.map(String));
+  const rows = staff.map((s) => ({
     id: String(s._id),
     name: s.name,
     email: s.email,
     role: s.role as AdminRole,
     status: s.status as StaffMember["status"],
-    enrolled: !!s.totpEnabledAt,
+    // A second step in use: an authenticator, or a passkey.
+    enrolled: !!s.totpEnabledAt || passkeyOwners.has(String(s._id)),
     invited: s.mustChangePassword,
     lastLoginAt: s.lastLoginAt ? s.lastLoginAt.toISOString() : null,
     isYou: String(s._id) === me?.id,
   }));
+  return pagedOf(rows, total, want);
 }
 
 const snapshot = (s: { name: string; email: string; role: string; status: string }) => ({
@@ -161,20 +183,23 @@ export async function setStatus(id: string, status: unknown) {
 }
 
 /**
- * For a lost phone: takes their authenticator and recovery codes away and ends their sessions. At
- * their next sign-in (with their password) they set up a new one.
+ * For a lost phone: takes their authenticator, passkeys and recovery codes away and ends their
+ * sessions, with a reason. At their next sign-in (with their password) they set up a new one.
  */
-export async function resetAuthenticator(id: string) {
+export async function resetAuthenticator(id: string, reason = "") {
   const member = await staffMember(id);
+  const passkeys = await PasskeyModel.countDocuments({ ownerType: "platform", ownerId: member._id });
   await adminAction(
     {
       action: "staff.manage",
       kind: "reset_authenticator",
       target: { type: "staff", id: member._id },
-      before: { enrolled: !!member.totpEnabledAt },
-      after: { enrolled: false },
+      reason,
+      before: { enrolled: !!member.totpEnabledAt, passkeys },
+      after: { enrolled: false, passkeys: 0 },
     },
     async (session) => {
+      await PasskeyModel.deleteMany({ ownerType: "platform", ownerId: member._id }, { session });
       await PlatformUserModel.updateOne(
         { _id: member._id },
         {
@@ -224,7 +249,7 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
     email: member.email,
     role,
     status: member.status as StaffMember["status"],
-    enrolled: !!member.totpEnabledAt,
+    enrolled: !!member.totpEnabledAt || !!(await PasskeyModel.exists({ ownerType: "platform", ownerId: member._id })),
     invited: member.mustChangePassword,
     lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
     isYou: String(member._id) === currentAdmin()?.id,
@@ -242,4 +267,29 @@ export async function staffDetail(id: string): Promise<StaffDetail> {
       };
     }),
   };
+}
+
+/**
+ * A colleague forgot their console password (never reset by email): a new one-time password, shown
+ * once to whoever gave it, with a reason in the audit log. Their old password stops working at
+ * once, every session ends, and their authenticator, passkeys and recovery codes go too, so their
+ * next sign-in is a first one. Not your own: ask another super admin (or `yarn admin:reset-password`).
+ */
+export async function resetStaffPassword(id: string, reason = "") {
+  const member = await staffMember(id);
+  if (String(member._id) === currentAdmin()?.id)
+    throw new HttpError(409, "not_yourself", "Change your own password from My account.");
+  const result = await adminAction(
+    {
+      action: "staff.manage",
+      kind: "reset_password",
+      target: { type: "staff", id: member._id },
+      reason,
+      before: { enrolled: !!member.totpEnabledAt },
+      after: { oneTimePassword: true, enrolled: false },
+    },
+    async () => resetPlatformPassword(member.email),
+  );
+  if (!result.ok) throw new HttpError(404, "not_found", "That person isn't on the staff.");
+  return { password: result.password };
 }
