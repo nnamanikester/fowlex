@@ -55,6 +55,9 @@ export function SiteTracking() {
     document.addEventListener("click", onClick, { capture: true });
     return () => document.removeEventListener("click", onClick, { capture: true });
   }, []);
+  // Vercel serves them from /_vercel on the site's own address; elsewhere (running it locally)
+  // they'd load debug scripts from Vercel's domain, which the content security policy refuses.
+  if (process.env.NODE_ENV !== "production") return null;
   return (
     <>
       <Analytics />

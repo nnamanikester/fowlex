@@ -7,8 +7,8 @@ import { SiteTracking } from "./site-tracking";
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@vercel/analytics", () => ({ track }));
-vi.mock("@vercel/analytics/next", () => ({ Analytics: () => null }));
-vi.mock("@vercel/speed-insights/next", () => ({ SpeedInsights: () => null }));
+vi.mock("@vercel/analytics/next", () => ({ Analytics: () => <i data-testid="analytics" /> }));
+vi.mock("@vercel/speed-insights/next", () => ({ SpeedInsights: () => <i data-testid="speed" /> }));
 
 const at = (path: string) => window.history.replaceState(null, "", path);
 const page = () =>
@@ -82,6 +82,21 @@ describe("what the site measures", () => {
     page();
     fireEvent.click(screen.getByText("Start free"));
     expect(screen.getByText("Start free").getAttribute("href")).toContain("utm_source=facebook");
+  });
+});
+
+describe("Vercel's analytics", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("load in production only (locally they'd break the content security policy)", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    render(<SiteTracking />);
+    expect(screen.getByTestId("analytics")).toBeTruthy();
+    expect(screen.getByTestId("speed")).toBeTruthy();
+    cleanup();
+    vi.stubEnv("NODE_ENV", "development");
+    render(<SiteTracking />);
+    expect(screen.queryByTestId("analytics")).toBeNull();
   });
 });
 
