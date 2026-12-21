@@ -5,6 +5,7 @@ import { CloudOff, RotateCw } from "lucide-react";
 
 import { EmptyState } from "./empty-state";
 import { Button, LinkButton } from "@/components/ui/button";
+import { reportError } from "@/lib/observability/report";
 
 /**
  * A page that couldn't load: what happened in plain words, a way to try again and a way home.
@@ -14,6 +15,7 @@ export function ErrorScreen({ error, retry }: { error: unknown; retry: () => voi
   const [trying, setTrying] = React.useState(false);
   React.useEffect(() => {
     console.warn(error);
+    void reportError(error);
   }, [error]);
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
   return (

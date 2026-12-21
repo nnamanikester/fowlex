@@ -25,6 +25,8 @@ const PUBLIC = [
   "/api/webhooks",
   "/api/cron",
   "/api/public",
+  // For the uptime monitor: is the app up and its database answering (no secrets).
+  "/api/healthz",
 ];
 /** Where customers may go, and nobody else. */
 const PORTAL = ["/portal", "/api/portal"];
@@ -35,7 +37,7 @@ const under = (pathname: string, prefixes: string[]) =>
 /** The admin console's own pages and APIs, which exist only on its host. */
 const ADMIN = ["/admin", "/api/admin"];
 /** On the admin host, what anyone may reach: signing in, and clearing an ended session. */
-const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired"];
+const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired", "/api/healthz"];
 
 const notFound = (pathname: string, request: NextRequest) =>
   pathname.startsWith("/api/")
