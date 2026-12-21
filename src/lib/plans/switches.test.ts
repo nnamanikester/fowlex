@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { workOutEntitlements } from "./entitlements";
 import { CORE_FEATURES, FEATURE_KEYS, FEATURES } from "./features";
-import { requireFeature, requireSwitchedOn } from "./guard";
+import { requireFeature, requireFeatureOrPaused, requireSwitchedOn } from "./guard";
 import { featureSwitches, pausedFeatures, switchedOn } from "./paused";
 import { assignPlan, createPlan, publicPlans } from "./service";
 import { isOn, isPlatformFeature, isSwitch, PAUSED_MESSAGE, pausedOf, SWITCH_KEYS, SWITCHES } from "./switches";
@@ -129,6 +129,11 @@ describe("a feature Fowlex paused", () => {
     });
     // A feature its plan never had is still locked, not paused.
     await expect(requireFeature("analytics", owner.businessId)).rejects.toMatchObject({ code: "feature_locked" });
+    // What's already a business's own (its wallet's money) stays reachable while paused, not otherwise.
+    await expect(requireFeatureOrPaused("payroll", owner.businessId)).resolves.toBeTruthy();
+    await expect(requireFeatureOrPaused("analytics", owner.businessId)).rejects.toMatchObject({
+      code: "feature_locked",
+    });
 
     await turn("payroll", true);
     const back = await workOutEntitlements(owner.businessId);

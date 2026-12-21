@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { bodyOf } from "@/lib/request-body";
 import { apiRoute, readOnlyRefusal, requireRole } from "@/lib/auth/guard";
 import { readOnlyNow } from "@/lib/billing/subscriptions";
-import { requireFeature } from "@/lib/plans/guard";
+import { requireFeatureOrPaused } from "@/lib/plans/guard";
 import { accountLabel, securityOf, setBank } from "@/lib/wallets/security";
 
 /**
@@ -15,7 +15,7 @@ import { accountLabel, securityOf, setBank } from "@/lib/wallets/security";
  */
 export const POST = apiRoute(async (request: Request) => {
   const user = await requireRole("owner");
-  await requireFeature("online_payments");
+  await requireFeatureOrPaused("online_payments");
   if ((await readOnlyNow(user.businessId)) && (await securityOf(user.businessId)).bank) throw readOnlyRefusal();
   const body = await bodyOf(request);
   const bank = await setBank(user, body);

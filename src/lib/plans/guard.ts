@@ -43,6 +43,19 @@ export async function requireFeature(feature: FeatureKey, businessId: unknown = 
   return entitlements;
 }
 
+/**
+ * Like requireFeature, but also lets through a feature Fowlex has paused for everyone (Settings →
+ * Features): for a business getting at what's already its own while the rest waits, i.e. its
+ * wallet's money (seeing it, the statement, and withdrawing it with its bank account, PIN and
+ * code). While it's paused any business gets through: what's in its wallet is its own, whatever its
+ * plan. Otherwise it's requireFeature's answer for a plan without it (`feature_locked`).
+ */
+export async function requireFeatureOrPaused(feature: FeatureKey, businessId: unknown = currentBusiness()) {
+  const entitlements = await entitlementsOf(businessId == null ? null : String(businessId));
+  if (!allows(entitlements, feature) && !entitlements.paused.includes(feature)) throw featureLocked(feature);
+  return entitlements;
+}
+
 /** For a part of Fowlex no plan sells (the market): a 403 `feature_paused` while it's switched off. */
 export async function requireSwitchedOn(feature: PlatformFeatureKey) {
   if (!(await switchedOn(feature))) throw featurePaused(feature);
