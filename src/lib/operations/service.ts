@@ -7,6 +7,7 @@ import { adminAction, REASON_MIN } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { FEATURES, isFeature } from "@/lib/plans/features";
 import { removeOverride, setOverride } from "@/lib/plans/overrides";
@@ -51,21 +52,29 @@ export type WebhookView = {
   error: string;
 };
 
-/** Paystack's events, newest first; `failed` for the ones that failed or never finished. */
-export async function webhookEvents({ failed = false }: { failed?: boolean } = {}): Promise<WebhookView[]> {
+/**
+ * A page of Paystack's events, newest first, with the total; `failed` for the ones that failed or
+ * never finished.
+ */
+export async function webhookEvents({ failed = false, ...ask }: { failed?: boolean } & Partial<PageAsk> = {}): Promise<
+  Paged<WebhookView>
+> {
   await connectDb();
-  const rows = await WebhookEventModel.find(failed ? { handledAt: null } : {})
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .lean();
-  return rows.map((r) => ({
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const filter = failed ? { handledAt: null } : {};
+  const [rows, total] = await Promise.all([
+    WebhookEventModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skipOf(want)).limit(want.size).lean(),
+    WebhookEventModel.countDocuments(filter),
+  ]);
+  const views = rows.map((r) => ({
     id: String(r._id),
     event: r.event,
     reference: r.reference ?? null,
     at: (r as { createdAt?: Date }).createdAt!.toISOString(),
     state: r.handledAt ? "handled" : r.error ? "failed" : "waiting",
     error: r.error,
-  }));
+  })) as WebhookView[];
+  return pagedOf(views, total, want);
 }
 
 /**
@@ -111,15 +120,15 @@ export type EmailView = {
 const isEmailStatus = (s: string): s is (typeof EMAIL_STATUSES)[number] =>
   (EMAIL_STATUSES as readonly string[]).includes(s);
 
-/** Emails, newest first (narrowed to a status), and the trouble of the last 30 days. */
-export async function emailLog({ status = "" }: { status?: string } = {}, now = new Date()) {
+/** A page of the emails, newest first (narrowed to a status), with the total, and the trouble of the last 30 days. */
+export async function emailLog({ status = "", ...ask }: { status?: string } & Partial<PageAsk> = {}, now = new Date()) {
   await connectDb();
   const since = new Date(now.getTime() - 30 * 86_400_000);
-  const [rows, trouble] = await Promise.all([
-    EmailLogModel.find(isEmailStatus(status) ? { status } : {})
-      .sort({ at: -1 })
-      .limit(100)
-      .lean(),
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const filter = isEmailStatus(status) ? { status } : {};
+  const [rows, total, trouble] = await Promise.all([
+    EmailLogModel.find(filter).sort({ at: -1, _id: -1 }).skip(skipOf(want)).limit(want.size).lean(),
+    EmailLogModel.countDocuments(filter),
     EmailLogModel.aggregate<{ _id: string; n: number }>([
       { $match: { at: { $gte: since } } },
       { $group: { _id: "$status", n: { $sum: 1 } } },
@@ -127,14 +136,18 @@ export async function emailLog({ status = "" }: { status?: string } = {}, now = 
   ]);
   const counts = Object.fromEntries(trouble.map((t) => [t._id, t.n])) as Record<string, number>;
   return {
-    emails: rows.map((r) => ({
-      id: String(r._id),
-      to: r.to,
-      subject: r.subject,
-      status: r.status,
-      error: r.error,
-      at: r.at.toISOString(),
-    })),
+    emails: pagedOf(
+      rows.map((r) => ({
+        id: String(r._id),
+        to: r.to,
+        subject: r.subject,
+        status: r.status,
+        error: r.error,
+        at: r.at.toISOString(),
+      })),
+      total,
+      want,
+    ),
     lastMonth: {
       sent: (counts.sent ?? 0) + (counts.delivered ?? 0) + (counts.bounced ?? 0) + (counts.complained ?? 0),
       bounced: counts.bounced ?? 0,
