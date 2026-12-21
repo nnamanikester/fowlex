@@ -49,6 +49,8 @@ type Listing = {
   size: number;
   counts: Record<Views, number>;
   plans: string[];
+  /** Over every business that matches, not only the page. */
+  totals: { mrrKobo: number };
 };
 
 export const SUB_TONES: Record<SubscriptionStatus, BadgeTone> = {
@@ -155,8 +157,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     cell: (b) => formatNaira(b.mrrKobo),
     csv: (b) => b.mrrKobo / 100,
     align: "right",
-    total: (rows) => formatNaira(rows.reduce((s, r) => s + r.mrrKobo, 0)),
-    totalCsv: (rows) => rows.reduce((s, r) => s + r.mrrKobo, 0) / 100,
   },
   {
     id: "trial",
@@ -269,6 +269,16 @@ export function BusinessList() {
   const data = listing?.data;
   const stale = !!listing && listing.key !== key;
   const counts = data?.counts;
+  // The totals row is every business that matches, from the server, not the page shown.
+  const columns = React.useMemo(
+    () =>
+      COLUMNS.map((c): Column<BusinessRow> =>
+        c.id === "mrr" && data
+          ? { ...c, total: () => formatNaira(data.totals.mrrKobo), totalCsv: () => data.totals.mrrKobo / 100 }
+          : c,
+      ),
+    [data],
+  );
 
   return (
     <div className="space-y-4">
@@ -290,7 +300,7 @@ export function BusinessList() {
           <DataTable
             label="Businesses"
             rows={data.businesses}
-            columns={COLUMNS}
+            columns={columns}
             getRowId={(b) => b.id}
             search={false}
             rowLabel={(b) => `Open ${b.name}`}

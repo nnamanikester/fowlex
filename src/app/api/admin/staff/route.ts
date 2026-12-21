@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
 import { inviteStaff, listStaff } from "@/lib/admin/staff";
+import { pageAsk } from "@/lib/paging";
 
-/** Fowlex's staff, for the Staff page. */
-export const GET = adminRoute(async () => {
+/** A page of Fowlex's staff for the Staff page (`?q=` a name or email), with the total. */
+export const GET = adminRoute(async (request: Request) => {
   await requireAdminPermission("staff.manage");
-  return NextResponse.json({ staff: await listStaff() });
+  const p = new URL(request.url).searchParams;
+  return NextResponse.json(await listStaff({ q: p.get("q") ?? "", ...pageAsk(p) }));
 });
 
 /** Adds someone to the staff: `{ name, email, role }`. Answers their one-time password, once. */

@@ -16,9 +16,21 @@ import { Segmented } from "@/components/ui/segmented";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
 import { type FoundBusiness, useBusinessSearch } from "../../../_components/use-business-search";
 import type { DataRequestView } from "@/lib/admin/data-requests";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded } from "@/components/tables/use-paged";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 import { counted } from "@/lib/words";
 
 type Found = FoundBusiness;
+const KINDS = [
+  { id: "all", label: "All" },
+  { id: "export", label: "Copies" },
+  { id: "deletion", label: "Deletions" },
+] as const;
+type Kind = (typeof KINDS)[number]["id"];
+type Requests = Paged<DataRequestView> & { counts: Record<Kind, number> };
+const SIZE = 25;
 const DELETION: Record<string, { label: string; tone: BadgeTone }> = {
   scheduled: { label: "Deletion scheduled", tone: "warning" },
   paused: { label: "Deletion paused", tone: "neutral" },
@@ -66,22 +78,43 @@ async function exportZip(body: Record<string, unknown>) {
  * recorded with who asked and how.
  */
 export function DataRequestsBoard({ canExport, canDelete }: { canExport: boolean; canDelete: boolean }) {
-  const [requests, setRequests] = React.useState<DataRequestView[] | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [turn, setTurn] = React.useState(0);
-  React.useEffect(() => {
-    let live = true;
-    authRequest<{ requests: DataRequestView[] }>("/api/data-requests", "GET")
-      .then((r) => live && setRequests(r.requests))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, [turn]);
+  const { params, go } = useAddress();
+  const page = pageIn(params);
+  const kind = KINDS.some((k) => k.id === params.get("kind")) ? (params.get("kind") as Kind) : "all";
+  const url = `/api/data-requests?${new URLSearchParams({
+    page: String(page),
+    size: String(SIZE),
+    ...(kind !== "all" && { kind }),
+  })}`;
+  const { data, stale, failure, reload } = useLoaded<Requests>(url);
+  const requests = data?.rows;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
-      <Panel label="Requests" title="Requests" description="Every request about a business's data, newest first." flush>
+      <Panel
+        label="Requests"
+        title="Requests"
+        description="Every request about a business's data, newest first."
+        actions={
+          <Segmented
+            label="Kind of request"
+            size="sm"
+            value={kind}
+            onChange={(next) => go({ kind: next === "all" ? undefined : next, page: undefined })}
+            options={KINDS.map((k) => ({
+              value: k.id,
+              label: data ? `${k.label} ${data.counts[k.id].toLocaleString("en-NG")}` : k.label,
+            }))}
+          />
+        }
+        footer={
+          data &&
+          data.total > data.size && (
+            <ServerPager page={data.page} size={data.size} total={data.total} onPage={(p) => go({ page: p })} />
+          )
+        }
+        flush
+      >
         {failure ? (
           <div className="p-5">
             <FormAlert title={failure.message} />
@@ -89,7 +122,7 @@ export function DataRequestsBoard({ canExport, canDelete }: { canExport: boolean
         ) : !requests ? (
           <TableSkeleton rows={4} columns={3} />
         ) : requests.length ? (
-          <ul className="divide-y divide-line">
+          <ul className={cn("divide-y divide-line", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
             {requests.map((r) => (
               <li key={r.id} className="flex items-start gap-3 px-5 py-4 text-sm">
                 {r.kind === "export" ? (
@@ -125,6 +158,12 @@ export function DataRequestsBoard({ canExport, canDelete }: { canExport: boolean
               </li>
             ))}
           </ul>
+        ) : kind !== "all" ? (
+          <EmptyState
+            icon={<FileArchive />}
+            title={kind === "export" ? "No copies sent yet" : "No deletions asked for yet"}
+            description="Choose All to see every request."
+          />
         ) : (
           <EmptyState
             icon={<FileArchive />}
@@ -134,7 +173,7 @@ export function DataRequestsBoard({ canExport, canDelete }: { canExport: boolean
         )}
       </Panel>
       {(canExport || canDelete) && (
-        <NewRequest canExport={canExport} canDelete={canDelete} onDone={() => setTurn((t) => t + 1)} />
+        <NewRequest canExport={canExport} canDelete={canDelete} onDone={() => void reload()} />
       )}
     </div>
   );

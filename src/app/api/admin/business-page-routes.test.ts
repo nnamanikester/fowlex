@@ -14,6 +14,7 @@ import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan } from "@/lib/plans/service";
 import { credit } from "@/lib/wallets/ledger";
 import { businessWallet } from "@/lib/wallets/service";
+import { AdminAuditModel } from "@/models/admin-audit";
 import { BillingInvoiceModel } from "@/models/billing-invoice";
 import { BillingPaymentModel } from "@/models/billing-payment";
 import { BusinessModel } from "@/models/business";
@@ -91,7 +92,14 @@ async function harbour() {
 }
 
 const eventsOf = async (id: string) =>
-  ((await (await timeline(req("GET"), ctx(id))).json()) as { events: TimelineEntry[] }).events;
+  ((await (await timeline(req("GET"), ctx(id))).json()) as { rows: TimelineEntry[] }).rows;
+const pageOf = async (id: string, query: string) =>
+  (await (await timeline(new Request(`https://admin.fowlex.com/x?${query}`), ctx(id))).json()) as {
+    rows: TimelineEntry[];
+    total: number;
+    page: number;
+    size: number;
+  };
 
 describe("a business's page in the console (plan step 7.3)", () => {
   it("does every 4.12 action, and each shows in the business's timeline with who and why", async () => {
@@ -315,6 +323,94 @@ describe("a business's page in the console (plan step 7.3)", () => {
     expect((await timeline(req("GET"), ctx("not-an-id"))).status).toBe(404);
     expect((await note(req("POST", { text: "Hello" }), ctx(String(new Types.ObjectId())))).status).toBe(404);
   });
+});
+
+describe("a business's timeline, paged", () => {
+  /** `n` of each source a minute apart, in turn: a note, a payment, an invoice, a message. */
+  async function events(businessId: string, n: number) {
+    const base = Date.now() - 4 * n * 60_000;
+    const at = (i: number) => new Date(base + i * 60_000);
+    const id = new Types.ObjectId(businessId);
+    await AdminAuditModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        adminId: null,
+        adminName: "Sade",
+        action: "notes.write",
+        kind: null,
+        target: { businessId: id, type: "business", id: businessId },
+        reason: `Note ${i}`,
+        at: at(4 * i),
+      })),
+    );
+    await BillingPaymentModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        businessId: id,
+        reference: `bill_${i}`,
+        kind: "subscription",
+        status: "success",
+        amountKobo: 100_000,
+        paidAt: null,
+        createdAt: at(4 * i + 1),
+        updatedAt: at(4 * i + 1),
+      })),
+    );
+    await BillingInvoiceModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        businessId: id,
+        number: `FWX-2026-${String(i).padStart(6, "0")}`,
+        paymentId: new Types.ObjectId(),
+        reference: `bill_${i}`,
+        totalKobo: 100_000,
+        issuedAt: at(4 * i + 2),
+      })),
+    );
+    await SupportRequestModel.collection.insertMany(
+      Array.from({ length: n }, (_, i) => ({
+        businessId: id,
+        number: `SUP-${i}`,
+        accountId: new Types.ObjectId(),
+        userId: new Types.ObjectId(),
+        name: "Ada",
+        topic: "billing",
+        createdAt: at(4 * i + 3),
+        updatedAt: at(4 * i + 3),
+      })),
+    );
+    await Promise.all(
+      [AdminAuditModel, BillingPaymentModel, BillingInvoiceModel, SupportRequestModel].map((m) => m.syncIndexes()),
+    );
+  }
+
+  it("merges the four sources newest first, a page at a time, with the total", async () => {
+    const { id } = await harbour();
+    await BillingPaymentModel.deleteMany({ businessId: id });
+    await events(id, 3);
+    await signInAs("read_only");
+    const first = await pageOf(id, "size=5");
+    // Three of each (a business from before sign-up says nothing of when it started).
+    expect(first).toMatchObject({ total: 12, page: 1, size: 5 });
+    expect(first.rows.map((e) => e.kind)).toEqual(["support", "invoice", "payment", "console", "support"]);
+    const third = await pageOf(id, "size=5&page=3");
+    expect(third.rows.map((e) => [e.kind, e.detail])).toEqual([
+      ["payment", "bill_0"],
+      ["console", "Note 0"],
+    ]);
+    const all = await pageOf(id, "size=50");
+    expect(all.rows.map((e) => e.at)).toEqual([...all.rows.map((e) => e.at)].sort().reverse());
+    expect((await timeline(new Request("https://admin.fowlex.com/x?size=500"), ctx(id))).status).toBe(400);
+  });
+
+  it("opens the first page of 10,000 events in under a second", async () => {
+    const { id } = await harbour();
+    await BillingPaymentModel.deleteMany({ businessId: id });
+    await events(id, 2_500);
+    await signInAs("read_only");
+    const started = performance.now();
+    const page = await pageOf(id, "");
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });
 
 describe("what a console change reads as", () => {

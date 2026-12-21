@@ -96,7 +96,13 @@ function Board({ view, reload }: { view: TreasuryView; reload: () => Promise<voi
       <Balances view={view} money={money} reload={reload} onReconcile={() => setOpen("reconcile")} />
       <NeedsALook view={view} money={money} onOpen={setOpen} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
-        <OwnMoneyCard own={own.own} failure={own.failure} money={money} onWithdraw={() => setOpen("withdraw")} />
+        <OwnMoneyCard
+          own={own.own}
+          failure={own.failure}
+          money={money}
+          onWithdraw={() => setOpen("withdraw")}
+          onPage={own.turn}
+        />
         <Accounts view={view} own={own.own} money={money} onOpen={setOpen} />
       </div>
       {can("wallet.fund") && (

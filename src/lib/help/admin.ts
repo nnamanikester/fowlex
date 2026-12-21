@@ -15,6 +15,7 @@ import { adminAction } from "@/lib/admin/audit";
 import { currentAdmin } from "@/lib/admin/context";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, pagedOf, skipOf } from "@/lib/paging";
 import { type HelpStatus, HelpArticleModel } from "@/models/help-article";
 
 /** A guide as the console lists and edits it. */
@@ -66,18 +67,76 @@ const row = (a: Doc): ArticleRow => ({
   publishedAt: a.publishedAt ? a.publishedAt.toISOString() : null,
 });
 
-/** Every guide, drafts too, in the help centre's order. */
-export async function listArticles(): Promise<ArticleRow[]> {
+/** A guide on the console's list: whether it's first or last in its topic, so it can move. */
+export type ListedArticle = ArticleRow & { first: boolean; last: boolean };
+
+/** The guides the console's list asks for: `q` in the title, summary, slug or keywords, a topic, a status. */
+export type ArticleAsk = Partial<PageAsk> & { q?: string; category?: string; status?: string };
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A topic's guides in the help centre's order. */
+const IN_ORDER = { order: 1, title: 1, _id: 1 } as const;
+
+/**
+ * A page of the guides, drafts too, in the help centre's order (topic, then its order), with the
+ * total, and how many are published and drafts for the same search and topic.
+ */
+export async function listArticles({ q = "", category = "", status = "", ...ask }: ArticleAsk = {}) {
   await connectDb();
-  const docs = await HelpArticleModel.find({}).lean<Doc[]>();
-  return docs
-    .map(row)
-    .sort(
-      (a, b) =>
-        HELP_CATEGORY_KEYS.indexOf(a.category) - HELP_CATEGORY_KEYS.indexOf(b.category) ||
-        a.order - b.order ||
-        a.title.localeCompare(b.title),
-    );
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const words = q.trim();
+  const like = new RegExp(escape(words), "i");
+  const base: Record<string, unknown> = {
+    ...(words && { $or: [{ title: like }, { summary: like }, { slug: like }, { keywords: like }] }),
+    ...(HELP_CATEGORY_KEYS.includes(category as HelpCategory) && { category }),
+  };
+  const filter = { ...base, ...((status === "published" || status === "draft") && { status }) };
+  const [[out], byStatus] = await Promise.all([
+    HelpArticleModel.aggregate<{ rows: Doc[]; total: { n: number }[] }>([
+      { $match: filter },
+      {
+        $facet: {
+          rows: [
+            { $addFields: { rank: { $indexOfArray: [HELP_CATEGORY_KEYS, "$category"] } } },
+            { $sort: { rank: 1, ...IN_ORDER } },
+            { $skip: skipOf(want) },
+            { $limit: want.size },
+          ],
+          total: [{ $count: "n" }],
+        },
+      },
+    ]),
+    HelpArticleModel.aggregate<{ _id: string; n: number }>([
+      { $match: base },
+      { $group: { _id: "$status", n: { $sum: 1 } } },
+    ]),
+  ]);
+  // Each topic on the page: its first and last guide, as the arrows need.
+  const topics = [...new Set(out.rows.map((a) => a.category))];
+  const ends = new Map(
+    await Promise.all(
+      topics.map(async (c) => {
+        const [first, last] = await Promise.all(
+          [1, -1].map((dir) =>
+            HelpArticleModel.findOne({ category: c as HelpCategory }, { _id: 1 })
+              .sort({ order: dir, title: dir, _id: dir } as Record<string, 1 | -1>)
+              .lean(),
+          ),
+        );
+        return [c, { first: String(first?._id), last: String(last?._id) }] as const;
+      }),
+    ),
+  );
+  const rows: ListedArticle[] = out.rows.map((a) => ({
+    ...row(a),
+    first: ends.get(a.category)?.first === String(a._id),
+    last: ends.get(a.category)?.last === String(a._id),
+  }));
+  const count = (s: string) => byStatus.find((x) => x._id === s)?.n ?? 0;
+  return {
+    ...pagedOf(rows, out.total[0]?.n ?? 0, want),
+    counts: { all: count("published") + count("draft"), published: count("published"), draft: count("draft") },
+  };
 }
 
 async function find(id: string) {
@@ -288,7 +347,22 @@ export async function reorderArticles(category: unknown, ids: unknown) {
       );
     },
   );
-  return listArticles();
+}
+
+/** Moves a guide one place up (-1) or down (1) its topic, audited; at either end it stays. */
+export async function moveArticle(id: string, by: unknown) {
+  if (by !== -1 && by !== 1) throw new HttpError(400, "invalid", "Move it up or down.", "by");
+  const article = await find(id);
+  const ids = (
+    await HelpArticleModel.find({ category: article.category as HelpCategory }, { _id: 1 })
+      .sort(IN_ORDER)
+      .lean()
+  ).map((a) => String(a._id));
+  const at = ids.indexOf(id);
+  const to = at + by;
+  if (to < 0 || to >= ids.length) return;
+  [ids[at], ids[to]] = [ids[to], ids[at]];
+  await reorderArticles(article.category, ids);
 }
 
 /** Deletes a draft (help.edit), audited. A published guide is made a draft first: never deleted from under readers. */

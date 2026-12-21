@@ -11,6 +11,7 @@ import { ConfirmSheet } from "@/components/kit/confirm-sheet";
 import { EmptyState } from "@/components/kit/empty-state";
 import { done } from "@/components/kit/notify";
 import { Button } from "@/components/ui/button";
+import { ServerPager } from "@/components/tables/server-pager";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useBusinessSearch } from "../../../_components/use-business-search";
@@ -32,11 +33,14 @@ export function FreezesTab({
   canFreeze,
   money: now,
   onChanged,
+  onPage,
 }: {
   queue: WithdrawalQueue;
   canFreeze: boolean;
   money: MoneyNow | null;
   onChanged: () => void;
+  /** Turns the frozen businesses' page. */
+  onPage: (page: number) => void;
 }) {
   const [confirm, setConfirm] = React.useState<
     { kind: "all"; frozen: boolean } | { kind: "one"; frozen: boolean; businessId: string; name: string } | null
@@ -44,7 +48,9 @@ export function FreezesTab({
   const [q, setQ] = React.useState("");
   const found = useBusinessSearch(q, { on: canFreeze });
   const all = queue.frozenAll;
-  const frozenIds = new Set(queue.frozenBusinesses.map((f) => f.businessId));
+  // Those on this page: freezing one frozen already just keeps it frozen, with the new reason.
+  const frozenIds = new Set(queue.frozenBusinesses.rows.map((f) => f.businessId));
+  const frozen = queue.frozenBusinesses;
 
   const run = async (body: Record<string, unknown>, message: string) => {
     await freeze(body);
@@ -104,6 +110,11 @@ export function FreezesTab({
         label="Frozen businesses"
         title="Frozen businesses"
         description="For one business: a dispute, a phone reported stolen, an owner who asked."
+        footer={
+          frozen.total > frozen.size && (
+            <ServerPager page={frozen.page} size={frozen.size} total={frozen.total} onPage={onPage} />
+          )
+        }
         flush
       >
         {canFreeze && (
@@ -147,9 +158,9 @@ export function FreezesTab({
             )}
           </div>
         )}
-        {queue.frozenBusinesses.length ? (
+        {frozen.rows.length ? (
           <ul aria-label="Frozen" className="divide-y divide-line">
-            {queue.frozenBusinesses.map((f) => (
+            {frozen.rows.map((f) => (
               <li key={f.businessId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <Link

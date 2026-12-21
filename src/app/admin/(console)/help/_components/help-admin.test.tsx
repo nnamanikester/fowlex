@@ -9,13 +9,19 @@ import type { ArticleRow } from "@/lib/help/admin";
 
 const replace = vi.fn();
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push, refresh: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push, refresh: vi.fn() }),
+  usePathname: () => "/help",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   replace.mockReset();
   push.mockReset();
+  nav.query = "";
 });
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -67,9 +73,23 @@ const ARTICLES = [
   row({ id: "a3", slug: "book-a-batch", title: "Book a batch", category: "getting-started", popular: true }),
 ];
 
+const listed = (rows: ArticleRow[], over: Record<string, unknown> = {}) => ({
+  rows: rows.map((r, i) => ({
+    ...r,
+    first: i === 0 || rows[i - 1].category !== r.category,
+    last: i === rows.length - 1 || rows[i + 1].category !== r.category,
+  })),
+  total: rows.length,
+  page: 1,
+  size: 50,
+  counts: { all: 3, published: 2, draft: 1 },
+  ...over,
+});
+const BOARD = [ARTICLES[2], ARTICLES[0], ARTICLES[1]];
+
 describe("the console's help list", () => {
-  it("lists guides by topic with their status and votes, filters and searches them", async () => {
-    serve(() => ({ articles: ARTICLES }));
+  it("lists guides by topic with their status and votes, and keeps filters and search in the address", async () => {
+    const calls = serve(() => listed(BOARD));
     render(<HelpBoard />);
     const stock = await screen.findByRole("region", { name: "Feed and stock" });
     expect(
@@ -81,32 +101,82 @@ describe("the console's help list", () => {
     expect(within(stock).getByText("On no screen")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Book a batch" }).getAttribute("href")).toBe("/help/a3");
     expect(screen.getByRole("link", { name: /New guide/ }).getAttribute("href")).toBe("/help/new");
+    expect(calls[0].path).toBe("/api/help?page=1&size=50");
+    // The counts by status are on the filter.
+    expect(screen.getByRole("radio", { name: "Drafts 1" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Drafts" }));
-    expect(screen.queryByRole("link", { name: "Feed and stock" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Count the store" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "All" }));
-
+    fireEvent.click(screen.getByRole("radio", { name: "Drafts 1" }));
+    expect(replace).toHaveBeenLastCalledWith("/help?status=draft", { scroll: false });
+    fireEvent.click(screen.getByRole("combobox", { name: "Topic" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Feed and stock" }));
+    expect(replace).toHaveBeenLastCalledWith("/help?category=stock", { scroll: false });
     fireEvent.change(screen.getByRole("searchbox", { name: "Search guides" }), { target: { value: "bags" } });
-    expect(screen.getAllByRole("link", { name: /Feed and stock|Count the store|Book a batch/ })).toHaveLength(3);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search guides" }), { target: { value: "zzzz" } });
-    expect(screen.getByText("No guide matches")).toBeTruthy();
+    await waitFor(() => expect(replace).toHaveBeenLastCalledWith("/help?q=bags", { scroll: false }));
   });
 
-  it("moves a guide within its topic", async () => {
-    const calls = serve((c) =>
-      c.path === "/api/help/order" ? { articles: [ARTICLES[1], ARTICLES[0], ARTICLES[2]] } : { articles: ARTICLES },
-    );
+  it("asks the server for the address's page and filters, and pages", async () => {
+    nav.query = "q=feed&category=stock&status=draft&page=2";
+    const calls = serve(() => listed([ARTICLES[1]], { total: 80, page: 2 }));
     render(<HelpBoard />);
-    fireEvent.click(await screen.findByRole("button", { name: "Move Count the store up" }));
+    await screen.findByRole("region", { name: "Feed and stock" });
+    expect(calls[0].path).toBe("/api/help?page=2&size=50&q=feed&category=stock&status=draft");
+    // A search shows no arrows: the order is the topic's, not the search's.
+    expect(screen.queryByRole("button", { name: /Move/ })).toBeNull();
+    expect(screen.getByText("51–80")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(replace).toHaveBeenLastCalledWith("/help?q=feed&category=stock&status=draft", { scroll: false });
+  });
+
+  it("says when nothing matches, and when there are no guides yet", async () => {
+    nav.query = "q=zzzz";
+    serve(() => listed([], { counts: { all: 0, published: 0, draft: 0 } }));
+    render(<HelpBoard />);
+    expect(await screen.findByText("No guide matches")).toBeTruthy();
+    cleanup();
+    nav.query = "";
+    serve(() => listed([], { counts: { all: 0, published: 0, draft: 0 } }));
+    render(<HelpBoard />);
+    expect(await screen.findByText("No guides yet")).toBeTruthy();
+  });
+
+  it("moves a guide within its topic, and reads the list again", async () => {
+    let moved = false;
+    const calls = serve((c) => {
+      if (c.path === "/api/help/order") {
+        moved = true;
+        return new Response(null, { status: 204 });
+      }
+      return listed(moved ? [ARTICLES[2], ARTICLES[1], ARTICLES[0]] : BOARD);
+    });
+    render(<HelpBoard />);
+    const up = await screen.findByRole("button", { name: "Move Count the store up" });
+    expect((screen.getByRole("button", { name: "Move Feed and stock up" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(up);
     await waitFor(() =>
-      expect(calls.at(-1)).toEqual({
+      expect(calls.find((c) => c.method === "POST")).toEqual({
         method: "POST",
         path: "/api/help/order",
-        body: { category: "stock", ids: ["a2", "a1"] },
+        body: { id: "a2", by: -1 },
       }),
     );
-    expect((screen.getByRole("button", { name: "Move Feed and stock up" }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Move Feed and stock up" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+  });
+
+  it("says when a guide couldn't move", async () => {
+    serve((c) =>
+      c.path === "/api/help/order"
+        ? new Response(JSON.stringify({ error: { code: "not_found", message: "That guide isn't here." } }), {
+            status: 404,
+          })
+        : listed(BOARD),
+    );
+    render(<HelpBoard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Move Feed and stock down" }));
+    expect(await screen.findByText("That guide isn't here.")).toBeTruthy();
   });
 
   it("says when the guides couldn't load", async () => {

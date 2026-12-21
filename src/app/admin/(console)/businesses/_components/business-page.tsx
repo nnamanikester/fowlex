@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Building2, CircleDollarSign, Lock, NotebookPen, Receipt, Users, Wallet } from "lucide-react";
 
 import { type BillingData, BillingSection } from "./billing-section";
@@ -23,11 +22,14 @@ import { done } from "@/components/kit/notify";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
 import { Timeline, type TimelineEvent } from "@/components/kit/timeline";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress } from "@/components/tables/use-paged";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import type { BusinessProfile, TimelineEntry } from "@/lib/admin/business-profile";
+import type { Paged } from "@/lib/paging";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { STATUS_LABELS } from "@/lib/billing/status";
@@ -78,16 +80,20 @@ export function BusinessPage({
   /** payments.check: ask Paystack about payments still waiting. */
   canCheck?: boolean;
 }) {
-  const params = useSearchParams();
+  const { params, go } = useAddress();
   const tab = readTab(BUSINESS_TABS, params.get("tab"));
+  // The timeline a page at a time on its tab; the overview shows the latest.
+  const timelinePage = tab === "timeline" ? pageIn(params, "timelinePage") : 1;
   const [data, setData] = React.useState<BusinessData | null>(null);
   const [billing, setBilling] = React.useState<BillingData | null>(null);
   const [profile, setProfile] = React.useState<BusinessProfile | null>(null);
-  const [events, setEvents] = React.useState<TimelineEntry[] | null>(null);
+  const [timeline, setTimeline] = React.useState<Paged<TimelineEntry> | null>(null);
+  const events = timeline?.rows ?? null;
   const [visits, setVisits] = React.useState<Visit[]>([]);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const base = `/api/businesses/${businessId}`;
   const featuresPath = `${base}/features`;
+  const timelinePath = timelinePage > 1 ? `${base}/timeline?page=${timelinePage}` : `${base}/timeline`;
   useCrumb(data?.business.name);
 
   const reloadBilling = React.useCallback(async () => {
@@ -100,8 +106,8 @@ export function BusinessPage({
     setVisits((await authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")).visits);
   }, [base]);
   const reloadTimeline = React.useCallback(async () => {
-    setEvents((await authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")).events);
-  }, [base]);
+    setTimeline(await authRequest<Paged<TimelineEntry>>(timelinePath, "GET"));
+  }, [timelinePath]);
   /** After a change: what it changed, and the timeline that now shows it. */
   const after = (fn: () => Promise<void>) => async () => {
     await Promise.all([fn(), reloadTimeline().catch(() => undefined)]);
@@ -118,9 +124,6 @@ export function BusinessPage({
     authRequest<BusinessProfile>(`${base}/profile`, "GET")
       .then((result) => live && setProfile(result))
       .catch(() => {});
-    authRequest<{ events: TimelineEntry[] }>(`${base}/timeline`, "GET")
-      .then((result) => live && setEvents(result.events))
-      .catch(() => {});
     authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")
       .then((result) => live && setVisits(result.visits))
       .catch(() => {});
@@ -128,6 +131,15 @@ export function BusinessPage({
       live = false;
     };
   }, [base, featuresPath]);
+  React.useEffect(() => {
+    let live = true;
+    authRequest<Paged<TimelineEntry>>(timelinePath, "GET")
+      .then((result) => live && setTimeline(result))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [timelinePath]);
 
   if (failure) return <FormAlert title={failure.message} />;
   if (!data) return <DetailSkeleton />;
@@ -286,7 +298,19 @@ export function BusinessPage({
       )}
       {tab === "timeline" && (
         <Panel label="Timeline" title="Everything that happened" description="Newest first. Lagos time.">
-          {events ? <Timeline events={toEvents(events)} empty="Nothing has happened here yet." /> : <DetailSkeleton />}
+          {timeline ? (
+            <div className="space-y-4">
+              <Timeline events={toEvents(timeline.rows)} empty="Nothing has happened here yet." />
+              <ServerPager
+                page={timeline.page}
+                size={timeline.size}
+                total={timeline.total}
+                onPage={(p) => go({ timelinePage: p })}
+              />
+            </div>
+          ) : (
+            <DetailSkeleton />
+          )}
         </Panel>
       )}
     </DetailLayout>

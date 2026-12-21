@@ -7,6 +7,12 @@ import { DataRequestsBoard } from "./data-requests-board";
 import type { DataRequestView } from "@/lib/admin/data-requests";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/data-requests",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 const saved = vi.hoisted(() => ({ names: [] as string[] }));
 beforeEach(() => {
   saved.names = [];
@@ -20,6 +26,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  nav.query = "";
+  nav.replace.mockReset();
 });
 
 const EXPORT: DataRequestView = {
@@ -59,19 +67,27 @@ function api(handle: (c: Call) => unknown) {
   );
   return calls;
 }
+const paged = (rows: DataRequestView[], over: Record<string, unknown> = {}) => ({
+  rows,
+  total: rows.length,
+  page: 1,
+  size: 25,
+  counts: { all: rows.length, export: 0, deletion: 0 },
+  ...over,
+});
 const refuse = (message: string, field?: string, status = 400) =>
   new Response(JSON.stringify({ error: { code: "x", message, field } }), { status });
 
 describe("data requests in the console (plan step 7.9)", () => {
   it("lists each request with who asked and where it stands", async () => {
-    api(() => ({
-      requests: [
+    api(() =>
+      paged([
         EXPORT,
         DELETION,
         { ...DELETION, id: "r3", deletion: { status: "odd", scheduledFor: DELETION.deletion!.scheduledFor } },
         { ...DELETION, id: "r4", deletion: null },
-      ],
-    }));
+      ]),
+    );
     render(<DataRequestsBoard canExport canDelete={false} />);
     const list = within(await screen.findByRole("region", { name: "Requests" }));
     expect(list.getByText("Copy sent")).toBeTruthy();
@@ -84,8 +100,36 @@ describe("data requests in the console (plan step 7.9)", () => {
     expect(list.getByText("Its data deleted.")).toBeTruthy();
     expect(list.getAllByRole("link", { name: "A business" })[0].getAttribute("href")).toBe("/businesses/b1");
     // Export only: no choice of kind.
-    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Handle a request" })).queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("button", { name: "Export their data" })).toBeTruthy();
+  });
+
+  it("pages the requests and keeps the kind and page in the address, with counts", async () => {
+    nav.query = "kind=export&page=2";
+    const calls = api(() => paged([EXPORT], { total: 60, page: 2, counts: { all: 80, export: 60, deletion: 20 } }));
+    render(<DataRequestsBoard canExport canDelete />);
+    const list = within(await screen.findByRole("region", { name: "Requests" }));
+    await list.findByText("Copy sent");
+    expect(calls[0].path).toBe("/api/data-requests?page=2&size=25&kind=export");
+    expect(list.getByRole("radio", { name: "Copies 60" }).getAttribute("aria-checked")).toBe("true");
+    expect(list.getByRole("radio", { name: "Deletions 20" })).toBeTruthy();
+    expect(list.getByText("26–50")).toBeTruthy();
+    fireEvent.click(list.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/data-requests?kind=export&page=3", { scroll: false });
+    fireEvent.click(list.getByRole("radio", { name: "All 80" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/data-requests", { scroll: false });
+  });
+
+  it("says when there are none of a kind", async () => {
+    nav.query = "kind=deletion";
+    api(() => paged([]));
+    render(<DataRequestsBoard canExport canDelete />);
+    expect(await screen.findByText("No deletions asked for yet")).toBeTruthy();
+    cleanup();
+    nav.query = "kind=export";
+    api(() => paged([]));
+    render(<DataRequestsBoard canExport canDelete />);
+    expect(await screen.findByText("No copies sent yet")).toBeTruthy();
   });
 
   it("exports a business's data to a file, after saying what's missing", async () => {
@@ -97,7 +141,7 @@ describe("data requests in the console (plan step 7.9)", () => {
               headers: { "content-disposition": 'attachment; filename="fowlex-harbour-birds-2026-12-16.zip"' },
             })
           : refuse("Say who asked.", "requestedBy");
-      return { requests: [] };
+      return paged([]);
     });
     render(<DataRequestsBoard canExport canDelete />);
     expect(await screen.findByText("No requests yet")).toBeTruthy();
@@ -130,7 +174,7 @@ describe("data requests in the console (plan step 7.9)", () => {
       if (c.path.startsWith("/api/businesses")) return { businesses: [{ id: "b1", name: "★" }] };
       if (c.method === "POST")
         return fail ? refuse("Its deletion is scheduled already.", undefined, 409) : { status: "scheduled" };
-      return { requests: [] };
+      return paged([]);
     });
     render(<DataRequestsBoard canExport canDelete />);
     const form = within(await screen.findByRole("region", { name: "Handle a request" }));
@@ -157,7 +201,7 @@ describe("data requests in the console (plan step 7.9)", () => {
   });
 
   it("offers deletion alone to a role that may only delete, nothing to one that may neither, and says why it can't load", async () => {
-    api((c) => (c.path.startsWith("/api/businesses") ? refuse("down", undefined, 500) : { requests: [] }));
+    api((c) => (c.path.startsWith("/api/businesses") ? refuse("down", undefined, 500) : paged([])));
     render(<DataRequestsBoard canExport={false} canDelete />);
     const form = within(await screen.findByRole("region", { name: "Handle a request" }));
     expect(form.getByRole("button", { name: "Schedule the deletion" })).toBeTruthy();
@@ -165,7 +209,7 @@ describe("data requests in the console (plan step 7.9)", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(form.queryByRole("list", { name: "Businesses found" })).toBeNull();
     cleanup();
-    api(() => ({ requests: [] }));
+    api(() => paged([]));
     render(<DataRequestsBoard canExport={false} canDelete={false} />);
     await screen.findByText("No requests yet");
     expect(screen.queryByRole("region", { name: "Handle a request" })).toBeNull();

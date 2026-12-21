@@ -42,7 +42,7 @@ describe("the staff routes", () => {
   it("are only for super admins: support gets 403 for every one", async () => {
     const other = await makePlatformUser({ email: "x@fowlex.com", role: "sales" });
     await signInAs("support");
-    expect((await list()).status).toBe(403);
+    expect((await list(json("GET", "/api/staff"))).status).toBe(403);
     expect((await invite(json("POST", "/api/staff", { name: "X", email: "y@fowlex.com", role: "sales" }))).status).toBe(
       403,
     );
@@ -58,11 +58,16 @@ describe("the staff routes", () => {
     expect(added.headers.get("cache-control")).toBe("no-store");
     const { id, password } = await added.json();
     expect(password).toHaveLength(16);
-    expect((await (await list()).json()).staff.map((s: { email: string }) => s.email)).toEqual([
+    const all = await (await list(json("GET", "/api/staff"))).json();
+    expect(all).toMatchObject({ total: 2, page: 1, size: 50 });
+    expect(all.rows.map((s: { email: string }) => s.email)).toEqual([
       // By name: Ada Obi, then Bo.
       "super_admin@fowlex.com",
       "bo@fowlex.com",
     ]);
+    const found = await (await list(json("GET", "/api/staff?q=BO%40&size=1"))).json();
+    expect(found).toMatchObject({ total: 1, size: 1, rows: [{ email: "bo@fowlex.com" }] });
+    expect((await list(json("GET", "/api/staff?size=999"))).status).toBe(400);
 
     expect((await change(json("PATCH", "/x", { role: "billing" }), ctx(id))).status).toBe(204);
     expect((await change(json("PATCH", "/x", { status: "disabled" }), ctx(id))).status).toBe(204);

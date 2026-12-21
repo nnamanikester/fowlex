@@ -67,12 +67,12 @@ const owner = { role: "owner" as const, accountId: String(new mongoose.Types.Obj
 describe("the console's help centre", () => {
   it("is for staff with help.edit: support and super admins", async () => {
     await signInAs("billing");
-    expect((await GET()).status).toBe(403);
+    expect((await GET(send("GET", "/help"))).status).toBe(403);
     expect((await POST(send("POST", "/help", GUIDE))).status).toBe(403);
     jar.clear();
-    expect((await GET()).status).toBe(401);
+    expect((await GET(send("GET", "/help"))).status).toBe(401);
     await signInAs("support");
-    expect((await GET()).status).toBe(200);
+    expect((await GET(send("GET", "/help"))).status).toBe(200);
   });
 
   it("an article edited in the console shows the change in the app at once (the plan's check)", async () => {
@@ -111,7 +111,9 @@ describe("the console's help centre", () => {
     const a = await create();
     await create({ title: "Count the store", category: "stock" });
     await create({ title: "Book a batch", category: "getting-started", popular: true });
-    const { articles } = await (await GET()).json();
+    const listed = await (await GET(send("GET", "/help"))).json();
+    expect(listed).toMatchObject({ total: 3, page: 1, size: 50, counts: { all: 3, published: 0, draft: 3 } });
+    const articles = listed.rows;
     expect(articles.map((x: { slug: string }) => x.slug)).toEqual([
       "book-a-batch",
       "feed-and-stock",
@@ -180,8 +182,18 @@ describe("the console's help centre", () => {
     const c = await create({ title: "C" });
     expect([a.order, b.order, c.order]).toEqual([1, 2, 3]);
     const res = await ORDER(send("POST", "/help/order", { category: "stock", ids: [c.id, a.id, b.id] }));
-    expect(res.status).toBe(200);
-    expect((await res.json()).articles.map((x: { title: string }) => x.title)).toEqual(["C", "A", "B"]);
+    expect(res.status).toBe(204);
+    const titles = async () =>
+      (await (await GET(send("GET", "/help?category=stock"))).json()).rows.map((x: { title: string }) => x.title);
+    expect(await titles()).toEqual(["C", "A", "B"]);
+    // One place up or down; at either end it stays.
+    expect((await ORDER(send("POST", "/help/order", { id: b.id, by: -1 }))).status).toBe(204);
+    expect(await titles()).toEqual(["C", "B", "A"]);
+    expect((await ORDER(send("POST", "/help/order", { id: c.id, by: -1 }))).status).toBe(204);
+    expect((await ORDER(send("POST", "/help/order", { id: a.id, by: 1 }))).status).toBe(204);
+    expect(await titles()).toEqual(["C", "B", "A"]);
+    expect((await ORDER(send("POST", "/help/order", { id: a.id, by: 2 }))).status).toBe(400);
+    expect((await ORDER(send("POST", "/help/order", { id: "nope", by: 1 }))).status).toBe(404);
     for (const ids of [
       [a.id, b.id],
       [a.id, a.id, b.id],
@@ -191,8 +203,68 @@ describe("the console's help centre", () => {
       expect(bad.status).toBe(400);
     }
     expect((await ORDER(send("POST", "/help/order", { category: "nope", ids: [] }))).status).toBe(400);
-    expect(await AdminAuditModel.countDocuments({ kind: "order" })).toBe(1);
+    expect(await AdminAuditModel.countDocuments({ kind: "order" })).toBe(2);
   });
+
+  it("pages the guides by topic and order, finds them, filters them and says which can move", async () => {
+    await signInAs("support");
+    const a = await create({ title: "Receive feed" });
+    await create({ title: "Count the store", keywords: ["tally"] });
+    const c = await create({ title: "Book a batch", category: "getting-started" });
+    await publish(c.id);
+    const list = async (q: string) => (await GET(send("GET", `/help${q}`))).json();
+    const first = await list("?size=2");
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2, counts: { all: 3, published: 1, draft: 2 } });
+    expect(first.rows.map((x: { title: string; first: boolean; last: boolean }) => [x.title, x.first, x.last])).toEqual(
+      [
+        ["Book a batch", true, true],
+        ["Receive feed", true, false],
+      ],
+    );
+    const second = await list("?size=2&page=2");
+    expect(second.rows.map((x: { title: string; last: boolean }) => [x.title, x.last])).toEqual([
+      ["Count the store", true],
+    ]);
+    expect((await list("?q=TALLY")).rows.map((x: { title: string }) => x.title)).toEqual(["Count the store"]);
+    expect((await list("?q=receive-feed")).rows.map((x: { id: string }) => x.id)).toEqual([a.id]);
+    // Counts by status follow the search and topic; the status picks the rows.
+    expect(await list("?status=published")).toMatchObject({ total: 1, counts: { all: 3, published: 1 } });
+    expect(await list("?category=stock&status=draft")).toMatchObject({ total: 2, counts: { all: 2, draft: 2 } });
+    expect(await list("?category=nope")).toMatchObject({ total: 3 });
+    expect(await list("?q=(")).toMatchObject({ total: 0, rows: [] });
+    expect((await GET(send("GET", "/help?size=500"))).status).toBe(400);
+  });
+
+  it("opens the first page of 10,000 guides in under a second", async () => {
+    await signInAs("support");
+    const topics = ["getting-started", "stock", "selling", "payments"];
+    await HelpArticleModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        slug: `guide-${i}`,
+        title: `Guide ${i}`,
+        summary: "A short how-to.",
+        category: topics[i % topics.length],
+        body: "1. Open **Inventory**.",
+        keywords: [],
+        pages: [],
+        roles: [],
+        order: i,
+        popular: false,
+        status: i % 2 ? "published" : "draft",
+        helpful: { yes: 0, no: 0 },
+        updatedByName: "",
+        publishedAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })),
+    );
+    await HelpArticleModel.syncIndexes();
+    const started = performance.now();
+    const page = await (await GET(send("GET", "/help"))).json();
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50, counts: { published: 5_000, draft: 5_000 } });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 
   it("refuses a body that isn't JSON as an empty one", async () => {
     await signInAs("support");
