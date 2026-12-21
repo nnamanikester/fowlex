@@ -68,8 +68,10 @@ describe("Fowlex's own withdrawal, from the console", () => {
     );
     expect(await bank.json()).toMatchObject({ bankName: "Guaranty Trust Bank" });
     await TreasuryModel.updateMany({}, { $set: { companyBankChangedAt: new Date(Date.now() - 49 * 3_600_000) } });
-    const shown = await (await view()).json();
+    const shown = await (await view(new Request("https://admin.fowlex.com/api/treasury/own"))).json();
     expect(shown).toMatchObject({ oursKobo: 10_000_000, pinSet: true, can: true });
+    expect(shown.withdrawals).toMatchObject({ rows: [], total: 0, page: 1, size: 5 });
+    expect((await view(new Request("https://admin.fowlex.com/api/treasury/own?size=201"))).status).toBe(400);
     const sent = await withdraw(
       post({
         amountKobo: 1_000_000,

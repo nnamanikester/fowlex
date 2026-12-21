@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+Element.prototype.scrollIntoView ??= () => undefined;
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
 };
@@ -145,6 +146,53 @@ describe("the expenses list, a page at a time", () => {
     table(page([]), FARMS.slice(0, 1));
     expect(screen.getByText("No expenses in this period")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Farm:/ })).toBeNull();
+  });
+
+  it("sorts the whole list on the server by the columns it can, the order in the address", () => {
+    query.params = "view=list&show=owed&page=4";
+    table(page([expense("EX-2", "Starter", { amountKobo: 10 }), expense("EX-1", "Fuel", { amountKobo: 90 })]));
+    // The server's order, not sorted here; only stored columns sort.
+    expect(rows()[0]).toContain("Starter");
+    for (const name of [/^Date/, /^Amount/]) expect(screen.getAllByRole("button", { name }).length).toBeGreaterThan(0);
+    for (const name of [/^Category$/, /^Paid to$/, /^Batch$/, /^Status$/])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    // A phone sorts from a list of the same columns (hidden ones too).
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Sort: as listed",
+      "Number, A to Z",
+      "Number, Z to A",
+      "Date, A to Z",
+      "Date, Z to A",
+      "Amount, low to high",
+      "Amount, high to low",
+      "Paid on, A to Z",
+      "Paid on, Z to A",
+    ]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Amount/ })[0]);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&show=owed&sort=amount&dir=asc", { scroll: false });
+    expect(rows()[0]).toContain("Starter");
+  });
+
+  it("marks the order the address asks for, and turns it around", () => {
+    query.params = "view=list&sort=amount&dir=asc";
+    table(page([expense("EX-1", "Fuel")]));
+    expect(screen.getByRole("columnheader", { name: /Amount/ }).getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(screen.getAllByRole("button", { name: /^Amount/ })[0]);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&sort=amount&dir=desc", { scroll: false });
+  });
+
+  it("exports every expense the filters, search and order match, from the server", () => {
+    query.params = "view=list&period=3m&show=owed&inBatch=b1&q=fuel&sort=date&dir=desc&page=2";
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    table(page([expense("EX-1", "Fuel")]));
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/expenses/csv?view=list&period=3m&show=owed&inBatch=b1&q=fuel&sort=date&dir=desc"]);
+    click.mockRestore();
   });
 });
 

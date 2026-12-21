@@ -135,7 +135,9 @@ describe("the wallet's withdraw API", () => {
       403,
     );
     await signInAdmin("treasury");
-    expect((await (await queue()).json()).review).toHaveLength(1);
+    expect(
+      (await (await queue(new Request("https://admin.fowlex.com/api/withdrawals"))).json()).review.rows,
+    ).toHaveLength(1);
     const reviewed = await review(send("POST", { approve: true, reason: "Checked with the owner" }), ctx(made.id));
     expect((await reviewed.json()).status).toBe("success");
 
@@ -189,14 +191,20 @@ describe("the console's withdrawals API", () => {
     const owner = actor({ email: "ada@farm.ng" });
     await seatActors();
     await signInAdmin("read_only");
-    expect((await queue()).status).toBe(200);
+    expect((await queue(new Request("https://admin.fowlex.com/api/withdrawals"))).status).toBe(200);
     expect((await freeze(send("POST", { frozen: true, reason: "Incident at Paystack" }))).status).toBe(403);
     await signInAdmin("treasury");
     const frozen = await freeze(
       send("POST", { businessId: owner.businessId, frozen: true, reason: "Owner reported fraud" }),
     );
     expect(await frozen.json()).toEqual({ businessId: owner.businessId, frozen: true });
-    expect((await (await queue()).json()).frozenBusinesses).toHaveLength(1);
+    const listed = await (
+      await queue(new Request("https://admin.fowlex.com/api/withdrawals?frozenSize=1&recentPage=2"))
+    ).json();
+    expect(listed.frozenBusinesses).toMatchObject({ total: 1, size: 1 });
+    expect(listed.frozenBusinesses.rows).toHaveLength(1);
+    expect(listed.recent).toMatchObject({ page: 2, size: 50 });
+    expect((await queue(new Request("https://admin.fowlex.com/api/withdrawals?reviewPage=0"))).status).toBe(400);
     const changed = await rules(
       send("PATCH", {
         countryCode: "NG",

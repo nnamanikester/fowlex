@@ -81,9 +81,11 @@ const NOT_A_LIST: Record<string, string> = {
   "customers/[id]": ONE,
   "customers/[id]/statement": "One customer's statement over the days asked.",
   "customers/[id]/statement/pdf": FILE,
+  "customers/csv": FILE,
   "dev/outbox": DEV,
   "dev/paystack/charge": DEV,
   "expense-categories": CHOICES,
+  "expenses/csv": FILE,
   "expenses/[id]": ONE,
   "expenses/[id]/pay": ONE,
   farms: OWN,
@@ -97,7 +99,10 @@ const NOT_A_LIST: Record<string, string> = {
   "inventory/items": "A farm's stock items: its own catalogue, a few dozen.",
   "invoices/[id]": ONE,
   "invoices/[id]/pdf": FILE,
+  "invoices/[id]/payments/csv": FILE,
+  "invoices/csv": FILE,
   "invoices/aging": SUMMARY,
+  "logs/csv": FILE,
   "money-check": SUMMARY,
   "payroll/[id]": ONE,
   "payroll/[id]/pay": ONE,
@@ -114,6 +119,7 @@ const NOT_A_LIST: Record<string, string> = {
   "public/shop/[slug]": PUBLIC,
   "reports/[kind]": SUMMARY,
   "reports/summary": SUMMARY,
+  "sales/csv": FILE,
   "sales/quote": ONE,
   "settings/export": FILE,
   "settings/export/[id]": FILE,
@@ -123,6 +129,7 @@ const NOT_A_LIST: Record<string, string> = {
   "uploads/[id]": FILE,
   "users/[id]/photo": FILE,
   "wallet/statement": FILE,
+  "wallet/transactions/csv": FILE,
   "wallet/top-up/[id]": ONE,
   "wallet/withdrawals/preview": ONE,
 };
@@ -137,19 +144,7 @@ const BY_CURSOR: Record<string, string> = {
  * Lists still to page. Each is moved to paging in its own PR, and leaves this list when it does:
  * the test fails if one here already pages, so the list only shrinks.
  */
-const NOT_YET: string[] = [
-  "admin/businesses",
-  "admin/businesses/[id]/timeline",
-  "admin/data-requests",
-  "admin/help",
-  "admin/operations",
-  "admin/staff",
-  "admin/subscriptions/desk",
-  "admin/support/macros",
-  "admin/treasury/fees",
-  "admin/treasury/own",
-  "admin/withdrawals",
-];
+const NOT_YET: string[] = ["admin/businesses", "admin/subscriptions/desk"];
 
 const API = join(process.cwd(), "src/app/api");
 function routes(dir = API): string[] {
@@ -191,8 +186,17 @@ describe("list APIs (7.12)", () => {
       expect.arrayContaining([
         "admin/announcements",
         "admin/audit",
+        "admin/businesses/[id]/timeline",
+        "admin/data-requests",
         "admin/deals",
+        "admin/help",
+        "admin/operations",
+        "admin/staff",
         "admin/support",
+        "admin/support/macros",
+        "admin/treasury/fees",
+        "admin/treasury/own",
+        "admin/withdrawals",
         "admin/withdrawals/desk",
       ]),
     );

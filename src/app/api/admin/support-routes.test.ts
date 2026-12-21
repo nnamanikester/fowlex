@@ -449,7 +449,13 @@ describe("the inbox's saved replies, reply targets, and the person writing back"
     );
     expect(made.status).toBe(201);
     const { macro } = await made.json();
-    expect((await (await (MACROS as Handler)(admin("/support/macros"))).json()).macros).toHaveLength(1);
+    expect(await (await (MACROS as Handler)(admin("/support/macros?q=hel&size=10"))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 10,
+      rows: [{ title: "Hello" }],
+    });
+    expect((await (MACROS as Handler)(admin("/support/macros?page=0"))).status).toBe(400);
     const used = await (USE_MACRO as Handler)(
       admin(`/support/macros/${macro.id}`, "POST", { ticketId: thread.id }),
       ctx(macro.id),

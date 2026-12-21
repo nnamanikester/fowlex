@@ -5,6 +5,14 @@ import { PRICINGS, type Pricing } from "@/lib/contracts/rules";
 /** Booked, then delivered (the birds leave the batch), then on an invoice; or called off. */
 export const ORDER_STATUSES = ["pending", "delivered", "invoiced", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/**
+ * The Sales list's columns the database can order every order by: its number, the day the birds
+ * went (delivered, else booked for), its total and its status (in the order an order moves).
+ * The customer's name isn't on the order, and birds and channel are worked out: those don't sort.
+ */
+export const ORDER_SORTS = ["number", "date", "total", "status"] as const;
+export type OrderSort = (typeof ORDER_SORTS)[number];
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   pending: "To deliver",
   delivered: "Delivered",

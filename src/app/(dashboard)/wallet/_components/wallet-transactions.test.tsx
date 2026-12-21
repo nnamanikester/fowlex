@@ -133,4 +133,41 @@ describe("the wallet's transactions", () => {
     fireEvent.click(within(pages).getByRole("button", { name: /Previous/ }));
     expect(replace).toHaveBeenLastCalledWith("/wallet?kind=withdrawal&direction=debit", { scroll: false });
   });
+
+  it("sorts the whole list by the columns the server can, from page 1, in the server's order", () => {
+    query.params = "kind=payout&page=2";
+    show();
+    const panel = screen.getByRole("region", { name: "Transactions" });
+    // The rows as the server sent them, not re-sorted here.
+    expect(within(panel).getAllByRole("row")[1].textContent).toContain("Withdrawal to GTBank");
+    for (const name of ["What", "When", "Amount", "Charges"])
+      expect(within(panel).getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
+    // Worked-out columns have no sort.
+    expect(within(panel).queryByRole("button", { name: /^Balance after/ })).toBeNull();
+    expect(within(panel).getByRole("columnheader", { name: "In or out" }).querySelector("button")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: /^Amount/ }));
+    expect(replace).toHaveBeenLastCalledWith("/wallet?kind=payout&sort=amount&dir=asc", { scroll: false });
+  });
+
+  it("marks the order it was opened in", () => {
+    query.params = "sort=amount&dir=desc";
+    show();
+    const header = screen.getByRole("columnheader", { name: /^Amount/ });
+    expect(header.getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(within(header).getByRole("button"));
+    expect(replace).toHaveBeenLastCalledWith("/wallet", { scroll: false });
+  });
+
+  it("exports every movement the days, filters, search and order match", () => {
+    query.params = "from=2026-12-01&to=2026-12-10&kind=payout&q=mill&sort=when&dir=desc&page=3";
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    show();
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual([
+      "/api/wallet/transactions/csv?from=2026-12-01&to=2026-12-10&kind=payout&q=mill&sort=when&dir=desc",
+    ]);
+  });
 });

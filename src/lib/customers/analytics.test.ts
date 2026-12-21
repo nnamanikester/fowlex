@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { customerAnalytics, pageCustomerRows } from "./analytics";
+import { customerAnalytics, customerListOf, pageCustomerRows } from "./analytics";
 import { createCustomer } from "./service";
 import { periodRange } from "@/lib/analytics/period";
 import { income } from "@/lib/finance/pnl";
@@ -221,4 +221,26 @@ describe("customerAnalytics", () => {
     expect(page.rows).toHaveLength(50);
     expect(owes.total).toBe(2);
   }, 60_000);
+});
+
+describe("the customer list's address", () => {
+  it("reads the screen's filters and order: active unless asked, anything that can't be left out", () => {
+    expect(customerListOf({})).toEqual({
+      status: "active",
+      type: undefined,
+      show: undefined,
+      q: undefined,
+      sort: undefined,
+    });
+    expect(
+      customerListOf({ status: "all", type: "hotel", show: "owes", q: "grill", sort: "terms", dir: "desc" }),
+    ).toEqual({ status: undefined, type: "hotel", show: "owes", q: "grill", sort: { sort: "terms", dir: -1 } });
+    expect(customerListOf({ status: "archived", type: "spaceship", show: "rich", sort: "owes" })).toEqual({
+      status: "archived",
+      type: undefined,
+      show: undefined,
+      q: undefined,
+      sort: undefined,
+    });
+  });
 });

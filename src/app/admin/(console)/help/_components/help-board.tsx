@@ -11,13 +11,17 @@ import { LinkButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded, useSearchBox } from "@/components/tables/use-paged";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { HELP_CATEGORIES, HELP_CATEGORY_KEYS, type HelpCategory } from "@/lib/help/catalog";
-import type { ArticleRow } from "@/lib/help/admin";
-import { buildIndex, search } from "@/lib/help/search";
-import { plainText } from "@/lib/help/markdown";
+import type { ListedArticle } from "@/lib/help/admin";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 
 type Status = "all" | "published" | "draft";
+type Board = Paged<ListedArticle> & { counts: Record<Status, number> };
+const SIZE = 50;
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
@@ -26,49 +30,32 @@ const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", y
  * and filters narrow it; arrows move a guide up or down its topic; a guide opens in the editor.
  */
 export function HelpBoard() {
-  const [articles, setArticles] = React.useState<ArticleRow[] | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [query, setQuery] = React.useState("");
-  const [category, setCategory] = React.useState<HelpCategory | "all">("all");
-  const [status, setStatus] = React.useState<Status>("all");
+  const { params, go } = useAddress();
+  const page = pageIn(params);
+  const q = params.get("q") ?? "";
+  const category = (HELP_CATEGORY_KEYS as string[]).includes(params.get("category") ?? "")
+    ? (params.get("category") as HelpCategory)
+    : "all";
+  const status: Status =
+    params.get("status") === "published" || params.get("status") === "draft" ? (params.get("status") as Status) : "all";
+  const url = `/api/help?${new URLSearchParams({
+    page: String(page),
+    size: String(SIZE),
+    ...(q && { q }),
+    ...(category !== "all" && { category }),
+    ...(status !== "all" && { status }),
+  })}`;
+  const { data, stale, failure: loadFailure, reload } = useLoaded<Board>(url);
+  const [search, setSearch] = useSearchBox(q, (next) => go({ q: next, page: undefined }));
   const [moving, setMoving] = React.useState(false);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const articles = data?.rows;
 
-  React.useEffect(() => {
-    let live = true;
-    authRequest<{ articles: ArticleRow[] }>("/api/help", "GET")
-      .then((r) => live && setArticles(r.articles))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const index = React.useMemo(
-    () => buildIndex((articles ?? []).map((a) => ({ ...a, text: plainText(a.body) }))),
-    [articles],
-  );
-  const shown = React.useMemo(() => {
-    if (!articles) return [];
-    const found = query.trim() ? search(index, query, 200).map((h) => h.guide as ArticleRow) : articles;
-    return found.filter(
-      (a) => (category === "all" || a.category === category) && (status === "all" || a.status === status),
-    );
-  }, [articles, index, query, category, status]);
-
-  const move = async (article: ArticleRow, by: -1 | 1) => {
-    const siblings = articles!.filter((a) => a.category === article.category);
-    const at = siblings.findIndex((a) => a.id === article.id);
-    const to = at + by;
-    if (to < 0 || to >= siblings.length) return;
-    const ids = siblings.map((a) => a.id);
-    [ids[at], ids[to]] = [ids[to], ids[at]];
+  const move = async (article: ListedArticle, by: -1 | 1) => {
     setMoving(true);
     try {
-      const r = await authRequest<{ articles: ArticleRow[] }>("/api/help/order", "POST", {
-        category: article.category,
-        ids,
-      });
-      setArticles(r.articles);
+      await authRequest("/api/help/order", "POST", { id: article.id, by });
+      await reload();
       setFailure(null);
     } catch (e) {
       setFailure(e as AuthError);
@@ -77,10 +64,13 @@ export function HelpBoard() {
     }
   };
 
-  const groups = HELP_CATEGORY_KEYS.map((key) => ({ key, rows: shown.filter((a) => a.category === key) })).filter(
-    (g) => g.rows.length,
-  );
-  const ordering = !query.trim();
+  const groups = HELP_CATEGORY_KEYS.map((key) => ({
+    key,
+    rows: (articles ?? []).filter((a) => a.category === key),
+  })).filter((g) => g.rows.length);
+  const ordering = !q;
+  const problem = failure ?? loadFailure;
+  const filtered = !!q || category !== "all" || status !== "all";
 
   return (
     <>
@@ -94,7 +84,7 @@ export function HelpBoard() {
           </LinkButton>
         }
       />
-      {failure && <FormAlert title={failure.message} />}
+      {problem && <FormAlert title={problem.message} />}
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center">
         <div className="relative md:max-w-xs md:flex-1">
           <Search
@@ -105,8 +95,8 @@ export function HelpBoard() {
             type="search"
             aria-label="Search guides"
             placeholder="Search guides"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
           />
         </div>
@@ -114,7 +104,7 @@ export function HelpBoard() {
           <Select
             aria-label="Topic"
             value={category}
-            onChange={(e) => setCategory(e.target.value as HelpCategory | "all")}
+            onChange={(e) => go({ category: e.target.value === "all" ? undefined : e.target.value, page: undefined })}
           >
             <option value="all">Every topic</option>
             {HELP_CATEGORY_KEYS.map((key) => (
@@ -128,33 +118,31 @@ export function HelpBoard() {
           label="Status"
           size="sm"
           value={status}
-          onChange={setStatus}
+          onChange={(next) => go({ status: next === "all" ? undefined : next, page: undefined })}
           options={[
-            { value: "all", label: "All" },
-            { value: "published", label: "Published" },
-            { value: "draft", label: "Drafts" },
+            { value: "all", label: data ? `All ${data.counts.all}` : "All" },
+            { value: "published", label: data ? `Published ${data.counts.published}` : "Published" },
+            { value: "draft", label: data ? `Drafts ${data.counts.draft}` : "Drafts" },
           ]}
         />
       </div>
 
-      {!articles && !failure && <p className="text-sm text-fg-muted">Loading the guides…</p>}
+      {!articles && !problem && <p className="text-sm text-fg-muted">Loading the guides…</p>}
       {articles && !groups.length && (
         <Panel>
           <EmptyState
             icon={<Search />}
-            title={articles.length ? "No guide matches" : "No guides yet"}
-            description={articles.length ? "Try other words or filters." : "Write the first one."}
+            title={filtered ? "No guide matches" : "No guides yet"}
+            description={filtered ? "Try other words or filters." : "Write the first one."}
           />
         </Panel>
       )}
-      <div className="space-y-6">
+      <div className={cn("space-y-6", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
         {groups.map(({ key, rows }) => {
-          const all = articles!.filter((a) => a.category === key);
           return (
             <Panel key={key} label={HELP_CATEGORIES[key].label} title={HELP_CATEGORIES[key].label} flush>
               <ul className="divide-y divide-line">
                 {rows.map((a) => {
-                  const at = all.findIndex((x) => x.id === a.id);
                   return (
                     <li key={a.id} className="flex items-center gap-3 px-5 py-3">
                       <div className="min-w-0 flex-1 space-y-1">
@@ -198,7 +186,7 @@ export function HelpBoard() {
                           <button
                             type="button"
                             aria-label={`Move ${a.title} up`}
-                            disabled={moving || at === 0}
+                            disabled={moving || a.first}
                             onClick={() => void move(a, -1)}
                             className="focus-ring grid size-9 place-items-center rounded-lg text-fg-muted hover:bg-surface-subtle disabled:opacity-30"
                           >
@@ -207,7 +195,7 @@ export function HelpBoard() {
                           <button
                             type="button"
                             aria-label={`Move ${a.title} down`}
-                            disabled={moving || at === all.length - 1}
+                            disabled={moving || a.last}
                             onClick={() => void move(a, 1)}
                             className="focus-ring grid size-9 place-items-center rounded-lg text-fg-muted hover:bg-surface-subtle disabled:opacity-30"
                           >
@@ -223,6 +211,11 @@ export function HelpBoard() {
           );
         })}
       </div>
+      {data && (
+        <div className="mt-4">
+          <ServerPager page={data.page} size={data.size} total={data.total} onPage={(p) => go({ page: p })} />
+        </div>
+      )}
     </>
   );
 }

@@ -45,6 +45,8 @@ const schema = new Schema({
   },
 });
 schema.plugin(basePlugin, { level: "business", unique: true, audit: { label: () => "Wallet security" } });
+// The console's frozen businesses, the latest first: only the frozen ones are in it.
+schema.index({ "frozen.at": -1 }, { partialFilterExpression: { "frozen.at": { $exists: true } } });
 
 export type WalletSecurity = InferSchemaType<typeof schema> & BusinessBase;
 export type WalletSecurityDoc = WalletSecurity & { _id: Types.ObjectId };

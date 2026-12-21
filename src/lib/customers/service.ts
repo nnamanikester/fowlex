@@ -2,11 +2,11 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { type CustomerInput, type CustomerType, tidyName, validateCustomer } from "./rules";
+import { type CustomerInput, type CustomerSort, type CustomerType, tidyName, validateCustomer } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { CustomerModel } from "@/models/customer";
@@ -115,6 +115,14 @@ export type CustomerFilters = {
   q?: string;
   /** Only these customers (a filter worked out elsewhere: who owes, who bought). */
   ids?: string[];
+  /** The order asked for; the walk-in account first, then active, then A to Z when unsaid. */
+  sort?: SortAsk<CustomerSort>;
+};
+
+const CUSTOMER_SORT_FIELDS: Record<CustomerSort, string | string[]> = {
+  name: "name",
+  type: ["type", "name"],
+  terms: ["termsDays", "name"],
 };
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -142,7 +150,8 @@ export function customerQuery(businessId: string, { status, type, q, ids }: Cust
 
 /**
  * A page of the farm's customers, as `listCustomers` orders them (the walk-in account first, then
- * active before archived, A to Z), filtered and paged in the database, with how many match.
+ * active before archived, A to Z) or in the order asked for, filtered and paged in the database,
+ * with how many match. Names sort as people read them (case aside), `_id` breaking ties.
  */
 export async function pageCustomers(
   businessId: string,
@@ -154,7 +163,7 @@ export async function pageCustomers(
   const [docs, total, invited] = await Promise.all([
     CustomerModel.find(query)
       .collation({ locale: "en" })
-      .sort({ walkIn: -1, status: 1, name: 1, _id: 1 })
+      .sort(mongoSort(filters.sort, CUSTOMER_SORT_FIELDS, { walkIn: -1, status: 1, name: 1, _id: 1 }))
       .skip(skipOf(ask))
       .limit(ask.size)
       .lean(),

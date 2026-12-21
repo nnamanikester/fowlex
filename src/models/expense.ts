@@ -103,6 +103,8 @@ schema.plugin(basePlugin, {
 schema.index({ businessId: 1, number: 1 }, { unique: true });
 // The Expenses list: newest first, then the latest recorded that day.
 schema.index({ businessId: 1, date: -1, createdAt: -1 });
+// The Expenses list sorted by amount, ties in one order.
+schema.index({ businessId: 1, amountKobo: 1, _id: 1 });
 schema.index(
   { recurringId: 1, period: 1 },
   { unique: true, partialFilterExpression: { recurringId: { $type: "objectId" }, deletedAt: null } },

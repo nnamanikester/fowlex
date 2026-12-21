@@ -134,6 +134,43 @@ describe("the Sales list, a page at a time", () => {
     expect(screen.queryByText("No orders yet")).toBeNull();
   });
 
+  it("sorts every order on the server by the columns the database can order, keeping the filters", () => {
+    query.params = "view=list&status=delivered&page=3";
+    table();
+    const header = (name: RegExp) => within(screen.getByRole("table")).getByRole("columnheader", { name });
+    // Worked-out columns (the customer, birds, how it came in, the farm) don't sort.
+    for (const name of [/^Order/, /^Birds/, /^Came in/, /^Farm/])
+      expect(within(header(name)).queryByRole("button")).toBeNull();
+    fireEvent.click(within(header(/^Total/)).getByRole("button"));
+    expect(replace).toHaveBeenLastCalledWith("/sales?view=list&status=delivered&sort=total&dir=asc", {
+      scroll: false,
+    });
+    fireEvent.click(within(header(/^Delivery/)).getByRole("button"));
+    expect(replace).toHaveBeenLastCalledWith("/sales?view=list&status=delivered&sort=date&dir=asc", {
+      scroll: false,
+    });
+    for (const name of [/^Number/, /^Status/])
+      if (screen.queryByRole("columnheader", { name })) expect(within(header(name)).getByRole("button")).toBeTruthy();
+  });
+
+  it("shows the order the address asks for, turns it around, and exports every order that matches", () => {
+    query.params = "status=delivered&q=grill&sort=total&dir=asc&page=2";
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    table({ status: "delivered", q: "grill" });
+    const total = within(screen.getByRole("table")).getByRole("columnheader", { name: /^Total/ });
+    expect(total.getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(within(total).getByRole("button"));
+    expect(replace).toHaveBeenLastCalledWith("/sales?status=delivered&q=grill&sort=total&dir=desc", {
+      scroll: false,
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/sales/csv?status=delivered&q=grill&sort=total&dir=asc"]);
+    click.mockRestore();
+  });
+
   it("has no farm column or filter with one farm", () => {
     table({}, FARMS.slice(0, 1));
     expect(within(screen.getByRole("table")).queryByRole("columnheader", { name: /Farm/ })).toBeNull();

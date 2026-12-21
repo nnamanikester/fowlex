@@ -11,6 +11,13 @@ import type { OwnWithdrawalView } from "@/lib/wallets/own-withdrawal";
 import type { TreasuryView } from "@/lib/wallets/treasury";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/treasury",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
+
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
 };
@@ -52,7 +59,7 @@ const OWN = {
   bankReadyAt: null,
   pinSet: true,
   can: true,
-  withdrawals: [],
+  withdrawals: { rows: [], total: 0, page: 1, size: 5 },
 } as OwnWithdrawalView;
 
 type Sent = { path: string; method: string; body: Record<string, unknown> };

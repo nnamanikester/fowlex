@@ -2,12 +2,17 @@ import { NextResponse } from "next/server";
 
 import { bodyOf } from "@/lib/request-body";
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
-import { ownWithdrawalView, withdrawOwn } from "@/lib/wallets/own-withdrawal";
+import { pageAsk } from "@/lib/paging";
+import { OWN_PAGE, ownWithdrawalView, withdrawOwn } from "@/lib/wallets/own-withdrawal";
 
-/** Fowlex's own withdrawal: what's its own, the company bank account, the latest withdrawals. */
-export const GET = adminRoute(async () => {
+/**
+ * Fowlex's own withdrawal: what's its own, the company bank account, and a page of its withdrawals
+ * (`?page=`, `?size=`; five a page unless asked), newest first, with the total.
+ */
+export const GET = adminRoute(async (request: Request) => {
   await requireAdminPermission("payments.read");
-  return NextResponse.json(await ownWithdrawalView());
+  const ask = pageAsk(new URL(request.url).searchParams, { size: OWN_PAGE });
+  return NextResponse.json(await ownWithdrawalView(new Date(), ask));
 });
 
 /** Withdraws Fowlex's own money: `{ amountKobo, pin, code, key, reason }`, audited. */

@@ -139,4 +139,43 @@ describe("the customer list, a page at a time", () => {
     fireEvent.click(within(table).getByRole("row", { name: "Open Customer 3" }));
     expect(push).toHaveBeenCalledWith(`/customers/${row(3).id}`);
   });
+
+  it("sorts the whole list on the server by what's kept, not by worked-out figures", () => {
+    query.params = "view=list&type=hotel&page=2";
+    board();
+    const table = screen.getByRole("table");
+    // The server's order stays: Customer 51 first, though it bought least.
+    expect(within(table).getAllByRole("row")[1].textContent).toContain("Customer 51");
+    for (const figure of ["Bought", "Orders", "Owes", "Last order"])
+      expect(within(table).queryByRole("button", { name: new RegExp(`^${figure}`) })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: /^Terms/ }));
+    expect(replace).toHaveBeenLastCalledWith("/customers?view=list&type=hotel&sort=terms&dir=asc", { scroll: false });
+    fireEvent.click(within(table).getByRole("button", { name: /^Customer/ }));
+    expect(replace).toHaveBeenLastCalledWith("/customers?view=list&type=hotel&sort=name&dir=asc", { scroll: false });
+  });
+
+  it("shows the order it was opened with, and turns it around", () => {
+    query.params = "view=list&sort=name&dir=asc";
+    board(1);
+    const table = screen.getByRole("table");
+    expect(
+      within(table)
+        .getByRole("columnheader", { name: /Customer/ })
+        .getAttribute("aria-sort"),
+    ).toBe("ascending");
+    fireEvent.click(within(table).getByRole("button", { name: /^Customer/ }));
+    expect(replace).toHaveBeenLastCalledWith("/customers?view=list&sort=name&dir=desc", { scroll: false });
+  });
+
+  it("exports every customer the filters, search and order match, from the server", () => {
+    query.params = "view=list&type=hotel&q=grill&sort=terms&dir=desc&page=2";
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    board();
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/customers/csv?view=list&type=hotel&q=grill&sort=terms&dir=desc"]);
+    click.mockRestore();
+  });
 });

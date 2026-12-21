@@ -192,7 +192,73 @@ describe("a page of orders", () => {
     expect(page).toMatchObject({ total: 10_000, size: 50 });
     expect(page.rows).toHaveLength(50);
     expect(page.rows.every((o) => o.status === "pending")).toBe(true);
+    // Sorted by a column, the whole list is ordered in the database too.
+    for (const sort of ["total", "date"] as const) {
+      const at = performance.now();
+      const sorted = await pageOrders(owner.businessId, {}, ALL, { sort, dir: -1 });
+      expect(performance.now() - at).toBeLessThan(1000);
+      expect(sorted.total).toBe(10_000);
+    }
   }, 60_000);
+});
+
+describe("a page of orders in a column's order", () => {
+  it("orders every order matching by number, day, total or status, either way", async () => {
+    const { owner, order } = await shop();
+    await order({ totalKobo: 300, deliveryDate: "2026-12-03" }); // 1: pending
+    await order({ totalKobo: 100, status: "delivered", deliveryDate: "2026-12-09", deliveredOn: "2026-12-01" }); // 2
+    await order({ totalKobo: 200, status: "cancelled", deliveryDate: "2026-12-02" }); // 3
+    await order({ totalKobo: 400, status: "invoiced", deliveryDate: "2026-12-04", deliveredOn: "2026-12-05" }); // 4
+    const sorted = async (sort: "number" | "date" | "total" | "status", dir: 1 | -1) =>
+      numbers(await pageOrders(owner.businessId, {}, ALL, { sort, dir })).map((n) => Number(n.slice(-1)));
+    expect(await sorted("number", 1)).toEqual([1, 2, 3, 4]);
+    expect(await sorted("number", -1)).toEqual([4, 3, 2, 1]);
+    // The day the birds went: delivered, else booked for.
+    expect(await sorted("date", 1)).toEqual([2, 3, 1, 4]);
+    expect(await sorted("date", -1)).toEqual([4, 1, 3, 2]);
+    expect(await sorted("total", 1)).toEqual([2, 3, 1, 4]);
+    expect(await sorted("total", -1)).toEqual([4, 1, 3, 2]);
+    // Status in the order an order moves: pending, delivered, invoiced, cancelled.
+    expect(await sorted("status", 1)).toEqual([1, 2, 4, 3]);
+    expect(await sorted("status", -1)).toEqual([3, 4, 2, 1]);
+  });
+
+  it("never repeats or skips an order across pages when values tie", async () => {
+    const { owner, order } = await shop();
+    for (let i = 0; i < 7; i++) await order({ totalKobo: i < 5 ? 500 : 900 });
+    for (const dir of [1, -1] as const) {
+      const seen: string[] = [];
+      for (let page = 1; page <= 3; page++)
+        seen.push(...numbers(await pageOrders(owner.businessId, {}, { page, size: 3 }, { sort: "total", dir })));
+      expect(seen).toHaveLength(7);
+      expect(new Set(seen).size).toBe(7);
+    }
+  });
+
+  it("keeps the filters and the period's rule, and counts what matches", async () => {
+    const { owner, walkIn, order } = await shop();
+    await order({ deliveryDate: "2025-01-01", totalKobo: 10 }); // pending long ago: still listed
+    await order({ status: "delivered", deliveryDate: "2026-11-02", deliveredOn: "2026-11-02", totalKobo: 30 });
+    await order({ status: "delivered", deliveryDate: "2026-12-15", deliveredOn: "2026-12-15", totalKobo: 20 });
+    await order({ customerId: walkIn, status: "delivered", deliveredOn: "2026-11-03", totalKobo: 40 });
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    const page = await pageOrders(owner.businessId, { period }, ALL, { sort: "total", dir: -1 });
+    expect(numbers(page)).toEqual(["SO-2026-0004", "SO-2026-0002", "SO-2026-0001"]);
+    expect(page.total).toBe(3);
+    const walkIns = await pageOrders(owner.businessId, { channel: "walkIn", period }, ALL, { sort: "date", dir: 1 });
+    expect(numbers(walkIns)).toEqual(["SO-2026-0004"]);
+    expect(
+      await pageOrders(owner.businessId, { customerId: String(walkIn) }, ALL, { sort: "number", dir: 1 }),
+    ).toMatchObject({ total: 1 });
+    // Nothing matching, and an id that can't be one.
+    expect((await pageOrders(owner.businessId, { q: "nobody" }, ALL, { sort: "total", dir: 1 })).total).toBe(0);
+    expect((await pageOrders(owner.businessId, { batchId: "nope" }, ALL, { sort: "total", dir: 1 })).total).toBe(0);
+    // Unfiltered, and another business's sorted page holds none of these.
+    expect((await pageOrders(owner.businessId, {}, ALL, { sort: "status", dir: 1 })).total).toBe(4);
+    const other = actor({ email: "b@f.com" });
+    await seatActors();
+    expect((await pageOrders(other.businessId, {}, ALL, { sort: "number", dir: 1 })).total).toBe(0);
+  });
 });
 
 describe("one order", () => {

@@ -2,18 +2,20 @@ import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
 import { isISODate } from "@/lib/dates";
-import { createInvoice, isInvoiceShow, pageInvoices } from "@/lib/invoices/service";
-import { pageAsk } from "@/lib/paging";
+import { createInvoice, INVOICE_SORTS, isInvoiceShow, pageInvoices } from "@/lib/invoices/service";
+import { pageAsk, sortAsk } from "@/lib/paging";
 
 /**
  * A page of invoices, newest first, with the total and sums of all that match: one customer's
  * (`?customerId=`), by `?show=` (unpaid, overdue, paid, draft, void), one farm's (`?farmId=`),
- * matching `?q=` (customer or number), the period `?from=&to=` with every one still to be paid.
+ * matching `?q=` (customer or number), the period `?from=&to=` with every one still to be paid,
+ * in a column's order (`?sort=` one of INVOICE_SORTS, `?dir=asc|desc`).
  */
 export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("invoice.read");
   const params = new URL(request.url).searchParams;
   const ask = pageAsk(params);
+  const sort = sortAsk(params, INVOICE_SORTS);
   const one = (name: string) => params.get(name)?.trim() || undefined;
   const show = one("show");
   const day = (name: string) => {
@@ -30,6 +32,7 @@ export const GET = apiRoute(async (request: Request) => {
         q: one("q"),
         from: day("from"),
         to: day("to"),
+        sort,
       },
       ask,
     ),

@@ -159,6 +159,47 @@ describe("a page of customers", () => {
     expect((await pageCustomers(other.businessId, {}, ask())).total).toBe(0);
   });
 
+  it("orders the whole list by name, kind or terms, either way, ties kept in one order", async () => {
+    const owner = await someone();
+    await createCustomer(owner, { ...grill, name: "Zed Hotel", type: "hotel", termsDays: 30 });
+    await createCustomer(owner, { ...grill, name: "abuja suya", type: "restaurant", termsDays: 7 });
+    await createCustomer(owner, { ...grill, name: "Bukka Hut", type: "restaurant", termsDays: 14 });
+    const names = async (sort: "name" | "type" | "terms", dir: 1 | -1, filters = {}) =>
+      (await pageCustomers(owner.businessId, { ...filters, sort: { sort, dir } }, ask())).rows.map((c) => c.name);
+    expect(await names("name", 1)).toEqual(["abuja suya", "Bukka Hut", "Zed Hotel"]);
+    expect(await names("name", -1)).toEqual(["Zed Hotel", "Bukka Hut", "abuja suya"]);
+    // Then by name within a kind.
+    expect(await names("type", 1)).toEqual(["Zed Hotel", "abuja suya", "Bukka Hut"]);
+    expect(await names("type", -1)).toEqual(["Bukka Hut", "abuja suya", "Zed Hotel"]);
+    expect(await names("terms", 1)).toEqual(["abuja suya", "Bukka Hut", "Zed Hotel"]);
+    expect(await names("terms", -1)).toEqual(["Zed Hotel", "Bukka Hut", "abuja suya"]);
+    expect(await names("name", 1, { type: "restaurant" })).toEqual(["abuja suya", "Bukka Hut"]);
+
+    // Many with the same name and terms: pages never repeat or skip one.
+    await CustomerModel.collection.insertMany(
+      Array.from({ length: 25 }, () => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        name: "Same",
+        type: "other",
+        termsDays: 7,
+        status: "active",
+        walkIn: false,
+        deletedAt: null,
+      })),
+    );
+    for (const dir of [1, -1] as const) {
+      const seen: string[] = [];
+      for (let page = 1; page <= 6; page++)
+        seen.push(
+          ...(await pageCustomers(owner.businessId, { sort: { sort: "terms", dir } }, ask(page, 5))).rows.map(
+            (c) => c.id,
+          ),
+        );
+      expect(seen).toHaveLength(28);
+      expect(new Set(seen).size).toBe(28);
+    }
+  });
+
   it("opens the first page of 10,000 customers in under a second", async () => {
     const owner = await someone();
     await CustomerModel.collection.insertMany(

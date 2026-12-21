@@ -180,3 +180,46 @@ describe("the invoices list, a page at a time", () => {
     expect(within(screen.getByRole("dialog")).getByText("INV-2026-0002 · The Grill")).toBeTruthy();
   });
 });
+
+describe("the invoices list's order and export", () => {
+  const header = (name: RegExp) => within(screen.getByRole("table")).queryByRole("button", { name });
+
+  it("sorts the whole list on the server: a header click puts the order in the address, from page 1", () => {
+    query.params = "view=list&show=unpaid&page=3";
+    board();
+    fireEvent.click(header(/^Total/)!);
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list&show=unpaid&sort=total&dir=asc", {
+      scroll: false,
+    });
+    fireEvent.click(header(/^Due/)!);
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list&show=unpaid&sort=due&dir=asc", { scroll: false });
+  });
+
+  it("shows the page in the server's order, marking the order the address asks for, and turns it around", () => {
+    query.params = "view=list&sort=total&dir=desc";
+    // The server sorted by total, highest first: the screen keeps its order.
+    board({ invoices: page([invoice(3, { totalKobo: 500_000 }), invoice(4, { totalKobo: 900_000 })]) });
+    expect(rows()[0]).toContain("INV-2026-0003");
+    expect(screen.getByRole("columnheader", { name: /Total/ }).getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(header(/^Total/)!);
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list", { scroll: false });
+  });
+
+  it("offers no sort on columns the database can't order by", () => {
+    board();
+    // Number sorts too, when its column is on (it starts hidden).
+    for (const name of [/^Issued/, /^Due/, /^Total/, /^Paid/]) expect(header(name), String(name)).toBeTruthy();
+    for (const name of [/^Invoice/, /^To pay/, /^Status/, /^Farm/]) expect(header(name), String(name)).toBeNull();
+  });
+
+  it("exports every invoice the filters, search and order match, from the server", () => {
+    query.params = "view=list&show=paid&farm=f2&q=grill&sort=total&dir=desc&page=2";
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href")!);
+    });
+    board({ filters: { show: "paid", farm: "f2", q: "grill" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Export CSV/ })[0]);
+    expect(clicked).toEqual(["/api/invoices/csv?view=list&show=paid&farm=f2&q=grill&sort=total&dir=desc"]);
+  });
+});
