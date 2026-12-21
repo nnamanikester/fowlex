@@ -30,6 +30,8 @@ type Desk = {
   page: number;
   size: number;
   total: number;
+  /** The totals row, over every withdrawal in the view and search. */
+  sums: { amountKobo: number };
   counts: Record<string, number>;
   strip: {
     decisions: number;
@@ -118,6 +120,7 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
   const data = loaded?.data;
   const stale = !!loaded && loaded.key !== key;
 
+  const sums = data?.sums ?? { amountKobo: 0 };
   const columns: Column<DeskWithdrawal>[] = [
     {
       id: "business",
@@ -143,7 +146,7 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
       sortValue: (r) => r.amountKobo,
       csv: (r) => r.amountKobo / 100,
       align: "right",
-      total: (rows) => money(rows.reduce((n, r) => n + r.amountKobo, 0)),
+      total: () => money(sums.amountKobo),
     },
     {
       id: "why",

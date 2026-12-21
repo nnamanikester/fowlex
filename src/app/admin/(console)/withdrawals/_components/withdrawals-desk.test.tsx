@@ -104,7 +104,8 @@ const strip = {
   risk: { high: 1, medium: 0, low: 1 },
 };
 const counts = { review: 2, approval: 1, processing: 2, paid: 7, failed: 1, reversed: 1, closed: 1, all: 15 };
-const DESK = { rows: [LOW, HIGH], page: 1, size: 50, total: 2, counts, strip };
+// `sums` is over every withdrawal in the view (more than this page), so not the rows shown added up.
+const DESK = { rows: [LOW, HIGH], page: 1, size: 50, total: 2, counts, strip, sums: { amountKobo: 500_000_000 } };
 const none = { rows: [], total: 0, page: 1, size: 1 };
 const QUEUE = {
   review: none,
@@ -209,6 +210,8 @@ describe("the Withdrawals desk (the withdrawals redo)", () => {
     expect(money.getByText("1 withdrawal for another owner to approve")).toBeTruthy();
 
     const table = within(screen.getByRole("table", { name: "Withdrawals" }));
+    // The totals row is the server's over the whole view, not the two rows here added up.
+    expect(document.querySelector("tfoot")!.textContent).toContain("5,000,000");
     expect(table.getByText("To a bank account never paid before, changed 2 days before")).toBeTruthy();
     expect(table.getByText("· 2 more reasons")).toBeTruthy();
     expect(table.getByText("Their first withdrawal")).toBeTruthy();
