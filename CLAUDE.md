@@ -668,8 +668,11 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 
 - Its own look (`src/app/site/site.css`, `.site` and `s-` classes, always light): the 3D palette's
   laterite, Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are the
-  app's own screens (`public/marketing/app`, taken at 2x from a demo farm the app filled through
-  its own services), framed by `ProductShot` (a browser, a phone in front).
+  app's own screens (`public/marketing/app`), framed by `ProductShot` (a browser, a phone in front),
+  taken from Sunrise Poultry, a made-up demo farm (`seedDemoFarm`, `src/test/demo-farm.ts`, filled
+  through the app's own services; its test keeps it healthy: a profit, nothing overdue, nothing
+  used that wasn't bought). Retake them after a screen changes: `yarn demo` (the app on it, port
+  3108), then `yarn demo:shots` (desktop at 2x, phone at 3x, WebP), and check them by eye.
 - Pages: home, `/features` and a page per job (`/features/<slug>`, 9.4, from `JOBS` in
   `src/lib/site/jobs.ts`: the farmer's words, real screens, what one action records, and which plans
   include it from the catalog's keys, `plansWith`), `/pricing`, about, contact, security, legal.
