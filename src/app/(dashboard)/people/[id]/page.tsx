@@ -6,39 +6,42 @@ import { EmployeeDetail } from "./_components/employee-detail";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadBatches, loadEmployees, requestToday } from "@/lib/page-data";
+import { loadBatches, requestToday } from "@/lib/page-data";
+import { pageOfQuery } from "@/lib/paging";
 import { listPayslips } from "@/lib/payroll/payslips";
-import { listAdvances } from "@/lib/people/advances";
+import { advanceBalances, listAdvances } from "@/lib/people/advances";
+import { getEmployee } from "@/lib/people/service";
 
 export const metadata: Metadata = { title: "Person" };
 
-export default function PersonPage({ params }: PageProps<"/people/[id]">) {
+export default function PersonPage({ params, searchParams }: PageProps<"/people/[id]">) {
   return (
     <RequirePermission permission="people.read">
       <Suspense fallback={<PageSkeleton />}>
-        <Person params={params} />
+        <Person params={params} searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
 }
 
-async function Person({ params }: Pick<PageProps<"/people/[id]">, "params">) {
+async function Person({ params, searchParams }: Pick<PageProps<"/people/[id]">, "params" | "searchParams">) {
   const user = await requireUser();
   const now = await requestToday();
   const { id } = await params;
-  const valid = /^[a-f\d]{24}$/i.test(id);
-  const [employees, batches, advances, payslips] = await Promise.all([
-    loadEmployees(user.businessId),
-    loadBatches(user.farmId),
-    listAdvances(user.businessId, valid ? id : undefined),
-    valid && can(user.role, "payroll.read") ? listPayslips(user.businessId, id) : [],
-  ]);
-  const employee = employees.find((e) => e.id === id);
+  const query = await searchParams;
+  const employee = await getEmployee(user.businessId, id);
   if (!employee) notFound();
+  const [batches, advances, owing, payslips] = await Promise.all([
+    loadBatches(user.farmId),
+    listAdvances(user.businessId, pageOfQuery(query), { employeeId: id }),
+    advanceBalances(user.businessId, [id]),
+    can(user.role, "payroll.read") ? listPayslips(user.businessId, id) : [],
+  ]);
   return (
     <EmployeeDetail
       employee={employee}
       advances={advances}
+      owing={owing[id] ?? 0}
       payslips={payslips}
       batches={batches
         .filter((b) => b.phase !== "closed" || employee.batchIds.includes(b.id))

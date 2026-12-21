@@ -7,12 +7,14 @@ import { ChevronRight, Plus, Wallet } from "lucide-react";
 
 import { FormAlert } from "@/components/auth";
 import { EmptyState, Panel } from "@/components/kit";
+import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
 import { PAY_STATE_LABELS, type PayState } from "@/lib/payroll/rules";
+import type { Paged } from "@/lib/paging";
 import type { RunView } from "@/lib/payroll/service";
 
 export const STATE_TONE: Record<PayState, "neutral" | "warning" | "info" | "success"> = {
@@ -22,30 +24,23 @@ export const STATE_TONE: Record<PayState, "neutral" | "warning" | "info" | "succ
   paid: "success",
 };
 
-const previous = (period: string) => {
-  const [y, m] = period.split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-};
-
-/** Each month's pay, newest first, and starting the next one. */
+/** Each month's pay, newest first, a page at a time, and starting the next one. */
 export function PayrollBoard({
-  runs,
+  runs: page,
+  startable,
   hasPeople,
-  today,
   canStart,
 }: {
-  runs: RunView[];
+  runs: Paged<RunView>;
+  /** The months whose pay can be started: this month, and last month if it was never started. */
+  startable: string[];
   hasPeople: boolean;
-  today: string;
   canStart: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<string | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const thisMonth = today.slice(0, 7);
-  // This month, and last month if it was never paid.
-  const startable = [thisMonth, previous(thisMonth)].filter((p) => !runs.some((r) => r.period === p));
-  if (runs.length && startable.includes(previous(thisMonth)) && runs[0].period > previous(thisMonth)) startable.pop();
+  const runs = page.rows;
 
   const start = async (period: string) => {
     setBusy(period);
@@ -59,7 +54,7 @@ export function PayrollBoard({
     }
   };
 
-  if (!hasPeople && !runs.length)
+  if (!hasPeople && !page.total)
     return (
       <Panel>
         <EmptyState
@@ -94,7 +89,7 @@ export function PayrollBoard({
           ))}
         </div>
       )}
-      {runs.length === 0 ? (
+      {page.total === 0 ? (
         <Panel>
           <EmptyState
             icon={<Wallet />}
@@ -128,6 +123,7 @@ export function PayrollBoard({
           </ul>
         </Panel>
       )}
+      <ListPager page={page.page} size={page.size} total={page.total} />
     </div>
   );
 }

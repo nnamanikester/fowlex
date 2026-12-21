@@ -6,6 +6,7 @@ import { type PlanInput } from "./planner";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { ScenarioModel } from "@/models/scenario";
 
 export type ScenarioView = { id: string; name: string; input: PlanInput; createdAt: string };
@@ -37,10 +38,21 @@ const view = (d: { _id: unknown; name: string; input: PlanInput; createdAt: Date
   createdAt: d.createdAt.toISOString(),
 });
 
-export async function listScenarios(businessId: string): Promise<ScenarioView[]> {
+/** The plans kept, newest first, a page at a time (all twelve on one page unless asked otherwise). */
+export async function listScenarios(
+  businessId: string,
+  ask: PageAsk = { page: 1, size: MAX_SCENARIOS },
+): Promise<Paged<ScenarioView>> {
   await connectDb();
-  const docs = await ScenarioModel.find({ businessId }).sort({ createdAt: -1 }).lean();
-  return docs.map((d) => view(d as unknown as Parameters<typeof view>[0]));
+  const [docs, total] = await Promise.all([
+    ScenarioModel.find({ businessId }).sort({ createdAt: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    ScenarioModel.countDocuments({ businessId }),
+  ]);
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Parameters<typeof view>[0])),
+    total,
+    ask,
+  );
 }
 
 /** Keeps a plan under a name, up to twelve; a name used already is replaced. */

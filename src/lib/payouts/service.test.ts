@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -89,8 +90,8 @@ describe("paying a supplier through Paystack", () => {
     expect(fee).toMatchObject({ amountKobo: 5_000, automatic: true, paymentStatus: "paid", payeeName: "Paystack" });
     expect(fee?.description).toContain(expense.number);
     expect((await supplierBalances(owner.businessId)).get(mill.id)?.owedKobo).toBe(0);
-    expect(await listPayouts(owner.businessId, expense.id)).toHaveLength(1);
-    expect(await listPayouts(owner.businessId, "nope")).toEqual([]);
+    expect(await listPayouts(owner.businessId, expense.id)).toMatchObject({ total: 1, page: 1, size: 50 });
+    expect(await listPayouts(owner.businessId, "nope")).toEqual({ rows: [], total: 0, page: 1, size: 50 });
     expect(await refusal(payExpense(owner, expense.id))).toMatchObject({ code: "paid" });
   });
 
@@ -208,7 +209,7 @@ describe("paying a supplier through Paystack", () => {
     });
     expect((await payExpense(owner, expense.id)).status).toBe("otp");
     verify.mockResolvedValueOnce({ status: "reversed", transferCode: "TRF_1", transferId: null, feeKobo: 0 });
-    const ref = (await listPayouts(owner.businessId, expense.id))[0].reference;
+    const ref = (await listPayouts(owner.businessId, expense.id)).rows[0].reference;
     expect((await syncPayout(ref))?.status).toBe("reversed");
   });
 
@@ -412,4 +413,36 @@ describe("paying a supplier through Paystack", () => {
   it("knows when the simulator settles", () => {
     expect(settlesBySync()).toBe(true);
   });
+});
+
+describe("an expense's transfers, a page at a time", () => {
+  it("opens the first page of 10,000 with the total in under a second, newest first", async () => {
+    const { owner, expense } = await owed();
+    const base = Date.now() - 10_000 * 60_000;
+    await PayoutModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        expenseId: new Types.ObjectId(expense.id),
+        supplierId: null,
+        amountKobo: 100 + i,
+        reference: `fwx-speed-${i}`,
+        status: "failed",
+        feeKobo: 0,
+        recipient: { code: "RCP_1", accountName: "CHIOMA EZE", bankName: "GTBank", accountNumber: "0123456781" },
+        failure: "",
+        deletedAt: null,
+        createdAt: new Date(base + i * 60_000),
+        updatedAt: new Date(base + i * 60_000),
+      })),
+    );
+    await PayoutModel.syncIndexes();
+    const started = performance.now();
+    const page = await listPayouts(owner.businessId, expense.id);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.rows[0].amountKobo).toBe(100 + 9_999);
+    const last = await listPayouts(owner.businessId, expense.id, { page: 200, size: 50 });
+    expect(last.rows.at(-1)?.amountKobo).toBe(100);
+  }, 60_000);
 });

@@ -11,8 +11,13 @@ import type { MyThread } from "@/lib/help/support";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 const push = vi.fn();
+const replace = vi.fn();
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }), usePathname: () => "/inventory" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace, refresh }),
+  usePathname: () => "/inventory",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/upload-client", () => ({ shrinkImage: async (f: File) => f }));
 Element.prototype.scrollIntoView ??= function () {};
 
@@ -198,14 +203,34 @@ describe("your messages", () => {
     ],
     unread: 0,
   };
+  const paged = (rows: MyThread[], total = rows.length, unread = rows.reduce((n, t) => n + t.unread, 0)) => ({
+    rows,
+    total,
+    page: 1,
+    size: 20,
+    unread,
+  });
 
   it("shows each conversation with Fowlex's answers and where it stands", () => {
-    render(<MyMessages threads={[thread]} />);
+    render(<MyMessages threads={paged([thread])} />);
     const card = within(screen.getByRole("region", { name: /Something isn't working/ }));
     expect(card.getByText("Answered")).toBeTruthy();
     expect(card.getByText(/^You ·/)).toBeTruthy();
     expect(card.getByText(/^Sade, Fowlex ·/)).toBeTruthy();
     expect(card.getByText("Tap Buy stock.")).toBeTruthy();
+  });
+
+  it("pages the conversations, and marks replies read that sit on another page", async () => {
+    const calls = serve(undefined, (c) =>
+      c.path === "/api/help/support/unread" ? new Response(JSON.stringify({ unread: 0 })) : undefined!,
+    );
+    render(<MyMessages threads={paged([thread], 45, 1)} />);
+    expect(screen.getByText("1–20")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(replace).toHaveBeenCalledWith("/inventory?page=2", { scroll: false });
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "/api/help/support/unread")).toMatchObject({ method: "POST" }),
+    );
   });
 
   it("marks a new reply, marks it read, and writes back in the conversation", async () => {
@@ -222,10 +247,10 @@ describe("your messages", () => {
     window.addEventListener(SEEN_EVENT, seen);
     render(
       <MyMessages
-        threads={[
+        threads={paged([
           { ...thread, unread: 1 },
           { ...thread, id: "t2", number: "SUP-2", status: "resolved", unread: 2 },
-        ]}
+        ])}
       />,
     );
     expect(screen.getByText("New reply")).toBeTruthy();
@@ -253,7 +278,7 @@ describe("your messages", () => {
   it("says so when there are none, and offers to ask", () => {
     render(
       <>
-        <MyMessages threads={[]} />
+        <MyMessages threads={paged([])} />
         <StillStuck from="/help/book-a-batch" />
         <StillStuck />
       </>,

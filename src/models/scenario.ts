@@ -25,6 +25,8 @@ const schema = new Schema({
   },
 });
 schema.plugin(basePlugin, { level: "business", audit: { label: (s) => String(s.name) } });
+// The plans kept, newest first, a page at a time.
+schema.index({ businessId: 1, createdAt: -1 });
 
 export type Scenario = InferSchemaType<typeof schema> & BusinessBase;
 export const ScenarioModel =

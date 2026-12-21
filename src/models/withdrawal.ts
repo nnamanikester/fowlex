@@ -119,6 +119,8 @@ schema.plugin(basePlugin, { level: "business", audit: { label: (w) => String(w.r
 schema.index({ reference: 1 }, { unique: true });
 schema.index({ businessId: 1, key: 1 }, { unique: true });
 schema.index({ status: 1, createdAt: 1 });
+/** A business's withdrawals, newest first (the wallet page). */
+schema.index({ businessId: 1, createdAt: -1, _id: -1 });
 
 export type Withdrawal = InferSchemaType<typeof schema> & BusinessBase;
 export type WithdrawalDoc = Omit<Withdrawal, "bank"> & {

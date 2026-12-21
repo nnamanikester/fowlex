@@ -11,8 +11,10 @@ import type { Sort } from "./table-model";
  * A list the server pages keeps its filters, search and page in the address (`?page=&show=&q=`),
  * so a refresh, the back button or a shared link opens the same rows. `go` changes some of them:
  * any change but the page itself goes back to page 1. `pending` is true while the next page loads.
+ * A screen with several lists gives each its own page key (`pageKey`, "page" by default), so one
+ * list's filters move only its own page.
  */
-export function useListParams() {
+export function useListParams(pageKey = "page") {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
@@ -20,14 +22,14 @@ export function useListParams() {
   const go = React.useCallback(
     (next: Record<string, string | undefined>) => {
       const out = new URLSearchParams(params.toString());
-      if (!("page" in next)) out.delete("page");
+      if (!(pageKey in next)) out.delete(pageKey);
       for (const [k, v] of Object.entries(next)) {
         if (v) out.set(k, v);
         else out.delete(k);
       }
       start(() => router.replace(out.size ? `${path}?${out}` : path, { scroll: false }));
     },
-    [router, path, params],
+    [router, path, params, pageKey],
   );
   return { params, go, pending };
 }
@@ -70,10 +72,21 @@ export function ListSearch({
 }
 
 /** Previous and Next under a list the server pages, moving `?page=` in the address. */
-export function ListPager({ page, size, total }: { page: number; size: number; total: number }) {
-  const { go } = useListParams();
+export function ListPager({
+  page,
+  size,
+  total,
+  param = "page",
+}: {
+  page: number;
+  size: number;
+  total: number;
+  /** The address's key for this list's page, when a screen has several lists. */
+  param?: string;
+}) {
+  const { go } = useListParams(param);
   return (
-    <ServerPager page={page} size={size} total={total} onPage={(p) => go({ page: p > 1 ? String(p) : undefined })} />
+    <ServerPager page={page} size={size} total={total} onPage={(p) => go({ [param]: p > 1 ? String(p) : undefined })} />
   );
 }
 

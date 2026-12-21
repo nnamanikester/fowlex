@@ -79,14 +79,14 @@ describe("what a business may use", () => {
     // Switched off: locked again, and the run is still there.
     await FeatureOverrideModel.updateOne({ _id: on._id }, { on: false });
     await expect(requireFeature("payroll", owner.businessId)).rejects.toMatchObject({ code: "feature_locked" });
-    expect((await listRuns(owner.businessId)).map((r) => r.id)).toEqual([run.id]);
+    expect((await listRuns(owner.businessId)).rows.map((r) => r.id)).toEqual([run.id]);
 
     // Back on until a date: once the date passes, locked again.
     await FeatureOverrideModel.updateOne({ _id: on._id }, { on: true, endsAt: new Date("2027-01-31T23:00:00Z") });
     expect(allows(await workOutEntitlements(owner.businessId, new Date("2027-01-15")), "payroll")).toBe(true);
     expect(allows(await workOutEntitlements(owner.businessId, new Date("2027-02-01")), "payroll")).toBe(false);
     expect(await activeOverrides(owner.businessId, new Date("2027-02-01"))).toEqual([]);
-    expect((await listRuns(owner.businessId)).length).toBe(1);
+    expect((await listRuns(owner.businessId)).total).toBe(1);
   });
 
   it("Pro with the hatchery switched off can't open it", async () => {

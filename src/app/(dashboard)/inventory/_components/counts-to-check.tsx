@@ -6,6 +6,7 @@ import { ChevronRight, ClipboardCheck, Trash2 } from "lucide-react";
 
 import { counted } from "../count/_components/store-count";
 import { Field } from "@/components/auth";
+import { ListPager } from "@/components/tables/list-params";
 import { Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { CountLineView, CountView } from "@/lib/inventory/counts";
 import { formatNaira } from "@/lib/money";
+import type { Paged } from "@/lib/paging";
 import { useAction } from "@/lib/use-action";
 
 const day = (d: string) => formatRange({ from: d, to: d });
@@ -27,11 +29,12 @@ type Extra = {
 
 /**
  * Store counts waiting for an owner or manager: who counted, when, and how many things differed.
- * Each opens to check the differences and put the stock right. Nothing when none are waiting.
+ * Each opens to check the differences and put the stock right, a page at a time (`param` keeps the
+ * page in the address). Nothing when none are waiting.
  */
-export function CountsToCheck({ counts }: { counts: CountView[] }) {
+export function CountsToCheck({ counts, param = "counts" }: { counts: Paged<CountView>; param?: string }) {
   const [open, setOpen] = React.useState<CountView | null>(null);
-  if (!counts.length) return null;
+  if (!counts.total) return null;
   return (
     <>
       <Panel
@@ -44,7 +47,7 @@ export function CountsToCheck({ counts }: { counts: CountView[] }) {
         flush
       >
         <ul className="divide-y divide-line">
-          {counts.map((c) => {
+          {counts.rows.map((c) => {
             const differ = c.lines.filter((l) => l.difference !== 0).length;
             return (
               <li key={c.id}>
@@ -70,6 +73,9 @@ export function CountsToCheck({ counts }: { counts: CountView[] }) {
             );
           })}
         </ul>
+        <div className="px-5 py-3 empty:hidden">
+          <ListPager page={counts.page} size={counts.size} total={counts.total} param={param} />
+        </div>
       </Panel>
       {open && <CountReview count={open} onClose={() => setOpen(null)} />}
     </>

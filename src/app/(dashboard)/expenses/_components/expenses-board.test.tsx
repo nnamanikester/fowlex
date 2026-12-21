@@ -238,7 +238,8 @@ describe("an expense after its transfer changes", () => {
       "fetch",
       vi.fn(async (path: string) => {
         calls.push(path);
-        if (path === "/api/expenses/EX-1/payouts") return new Response(JSON.stringify([pending]));
+        if (path.startsWith("/api/expenses/EX-1/payouts?"))
+          return new Response(JSON.stringify({ rows: [pending], total: 1, page: 1, size: 10 }));
         if (path === "/api/payouts/p1/check") return new Response(JSON.stringify({ ...pending, status: "success" }));
         if (path === "/api/expenses/EX-1")
           return new Response(JSON.stringify(expense("EX-1", "Fuel", { paymentStatus: "paid", method: "paystack" })));

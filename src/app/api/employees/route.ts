@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { createEmployee, listEmployees } from "@/lib/people/service";
+import { pageAsk } from "@/lib/paging";
+import { createEmployee, pageEmployees } from "@/lib/people/service";
 
-/** The farm's people. */
-export const GET = apiRoute(async () => {
+/** A page of the farm's people: those working here, A to Z, and those who left too with `?left=1`. */
+export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("people.read");
-  return NextResponse.json(await listEmployees(actor.businessId));
+  const params = new URL(request.url).searchParams;
+  return NextResponse.json(
+    await pageEmployees(actor.businessId, pageAsk(params), { left: params.get("left") === "1" }),
+  );
 });
 
 /** Adds someone who works on the farm. */

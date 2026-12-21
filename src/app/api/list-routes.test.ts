@@ -68,6 +68,7 @@ const NOT_A_LIST: Record<string, string> = {
   billing: SUMMARY,
   "billing/invoices/[id]/pdf": FILE,
   "collections/[id]": ONE,
+  "contracts/csv": FILE,
   "cron/billing": JOB,
   "cron/contracts": JOB,
   "cron/forecast": JOB,
@@ -126,6 +127,7 @@ const NOT_A_LIST: Record<string, string> = {
   "settings/export/[id]": FILE,
   "setup/checklist": SUMMARY,
   shop: OWN,
+  "suppliers/csv": FILE,
   "uploads/[id]": FILE,
   "users/[id]/photo": FILE,
   "wallet/statement": FILE,
@@ -144,21 +146,7 @@ const BY_CURSOR: Record<string, string> = {
  * Lists still to page. Each is moved to paging in its own PR, and leaves this list when it does:
  * the test fails if one here already pages, so the list only shrinks.
  */
-const NOT_YET: string[] = [
-  "advances",
-  "assets",
-  "contract-templates",
-  "contracts",
-  "employees",
-  "expenses/[id]/payouts",
-  "forecasts/scenarios",
-  "help/support",
-  "inventory/counts",
-  "payroll",
-  "recurring",
-  "suppliers",
-  "wallet/withdrawals",
-];
+const NOT_YET: string[] = [];
 
 const API = join(process.cwd(), "src/app/api");
 function routes(dir = API): string[] {

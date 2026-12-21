@@ -93,7 +93,7 @@ describe("the wallet's withdraw API", () => {
     for (const who of [owner, second]) await seatMember(who, { password: PASSWORD });
     await fundWallet(owner.businessId, N(500_000));
 
-    expect((await panel()).status).toBe(401);
+    expect((await panel(send("GET"))).status).toBe(401);
     session.user = staffer;
     expect((await withdraw(send("POST", {}))).status).toBe(403);
     session.user = owner;
@@ -105,7 +105,7 @@ describe("the wallet's withdraw API", () => {
       send("POST", { bankCode: "058", accountNumber: "0123456781", password: PASSWORD, code: await codeFor("bank") }),
     );
     expect(await bank.json()).toMatchObject({ account: "Guaranty Trust Bank ••••6781 (CHIOMA EZE)" });
-    const shown = await (await panel()).json();
+    const shown = await (await panel(send("GET"))).json();
     expect(shown).toMatchObject({
       pin: { set: true },
       bank: { accountNumber: "••••6781" },
@@ -174,6 +174,14 @@ describe("the wallet's withdraw API", () => {
       )
     ).json();
     session.user = owner;
+    // Waiting for Ada to approve, whatever page of the list is open.
+    const asked = await (await panel(send("GET", undefined, "/api/x?page=2&size=2"))).json();
+    expect(asked.waiting.map((w: { id: string }) => w.id)).toEqual([other.id]);
+    expect(asked.withdrawals).toMatchObject({ total: 3, page: 2, size: 2 });
+    expect(asked.withdrawals.rows.map((w: { id: string }) => w.id)).toEqual([made.id]);
+    const bad = await panel(send("GET", undefined, "/api/x?size=201"));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.field).toBe("size");
     expect((await (await decide(send("POST", { decision: "decline" }), ctx(other.id))).json()).status).toBe("rejected");
   });
 });

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { type AssetView, listAssets } from "./service";
+import { type AssetView, getAsset } from "./service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
@@ -56,5 +56,5 @@ export async function addEquipment(
     throw new HttpError(error.status, error.code, error.message, field);
   });
   const doc = await AssetModel.findOne({ businessId: actor.businessId, expenseId: expense.id }, { _id: 1 }).lean();
-  return (await listAssets(actor.businessId, today)).find((a) => a.id === String(doc!._id))!;
+  return (await getAsset(actor.businessId, String(doc!._id), today))!;
 }

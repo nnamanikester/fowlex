@@ -12,6 +12,7 @@ import { FarmFirst } from "@/components/choose-farm";
 import { FarmTabs } from "@/components/farm-choice";
 import { OnFarm } from "@/components/on-farm";
 import { pageFarm } from "@/lib/farms/service";
+import { pageOfQuery } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Equipment" };
 
@@ -31,11 +32,12 @@ async function Equipment({ searchParams }: Pick<PageProps<"/inventory/equipment"
   const signedIn = await requireUser();
   if (signedIn.noFarm) return <FarmFirst title="Inventory" what="equipment" />;
   // Equipment is the business's; what's bought for it goes into one farm's store, chosen here.
-  const { user, farms } = await pageFarm(signedIn, (await searchParams).farm);
+  const query = await searchParams;
+  const { user, farms } = await pageFarm(signedIn, query.farm);
   const now = await requestToday();
   const canWrite = can(user.role, "expense.write");
   const [assets, suppliers, items, batches, categories] = await Promise.all([
-    loadAssets(user.businessId),
+    loadAssets(user.businessId, pageOfQuery(query).page),
     canWrite ? loadSuppliers(user.businessId) : Promise.resolve([]),
     canWrite ? loadItems(user.farmId) : Promise.resolve([]),
     canWrite ? loadBatches(user.farmId) : Promise.resolve([]),

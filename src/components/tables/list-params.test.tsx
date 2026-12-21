@@ -58,6 +58,22 @@ describe("a list's filters and page in the address", () => {
     expect(replace).toHaveBeenLastCalledWith("/invoices?show=paid", { scroll: false });
   });
 
+  it("gives a second list on the screen its own page, which the other list's filters leave alone", () => {
+    query.params = "show=paid&page=2&templates=2";
+    render(
+      <>
+        <ListPager page={2} size={20} total={45} param="templates" />
+        <Filters />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?show=paid&page=2&templates=3", { scroll: false });
+    fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?show=paid&page=2", { scroll: false });
+    fireEvent.click(screen.getByRole("button", { name: "Paid" }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?show=paid&templates=2", { scroll: false });
+  });
+
   it("searches a moment after typing stops, from page 1", () => {
     vi.useFakeTimers();
     query.params = "q=ad&page=4";

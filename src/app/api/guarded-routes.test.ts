@@ -232,7 +232,7 @@ describe("GET /api/cron/forecast", () => {
 describe("what-if plan routes", () => {
   it("keep, list and delete plans, for roles that read finances", async () => {
     await signInAs("sales");
-    expect((await listScenarios()).status).toBe(403);
+    expect((await listScenarios(req("GET", "/api/forecasts/scenarios"))).status).toBe(403);
     await signInAs("finance");
     const input = {
       chicksPerBatch: 1000,
@@ -248,7 +248,19 @@ describe("what-if plan routes", () => {
     };
     const kept = await saveScenario(req("POST", "/x", { name: "Feed up 10%", input }));
     expect(kept.status).toBe(201);
-    expect(await (await listScenarios()).json()).toHaveLength(1);
+    expect(await (await listScenarios(req("GET", "/api/forecasts/scenarios"))).json()).toMatchObject({
+      rows: [{ name: "Feed up 10%" }],
+      total: 1,
+      page: 1,
+      size: 12,
+    });
+    expect(await (await listScenarios(req("GET", "/api/forecasts/scenarios?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listScenarios(req("GET", "/api/forecasts/scenarios?page=x"))).status).toBe(400);
     expect((await saveScenario(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
     expect((await deleteScenario(req("DELETE", "/x"), ctx((await kept.json()).id))).status).toBe(204);
     expect((await deleteScenario(req("DELETE", "/x"), ctx("gone"))).status).toBe(404);
@@ -615,13 +627,19 @@ describe("store count routes", () => {
       (await submitCount(new Request(`${BASE}/api/inventory/counts`, { method: "POST", body: "{oops" }))).status,
     ).toBe(400);
     // Checking is for those who put stock right.
-    expect((await listCounts()).status).toBe(403);
+    expect((await listCounts(req("GET", "/api/inventory/counts"))).status).toBe(403);
     expect(
       (await applyCount(req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }), ctx(count.id))).status,
     ).toBe(403);
 
     session.user = manager;
-    expect(await (await listCounts()).json()).toHaveLength(1);
+    expect(await (await listCounts(req("GET", "/api/inventory/counts"))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 50,
+    });
+    expect((await (await listCounts(req("GET", "/api/inventory/counts?page=2&size=1"))).json()).rows).toEqual([]);
+    expect((await listCounts(req("GET", "/api/inventory/counts?size=500"))).status).toBe(400);
     const applied = await applyCount(
       req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }),
       ctx(count.id),
@@ -761,7 +779,7 @@ describe("supplier and bank routes", () => {
     );
     expect(created.status).toBe(201);
     const supplier = await created.json();
-    expect(await (await listSuppliers()).json()).toHaveLength(1);
+    expect(await (await listSuppliers(req("GET", "/api/suppliers"))).json()).toMatchObject({ total: 1 });
     const saved = await updateSupplier(
       req("PATCH", `/api/suppliers/${supplier.id}`, { name: "Amo Byng Ltd", version: supplier.version }),
       ctx(supplier.id),
@@ -780,7 +798,7 @@ describe("supplier and bank routes", () => {
     ).toBe(400);
 
     session.user = { ...manager, role: "staff" };
-    expect((await listSuppliers()).status).toBe(403);
+    expect((await listSuppliers(req("GET", "/api/suppliers"))).status).toBe(403);
     expect((await listBanks()).status).toBe(403);
     session.user = manager;
     expect((await deleteSupplier(req("DELETE", `/api/suppliers/${supplier.id}`), ctx(supplier.id))).status).toBe(204);
@@ -852,7 +870,15 @@ describe("expense, payment and upload routes", () => {
     expect((await checkPayout(req("POST", "/api/payouts/nope/check"), ctx("nope"))).status).toBe(404);
     expect(
       await (await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts`), ctx(expense.id))).json(),
-    ).toHaveLength(1);
+    ).toMatchObject({ rows: [{ id: payout.id }], total: 1, page: 1, size: 50 });
+    expect(
+      await (
+        await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts?page=2&size=1`), ctx(expense.id))
+      ).json(),
+    ).toEqual({ rows: [], total: 1, page: 2, size: 1 });
+    expect(
+      (await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts?size=500`), ctx(expense.id))).status,
+    ).toBe(400);
 
     const cash = await (
       await createExpense(req("POST", "/api/expenses", { ...body, requestId: undefined, supplierId: null }))
@@ -920,7 +946,20 @@ describe("equipment routes", () => {
     const created = await createAsset(req("POST", "/api/assets", body));
     expect(created.status).toBe(201);
     const asset = await created.json();
-    expect(await (await listAssets()).json()).toHaveLength(1);
+    expect(await (await listAssets(req("GET", "/api/assets"))).json()).toMatchObject({
+      rows: [{ id: asset.id }],
+      total: 1,
+      page: 1,
+      size: 50,
+      totals: { inUse: 1 },
+    });
+    expect(await (await listAssets(req("GET", "/api/assets?page=2&size=1"))).json()).toMatchObject({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listAssets(req("GET", "/api/assets?size=0"))).status).toBe(400);
     const saved = await updateAsset(
       req("PATCH", `/api/assets/${asset.id}`, { ...body, notes: "Shed", version: 0 }),
       ctx(asset.id),
@@ -949,7 +988,7 @@ describe("equipment routes", () => {
     );
     expect((await sold.json()).status).toBe("scrapped");
     session.user = { ...manager, role: "staff" };
-    expect((await listAssets()).status).toBe(403);
+    expect((await listAssets(req("GET", "/api/assets"))).status).toBe(403);
     session.user = manager;
     // Its purchase is in spending: it goes when that expense is deleted, not on its own.
     expect((await deleteAsset(req("DELETE", `/api/assets/${asset.id}`), ctx(asset.id))).status).toBe(409);
@@ -1031,8 +1070,18 @@ describe("repeat routes", () => {
         repeat: true,
       }),
     );
-    const [repeat] = await (await listRecurring()).json();
+    const listed = await (await listRecurring(req("GET", "/api/recurring"))).json();
+    expect(listed).toMatchObject({ total: 1, page: 1, size: 50, monthlyKobo: 5_000_000 });
+    const [repeat] = listed.rows;
     expect(repeat.description).toBe("Rent");
+    expect(await (await listRecurring(req("GET", "/api/recurring?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+      monthlyKobo: 5_000_000,
+    });
+    expect((await listRecurring(req("GET", "/api/recurring?page=0"))).status).toBe(400);
     const saved = await updateRecurring(req("PATCH", `/api/recurring/${repeat.id}`, { active: false }), ctx(repeat.id));
     expect((await saved.json()).active).toBe(false);
     expect(
@@ -1044,7 +1093,7 @@ describe("repeat routes", () => {
       ).status,
     ).toBe(200);
     session.user = { ...manager, role: "staff" };
-    expect((await listRecurring()).status).toBe(403);
+    expect((await listRecurring(req("GET", "/api/recurring"))).status).toBe(403);
   });
 });
 
@@ -1171,10 +1220,21 @@ describe("employee routes", () => {
         )
       ).status,
     ).toBe(400);
-    expect(await (await listEmployees()).json()).toMatchObject([{ id: musa.id }]);
+    // A page of people: those who left only when asked for.
+    expect(await (await listEmployees(req("GET", "/api/employees"))).json()).toMatchObject({ rows: [], total: 0 });
+    expect(await (await listEmployees(req("GET", "/api/employees?left=1&size=10"))).json()).toEqual({
+      rows: [expect.objectContaining({ id: musa.id })],
+      total: 1,
+      page: 1,
+      size: 10,
+    });
+    const tooMany = await listEmployees(req("GET", "/api/employees?size=201"));
+    expect(tooMany.status).toBe(400);
+    expect((await tooMany.json()).error).toMatchObject({ field: "size" });
+    expect((await listEmployees(req("GET", "/api/employees?page=0"))).status).toBe(400);
     expect((await deleteEmployee(req("DELETE", `/api/employees/${musa.id}`), ctx(musa.id))).status).toBe(204);
     await signInAs("staff");
-    expect((await listEmployees()).status).toBe(403);
+    expect((await listEmployees(req("GET", "/api/employees"))).status).toBe(403);
     expect((await createEmployee(req("POST", "/api/employees", {}))).status).toBe(403);
   });
 });
@@ -1212,10 +1272,20 @@ describe("advance routes", () => {
     const given = await createAdvance(req("POST", "/api/advances", { employeeId: musa.id, amountKobo: 1_000_000 }));
     expect(given.status).toBe(201);
     const advance = await given.json();
-    expect(await (await listAdvances(req("GET", `/api/advances?employeeId=${musa.id}`))).json()).toMatchObject([
-      { id: advance.id },
-    ]);
-    expect(await (await listAdvances(req("GET", "/api/advances"))).json()).toHaveLength(1);
+    expect(await (await listAdvances(req("GET", `/api/advances?employeeId=${musa.id}`))).json()).toMatchObject({
+      rows: [{ id: advance.id }],
+      total: 1,
+    });
+    expect(
+      await (await listAdvances(req("GET", `/api/advances?employeeId=${new Types.ObjectId()}`))).json(),
+    ).toMatchObject({ rows: [], total: 0 });
+    expect(await (await listAdvances(req("GET", "/api/advances?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listAdvances(req("GET", "/api/advances?page=x"))).status).toBe(400);
     expect((await createAdvance(new Request(`${BASE}/api/advances`, { method: "POST", body: "{oops" }))).status).toBe(
       400,
     );
@@ -1266,11 +1336,17 @@ describe("payroll routes", () => {
     );
     expect((await (await getRun(req("GET", `/api/payroll/${run.id}`), ctx(run.id))).json()).id).toBe(run.id);
     expect((await getRun(req("GET", "/api/payroll/x"), ctx(String(new Types.ObjectId())))).status).toBe(404);
-    expect(await (await listRuns()).json()).toHaveLength(1);
+    expect(await (await listRuns(req("GET", "/api/payroll?size=5"))).json()).toMatchObject({
+      rows: [{ id: run.id }],
+      total: 1,
+      page: 1,
+      size: 5,
+    });
+    expect((await listRuns(req("GET", "/api/payroll?size=0"))).status).toBe(400);
     expect((await deleteRun(req("DELETE", `/api/payroll/${run.id}`), ctx(run.id))).status).toBe(204);
     expect((await startRun(new Request(`${BASE}/api/payroll`, { method: "POST", body: "{oops" }))).status).toBe(201);
     session.user = { ...owner, role: "staff" };
-    expect((await listRuns()).status).toBe(403);
+    expect((await listRuns(req("GET", "/api/payroll"))).status).toBe(403);
     expect((await startRun(req("POST", "/api/payroll", {}))).status).toBe(403);
   });
 });
@@ -1405,14 +1481,16 @@ describe("contract routes", () => {
     ).toBe(409);
     session.user = { ...session.user!, role: "sales" };
     expect((await (await endContract(req("POST", "/x", {}), ctx(draft.id))).json()).status).toBe("terminated");
-    expect(await (await listContracts(req("GET", `/api/contracts?customerId=${customer.id}`))).json()).toHaveLength(1);
+    expect(await (await listContracts(req("GET", `/api/contracts?customerId=${customer.id}`))).json()).toMatchObject({
+      total: 1,
+    });
     const other = await (
       await createContract(req("POST", "/x", { ...terms, startDate: "2027-11-01", endDate: "2028-10-31" }))
     ).json();
     expect((await deleteContract(req("DELETE", "/x"), ctx(other.id))).status).toBe(204);
     const t = await createTemplate(req("POST", "/x", { ...terms, name: "Weekly birds", months: 6 }));
     expect(t.status).toBe(201);
-    expect(await (await listTemplates()).json()).toHaveLength(1);
+    expect(await (await listTemplates(req("GET", "/api/contract-templates"))).json()).toMatchObject({ total: 1 });
     expect((await deleteTemplate(req("DELETE", "/x"), ctx((await t.json()).id))).status).toBe(204);
     for (const bad of [createContract, createTemplate])
       expect((await bad(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);

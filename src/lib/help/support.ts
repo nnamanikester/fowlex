@@ -9,6 +9,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendFowlexTemplate } from "@/lib/emails/send";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { supportArrived, supportReceived } from "@/lib/emails/templates";
 import { BusinessModel } from "@/models/business";
 import { nextPlatformSequence } from "@/models/counter";
@@ -243,18 +244,38 @@ export function isScreenshot(file: unknown) {
   return file instanceof File && ["image/jpeg", "image/png", "image/webp"].includes(file.type);
 }
 
-/** This person's own conversations with Fowlex in this business, newest first. */
-export async function myThreads(user: CurrentUser): Promise<MyThread[]> {
+/** Conversations a page: each is a whole thread. */
+export const MY_THREADS_PAGE = 20;
+
+/** A page of a person's conversations, and how many of Fowlex's replies they haven't read in all. */
+export type MyThreads = Paged<MyThread> & { unread: number };
+
+/** This person's own conversations with Fowlex in this business, newest first, a page at a time. */
+export async function myThreads(
+  user: CurrentUser,
+  ask: PageAsk = { page: 1, size: MY_THREADS_PAGE },
+): Promise<MyThreads> {
   asker(user);
   await connectDb();
-  const rows = await SupportRequestModel.find(
-    { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) },
-    { number: 1, topic: 1, status: 1, page: 1, createdAt: 1, messages: 1, personSeenAt: 1 },
-  )
-    .sort({ lastMessageAt: -1 })
-    .limit(50)
-    .lean<Stored[]>();
-  return rows.map(myThread);
+  const filter = { businessId: user.businessId, accountId: new Types.ObjectId(user.accountId) };
+  const [rows, total, unread] = await Promise.all([
+    SupportRequestModel.find(filter, {
+      number: 1,
+      topic: 1,
+      status: 1,
+      page: 1,
+      createdAt: 1,
+      messages: 1,
+      personSeenAt: 1,
+    })
+      .sort({ lastMessageAt: -1, _id: -1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean<Stored[]>(),
+    SupportRequestModel.countDocuments(filter),
+    unreadReplies(user),
+  ]);
+  return { ...pagedOf(rows.map(myThread), total, ask), unread };
 }
 
 /** How many of Fowlex's replies this person hasn't read yet, for the Help menu's badge. */

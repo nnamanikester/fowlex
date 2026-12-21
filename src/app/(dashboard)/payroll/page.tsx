@@ -7,12 +7,14 @@ import { RequireFeature } from "../_components/require-feature";
 import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { listRuns } from "@/lib/payroll/service";
-import { loadEmployees, requestToday } from "@/lib/page-data";
+import { listRuns, startablePeriods } from "@/lib/payroll/service";
+import { requestToday } from "@/lib/page-data";
+import { pageOfQuery } from "@/lib/paging";
+import { peopleSummary } from "@/lib/people/service";
 
 export const metadata: Metadata = { title: "Payroll" };
 
-export default function PayrollPage() {
+export default function PayrollPage({ searchParams }: PageProps<"/payroll">) {
   return (
     <RequirePermission permission="payroll.read">
       <RequireFeature feature="payroll">
@@ -22,22 +24,27 @@ export default function PayrollPage() {
           description="Each month's pay, worked out from attendance, batches and advances."
         />
         <Suspense fallback={<PageSkeleton />}>
-          <Payroll />
+          <Payroll searchParams={searchParams} />
         </Suspense>
       </RequireFeature>
     </RequirePermission>
   );
 }
 
-async function Payroll() {
+async function Payroll({ searchParams }: Pick<PageProps<"/payroll">, "searchParams">) {
+  const query = await searchParams;
   const user = await requireUser();
   const now = await requestToday();
-  const [runs, employees] = await Promise.all([listRuns(user.businessId), loadEmployees(user.businessId)]);
+  const [runs, startable, people] = await Promise.all([
+    listRuns(user.businessId, pageOfQuery(query)),
+    startablePeriods(user.businessId, now),
+    peopleSummary(user.businessId),
+  ]);
   return (
     <PayrollBoard
       runs={runs}
-      hasPeople={employees.some((e) => e.status === "active")}
-      today={now}
+      startable={startable}
+      hasPeople={people.working > 0}
       canStart={can(user.role, "people.write")}
     />
   );
