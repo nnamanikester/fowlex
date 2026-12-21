@@ -236,7 +236,9 @@ export function SubscriptionsDesk({
       ),
       csv: (r) => r.monthlyKobo / 100,
       align: "right",
-      total: (rows) => naira(rows.reduce((n, r) => n + r.monthlyKobo, 0)),
+      // Every subscription shown, from the server, not only this page.
+      total: () => naira(data?.strip.mrrKobo ?? 0),
+      totalCsv: () => (data?.strip.mrrKobo ?? 0) / 100,
     },
     {
       id: "pays",

@@ -62,6 +62,7 @@ function server(rows = ROWS, total = rows.length) {
           size: 50,
           counts: COUNTS,
           plans: ["Growth"],
+          totals: { mrrKobo: 600_000_000 },
         }),
       );
     }),
@@ -122,6 +123,8 @@ describe("the console's businesses list (plan step 7.2)", () => {
     await waitFor(() => expect(asked).toEqual(["/api/businesses?view=at_risk&page=2&size=50"]));
     const pages = await screen.findByRole("navigation", { name: "Pages" });
     expect(within(pages).getByText("51–100")).toBeTruthy();
+    // The totals row is all 120 that match, from the server, not the two on this page.
+    expect(within(screen.getByRole("table", { name: "Businesses" })).getByText("₦6,000,000.00")).toBeTruthy();
     expect(within(pages).getByText("120")).toBeTruthy();
     fireEvent.click(within(pages).getByRole("button", { name: /Next/ }));
     expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk&page=3", { scroll: false });
