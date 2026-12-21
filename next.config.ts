@@ -6,8 +6,18 @@ import { headerRules } from "./src/lib/security/headers";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
-  // The PDF fonts are read from disk at runtime (src/lib/pdf.ts): ship them with every route.
-  outputFileTracingIncludes: { "/**": ["./src/lib/pdf-fonts/*.ttf"] },
+  // Read from disk at runtime, so shipped with the routes that read them: the PDF fonts
+  // (src/lib/pdf.ts) everywhere; for the marketing site, its share images' fonts, pictures and logo
+  // (src/lib/site/og.tsx) and the terms and privacy policy (src/lib/site/legal.ts).
+  outputFileTracingIncludes: {
+    "/**": ["./src/lib/pdf-fonts/*.ttf"],
+    "/site/**": [
+      "./src/lib/site/fonts/*.ttf",
+      "./src/lib/site/og/*.jpg",
+      "./public/brand/fowlex-logo-horizontal-color.svg",
+      "./docs/legal/*.md",
+    ],
+  },
   partialPrefetching: true,
   // Pictures as AVIF where the browser takes it (about a third smaller than WebP), else WebP: the
   // marketing site's farm on mobile data, and the app's screenshots.

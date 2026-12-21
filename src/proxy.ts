@@ -29,6 +29,8 @@ const PUBLIC = [
   "/api/public",
   // For the uptime monitor: is the app up and its database answering (no secrets).
   "/api/healthz",
+  // Search engines: nothing here is for them (src/app/robots.ts).
+  "/robots.txt",
 ];
 /** Where customers may go, and nobody else. */
 const PORTAL = ["/portal", "/api/portal"];
@@ -93,7 +95,9 @@ function siteProxy(request: NextRequest) {
   const host = hostOfRequest(request);
   if (isWwwHost(host)) return NextResponse.redirect(new URL(pathname + search, SITE_URL), 308);
   if (pathname === "/api" || pathname.startsWith("/api/")) return notFound(pathname, request);
-  const response = NextResponse.rewrite(new URL(`/site${pathname === "/" ? "" : pathname}${search}`, request.url));
+  // Next's own files for the site's pages (share images) already name /site: served as they are.
+  const target = under(pathname, SITE) ? pathname : `/site${pathname === "/" ? "" : pathname}`;
+  const response = NextResponse.rewrite(new URL(`${target}${search}`, request.url));
   if (!isIndexedHost(host)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
@@ -165,8 +169,8 @@ export const config = {
   // The app's manifest, icons and service worker load for anyone (a phone installs it before signing in);
   // so do the help guides' committed screenshots (public/help/shots), nothing private in them, and the
   // marketing site's 3D (public/3d: models, the Basis transcoder, their credits) and its pictures
-  // (public/marketing), which every host serves as they are.
+  // (public/marketing), which every host serves as they are; and Vercel's analytics (/_vercel).
   matcher: [
-    "/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|help/shots/|3d/|marketing/|sw.js|manifest.webmanifest).*)",
+    "/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|help/shots/|3d/|marketing/|_vercel/|sw.js|manifest.webmanifest).*)",
   ],
 };

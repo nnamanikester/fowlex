@@ -6,6 +6,7 @@ import { COMPANY } from "@/lib/site/company";
 import { signUpUrl } from "@/lib/site/links";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/about" },
   title: "About",
   description: "Fowlex was built on a Nigerian broiler farm to keep its own records, and now runs other farms too.",
 };

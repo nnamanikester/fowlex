@@ -1,15 +1,20 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { JsonLd } from "@/components/site/json-ld";
 import { ProductShot } from "@/components/site/product-shot";
 import { jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
 import { planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
+import { softwareLd } from "@/lib/site/seo";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
 
@@ -319,6 +324,7 @@ export async function PlansTeaser() {
   if (!cards.length) return null;
   return (
     <section className="s-section s-teaser" aria-labelledby="plans-title">
+      <JsonLd data={softwareLd(plans)} />
       <div className="s-wrap">
         <div className="s-teaser-head">
           <h2 className="s-h2" id="plans-title">

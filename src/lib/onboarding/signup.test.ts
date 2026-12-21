@@ -8,6 +8,7 @@ import { outbox } from "@/lib/email";
 import { createPlan } from "@/lib/plans/service";
 import { acceptInvite, inviteUser } from "@/lib/users/service";
 import { AccountModel } from "@/models/account";
+import { OnboardingModel } from "@/models/onboarding";
 import { AuditLogModel } from "@/models/audit-log";
 import { BusinessModel } from "@/models/business";
 import { FarmModel } from "@/models/farm";
@@ -106,10 +107,15 @@ describe("signing up", () => {
     await expect(inviteUser(owner, { email: "musa@farm.ng", role: "manager" }, ORIGIN)).resolves.toHaveProperty("id");
   });
 
-  it("keeps the account, the terms agreed to and the plan the link named, and emails the code", async () => {
+  it("keeps the account, the terms agreed to, the plan the link named and where it came from, and emails the code", async () => {
     await starter({ name: "Growth", isDefault: false });
     const account = await signUp(
-      { ...ADA, plan: "growth", interval: "yearly" },
+      {
+        ...ADA,
+        plan: "growth",
+        interval: "yearly",
+        source: { utm_source: "whatsapp", utm_campaign: "launch", evil: "x" },
+      },
       { origin: ORIGIN, ip: "1.2.3.4", userAgent: "Phone", now: NOW },
     );
     expect(await AccountModel.findById(account._id).lean()).toMatchObject({
@@ -130,6 +136,11 @@ describe("signing up", () => {
       answers: { plan: "growth", interval: "yearly", keeps: [] },
       step: "code",
       businessMade: false,
+    });
+    // The campaign tags on the link they came by, and nothing else.
+    expect((await OnboardingModel.findOne({ accountId: account._id }).lean())!.source).toEqual({
+      utm_source: "whatsapp",
+      utm_campaign: "launch",
     });
     expect(lastEmail()).toMatchObject({
       to: "ada@gmail.com",

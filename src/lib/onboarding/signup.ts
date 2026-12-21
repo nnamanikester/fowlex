@@ -32,6 +32,7 @@ import { PlanModel } from "@/models/plan";
 import { SettingsModel } from "@/models/settings";
 import { TermsAcceptanceModel } from "@/models/terms-acceptance";
 import { UserModel } from "@/models/user";
+import { sourceOf } from "./source";
 
 /** Where a sign-up came from, kept with the terms they agreed to. */
 export type Origin = { origin: string; ip?: string; userAgent?: string; now?: Date };
@@ -125,7 +126,14 @@ export async function signUp(input: Record<string, unknown>, from: Origin) {
         { session },
       );
       await OnboardingModel.create(
-        [{ accountId: account._id, answers: { plan, interval: intervalOf(input.interval) }, step: "code" }],
+        [
+          {
+            accountId: account._id,
+            answers: { plan, interval: intervalOf(input.interval) },
+            source: sourceOf(input.source),
+            step: "code",
+          },
+        ],
         { session },
       );
       return account;

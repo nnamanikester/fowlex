@@ -7,6 +7,7 @@ import { JOBS } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/features" },
   title: "Features",
   description:
     "Everything Fowlex does for a poultry business: batches and the daily log, stock and feed, sales and invoices, payments, staff and payroll, reports, layers and the hatchery.",
