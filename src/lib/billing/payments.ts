@@ -12,6 +12,7 @@ import { type Verified, verifyPayment } from "./paystack";
 import type { Price } from "./price";
 import { type Interval, periodEnd } from "./status";
 import { moveSubscription, setSubscriptionPlan, subscriptionOf } from "./subscriptions";
+import { noteHealth } from "@/lib/admin/businesses";
 import { connectDb, withTransaction } from "@/lib/db";
 import { ALL_BUSINESSES, inBusiness } from "@/lib/tenancy/context";
 import { type BillingPayment, BillingPaymentModel } from "@/models/billing-payment";
@@ -209,6 +210,8 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
         console.error("[billing] posting to the platform wallet", payment.reference, error),
       );
     }
+    // How it stands in the console's Businesses list: its last charge was paid.
+    if (applied && payment.kind === "subscription") await noteHealth(businessId, now);
     return applied ? ("success" as const) : ((await statusOf(payment)) ?? "pending");
   }
   if (verified && FAILED.includes(verified.status)) {
@@ -216,6 +219,7 @@ export async function recordVerified(payment: PaymentDoc, verified: Verified | n
       { _id: payment._id, businessId, status: "pending" },
       { $set: { status: "failed", failure: verified.message || verified.status, channel: verified.channel } },
     );
+    if (payment.kind === "subscription") await noteHealth(businessId, now);
     return "failed" as const;
   }
   return "pending" as const;

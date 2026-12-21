@@ -76,6 +76,15 @@ describe("the businesses routes", () => {
     expect((await (await list(json("GET", "/api/businesses?q=.*"))).json()).businesses).toEqual([]);
   });
 
+  it("answer a page of businesses with the total, and refuse a page that can't be", async () => {
+    await businesses();
+    await signInAs("read_only");
+    const second = await (await list(json("GET", "/api/businesses?page=2&size=1"))).json();
+    expect(second).toMatchObject({ total: 2, page: 2, size: 1, counts: { all: 2 } });
+    expect(second.businesses.map((b: { name: string }) => b.name)).toEqual(["Harbour Birds"]);
+    expect((await list(json("GET", "/api/businesses?size=500"))).status).toBe(400);
+  });
+
   it("let staff with features.override switch payroll on for a Starter business, with a reason, and audit it", async () => {
     const { harbour } = await businesses();
     await signInAs("super_admin");

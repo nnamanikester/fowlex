@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Types } from "mongoose";
+
 import { platformSettings } from "./platform";
 import { type Price, type PriceDeal, priceOf } from "./price";
 import type { Interval, SubscriptionStatus } from "./status";
@@ -49,15 +51,19 @@ export type BookEntry = {
 /**
  * Every subscription priced at `now` in one pass (src/lib/billing/price.ts priceOf): its plan
  * version, the deal in force then, and VAT now, as quoteFor would price each one, without a query
- * for each. Fowlex's own, across businesses.
+ * for each. Fowlex's own, across businesses; or only `businessIds`' (a page of a list).
  */
-export async function subscriptionBook(now = new Date()): Promise<BookEntry[]> {
+export async function subscriptionBook(
+  now = new Date(),
+  { businessIds }: { businessIds?: Types.ObjectId[] } = {},
+): Promise<BookEntry[]> {
   await connectDb();
   return asPlatform(async () => {
     const [subs, versions, deals, settings] = await Promise.all([
-      SubscriptionModel.find({}).lean(),
+      SubscriptionModel.find(businessIds ? { businessId: { $in: businessIds } } : {}).lean(),
       PlanModel.find({}).lean(),
       DealModel.find({
+        ...(businessIds && { businessId: { $in: businessIds } }),
         startsAt: { $lte: now },
         $and: [
           { $or: [{ endsAt: null }, { endsAt: { $gt: now } }] },

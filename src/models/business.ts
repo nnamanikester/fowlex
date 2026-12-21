@@ -56,12 +56,38 @@ const schema = new Schema({
    * by Fowlex, a script, a test, or before sign-up; the setup migration) is set up already.
    */
   setupDoneAt: { type: Date },
+  /**
+   * Its health, for the console's Businesses list to filter and count in the database
+   * (src/lib/admin/businesses.ts refreshHealth): what can't be read cheaply from another record
+   * at query time. Its subscription's status, its plan and its owners are read live; these are
+   * worked out from its payments and its people's activity, when a payment settles or fails and
+   * again every day (the billing job). Null until first worked out.
+   */
+  health: {
+    type: new Schema(
+      {
+        /** Its latest subscription charge that settled: paid, failed, or none yet. */
+        lastCharge: { type: String, enum: ["paid", "failed", null], default: null },
+        /** Its people did less than half as much in the last 14 days as in the 14 before. */
+        useFalling: { type: Boolean, default: false },
+        /** When it was worked out. */
+        at: { type: Date, required: true },
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (b) => String(b.name) } });
 // A business sees only itself; finding one by its slug or for the admin is a deliberate act.
 schema.plugin(tenantGuard, { key: "_id" });
 schema.index({ slug: 1 }, { unique: true });
 schema.index({ status: 1, createdAt: -1 });
+// The console's Businesses list: by name, in each view (src/lib/admin/businesses.ts).
+schema.index({ name: 1 });
+schema.index({ status: 1, name: 1 });
+schema.index({ "health.lastCharge": 1, name: 1 });
+schema.index({ "health.useFalling": 1, name: 1 });
 
 export type Business = InferSchemaType<typeof schema> & Omit<Base, "farmId" | "businessId">;
 export type BusinessDocument = HydratedDocument<Business, SoftDeleteMethods>;

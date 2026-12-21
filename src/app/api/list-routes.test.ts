@@ -135,7 +135,6 @@ const BY_CURSOR: Record<string, string> = {
  * the test fails if one here already pages, so the list only shrinks.
  */
 const NOT_YET: string[] = [
-  "admin/businesses",
   "admin/businesses/[id]/timeline",
   "admin/data-requests",
   "admin/help",
@@ -208,6 +207,7 @@ describe("list APIs (7.12)", () => {
       expect.arrayContaining([
         "admin/announcements",
         "admin/audit",
+        "admin/businesses",
         "admin/deals",
         "admin/support",
         "admin/withdrawals/desk",

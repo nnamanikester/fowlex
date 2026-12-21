@@ -48,13 +48,22 @@ const ROWS = [
 ];
 const COUNTS = { all: 2, past_due: 1, trialing: 0, at_risk: 1, suspended: 1 };
 
-function server(rows = ROWS) {
+function server(rows = ROWS, total = rows.length) {
   const asked: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) => {
       asked.push(path);
-      return new Response(JSON.stringify({ businesses: rows, counts: COUNTS, plans: ["Growth"] }));
+      return new Response(
+        JSON.stringify({
+          businesses: rows,
+          total,
+          page: Number(new URL(path, "http://console").searchParams.get("page") ?? 1),
+          size: 50,
+          counts: COUNTS,
+          plans: ["Growth"],
+        }),
+      );
     }),
   );
   return asked;
@@ -65,7 +74,7 @@ describe("the console's businesses list (plan step 7.2)", () => {
     const asked = server();
     render(<BusinessList />);
     const table = await screen.findByRole("table", { name: "Businesses" });
-    expect(asked).toEqual(["/api/businesses"]);
+    expect(asked).toEqual(["/api/businesses?size=50"]);
     const harbour = within(table).getAllByRole("row", { name: "Open Harbour Birds" })[0];
     expect(within(harbour).getByText("chika@harbour.ng")).toBeTruthy();
     expect(within(harbour).getByText("Payment due")).toBeTruthy();
@@ -99,11 +108,47 @@ describe("the console's businesses list (plan step 7.2)", () => {
     nav.query = "view=past_due&status=grace";
     const asked = server([]);
     render(<BusinessList />);
-    await waitFor(() => expect(asked).toEqual(["/api/businesses?view=past_due&status=grace"]));
+    await waitFor(() => expect(asked).toEqual(["/api/businesses?view=past_due&status=grace&size=50"]));
     expect(await screen.findAllByText("Nothing matches these filters.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Past due/ }).getAttribute("aria-pressed")).toBe("false");
     // The status filter shows what it's set to.
     expect(screen.getByRole("button", { name: "Subscription: Payment overdue" })).toBeTruthy();
+  });
+
+  it("reads a page at a time: the page in the address, Next and Previous, and how many in all", async () => {
+    nav.query = "view=at_risk&page=2";
+    const asked = server(ROWS, 120);
+    render(<BusinessList />);
+    await waitFor(() => expect(asked).toEqual(["/api/businesses?view=at_risk&page=2&size=50"]));
+    const pages = await screen.findByRole("navigation", { name: "Pages" });
+    expect(within(pages).getByText("51–100")).toBeTruthy();
+    expect(within(pages).getByText("120")).toBeTruthy();
+    fireEvent.click(within(pages).getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk&page=3", { scroll: false });
+    fireEvent.click(within(pages).getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk", { scroll: false });
+    // A new filter starts again at the first page, keeping the view.
+    fireEvent.click(screen.getByRole("button", { name: "Plan: Any" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Growth/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk&plan=Growth", { scroll: false });
+  });
+
+  it("searches on the server, the search kept in the address with the view", async () => {
+    nav.query = "view=trialing&q=harb";
+    const asked = server();
+    render(<BusinessList />);
+    await waitFor(() => expect(asked).toEqual(["/api/businesses?view=trialing&q=harb&size=50"]));
+    const box = screen.getByRole("searchbox", { name: "Search businesses" }) as HTMLInputElement;
+    expect(box.value).toBe("harb");
+    fireEvent.change(box, { target: { value: "chika " } });
+    await waitFor(() =>
+      expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=trialing&q=chika", { scroll: false }),
+    );
+    // Choosing a view keeps the search.
+    fireEvent.click(within(screen.getByRole("group", { name: "Views" })).getByRole("button", { name: /^All/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses?q=harb", { scroll: false });
+    fireEvent.change(box, { target: { value: "" } });
+    await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=trialing", { scroll: false }));
   });
 
   it("says what went wrong when the list can't be read", async () => {

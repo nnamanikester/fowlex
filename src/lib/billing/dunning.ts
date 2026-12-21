@@ -4,6 +4,7 @@ import "server-only";
 
 import { platformSettings } from "./platform";
 import { moveSubscription, subscriptionOf } from "./subscriptions";
+import { noteHealth } from "@/lib/admin/businesses";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
@@ -68,6 +69,8 @@ export async function onChargeFailed(
   await connectDb();
   const sub = await subscriptionOf(businessId);
   if (!sub) return null;
+  // Its last charge failed: at risk in the console's Businesses list.
+  await noteHealth(businessId, now);
   const tell = (nextTry: string | null, readOnlyOn: string | null) =>
     tellOwners(
       businessId,
