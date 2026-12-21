@@ -35,7 +35,7 @@ export type Column<T> = {
   /** Numbers and money align right, with tabular figures. */
   align?: "left" | "right";
   /** Hidden below this breakpoint in the table, so the essentials fit; phone cards show it. */
-  hideBelow?: "sm" | "md" | "lg";
+  hideBelow?: "sm" | "md" | "lg" | "xl";
   /** Its total over every row the search keeps, in the totals row (and `totalCsv` in the CSV). */
   total?: (rows: T[]) => React.ReactNode;
   totalCsv?: (rows: T[]) => CsvValue;
@@ -46,7 +46,12 @@ export type Column<T> = {
   className?: string;
 };
 
-const HIDE = { sm: "hidden sm:table-cell", md: "hidden md:table-cell", lg: "hidden lg:table-cell" } as const;
+const HIDE = {
+  sm: "hidden sm:table-cell",
+  md: "hidden md:table-cell",
+  lg: "hidden lg:table-cell",
+  xl: "hidden xl:table-cell",
+} as const;
 
 /**
  * The list every page uses: search, sortable headers, room for filters, columns to show or hide
@@ -147,7 +152,9 @@ export function DataTable<T>({
     // `defaults` only changes with the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);
-  const visible = columns.filter((c, i) => i === 0 || !hidden.has(c.id));
+  // The column the server sorts by always shows, so its arrow says what order the rows are in.
+  const sortedBy = server?.sort?.id;
+  const visible = columns.filter((c, i) => i === 0 || c.id === sortedBy || !hidden.has(c.id));
   const [densityStored, storeDensity] = useStored(`fowlex:density:${label}`, initialDensity);
   const compact = densityStored === "compact";
   const toggle = (id: string) => {

@@ -394,6 +394,8 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     const strip = within(screen.getByRole("region", { name: "What's shown, at a glance" }));
     expect(strip.getByText("130")).toBeTruthy();
     expect(strip.getByText("₦6,500,000")).toBeTruthy();
+    // So is the table's totals row.
+    expect(within(screen.getByRole("table", { name: "Subscriptions" })).getByText("₦6,500,000")).toBeTruthy();
     const pages = screen.getByRole("navigation", { name: "Pages" });
     expect(within(pages).getByText("51–100")).toBeTruthy();
     fireEvent.click(within(pages).getByRole("button", { name: /Next/ }));

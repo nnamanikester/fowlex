@@ -26,6 +26,10 @@ async function visit(path: string, role?: Role) {
 }
 
 describe("proxy", () => {
+  it("lets the uptime monitor reach the health check, signed out", async () => {
+    expect((await visit("/api/healthz")).passes).toBe(true);
+  });
+
   it("refuses a change sent from another site, fowlex.com included, and lets this host's and origin-less ones through", async () => {
     const send = (origin?: string, method = "POST") =>
       proxy(
@@ -161,6 +165,8 @@ describe("the admin console's host", () => {
     expect((await onAdmin("/api/sign-in", { method: "POST" })).rewrite).toBe("/api/admin/sign-in");
     expect((await onAdmin("/api/sign-in/code", { method: "POST" })).rewrite).toBe("/api/admin/sign-in/code");
     expect((await onAdmin("/api/session/expired")).rewrite).toBe("/api/admin/session/expired");
+    // The uptime monitor watches the console's host too, signed out.
+    expect((await onAdmin("/api/healthz")).rewrite).toBe("/api/admin/healthz");
     expect(await onAdmin("/audit?q=1")).toMatchObject({ status: 307, location: "/sign-in?redirect=%2Faudit%3Fq%3D1" });
     expect((await onAdmin("/")).location).toBe("/sign-in");
     expect((await onAdmin("/api/staff")).status).toBe(401);

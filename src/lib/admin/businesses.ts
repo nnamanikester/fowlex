@@ -2,7 +2,7 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { subscriptionBook } from "@/lib/billing/book";
+import { earningOf, subscriptionBook } from "@/lib/billing/book";
 import { type Interval, isPastDue, PAST_DUE_STATUSES, type SubscriptionStatus } from "@/lib/billing/status";
 import { connectDb } from "@/lib/db";
 import type { DirectorySort } from "./directory-sorts";
@@ -314,24 +314,31 @@ export const DIRECTORY_CSV = {
 /**
  * One page of the console's list for a query: `q` (name, short name, owner's name or email), a
  * `view` (DIRECTORY_VIEWS), a plan's name and a subscription status, in the order asked for (by
- * name unless asked); with the total, how many are in each view, and the plans businesses are on.
+ * name unless asked); with the total, how many are in each view, the plans businesses are on, and
+ * the totals row over every business that matches (what they bring in a month), not only the page.
  */
 export async function businessDirectory(query: Ask = {}, now: Date = new Date()) {
   const ask: PageAsk = { page: query.page ?? 1, size: query.size ?? PAGE_SIZE };
   await connectDb();
   return asPlatform(async () => {
     const { views, filter, order } = await directoryQuery(query);
-    const [businesses, total, counts, planIds] = await Promise.all([
+    const [businesses, total, counts, planIds, earning] = await Promise.all([
       BusinessModel.find(filter, LISTED).sort(order).skip(skipOf(ask)).limit(ask.size).lean<Listed[]>(),
       BusinessModel.countDocuments(filter),
       Promise.all(DIRECTORY_VIEWS.map(async (v) => [v, await BusinessModel.countDocuments(views[v])] as const)),
       BusinessModel.distinct("planId"),
+      // The totals row: what every business that matches brings in a month, not only this page.
+      (Object.keys(filter).length
+        ? BusinessModel.distinct("_id", filter).then((ids) => ({ businessId: { $in: ids } }))
+        : Promise.resolve({})
+      ).then((match) => earningOf(match, now)),
     ]);
     const plans = (await PlanModel.distinct("name", { _id: { $in: planIds.filter(Boolean) } })).sort();
     return {
       ...pagedOf(await rowsOf(businesses, now), total, ask),
       counts: Object.fromEntries(counts) as Record<DirectoryView, number>,
       plans: plans as string[],
+      totals: { mrrKobo: earning.mrrKobo },
     };
   });
 }
