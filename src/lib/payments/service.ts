@@ -11,7 +11,7 @@ import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { paymentReceipt, paymentReceivedTeam } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { chargesForBusiness } from "@/lib/money/schedule";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
@@ -77,19 +77,42 @@ export async function listPayments(
 }
 
 /** A page of an invoice's payments, newest first, counted in the database. */
-export async function pagePayments(businessId: string, invoiceId: string, ask: PageAsk): Promise<Paged<PaymentView>> {
+export async function pagePayments(
+  businessId: string,
+  invoiceId: string,
+  ask: PageAsk,
+  sort?: SortAsk<PaymentSort>,
+): Promise<Paged<PaymentView>> {
   await connectDb();
   if (!Types.ObjectId.isValid(invoiceId)) return pagedOf([], 0, ask);
   const filter = { businessId, invoiceId };
-  const [docs, total] = await Promise.all([
-    PaymentModel.find(filter)
-      .sort({ date: -1, _id: -1 })
-      .skip(skipOf(ask))
-      .limit(ask.size)
-      .lean() as unknown as Promise<Doc[]>,
+  const [rows, total] = await Promise.all([
+    paymentRows(businessId, invoiceId, ask, sort),
     PaymentModel.countDocuments(filter),
   ]);
-  return pagedOf(await views(businessId, docs), total, ask);
+  return pagedOf(rows, total, ask);
+}
+
+/** The payment columns the database can order by. */
+export const PAYMENT_SORTS = ["date", "amount", "method"] as const;
+export type PaymentSort = (typeof PAYMENT_SORTS)[number];
+const PAYMENT_SORT_FIELDS: Record<PaymentSort, string> = { date: "date", amount: "amountKobo", method: "method" };
+
+/** A batch of an invoice's payments in an order (newest first when unsaid): a page, or the CSV's. */
+export async function paymentRows(
+  businessId: string,
+  invoiceId: string,
+  ask: PageAsk,
+  sort?: SortAsk<PaymentSort>,
+): Promise<PaymentView[]> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(invoiceId)) return [];
+  const docs = (await PaymentModel.find({ businessId, invoiceId })
+    .sort(mongoSort(sort, PAYMENT_SORT_FIELDS, { date: -1, _id: -1 }))
+    .skip(skipOf(ask))
+    .limit(ask.size)
+    .lean()) as unknown as Doc[];
+  return views(businessId, docs);
 }
 
 /**

@@ -16,7 +16,8 @@ import { invoiceSent } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { naira, newDoc, pdfDay, type Tone } from "@/lib/pdf";
 import { kg, lineAmount } from "@/lib/sales/rules";
-import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import type { InvoiceSort } from "./rules";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { nextInvoiceNumber, readSettings } from "@/lib/settings/service";
 import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
@@ -177,6 +178,17 @@ export const INVOICE_SHOWS = ["unpaid", "overdue", "paid", "draft", "void"] as c
 export type InvoiceShow = (typeof INVOICE_SHOWS)[number];
 export const isInvoiceShow = (v: unknown): v is InvoiceShow => INVOICE_SHOWS.includes(v as InvoiceShow);
 
+export { INVOICE_SORTS, type InvoiceSort } from "./rules";
+const SORT_FIELDS: Record<InvoiceSort, string> = {
+  number: "number",
+  issued: "issueDate",
+  due: "dueDate",
+  total: "totalKobo",
+  paid: "paidKobo",
+};
+/** Newest first, the list's own order. */
+const NEWEST = { issueDate: -1, number: -1, _id: -1 } as const;
+
 export type InvoiceFilters = {
   customerId?: string;
   show?: InvoiceShow;
@@ -187,6 +199,8 @@ export type InvoiceFilters = {
   /** The period's invoices (issued from `from` to `to`), and every one still to be paid whatever its day. */
   from?: string;
   to?: string;
+  /** A column's order (`INVOICE_SORTS`), then `_id`; newest first when unsaid. */
+  sort?: SortAsk<InvoiceSort>;
 };
 
 /** Paid in full, as `invoiceStatus` says (not void, something to pay, all of it paid): in the query. */
@@ -252,16 +266,38 @@ export async function pageInvoices(
   await connectDb();
   const filter = await invoiceFilter(businessId, filters, today);
   if (!filter) return { ...pagedOf([], 0, ask), sums: NO_SUMS };
-  const [docs, total, sums] = await Promise.all([
-    InvoiceModel.find(filter)
-      .sort({ issueDate: -1, number: -1 })
-      .skip(skipOf(ask))
-      .limit(ask.size)
-      .lean() as unknown as Promise<Doc[]>,
+  const [rows, total, sums] = await Promise.all([
+    rowsOf(businessId, filter, filters.sort, ask, today),
     InvoiceModel.countDocuments(filter),
     sumsOf(filter),
   ]);
-  return { ...pagedOf(await views(businessId, docs, today), total, ask), sums };
+  return { ...pagedOf(rows, total, ask), sums };
+}
+
+async function rowsOf(
+  businessId: string,
+  filter: Record<string, unknown>,
+  sort: SortAsk<InvoiceSort> | undefined,
+  ask: PageAsk,
+  today: string,
+) {
+  const docs = (await InvoiceModel.find(filter)
+    .sort(mongoSort(sort, SORT_FIELDS, NEWEST))
+    .skip(skipOf(ask))
+    .limit(ask.size)
+    .lean()) as unknown as Doc[];
+  return views(businessId, docs, today);
+}
+
+/**
+ * Every invoice the filters, search and order match, read a batch at a time (for the CSV): the
+ * filters are worked out once, then each call reads one batch.
+ */
+export async function invoiceBatches(businessId: string, filters: InvoiceFilters, today = lagosToday()) {
+  await connectDb();
+  const filter = await invoiceFilter(businessId, filters, today);
+  return async (ask: PageAsk): Promise<InvoiceView[]> =>
+    filter ? rowsOf(businessId, filter, filters.sort, ask, today) : [];
 }
 
 /** The sums of every invoice that matches the filters (what's owed is `balanceKobo` of those unpaid). */

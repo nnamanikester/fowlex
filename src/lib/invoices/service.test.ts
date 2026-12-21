@@ -6,6 +6,8 @@ import {
   getInvoice,
   hasInvoices,
   invoicePdf,
+  INVOICE_SORTS,
+  invoiceBatches,
   invoiceSums,
   listInvoices,
   pageInvoices,
@@ -407,6 +409,48 @@ describe("invoice pages", () => {
       expect(numbers(page).sort(), show).toEqual(expected.sort());
       expect(expected.length, show).toBeGreaterThan(0);
     }
+  });
+
+  it("sorts every invoice by a column either way, ties by id, so pages never repeat or skip one", async () => {
+    const { owner } = await five();
+    const every = await InvoiceModel.find({ businessId: owner.businessId }).lean();
+    const field = { number: "number", issued: "issueDate", due: "dueDate", total: "totalKobo", paid: "paidKobo" };
+    for (const sort of INVOICE_SORTS)
+      for (const dir of [1, -1] as const) {
+        const key = field[sort] as keyof (typeof every)[number];
+        const expected = [...every]
+          .sort((a, b) => {
+            const x = a[key] as string | number;
+            const y = b[key] as string | number;
+            const order = x < y ? -1 : x > y ? 1 : String(a._id).localeCompare(String(b._id));
+            return order * dir;
+          })
+          .map((i) => i.number);
+        const whole = await pageInvoices(owner.businessId, { sort: { sort, dir } }, ALL, TODAY);
+        expect(numbers(whole), `${sort} ${dir}`).toEqual(expected);
+        const paged: string[] = [];
+        for (const page of [1, 2, 3])
+          paged.push(
+            ...numbers(await pageInvoices(owner.businessId, { sort: { sort, dir } }, { page, size: 2 }, TODAY)),
+          );
+        expect(paged, `${sort} ${dir} in pages`).toEqual(expected);
+      }
+  });
+
+  it("reads every invoice that matches a batch at a time, for the CSV", async () => {
+    const { owner, overdue, draft, part } = await five();
+    const read = await invoiceBatches(owner.businessId, { show: "unpaid", sort: { sort: "due", dir: 1 } }, TODAY);
+    const first = await read({ page: 1, size: 2 });
+    const second = await read({ page: 2, size: 2 });
+    const unpaid = await InvoiceModel.find({ _id: { $in: [overdue.id, draft.id, part.id] } })
+      .sort({ dueDate: 1, _id: 1 })
+      .lean();
+    expect(first).toHaveLength(2);
+    expect([...first, ...second].map((i) => i.number)).toEqual(unpaid.map((i) => i.number));
+    expect(unpaid[0].number).toBe(overdue.number);
+    expect(await (await invoiceBatches(owner.businessId, { customerId: "nope" }, TODAY))({ page: 1, size: 2 })).toEqual(
+      [],
+    );
   });
 
   it("sums every invoice that matches, not just the page's", async () => {
