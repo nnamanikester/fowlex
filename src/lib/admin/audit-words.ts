@@ -107,3 +107,32 @@ const RECORD_PAGES: Record<string, (id: string) => string> = {
 };
 export const recordPage = (type: string | null, id: string | null) =>
   type && id && RECORD_PAGES[type] ? RECORD_PAGES[type](id) : null;
+
+/**
+ * Which lines differ between two texts (the values before and after, pretty-printed): the lines
+ * of each outside their longest common run, as a line diff shows them. A trailing comma doesn't
+ * count, so a field added at the end doesn't mark the one before it.
+ */
+export function lineDiff(before: string[], after: string[]): { removed: Set<number>; added: Set<number> } {
+  const a = before.map((l) => l.replace(/,$/, ""));
+  const b = after.map((l) => l.replace(/,$/, ""));
+  // lcs[i][j]: the longest common run of a[i..] and b[j..].
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const removed = new Set<number>();
+  const added = new Set<number>();
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) removed.add(i++);
+    else added.add(j++);
+  }
+  while (i < a.length) removed.add(i++);
+  while (j < b.length) added.add(j++);
+  return { removed, added };
+}
