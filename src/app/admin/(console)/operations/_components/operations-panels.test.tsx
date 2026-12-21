@@ -321,7 +321,7 @@ describe("trying a feature with some businesses first", () => {
       { businessId: "b1", name: "Harbour Birds", byName: "Sade", reason: "Early trial", endsAt: AT },
     ];
     const calls = api({
-      "/api/businesses?q=sun": {
+      "/api/businesses?q=sun&size=6": {
         businesses: [
           { id: "b2", name: "Sunrise Farms" },
           { id: "b1", name: "Harbour Birds" },
@@ -397,7 +397,7 @@ describe("trying a feature with some businesses first", () => {
   it("says why it can't load, and finds nothing on a failed search", async () => {
     api({
       "/api/operations/rollouts/online_payments": refused("Your role can't do this.", undefined, 403),
-      "/api/businesses?q=x": refused("Down", undefined, 500),
+      "/api/businesses?q=x&size=6": refused("Down", undefined, 500),
     });
     render(<RolloutPanel canRun />);
     expect(await screen.findByText("Your role can't do this.")).toBeTruthy();

@@ -2,12 +2,14 @@ import { Types } from "mongoose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as bulk } from "./subscriptions/bulk/route";
+import { GET as exportDesk } from "./subscriptions/desk/export/route";
 import { GET as desk } from "./subscriptions/desk/route";
 import { GET as forecast } from "./subscriptions/forecast/route";
 import { GET as panel } from "./subscriptions/[businessId]/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { listSubscriptions } from "@/lib/billing/admin";
+import { CSV_BATCH } from "@/lib/csv-stream";
 import { quoteFor } from "@/lib/billing/quote";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan } from "@/lib/plans/service";
@@ -293,6 +295,133 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     }).then((r) => r.json());
     expect(none).toMatchObject({ subscription: null, upcoming: null, business: null });
   });
+
+  it("answers a page by business name with the total, its strip and counts over everything shown", async () => {
+    await business("Cedar Farms", { plan: "growth" });
+    await business("Acacia Farms");
+    await business("Baobab Farms", { status: "trialing", card: false });
+    await business("Delta Farms", { paused: true });
+    const dealt = await business("Ebony Farms", { plan: "growth" });
+    await DealModel.create({ businessId: dealt, kind: "percent", value: 100, startsAt: new Date(0), reason: "Free" });
+    const given = await business("Fig Farms", { plan: "growth" });
+    await DealModel.create({ businessId: given, kind: "percent", value: 50, startsAt: new Date(0), reason: "Half" });
+    await signInAs("billing");
+
+    const all = await get(desk);
+    const second = await get(desk, "?page=2&size=2");
+    expect(second).toMatchObject({ total: 6, page: 2, size: 2 });
+    expect(second.rows.map((r: { business: string }) => r.business)).toEqual(["Cedar Farms", "Delta Farms"]);
+    // The strip is everything shown, the same on every page, and agrees with the subscriptions list.
+    expect(second.strip).toEqual(all.strip);
+    expect(all.strip).toMatchObject({ subscriptions: 6, paying: 3, trialing: 1 });
+    expect(all.strip.mrrKobo).toBe((await listSubscriptions()).mrrKobo);
+    expect(second.counts.all).toBe(6);
+    // Nothing a month: not earning, paused, or a 100% deal; something a month with a deal.
+    const names = async (query: string) => (await get(desk, query)).rows.map((r: { business: string }) => r.business);
+    expect(await names("?max=0")).toEqual(["Baobab Farms", "Delta Farms", "Ebony Farms"]);
+    expect(await names("?deal=yes&min=1")).toEqual(["Fig Farms"]);
+    expect(await names("?min=100000000")).toEqual([]);
+    const refused = await desk(new Request("https://admin.fowlex.com/api/subscriptions/desk?size=500"));
+    expect(refused.status).toBe(400);
+  });
+
+  it("sorts the whole desk by business, status or next charge, and refuses what it can't sort by", async () => {
+    await business("Cedar Farms", { inDays: 5 });
+    await business("Acacia Farms", { inDays: 20 });
+    await business("Baobab Farms", { status: "trialing", inDays: 10 });
+    await signInAs("billing");
+    const names = async (query: string) => (await get(desk, query)).rows.map((r: { business: string }) => r.business);
+    expect(await names("?sort=business&dir=desc&size=2")).toEqual(["Cedar Farms", "Baobab Farms"]);
+    expect(await names("?sort=next")).toEqual(["Cedar Farms", "Baobab Farms", "Acacia Farms"]);
+    expect(await names("?sort=next&dir=desc&page=2&size=2")).toEqual(["Cedar Farms"]);
+    expect(await names("?sort=status&dir=desc&size=1")).toEqual(["Baobab Farms"]);
+    const refused = await desk(new Request("https://admin.fowlex.com/api/subscriptions/desk?sort=mrr"));
+    expect(refused.status).toBe(400);
+  });
+
+  it("exports every subscription that matches as CSV, past one batch, and keeps the export in the audit log", async () => {
+    const plan = (await currentPlan("starter"))!;
+    const ids = Array.from({ length: CSV_BATCH + 5 }, () => new Types.ObjectId());
+    await BusinessModel.collection.insertMany(
+      ids.map((_id, i) => ({ _id, name: `Farm ${String(i).padStart(4, "0")}`, slug: `farm-${i}`, deletedAt: null })),
+    );
+    await SubscriptionModel.collection.insertMany(
+      ids.map((businessId, i) => ({
+        businessId,
+        planId: new Types.ObjectId(plan.id),
+        status: i % 5 ? "active" : "trialing",
+        interval: "monthly",
+        farmsPaidFor: 1,
+        pausedAt: null,
+        cancelAtPeriodEnd: false,
+        createdAt: new Date(),
+        deletedAt: null,
+      })),
+    );
+    const exporting = (query = "") =>
+      exportDesk(new Request(`https://admin.fowlex.com/api/subscriptions/desk/export${query}`));
+    expect((await exporting()).status).toBe(401);
+    await signInAs("support");
+    expect((await exporting()).status).toBe(403);
+    await signInAs("billing");
+    const res = await exporting("?sort=business&dir=desc");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toContain("fowlex-subscriptions.csv");
+    const lines = (await res.text()).trim().split("\r\n");
+    expect(lines).toHaveLength(CSV_BATCH + 6);
+    expect(lines[1].split(",")[0]).toBe(`"Farm ${String(CSV_BATCH + 4).padStart(4, "0")}"`);
+    const trials = (await (await exporting("?view=trialing")).text()).trim().split("\r\n");
+    expect(trials).toHaveLength(Math.ceil((CSV_BATCH + 5) / 5) + 1);
+    const audit = await AdminAuditModel.find({ kind: "export" }).sort({ at: 1 }).lean();
+    expect(audit.map((a) => [a.action, (a.after as { view?: string }).view ?? null])).toEqual([
+      ["payments.read", null],
+      ["payments.read", "trialing"],
+    ]);
+    expect((await exporting("?sort=card")).status).toBe(400);
+  }, 60_000);
+
+  it("opens the first page of 10,000 subscriptions, with its strip, in under a second", async () => {
+    const plan = (await currentPlan("starter"))!;
+    const at = new Date();
+    const ids = Array.from({ length: 10_000 }, () => new Types.ObjectId());
+    await BusinessModel.collection.insertMany(
+      ids.map((_id, i) => ({
+        _id,
+        name: `Farm ${String(i).padStart(5, "0")}`,
+        slug: `farm-${i}`,
+        status: "active",
+        planId: new Types.ObjectId(plan.id),
+        createdAt: at,
+        deletedAt: null,
+      })),
+    );
+    await SubscriptionModel.collection.insertMany(
+      ids.map((businessId, i) => ({
+        businessId,
+        planId: new Types.ObjectId(plan.id),
+        status: i % 10 ? "active" : "trialing",
+        interval: i % 3 ? "monthly" : "yearly",
+        farmsPaidFor: 1 + (i % 4),
+        pausedAt: null,
+        cancelAtPeriodEnd: false,
+        trialEndsAt: i % 10 ? null : new Date(at.getTime() + 20 * DAY),
+        nextChargeAt: new Date(at.getTime() + (i % 30) * DAY),
+        createdAt: at,
+        deletedAt: null,
+      })),
+    );
+    await BusinessModel.syncIndexes();
+    await SubscriptionModel.syncIndexes();
+    await signInAs("billing");
+    const started = performance.now();
+    const page = await get(desk);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.counts).toMatchObject({ all: 10_000, trialing: 1_000, active: 9_000 });
+    expect(page.strip).toMatchObject({ subscriptions: 10_000, paying: 9_000, trialing: 1_000 });
+    expect(page.strip.mrrKobo).toBe((await listSubscriptions()).mrrKobo);
+  }, 60_000);
 
   it("lets billing and payments readers look; only subscription.change changes many", async () => {
     await signInAs("treasury");
