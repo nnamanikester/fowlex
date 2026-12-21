@@ -27,7 +27,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-    saved.files.push(this.download);
+    saved.files.push(this.download || String(this.getAttribute("href")));
   });
 });
 afterEach(() => {
@@ -208,7 +208,8 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Show / }));
     fireEvent.click(screen.getByRole("button", { name: "More for subscriptions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
-    expect(saved.files).toEqual(["fowlex-subscriptions.csv"]);
+    // Every subscription the filters match, from the server, not the page shown.
+    expect(saved.files).toEqual(["/api/subscriptions/desk/export?plan=pro&min=50000&card=no"]);
     const chips = within(screen.getByRole("list", { name: "Filters on" }));
     expect(chips.getByText("Plan: Pro")).toBeTruthy();
     expect(chips.getByText("From ₦50,000 a month")).toBeTruthy();
@@ -271,7 +272,8 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
       fireEvent.keyDown(document.body, { key: "j" });
       fireEvent.keyDown(document.body, { key: "j" });
     });
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Harbour Birds"));
+    // In the server's order: Harbour Birds, then Green Acres.
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Green Acres"));
     fireEvent.keyDown(document.activeElement!, { key: "x" });
     fireEvent.keyDown(document.body, { key: "k" });
     fireEvent.click(within(table).getByRole("checkbox", { name: "Tick Kano Hatchery" }));
@@ -412,6 +414,20 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     await waitFor(() =>
       expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&q=harbour", { scroll: false }),
     );
+  });
+
+  it("sorts the whole desk on the server from the columns the database orders", async () => {
+    const calls = api(fromServer);
+    nav.query = "view=active&sort=next&dir=desc&page=3";
+    render(<SubscriptionsDesk canChange canRefund canCheck />);
+    const table = within(await screen.findByRole("table", { name: "Subscriptions" }));
+    expect(calls[0].path).toBe("/api/subscriptions/desk?view=active&sort=next&dir=desc&page=3&size=50");
+    expect(table.getByRole("columnheader", { name: /Next charge/ }).getAttribute("aria-sort")).toBe("descending");
+    // Worked-out amounts can't be sorted in the database, so they aren't offered.
+    expect(table.queryByRole("button", { name: /A month/ })).toBeNull();
+    expect(table.queryByRole("button", { name: /Each period/ })).toBeNull();
+    fireEvent.click(table.getByRole("button", { name: /Status/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&sort=status", { scroll: false });
   });
 
   it("is calm when empty, and says why it can't load", async () => {

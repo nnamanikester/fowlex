@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
-import { businessDirectory, businessesCsv, CSV_BATCH, noteHealth, refreshHealth } from "./businesses";
+import { businessDirectory, DIRECTORY_CSV, directoryReader, noteHealth, refreshHealth } from "./businesses";
 import { companyMetrics } from "./metrics";
 import { periodRange } from "@/lib/analytics/period";
 import { listSubscriptions } from "@/lib/billing/admin";
@@ -318,14 +318,15 @@ describe("the businesses list in pages (7.12)", () => {
     await joined("Cedar", 2);
     const names = async (query: Parameters<typeof businessDirectory>[0]) =>
       (await businessDirectory(query, NOW)).rows.map((r) => r.name);
-    expect(await names({ sort: "name", dir: "desc", size: 2 })).toEqual(["Cedar", "Baobab"]);
-    expect(await names({ sort: "joined", size: 2 })).toEqual(["Baobab", "Cedar"]);
-    expect(await names({ sort: "joined", dir: "desc", page: 2, size: 2 })).toEqual(["Baobab"]);
+    expect(await names({ size: 2 })).toEqual(["Acacia", "Baobab"]);
+    expect(await names({ order: { sort: "name", dir: -1 }, size: 2 })).toEqual(["Cedar", "Baobab"]);
+    expect(await names({ order: { sort: "joined", dir: 1 }, size: 2 })).toEqual(["Baobab", "Cedar"]);
+    expect(await names({ order: { sort: "joined", dir: -1 }, page: 2, size: 2 })).toEqual(["Baobab"]);
   });
 
-  it("exports every business that matches as CSV, a batch at a time, in the list's order", async () => {
+  it("reads every business that matches for the export, a batch at a time, in the list's order", async () => {
     await BusinessModel.collection.insertMany(
-      Array.from({ length: CSV_BATCH + 10 }, (_, i) => ({
+      Array.from({ length: 70 }, (_, i) => ({
         name: `Farm ${String(i).padStart(4, "0")}`,
         slug: `farm-${i}`,
         status: i % 2 ? "active" : "suspended",
@@ -334,15 +335,16 @@ describe("the businesses list in pages (7.12)", () => {
         deletedAt: null,
       })),
     );
-    const all = await businessesCsv({ sort: "name", dir: "desc" }, NOW);
-    expect(all.rows).toBe(CSV_BATCH + 10);
-    const lines = all.csv.trim().split("\r\n");
-    expect(lines).toHaveLength(CSV_BATCH + 11);
-    expect(lines[0]).toContain('"Business","Short name"');
-    expect(lines[1]).toContain(`"Farm ${String(CSV_BATCH + 9).padStart(4, "0")}"`);
+    const read = await directoryReader({ order: { sort: "name", dir: -1 } }, NOW);
+    const first = await read({ page: 1, size: 50 });
+    expect(first).toHaveLength(50);
+    expect(first[0].name).toBe("Farm 0069");
+    expect(await read({ page: 2, size: 50 })).toHaveLength(20);
+    expect(DIRECTORY_CSV.line(first[0])).toEqual(expect.arrayContaining(["Farm 0069", "farm-69", "active"]));
+    expect(DIRECTORY_CSV.header).toHaveLength(DIRECTORY_CSV.line(first[0]).length);
     // The view and search apply: only the suspended ones whose name matches.
-    const some = await businessesCsv({ view: "suspended", q: "farm 00" }, NOW);
-    expect(some.rows).toBe(50);
+    const some = await directoryReader({ view: "suspended", q: "farm 00" }, NOW);
+    expect(await some({ page: 1, size: 50 })).toHaveLength(35);
   });
 
   it("opens the first page of 10,000 businesses, with their health, in under a second", async () => {

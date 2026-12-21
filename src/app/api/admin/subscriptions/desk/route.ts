@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { adminRoute, requireAdmin } from "@/lib/admin/guard";
 import { canAdmin } from "@/lib/admin/permissions";
 import { HttpError } from "@/lib/auth/guard";
-import { DESK_ORDER, DESK_SORTS, deskFilters, subscriptionDesk } from "@/lib/billing/desk";
+import { deskFilters, subscriptionDesk } from "@/lib/billing/desk";
+import { DESK_SORTABLE } from "@/lib/billing/desk-sorts";
 import { pageAsk, sortAsk } from "@/lib/paging";
 
 /**
@@ -19,7 +20,7 @@ export const GET = adminRoute(async (request: Request) => {
   return NextResponse.json(
     await subscriptionDesk({
       ...deskFilters(params),
-      ...sortAsk(params, DESK_SORTS, DESK_ORDER),
+      order: sortAsk(params, DESK_SORTABLE),
       ...pageAsk(params, { size: 50 }),
     }),
   );

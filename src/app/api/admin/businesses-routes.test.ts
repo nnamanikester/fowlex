@@ -108,7 +108,7 @@ describe("the businesses routes", () => {
     const lines = (await res.text()).trim().split("\r\n");
     expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(['"Harbour Birds"', '"Green Acres"']);
     const audit = await AdminAuditModel.findOne({ action: "businesses.read", kind: "export" }).lean();
-    expect(audit).toMatchObject({ adminId: staff._id, after: { list: "businesses", q: "a", sort: "name", rows: 2 } });
+    expect(audit).toMatchObject({ adminId: staff._id, after: { list: "businesses", q: "a", sort: "name", dir: -1 } });
     expect((await exportCsv(json("GET", "/api/businesses/export?sort=owner"))).status).toBe(400);
   });
 

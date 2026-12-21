@@ -5,8 +5,9 @@ import { Types } from "mongoose";
 import { subscriptionBook } from "@/lib/billing/book";
 import { type Interval, isPastDue, PAST_DUE_STATUSES, type SubscriptionStatus } from "@/lib/billing/status";
 import { connectDb } from "@/lib/db";
-import { type CsvValue, toCsv } from "@/lib/csv";
-import { dirOf, PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
+import type { DirectorySort } from "./directory-sorts";
+import type { CsvValue } from "@/lib/csv";
+import { mongoSort, PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AccountModel } from "@/models/account";
 import { AuditLogModel } from "@/models/audit-log";
@@ -328,13 +329,9 @@ async function filterOf(query: DirectoryQuery): Promise<Filter[]> {
   return and;
 }
 
-/** What the list sorts by, each a field the database orders (and indexes): name, or when it joined. */
-export const DIRECTORY_SORTS = ["name", "joined"] as const;
-export type DirectorySort = (typeof DIRECTORY_SORTS)[number];
-export const DIRECTORY_ORDER: SortAsk<DirectorySort> = { sort: "name", dir: "asc" };
 const SORT_FIELD: Record<DirectorySort, string> = { name: "name", joined: "createdAt" };
 
-type Ask = DirectoryQuery & Partial<PageAsk> & Partial<SortAsk<DirectorySort>>;
+type Ask = DirectoryQuery & Partial<PageAsk> & { order?: SortAsk<DirectorySort> };
 
 /** The query for a view and the filters, and the order asked for (the whole list's, `_id` last). */
 async function directoryQuery(query: Ask) {
@@ -343,75 +340,71 @@ async function directoryQuery(query: Ask) {
     : "all";
   const [views, filters] = await Promise.all([viewFilters(), filterOf(query)]);
   const and = [views[view], ...filters].filter((f) => Object.keys(f).length);
-  const dir = dirOf(query.dir ?? (query.sort && query.sort !== "name" ? "asc" : DIRECTORY_ORDER.dir));
   return {
     views,
     filter: (and.length ? { $and: and } : {}) as Filter,
-    order: { [SORT_FIELD[query.sort ?? DIRECTORY_ORDER.sort]]: dir, _id: dir } as Record<string, 1 | -1>,
+    order: mongoSort(query.order, SORT_FIELD, { name: 1, _id: 1 }),
   };
 }
 
 const LISTED = { name: 1, slug: 1, status: 1, planId: 1, createdAt: 1 };
 
-/** Rows of the CSV read at once. */
-export const CSV_BATCH = 500;
-
 /**
- * Every business that matches a query, in its order, as CSV (the console's Export): read and
- * worked out `CSV_BATCH` at a time, never all at once. Returns the file and how many rows it holds.
+ * A reader of every business that matches a query, in its order, a page at a time, each row worked
+ * out as the list shows it: for the console's Export (src/lib/csv-stream.ts csvDownload). The
+ * query is worked out once, so a bad filter is refused before anything is sent.
  */
-export async function businessesCsv(query: Ask = {}, now: Date = new Date()) {
+export async function directoryReader(query: Ask = {}, now: Date = new Date()) {
   await connectDb();
-  return asPlatform(async () => {
-    const { filter, order } = await directoryQuery(query);
-    const lines: CsvValue[][] = [];
-    for (let skip = 0; ; skip += CSV_BATCH) {
-      const batch = await BusinessModel.find(filter, LISTED).sort(order).skip(skip).limit(CSV_BATCH).lean<Listed[]>();
-      for (const r of await rowsOf(batch, now))
-        lines.push([
-          r.name,
-          r.slug,
-          r.status,
-          r.owner?.name ?? "",
-          r.owner?.email ?? "",
-          r.plan ? `${r.plan.name} v${r.plan.version}` : "",
-          r.subscription?.status ?? "",
-          r.subscription?.paused ? "yes" : "no",
-          r.subscription?.trialEndsAt ?? "",
-          r.farms,
-          r.people,
-          r.lastActiveAt ?? "",
-          r.mrrKobo / 100,
-          r.lastCharge ?? "",
-          r.health.join("; "),
-          r.createdAt ?? "",
-        ]);
-      if (batch.length < CSV_BATCH) break;
-    }
-    const csv = toCsv(
-      [
-        "Business",
-        "Short name",
-        "Business status",
-        "Owner",
-        "Owner email",
-        "Plan",
-        "Subscription",
-        "Paused",
-        "Trial ends",
-        "Farms",
-        "People",
-        "Last active",
-        "A month (₦)",
-        "Last charge",
-        "Health",
-        "Joined",
-      ],
-      lines,
+  const { filter, order } = await asPlatform(() => directoryQuery(query));
+  return (ask: PageAsk) =>
+    asPlatform(async () =>
+      rowsOf(
+        await BusinessModel.find(filter, LISTED).sort(order).skip(skipOf(ask)).limit(ask.size).lean<Listed[]>(),
+        now,
+      ),
     );
-    return { csv, rows: lines.length };
-  });
 }
+
+/** The Export's columns, and each business's line. */
+export const DIRECTORY_CSV = {
+  header: [
+    "Business",
+    "Short name",
+    "Business status",
+    "Owner",
+    "Owner email",
+    "Plan",
+    "Subscription",
+    "Paused",
+    "Trial ends",
+    "Farms",
+    "People",
+    "Last active",
+    "A month (₦)",
+    "Last charge",
+    "Health",
+    "Joined",
+  ],
+  line: (r: DirectoryRow): CsvValue[] => [
+    r.name,
+    r.slug,
+    r.status,
+    r.owner?.name ?? "",
+    r.owner?.email ?? "",
+    r.plan ? `${r.plan.name} v${r.plan.version}` : "",
+    r.subscription?.status ?? "",
+    r.subscription?.paused ? "yes" : "no",
+    r.subscription?.trialEndsAt ?? "",
+    r.farms,
+    r.people,
+    r.lastActiveAt ?? "",
+    r.mrrKobo / 100,
+    r.lastCharge ?? "",
+    r.health.join("; "),
+    r.createdAt ?? "",
+  ],
+};
 
 /**
  * One page of the console's list for a query: `q` (name, short name, owner's name or email), a

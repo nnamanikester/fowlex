@@ -14,6 +14,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { STATUS_LABELS, SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
+import { DIRECTORY_SORTABLE } from "@/lib/admin/directory-sorts";
 import { cn } from "@/lib/utils";
 
 /** One business as the console lists it (src/lib/admin/businesses.ts). */
@@ -195,8 +196,6 @@ const COLUMNS: Column<BusinessRow>[] = [
 
 /** Rows a page. */
 export const PAGE_SIZE = 50;
-/** The columns the server sorts the whole list by (src/lib/admin/businesses.ts DIRECTORY_SORTS). */
-const SORTS = ["name", "joined"];
 
 /**
  * Every business on Fowlex (plan step 7.2): views (All, Past due, On trial, At risk, Suspended)
@@ -219,7 +218,7 @@ export function BusinessList() {
   const q = params.get("q")?.trim() ?? "";
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   // The order the whole list is sorted by, on the server: a column the database can order.
-  const sort = SORTS.includes(params.get("sort") ?? "") ? params.get("sort")! : "";
+  const sort = (DIRECTORY_SORTABLE as readonly string[]).includes(params.get("sort") ?? "") ? params.get("sort")! : "";
   const dir = sort && params.get("dir") === "desc" ? "desc" : sort ? "asc" : "";
   const order = React.useMemo((): Record<string, string> => (sort ? { sort, dir } : {}), [sort, dir]);
   const asked = new URLSearchParams({ ...filters, ...(q && { q }), ...order }).toString();
@@ -298,9 +297,13 @@ export function BusinessList() {
             onRowClick={(b) => router.push(`/businesses/${b.id}`)}
             filtered={Object.keys(filters).length > 0 || !!q}
             pageSize={PAGE_SIZE}
-            csv={{ filename: "fowlex-businesses", href: `/api/businesses/export${asked ? `?${asked}` : ""}` }}
-            sort={{ id: sort || "name", dir: dir === "desc" ? "desc" : "asc" }}
-            onSort={(next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined })}
+            csv={{ filename: "fowlex-businesses" }}
+            server={{
+              sort: sort ? { id: sort, dir: dir === "desc" ? "desc" : "asc" } : undefined,
+              sortable: DIRECTORY_SORTABLE,
+              onSort: (next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined }),
+              csvHref: `/api/businesses/export${asked ? `?${asked}` : ""}`,
+            }}
             toolbar={
               <>
                 <label className="relative block min-w-0 flex-1 sm:max-w-xs">

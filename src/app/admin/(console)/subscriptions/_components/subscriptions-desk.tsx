@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Popover } from "@/components/ui/popover";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import type { DeskRow } from "@/lib/billing/desk";
+import { DESK_SORTABLE } from "@/lib/billing/desk-sorts";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatNaira } from "@/lib/money";
 import { counted } from "@/lib/words";
@@ -39,8 +40,6 @@ type Desk = {
 };
 /** Rows a page. */
 export const PAGE_SIZE = 50;
-/** The columns the server sorts the whole list by (src/lib/billing/desk.ts DESK_SORTS). */
-const SORTS = ["business", "status", "next"];
 const FILTER_KEYS = [
   "view",
   "q",
@@ -121,7 +120,7 @@ export function SubscriptionsDesk({
   const open = params.get("open");
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   // The order the whole list is sorted by, on the server: a column the database can order.
-  const sort = SORTS.includes(params.get("sort") ?? "") ? params.get("sort")! : "";
+  const sort = (DESK_SORTABLE as readonly string[]).includes(params.get("sort") ?? "") ? params.get("sort")! : "";
   const dir = sort && params.get("dir") === "desc" ? "desc" : sort ? "asc" : "";
   const order = React.useMemo((): Record<string, string> => (sort ? { sort, dir } : {}), [sort, dir]);
   const asked = new URLSearchParams({ ...filters, ...order }).toString();
@@ -369,9 +368,13 @@ export function SubscriptionsDesk({
                   filterCount={activeFilters.length}
                   pageSize={PAGE_SIZE}
                   filtered={Object.keys(filters).length > 0}
-                  csv={{ filename: "fowlex-subscriptions", href: `/api/subscriptions/desk/export${asked ? `?${asked}` : ""}` }}
-                  sort={{ id: sort || "business", dir: dir === "desc" ? "desc" : "asc" }}
-                  onSort={(next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined })}
+                  csv={{ filename: "fowlex-subscriptions" }}
+                  server={{
+                    sort: sort ? { id: sort, dir: dir === "desc" ? "desc" : "asc" } : undefined,
+                    sortable: DESK_SORTABLE,
+                    onSort: (next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined }),
+                    csvHref: `/api/subscriptions/desk/export${asked ? `?${asked}` : ""}`,
+                  }}
                   selectable={{
                     label: (r) => r.business,
                     actions: (rows, clear) => (

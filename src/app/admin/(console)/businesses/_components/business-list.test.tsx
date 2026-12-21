@@ -170,12 +170,10 @@ describe("the console's businesses list (plan step 7.2)", () => {
     // The export is the server's: every business in the view, search and order, not this page.
     const links: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      links.push(`${this.getAttribute("href")} ${this.download}`);
+      links.push(String(this.getAttribute("href")));
     });
     fireEvent.click(screen.getByRole("button", { name: /Export CSV/ }));
-    expect(links).toEqual([
-      "/api/businesses/export?view=at_risk&q=harb&sort=joined&dir=desc fowlex-businesses.csv",
-    ]);
+    expect(links).toEqual(["/api/businesses/export?view=at_risk&q=harb&sort=joined&dir=desc"]);
   });
 
   it("says what went wrong when the list can't be read", async () => {

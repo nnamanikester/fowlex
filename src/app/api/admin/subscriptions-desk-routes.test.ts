@@ -9,7 +9,7 @@ import { GET as panel } from "./subscriptions/[businessId]/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { listSubscriptions } from "@/lib/billing/admin";
-import { CSV_BATCH } from "@/lib/billing/desk";
+import { CSV_BATCH } from "@/lib/csv-stream";
 import { quoteFor } from "@/lib/billing/quote";
 import { plansMigration } from "@/lib/migrations/2026-12-21-plans";
 import { currentPlan } from "@/lib/plans/service";
@@ -330,8 +330,7 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     await business("Acacia Farms", { inDays: 20 });
     await business("Baobab Farms", { status: "trialing", inDays: 10 });
     await signInAs("billing");
-    const names = async (query: string) =>
-      (await get(desk, query)).rows.map((r: { business: string }) => r.business);
+    const names = async (query: string) => (await get(desk, query)).rows.map((r: { business: string }) => r.business);
     expect(await names("?sort=business&dir=desc&size=2")).toEqual(["Cedar Farms", "Baobab Farms"]);
     expect(await names("?sort=next")).toEqual(["Cedar Farms", "Baobab Farms", "Acacia Farms"]);
     expect(await names("?sort=next&dir=desc&page=2&size=2")).toEqual(["Cedar Farms"]);
@@ -374,9 +373,9 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     const trials = (await (await exporting("?view=trialing")).text()).trim().split("\r\n");
     expect(trials).toHaveLength(Math.ceil((CSV_BATCH + 5) / 5) + 1);
     const audit = await AdminAuditModel.find({ kind: "export" }).sort({ at: 1 }).lean();
-    expect(audit.map((a) => [a.action, (a.after as { rows: number }).rows])).toEqual([
-      ["payments.read", CSV_BATCH + 5],
-      ["payments.read", Math.ceil((CSV_BATCH + 5) / 5)],
+    expect(audit.map((a) => [a.action, (a.after as { view?: string }).view ?? null])).toEqual([
+      ["payments.read", null],
+      ["payments.read", "trialing"],
     ]);
     expect((await exporting("?sort=card")).status).toBe(400);
   }, 60_000);

@@ -21,8 +21,9 @@ import { REASON_MIN } from "@/lib/admin/audit";
 import { consoleTitle } from "@/lib/admin/business-profile";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { toCsv } from "@/lib/csv";
-import { dirOf, PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
+import type { DeskSort } from "./desk-sorts";
+import type { CsvValue } from "@/lib/csv";
+import { PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { type PlanView, toPlanView } from "@/lib/plans/service";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
@@ -90,7 +91,20 @@ export type DeskFilters = {
   card?: string;
 };
 
-const FILTER_KEYS = ["view", "q", "plan", "version", "interval", "status", "from", "to", "min", "max", "deal", "card"] as const;
+const FILTER_KEYS = [
+  "view",
+  "q",
+  "plan",
+  "version",
+  "interval",
+  "status",
+  "from",
+  "to",
+  "min",
+  "max",
+  "deal",
+  "card",
+] as const;
 
 /** The desk's view and filters from the address. */
 export const deskFilters = (params: URLSearchParams): DeskFilters =>
@@ -218,13 +232,9 @@ function rowOf(e: BookEntry): DeskRow {
   };
 }
 
-/** What the desk sorts by, each one the database orders: business name, status, next charge. */
-export const DESK_SORTS = ["business", "status", "next"] as const;
-export type DeskSort = (typeof DESK_SORTS)[number];
-export const DESK_ORDER: SortAsk<DeskSort> = { sort: "business", dir: "asc" };
 const SORT_FIELD: Record<Exclude<DeskSort, "business">, string> = { status: "status", next: "nextChargeAt" };
 
-export type DeskAsk = DeskFilters & Partial<PageAsk> & Partial<SortAsk<DeskSort>>;
+export type DeskAsk = DeskFilters & Partial<PageAsk> & { order?: SortAsk<DeskSort> };
 
 /** The plans, deals and settings it's priced with, and the queries for the filters and the view. */
 async function deskQuery(filters: DeskFilters, now: Date) {
@@ -243,9 +253,8 @@ async function deskQuery(filters: DeskFilters, now: Date) {
  * The businesses of `limit` subscriptions from `skip`, in the order asked for over the whole list
  * (by business name unless asked), `_id` last so the order never shifts between pages.
  */
-async function pageOf(shown: Filter, order: Partial<SortAsk<DeskSort>>, skip: number, limit: number) {
-  const sort = order.sort ?? DESK_ORDER.sort;
-  const dir = dirOf(order.dir ?? DESK_ORDER.dir);
+async function pageOf(shown: Filter, order: SortAsk<DeskSort> | undefined, skip: number, limit: number) {
+  const { sort, dir } = order ?? { sort: "business", dir: 1 };
   if (sort === "business") {
     const ids = await SubscriptionModel.distinct("businessId", shown);
     const page = await BusinessModel.find({ _id: { $in: ids } }, { _id: 1 })
@@ -272,29 +281,20 @@ async function rowsFor(businessIds: Types.ObjectId[], now: Date) {
   });
 }
 
-/** Rows of the CSV read at once. */
-export const CSV_BATCH = 500;
-
 /**
- * Every subscription that matches the desk's view and filters, in its order, as CSV (the
- * console's Export): read and priced `CSV_BATCH` at a time. Returns the file and how many rows.
+ * A reader of every subscription that matches the desk's view and filters, in its order, a page at
+ * a time, priced as the desk shows them: for the console's Export (src/lib/csv-stream.ts
+ * csvDownload). The query is worked out once, so a bad filter is refused before anything is sent.
  */
-export async function subscriptionsCsv(filters: DeskAsk = {}, now = new Date()) {
+export async function deskReader(filters: DeskAsk = {}, now = new Date()) {
   await connectDb();
-  return asPlatform(async () => {
-    const { shown } = await deskQuery(filters, now);
-    const lines: (string | number)[][] = [];
-    for (let skip = 0; ; skip += CSV_BATCH) {
-      const ids = await pageOf(shown, filters, skip, CSV_BATCH);
-      for (const r of await rowsFor(ids, now)) lines.push(csvLine(r));
-      if (ids.length < CSV_BATCH) break;
-    }
-    return { csv: toCsv(CSV_HEADER, lines), rows: lines.length };
-  });
+  const { shown } = await asPlatform(() => deskQuery(filters, now));
+  return (ask: PageAsk) =>
+    asPlatform(async () => rowsFor(await pageOf(shown, filters.order, skipOf(ask), ask.size), now));
 }
 
-/** The CSV's columns, the desk's own. */
-export const CSV_HEADER = [
+/** The Export's columns, the desk's own, and each subscription's line. */
+const CSV_HEADER = [
   "Business",
   "Plan",
   "Version",
@@ -311,7 +311,7 @@ export const CSV_HEADER = [
   "Deal",
   "At renewal",
 ];
-const csvLine = (r: DeskRow) => [
+const csvLine = (r: DeskRow): CsvValue[] => [
   r.business,
   r.plan.name,
   r.plan.version,
@@ -379,7 +379,7 @@ export async function subscriptionDesk(filters: DeskAsk = {}, now = new Date()) 
       ]),
       SubscriptionModel.distinct("planId"),
     ]);
-    const rows = await rowsFor(await pageOf(shown, filters, skipOf(ask), ask.size), now);
+    const rows = await rowsFor(await pageOf(shown, filters.order, skipOf(ask), ask.size), now);
 
     const strip = { subscriptions: 0, paying: 0, mrrKobo: 0, trialing: 0 };
     for (const { _id: g, n } of groups) {
@@ -604,3 +604,5 @@ export async function subscriptionPanel(businessId: string, now = new Date()) {
     })),
   };
 }
+
+export const DESK_CSV = { header: CSV_HEADER, line: csvLine };
