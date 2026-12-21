@@ -193,3 +193,29 @@ describe("the email in a business's own colours", () => {
     expect(html).not.toContain("a.fx-link{");
   });
 });
+
+describe("pictures and opens", () => {
+  it("shows a picture across the email with what it shows, and counts the open with a 1x1 pixel", () => {
+    const { html, text } = renderEmail(
+      {
+        preheader: "New",
+        title: "New in Fowlex",
+        blocks: [
+          { kind: "image", src: "https://app.fowlex.com/api/public/messages/images/x", alt: "The <new> report" },
+        ],
+        pixel: "https://app.fowlex.com/api/public/messages/opened/a/b",
+      },
+      { name: "Fowlex", logoUrl: null, origin: "https://app.fowlex.com" },
+    );
+    expect(html).toContain('src="https://app.fowlex.com/api/public/messages/images/x" alt="The &lt;new&gt; report"');
+    expect(html).toContain('<img src="https://app.fowlex.com/api/public/messages/opened/a/b" width="1" height="1"');
+    expect(text).toContain("[The <new> report]");
+    // A picture that isn't https never loads.
+    expect(
+      renderEmail(
+        { preheader: "", title: "", blocks: [{ kind: "image", src: "javascript:x", alt: "" }] },
+        { name: "F", logoUrl: null, origin: "" },
+      ).html,
+    ).toContain('src="#"');
+  });
+});

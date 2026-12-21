@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
+import { securityHeaders } from "./src/lib/security/headers";
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -18,6 +20,10 @@ const nextConfig: NextConfig = {
   // phone every corner holds a control (bottom-right is the More tab), so e2e runs turn it off.
   devIndicators: process.env.PLAYWRIGHT ? false : { position: "bottom-right" },
   // The plan lives on Billing now (with what it includes, how much is used, and paying).
+  // HSTS, no framing, nosniff, a content security policy and the browser features a page may use.
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders({ dev: process.env.NODE_ENV !== "production" }) }];
+  },
   async redirects() {
     return [{ source: "/settings/plan", destination: "/settings/billing", permanent: false }];
   },

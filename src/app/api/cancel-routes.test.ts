@@ -91,7 +91,7 @@ describe("cancelling", () => {
     const refused = await customer("Baba Tunde");
     expect(refused.status).toBe(403);
     expect((await refused.json()).error.code).toBe("read_only");
-    const listed = await listCustomers();
+    const listed = await listCustomers(new Request("https://app.fowlex.com/api/customers"));
     expect(listed.status).toBe(200);
     expect(JSON.stringify(await listed.json())).toContain("Mama Chidi");
     const csv = await exported();

@@ -97,6 +97,11 @@ function hostOf(origin: string) {
 export async function proxy(request: NextRequest) {
   if (isAdminHost(hostOfRequest(request))) return adminProxy(request);
   const { pathname, search } = request.nextUrl;
+  // A change sent from another site (even fowlex.com, which a browser counts as the same site and
+  // so sends the session cookie to) is refused. Webhooks and cron send no Origin.
+  const origin = request.headers.get("origin");
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && origin && hostOf(origin) !== hostOfRequest(request))
+    return NextResponse.json({ error: { code: "forbidden", message: "Not from here." } }, { status: 403 });
   // The console doesn't exist here: a business person never learns it's there.
   if (under(pathname, ADMIN)) return notFound(pathname, request);
   const isPublic = under(pathname, PUBLIC);

@@ -50,6 +50,8 @@ const schema = new Schema(
 );
 schema.index({ reference: 1 }, { unique: true });
 schema.index({ mode: 1, key: 1 }, { unique: true });
+// The Treasury card's withdrawals, newest first.
+schema.index({ mode: 1, createdAt: -1 });
 
 export type PlatformWithdrawal = InferSchemaType<typeof schema>;
 export type PlatformWithdrawalDoc = PlatformWithdrawal & { _id: Types.ObjectId; createdAt: Date };

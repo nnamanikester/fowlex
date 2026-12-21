@@ -88,4 +88,5 @@ export function formatRange({ from, to }: DateRange): string {
   return `${FULL.format(a)} – ${FULL.format(b)}`;
 }
 
-export const isISODate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && fromUTC(toUTC(value)) === value;
+export const isISODate = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(toUTC(value).getTime()) && fromUTC(toUTC(value)) === value;

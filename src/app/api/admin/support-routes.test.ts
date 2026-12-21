@@ -29,6 +29,7 @@ import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors } from "@/test/actors";
 import { startAtFreshWindow } from "@/test/clock";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -166,7 +167,7 @@ describe("contacting Fowlex", () => {
 
     jar.clear();
     session.user = who;
-    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).toHaveLength(1);
     expect(mine[0].messages.map((m: { from: string; byName: string }) => [m.from, m.byName])).toEqual([
       ["person", "Ada Obi"],
@@ -184,7 +185,19 @@ describe("contacting Fowlex", () => {
     await ada();
     await send(QUESTION);
     session.user = actor({ role: "staff", name: "Tunde" });
-    expect((await (await (MINE as Handler)(app("/help/support"))).json()).threads).toEqual([]);
+    expect((await (await (MINE as Handler)(app("/help/support"))).json()).rows).toEqual([]);
+  });
+
+  it("pages a person's messages with the total, and refuses a page that can't be", async () => {
+    await ada();
+    await send(QUESTION);
+    await send({ ...QUESTION, topic: "question", message: "How do I add a second farm to my business?" });
+    const page = await (await (MINE as Handler)(app("/help/support?page=2&size=1"))).json();
+    expect(page).toMatchObject({ total: 2, page: 2, size: 1, unread: 0 });
+    expect(page.rows[0].topic).toBe("problem");
+    const bad = await (MINE as Handler)(app("/help/support?page=0"));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.field).toBe("page");
   });
 
   it("checks what's sent, and takes five an hour from one person", async () => {
@@ -234,9 +247,7 @@ describe("contacting Fowlex", () => {
     expect(
       (await (SCREENSHOT_UPLOAD as Handler)(form(new File(["%PDF"], "a.pdf", { type: "application/pdf" })))).status,
     ).toBe(400);
-    const up = await (SCREENSHOT_UPLOAD as Handler)(
-      form(new File([new Uint8Array([1, 2])], "shot.png", { type: "image/png" })),
-    );
+    const up = await (SCREENSHOT_UPLOAD as Handler)(form(realFile("image/png", 16, "shot.png")));
     expect(up.status).toBe(201);
     const shot = await up.json();
     const { thread } = await (await send({ ...QUESTION, screenshot: shot })).json();
@@ -325,7 +336,7 @@ describe("the console's Support inbox", () => {
     expect((await SupportRequestModel.findById(thread.id).lean())!.notes).toHaveLength(1);
     jar.clear();
     session.user = who;
-    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).not.toHaveProperty("notes");
     expect(JSON.stringify(mine)).not.toContain("farm 2");
   });
@@ -334,12 +345,15 @@ describe("the console's Support inbox", () => {
 describe("support contacts", () => {
   it("are set in the console's Settings (support.reply), audited, and offered in the app", async () => {
     await signInAs("support");
-    const save = (body: unknown) => (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", body));
+    const why = { reason: "Support has its own line now" };
+    const save = (body: Record<string, unknown>) =>
+      (SAVE_CONTACTS as Handler)(admin("/settings/support", "PATCH", { ...why, ...body }));
     expect((await (await (CONTACTS as Handler)(admin("/settings/support"))).json()).contacts).toEqual({
       whatsapp: "",
       email: "",
     });
     for (const [body, field] of [
+      [{ reason: "x" }, "reason"],
       [{ whatsapp: "call me" }, "whatsapp"],
       [{ whatsapp: "+234 1" }, "whatsapp"],
       [{ email: "support@" }, "email"],
@@ -350,14 +364,16 @@ describe("support contacts", () => {
     }
     const res = await save({ whatsapp: "+234 (801) 234-5678", email: " Support@Fowlex.com " });
     expect((await res.json()).contacts).toEqual({ whatsapp: "2348012345678", email: "support@fowlex.com" });
+    // A body that isn't JSON has no reason: refused.
     expect(
       (
         await (SAVE_CONTACTS as Handler)(
           new Request("https://admin.fowlex.com/api/settings/support", { method: "PATCH", body: "{" }),
         )
       ).status,
-    ).toBe(200);
-    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(2);
+    ).toBe(400);
+    expect(await AdminAuditModel.countDocuments({ action: "support.reply", kind: "contacts" })).toBe(1);
+    expect((await AdminAuditModel.findOne({ kind: "contacts" }).lean())!.reason).toBe("Support has its own line now");
     await save({ whatsapp: "+234 801 234 5678", email: "support@fowlex.com" });
     jar.clear();
     await signInAs("billing");
@@ -433,7 +449,13 @@ describe("the inbox's saved replies, reply targets, and the person writing back"
     );
     expect(made.status).toBe(201);
     const { macro } = await made.json();
-    expect((await (await (MACROS as Handler)(admin("/support/macros"))).json()).macros).toHaveLength(1);
+    expect(await (await (MACROS as Handler)(admin("/support/macros?q=hel&size=10"))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 10,
+      rows: [{ title: "Hello" }],
+    });
+    expect((await (MACROS as Handler)(admin("/support/macros?page=0"))).status).toBe(400);
     const used = await (USE_MACRO as Handler)(
       admin(`/support/macros/${macro.id}`, "POST", { ticketId: thread.id }),
       ctx(macro.id),

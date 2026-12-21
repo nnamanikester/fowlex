@@ -53,6 +53,8 @@ const schema = new Schema(
 schema.index({ slug: 1 }, { unique: true });
 schema.index({ status: 1, category: 1, order: 1 });
 schema.index({ status: 1, pages: 1 });
+// The console's list: a topic's guides in order.
+schema.index({ category: 1, order: 1, title: 1 });
 
 export type HelpArticle = InferSchemaType<typeof schema>;
 export type HelpArticleDocument = HydratedDocument<HelpArticle>;

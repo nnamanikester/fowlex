@@ -1,65 +1,71 @@
 "use client";
 
 import * as React from "react";
-import { Megaphone, Sparkles } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { NoticeBanner } from "@/components/messages/notice-banner";
+import { WhatsNewCard } from "@/components/messages/whats-new";
+import { Modal } from "@/components/ui/modal";
 import { authRequest } from "@/lib/auth/client";
-import type { Notice } from "@/lib/messages/service";
+import type { AppMessage } from "@/lib/messages/content";
+
+const tell = (id: string, what: "seen" | "dismissed" | "clicked") =>
+  // A visit from Fowlex's support, or no connection, just doesn't keep it.
+  authRequest(`/api/announcements/${id}`, "POST", { what }).catch(() => undefined);
 
 /**
- * Fowlex's messages to this business, at the top of the page (plan step 7.8): what's new, or a
- * notice, each until the person puts it away ("Got it"), once for every business they're in.
- * Calm: a card, never a pop-up; nothing at all when there's nothing to say.
+ * Fowlex's messages to this person (7.8, 7.11), at the top of the page: notices as calm banners,
+ * each until put away; and the newest What's new they haven't seen, once, in a sheet they swipe
+ * through. Seeing, putting away and following a link are each told to Fowlex once. Nothing at all
+ * when there's nothing to say.
  */
 export function Notices() {
-  const [notices, setNotices] = React.useState<Notice[]>([]);
+  const [messages, setMessages] = React.useState<AppMessage[]>([]);
   React.useEffect(() => {
     let live = true;
-    authRequest<{ notices: Notice[] }>("/api/announcements", "GET")
-      .then((r) => live && setNotices(r.notices))
+    authRequest<{ messages: AppMessage[] }>("/api/announcements", "GET")
+      .then((r) => live && setMessages(r.messages))
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, []);
 
-  if (!notices.length) return null;
+  const notices = messages.filter((m) => m.kind === "notice");
+  const news = messages.find((m) => m.kind === "news") ?? null;
+  const shown = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    for (const m of [...notices, ...(news ? [news] : [])])
+      if (!shown.current.has(m.id)) {
+        shown.current.add(m.id);
+        void tell(m.id, "seen");
+      }
+  }, [notices, news]);
+
   const away = (id: string) => {
-    setNotices((n) => n.filter((x) => x.id !== id));
-    // Put away here at once; a visit from Fowlex's support, or no connection, just doesn't keep it.
-    authRequest(`/api/announcements/${id}/dismiss`, "POST").catch(() => undefined);
+    setMessages((all) => all.filter((x) => x.id !== id));
+    void tell(id, "dismissed");
   };
+
+  if (!messages.length) return null;
   return (
-    <section aria-label="From Fowlex" className="mb-6 space-y-3">
-      {notices.map((n) => {
-        const Icon = n.kind === "news" ? Sparkles : Megaphone;
-        return (
-          <article
-            key={n.id}
-            aria-label={n.title}
-            className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-subtle px-4 py-3.5"
-          >
-            <Icon className="mt-0.5 size-4 shrink-0 text-brand-fg" aria-hidden />
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-fg">
-                {n.kind === "news" ? "New in Fowlex" : "From Fowlex"}
-              </p>
-              <h2 className="font-semibold text-fg-heading">{n.title}</h2>
-              <div className="space-y-2 text-sm text-fg">
-                {n.body.split(/\n{2,}/).map((p, i) => (
-                  <p key={i} className="whitespace-pre-line">
-                    {p}
-                  </p>
-                ))}
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => away(n.id)}>
-              Got it
-            </Button>
-          </article>
-        );
-      })}
-    </section>
+    <>
+      {notices.length > 0 && (
+        <section aria-label="From Fowlex" className="mb-6 space-y-3">
+          {notices.map((n) => (
+            <NoticeBanner
+              key={n.id}
+              message={n}
+              onDismiss={() => away(n.id)}
+              onLink={() => void tell(n.id, "clicked")}
+            />
+          ))}
+        </section>
+      )}
+      {news && (
+        <Modal open onClose={() => away(news.id)} compact={false}>
+          <WhatsNewCard message={news} onDone={() => away(news.id)} className="-m-5" />
+        </Modal>
+      )}
+    </>
   );
 }

@@ -3,7 +3,7 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SlaSettings } from "./support-settings";
+import { SlaSettings, SupportSettings } from "./support-settings";
 
 afterEach(() => {
   cleanup();
@@ -81,5 +81,36 @@ describe("reply targets", () => {
     api(() => new Response(JSON.stringify({ error: { code: "forbidden", message: "Not for you." } }), { status: 403 }));
     render(<SlaSettings />);
     await waitFor(() => expect(screen.getByText("Not for you.")).toBeTruthy());
+  });
+});
+
+describe("support contacts", () => {
+  it("asks why once a contact changes, saves with it, and tells the page there are changes", async () => {
+    const calls: { method: string; body?: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init: RequestInit = {}) => {
+        calls.push({ method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined });
+        return new Response(
+          JSON.stringify({
+            contacts: init.method === "PATCH" ? { whatsapp: "2348000000000", email: "" } : { whatsapp: "", email: "" },
+          }),
+        );
+      }),
+    );
+    const dirty = vi.fn();
+    render(<SupportSettings onDirty={dirty} />);
+    const phone = await screen.findByLabelText("WhatsApp number");
+    expect(screen.queryByLabelText("Why")).toBeNull();
+    expect((screen.getByRole("button", { name: "Save support contacts" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(phone, { target: { value: "+234 800 000 0000" } });
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Support has a line now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save support contacts" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(calls.at(-1)).toEqual({
+      method: "PATCH",
+      body: { whatsapp: "+234 800 000 0000", email: "", reason: "Support has a line now" },
+    });
   });
 });

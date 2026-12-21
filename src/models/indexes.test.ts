@@ -47,6 +47,7 @@ const ALLOWED: Record<string, string> = {
   'Subscription {"status":1,"graceEndsAt":1}': "The billing job: grace ending, across businesses.",
   'Subscription {"status":1,"nextRetryAt":1}': "The billing job: retries due, across businesses.",
   'Subscription {"status":1,"trialEndsAt":1}': "The billing job: trials ending, across businesses.",
+  'Subscription {"nextChargeAt":1}': "The console's Subscriptions desk, sorted by next charge, across businesses.",
   'Deal {"endsAt":1,"endNoticeSentAt":1}': "The billing job: deals ending, across businesses.",
   'BillingInvoice {"emailedAt":1}': "The billing job: invoices still to email, across businesses.",
   'RecurringExpense {"active":1,"nextDue":1}': "The recurring job: repeats due, across businesses.",
@@ -55,6 +56,7 @@ const ALLOWED: Record<string, string> = {
   'SupportRequest {"status":1,"assignee.id":1,"awaitingSince":1}':
     "The console's support queues (who's on it, due first), across businesses.",
   'ExportJob {"status":1,"createdAt":1}': "The export job: exports waiting to be built, across businesses.",
+  'WalletSecurity {"frozen.at":-1}': "The console's frozen businesses, across businesses (only the frozen are in it).",
 };
 
 /** Every index whose first key isn't the model's tenant key, as `Model {key: dir}`. */

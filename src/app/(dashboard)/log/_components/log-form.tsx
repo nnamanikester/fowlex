@@ -50,6 +50,7 @@ import {
   validateLog,
 } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
+import type { Paged } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 import { decimalText } from "@/lib/numbers";
@@ -267,8 +268,8 @@ export function LogForm({
   React.useEffect(() => {
     if (!needsDay) return;
     let live = true;
-    apiRequest<LogView[]>(`/api/logs?batchId=${batchId}&date=${date}`, "GET").then(
-      (logs) => {
+    apiRequest<Paged<LogView>>(`/api/logs?batchId=${batchId}&date=${date}`, "GET").then(
+      ({ rows: logs }) => {
         if (!live) return;
         setFetched((f) => [...logs, ...f]);
         setDayAnswer({ key: dayKey, ok: true });
@@ -366,7 +367,10 @@ export function LogForm({
         toast.message("No signal: saved on this phone. It sends by itself when you're back online.");
       } else if (error.code === "already_logged") {
         // Logged from another phone a moment ago: load it to edit.
-        const logs = await apiRequest<LogView[]>(`/api/logs?batchId=${batchId}&date=${date}`, "GET").catch(() => []);
+        const logs = await apiRequest<Paged<LogView>>(`/api/logs?batchId=${batchId}&date=${date}`, "GET").then(
+          (page) => page.rows,
+          () => [],
+        );
         setFetched((f) => [...logs, ...f]);
         setFailure({
           ...error,

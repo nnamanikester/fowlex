@@ -17,6 +17,7 @@ import { defaultMetricOf } from "./dashboard-keys";
 import { customRange, periodRange } from "@/lib/analytics/period";
 import { listSubscriptions, monthlyKobo } from "@/lib/billing/admin";
 import { priceOf } from "@/lib/billing/price";
+import { today as lagosToday } from "@/lib/dates";
 import { createBusiness } from "@/lib/businesses/service";
 import { createPlan, type PlanView } from "@/lib/plans/service";
 import { credit } from "@/lib/wallets/ledger";
@@ -162,7 +163,8 @@ describe("the dashboard's monthly revenue (plan step 7.1)", () => {
     // ₦25,000 + Growth yearly for 3 farms (₦650,000) × 80% ÷ 12 + ₦10,000 + ₦50,000 + ₦0 + ₦25,000.
     expect(expected).toBe(2_500_000 + 4_333_333 + 1_000_000 + 5_000_000 + 2_500_000);
 
-    const today = new Date().toISOString().slice(0, 10);
+    // Lagos's day, as the dashboard's: from 23:00 UTC it's already tomorrow there.
+    const today = lagosToday();
     const { metrics, byPlan } = await companyMetrics(periodRange("last-30", today));
     expect(metrics.mrr.value).toBe(expected);
     // The same figure as the Subscriptions list.
@@ -459,7 +461,7 @@ describe("the company's numbers over a period", () => {
   });
 
   it("is calm with nothing yet", async () => {
-    const data = await companyMetrics(periodRange("month", new Date().toISOString().slice(0, 10)));
+    const data = await companyMetrics(periodRange("month", lagosToday()));
     expect(data.metrics.mrr.value).toBe(0);
     expect(data.metrics.churn.detail).toEqual({ rate: 0, payingAtStart: 0 });
     expect(data.metrics.trialToPaid.value).toBe(0);
@@ -478,7 +480,7 @@ describe("who sees Fowlex's revenue and money", () => {
 
     const { starter } = await plans();
     await subscribed("Harbour Birds", starter);
-    const data = await companyMetrics(periodRange("last-30", new Date().toISOString().slice(0, 10)));
+    const data = await companyMetrics(periodRange("last-30", lagosToday()));
     const support = metricsFor("support", data);
     // Support never receives a revenue figure: not in the numbers, not by plan.
     expect(support.money).toBe(false);

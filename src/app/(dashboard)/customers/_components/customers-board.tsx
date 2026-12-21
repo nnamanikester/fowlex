@@ -11,15 +11,23 @@ import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { BarList, BreakdownBar, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange, periodWords } from "@/lib/analytics/period";
 import type { CustomerAnalytics, CustomerRow } from "@/lib/customers/analytics";
-import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, type CustomerType, termsLine } from "@/lib/customers/rules";
+import {
+  CUSTOMER_SORTS,
+  CUSTOMER_TYPE_LABELS,
+  CUSTOMER_TYPES,
+  type CustomerType,
+  termsLine,
+} from "@/lib/customers/rules";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { AGING_LABELS } from "@/lib/statements/rules";
+import type { Paged } from "@/lib/paging";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { Figure } from "../../reports/_components/reports-board";
 import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
@@ -32,10 +40,12 @@ const n = (x: number) => x.toLocaleString("en-NG");
 /**
  * Customers: first how they're buying (sales, buyers new and returning, the average order, how
  * fast they pay, who owes and how long, the top customers and kinds of customer), then every
- * customer in a table to search, filter, sort and export.
+ * customer in a table a page at a time, searched and filtered in the address (`?q=&status=&type=
+ * &show=&page=`).
  */
 export function CustomersBoard({
   data,
+  list,
   period,
   view,
   query,
@@ -44,6 +54,8 @@ export function CustomersBoard({
   seesMoney,
 }: {
   data: CustomerAnalytics;
+  /** The page of the list the address asks for. */
+  list: Paged<CustomerRow>;
   period: PeriodRange;
   view: View;
   query: Record<string, string | string[] | undefined>;
@@ -60,7 +72,6 @@ export function CustomersBoard({
       <Plus /> Add a customer
     </Button>
   ) : undefined;
-  const real = data.rows.filter((c) => !c.walkIn);
 
   return (
     <div className="space-y-4">
@@ -78,7 +89,7 @@ export function CustomersBoard({
         <PeriodPicker period={period} />
       </div>
 
-      {real.length === 0 ? (
+      {data.customers === 0 ? (
         <Panel>
           <EmptyState
             icon={<Store />}
@@ -90,7 +101,7 @@ export function CustomersBoard({
       ) : view === "analytics" ? (
         <Analytics data={data} seesMoney={seesMoney} />
       ) : (
-        <CustomerTable rows={data.rows} periodLabel={periodWords(period)} />
+        <CustomerTable list={list} periodLabel={periodWords(period)} />
       )}
 
       {canWrite && <Fab label="Add a customer" icon={<Plus />} onClick={() => setAdding(true)} />}
@@ -113,13 +124,8 @@ export function CustomersBoard({
 function Analytics({ data, seesMoney }: { data: CustomerAnalytics; seesMoney: boolean }) {
   const { totals: t, previous: was } = data;
   const vs = "vs the period before";
-  const owing = data.rows
-    .filter((r) => r.owesKobo > 0)
-    .sort((a, b) => b.overdueKobo - a.overdueKobo || b.owesKobo - a.owesKobo);
-  const byType = CUSTOMER_TYPES.map((type) => ({
-    label: CUSTOMER_TYPE_LABELS[type],
-    value: data.rows.filter((r) => r.type === type).reduce((s, r) => s + r.boughtKobo, 0),
-  }));
+  const owing = data.owing;
+  const byType = CUSTOMER_TYPES.map((type) => ({ label: CUSTOMER_TYPE_LABELS[type], value: data.byType[type] }));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -174,7 +180,7 @@ function Analytics({ data, seesMoney }: { data: CustomerAnalytics; seesMoney: bo
         <Panel title="Top customers" description="Who bought the most in the period, invoiced before VAT.">
           <BarList
             title="Top customers by sales"
-            items={data.rows.map((r) => ({ label: r.name, value: r.boughtKobo, href: `/customers/${r.id}` }))}
+            items={data.top.map((r) => ({ label: r.name, value: r.boughtKobo, href: `/customers/${r.id}` }))}
           />
         </Panel>
         <Panel
@@ -202,7 +208,7 @@ function Analytics({ data, seesMoney }: { data: CustomerAnalytics; seesMoney: bo
           >
             {owing.length ? (
               <ul className="divide-y divide-line">
-                {owing.slice(0, 8).map((r) => (
+                {owing.map((r) => (
                   <li key={r.id}>
                     <Link
                       href={`/customers/${r.id}`}
@@ -216,11 +222,9 @@ function Analytics({ data, seesMoney }: { data: CustomerAnalytics; seesMoney: bo
                         </span>
                       </span>
                       <span className="num font-semibold text-fg">{formatNaira(r.owesKobo)}</span>
-                      {r.oldest && (
-                        <Badge tone={r.oldest === "0-30" ? "neutral" : r.oldest === "31-60" ? "warning" : "danger"}>
-                          {AGING_LABELS[r.oldest]}
-                        </Badge>
-                      )}
+                      <Badge tone={r.oldest === "0-30" ? "neutral" : r.oldest === "31-60" ? "warning" : "danger"}>
+                        {AGING_LABELS[r.oldest]}
+                      </Badge>
                     </Link>
                   </li>
                 ))}
@@ -248,17 +252,25 @@ const OWING = [
   { value: "bought", label: "Bought this period" },
 ] as const;
 
-function CustomerTable({ rows, periodLabel }: { rows: CustomerRow[]; periodLabel: string }) {
+function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; periodLabel: string }) {
   const router = useRouter();
-  const [type, setType] = React.useState<CustomerType | "">("");
-  const [status, setStatus] = React.useState<"active" | "archived" | "">("active");
-  const [owing, setOwing] = React.useState<(typeof OWING)[number]["value"] | "">("");
-  const shown = rows.filter(
-    (r) =>
-      (!type || r.type === type) &&
-      (!status || r.status === status) &&
-      (!owing || (owing === "owes" ? r.owesKobo > 0 : owing === "overdue" ? r.overdueKobo > 0 : r.boughtKobo > 0)),
+  const { params, go, pending } = useListParams();
+  // Name, kind and terms sort the whole list on the server; the figures are worked out, so don't.
+  // Export CSV downloads every customer the filters, search and order match.
+  const server = useListSort(CUSTOMER_SORTS, "/api/customers/csv");
+  // Filtered and paged by the server, from the address: active customers unless asked otherwise.
+  const pick = <T extends string>(name: string, values: readonly { value: T }[]) => {
+    const v = params.get(name);
+    return values.some((o) => o.value === v) ? (v as T) : "";
+  };
+  const type = pick<CustomerType>(
+    "type",
+    CUSTOMER_TYPES.map((t) => ({ value: t })),
   );
+  const status = params.get("status") === "all" ? "" : pick("status", STATUS) || "active";
+  const owing = pick("show", OWING);
+  const filtered = !!(type || status !== "active" || owing || params.get("q"));
+  const rows = list.rows;
   const columns: Column<CustomerRow>[] = [
     {
       id: "name",
@@ -414,31 +426,49 @@ function CustomerTable({ rows, periodLabel }: { rows: CustomerRow[]; periodLabel
     },
   ];
   return (
-    <DataTable
-      label="Customers"
-      rows={shown}
-      columns={columns}
-      getRowId={(r) => r.id}
-      searchPlaceholder="Search by name, contact or phone"
-      initialSort={{ id: "bought", dir: "desc" }}
-      csv={{ filename: "fowlex-customers" }}
-      onRowClick={(r) => router.push(`/customers/${r.id}`)}
-      rowLabel={(r) => `Open ${r.name}`}
-      filtered={shown.length < rows.length}
-      toolbar={
-        <>
-          <FilterMenu
-            label="Kind"
-            value={type}
-            onChange={setType}
-            options={CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] }))}
-          />
-          <FilterMenu label="Status" value={status} onChange={setStatus} options={STATUS} anyLabel="All" />
-          <FilterMenu label="Show" value={owing} onChange={setOwing} options={OWING} anyLabel="Everyone" />
-          <span className="hidden text-xs text-fg-muted xl:inline">Bought, orders and pay: {periodLabel}</span>
-        </>
-      }
-      empty={<EmptyState title="No customers" description="Add the people you sell to." />}
-    />
+    <div className={pending ? "space-y-3 opacity-60 transition-opacity" : "space-y-3"} aria-busy={pending}>
+      <DataTable
+        label="Customers"
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        search={false}
+        pageSize={list.size}
+        csv={{ filename: "fowlex-customers" }}
+        server={server}
+        onRowClick={(r) => router.push(`/customers/${r.id}`)}
+        rowLabel={(r) => `Open ${r.name}`}
+        filtered={filtered}
+        filterCount={[type, status !== "active", owing].filter(Boolean).length}
+        toolbar={
+          <>
+            <ListSearch label="Search customers" placeholder="Search by name, contact or phone" />
+            <FilterMenu
+              label="Kind"
+              value={type}
+              onChange={(v) => go({ type: v || undefined })}
+              options={CUSTOMER_TYPES.map((t) => ({ value: t, label: CUSTOMER_TYPE_LABELS[t] }))}
+            />
+            <FilterMenu
+              label="Status"
+              value={status}
+              onChange={(v) => go({ status: v === "active" ? undefined : v || "all" })}
+              options={STATUS}
+              anyLabel="All"
+            />
+            <FilterMenu
+              label="Show"
+              value={owing}
+              onChange={(v) => go({ show: v || undefined })}
+              options={OWING}
+              anyLabel="Everyone"
+            />
+            <span className="hidden text-xs text-fg-muted xl:inline">Bought, orders and pay: {periodLabel}</span>
+          </>
+        }
+        empty={<EmptyState title="No customers" description="Add the people you sell to." />}
+      />
+      <ListPager page={list.page} size={list.size} total={list.total} />
+    </div>
   );
 }

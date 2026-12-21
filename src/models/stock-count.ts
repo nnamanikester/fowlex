@@ -40,7 +40,7 @@ schema.index(
   { farmId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
 );
-schema.index({ farmId: 1, status: 1, date: -1 });
+schema.index({ farmId: 1, status: 1, date: -1, _id: -1 });
 
 export type StockCount = InferSchemaType<typeof schema> & Base;
 

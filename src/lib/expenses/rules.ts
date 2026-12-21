@@ -177,3 +177,11 @@ export function describeLines(lines: Line[], items: Map<string, { name: string; 
     .join(", ")
     .slice(0, LIMITS.text);
 }
+
+/**
+ * The Expenses list's columns the database can order the whole list by: stored fields only (a
+ * category's or supplier's name, a batch's code and the status words are worked out, so they
+ * don't). Shared by the screen and the server.
+ */
+export const EXPENSE_SORTS = ["date", "number", "amount", "paidOn"] as const;
+export type ExpenseSort = (typeof EXPENSE_SORTS)[number];

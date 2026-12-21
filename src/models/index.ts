@@ -35,10 +35,12 @@ import { IncubatorModel } from "./incubator";
 import { InventoryItemModel } from "./inventory-item";
 import { InviteModel } from "./invite";
 import { InvoiceModel } from "./invoice";
-import { AnnouncementDismissalModel, AnnouncementModel } from "./announcement";
+import { AnnouncementDismissalModel, AnnouncementModel, AnnouncementReceiptModel } from "./announcement";
+import { AnnouncementEmailOpenModel } from "./announcement-email-open";
 import { DataRequestModel } from "./data-request";
 import { EmailLogModel } from "./email-log";
 import { JobRunModel } from "./job-run";
+import { ExportJobModel } from "./export-job";
 import { JobCursorModel } from "./job-cursor";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
@@ -125,7 +127,10 @@ export const ALL_MODELS = [
   DataRequestModel,
   AnnouncementModel,
   AnnouncementDismissalModel,
+  AnnouncementReceiptModel,
+  AnnouncementEmailOpenModel,
   JobRunModel,
+  ExportJobModel,
   JobCursorModel,
   MigrationRunModel,
   RateLimitModel,

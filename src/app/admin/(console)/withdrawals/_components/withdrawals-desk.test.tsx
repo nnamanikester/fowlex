@@ -104,20 +104,27 @@ const strip = {
   risk: { high: 1, medium: 0, low: 1 },
 };
 const counts = { review: 2, approval: 1, processing: 2, paid: 7, failed: 1, reversed: 1, closed: 1, all: 15 };
-const DESK = { rows: [LOW, HIGH], page: 1, size: 50, total: 2, counts, strip };
+// `sums` is over every withdrawal in the view (more than this page), so not the rows shown added up.
+const DESK = { rows: [LOW, HIGH], page: 1, size: 50, total: 2, counts, strip, sums: { amountKobo: 500_000_000 } };
+const none = { rows: [], total: 0, page: 1, size: 1 };
 const QUEUE = {
-  review: [],
-  recent: [],
+  review: none,
+  recent: none,
   frozenAll: null,
-  frozenBusinesses: [
-    {
-      businessId: "b-jos",
-      businessName: "Jos Highland",
-      at: "2026-12-19T15:07:00.000Z",
-      byName: "Sade Admin",
-      reason: "Chargeback dispute with Paystack",
-    },
-  ],
+  frozenBusinesses: {
+    rows: [
+      {
+        businessId: "b-jos",
+        businessName: "Jos Highland",
+        at: "2026-12-19T15:07:00.000Z",
+        byName: "Sade Admin",
+        reason: "Chargeback dispute with Paystack",
+      },
+    ],
+    total: 1,
+    page: 1,
+    size: 25,
+  },
   rules: [
     {
       countryCode: "NG",
@@ -158,7 +165,7 @@ const server =
   (desk: unknown = DESK, queue: unknown = QUEUE) =>
   (c: Call): unknown => {
     if (c.path.startsWith("/api/withdrawals/desk")) return desk;
-    if (c.path === "/api/withdrawals") return queue;
+    if (c.path.startsWith("/api/withdrawals?")) return queue;
     if (c.path === "/api/withdrawals/bulk") return { approved: 1, skipped: [] };
     if (c.path === "/api/withdrawals/w1") return c.method === "GET" ? detail(LOW) : LOW;
     if (c.path === "/api/withdrawals/w2") return detail(HIGH);
@@ -203,6 +210,8 @@ describe("the Withdrawals desk (the withdrawals redo)", () => {
     expect(money.getByText("1 withdrawal for another owner to approve")).toBeTruthy();
 
     const table = within(screen.getByRole("table", { name: "Withdrawals" }));
+    // The totals row is the server's over the whole view, not the two rows here added up.
+    expect(document.querySelector("tfoot")!.textContent).toContain("5,000,000");
     expect(table.getByText("To a bank account never paid before, changed 2 days before")).toBeTruthy();
     expect(table.getByText("· 2 more reasons")).toBeTruthy();
     expect(table.getByText("Their first withdrawal")).toBeTruthy();
@@ -379,6 +388,21 @@ describe("the Withdrawals desk (the withdrawals redo)", () => {
     fireEvent.change(un.getByLabelText("Why"), { target: { value: "Dispute closed in our favour" } });
     fireEvent.click(un.getByRole("button", { name: "Unfreeze" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Jos Highland unfrozen", expect.anything()));
+  });
+
+  it("pages the frozen businesses, keeping the page in the address", async () => {
+    const calls = api(server(DESK, { ...QUEUE, frozenBusinesses: { ...QUEUE.frozenBusinesses, total: 60, page: 2 } }));
+    nav.query = "tab=freezes&frozenPage=2";
+    render(<WithdrawalsDesk canReview canFreeze />);
+    const frozen = within(await screen.findByRole("region", { name: "Frozen businesses" }));
+    expect(await frozen.findByText("26–50")).toBeTruthy();
+    expect(calls.some((c) => c.path === "/api/withdrawals?frozenPage=2&frozenSize=25&reviewSize=1&recentSize=1")).toBe(
+      true,
+    );
+    fireEvent.click(frozen.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/withdrawals?tab=freezes&frozenPage=3", { scroll: false });
+    fireEvent.click(frozen.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/withdrawals?tab=freezes", { scroll: false });
   });
 
   it("says when everything is frozen, unfreezes it, and edits the limits with a reason", async () => {

@@ -60,11 +60,16 @@ const NOT_AUDITED = [
   "SupportVisit",
   // Fowlex's own bookkeeping: scheduled job runs and the email delivery log.
   "JobRun",
+  // A business's background export: bookkeeping of a download (the export is logged as an event).
+  "ExportJob",
   "JobCursor",
   "EmailLog",
-  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away.
+  // Fowlex's messages to businesses (every change in the admin audit log) and who put each away (before receipts).
   "Announcement",
   "AnnouncementDismissal",
+  // What each person did with a message (saw, put away, clicked) and emails opened: counts, not records anyone keeps.
+  "AnnouncementReceipt",
+  "AnnouncementEmailOpen",
   // The record of each request about a business's data: Fowlex's own, in the admin audit log too.
   "DataRequest",
   // Counts of tries for rate limits: hashed, short-lived bookkeeping.

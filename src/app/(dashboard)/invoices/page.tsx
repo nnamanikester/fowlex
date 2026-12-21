@@ -12,12 +12,16 @@ import { requireUser } from "@/lib/auth/current-user";
 import { paystackMode } from "@/lib/paystack/client";
 import { can } from "@/lib/auth/permissions";
 import { listCustomers } from "@/lib/customers/service";
-import { listInvoices } from "@/lib/invoices/service";
+import { getInvoice, hasInvoices, INVOICE_SORTS, isInvoiceShow, pageInvoices } from "@/lib/invoices/service";
+import { oneParam, pageParam, sortParam } from "@/lib/paging";
 import { requestToday } from "@/lib/page-data";
 import { readSettings } from "@/lib/settings/service";
 import { aging } from "@/lib/statements/service";
 
 export const metadata: Metadata = { title: "Invoices" };
+
+/** Invoices a page. */
+const INVOICES_PAGE = 50;
 
 export default function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
   return (
@@ -39,8 +43,27 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
   const now = await requestToday();
   const params = await searchParams;
   const period = readRange(params, now);
-  const [invoices, customers, settings, owed, data] = await Promise.all([
-    listInvoices(user.businessId, { today: now }),
+  const show = oneParam(params.show);
+  const filters = { show: isInvoiceShow(show) ? show : undefined, farm: oneParam(params.farm), q: oneParam(params.q) };
+  const openId = oneParam(params.open);
+  const [invoices, anyInvoices, opened, customers, settings, owed, data] = await Promise.all([
+    // The period's invoices and every one still to be paid, a page at a time.
+    pageInvoices(
+      user.businessId,
+      {
+        show: filters.show,
+        farmId: filters.farm,
+        q: filters.q,
+        from: period.from,
+        to: period.to,
+        // A column's order from the address (`?sort=&dir=`), else newest first.
+        sort: sortParam(params.sort, params.dir, INVOICE_SORTS),
+      },
+      { page: pageParam(params.page), size: INVOICES_PAGE },
+      now,
+    ),
+    hasInvoices(user.businessId),
+    openId ? getInvoice(user.businessId, openId, now) : null,
     listCustomers(user.businessId),
     readSettings(user.businessId),
     aging(user.businessId, now),
@@ -53,6 +76,8 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
     <InvoicesBoard
       data={data}
       invoices={invoices}
+      anyInvoices={anyInvoices}
+      filters={filters}
       customers={customers
         .filter((c) => c.status === "active")
         .map((c) => ({ id: c.id, name: c.name, email: c.email }))}
@@ -65,7 +90,7 @@ async function Invoices({ searchParams }: Pick<PageProps<"/invoices">, "searchPa
       canPay={can(user.role, "payment.write")}
       simulated={paystackMode() === "simulated"}
       start={canWrite && forCustomer ? { customerId: forCustomer, orderIds: orders } : undefined}
-      openId={typeof params.open === "string" ? params.open : undefined}
+      openInvoice={opened}
       owing={<AgingPanel aging={owed} />}
     />
   );

@@ -2,11 +2,12 @@ import "server-only";
 
 import { type ClientSession, Types } from "mongoose";
 
-import { type AssetInput, type AssetStatus, bookValue, depreciationFor, validateAsset } from "./rules";
+import { type AssetInput, type AssetKind, type AssetStatus, bookValue, depreciationFor, validateAsset } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { AssetModel } from "@/models/asset";
 
 export type AssetView = AssetInput & {
@@ -47,11 +48,132 @@ const view = (a: Doc, today: string): AssetView => ({
   monthlyKobo: depreciationFor(a, today.slice(0, 7)),
 });
 
-/** The business's equipment (every farm's and the shared), newest first. */
-export async function listAssets(businessId: string, today = lagosToday()) {
+/** Newest first; the id settles equipment bought the same moment, so pages never repeat or skip one. */
+const NEWEST = { purchasedOn: -1, createdAt: -1, _id: -1 } as const;
+
+/**
+ * The business's equipment (every farm's and the shared), newest first, every piece: for choices
+ * (the hatchery's incubators, `kind`), not for the equipment list, which pages (`pageAssets`).
+ */
+export async function listAssets(businessId: string, today = lagosToday(), { kind }: { kind?: AssetKind } = {}) {
   await connectDb();
-  const docs = await AssetModel.find({ businessId }).sort({ purchasedOn: -1, createdAt: -1 }).lean();
+  const docs = await AssetModel.find({ businessId, ...(kind && { kind }) })
+    .sort(NEWEST)
+    .lean();
   return docs.map((d) => view(d as unknown as Doc, today));
+}
+
+/** One piece of equipment, as the list shows it; null when it isn't the business's. */
+export async function getAsset(businessId: string, id: string, today = lagosToday()): Promise<AssetView | null> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(id)) return null;
+  const doc = await AssetModel.findOne({ _id: id, businessId }).lean();
+  return doc ? view(doc as unknown as Doc, today) : null;
+}
+
+/** What all the equipment comes to (every page's): worth now, how many are in use, this month's depreciation. */
+export type AssetTotals = { worthKobo: number; inUse: number; monthlyKobo: number };
+export type AssetPage = Paged<AssetView> & { totals: AssetTotals };
+
+/**
+ * The equipment list, a page at a time, newest first, with how many there are and its totals,
+ * worked out in the database by the same straight-line rules as `bookValue` and `depreciationFor`
+ * (src/lib/assets/rules.ts), so no page needs every piece loaded.
+ */
+export async function pageAssets(
+  businessId: string,
+  ask: PageAsk = { page: 1, size: PAGE_SIZE },
+  today = lagosToday(),
+): Promise<AssetPage> {
+  await connectDb();
+  const [docs, total, [sums]] = await Promise.all([
+    AssetModel.find({ businessId }).sort(NEWEST).skip(skipOf(ask)).limit(ask.size).lean(),
+    AssetModel.countDocuments({ businessId }),
+    AssetModel.aggregate<AssetTotals>([{ $match: { businessId: new Types.ObjectId(businessId) } }, ...totalsOf(today)]),
+  ]);
+  return {
+    ...pagedOf(
+      docs.map((d) => view(d as unknown as Doc, today)),
+      total,
+      ask,
+    ),
+    totals: { worthKobo: sums?.worthKobo ?? 0, inUse: sums?.inUse ?? 0, monthlyKobo: sums?.monthlyKobo ?? 0 },
+  };
+}
+
+/** A `YYYY-MM-DD` field's month as a count of months, like `monthIndex` in the rules. */
+const monthOf = (field: string) => ({
+  $add: [
+    { $multiply: [{ $toInt: { $substrBytes: [field, 0, 4] } }, 12] },
+    { $toInt: { $substrBytes: [field, 5, 2] } },
+    -1,
+  ],
+});
+
+/** The pipeline stages summing book value (in use), how many are in use, and this month's depreciation. */
+function totalsOf(today: string) {
+  const now = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1;
+  return [
+    {
+      $project: {
+        status: 1,
+        life: "$usefulLifeMonths",
+        cost: "$costKobo",
+        // Months since it was bought (0 in its first month), and the month it was sold or scrapped.
+        n: { $subtract: [now, monthOf("$purchasedOn")] },
+        gone: { $cond: [{ $ifNull: ["$disposedOn", false] }, monthOf("$disposedOn"), null] },
+        spread: { $max: [0, { $subtract: ["$costKobo", { $ifNull: ["$salvageKobo", 0] }] }] },
+      },
+    },
+    { $addFields: { monthly: { $floor: { $divide: ["$spread", "$life"] } } } },
+    {
+      $addFields: {
+        // This month's depreciation: none before it was bought, after its life, or after it went.
+        thisMonth: {
+          $cond: [
+            {
+              $or: [
+                { $lt: ["$n", 0] },
+                { $gte: ["$n", "$life"] },
+                { $and: [{ $ne: ["$gone", null] }, { $gt: [now, "$gone"] }] },
+              ],
+            },
+            0,
+            {
+              $cond: [
+                { $eq: ["$n", { $subtract: ["$life", 1] }] },
+                { $subtract: ["$spread", { $multiply: ["$monthly", { $subtract: ["$life", 1] }] }] },
+                "$monthly",
+              ],
+            },
+          ],
+        },
+        // Months depreciated so far, this one included; the last settles the rounding.
+        done: { $min: ["$life", { $max: [0, { $add: ["$n", 1] }] }] },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        worthKobo: {
+          $sum: {
+            $cond: [
+              { $eq: ["$status", "in-use"] },
+              {
+                $subtract: [
+                  "$cost",
+                  { $cond: [{ $eq: ["$done", "$life"] }, "$spread", { $multiply: ["$done", "$monthly"] }] },
+                ],
+              },
+              0,
+            ],
+          },
+        },
+        inUse: { $sum: { $cond: [{ $eq: ["$status", "in-use"] }, 1, 0] } },
+        monthlyKobo: { $sum: "$thisMonth" },
+      },
+    },
+  ];
 }
 
 function clean(input: Record<string, unknown>, today: string): AssetInput {

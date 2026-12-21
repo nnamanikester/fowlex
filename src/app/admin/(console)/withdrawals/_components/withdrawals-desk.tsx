@@ -30,6 +30,8 @@ type Desk = {
   page: number;
   size: number;
   total: number;
+  /** The totals row, over every withdrawal in the view and search. */
+  sums: { amountKobo: number };
   counts: Record<string, number>;
   strip: {
     decisions: number;
@@ -59,6 +61,7 @@ const TABS = [
   { id: "limits", label: "Limits" },
 ];
 const SIZE = 50;
+const FROZEN_SIZE = 25;
 
 /**
  * The Withdrawals desk (the withdrawals redo). It leads with what needs a decision now, how much
@@ -74,7 +77,10 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
   const view = VIEWS.some((v) => v.id === params.get("view")) ? (params.get("view") as string) : "review";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const open = params.get("open");
+  const frozenPage = Math.max(1, Number(params.get("frozenPage")) || 1);
   const key = `view=${view}&page=${page}&size=${SIZE}`;
+  // The queue's frozen businesses a page at a time; its review and latest lists are the desk's here.
+  const queueKey = `frozenPage=${frozenPage}&frozenSize=${FROZEN_SIZE}&reviewSize=1&recentSize=1`;
   const [loaded, setLoaded] = React.useState<{ key: string; data: Desk } | null>(null);
   const [queue, setQueue] = React.useState<WithdrawalQueue | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
@@ -87,13 +93,16 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
     const desk = authRequest<Desk>(`/api/withdrawals/desk?${key}`, "GET").then(
       (data) => live && setLoaded({ key, data }),
     );
-    Promise.all([desk, authRequest<WithdrawalQueue>("/api/withdrawals", "GET").then((q) => live && setQueue(q))])
+    Promise.all([
+      desk,
+      authRequest<WithdrawalQueue>(`/api/withdrawals?${queueKey}`, "GET").then((q) => live && setQueue(q)),
+    ])
       .then(() => live && setFailure(null))
       .catch((e) => live && setFailure(e as AuthError));
     return () => {
       live = false;
     };
-  }, [key, turn]);
+  }, [key, queueKey, turn]);
 
   const go = (next: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
@@ -101,6 +110,7 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
       ...(tab !== "queue" && { tab }),
       ...(view !== "review" && { view }),
       ...(page > 1 && { page: String(page) }),
+      ...(frozenPage > 1 && { frozenPage: String(frozenPage) }),
       ...(open && { open }),
     };
     for (const [k, v] of Object.entries({ ...base, ...next })) if (v) q.set(k, v);
@@ -110,6 +120,7 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
   const data = loaded?.data;
   const stale = !!loaded && loaded.key !== key;
 
+  const sums = data?.sums ?? { amountKobo: 0 };
   const columns: Column<DeskWithdrawal>[] = [
     {
       id: "business",
@@ -135,7 +146,7 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
       sortValue: (r) => r.amountKobo,
       csv: (r) => r.amountKobo / 100,
       align: "right",
-      total: (rows) => money(rows.reduce((n, r) => n + r.amountKobo, 0)),
+      total: () => money(sums.amountKobo),
     },
     {
       id: "why",
@@ -204,7 +215,13 @@ export function WithdrawalsDesk({ canReview, canFreeze }: { canReview: boolean; 
 
       {tab === "freezes" ? (
         queue ? (
-          <FreezesTab queue={queue} canFreeze={canFreeze} money={data?.strip ?? null} onChanged={refresh} />
+          <FreezesTab
+            queue={queue}
+            canFreeze={canFreeze}
+            money={data?.strip ?? null}
+            onChanged={refresh}
+            onPage={(p) => go({ frozenPage: p > 1 ? String(p) : undefined })}
+          />
         ) : (
           !failure && <TableSkeleton rows={4} columns={3} />
         )

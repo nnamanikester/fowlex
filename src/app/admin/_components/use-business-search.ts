@@ -18,7 +18,8 @@ export function useBusinessSearch(q: string, { on = true, limit = 6 }: { on?: bo
     if (!on || !text) return;
     let live = true;
     const timer = setTimeout(() => {
-      authRequest<{ businesses: FoundBusiness[] }>(`/api/businesses?q=${encodeURIComponent(text)}`, "GET")
+      // Only the first few: one page of that many.
+      authRequest<{ businesses: FoundBusiness[] }>(`/api/businesses?q=${encodeURIComponent(text)}&size=${limit}`, "GET")
         .then(
           (r) =>
             live && setFound({ q: text, rows: r.businesses.slice(0, limit).map((b) => ({ id: b.id, name: b.name })) }),

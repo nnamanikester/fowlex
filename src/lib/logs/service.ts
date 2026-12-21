@@ -20,6 +20,7 @@ import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { scheduleFor, vaccineFor } from "@/lib/health/rules";
 import { createHealthEvent } from "@/lib/health/service";
+import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, sortAsk, type SortAsk } from "@/lib/paging";
 import { dropLogFeed, stockItem, syncLogFeed } from "@/lib/inventory/movements";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { BatchModel } from "@/models/batch";
@@ -78,6 +79,56 @@ export async function listLogs(farmId: string, batchId: string): Promise<LogView
   if (!Types.ObjectId.isValid(batchId)) return [];
   const logs = await DailyLogModel.find({ farmId, batchId }).sort({ date: -1 }).lean();
   return logs.map((l) => view(l as unknown as Doc));
+}
+
+/** What a batch's logs can be ordered by, in the database. */
+export const LOG_SORTS = ["date", "deaths", "feed"] as const;
+export type LogSort = (typeof LOG_SORTS)[number];
+const LOG_SORT_FIELDS: Record<LogSort, string | string[]> = {
+  date: "date",
+  deaths: ["deaths", "date"],
+  feed: ["feedKg", "date"],
+};
+
+/** A batch's logs' filters and order from an address; 400 on a day or order that can't be. */
+export function logFilters(params: URLSearchParams) {
+  const date = params.get("date") || undefined;
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new HttpError(400, "invalid", "Ask for a day as YYYY-MM-DD.", "date");
+  return { batchId: params.get("batchId") ?? "", date, sort: sortAsk(params, LOG_SORTS) };
+}
+
+/**
+ * A page of a batch's logs, newest day first (or in the order asked for), with how many there
+ * are: with `date`, only the log that covers that day (its own day, or the week's or month's it
+ * falls in), found in the database.
+ */
+export async function pageLogs(
+  farmId: string,
+  batchId: string,
+  { date, sort }: { date?: string; sort?: SortAsk<LogSort> },
+  ask: PageAsk,
+): Promise<Paged<LogView>> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(batchId)) return pagedOf([], 0, ask);
+  const query = {
+    farmId,
+    batchId,
+    ...(date && { date: { $lte: date }, $or: [{ endDate: { $gte: date } }, { endDate: null, date }] }),
+  };
+  const [logs, total] = await Promise.all([
+    DailyLogModel.find(query)
+      .sort(mongoSort(sort, LOG_SORT_FIELDS, { date: -1, _id: -1 }))
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
+    DailyLogModel.countDocuments(query),
+  ]);
+  return pagedOf(
+    logs.map((l) => view(l as unknown as Doc)),
+    total,
+    ask,
+  );
 }
 
 export type LogTotals = {

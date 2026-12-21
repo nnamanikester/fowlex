@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
+import { ServerPager } from "@/components/tables/server-pager";
 import { ChargeSummary } from "@/components/payments/charge-summary";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import type { ItemView } from "@/lib/inventory/items";
 import { quantity } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import type { Charges } from "@/lib/money/charges";
+import type { Paged } from "@/lib/paging";
 import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useFarms, useFeature } from "@/lib/workspace";
@@ -36,6 +38,10 @@ export const PAYMENT_TONE: Record<PaymentStatus, BadgeTone> = {
   paid: "success",
   failed: "danger",
 };
+/** A page of an expense's transfers, newest first. */
+const PAYOUTS_A_PAGE = 10;
+const payoutsAt = (id: string, page: number) => `/api/expenses/${id}/payouts?page=${page}&size=${PAYOUTS_A_PAGE}`;
+
 const day = (d: string) => formatRange({ from: d, to: d });
 type Preview = {
   amountKobo: number;
@@ -77,7 +83,10 @@ export function ExpenseSheet({
 }) {
   const router = useRouter();
   const [current, setCurrent] = React.useState(expense);
-  const [payouts, setPayouts] = React.useState<PayoutView[]>([]);
+  // The expense's transfers, a page at a time (newest first); the latest is page one's first.
+  const [payouts, setPayouts] = React.useState<Paged<PayoutView> | null>(null);
+  const [latest, setLatest] = React.useState<PayoutView | undefined>(undefined);
+  const [payoutPage, setPayoutPage] = React.useState(1);
   const [paying, setPaying] = React.useState(startPay);
   const [marking, setMarking] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
@@ -95,12 +104,14 @@ export function ExpenseSheet({
   const refresh = React.useCallback(async () => {
     try {
       const [list, fresh] = await Promise.all([
-        apiRequest<PayoutView[]>(`/api/expenses/${expense.id}/payouts`, "GET"),
-        apiRequest<ExpenseView[]>(`/api/expenses`, "GET").then((all) => all.find((e) => e.id === expense.id)),
+        apiRequest<Paged<PayoutView>>(payoutsAt(expense.id, 1), "GET"),
+        apiRequest<ExpenseView>(`/api/expenses/${expense.id}`, "GET"),
       ]);
       setPayouts(list);
+      setLatest(list.rows[0]);
+      setPayoutPage(1);
       setHistoryProblem(null);
-      if (fresh) setCurrent(fresh);
+      setCurrent(fresh);
     } catch (e) {
       setHistoryProblem(asProblem(e).message);
     }
@@ -110,10 +121,11 @@ export function ExpenseSheet({
   const [historyAttempt, setHistoryAttempt] = React.useState(0);
   React.useEffect(() => {
     let live = true;
-    apiRequest<PayoutView[]>(`/api/expenses/${expense.id}/payouts`, "GET").then(
+    apiRequest<Paged<PayoutView>>(payoutsAt(expense.id, payoutPage), "GET").then(
       (list) => {
         if (!live) return;
         setPayouts(list);
+        if (list.page === 1) setLatest(list.rows[0]);
         setHistoryProblem(null);
       },
       (e: AuthError) => live && setHistoryProblem(e.message),
@@ -121,7 +133,7 @@ export function ExpenseSheet({
     return () => {
       live = false;
     };
-  }, [expense.id, historyAttempt]);
+  }, [expense.id, historyAttempt, payoutPage]);
 
   // Sending money through Paystack is online payments.
   const online = useFeature("online_payments");
@@ -139,7 +151,7 @@ export function ExpenseSheet({
         router.refresh();
       },
     });
-  const latest = payouts[0];
+  const earlier = (payouts?.rows ?? []).filter((p) => p.id !== latest?.id);
 
   return (
     <>
@@ -354,16 +366,19 @@ export function ExpenseSheet({
                 current.notes && <p className="text-sm text-fg-muted">{current.notes}</p>
               )}
 
-              {payouts.length > 1 && (
+              {payouts && payouts.total > 1 && (
                 <details className="text-sm">
                   <summary className="cursor-pointer font-semibold text-fg">Earlier transfers</summary>
                   <ul className="mt-2 space-y-1 text-fg-muted">
-                    {payouts.slice(1).map((p) => (
+                    {earlier.map((p) => (
                       <li key={p.id}>
                         {day(p.createdAt.slice(0, 10))}: {p.status} {p.failure && `(${p.failure})`}
                       </li>
                     ))}
                   </ul>
+                  <div className="mt-2">
+                    <ServerPager page={payouts.page} size={payouts.size} total={payouts.total} onPage={setPayoutPage} />
+                  </div>
                 </details>
               )}
             </>

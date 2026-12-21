@@ -62,7 +62,7 @@ describe("a read-only business", () => {
 
   it("still reads everything, and still moves between its farms", async () => {
     await subscription("read_only");
-    expect((await listCustomers()).status).toBe(200);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(200);
     const moved = await chooseFarm(at("/api/farms/current", "POST", { farm: ada.farmId }));
     expect(moved.status).toBe(200);
   });

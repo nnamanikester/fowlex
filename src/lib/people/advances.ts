@@ -15,6 +15,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { can } from "@/lib/auth/permissions";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { readSettings } from "@/lib/settings/service";
 import { AdvanceModel } from "@/models/advance";
 import { nextSequence } from "@/models/counter";
@@ -76,18 +77,65 @@ const view = (
   };
 };
 
-/** The farm's advances (or one person's), newest first, with what's left to pay back. */
-export async function listAdvances(businessId: string, employeeId?: string): Promise<AdvanceView[]> {
-  await connectDb();
-  const docs = await AdvanceModel.find({ businessId, ...(employeeId ? { employeeId } : {}) })
-    .sort({ date: -1, createdAt: -1 })
-    .lean();
+async function withExpenses(businessId: string, docs: Doc[]) {
   const expenses = await ExpenseModel.find(
-    { "source.kind": "advance", "source.id": { $in: docs.map((d) => d._id) } },
+    { businessId, "source.kind": "advance", "source.id": { $in: docs.map((d) => String(d._id)) } },
     { number: 1, paymentStatus: 1, method: 1, source: 1 },
   ).lean();
   const of = new Map(expenses.map((e) => [String(e.source!.id), e]));
-  return docs.map((d) => view(d as unknown as Doc, of.get(String(d._id)) as never));
+  return docs.map((d) => view(d, of.get(String(d._id)) as never));
+}
+
+/** A page of the farm's advances (or one person's), newest first, with what's left to pay back. */
+export async function listAdvances(
+  businessId: string,
+  ask: PageAsk,
+  { employeeId }: { employeeId?: string } = {},
+): Promise<Paged<AdvanceView>> {
+  await connectDb();
+  if (employeeId !== undefined && !Types.ObjectId.isValid(employeeId)) return pagedOf([], 0, ask);
+  const filter = { businessId, ...(employeeId ? { employeeId } : {}) };
+  const [docs, total] = await Promise.all([
+    AdvanceModel.find(filter).sort({ date: -1, createdAt: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    AdvanceModel.countDocuments(filter),
+  ]);
+  return pagedOf(await withExpenses(businessId, docs as unknown as Doc[]), total, ask);
+}
+
+/** One advance, or null. */
+export async function getAdvance(businessId: string, id: string): Promise<AdvanceView | null> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(id)) return null;
+  const doc = await AdvanceModel.findOne({ _id: id, businessId }).lean();
+  return doc ? (await withExpenses(businessId, [doc as unknown as Doc]))[0] : null;
+}
+
+/**
+ * What each person (all of them, or those in `employeeIds`) still has to pay back of their
+ * advances, by employee id: worked out in the database.
+ */
+export async function advanceBalances(businessId: string, employeeIds?: string[]): Promise<Record<string, number>> {
+  await connectDb();
+  const rows = await AdvanceModel.aggregate<{ _id: Types.ObjectId; owed: number }>([
+    {
+      $match: {
+        businessId: new Types.ObjectId(businessId),
+        deletedAt: null,
+        ...(employeeIds && {
+          employeeId: {
+            $in: employeeIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id)),
+          },
+        }),
+      },
+    },
+    {
+      $group: {
+        _id: "$employeeId",
+        owed: { $sum: { $subtract: ["$amountKobo", { $sum: { $ifNull: ["$repayments.amountKobo", []] } }] } },
+      },
+    },
+  ]);
+  return Object.fromEntries(rows.filter((r) => r.owed > 0).map((r) => [String(r._id), r.owed]));
 }
 
 /**
@@ -187,7 +235,7 @@ export async function createAdvance(actor: CurrentUser, input: Record<string, un
     );
     return advance._id;
   });
-  return (await listAdvances(actor.businessId)).find((a) => a.id === String(id))!;
+  return (await getAdvance(actor.businessId, String(id)))!;
 }
 
 /** Removes an advance given by mistake, with its expense. Not once pay has taken some back, or it went through Paystack. */

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { listPayments, recordPayment, removePayment } from "./service";
+import { listPayments, PAYMENT_SORTS, pagePayments, paymentRows, recordPayment, removePayment } from "./service";
 import { createBatch } from "@/lib/batches/service";
 import { createCustomer } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
 import { createInvoice, getInvoice, voidInvoice } from "@/lib/invoices/service";
 import { createOrder, deliverOrder, outstanding } from "@/lib/sales/service";
 import { actor, seatActors } from "@/test/actors";
-import { setupTestDb } from "@/test/db";
+import { oid, setupTestDb } from "@/test/db";
+import { PaymentModel } from "@/models/payment";
 
 setupTestDb();
 
@@ -115,4 +116,90 @@ describe("payments by hand", () => {
     await voidInvoice(owner, invoice.id, "Mistake", TODAY);
     expect(await pay({ amountKobo: 1, method: "cash" })).toMatchObject({ code: "void" });
   });
+});
+
+describe("an invoice's payments, a page at a time", () => {
+  it("pages them newest first with the total, and finds none for an id that can't be", async () => {
+    const { owner, invoice } = await invoiced();
+    for (const [amountKobo, date] of [
+      [1_000_000, "2026-11-20"],
+      [2_000_000, "2026-11-26"],
+      [3_000_000, "2026-11-24"],
+    ] as const)
+      await recordPayment(owner, invoice.id, { amountKobo, method: "cash", date }, TODAY);
+    const first = await pagePayments(owner.businessId, invoice.id, { page: 1, size: 2 });
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(first.rows.map((p) => p.amountKobo)).toEqual([2_000_000, 3_000_000]);
+    expect((await pagePayments(owner.businessId, invoice.id, { page: 2, size: 2 })).rows.map((p) => p.date)).toEqual([
+      "2026-11-20",
+    ]);
+    expect(await pagePayments(owner.businessId, "nope", { page: 1, size: 50 })).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+      size: 50,
+    });
+  });
+
+  it("sorts an invoice's payments by date, amount or method either way, ties by id", async () => {
+    const { owner, invoice } = await invoiced();
+    for (const [amountKobo, date, method] of [
+      [1_000_000, "2026-11-20", "cash"],
+      [3_000_000, "2026-11-24", "pos"],
+      [500_000, "2026-11-22", "bank-transfer"],
+      [500_000, "2026-11-23", "cash"],
+    ] as const)
+      await recordPayment(owner, invoice.id, { amountKobo, method, date }, TODAY);
+    const sorted = async (sort: (typeof PAYMENT_SORTS)[number], dir: 1 | -1, size = 50) => {
+      const out: string[] = [];
+      for (let page = 1; out.length < 4; page++)
+        out.push(...(await paymentRows(owner.businessId, invoice.id, { page, size }, { sort, dir })).map((p) => p.id));
+      return out;
+    };
+    const all = await listPayments(owner.businessId, { invoiceId: invoice.id });
+    const ids = (pick: (p: (typeof all)[number]) => string | number, dir: 1 | -1) =>
+      [...all]
+        .sort((a, b) => {
+          const x = pick(a);
+          const y = pick(b);
+          return (x < y ? -1 : x > y ? 1 : a.id.localeCompare(b.id)) * dir;
+        })
+        .map((p) => p.id);
+    for (const dir of [1, -1] as const) {
+      expect(await sorted("date", dir, 3)).toEqual(ids((p) => p.date, dir));
+      expect(await sorted("amount", dir, 1)).toEqual(ids((p) => p.amountKobo, dir));
+      expect(await sorted("method", dir, 2)).toEqual(ids((p) => p.method, dir));
+    }
+    const page = await pagePayments(owner.businessId, invoice.id, { page: 1, size: 2 }, { sort: "amount", dir: 1 });
+    expect(page).toMatchObject({ total: 4 });
+    expect(page.rows.map((p) => p.amountKobo)).toEqual([500_000, 500_000]);
+    expect(await paymentRows(owner.businessId, "nope", { page: 1, size: 2 })).toEqual([]);
+  });
+
+  it("opens the first page of 10,000 payments in under a second", async () => {
+    const businessId = oid();
+    const invoiceId = oid();
+    const customerId = oid();
+    await PaymentModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId,
+        // Most are other invoices': the page is one invoice's, found by its index.
+        invoiceId: i % 2 ? invoiceId : oid(),
+        customerId,
+        amountKobo: 100 + i,
+        method: "cash",
+        reference: "",
+        date: `2026-${String((i % 12) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
+        notes: "",
+        deletedAt: null,
+        __v: 0,
+      })),
+    );
+    await PaymentModel.syncIndexes();
+    const started = performance.now();
+    const page = await pagePayments(String(businessId), String(invoiceId), { page: 1, size: 50 });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page.total).toBe(5_000);
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

@@ -76,7 +76,9 @@ describe("a staff member's own account", () => {
     expect(await getAdmin()).toBeNull();
     expect(await AdminAuditModel.exists({ action: "password_changed" })).toBeTruthy();
     const signIn = (password: string) =>
-      passwordStep(new Request(`${ORIGIN}/api/sign-in`, { method: "POST", body: JSON.stringify({ email: ada.email, password }) }));
+      passwordStep(
+        new Request(`${ORIGIN}/api/sign-in`, { method: "POST", body: JSON.stringify({ email: ada.email, password }) }),
+      );
     expect((await signIn(ADMIN_PASSWORD)).status).toBe(401);
     expect((await signIn("a-brand-new-staff-pass")).status).toBe(200);
   });
@@ -133,7 +135,12 @@ describe("a super admin gives a colleague a new password", () => {
     expect(await PasskeyModel.countDocuments({ ownerId: bo._id })).toBe(0);
 
     const signIn = (pw: string) =>
-      passwordStep(new Request(`${ORIGIN}/api/sign-in`, { method: "POST", body: JSON.stringify({ email: bo.email, password: pw }) }));
+      passwordStep(
+        new Request(`${ORIGIN}/api/sign-in`, {
+          method: "POST",
+          body: JSON.stringify({ email: bo.email, password: pw }),
+        }),
+      );
     expect((await signIn(ADMIN_PASSWORD)).status).toBe(401);
     expect(await json(await signIn(password))).toMatchObject({ next: "enrol" });
   });
@@ -141,9 +148,21 @@ describe("a super admin gives a colleague a new password", () => {
   it("isn't for yourself, nor for a role without staff.manage", async () => {
     const ada = await makePlatformUser();
     await signedInAs(ada);
-    expect((await resetPassword(req("POST", { reason: "Forgot it after leave" }), { params: Promise.resolve({ id: ada.id }) })).status).toBe(409);
+    expect(
+      (
+        await resetPassword(req("POST", { reason: "Forgot it after leave" }), {
+          params: Promise.resolve({ id: ada.id }),
+        })
+      ).status,
+    ).toBe(409);
     const sam = await makePlatformUser({ email: "sam@fowlex.com", role: "sales" });
     await signedInAs(sam);
-    expect((await resetPassword(req("POST", { reason: "Forgot it after leave" }), { params: Promise.resolve({ id: ada.id }) })).status).toBe(403);
+    expect(
+      (
+        await resetPassword(req("POST", { reason: "Forgot it after leave" }), {
+          params: Promise.resolve({ id: ada.id }),
+        })
+      ).status,
+    ).toBe(403);
   });
 });

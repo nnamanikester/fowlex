@@ -7,11 +7,13 @@ import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { clearBankCache } from "@/lib/paystack/banks";
 import { configureSimulator, resetSimulator } from "@/lib/paystack/simulator";
-import type { LedgerRow } from "@/lib/wallets/explorer";
+import { failedTransfers, type LedgerRow } from "@/lib/wallets/explorer";
 import { credit, debit, hold, release } from "@/lib/wallets/ledger";
 import { businessWallet, platformWallet } from "@/lib/wallets/service";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { BusinessModel } from "@/models/business";
+import { WalletModel } from "@/models/wallet";
+import { WalletTransactionModel } from "@/models/wallet-transaction";
 import { makePlatformUser } from "@/test/admin";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -176,13 +178,49 @@ describe("the treasury (plan step 7.6)", () => {
       { category: "payment", count: 1, amountKobo: N(100_000), feeKobo: N(1_500), ratePercent: 1.5 },
       { category: "payout", count: 1, amountKobo: N(20_000), feeKobo: N(50), ratePercent: 0.25 },
     ]);
-    expect(body.failed).toEqual([
+    expect(body.failed).toMatchObject({ total: 1, page: 1, size: 25 });
+    expect(body.failed.rows).toEqual([
       expect.objectContaining({ reference: "wd_1", category: "withdrawal", failure: "Account name didn't match" }),
     ]);
+    expect((await (await fees(get("/api/treasury/fees?page=2"))).json()).failed).toMatchObject({ total: 1, rows: [] });
+    expect((await fees(get("/api/treasury/fees?size=0"))).status).toBe(400);
     // Nothing in a period before any money moved.
     const before = await (await fees(get("/api/treasury/fees?period=custom&from=2020-01-01&to=2020-01-31"))).json();
     expect(before.rates).toEqual([]);
   });
+
+  it("opens the first page of 10,000 failed transfers in under a second", async () => {
+    await money();
+    await signInAs("treasury");
+    const wallet = (await WalletModel.findOne({ ownerType: "platform" }).setOptions(ALL_BUSINESSES).lean())!;
+    const base = Date.now() - 10_000 * 60_000;
+    await WalletTransactionModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        walletId: wallet._id,
+        ownerType: "platform",
+        businessId: null,
+        mode: wallet.mode,
+        currency: "NGN",
+        direction: "debit",
+        amount: N(1_000),
+        charge: N(10),
+        category: i % 2 ? "payout" : "withdrawal",
+        status: "failed",
+        reference: `fail_${i}`,
+        purpose: "",
+        failure: "Refused",
+        createdAt: new Date(base + i * 60_000),
+        updatedAt: new Date(base + i * 60_000),
+      })),
+    );
+    await WalletTransactionModel.syncIndexes();
+    const started = performance.now();
+    const page = await failedTransfers();
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_001, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.rows.map((r) => r.reference).slice(0, 2)).toEqual(["wd_1", "fail_9999"]);
+  }, 60_000);
 
   it("is for staff who read payments", async () => {
     await signInAs("support");

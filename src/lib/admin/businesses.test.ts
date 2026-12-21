@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { businessDirectory, inView } from "./businesses";
+import { businessDirectory, DIRECTORY_CSV, directoryReader, noteHealth, refreshHealth } from "./businesses";
 import { companyMetrics } from "./metrics";
 import { periodRange } from "@/lib/analytics/period";
 import { listSubscriptions } from "@/lib/billing/admin";
@@ -235,6 +235,139 @@ describe("the console's businesses list (plan step 7.2)", () => {
     await createBusiness({ name: "Just Started" });
     const [row] = (await businessDirectory()).rows;
     expect(row).toMatchObject({ plan: null, subscription: null, lastCharge: null, lastActiveAt: null, mrrKobo: 0 });
-    expect(inView(row, "trialing")).toBe(false);
+    expect((await businessDirectory({ view: "trialing" })).rows).toEqual([]);
   });
+});
+
+describe("the businesses list in pages (7.12)", () => {
+  it("counts at risk from each business's health: its last charge failed or its use falling", async () => {
+    await plan();
+    const failed = await business("Failed Last", { charges: ["success", "failed"] });
+    const quiet = await business("Gone Quiet", { charges: ["success"] });
+    await activity(quiet, 20, 10);
+    await activity(quiet, 3, 2);
+    await business("Always Paid", { charges: ["success"] });
+
+    // Not worked out yet: only what's read live (past due) counts.
+    expect((await businessDirectory({ view: "at_risk" }, NOW)).total).toBe(0);
+    expect(await refreshHealth(undefined, NOW)).toBe(3);
+    const atRisk = await businessDirectory({ view: "at_risk" }, NOW);
+    expect(atRisk.rows.map((r) => r.name)).toEqual(["Failed Last", "Gone Quiet"]);
+    expect(atRisk.counts.at_risk).toBe(2);
+    expect(atRisk.rows.map((r) => r.health)).toEqual([["payment_failing"], ["use_falling"]]);
+
+    // Paid since: worked out again for that business alone.
+    await db().collection("billingpayments").insertOne({
+      businessId: failed,
+      reference: "paid-now",
+      kind: "subscription",
+      status: "success",
+      amountKobo: 5_000_000,
+      createdAt: NOW,
+      deletedAt: null,
+    });
+    await noteHealth(failed, NOW);
+    expect((await businessDirectory({ view: "at_risk" }, NOW)).rows.map((r) => r.name)).toEqual(["Gone Quiet"]);
+    expect((await db().collection("businesses").findOne({ _id: failed }))!.health).toEqual({
+      lastCharge: "paid",
+      useFalling: false,
+      at: NOW,
+    });
+  });
+
+  it("never gets in the way when a business's health can't be worked out", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await noteHealth("not-an-id", NOW);
+    expect(error).toHaveBeenCalledWith("[businesses] working out health", "not-an-id", expect.anything());
+    error.mockRestore();
+  });
+
+  it("pages by name, with the total, and searches every owner", async () => {
+    await plan();
+    for (const name of ["Cedar", "Acacia", "Baobab", "Delta", "Ebony"]) await business(name);
+    const delta = (await db().collection("businesses").findOne({ name: "Delta" }))!._id;
+    await person(delta, "Second Owner", "owner", "active", ago(10));
+    await person(delta, "First Owner", "owner", "active", ago(40));
+
+    const first = await businessDirectory({ page: 1, size: 2 }, NOW);
+    expect(first).toMatchObject({ total: 5, page: 1, size: 2 });
+    expect(first.rows.map((r) => r.name)).toEqual(["Acacia", "Baobab"]);
+    const last = await businessDirectory({ page: 3, size: 2 }, NOW);
+    expect(last.rows.map((r) => r.name)).toEqual(["Ebony"]);
+    expect(last.counts.all).toBe(5);
+
+    const found = await businessDirectory({ q: "second" }, NOW);
+    expect(found.rows.map((r) => r.name)).toEqual(["Delta"]);
+    // The row names its first owner.
+    expect(found.rows[0].owner).toEqual({ name: "First Owner", email: "first.owner@farm.ng" });
+    expect(found.total).toBe(1);
+  });
+
+  it("sorts the whole list by name or when each joined, either way, before paging", async () => {
+    const joined = (name: string, daysAgo: number) =>
+      BusinessModel.collection.insertOne({
+        name,
+        slug: name.toLowerCase(),
+        status: "active",
+        planId: null,
+        createdAt: ago(daysAgo),
+        deletedAt: null,
+      });
+    await joined("Baobab", 3);
+    await joined("Acacia", 1);
+    await joined("Cedar", 2);
+    const names = async (query: Parameters<typeof businessDirectory>[0]) =>
+      (await businessDirectory(query, NOW)).rows.map((r) => r.name);
+    expect(await names({ size: 2 })).toEqual(["Acacia", "Baobab"]);
+    expect(await names({ order: { sort: "name", dir: -1 }, size: 2 })).toEqual(["Cedar", "Baobab"]);
+    expect(await names({ order: { sort: "joined", dir: 1 }, size: 2 })).toEqual(["Baobab", "Cedar"]);
+    expect(await names({ order: { sort: "joined", dir: -1 }, page: 2, size: 2 })).toEqual(["Baobab"]);
+  });
+
+  it("reads every business that matches for the export, a batch at a time, in the list's order", async () => {
+    await BusinessModel.collection.insertMany(
+      Array.from({ length: 70 }, (_, i) => ({
+        name: `Farm ${String(i).padStart(4, "0")}`,
+        slug: `farm-${i}`,
+        status: i % 2 ? "active" : "suspended",
+        planId: null,
+        createdAt: ago(1),
+        deletedAt: null,
+      })),
+    );
+    const read = await directoryReader({ order: { sort: "name", dir: -1 } }, NOW);
+    const first = await read({ page: 1, size: 50 });
+    expect(first).toHaveLength(50);
+    expect(first[0].name).toBe("Farm 0069");
+    expect(await read({ page: 2, size: 50 })).toHaveLength(20);
+    expect(DIRECTORY_CSV.line(first[0])).toEqual(expect.arrayContaining(["Farm 0069", "farm-69", "active"]));
+    expect(DIRECTORY_CSV.header).toHaveLength(DIRECTORY_CSV.line(first[0]).length);
+    // The view and search apply: only the suspended ones whose name matches.
+    const some = await directoryReader({ view: "suspended", q: "farm 00" }, NOW);
+    expect(await some({ page: 1, size: 50 })).toHaveLength(35);
+  });
+
+  it("opens the first page of 10,000 businesses, with their health, in under a second", async () => {
+    const at = new Date();
+    await BusinessModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        name: `Farm ${String(i).padStart(5, "0")}`,
+        slug: `farm-${i}`,
+        status: i % 50 ? "active" : "suspended",
+        planId: null,
+        health: { lastCharge: i % 7 ? "paid" : "failed", useFalling: i % 11 === 0, at },
+        createdAt: at,
+        deletedAt: null,
+      })),
+    );
+    await BusinessModel.syncIndexes();
+    const started = performance.now();
+    const page = await businessDirectory({ view: "at_risk" });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ page: 1, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.total).toBe(page.counts.at_risk);
+    expect(page.counts.all).toBe(10_000);
+    expect(page.counts.suspended).toBe(200);
+  }, 60_000);
 });

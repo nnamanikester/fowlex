@@ -46,6 +46,8 @@ const schema = new Schema(
 
 schema.plugin(basePlugin, { level: "business", audit: { label: (p) => String(p.reference) } });
 schema.index({ reference: 1 }, { unique: true });
+// An expense's transfers, newest first, a page at a time.
+schema.index({ businessId: 1, expenseId: 1, createdAt: -1 });
 // One transfer in flight per expense: a second Pay (two taps, two phones) can't start another.
 schema.index(
   { expenseId: 1 },

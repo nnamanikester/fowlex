@@ -68,3 +68,7 @@ export const REMIND_AFTER_DAYS = [1, 7, 14, 30] as const;
  * it's had; a missed day sends one, not several.
  */
 export const remindersDue = (daysLate: number) => REMIND_AFTER_DAYS.filter((d) => daysLate >= d).length;
+
+/** The invoice table's columns the database can order by (each a stored field): client-safe. */
+export const INVOICE_SORTS = ["number", "issued", "due", "total", "paid"] as const;
+export type InvoiceSort = (typeof INVOICE_SORTS)[number];

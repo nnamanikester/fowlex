@@ -537,6 +537,67 @@ the best consoles.
 - **Linear:** j/k, x and bulk bars.
 - **Ramp:** bulk actions that name the rows they skipped, and why.
 
+### Withdrawals
+
+**Jobs.**
+
+- **Several times a day (treasury):** decide what's flagged, riskiest first in attention but oldest first in order. Approve the plainly safe ones together; call the owner about the rest.
+- **When a transfer fails:** read why, ask Paystack where it is, and send it again once the bank is fixed.
+- **In an incident:** freeze every business, or one business (a dispute, a stolen phone), and unfreeze it after.
+- **Now and then:** change a country's limits.
+
+**Audit of the old page.**
+
+- **One long scroll.** The review queue, the freeze form, the latest 50 and the limits were stacked panels, with no tabs and no counts.
+- **Codes, not reasons.** "First withdrawal", "Large amount": nothing said large against what, or what was new about the device. A bank account changed two days before wasn't shown at all.
+- **No sense of size.** Nothing said how many waited, how much money, or for how long.
+- **Thin decisions.** An inline "Why" box and two buttons on every row, with no consequences, no detail, no history and no Paystack status.
+- **Dead ends.** Failed transfers couldn't be sent again; freezing a business needed its raw id pasted in; no paging past 50 and no CSV.
+
+**Layout.**
+
+- **`/withdrawals`, tabs Queue | Freezes | Limits.** A banner on every tab while everything is frozen.
+- **Queue tab.**
+  - **Needs a decision now:** how many and how much money waits, how long the oldest has waited, and the queue split into high risk, to check and low risk. Calm and green when nothing waits.
+  - **Money in motion:** with a second owner, on the way to banks (sent to Paystack, not confirmed), failed or returned this week (not yet sent again).
+  - **Views with counts:** Awaiting review (oldest first), Awaiting second owner, Processing, Paid, Failed, Reversed, Rejected or expired, All.
+  - **The table:** business and who asked, amount, why it's flagged (the risk level and its strongest reason in words, "+ N more reasons"), the bank, how long it has waited, status (and whether it's a retry or was sent again). Sort, columns, density, CSV, keyboard, 50 a page from the server, with Previous and Next.
+  - **Bulk:** tick rows and **Approve low-risk**. It is locked, with why, when nothing ticked is low-risk. It counts the ones it will approve, and the sheet names each with the total money that leaves wallets; anything else ticked is left alone, and said so.
+- **Risk, in plain words** (`riskOf`, src/lib/wallets/withdrawal-desk.ts), each signal weighed:
+  - "To a bank account never paid before, changed 2 days before" (only where money went elsewhere before: the first account isn't a change);
+  - "10× their usual (₦120,000)" (against the business's paid withdrawals in 180 days), else "Above the amount Fowlex reviews";
+  - "Several asked for within an hour";
+  - "From an Android phone they haven't used before";
+  - "Their first withdrawal".
+
+  The total makes it high (4+), check (2–3) or low.
+
+- **The panel** (`?open=<withdrawal>`, beside the list):
+  - why it's flagged and what to do ("call the owner before it goes");
+  - where it goes (the business, who asked, the bank account and name, the amount, the charges, what leaves the wallet, what's left besides, the reference to copy);
+  - Paystack (the transfer's state in words, its code, what went wrong, links between a failed one and its retry, **Ask Paystack now** while it's on its way);
+  - what happened (asked, a second owner, Fowlex's decision, sent, paid, failed or returned, closed, sent again).
+  - **Actions:** Approve and send, or Reject, each a ConfirmSheet with the money in figures and a reason (the owners see a rejection's reason). A failed one: **Send again**.
+- **Send again** (`retryWithdrawal`), for a passing failure only (the bank down, a timeout): a new withdrawal for the same amount to the same account, held again and sent, once (the failed one names its retry). Refused while frozen, if the bank account changed since, or if the wallet no longer holds it.
+- **A failure of the account itself** (`accountProblem`: invalid, a name that doesn't match, closed, dormant): no Send again, since the same account would fail again. The panel says plainly that the owners must fix their bank account first, and **Email the owners** (`remindBankFix`, audited) resends the failure email with that step added.
+- **Freezes tab.** Every business (the state, who froze it, when and why; one button) and frozen businesses (each with its reason and Unfreeze), plus **Freeze a business** by name, owner or email. Freezing everything says, in figures, what stays held and what's already with Paystack and still lands. Each change has a reason and an Undo toast.
+- **Limits tab.** Per country: least and most at once, most in 24 hours, the amount Fowlex reviews above, and how many in an hour before review, each with what it does. Why and Save show only once something changes, with Discard.
+
+**States.** Skeletons for the summary, the cards and the table. Dimmed rows while a view loads. Empty states say what shows there. Errors stay in the sheet that caused them.
+
+**Permissions.**
+
+- `payments.read` reads everything.
+- Approving, rejecting, approving in bulk, sending again and asking Paystack need `withdrawal.review`.
+- Freezes and limits need `withdrawals.freeze`.
+
+**Taken from.**
+
+- **Stripe Radar:** a risk level with its reasons in words, and the review queue.
+- **Ramp and Brex:** approvals that state the money and the consequences, and bulk approval limited to what policy allows.
+- **Mercury:** the money waiting, said first.
+- **Linear:** j/k and x.
+
 ### Deals
 
 **Jobs.**
@@ -646,3 +707,211 @@ the best consoles.
 - **Intercom:** the business beside the conversation, and the person writing back in the app.
 - **Zendesk / Help Scout:** reply targets by priority, counted down in the list.
 - **Linear:** j/k and one-letter commands.
+
+### Messages (with 7.11: What's new and notices)
+
+**Jobs.**
+
+- **When something ships (product, support):** tell businesses what's new with a few slides and pictures, shown once in the app and, if it matters, by email.
+- **When something's wrong or due (support, treasury):** put up a calm notice with a link to the screen that helps, for the businesses it touches, then take it down.
+- **After (everyone):** see how many it reached, saw it, put it away, clicked, and opened the email.
+
+**Audit of the old page (7.8).**
+
+- **One form and one list.** A message was only a title and words: no pictures, no slides, no link.
+- **Not enough audience.** It could go to everyone, one plan or one business, with no states, several plans or several businesses, and no owners-only.
+- **No drafts or schedule states,** and no preview.
+- **No edit or duplicate.** Once sent it couldn't be changed or copied.
+- **Stats were dismissals only.**
+- **The app showed both kinds the same way:** a card with Got it.
+
+**Studied: Pickriders' announcements** (admin console and its apps, read-only).
+
+- **Copied:**
+  - per-person receipts on the server (seen, put away, acted on), counted once each;
+  - a screen picker for in-app links, so nobody types paths;
+  - a live preview;
+  - never interrupting more than once;
+  - calm copy.
+- **Improved on:**
+  - they paste image URLs: here pictures upload (shrunk, to Blob);
+  - they show one card: here, slides with dots;
+  - their preview is phone-only and drawn separately from the app: here the preview uses the app's own components and the real email layout;
+  - their audience is one app: here, plans, states, businesses, and owners or everyone;
+  - editing there wipes the stats: here, stats are kept.
+
+**Layout.**
+
+- **`/messages`:**
+  - **Views with counts:** All, Drafts, Scheduled, Live, Ended.
+  - **Search by title,** server paging.
+  - **Each row:** kind (a sparkle for What's new, a megaphone for a notice), title and audience in words; state; when; seen; clicked; emails opened ("of 200 · 45%").
+  - **New message** in the header.
+- **The editor** (`/messages/new`, `/messages/<id>`), with the preview beside it, sticky on wide screens:
+  - **What it says:**
+    - What's new or notice, and the title.
+    - **What's new: slides (1 to 6),** each with:
+      - a picture (uploaded, shrunk first, with "what it shows" for screen readers; Replace and Remove);
+      - a title and a line or two;
+      - move up and down, remove; Add a slide.
+    - **A notice:**
+      - its words and a picture;
+      - a link: none, a screen in the app by name (`LINK_SCREENS`), or an https address, with the link's words.
+  - **Who it's for:**
+    - every business, plans (several), states their farms are in (several), or named businesses (found by name, owner or email);
+    - and everyone on the team or owners only;
+    - "Reaches 118 people in 42 businesses now", counted as it's chosen.
+  - **When:** starts when published or at a time (Lagos time); ends at a time or when taken down; "Also email them when it starts" (once).
+  - **Preview:** Phone (390 wide), Computer, and Email. Phone and Computer are the app's own `WhatsNewCard` and `NoticeBanner`; Email is the real email rendered by the email layout.
+  - **Actions:** Save draft, Publish now or Schedule; Save changes (a live message's start stays); Take it down (with a reason, and the consequences in figures); Duplicate (a new draft); Delete draft (drafts only).
+  - **Once published:** reaches, seen, put away, clicked, emailed, emails opened.
+- **The app:**
+  - **What's new:** a sheet (a bottom sheet on phones), shown once.
+    - The slides swipe on a phone (the strip snaps to each slide), with arrows either side on a computer, and ← →.
+    - Dots say where you are and jump to a slide. Next, then Got it on the last slide.
+  - **Notices:** calm banners at the top of the page, with the picture beside the words (above them on a phone), the link, and Got it.
+  - Seeing, putting away and following a link are each told to Fowlex once. A visit from Fowlex's staff (look as) never records them.
+
+**Data.**
+
+- **`Announcement` gains:**
+  - `slides` (picture, title, words);
+  - `image` and `link` for notices;
+  - `publishedAt` (null is a draft);
+  - an audience with `planKeys`, `states`, `businessIds` and `people`;
+  - `email`, `emailsOpened` and `copiedFrom`.
+- **New models:**
+  - `AnnouncementReceipt` (per person: `seenAt`, `dismissedAt`, `clickedAt`, each set once);
+  - `AnnouncementEmailOpen` (one per message and person, by a hash, so no address is kept).
+- **Migration `2026-12-30-messages`:**
+  - moves 7.8's messages to the new audience;
+  - marks them published, and makes a What's new one slide;
+  - turns the old dismissals into receipts;
+  - only touches the old shape, so it's safe to run again.
+- **Pictures:** in Blob under `messages/`, served publicly from `/api/public/messages/images/<id>`. Emails show them, and mail apps don't sign in. Only Fowlex's own pictures are kept there. The console reaches them through its own host's route.
+- **Emails:**
+  - the email layout gains an `image` block and an open pixel (`/api/public/messages/opened/<id>/<token>`);
+  - one that starts now is sent at publish;
+  - a scheduled one is sent by the daily 09:00 Lagos job on the day it starts (the Hobby plan's crons run daily).
+
+**Permissions.** `messages.send` for the console. Every change is audited: `draft`, `publish`, `edit`, `end` (with a reason), `duplicate` and `delete`. The app's routes are open to a read-only business (`/api/announcements`).
+
+### Settings
+
+**Jobs.**
+
+- **Rarely, and carefully (finance, the owner):** the company's details and VAT on invoices; what happens when a renewal is refused; how long data is kept; Paystack's and Fowlex's fees.
+- **Support:** the contacts businesses see, the reply targets, the saved replies.
+- **When something looks off:** who changed this, when, and why.
+
+**Audit of the old page.**
+
+- **One long page:** billing settings, then support contacts, then fees, in panels.
+- **Saving was inconsistent:** billing was one form across unrelated settings; support contacts asked no reason; fees each asked their own.
+- **No history:** nothing said who changed a value or when, and there was no history to read.
+- **Things that couldn't be set:** retries were fixed in the code (1, 3 and 5 days); email and session rules weren't shown at all.
+- **No guard:** nothing stopped leaving with changes unsaved.
+
+**Layout.**
+
+- **`/settings`, sections down the side** (a row of tabs on a phone), each in the address (`?section=`). Each section saves on its own.
+  - **Company and tax** (`plans.edit`): company name, address, tax number, VAT on or off, VAT rate.
+  - **Billing** (`plans.edit`): retries after a refused renewal (1 to 4 days, each later than the one before, added and removed), grace days, and the days data is kept once a business only reads.
+  - **Fees** (`plans.edit`): the fee schedules, saved as before with a reason.
+  - **Support** (`support.reply`): contacts (now with a reason), reply targets by priority, and the saved replies (a count, managed in Support).
+  - **Email:** the sender and reply-to (server settings, shown as they are), whether sending is on, and **Send me a test email**.
+  - **Security:** the console session rules (30 idle minutes, 30 days "keep me signed in"), and how signing in works, with a link to Staff for each person's sessions, passkeys and authenticator. Phase 8 owns those, so nothing here changes them.
+  - **Features** (`plans.edit`): Fowlex-wide switches above every plan (see Features below). It replaced the Market placeholder, whose off is now the `market` switch.
+- **In every section:**
+  - Each value says **who changed it last and when** ("Changed by Sade, 3 Dec 2026"), worked out from the admin audit log, field by field.
+  - Once something changes, a **Changes not saved** bar asks why, with Save and Discard changes.
+  - Each section's **History** lists each change: who, which values in words, why and when.
+- **Unsaved changes:**
+  - Choosing another section asks "Leave without saving?" (Keep editing, or Leave without saving).
+  - Closing the tab, the browser asks too.
+  - Every form tells the page when it has changes, the fee forms and support panels included.
+
+**Data.**
+
+- **`PlatformSettings.retryDays`:** dunning reads it (`retryDays`, defaults 1, 3 and 5) instead of a constant.
+- **Audit kinds:** sections are audited as `company_tax` and `billing_rules`; `billing_settings` from before is still read in the history.
+- **No migration:** a missing `retryDays` reads as the defaults.
+- **`PlatformSettings.featureSwitches`:** key → `{ on }`, missing is on. Migration `2026-12-31-feature-switches` writes the market's off across (it was fixed in the old page's code, never saved, so there was no field to remove), only when it was never saved.
+
+**Features.**
+
+- **Why:** a plan says what a business may use; this pauses a feature for every business at once, whatever its plan, during an outage, a Paystack problem or a staged launch.
+- **The list** (`src/lib/plans/switches.ts`): **In plans** (every non-core feature; core features have no switch) and **Fowlex-wide** (the market). Each row has its toggle, its plain name, one line on what turning it off does, how far it reaches ("On Growth and Pro: 12 businesses", from the plan versions businesses are on, closed ones aside; every business for a Fowlex-wide one, or while no plans exist), and "Changed by … on …". The side tab counts what's paused.
+- **Turning one off** asks first ("Pause Payroll?"): who will see "Paused by Fowlex for now" and the API's "Fowlex has paused this for now. Your records are safe.", what turning it off does, that nothing is deleted, and why (at least 10 characters). It saves at once. **Turning one back on** is a change like any other section's: Changes not saved, why, Save. Both count as unsaved for the leave guard.
+- **Saving** (`PATCH /api/settings/sections/features`, `saveFeatures`): only the switches named, each a catalog key and on or off; audited (`adminAction`, `plans.edit`, kind `feature_switches`, before and after of the changed switches), so History reads "Tunde turned Payroll off, Market off".
+- **What businesses see:** `entitlementsOf()` drops a paused feature (`paused` on the entitlements), whatever the plan or a per-business override says, so `requireFeature` answers 403 `feature_paused`, `<RequireFeature>` shows the calm paused panel (no See plans: upgrading wouldn't help), the nav's lock says "paused by Fowlex", `everyBusiness({ needs })` skips it, and the billing page's and sign-up's plan cards neither list it nor recommend a plan for it. The business page's Features and limits marks it "Paused by Fowlex". Pages read entitlements through the session cache, so a page may show it for up to five minutes; the API refuses at once.
+
+**Permissions.**
+
+- The page needs `plans.edit` or `support.reply`, and each section shows only to the role that may change it.
+- Saving checks the same permissions on the server.
+
+### Audit (7.12)
+
+**Jobs.**
+
+- **When something looks wrong:** who changed this, when, from where, and why.
+- **Tracing:** everything one person did, everything about one business or record, and everything one action did, including what it changed in the business's own records.
+- **Answering an auditor:** a page they can filter, search and export.
+
+**Audit of the old page.**
+
+- It showed raw JSON ("{"priceKobo":1} → {"priceKobo":2}") in a cut-off column.
+- At most 500 rows, read all at once and searched in the browser.
+- Filtering by business meant pasting its id.
+- No views, no way to open a row, and nothing linked to the person, business or record.
+- Rows didn't say which request wrote them.
+
+**Layout.**
+
+- **Views with counts:** Everything, Changes, Sign-ins, Risky (the changes `RISKY` lists).
+- **Filters, all in the address:**
+  - Days (any day until chosen).
+  - Person.
+  - Action.
+  - Business, found by name.
+  - Record, request and business arriving from a trace; each shows as a chip you can clear.
+- **Search:** names, emails, reasons, kinds, records, addresses and request ids.
+- Saved views keep any mix of filters.
+- **Rows in words:** "Sade Admin changed the billing settings", "who@x.ng failed to sign in (password)", "Ada Obi refunded a payment (partial) for Harbour Birds". A kind with words of its own replaces the permission's words, since Settings is done under `plans.edit`. The reason sits under the sentence, the record has its own column, and From shows the device in words ("Chrome on macOS") and the address.
+- **A row's panel:**
+  - **What happened, and when.**
+  - **Why:** the reason.
+  - **Who:** links to their staff page and to everything they did.
+  - **The business:** links to its page and to everything about it.
+  - **The record:** links to its page when it has one (a message, a guide, a support thread, a staff member, Settings) and to everything about it.
+  - **From:** the device, the address and the full user agent.
+  - **The request id:** with a copy button.
+  - **Before and after, side by side** (stacked on a phone): the JSON in colour, with each changed field's lines marked red before and green after, and a copy button on each.
+  - **The same action:** the other rows it wrote (a link to them all), and what it changed in the business's own records, read from the activity log by the same id ("Changed billing payment “FWX-2026-000012” (refundedKobo)").
+- **Paging:**
+  - From the server, 50 a page, with the total ("1–50 of 1,240").
+  - Next follows a cursor (the last row's time and id), so new rows arriving don't shift the pages; Previous goes back to the cursor it came from.
+  - A page opened from a link goes by its number.
+
+**Data.**
+
+- **`AdminAudit.requestId`:** the console request's `opId` (`currentOp()`), written by `adminAction` and `logAdminEvent`.
+  - Every row one request writes shares it, as do the business's activity-log rows it changed.
+  - Rows from before have none: the panel says so. Nothing to migrate.
+- **Indexes:**
+  - `AdminAudit {target.type, target.id, at}` and `{requestId}`.
+  - `AuditLog {opId}`, for the trace.
+- **The device and address** were already kept (`ip`, `userAgent`).
+
+**API.**
+
+- **`GET /api/admin/audit`:**
+  - Takes `view`, `admin`, `action`, `business`, `type`, `record`, `request`, `q`, `from` and `to`, then `cursor` or `page`, and `size` (50 by default, at most 200).
+  - Returns `rows` (without the values), `total`, `size`, `page`, `next`, `counts` and `staff`.
+- **`GET /api/admin/audit/[id]`:** one row with `before`, `after`, `sameRequest` and `records`.
+- Both need `audit.read`.
+
+**Speed.** A test fills the log with 10,000 rows and checks that the first page, with its total and the views' counts, comes back in under a second.
+
+**What's new (from 7.11).** The sheet has a × at the top and Skip beside the dots before the last slide, so a phone always has a way out. Both put it away, like Got it.

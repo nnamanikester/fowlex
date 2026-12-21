@@ -7,7 +7,17 @@ import { FeesPanel } from "./fees-panel";
 import { LedgerExplorer } from "./ledger-explorer";
 import type { LedgerRow } from "@/lib/wallets/explorer";
 
-beforeEach(() => window.localStorage.clear());
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => "/treasury",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
+beforeEach(() => {
+  window.localStorage.clear();
+  nav.query = "";
+  nav.replace.mockReset();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -108,15 +118,20 @@ describe("Paystack's real fees and failed transfers", () => {
         from: "2026-11-17",
         to: "2026-12-16",
         rates: [{ category: "payment", count: 3, amountKobo: 30_000_000, feeKobo: 450_000, ratePercent: 1.5 }],
-        failed: [
-          line({
-            id: "9",
-            category: "withdrawal",
-            status: "failed",
-            amountKobo: 3_000_000,
-            failure: "Account name didn't match",
-          }),
-        ],
+        failed: {
+          rows: [
+            line({
+              id: "9",
+              category: "withdrawal",
+              status: "failed",
+              amountKobo: 3_000_000,
+              failure: "Account name didn't match",
+            }),
+          ],
+          total: 1,
+          page: 1,
+          size: 25,
+        },
       },
     });
     render(<FeesPanel />);
@@ -132,10 +147,38 @@ describe("Paystack's real fees and failed transfers", () => {
   });
 
   it("is calm with nothing to show", async () => {
-    server({ "*": { from: "2026-11-17", to: "2026-12-16", rates: [], failed: [] } });
+    server({
+      "*": { from: "2026-11-17", to: "2026-12-16", rates: [], failed: { rows: [], total: 0, page: 1, size: 25 } },
+    });
     render(<FeesPanel />);
     expect(await screen.findByText(/No money moved through Paystack/)).toBeTruthy();
     expect(screen.getByText(/No failed transfers in a while/)).toBeTruthy();
+  });
+
+  it("pages the failed transfers, keeping the page in the address", async () => {
+    nav.query = "tab=fees&failedPage=2";
+    const asked = server({
+      "*": {
+        from: "2026-11-17",
+        to: "2026-12-16",
+        rates: [],
+        failed: {
+          rows: [line({ id: "9", category: "payout", status: "failed", failure: "" })],
+          total: 60,
+          page: 2,
+          size: 25,
+        },
+      },
+    });
+    render(<FeesPanel />);
+    const failed = within(await screen.findByRole("region", { name: "Transfers that failed" }));
+    expect(asked[0]).toBe("/api/treasury/fees?page=2&size=25");
+    expect(failed.getByText("Paystack gave no reason.")).toBeTruthy();
+    expect(failed.getByText("26–50")).toBeTruthy();
+    fireEvent.click(failed.getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/treasury?tab=fees&failedPage=3", { scroll: false });
+    fireEvent.click(failed.getByRole("button", { name: /Previous/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/treasury?tab=fees", { scroll: false });
   });
 
   it("says what went wrong", async () => {

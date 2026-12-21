@@ -10,6 +10,7 @@ import { normaliseEmail, oneTimePassword, resetPlatformPassword } from "./servic
 import { hashPassword } from "@/lib/auth/hash";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { BusinessModel } from "@/models/business";
@@ -31,15 +32,29 @@ export type StaffMember = {
   isYou: boolean;
 };
 
-export async function listStaff(): Promise<StaffMember[]> {
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A page of the staff (active first, then by name), matching `q` (name or email), with the total. */
+export async function listStaff({ q = "", ...ask }: Partial<PageAsk> & { q?: string } = {}): Promise<
+  Paged<StaffMember>
+> {
   await connectDb();
   const me = currentAdmin();
-  const [staff, withPasskeys] = await Promise.all([
-    PlatformUserModel.find({}).sort({ status: 1, name: 1 }).lean(),
-    PasskeyModel.distinct("ownerId", { ownerType: "platform" }),
+  const want = { page: ask.page ?? 1, size: ask.size ?? PAGE_SIZE };
+  const words = q.trim();
+  const filter = words
+    ? { $or: [{ name: new RegExp(escape(words), "i") }, { email: new RegExp(escape(words), "i") }] }
+    : {};
+  const [staff, total] = await Promise.all([
+    PlatformUserModel.find(filter).sort({ status: 1, name: 1, _id: 1 }).skip(skipOf(want)).limit(want.size).lean(),
+    PlatformUserModel.countDocuments(filter),
   ]);
+  const withPasskeys = await PasskeyModel.distinct("ownerId", {
+    ownerType: "platform",
+    ownerId: { $in: staff.map((s) => s._id) },
+  });
   const passkeyOwners = new Set(withPasskeys.map(String));
-  return staff.map((s) => ({
+  const rows = staff.map((s) => ({
     id: String(s._id),
     name: s.name,
     email: s.email,
@@ -51,6 +66,7 @@ export async function listStaff(): Promise<StaffMember[]> {
     lastLoginAt: s.lastLoginAt ? s.lastLoginAt.toISOString() : null,
     isYou: String(s._id) === me?.id,
   }));
+  return pagedOf(rows, total, want);
 }
 
 const snapshot = (s: { name: string; email: string; role: string; status: string }) => ({

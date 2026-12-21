@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
 import { supportDesk } from "@/lib/help/support-desk";
+import { pageAsk } from "@/lib/paging";
 
 /**
  * The Support inbox: one page of a queue (`queue`: unassigned, mine, open, waiting, resolved, all),
@@ -17,8 +18,7 @@ export const GET = adminRoute(async (request: Request) => {
       q: p.get("q") ?? "",
       priority: p.get("priority") ?? "",
       tag: p.get("tag") ?? "",
-      page: Number(p.get("page") ?? 1),
-      size: Number(p.get("size") ?? 50),
+      ...pageAsk(p, { size: 50 }),
     }),
   );
 });

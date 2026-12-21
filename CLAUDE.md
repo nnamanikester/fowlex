@@ -111,6 +111,19 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
   (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
   when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- Fowlex-wide switches sit above every plan (`src/lib/plans/switches.ts`, the one catalog: every
+  non-core feature, plus Fowlex-wide ones no plan sells, the `market`; core features have none; a
+  test fails if code names a key it doesn't have). Saved as `PlatformSettings.featureSwitches`
+  (key → `{ on }`, missing is on) from the console's Settings → Features (plans.edit, a reason,
+  audited as `feature_switches`). `entitlementsOf()` leaves a paused feature out whatever the plan
+  or an override says (`Entitlements.paused`), so every check above honours it: the API answers
+  403 `feature_paused` ("Fowlex has paused this for now. Your records are safe."), `<RequireFeature>`
+  shows the calm `PausedSheet` (no way to plans), and plan cards (`planChoices`, `publicPlans`)
+  never offer it. A Fowlex-wide one is read with `switchedOn("market")`/`requireSwitchedOn`.
+  What's already a business's own stays reachable while a feature is paused: with `online_payments`
+  paused, the wallet page still shows (no Top up, a note) and its money can be withdrawn
+  (`requireFeatureOrPaused` on the withdrawal, PIN, code, bank, statement and transaction routes;
+  `<RequireFeature whilePaused>`); top-ups and withdrawal settings wait.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
 
@@ -382,8 +395,8 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
 The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
 `online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after
 charges) and out (with them) this month (`walletOverview`), Top up, the withdraw section, and every
-movement with its charges in the data table (`walletLines`, `GET /api/wallet/transactions?from&to`,
-filters by kind and direction). Lines that moved the balance are ordered by `settledAt`, so the last
+movement with its charges in the data table, a page at a time (`walletPage`,
+`GET /api/wallet/transactions?from&to&kind&direction&q&page`, the filters kept in the address). Lines that moved the balance are ordered by `settledAt`, so the last
 one's `balanceAfter` is the wallet's balance; held ones show with no balance after. The statement
 (`walletStatement`: the balance before the first day, each movement, the balance at the end; to today
 the closing is the wallet's) downloads as a PDF in the business's brand or CSV
@@ -633,6 +646,18 @@ account, stored only as a hash. Over the limit is a calm 429 `rate_limited` with
   super admin uses Staff → Give a new password (reason, `staff.manage:reset_password`, audited;
   `resetPlatformPassword`, so the authenticator and passkeys go too), or `yarn admin:reset-password`
   for the last super admin.
+
+## Security
+
+- The review, its findings and the penetration-test brief: `docs/security-review.md`.
+- Every response carries `securityHeaders()` (`src/lib/security/headers.ts`, via `next.config.ts`):
+  CSP, HSTS, no framing, nosniff, referrer and permissions policies. A new outside origin (a script,
+  an API the browser calls) goes in the CSP there, with its test.
+- Uploads are checked by their first bytes (`isWhatItSays`, `src/lib/security/sniff.ts`), never the
+  declared type alone; tests make real ones with `realFile()` (`src/test/files.ts`).
+- The app's proxy refuses a change whose `Origin` isn't its own host, like the console's.
+
+## Feature usage
 
 ## Speed with many businesses
 

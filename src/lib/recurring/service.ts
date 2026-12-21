@@ -7,6 +7,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { nextSequence } from "@/models/counter";
 import { ExpenseModel } from "@/models/expense";
 import { RecurringExpenseModel } from "@/models/recurring-expense";
@@ -39,11 +40,38 @@ const view = (r: Doc): RecurringView => ({
   active: r.active,
 });
 
-/** The business's monthly repeats: active ones first, soonest due first. */
-export async function listRecurring(businessId: string) {
+/** A page of monthly repeats, with what the active ones come to each month (every page's, not just this one's). */
+export type RecurringPage = Paged<RecurringView> & { monthlyKobo: number };
+
+/**
+ * The business's monthly repeats, a page at a time: active ones first, soonest due first, with how
+ * many there are and what the active ones cost a month, summed in the database.
+ */
+export async function listRecurring(
+  businessId: string,
+  ask: PageAsk = { page: 1, size: PAGE_SIZE },
+): Promise<RecurringPage> {
   await connectDb();
-  const docs = await RecurringExpenseModel.find({ businessId }).sort({ active: -1, nextDue: 1 }).lean();
-  return docs.map((d) => view(d as unknown as Doc));
+  const [docs, total, [sum]] = await Promise.all([
+    RecurringExpenseModel.find({ businessId })
+      .sort({ active: -1, nextDue: 1, _id: 1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
+    RecurringExpenseModel.countDocuments({ businessId }),
+    RecurringExpenseModel.aggregate<{ kobo: number }>([
+      { $match: { businessId: new Types.ObjectId(businessId), active: true } },
+      { $group: { _id: null, kobo: { $sum: "$amountKobo" } } },
+    ]),
+  ]);
+  return {
+    ...pagedOf(
+      docs.map((d) => view(d as unknown as Doc)),
+      total,
+      ask,
+    ),
+    monthlyKobo: sum?.kobo ?? 0,
+  };
 }
 
 /**

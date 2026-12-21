@@ -27,7 +27,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-    saved.files.push(this.download);
+    saved.files.push(this.download || String(this.getAttribute("href")));
   });
 });
 afterEach(() => {
@@ -80,6 +80,9 @@ const ROWS = [
   }),
 ];
 const DESK = {
+  total: 3,
+  page: 1,
+  size: 50,
   rows: ROWS,
   counts: {
     all: 3,
@@ -197,7 +200,7 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     nav.query = "plan=pro&min=50000&card=no";
     render(<SubscriptionsDesk canChange canRefund canCheck />);
     await screen.findByRole("table", { name: "Subscriptions" });
-    expect(calls[0].path).toBe("/api/subscriptions/desk?plan=pro&min=50000&card=no");
+    expect(calls[0].path).toBe("/api/subscriptions/desk?plan=pro&min=50000&card=no&size=50");
     // A phone: one Filters button with the count, opening the filters in a sheet; CSV under More.
     fireEvent.click(screen.getByRole("button", { name: "Filters (3)" }));
     const sheet = screen.getByRole("dialog", { name: "Filters" });
@@ -205,7 +208,8 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Show / }));
     fireEvent.click(screen.getByRole("button", { name: "More for subscriptions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
-    expect(saved.files).toEqual(["fowlex-subscriptions.csv"]);
+    // Every subscription the filters match, from the server, not the page shown.
+    expect(saved.files).toEqual(["/api/subscriptions/desk/export?plan=pro&min=50000&card=no"]);
     const chips = within(screen.getByRole("list", { name: "Filters on" }));
     expect(chips.getByText("Plan: Pro")).toBeTruthy();
     expect(chips.getByText("From ₦50,000 a month")).toBeTruthy();
@@ -261,12 +265,15 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     const calls = api(fromServer);
     render(<SubscriptionsDesk canChange canRefund canCheck />);
     const table = await screen.findByRole("table", { name: "Subscriptions" });
+    // The rows are there before any key is pressed (on a busy machine they can come a moment later).
+    await within(table).findAllByRole("row", { name: "Open Harbour Birds" });
     // j moves to the first row, j again to the next, x ticks it; / goes to the search.
     act(() => {
       fireEvent.keyDown(document.body, { key: "j" });
       fireEvent.keyDown(document.body, { key: "j" });
     });
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Harbour Birds");
+    // In the server's order: Harbour Birds, then Green Acres.
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Green Acres"));
     fireEvent.keyDown(document.activeElement!, { key: "x" });
     fireEvent.keyDown(document.body, { key: "k" });
     fireEvent.click(within(table).getByRole("checkbox", { name: "Tick Kano Hatchery" }));
@@ -371,6 +378,56 @@ describe("the subscriptions desk (the subscriptions redo)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Kano Hatchery/ }));
     expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?tab=forecast&open=b3", { scroll: false });
     expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("reads a page at a time with the strip for everything shown, and searches on the server", async () => {
+    const calls = api((c) =>
+      c.path.startsWith("/api/subscriptions/desk")
+        ? { ...DESK, total: 130, page: 2, strip: { ...DESK.strip, subscriptions: 130, mrrKobo: 650_000_000 } }
+        : fromServer(c),
+    );
+    nav.query = "view=active&q=farm&page=2";
+    render(<SubscriptionsDesk canChange canRefund canCheck />);
+    await screen.findByRole("table", { name: "Subscriptions" });
+    expect(calls[0].path).toBe("/api/subscriptions/desk?view=active&q=farm&page=2&size=50");
+    // The strip counts every subscription shown, not the page's three.
+    const strip = within(screen.getByRole("region", { name: "What's shown, at a glance" }));
+    expect(strip.getByText("130")).toBeTruthy();
+    expect(strip.getByText("₦6,500,000")).toBeTruthy();
+    const pages = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(pages).getByText("51–100")).toBeTruthy();
+    fireEvent.click(within(pages).getByRole("button", { name: /Next/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&q=farm&page=3", { scroll: false });
+    // Opening one keeps the page; a new filter starts again at the first.
+    fireEvent.click(screen.getAllByRole("row", { name: "Open Harbour Birds" })[0]);
+    expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&q=farm&page=2&open=b1", {
+      scroll: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Interval: Any" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Yearly" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&q=farm&interval=yearly", {
+      scroll: false,
+    });
+    const box = screen.getByRole("searchbox", { name: "Search subscriptions" }) as HTMLInputElement;
+    expect(box.value).toBe("farm");
+    fireEvent.change(box, { target: { value: "harbour" } });
+    await waitFor(() =>
+      expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&q=harbour", { scroll: false }),
+    );
+  });
+
+  it("sorts the whole desk on the server from the columns the database orders", async () => {
+    const calls = api(fromServer);
+    nav.query = "view=active&sort=next&dir=desc&page=3";
+    render(<SubscriptionsDesk canChange canRefund canCheck />);
+    const table = within(await screen.findByRole("table", { name: "Subscriptions" }));
+    expect(calls[0].path).toBe("/api/subscriptions/desk?view=active&sort=next&dir=desc&page=3&size=50");
+    expect(table.getByRole("columnheader", { name: /Next charge/ }).getAttribute("aria-sort")).toBe("descending");
+    // Worked-out amounts can't be sorted in the database, so they aren't offered.
+    expect(table.queryByRole("button", { name: /A month/ })).toBeNull();
+    expect(table.queryByRole("button", { name: /Each period/ })).toBeNull();
+    fireEvent.click(table.getByRole("button", { name: /Status/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/subscriptions?view=active&sort=status", { scroll: false });
   });
 
   it("is calm when empty, and says why it can't load", async () => {

@@ -27,6 +27,11 @@ const schema = new Schema(
       validate: { validator: Number.isInteger, message: "Grace days are whole days." },
     },
     /**
+     * When a refused renewal is tried again: days after the first failure's Lagos day, in order
+     * (src/lib/billing/dunning.ts). Null keeps the defaults (1, 3 and 5).
+     */
+    retryDays: { type: [Number], default: undefined },
+    /**
      * Days a business's data is kept after it starts reading only (cancelled, or unpaid), before its
      * deletion is scheduled: a year, as the privacy policy says (src/lib/billing/retention.ts).
      */
@@ -143,11 +148,17 @@ const schema = new Schema(
      * defaults (SLA_DEFAULTS). Set on the console's Settings page.
      */
     supportSla: {
-      type: new Schema(
-        { urgent: Number, high: Number, normal: Number, low: Number },
-        { _id: false },
-      ),
+      type: new Schema({ urgent: Number, high: Number, normal: Number, low: Number }, { _id: false }),
       default: null,
+    },
+    /**
+     * Fowlex-wide switches (src/lib/plans/switches.ts): a feature key → `{ on }`, above every
+     * plan. A key that's missing is on. Changed in the console's Settings → Features, audited.
+     */
+    featureSwitches: {
+      type: Map,
+      of: new Schema({ on: { type: Boolean, required: true } }, { _id: false }),
+      default: undefined,
     },
     updatedBy: { type: Schema.Types.ObjectId, ref: "PlatformUser", default: null },
   },

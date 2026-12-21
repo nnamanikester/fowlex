@@ -7,6 +7,7 @@ import { HttpError } from "@/lib/auth/guard";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
+import { PAGE_SIZE, type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { chargesForBusiness } from "@/lib/money/schedule";
 import { isProviderTrouble, paystackMode } from "@/lib/paystack/client";
 import { finalizeTransfer, initiateTransfer, verifyTransfer } from "@/lib/paystack/transfers";
@@ -67,12 +68,24 @@ const view = (p: Doc): PayoutView => ({
   settledAt: p.settledAt ? p.settledAt.toISOString() : null,
 });
 
-/** An expense's transfers, newest first. */
-export async function listPayouts(businessId: string, expenseId: string) {
+/** An expense's transfers, newest first, a page at a time with how many there are. */
+export async function listPayouts(
+  businessId: string,
+  expenseId: string,
+  ask: PageAsk = { page: 1, size: PAGE_SIZE },
+): Promise<Paged<PayoutView>> {
   await connectDb();
-  if (!Types.ObjectId.isValid(expenseId)) return [];
-  const docs = await PayoutModel.find({ businessId, expenseId }).sort({ createdAt: -1 }).lean();
-  return docs.map((d) => view(d as unknown as Doc));
+  if (!Types.ObjectId.isValid(expenseId)) return pagedOf([], 0, ask);
+  const filter = { businessId, expenseId };
+  const [docs, total] = await Promise.all([
+    PayoutModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    PayoutModel.countDocuments(filter),
+  ]);
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Doc)),
+    total,
+    ask,
+  );
 }
 
 /**

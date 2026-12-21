@@ -20,8 +20,12 @@ import { FarmFirst } from "@/components/choose-farm";
 import { FarmTabs } from "@/components/farm-choice";
 import { OnFarm } from "@/components/on-farm";
 import { farmsInView, pageFarm } from "@/lib/farms/service";
+import { pagedOf, pageOfQuery } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Inventory" };
+
+/** Store counts waiting to be checked, shown a page at a time above the stock. */
+const COUNTS_PAGE = 10;
 
 export default function InventoryPage({ searchParams }: PageProps<"/inventory">) {
   return (
@@ -49,18 +53,22 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
   const { user, farms: choice } = await pageFarm(signedIn, query.farm);
   const farms = query.view === "stock" ? await farmsInView(signedIn) : [];
   // Counts waiting to be checked, for those who put stock right; counting, for anyone who logs.
-  const countsOf = async (farmId: string) => (can(user.role, "inventory.write") ? await waitingCounts(farmId) : []);
+  // A page of them at a time, its page kept in the address (each farm's under its own key).
+  const countsOf = async (farmId: string, key: string) => {
+    const ask = pageOfQuery(query, { key, size: COUNTS_PAGE });
+    return can(user.role, "inventory.write") ? await waitingCounts(farmId, ask) : pagedOf([], 0, ask);
+  };
   const counts =
     query.view === "stock" && signedIn.allFarms ? (
       await Promise.all(
         farms.map(async (f) => (
           <OnFarm key={f.id} farmId={f.id}>
-            <CountsToCheck counts={await countsOf(f.id)} />
+            <CountsToCheck counts={await countsOf(f.id, `counts-${f.id}`)} param={`counts-${f.id}`} />
           </OnFarm>
         )),
       )
     ) : (
-      <CountsToCheck counts={await countsOf(user.farmId)} />
+      <CountsToCheck counts={await countsOf(user.farmId, "counts")} />
     );
   const tabs = (current: "analytics" | "stock") => (
     <div className="mb-4 space-y-4">

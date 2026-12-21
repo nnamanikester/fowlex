@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { adminRoute, requireAdminPermission } from "@/lib/admin/guard";
 import { withdrawalDesk } from "@/lib/wallets/withdrawal-desk";
+import { pageAsk } from "@/lib/paging";
 
 /** The Withdrawals desk: one page of a view (`view`, `q`, `page`, `size`), counts and the strip. */
 export const GET = adminRoute(async (request: Request) => {
@@ -11,8 +12,7 @@ export const GET = adminRoute(async (request: Request) => {
     await withdrawalDesk({
       view: p.get("view") ?? undefined,
       q: p.get("q") ?? "",
-      page: Number(p.get("page") ?? 1),
-      size: Number(p.get("size") ?? 25),
+      ...pageAsk(p, { size: 25 }),
     }),
   );
 });

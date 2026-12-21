@@ -4,8 +4,9 @@ import { credit, hold, release, settle } from "./ledger";
 import { businessWallet } from "./service";
 import {
   categoryLabel,
-  walletLines,
+  walletFiltersOf,
   walletOverview,
+  walletPage,
   walletRange,
   walletStatement,
   walletStatementCsv,
@@ -23,6 +24,7 @@ afterEach(() => vi.useRealTimers());
 
 const N = (naira: number) => naira * 100;
 const NGN = { currency: "NGN" };
+const ASK = { page: 1, size: 50 };
 
 /** A wallet's history: money in last month, then this month a payment, a payout, a hold that's let go and one still held. */
 async function history() {
@@ -75,7 +77,8 @@ describe("the wallet page's numbers", () => {
       monthOut: N(20_025),
       month: { from: "2026-12-01", to: "2026-12-10" },
     });
-    const lines = await walletLines(owner.businessId, {}, "2026-12-10");
+    const { rows: lines, total } = await walletPage(owner.businessId, {}, ASK, "2026-12-10");
+    expect(total).toBe(4);
     // Newest first; held and let-go ones show, moving nothing.
     expect(lines.map((l) => [l.reference, l.status, l.net])).toEqual([
       ["wd-2", "processing", 0],
@@ -85,6 +88,105 @@ describe("the wallet page's numbers", () => {
     ]);
     expect(lines[2].balanceAfter).toBe(wallet.balance);
   });
+
+  it("pages the movements in the database, filtered by kind, direction and words", async () => {
+    const owner = await history();
+    const page = (filters: Parameters<typeof walletPage>[1], ask = ASK) =>
+      walletPage(owner.businessId, filters, ask, "2026-12-10");
+    const two = await page({}, { page: 2, size: 2 });
+    expect(two).toMatchObject({ total: 4, page: 2, size: 2 });
+    expect(two.rows.map((l) => l.reference)).toEqual(["out-1", "pay-1"]);
+    expect((await page({ kind: "withdrawal" })).rows.map((l) => l.reference)).toEqual(["wd-2", "wd-1"]);
+    expect((await page({ direction: "credit" })).rows.map((l) => l.reference)).toEqual(["pay-1"]);
+    expect((await page({ q: "feed MILL" })).rows.map((l) => l.reference)).toEqual(["out-1"]);
+    expect((await page({ q: "wd-" })).total).toBe(2);
+    expect((await page({ q: "(" })).total).toBe(0);
+    // Last month's money is outside these days, and inside its own.
+    expect((await page({ from: "2026-11-01", to: "2026-11-30" })).rows.map((l) => l.reference)).toEqual(["fund-1"]);
+    await expect(page({ direction: "up" as "credit" })).rejects.toMatchObject({ status: 400, field: "direction" });
+    await expect(page({ from: "nope" })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("orders the whole match by a column either way, ties kept in one order across pages", async () => {
+    const owner = await history();
+    const sorted = async (sort: Parameters<typeof walletPage>[4]) =>
+      (await walletPage(owner.businessId, {}, ASK, "2026-12-10", sort)).rows.map((l) => l.reference);
+    expect(await sorted({ sort: "amount", dir: 1 })).toEqual(["wd-2", "wd-1", "out-1", "pay-1"]);
+    expect(await sorted({ sort: "amount", dir: -1 })).toEqual(["pay-1", "out-1", "wd-1", "wd-2"]);
+    // wd-1 and wd-2 both carry ₦10: the older line first, the same way every time.
+    expect(await sorted({ sort: "charges", dir: 1 })).toEqual(["wd-1", "wd-2", "out-1", "pay-1"]);
+    expect(await sorted({ sort: "when", dir: 1 })).toEqual(["pay-1", "out-1", "wd-1", "wd-2"]);
+    expect((await sorted({ sort: "what", dir: -1 }))[0]).toBe("out-1");
+
+    const wallet = await businessWallet(owner.businessId);
+    const at = new Date("2026-12-06T10:00:00Z");
+    await WalletTransactionModel.collection.insertMany(
+      Array.from({ length: 30 }, (_, i) => ({
+        walletId: wallet._id,
+        businessId: wallet.businessId,
+        currency: "NGN",
+        direction: "credit",
+        category: "payment",
+        reference: `same-${i}`,
+        status: "success",
+        amount: 777,
+        charge: 0,
+        balanceAfter: 1,
+        settledAt: at,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
+    for (const dir of [1, -1] as const) {
+      const seen: string[] = [];
+      for (let page = 1; page <= 5; page++)
+        seen.push(
+          ...(
+            await walletPage(owner.businessId, {}, { page, size: 7 }, "2026-12-10", { sort: "amount", dir })
+          ).rows.map((l) => l.reference),
+        );
+      expect(seen).toHaveLength(34);
+      expect(new Set(seen).size).toBe(34);
+    }
+  });
+
+  it("reads its filters from an address", () => {
+    expect(
+      walletFiltersOf(new URLSearchParams("from=2026-12-01&to=&kind=payout&direction=debit&q=%20mill%20")),
+    ).toEqual({ from: "2026-12-01", to: undefined, kind: "payout", direction: "debit", q: "mill" });
+  });
+
+  it("opens the first page of 10,000 movements in under a second", async () => {
+    const owner = actor();
+    await seatActors();
+    const wallet = await businessWallet(owner.businessId);
+    const base = new Date("2026-12-01T00:00:00Z").getTime();
+    await WalletTransactionModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        walletId: wallet._id,
+        businessId: wallet.businessId,
+        currency: "NGN",
+        direction: i % 3 ? "credit" : "debit",
+        category: i % 3 ? "payment" : "payout",
+        purpose: `Line ${i}`,
+        reference: `line-${i}`,
+        status: "success",
+        amount: 1_000 + i,
+        charge: 10,
+        balanceAfter: i,
+        settledAt: new Date(base + i * 60_000),
+        createdAt: new Date(base + i * 60_000),
+        updatedAt: new Date(base + i * 60_000),
+      })),
+    );
+    await WalletTransactionModel.syncIndexes();
+    const started = performance.now();
+    const page = await walletPage(owner.businessId, {}, ASK, "2026-12-10");
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.rows[0].reference).toBe("line-9999");
+  }, 60_000);
 
   it("the statement's closing balance equals the wallet, with the balance at the start before it", async () => {
     const owner = await history();

@@ -128,6 +128,7 @@ import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { fundWallet } from "@/test/money";
 import { sellBirds } from "@/test/sales";
+import { realFile } from "@/test/files";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
 vi.mock("@/lib/auth/current-user", () => ({
@@ -208,7 +209,8 @@ describe("GET /api/cron/reminders and /api/cron/monthly", () => {
       expect((await cron(new Request(`${BASE}/api/cron/${path}`))).status).toBe(401);
       vi.stubEnv("CRON_SECRET", "s3cret");
       const run = await cron(new Request(`${BASE}/api/cron/${path}`, { headers: { authorization: "Bearer s3cret" } }));
-      expect(await run.json()).toEqual({ sent: 0 });
+      // The reminders also email any message that has started since: none here.
+      expect(await run.json()).toMatchObject(path === "reminders" ? { sent: 0, messages: 0 } : { sent: 0 });
       vi.unstubAllEnvs();
     }
   });
@@ -230,7 +232,7 @@ describe("GET /api/cron/forecast", () => {
 describe("what-if plan routes", () => {
   it("keep, list and delete plans, for roles that read finances", async () => {
     await signInAs("sales");
-    expect((await listScenarios()).status).toBe(403);
+    expect((await listScenarios(req("GET", "/api/forecasts/scenarios"))).status).toBe(403);
     await signInAs("finance");
     const input = {
       chicksPerBatch: 1000,
@@ -246,7 +248,19 @@ describe("what-if plan routes", () => {
     };
     const kept = await saveScenario(req("POST", "/x", { name: "Feed up 10%", input }));
     expect(kept.status).toBe(201);
-    expect(await (await listScenarios()).json()).toHaveLength(1);
+    expect(await (await listScenarios(req("GET", "/api/forecasts/scenarios"))).json()).toMatchObject({
+      rows: [{ name: "Feed up 10%" }],
+      total: 1,
+      page: 1,
+      size: 12,
+    });
+    expect(await (await listScenarios(req("GET", "/api/forecasts/scenarios?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listScenarios(req("GET", "/api/forecasts/scenarios?page=x"))).status).toBe(400);
     expect((await saveScenario(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
     expect((await deleteScenario(req("DELETE", "/x"), ctx((await kept.json()).id))).status).toBe(204);
     expect((await deleteScenario(req("DELETE", "/x"), ctx("gone"))).status).toBe(404);
@@ -456,15 +470,21 @@ describe("log routes", () => {
     expect((await again.json()).error).toMatchObject({ code: "already_logged", details: { id: log.id } });
 
     const listed = await listLogs(req("GET", `/api/logs?batchId=${batch.id}&date=${today}`));
-    expect((await listed.json()).map((l: { id: string }) => l.id)).toEqual([log.id]);
-    expect(await (await listLogs(req("GET", `/api/logs?batchId=${batch.id}`))).json()).toHaveLength(1);
+    expect((await listed.json()).rows.map((l: { id: string }) => l.id)).toEqual([log.id]);
+    expect(await (await listLogs(req("GET", `/api/logs?batchId=${batch.id}`))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 50,
+    });
+    expect((await listLogs(req("GET", `/api/logs?batchId=${batch.id}&size=0`))).status).toBe(400);
+    expect((await listLogs(req("GET", `/api/logs?batchId=${batch.id}&date=today`))).status).toBe(400);
     // A week logged together is found by any day in it.
     const back = (n: number) => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
     const week = await (
       await createLog(req("POST", "/api/logs", { batchId: batch.id, date: back(9), endDate: back(3), deaths: 7 }))
     ).json();
     const inWeek = await listLogs(req("GET", `/api/logs?batchId=${batch.id}&date=${back(5)}`));
-    expect((await inWeek.json()).map((l: { id: string }) => l.id)).toEqual([week.id]);
+    expect((await inWeek.json()).rows.map((l: { id: string }) => l.id)).toEqual([week.id]);
 
     const saved = await updateLog(
       req("PATCH", `/api/logs/${log.id}`, { ...body, deaths: 4, version: log.version }),
@@ -607,13 +627,19 @@ describe("store count routes", () => {
       (await submitCount(new Request(`${BASE}/api/inventory/counts`, { method: "POST", body: "{oops" }))).status,
     ).toBe(400);
     // Checking is for those who put stock right.
-    expect((await listCounts()).status).toBe(403);
+    expect((await listCounts(req("GET", "/api/inventory/counts"))).status).toBe(403);
     expect(
       (await applyCount(req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }), ctx(count.id))).status,
     ).toBe(403);
 
     session.user = manager;
-    expect(await (await listCounts()).json()).toHaveLength(1);
+    expect(await (await listCounts(req("GET", "/api/inventory/counts"))).json()).toMatchObject({
+      total: 1,
+      page: 1,
+      size: 50,
+    });
+    expect((await (await listCounts(req("GET", "/api/inventory/counts?page=2&size=1"))).json()).rows).toEqual([]);
+    expect((await listCounts(req("GET", "/api/inventory/counts?size=500"))).status).toBe(400);
     const applied = await applyCount(
       req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }),
       ctx(count.id),
@@ -753,7 +779,7 @@ describe("supplier and bank routes", () => {
     );
     expect(created.status).toBe(201);
     const supplier = await created.json();
-    expect(await (await listSuppliers()).json()).toHaveLength(1);
+    expect(await (await listSuppliers(req("GET", "/api/suppliers"))).json()).toMatchObject({ total: 1 });
     const saved = await updateSupplier(
       req("PATCH", `/api/suppliers/${supplier.id}`, { name: "Amo Byng Ltd", version: supplier.version }),
       ctx(supplier.id),
@@ -772,7 +798,7 @@ describe("supplier and bank routes", () => {
     ).toBe(400);
 
     session.user = { ...manager, role: "staff" };
-    expect((await listSuppliers()).status).toBe(403);
+    expect((await listSuppliers(req("GET", "/api/suppliers"))).status).toBe(403);
     expect((await listBanks()).status).toBe(403);
     session.user = manager;
     expect((await deleteSupplier(req("DELETE", `/api/suppliers/${supplier.id}`), ctx(supplier.id))).status).toBe(204);
@@ -806,7 +832,10 @@ describe("expense, payment and upload routes", () => {
     expect(created.status).toBe(201);
     const expense = await created.json();
     expect((await createExpense(req("POST", "/api/expenses", body))).status).toBe(200);
-    expect(await (await listExpenses(req("GET", `/api/expenses?supplierId=${supplier.id}`))).json()).toHaveLength(1);
+    expect(await (await listExpenses(req("GET", `/api/expenses?supplierId=${supplier.id}`))).json()).toMatchObject({
+      total: 1,
+      rows: [{ id: expense.id }],
+    });
     expect((await createExpense(new Request(`${BASE}/api/expenses`, { method: "POST", body: "{oops" }))).status).toBe(
       400,
     );
@@ -841,7 +870,15 @@ describe("expense, payment and upload routes", () => {
     expect((await checkPayout(req("POST", "/api/payouts/nope/check"), ctx("nope"))).status).toBe(404);
     expect(
       await (await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts`), ctx(expense.id))).json(),
-    ).toHaveLength(1);
+    ).toMatchObject({ rows: [{ id: payout.id }], total: 1, page: 1, size: 50 });
+    expect(
+      await (
+        await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts?page=2&size=1`), ctx(expense.id))
+      ).json(),
+    ).toEqual({ rows: [], total: 1, page: 2, size: 1 });
+    expect(
+      (await listPayouts(req("GET", `/api/expenses/${expense.id}/payouts?size=500`), ctx(expense.id))).status,
+    ).toBe(400);
 
     const cash = await (
       await createExpense(req("POST", "/api/expenses", { ...body, requestId: undefined, supplierId: null }))
@@ -879,14 +916,16 @@ describe("expense, payment and upload routes", () => {
   it("keeps a receipt and serves it back only to its farm", async () => {
     await signInAs("manager");
     const form = new FormData();
-    form.set("file", new File([new Uint8Array([1, 2, 3])], "receipt.jpg", { type: "image/jpeg" }));
+    form.set("file", realFile("image/jpeg", 16, "receipt.jpg"));
     const stored = await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: form }));
     expect(stored.status).toBe(201);
     const { url } = await stored.json();
     const id = url.split("/").pop();
     const served = await getUpload(req("GET", url), ctx(id));
     expect(served.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(
+      new Uint8Array(await realFile("image/jpeg", 16).arrayBuffer()),
+    );
     expect((await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: "nope" }))).status).toBe(400);
     await signInAs("owner");
     expect((await getUpload(req("GET", url), ctx(id))).status).toBe(404);
@@ -907,7 +946,20 @@ describe("equipment routes", () => {
     const created = await createAsset(req("POST", "/api/assets", body));
     expect(created.status).toBe(201);
     const asset = await created.json();
-    expect(await (await listAssets()).json()).toHaveLength(1);
+    expect(await (await listAssets(req("GET", "/api/assets"))).json()).toMatchObject({
+      rows: [{ id: asset.id }],
+      total: 1,
+      page: 1,
+      size: 50,
+      totals: { inUse: 1 },
+    });
+    expect(await (await listAssets(req("GET", "/api/assets?page=2&size=1"))).json()).toMatchObject({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listAssets(req("GET", "/api/assets?size=0"))).status).toBe(400);
     const saved = await updateAsset(
       req("PATCH", `/api/assets/${asset.id}`, { ...body, notes: "Shed", version: 0 }),
       ctx(asset.id),
@@ -936,7 +988,7 @@ describe("equipment routes", () => {
     );
     expect((await sold.json()).status).toBe("scrapped");
     session.user = { ...manager, role: "staff" };
-    expect((await listAssets()).status).toBe(403);
+    expect((await listAssets(req("GET", "/api/assets"))).status).toBe(403);
     session.user = manager;
     // Its purchase is in spending: it goes when that expense is deleted, not on its own.
     expect((await deleteAsset(req("DELETE", `/api/assets/${asset.id}`), ctx(asset.id))).status).toBe(409);
@@ -1018,8 +1070,18 @@ describe("repeat routes", () => {
         repeat: true,
       }),
     );
-    const [repeat] = await (await listRecurring()).json();
+    const listed = await (await listRecurring(req("GET", "/api/recurring"))).json();
+    expect(listed).toMatchObject({ total: 1, page: 1, size: 50, monthlyKobo: 5_000_000 });
+    const [repeat] = listed.rows;
     expect(repeat.description).toBe("Rent");
+    expect(await (await listRecurring(req("GET", "/api/recurring?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+      monthlyKobo: 5_000_000,
+    });
+    expect((await listRecurring(req("GET", "/api/recurring?page=0"))).status).toBe(400);
     const saved = await updateRecurring(req("PATCH", `/api/recurring/${repeat.id}`, { active: false }), ctx(repeat.id));
     expect((await saved.json()).active).toBe(false);
     expect(
@@ -1031,7 +1093,7 @@ describe("repeat routes", () => {
       ).status,
     ).toBe(200);
     session.user = { ...manager, role: "staff" };
-    expect((await listRecurring()).status).toBe(403);
+    expect((await listRecurring(req("GET", "/api/recurring"))).status).toBe(403);
   });
 });
 
@@ -1158,10 +1220,21 @@ describe("employee routes", () => {
         )
       ).status,
     ).toBe(400);
-    expect(await (await listEmployees()).json()).toMatchObject([{ id: musa.id }]);
+    // A page of people: those who left only when asked for.
+    expect(await (await listEmployees(req("GET", "/api/employees"))).json()).toMatchObject({ rows: [], total: 0 });
+    expect(await (await listEmployees(req("GET", "/api/employees?left=1&size=10"))).json()).toEqual({
+      rows: [expect.objectContaining({ id: musa.id })],
+      total: 1,
+      page: 1,
+      size: 10,
+    });
+    const tooMany = await listEmployees(req("GET", "/api/employees?size=201"));
+    expect(tooMany.status).toBe(400);
+    expect((await tooMany.json()).error).toMatchObject({ field: "size" });
+    expect((await listEmployees(req("GET", "/api/employees?page=0"))).status).toBe(400);
     expect((await deleteEmployee(req("DELETE", `/api/employees/${musa.id}`), ctx(musa.id))).status).toBe(204);
     await signInAs("staff");
-    expect((await listEmployees()).status).toBe(403);
+    expect((await listEmployees(req("GET", "/api/employees"))).status).toBe(403);
     expect((await createEmployee(req("POST", "/api/employees", {}))).status).toBe(403);
   });
 });
@@ -1199,10 +1272,20 @@ describe("advance routes", () => {
     const given = await createAdvance(req("POST", "/api/advances", { employeeId: musa.id, amountKobo: 1_000_000 }));
     expect(given.status).toBe(201);
     const advance = await given.json();
-    expect(await (await listAdvances(req("GET", `/api/advances?employeeId=${musa.id}`))).json()).toMatchObject([
-      { id: advance.id },
-    ]);
-    expect(await (await listAdvances(req("GET", "/api/advances"))).json()).toHaveLength(1);
+    expect(await (await listAdvances(req("GET", `/api/advances?employeeId=${musa.id}`))).json()).toMatchObject({
+      rows: [{ id: advance.id }],
+      total: 1,
+    });
+    expect(
+      await (await listAdvances(req("GET", `/api/advances?employeeId=${new Types.ObjectId()}`))).json(),
+    ).toMatchObject({ rows: [], total: 0 });
+    expect(await (await listAdvances(req("GET", "/api/advances?page=2&size=1"))).json()).toEqual({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    expect((await listAdvances(req("GET", "/api/advances?page=x"))).status).toBe(400);
     expect((await createAdvance(new Request(`${BASE}/api/advances`, { method: "POST", body: "{oops" }))).status).toBe(
       400,
     );
@@ -1253,11 +1336,17 @@ describe("payroll routes", () => {
     );
     expect((await (await getRun(req("GET", `/api/payroll/${run.id}`), ctx(run.id))).json()).id).toBe(run.id);
     expect((await getRun(req("GET", "/api/payroll/x"), ctx(String(new Types.ObjectId())))).status).toBe(404);
-    expect(await (await listRuns()).json()).toHaveLength(1);
+    expect(await (await listRuns(req("GET", "/api/payroll?size=5"))).json()).toMatchObject({
+      rows: [{ id: run.id }],
+      total: 1,
+      page: 1,
+      size: 5,
+    });
+    expect((await listRuns(req("GET", "/api/payroll?size=0"))).status).toBe(400);
     expect((await deleteRun(req("DELETE", `/api/payroll/${run.id}`), ctx(run.id))).status).toBe(204);
     expect((await startRun(new Request(`${BASE}/api/payroll`, { method: "POST", body: "{oops" }))).status).toBe(201);
     session.user = { ...owner, role: "staff" };
-    expect((await listRuns()).status).toBe(403);
+    expect((await listRuns(req("GET", "/api/payroll"))).status).toBe(403);
     expect((await startRun(req("POST", "/api/payroll", {}))).status).toBe(403);
   });
 });
@@ -1313,7 +1402,7 @@ describe("customer routes", () => {
     expect(created.status).toBe(201);
     const c = await created.json();
     expect(
-      (await (await listCustomers()).json())
+      (await (await listCustomers(new Request("https://app.fowlex.com/api/customers"))).json()).rows
         .filter((x: { walkIn: boolean }) => !x.walkIn)
         .map((x: { id: string }) => x.id),
     ).toEqual([c.id]);
@@ -1327,14 +1416,23 @@ describe("customer routes", () => {
     expect((await (await customerStatus(req("POST", "/x", { status: "archived" }), ctx(c.id))).json()).status).toBe(
       "archived",
     );
+    // A page of them, filtered in the database; a filter or page that can't be is refused.
+    const archived = await (
+      await listCustomers(req("GET", "/api/customers?status=archived&type=lounge&q=gri&size=1"))
+    ).json();
+    expect(archived).toMatchObject({ total: 1, page: 1, size: 1 });
+    expect(archived.rows.map((x: { id: string }) => x.id)).toEqual([c.id]);
+    expect((await (await listCustomers(req("GET", "/api/customers?status=active&q=gri"))).json()).total).toBe(0);
+    for (const bad of ["status=gone", "type=farm", "page=0", "size=500"])
+      expect((await listCustomers(req("GET", `/api/customers?${bad}`))).status).toBe(400);
     expect((await createCustomer(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
     expect((await deleteCustomer(req("DELETE", "/x"), ctx(c.id))).status).toBe(204);
 
     await signInAs("finance");
-    expect((await listCustomers()).status).toBe(200);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(200);
     expect((await createCustomer(req("POST", "/x", {}))).status).toBe(403);
     await signInAs("staff");
-    expect((await listCustomers()).status).toBe(403);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(403);
     expect((await updateCustomer(req("PATCH", "/x", {}), ctx("x"))).status).toBe(403);
     expect((await customerStatus(req("POST", "/x", {}), ctx("x"))).status).toBe(403);
   });
@@ -1383,14 +1481,16 @@ describe("contract routes", () => {
     ).toBe(409);
     session.user = { ...session.user!, role: "sales" };
     expect((await (await endContract(req("POST", "/x", {}), ctx(draft.id))).json()).status).toBe("terminated");
-    expect(await (await listContracts(req("GET", `/api/contracts?customerId=${customer.id}`))).json()).toHaveLength(1);
+    expect(await (await listContracts(req("GET", `/api/contracts?customerId=${customer.id}`))).json()).toMatchObject({
+      total: 1,
+    });
     const other = await (
       await createContract(req("POST", "/x", { ...terms, startDate: "2027-11-01", endDate: "2028-10-31" }))
     ).json();
     expect((await deleteContract(req("DELETE", "/x"), ctx(other.id))).status).toBe(204);
     const t = await createTemplate(req("POST", "/x", { ...terms, name: "Weekly birds", months: 6 }));
     expect(t.status).toBe(201);
-    expect(await (await listTemplates()).json()).toHaveLength(1);
+    expect(await (await listTemplates(req("GET", "/api/contract-templates"))).json()).toMatchObject({ total: 1 });
     expect((await deleteTemplate(req("DELETE", "/x"), ctx((await t.json()).id))).status).toBe(204);
     for (const bad of [createContract, createTemplate])
       expect((await bad(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
@@ -1414,7 +1514,7 @@ describe("contract routes", () => {
   it("lets sales attach a signed contract", async () => {
     await signInAs("sales");
     const form = new FormData();
-    form.set("file", new File([new Uint8Array([37, 80, 68, 70])], "signed.pdf", { type: "application/pdf" }));
+    form.set("file", realFile("application/pdf", 16, "signed.pdf"));
     const stored = await upload(new Request(`${BASE}/api/uploads`, { method: "POST", body: form }));
     expect(stored.status).toBe(201);
   });
@@ -1460,7 +1560,33 @@ describe("sales order routes", () => {
     expect((await done.json()).status).toBe("delivered");
     const other = await (await createOrder(req("POST", "/x", body))).json();
     expect((await (await cancelOrder(req("POST", "/x"), ctx(other.id))).json()).status).toBe("cancelled");
-    expect(await (await listOrders(req("GET", `/api/sales?batchId=${batch.id}`))).json()).toHaveLength(2);
+    expect(await (await listOrders(req("GET", `/api/sales?batchId=${batch.id}`))).json()).toMatchObject({
+      total: 2,
+      page: 1,
+      size: 50,
+    });
+    // A page at a time, with the filters the Sales list and a new invoice ask for.
+    const sales = async (query: string) => (await listOrders(req("GET", `/api/sales?${query}`))).json();
+    expect(await sales("size=1&page=2")).toMatchObject({ total: 2, page: 2, size: 1, rows: [{ status: "delivered" }] });
+    expect(await sales(`customerId=${customer.id}&billable=1`)).toMatchObject({ total: 1, rows: [{ id: o.id }] });
+    expect(await sales("status=cancelled")).toMatchObject({ total: 1, rows: [{ id: other.id }] });
+    expect(await sales(`channel=farm&from=${today}&to=${today}&q=grill`)).toMatchObject({ total: 2 });
+    expect((await sales("channel=online")).total).toBe(0);
+    expect((await sales(`farmId=${session.user!.farmId}`)).total).toBe(2);
+    for (const [query, field] of [
+      ["page=0", "page"],
+      ["size=500", "size"],
+      ["status=lost", "status"],
+      ["channel=fax", "channel"],
+      ["from=2026-01-02", "to"],
+      ["to=2026-01-02", "from"],
+      ["from=2026-02-01&to=2026-01-01", "to"],
+      ["from=yesterday&to=2026-01-01", "to"],
+    ]) {
+      const refused = await listOrders(req("GET", `/api/sales?${query}`));
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: { field } });
+    }
     expect((await createOrder(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
 
     await signInAs("finance");
@@ -1520,7 +1646,21 @@ describe("invoice routes", () => {
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
     const paid = await recordPayment(req("POST", "/x", { amountKobo: 100_000, method: "cash" }), ctx(inv.id));
     expect(paid.status).toBe(201);
-    expect(await (await listInvoicePayments(req("GET", "/x"), ctx(inv.id))).json()).toHaveLength(1);
+    expect(await (await listInvoicePayments(req("GET", "/x"), ctx(inv.id))).json()).toMatchObject({
+      rows: [{ amountKobo: 100_000 }],
+      total: 1,
+      page: 1,
+      size: 50,
+    });
+    expect(await (await listInvoicePayments(req("GET", "/x?page=2&size=1"), ctx(inv.id))).json()).toMatchObject({
+      rows: [],
+      total: 1,
+      page: 2,
+      size: 1,
+    });
+    const badPage = await listInvoicePayments(req("GET", "/x?page=0"), ctx(inv.id));
+    expect(badPage.status).toBe(400);
+    expect((await badPage.json()).error.field).toBe("page");
     expect((await removePayment(req("DELETE", "/x"), ctx((await paid.json()).id))).status).toBe(204);
     expect((await recordPayment(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }), ctx(inv.id))).status).toBe(
       400,
@@ -1528,7 +1668,24 @@ describe("invoice routes", () => {
     expect((await (await voidInvoice(req("POST", "/x", { reason: "Mistake" }), ctx(inv.id))).json()).state).toBe(
       "void",
     );
-    expect(await (await listInvoices(req("GET", `/api/invoices?customerId=${customer.id}`))).json()).toHaveLength(1);
+    expect(await (await listInvoices(req("GET", `/api/invoices?customerId=${customer.id}`))).json()).toMatchObject({
+      rows: [{ number: inv.number }],
+      total: 1,
+      page: 1,
+      size: 50,
+      sums: { totalKobo: 0, paidKobo: 0, balanceKobo: 0 },
+    });
+    const listed = async (query: string) =>
+      ((await (await listInvoices(req("GET", `/api/invoices?${query}`))).json()) as { total: number }).total;
+    expect(await listed("show=void")).toBe(1);
+    expect(await listed("show=unpaid")).toBe(0);
+    expect(await listed("show=nonsense&from=2000-01-01&to=2000-01-31&q=grill")).toBe(0);
+    expect(await listed(`q=${inv.number}&from=nope`)).toBe(1);
+    expect(inv.farmIds).toHaveLength(1);
+    expect(await listed(`farmId=${inv.farmIds[0]}`)).toBe(1);
+    const badSize = await listInvoices(req("GET", "/api/invoices?size=999"));
+    expect(badSize.status).toBe(400);
+    expect((await badSize.json()).error.field).toBe("size");
     expect((await createInvoice(new Request(`${BASE}/x`, { method: "POST", body: "{oops" }))).status).toBe(400);
 
     await signInAs("finance");
