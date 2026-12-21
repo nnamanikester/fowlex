@@ -44,8 +44,11 @@ describe("security headers", () => {
       "form-action 'self'",
     ])
       expect(csp).toContain(rule);
-    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).toContain("upgrade-insecure-requests");
+    // The 3D: WebAssembly for the Basis transcoder and blob URLs for unpacked textures, both local.
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+    expect(csp).toMatch(/connect-src 'self' blob: https:\/\/\*\.ingest\.sentry\.io/);
   });
 
   it("in development: no HSTS, and what the dev server needs", () => {
