@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, KeyRound, Landmark, ShieldCheck } from "lucide-react";
 
 import { CodeField, PasswordField, PinField } from "./proof-fields";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
+import { UrlPager } from "@/components/tables/url-pager";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatMoney } from "@/lib/money";
@@ -45,6 +47,9 @@ const newKey = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
+/** The address's key for the page of withdrawals shown. */
+const PAGE_PARAM = "withdrawals";
+
 type Open = null | "withdraw" | "bank" | "pin" | "settings" | { approve: WithdrawalView };
 
 /**
@@ -54,27 +59,30 @@ type Open = null | "withdraw" | "bank" | "pin" | "settings" | { approve: Withdra
  * PIN and a code from the person's email.
  */
 export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
+  // The page of withdrawals shown is kept in the address (`?withdrawals=`).
+  const page = Math.max(1, Math.floor(Number(useSearchParams().get(PAGE_PARAM))) || 1);
+  const url = page > 1 ? `/api/wallet/withdrawals?page=${page}` : "/api/wallet/withdrawals";
   const [panel, setPanel] = React.useState<WithdrawPanel | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [open, setOpen] = React.useState<Open>(null);
   const load = React.useCallback(async () => {
     try {
-      setPanel(await apiRequest<WithdrawPanel>("/api/wallet/withdrawals", "GET"));
+      setPanel(await apiRequest<WithdrawPanel>(url, "GET"));
       setFailure(null);
     } catch (e) {
       setFailure(e as AuthError);
     }
-  }, []);
+  }, [url]);
   React.useEffect(() => {
     let live = true;
-    apiRequest<WithdrawPanel>("/api/wallet/withdrawals", "GET").then(
+    apiRequest<WithdrawPanel>(url, "GET").then(
       (p) => live && setPanel(p),
       (e) => live && setFailure(e as AuthError),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [url]);
   const done = async () => {
     setOpen(null);
     await load();
@@ -90,7 +98,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
       </Panel>
     );
   const money = (m: number) => formatMoney(m, panel.currency);
-  const waiting = panel.withdrawals.filter((w) => w.canApprove);
+  const waiting = panel.waiting;
   const blocked =
     panel.frozen ??
     (!panel.bank
@@ -205,10 +213,10 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
         </Panel>
       )}
 
-      {panel.withdrawals.length > 0 && (
-        <Panel label="Withdrawals" title="Withdrawals" description="The latest, newest first." flush>
+      {panel.withdrawals.total > 0 && (
+        <Panel label="Withdrawals" title="Withdrawals" description="Newest first." flush>
           <ul className="divide-y divide-line">
-            {panel.withdrawals.map((w) => (
+            {panel.withdrawals.rows.map((w) => (
               <li key={w.id} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div className="min-w-0 space-y-1">
                   <p className="truncate text-sm text-fg">
@@ -226,6 +234,14 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
               </li>
             ))}
           </ul>
+          <div className="px-5 py-3 empty:hidden">
+            <UrlPager
+              page={panel.withdrawals.page}
+              size={panel.withdrawals.size}
+              total={panel.withdrawals.total}
+              param={PAGE_PARAM}
+            />
+          </div>
         </Panel>
       )}
 

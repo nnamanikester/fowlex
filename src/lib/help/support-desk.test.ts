@@ -244,7 +244,8 @@ describe("the person's side", () => {
     expect(await unreadReplies(who)).toBe(0);
     await asAdmin(sade, () => replyToSupport(t.id, { text: "Fixed: it's in the store now.", resolve: true }));
     expect(await unreadReplies(who)).toBe(1);
-    expect((await myThreads(who))[0]).toMatchObject({ status: "resolved", unread: 1 });
+    expect((await myThreads(who)).rows[0]).toMatchObject({ status: "resolved", unread: 1 });
+    expect(await myThreads(who)).toMatchObject({ total: 1, page: 1, size: 20, unread: 1 });
     await markRepliesSeen(who, new Date(Date.now() + 1000));
     expect(await unreadReplies(who)).toBe(0);
 
@@ -263,6 +264,47 @@ describe("the person's side", () => {
     expect(await unreadReplies(customer)).toBe(0);
     expect(await refusal(markRepliesSeen(customer))).toMatchObject({ status: 403 });
   });
+
+  it("pages their conversations, the one written in last first", async () => {
+    const who = await ada();
+    const first = await ask(who, "The feed I bought yesterday doesn't show in the store.");
+    await ask(who, "How do I add a second farm to my business?", "question");
+    await ask(who, "Where do I see what each house laid this week?", "question");
+    await replyAsPerson(who, first.id, { message: "Any news on the feed, please?" });
+    const page = await myThreads(who, { page: 1, size: 2 });
+    expect(page).toMatchObject({ total: 3, page: 1, size: 2, unread: 0 });
+    expect(page.rows.map((t) => t.id)[0]).toBe(first.id);
+    expect((await myThreads(who, { page: 2, size: 2 })).rows).toHaveLength(1);
+  });
+
+  it("opens the first page of 10,000 conversations in under a second", async () => {
+    const who = await ada();
+    const base = Date.now() - 10_000 * 60_000;
+    await SupportRequestModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(who.businessId),
+        accountId: new Types.ObjectId(who.accountId),
+        userId: new Types.ObjectId(who.id),
+        number: `SUP-${String(i + 1).padStart(6, "0")}`,
+        topic: "question",
+        page: "/inventory",
+        status: i % 3 ? "open" : "resolved",
+        messages: [{ _id: new Types.ObjectId(), from: "person", byName: "Ada", text: `Question ${i}`, at: new Date() }],
+        notes: [],
+        lastMessageAt: new Date(base + i * 60_000),
+        firstResponseAt: null,
+        personSeenAt: null,
+        createdAt: new Date(base + i * 60_000),
+        deletedAt: null,
+      })),
+    );
+    await SupportRequestModel.syncIndexes();
+    const started = performance.now();
+    const page = await myThreads(who);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 20 });
+    expect(page.rows[0].messages[0].text).toBe("Question 9999");
+  }, 60_000);
 });
 
 describe("saved replies", () => {

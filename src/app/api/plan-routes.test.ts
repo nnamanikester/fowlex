@@ -110,7 +110,7 @@ describe("the app obeys the plan", () => {
       "2026-11-27",
     );
     const starter = await createPlan(CORE_ONLY);
-    const locked = await listRuns();
+    const locked = await listRuns(req("GET"));
     expect(locked.status).toBe(403);
     expect((await locked.json()).error).toMatchObject({
       code: "feature_locked",
@@ -124,7 +124,7 @@ describe("the app obeys the plan", () => {
     await createPlan({ ...GROWTH, isDefault: false });
     const { currentPlan } = await import("@/lib/plans/service");
     await assignPlan(session.user!.businessId, (await currentPlan("growth"))!.id);
-    expect((await listRuns()).status).toBe(200);
+    expect((await listRuns(req("GET"))).status).toBe(200);
     expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(201);
     expect(starter.key).toBe("starter");
   });

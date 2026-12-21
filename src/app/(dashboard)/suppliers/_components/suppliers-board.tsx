@@ -16,7 +16,9 @@ import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import type { SupplierAnalytics, SupplierRow } from "@/lib/suppliers/analytics";
+import { UrlPager } from "@/components/tables/url-pager";
+import { UrlSearch, useUrlFilters } from "@/components/tables/url-search";
+import type { SupplierAnalytics, SupplierListFilters, SupplierListPage, SupplierRow } from "@/lib/suppliers/analytics";
 import { formatPhone, maskAccount, SUPPLIES, SUPPLY_LABELS, type Supply } from "@/lib/suppliers/rules";
 import { Figure } from "../../reports/_components/reports-board";
 
@@ -41,14 +43,22 @@ const PAYOUT_LABELS: Record<string, { label: string; tone: "success" | "warning"
  * spending: they get the list of suppliers alone.
  */
 export function SuppliersBoard({
-  data,
+  analytics,
+  list,
+  count,
+  filters,
   period,
   view,
   query,
   canWrite,
   money,
 }: {
-  data: SupplierAnalytics;
+  /** The analysis, when it's the view shown; the page of the list, when that is. */
+  analytics: SupplierAnalytics | null;
+  list: SupplierListPage | null;
+  /** Suppliers on file, archived ones too. */
+  count: number;
+  filters: SupplierListFilters;
   period: PeriodRange;
   view: View;
   query: Record<string, string | string[] | undefined>;
@@ -78,7 +88,7 @@ export function SuppliersBoard({
         </div>
       )}
 
-      {data.rows.length === 0 ? (
+      {count === 0 ? (
         <Panel>
           <EmptyState
             icon={<Truck />}
@@ -88,9 +98,9 @@ export function SuppliersBoard({
           />
         </Panel>
       ) : shownView === "analytics" ? (
-        <Analytics data={data} />
+        analytics && <Analytics data={analytics} />
       ) : (
-        <SupplierTable rows={data.rows} money={money} />
+        list && <SupplierTable list={list} filters={filters} money={money} />
       )}
 
       {canWrite && <Fab label="Add supplier" icon={<Plus />} onClick={() => setAdding(true)} />}
@@ -111,9 +121,7 @@ export function SuppliersBoard({
 
 function Analytics({ data }: { data: SupplierAnalytics }) {
   const vs = "vs the period before";
-  const owing = data.rows
-    .filter((r) => r.owedKobo + r.sendingKobo > 0)
-    .sort((a, b) => (b.oldestDays ?? 0) - (a.oldestDays ?? 0));
+  const owing = data.owing;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -153,8 +161,8 @@ function Analytics({ data }: { data: SupplierAnalytics }) {
         <MetricCard
           label="Suppliers used"
           icon={<Truck />}
-          value={n(data.rows.filter((r) => r.purchases > 0).length)}
-          hint={`Of ${n(data.rows.filter((r) => !r.archived).length)} on the list`}
+          value={n(data.used)}
+          hint={`Of ${n(data.onList)} on the list`}
           href="/suppliers?view=list"
           action="Open the supplier list"
         />
@@ -175,7 +183,7 @@ function Analytics({ data }: { data: SupplierAnalytics }) {
         <Panel title="Biggest suppliers" description="What the farm bought from each in the period.">
           <BarList
             title="Spend by supplier"
-            items={data.rows.map((r) => ({ label: r.name, value: r.spentKobo, href: `/suppliers/${r.id}` }))}
+            items={data.biggest.map((r) => ({ label: r.name, value: r.spentKobo, href: `/suppliers/${r.id}` }))}
           />
         </Panel>
       </div>
@@ -188,7 +196,7 @@ function Analytics({ data }: { data: SupplierAnalytics }) {
         >
           {owing.length ? (
             <ul className="divide-y divide-line">
-              {owing.slice(0, 8).map((r) => (
+              {owing.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 px-5 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-fg">{r.name}</span>
@@ -198,7 +206,7 @@ function Analytics({ data }: { data: SupplierAnalytics }) {
                     </span>
                   </span>
                   <span className="num font-semibold text-fg">{formatNaira(r.owedKobo)}</span>
-                  {!r.bank?.payable && r.owedKobo > 0 && <Badge tone="warning">No bank</Badge>}
+                  {!r.payable && r.owedKobo > 0 && <Badge tone="warning">No bank</Badge>}
                 </li>
               ))}
             </ul>
@@ -295,18 +303,27 @@ const SHOW = [
   { value: "nobank", label: "No bank account" },
 ] as const;
 
-function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean }) {
+/**
+ * The supplier list, a page at a time from the server: owed most first when money shows, A to Z
+ * without. The search and filters live in the address, so the server pages what they keep, and the
+ * totals row is the whole filtered list's.
+ */
+function SupplierTable({
+  list,
+  filters,
+  money,
+}: {
+  list: SupplierListPage;
+  filters: SupplierListFilters;
+  money: boolean;
+}) {
   const router = useRouter();
-  const [supply, setSupply] = React.useState<Supply | "">("");
-  const [status, setStatus] = React.useState<"active" | "archived" | "">("active");
-  const [show, setShow] = React.useState<(typeof SHOW)[number]["value"] | "">("");
-  const shown = rows.filter(
-    (r) =>
-      (!supply || r.supplies.includes(supply)) &&
-      (!status || (status === "archived" ? r.archived : !r.archived)) &&
-      (!show ||
-        (show === "owed" ? r.owedKobo + r.sendingKobo > 0 : show === "bought" ? r.purchases > 0 : !r.bank?.payable)),
-  );
+  const set = useUrlFilters();
+  const rows = list.rows;
+  const supply = (filters.supply ?? "") as Supply | "";
+  const status = filters.status === "all" ? "" : (filters.status ?? "active");
+  const show = filters.show ?? "";
+  const filtering = !!(filters.q || supply || status !== "active" || show);
   const columns: Column<SupplierRow>[] = [
     {
       id: "name",
@@ -379,8 +396,8 @@ function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean })
             cell: (r) => (r.spentKobo ? formatNaira(r.spentKobo) : <span className="text-fg-subtle">–</span>),
             sortValue: (r) => r.spentKobo,
             csv: (r) => r.spentKobo / 100,
-            total: (rs) => formatNaira(rs.reduce((s, r) => s + r.spentKobo, 0)),
-            totalCsv: (rs) => rs.reduce((s, r) => s + r.spentKobo, 0) / 100,
+            total: () => formatNaira(list.sums.spentKobo),
+            totalCsv: () => list.sums.spentKobo / 100,
           },
           {
             id: "purchases",
@@ -389,8 +406,8 @@ function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean })
             cell: (r) => n(r.purchases),
             sortValue: (r) => r.purchases,
             csv: (r) => r.purchases,
-            total: (rs) => n(rs.reduce((s, r) => s + r.purchases, 0)),
-            totalCsv: (rs) => rs.reduce((s, r) => s + r.purchases, 0),
+            total: () => n(list.sums.purchases),
+            totalCsv: () => list.sums.purchases,
             hideBelow: "md",
           },
           {
@@ -413,8 +430,8 @@ function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean })
               ),
             sortValue: (r) => r.owedKobo,
             csv: (r) => r.owedKobo / 100,
-            total: (rs) => formatNaira(rs.reduce((s, r) => s + r.owedKobo, 0)),
-            totalCsv: (rs) => rs.reduce((s, r) => s + r.owedKobo, 0) / 100,
+            total: () => formatNaira(list.sums.owedKobo),
+            totalCsv: () => list.sums.owedKobo / 100,
           },
           {
             id: "last",
@@ -433,29 +450,52 @@ function SupplierTable({ rows, money }: { rows: SupplierRow[]; money: boolean })
       : []),
   ];
   return (
-    <DataTable
-      label="Suppliers"
-      rows={shown}
-      columns={columns}
-      getRowId={(r) => r.id}
-      searchPlaceholder="Search by name, contact or what they supply"
-      initialSort={money ? { id: "owed", dir: "desc" } : { id: "name", dir: "asc" }}
-      csv={{ filename: "fowlex-suppliers" }}
-      onRowClick={(r) => router.push(`/suppliers/${r.id}`)}
-      rowLabel={(r) => `Open ${r.name}`}
-      filtered={shown.length < rows.length}
-      toolbar={
-        <>
-          <FilterMenu
-            label="Supplies"
-            value={supply}
-            onChange={setSupply}
-            options={SUPPLIES.map((x) => ({ value: x, label: SUPPLY_LABELS[x] }))}
-          />
-          <FilterMenu label="Status" value={status} onChange={setStatus} options={STATUS} anyLabel="All" />
-          {money && <FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="Everyone" />}
-        </>
-      }
-    />
+    <div className="space-y-3">
+      <DataTable
+        label="Suppliers"
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        search={false}
+        pageSize={list.size}
+        csv={{ filename: "fowlex-suppliers" }}
+        onRowClick={(r) => router.push(`/suppliers/${r.id}`)}
+        rowLabel={(r) => `Open ${r.name}`}
+        filtered={filtering}
+        filterCount={[supply, status !== "active", show].filter(Boolean).length}
+        toolbar={
+          <>
+            <UrlSearch
+              value={filters.q ?? ""}
+              label="Search suppliers"
+              placeholder="Search by name, contact or what they supply"
+            />
+            <FilterMenu
+              label="Supplies"
+              value={supply}
+              onChange={(v) => set({ supply: v })}
+              options={SUPPLIES.map((x) => ({ value: x, label: SUPPLY_LABELS[x] }))}
+            />
+            <FilterMenu
+              label="Status"
+              value={status}
+              onChange={(v) => set({ status: v === "active" ? null : v || "all" })}
+              options={STATUS}
+              anyLabel="All"
+            />
+            {money && (
+              <FilterMenu
+                label="Show"
+                value={show}
+                onChange={(v) => set({ show: v })}
+                options={SHOW}
+                anyLabel="Everyone"
+              />
+            )}
+          </>
+        }
+      />
+      <UrlPager page={list.page} size={list.size} total={list.total} />
+    </div>
   );
 }

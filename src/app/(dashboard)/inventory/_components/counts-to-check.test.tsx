@@ -7,7 +7,13 @@ import { CountsToCheck } from "./counts-to-check";
 import type { CountView } from "@/lib/inventory/counts";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, push }),
+  usePathname: () => "/inventory",
+  useSearchParams: () => new URLSearchParams("view=stock"),
+}));
+const paged = (rows: CountView[], total = rows.length) => ({ rows, total, page: 1, size: 10 });
 
 afterEach(() => {
   cleanup();
@@ -48,13 +54,13 @@ function stub(status = 200, body: unknown = { ...count, status: "applied" }) {
 
 describe("store counts to check", () => {
   it("says nothing with none waiting", () => {
-    const { container } = render(<CountsToCheck counts={[]} />);
+    const { container } = render(<CountsToCheck counts={paged([])} />);
     expect(container.textContent).toBe("");
   });
 
   it("lists who counted and what differs, and puts the stock right with where each extra came from", async () => {
     const sent = stub();
-    render(<CountsToCheck counts={[count]} />);
+    render(<CountsToCheck counts={paged([count])} />);
     expect(screen.getByText("Tunde counted 4 things on 7 Dec 2026")).toBeTruthy();
     expect(screen.getByText("3 differ from what Fowlex has")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
@@ -85,7 +91,7 @@ describe("store counts to check", () => {
 
   it("shows a refusal on the thing it's about, and throws a count away", async () => {
     stub(400, { error: { code: "invalid_count", message: "Enter what one cost.", field: `extras.${"b".repeat(24)}` } });
-    render(<CountsToCheck counts={[count]} />);
+    render(<CountsToCheck counts={paged([count])} />);
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
     fireEvent.click(screen.getByRole("button", { name: /Put the stock right/ }));
     expect((await screen.findAllByText("Enter what one cost.")).length).toBeGreaterThan(0);
@@ -98,24 +104,32 @@ describe("store counts to check", () => {
   it("says none as 0, not mid-sentence words", () => {
     render(
       <CountsToCheck
-        counts={[
+        counts={paged([
           {
             ...count,
             lines: [
               { itemId: "f".repeat(24), name: "Wood shavings", unit: "bag", counted: 2, expected: 0, difference: 2 },
             ],
           },
-        ]}
+        ])}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
     expect(screen.getByText("Counted 2 bags; Fowlex had 0 bags.")).toBeTruthy();
   });
 
+  it("pages the counts in the address, keeping the stock view", () => {
+    render(<CountsToCheck counts={paged([count], 23)} param="counts-f1" />);
+    expect(screen.getByText("1–10")).toBeTruthy();
+    expect(screen.getByText("23")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(push).toHaveBeenCalledWith("/inventory?view=stock&counts-f1=2", { scroll: false });
+  });
+
   it("marks a count that matches as checked", async () => {
     stub();
     const matching = { ...count, lines: [count.lines[3]] };
-    render(<CountsToCheck counts={[matching]} />);
+    render(<CountsToCheck counts={paged([matching])} />);
     expect(screen.getByText("Everything matches")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /counted 1 thing/ }));
     expect(screen.getByText("Everything counted matches what Fowlex has. Nothing to change.")).toBeTruthy();

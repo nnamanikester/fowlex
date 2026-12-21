@@ -166,7 +166,7 @@ describe("contacting Fowlex", () => {
 
     jar.clear();
     session.user = who;
-    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const mine = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).toHaveLength(1);
     expect(mine[0].messages.map((m: { from: string; byName: string }) => [m.from, m.byName])).toEqual([
       ["person", "Ada Obi"],
@@ -184,7 +184,19 @@ describe("contacting Fowlex", () => {
     await ada();
     await send(QUESTION);
     session.user = actor({ role: "staff", name: "Tunde" });
-    expect((await (await (MINE as Handler)(app("/help/support"))).json()).threads).toEqual([]);
+    expect((await (await (MINE as Handler)(app("/help/support"))).json()).rows).toEqual([]);
+  });
+
+  it("pages a person's messages with the total, and refuses a page that can't be", async () => {
+    await ada();
+    await send(QUESTION);
+    await send({ ...QUESTION, topic: "question", message: "How do I add a second farm to my business?" });
+    const page = await (await (MINE as Handler)(app("/help/support?page=2&size=1"))).json();
+    expect(page).toMatchObject({ total: 2, page: 2, size: 1, unread: 0 });
+    expect(page.rows[0].topic).toBe("problem");
+    const bad = await (MINE as Handler)(app("/help/support?page=0"));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.field).toBe("page");
   });
 
   it("checks what's sent, and takes five an hour from one person", async () => {
@@ -325,7 +337,7 @@ describe("the console's Support inbox", () => {
     expect((await SupportRequestModel.findById(thread.id).lean())!.notes).toHaveLength(1);
     jar.clear();
     session.user = who;
-    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).threads;
+    const [mine] = (await (await (MINE as Handler)(app("/help/support"))).json()).rows;
     expect(mine).not.toHaveProperty("notes");
     expect(JSON.stringify(mine)).not.toContain("farm 2");
   });

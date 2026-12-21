@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 
 import { apiRoute, requireSession } from "@/lib/auth/guard";
-import { myThreads, sendSupportRequest } from "@/lib/help/support";
+import { MY_THREADS_PAGE, myThreads, sendSupportRequest } from "@/lib/help/support";
+import { pageAsk } from "@/lib/paging";
 import { ipOf, limit, RULES } from "@/lib/rate-limit";
 
-/** This person's conversations with Fowlex (Help → Your messages). */
-export const GET = apiRoute(async () => {
+/** This person's conversations with Fowlex (Help → Your messages), a page at a time, and their unread replies. */
+export const GET = apiRoute(async (request: Request) => {
   const user = await requireSession();
-  return NextResponse.json({ threads: await myThreads(user) });
+  return NextResponse.json(
+    await myThreads(user, pageAsk(new URL(request.url).searchParams, { size: MY_THREADS_PAGE })),
+  );
 });
 
 /** Sends Fowlex a message: `{ topic, message, page, screenshot? }`; the rest is attached here. */

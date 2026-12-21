@@ -53,7 +53,7 @@ async function Hatchery({ searchParams }: Pick<PageProps<"/hatchery">, "searchPa
   const period = readRange(query, today);
   const [incubators, assets, costs, data, choices, houses] = await Promise.all([
     listIncubators(user.farmId),
-    listAssets(user.businessId, today),
+    listAssets(user.businessId, today, { kind: "incubator" }),
     hatcheryCosts(user.farmId, today.slice(0, 7)),
     hatcheryAnalytics(user.farmId, period, today),
     setChoices(user.farmId, today),

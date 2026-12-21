@@ -2,10 +2,21 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { type BankAccount, nameKey, normalisePhone, type SupplierInput, tidyName, validateSupplier } from "./rules";
+import {
+  type BankAccount,
+  nameKey,
+  normalisePhone,
+  SUPPLIES,
+  SUPPLY_LABELS,
+  type SupplierInput,
+  tidyName,
+  validateSupplier,
+} from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
+import { type PageAsk, type Paged, pagedOf } from "@/lib/paging";
+import { pinnedPage } from "@/lib/pinned-page";
 import { checkedBank, type SavedAccount } from "@/lib/paystack/accounts";
 import { createRecipient } from "@/lib/paystack/banks";
 import { SupplierModel } from "@/models/supplier";
@@ -50,6 +61,61 @@ export async function listSuppliers(businessId: string): Promise<SupplierView[]>
   await connectDb();
   const docs = await SupplierModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
   return docs.map((d) => view(d as unknown as Doc));
+}
+
+/** What the supplier list can be narrowed to: words, what they supply, active or archived (or all). */
+export type SupplierFilters = { q?: string; supply?: string; status?: "active" | "archived" | "all" };
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The suppliers a list's filters keep, as a MongoDB filter on the business's suppliers. */
+export function supplierFilter(businessId: string, { q, supply, status = "active" }: SupplierFilters = {}) {
+  const words = q?.trim();
+  const supplies = words ? SUPPLIES.filter((s) => SUPPLY_LABELS[s].toLowerCase().includes(words.toLowerCase())) : [];
+  return {
+    businessId,
+    ...(supply && { supplies: supply }),
+    ...(status === "archived" ? { archived: true } : status === "active" ? { archived: { $ne: true } } : {}),
+    ...(words && {
+      $or: [
+        { name: { $regex: escape(words), $options: "i" } },
+        { contactName: { $regex: escape(words), $options: "i" } },
+        ...(supplies.length ? [{ supplies: { $in: supplies } }] : []),
+      ],
+    }),
+  };
+}
+
+/**
+ * A page of the farm's suppliers, A to Z, read from the database with the total the filters match.
+ * `first` puts those suppliers at the top in that order (the list's "owed most" order); `extra`
+ * narrows it further (owed money, bought from, no bank).
+ */
+export async function pageSuppliers(
+  businessId: string,
+  filters: SupplierFilters,
+  ask: PageAsk,
+  { first = [], extra }: { first?: string[]; extra?: Record<string, unknown> } = {},
+): Promise<Paged<SupplierView>> {
+  await connectDb();
+  const filter = supplierFilter(businessId, filters);
+  const { docs, total } = await pinnedPage(
+    SupplierModel as never,
+    extra ? { ...filter, $and: [extra] } : filter,
+    first,
+    { sort: { name: 1, _id: 1 }, collation: { locale: "en" }, ask },
+  );
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Doc)),
+    total,
+    ask,
+  );
+}
+
+/** How many suppliers the business has on file, archived ones too. */
+export async function countSuppliers(businessId: string) {
+  await connectDb();
+  return SupplierModel.countDocuments({ businessId });
 }
 
 export async function getSupplier(businessId: string, id: string): Promise<SupplierView | null> {

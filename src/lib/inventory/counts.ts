@@ -7,6 +7,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
+import { type PageAsk, type Paged, PAGE_SIZE, pagedOf, skipOf } from "@/lib/paging";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockCountModel } from "@/models/stock-count";
 
@@ -59,12 +60,11 @@ const view = (c: Doc, items: Map<string, { name: string; unit: string }>): Count
     };
   }),
 });
-const itemNames = async (farmId: string) =>
+const itemNames = async (farmId: string, ids?: string[]) =>
   new Map(
-    (await InventoryItemModel.find({ farmId }, { name: 1, unit: 1 }).lean()).map((i) => [
-      String(i._id),
-      { name: i.name, unit: i.unit },
-    ]),
+    (await InventoryItemModel.find({ farmId, ...(ids && { _id: { $in: ids } }) }, { name: 1, unit: 1 }).lean()).map(
+      (i) => [String(i._id), { name: i.name, unit: i.unit }],
+    ),
   );
 
 /**
@@ -135,13 +135,25 @@ export async function waitingCountTotal(farmId: string) {
   return StockCountModel.countDocuments({ farmId, status: "waiting" });
 }
 
-/** The counts waiting to be checked, newest first. */
-export async function waitingCounts(farmId: string): Promise<CountView[]> {
+/** A page of the counts waiting to be checked, newest first, with how many wait in all. */
+export async function waitingCounts(
+  farmId: string,
+  ask: PageAsk = { page: 1, size: PAGE_SIZE },
+): Promise<Paged<CountView>> {
   await connectDb();
-  const docs = await StockCountModel.find({ farmId, status: "waiting" }).sort({ date: -1, _id: -1 }).lean();
-  if (!docs.length) return [];
-  const items = await itemNames(farmId);
-  return docs.map((d) => view(d as unknown as Doc, items));
+  const filter = { farmId, status: "waiting" as const };
+  const [docs, total] = await Promise.all([
+    StockCountModel.find(filter).sort({ date: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    StockCountModel.countDocuments(filter),
+  ]);
+  if (!docs.length) return pagedOf([], total, ask);
+  const ids = [...new Set(docs.flatMap((d) => d.lines.map((l) => String(l.itemId))))];
+  const items = await itemNames(farmId, ids);
+  return pagedOf(
+    docs.map((d) => view(d as unknown as Doc, items)),
+    total,
+    ask,
+  );
 }
 
 async function load(actor: CurrentUser, id: string, version: unknown) {

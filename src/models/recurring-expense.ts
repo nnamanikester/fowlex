@@ -24,7 +24,8 @@ const schema = new Schema(
 
 schema.plugin(basePlugin, { level: "either", audit: { label: (r) => String(r.description) } });
 schema.index({ active: 1, nextDue: 1 });
-schema.index({ businessId: 1 });
+// The business's repeats as the list shows them, a page at a time: active first, soonest due first.
+schema.index({ businessId: 1, active: -1, nextDue: 1 });
 
 export type RecurringExpense = InferSchemaType<typeof schema> & EitherBase;
 export const RecurringExpenseModel =

@@ -6,6 +6,7 @@ import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 
 import { TrendChart } from "@/components/charts";
 import { Panel, StatCard } from "@/components/kit";
+import { UrlPager } from "@/components/tables/url-pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/auth/client";
@@ -22,6 +23,7 @@ import {
   readLever,
 } from "@/lib/forecast/planner";
 import type { ScenarioView } from "@/lib/forecast/scenarios";
+import type { Paged } from "@/lib/paging";
 import { formatNaira } from "@/lib/money";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
@@ -60,7 +62,8 @@ export function WhatIf({
   months,
 }: {
   baseline: Baseline;
-  scenarios: ScenarioView[];
+  /** The plans kept: the server's page of them (`?page=`), newest first. */
+  scenarios: Paged<ScenarioView>;
   /** Profit to date, the running total the plan carries on from. */
   startKobo: number;
   /** The 24 months ahead, from this one. */
@@ -211,9 +214,9 @@ export function WhatIf({
           </Button>
           {action.fieldError("name") && <p className="w-full text-sm text-danger-fg">{action.fieldError("name")}</p>}
         </form>
-        {scenarios.length ? (
+        {scenarios.total ? (
           <ul aria-label="Plans kept" className="divide-y divide-line">
-            {scenarios.map((s) => {
+            {scenarios.rows.map((s) => {
               const r = plan(s.input);
               const facts = [
                 { label: "Feed a bag", value: naira(s.input.feedBagKobo) },
@@ -263,6 +266,11 @@ export function WhatIf({
           </ul>
         ) : (
           <p className="px-5 py-4 text-sm text-fg-muted">No plans kept yet.</p>
+        )}
+        {scenarios.total > scenarios.size && (
+          <div className="border-t border-line px-5 py-3">
+            <UrlPager page={scenarios.page} size={scenarios.size} total={scenarios.total} />
+          </div>
         )}
       </Panel>
     </div>

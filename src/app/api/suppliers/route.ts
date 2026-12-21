@@ -1,12 +1,30 @@
 import { NextResponse } from "next/server";
 
-import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { createSupplier, listSuppliers } from "@/lib/suppliers/service";
+import { apiRoute, HttpError, requirePermission } from "@/lib/auth/guard";
+import { pageAsk } from "@/lib/paging";
+import { SUPPLIES, type Supply } from "@/lib/suppliers/rules";
+import { createSupplier, pageSuppliers } from "@/lib/suppliers/service";
 
-/** The farm's suppliers. */
-export const GET = apiRoute(async () => {
+const STATUSES = ["active", "archived", "all"] as const;
+type Status = (typeof STATUSES)[number];
+
+/**
+ * A page of the farm's suppliers, A to Z (`?page=`, `?size=`): matching `q` (name, contact or what
+ * they supply), `supply`, and `status` (active, the default; archived; or all).
+ */
+export const GET = apiRoute(async (request: Request) => {
   const actor = await requirePermission("supplier.read");
-  return NextResponse.json(await listSuppliers(actor.businessId));
+  const p = new URL(request.url).searchParams;
+  const ask = pageAsk(p);
+  const supply = p.get("supply") || undefined;
+  if (supply && !SUPPLIES.includes(supply as Supply))
+    throw new HttpError(400, "invalid", "Choose something suppliers supply.", "supply");
+  const status = p.get("status") || "active";
+  if (!STATUSES.includes(status as Status))
+    throw new HttpError(400, "invalid", "Choose active, archived or all.", "status");
+  return NextResponse.json(
+    await pageSuppliers(actor.businessId, { q: p.get("q") ?? "", supply, status: status as Status }, ask),
+  );
 });
 
 /** Adds a supplier; a bank account is checked with the bank first. */

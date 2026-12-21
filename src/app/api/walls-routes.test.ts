@@ -160,7 +160,11 @@ describe("the wall between businesses, on every route that takes an id", () => {
         const shows = body.includes(String(theirId)) || body.includes("Theirs");
         if (![400, 403, 404].includes(response.status) && (response.status >= 500 || shows))
           reached.push(`${method} ${route}: ${response.status} ${body.slice(0, 80)}`);
-        if (response.status === 200) expect(JSON.parse(body)).toEqual([]);
+        if (response.status === 200) {
+          // An empty list, or an empty page of one (src/lib/paging.ts) that counts none of theirs.
+          const found = JSON.parse(body);
+          expect(Array.isArray(found) ? found : [found.rows, found.total]).toEqual(Array.isArray(found) ? [] : [[], 0]);
+        }
       }
     }
 

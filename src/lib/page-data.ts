@@ -7,7 +7,8 @@ import { today } from "@/lib/dates";
 import { listAudit } from "@/lib/audit/service";
 import { batchSummaries, getBatch, listBatches } from "@/lib/batches/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
-import { listAssets } from "@/lib/assets/service";
+import { pageAssets } from "@/lib/assets/service";
+import { PAGE_SIZE as ASSETS_A_PAGE } from "@/lib/paging";
 import { batchCosts } from "@/lib/batches/costs";
 import { listCategories } from "@/lib/expenses/categories-service";
 import { listExpenses, supplierBalances } from "@/lib/expenses/service";
@@ -16,6 +17,7 @@ import { listItems } from "@/lib/inventory/items";
 import { listMovements } from "@/lib/inventory/movements";
 import { listLogs } from "@/lib/logs/service";
 import { listEmployees } from "@/lib/people/service";
+import { REPEATS_A_PAGE } from "@/lib/recurring/rules";
 import { listRecurring } from "@/lib/recurring/service";
 import { listSuppliers } from "@/lib/suppliers/service";
 import { listHealth } from "@/lib/health/service";
@@ -129,13 +131,16 @@ async function balancesCached(businessId: string) {
 /** What each supplier is owed, by supplier id. */
 export const loadSupplierBalances = async (businessId: string) =>
   new Map(PRODUCTION ? await balancesCached(businessId) : await supplierBalances(businessId));
-async function assetsCached(businessId: string) {
+async function assetsCached(businessId: string, page: number) {
   "use cache: private";
   cacheLife("session");
-  return listAssets(businessId);
+  return pageAssets(businessId, { page, size: ASSETS_A_PAGE });
 }
 
-export const loadAssets = PRODUCTION ? assetsCached : (businessId: string) => listAssets(businessId);
+/** A page of the equipment list, newest first, with what it all comes to. */
+export const loadAssets = PRODUCTION
+  ? assetsCached
+  : (businessId: string, page: number) => pageAssets(businessId, { page, size: ASSETS_A_PAGE });
 async function categoriesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
@@ -146,10 +151,13 @@ export const loadCategories = PRODUCTION ? categoriesCached : (businessId: strin
 async function recurringCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
-  return listRecurring(businessId);
+  return listRecurring(businessId, { page: 1, size: REPEATS_A_PAGE });
 }
 
-export const loadRecurring = PRODUCTION ? recurringCached : (businessId: string) => listRecurring(businessId);
+/** The first page of the monthly repeats (the panel pages on from there), with what they come to a month. */
+export const loadRecurring = PRODUCTION
+  ? recurringCached
+  : (businessId: string) => listRecurring(businessId, { page: 1, size: REPEATS_A_PAGE });
 async function costsCached(businessId: string, farmId: string, batchId: string) {
   "use cache: private";
   cacheLife("session");

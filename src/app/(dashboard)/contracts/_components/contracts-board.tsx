@@ -15,7 +15,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
-import type { ContractAnalytics, ContractRow } from "@/lib/contracts/analytics";
+import { UrlPager } from "@/components/tables/url-pager";
+import { UrlSearch, useUrlFilters } from "@/components/tables/url-search";
+import type { ContractAnalytics, ContractListFilters, ContractRow } from "@/lib/contracts/analytics";
+import type { Paged } from "@/lib/paging";
 import { type ContractStatus, PER_UNIT, RENEWAL_DAYS, STATUS_LABELS } from "@/lib/contracts/rules";
 import type { TemplateView } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
@@ -41,7 +44,10 @@ function shortfall(r: ContractRow) {
  * at risk and due for renewal, promised and delivered by month), then every contract in a table.
  */
 export function ContractsBoard({
-  data,
+  analytics,
+  list,
+  count,
+  filters,
   period,
   view,
   query,
@@ -50,7 +56,12 @@ export function ContractsBoard({
   today,
   canWrite,
 }: {
-  data: ContractAnalytics;
+  /** The analysis, when it's the view shown; the page of the list, when that is. */
+  analytics: ContractAnalytics | null;
+  list: Paged<ContractRow> | null;
+  /** Contracts the business has, drafts and ended ones too. */
+  count: number;
+  filters: ContractListFilters;
   period: PeriodRange;
   view: View;
   query: Record<string, string | string[] | undefined>;
@@ -81,7 +92,7 @@ export function ContractsBoard({
         <PeriodPicker period={period} />
       </div>
 
-      {data.rows.length === 0 ? (
+      {count === 0 ? (
         <Panel>
           <EmptyState
             icon={<FileSignature />}
@@ -91,9 +102,9 @@ export function ContractsBoard({
           />
         </Panel>
       ) : view === "analytics" ? (
-        <Analytics data={data} />
+        analytics && <Analytics data={analytics} />
       ) : (
-        <ContractTable rows={data.rows} />
+        list && <ContractTable list={list} filters={filters} />
       )}
 
       {writing && (
@@ -173,13 +184,11 @@ function Analytics({ data }: { data: ContractAnalytics }) {
         <Panel title="Value delivered" description="Each contract's deliveries so far, at its price.">
           <BarList
             title="Value delivered by contract"
-            items={data.rows
-              .filter((r) => r.fulfilment)
-              .map((r) => ({
-                label: `${r.customerName} (${r.number})`,
-                value: r.fulfilment!.valueDeliveredKobo,
-                href: `/contracts/${r.id}`,
-              }))}
+            items={data.valued.map((r) => ({
+              label: `${r.customerName} (${r.number})`,
+              value: r.fulfilment!.valueDeliveredKobo,
+              href: `/contracts/${r.id}`,
+            }))}
           />
         </Panel>
       </div>
@@ -266,20 +275,15 @@ const STATUSES: { value: ContractStatus; label: string }[] = (
   ["active", "draft", "expired", "terminated"] as const
 ).map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
-function ContractTable({ rows }: { rows: ContractRow[] }) {
+/**
+ * Every contract, a page at a time from the server: those at risk first, then newest start first.
+ * The search and filters live in the address, so the server pages what they keep.
+ */
+function ContractTable({ list, filters }: { list: Paged<ContractRow>; filters: ContractListFilters }) {
   const router = useRouter();
-  const [status, setStatus] = React.useState<ContractStatus | "">("");
-  const [health, setHealth] = React.useState<(typeof HEALTH)[number]["value"] | "">("");
-  const shown = rows.filter(
-    (r) =>
-      (!status || r.status === status) &&
-      (!health ||
-        (health === "risk"
-          ? r.atRisk
-          : health === "keeping"
-            ? r.status === "active" && !r.atRisk
-            : r.status === "active" && r.endsIn >= 0 && r.endsIn <= RENEWAL_DAYS)),
-  );
+  const set = useUrlFilters();
+  const status = filters.status ?? "";
+  const health = filters.health ?? "";
   const columns: Column<ContractRow>[] = [
     {
       id: "customer",
@@ -369,8 +373,6 @@ function ContractTable({ rows }: { rows: ContractRow[] }) {
         ),
       sortValue: (r) => r.fulfilment?.rate ?? null,
       csv: (r) => r.fulfilment?.deliveredToDate ?? null,
-      total: (rs) => n(rs.reduce((s, r) => s + (r.fulfilment?.deliveredToDate ?? 0), 0)),
-      totalCsv: (rs) => rs.reduce((s, r) => s + (r.fulfilment?.deliveredToDate ?? 0), 0),
     },
     {
       id: "keeping",
@@ -408,29 +410,38 @@ function ContractTable({ rows }: { rows: ContractRow[] }) {
         ),
       sortValue: (r) => r.fulfilment?.outstandingKobo ?? 0,
       csv: (r) => (r.fulfilment?.outstandingKobo ?? 0) / 100,
-      total: (rs) => formatNaira(rs.reduce((s, r) => s + (r.fulfilment?.outstandingKobo ?? 0), 0)),
-      totalCsv: (rs) => rs.reduce((s, r) => s + (r.fulfilment?.outstandingKobo ?? 0), 0) / 100,
       hideBelow: "md",
     },
   ];
   return (
-    <DataTable
-      label="Contracts"
-      rows={shown}
-      columns={columns}
-      getRowId={(r) => r.id}
-      searchPlaceholder="Search by customer or number"
-      initialSort={{ id: "keeping", dir: "asc" }}
-      csv={{ filename: "fowlex-contracts" }}
-      onRowClick={(r) => router.push(`/contracts/${r.id}`)}
-      rowLabel={(r) => `Open ${r.number}, ${r.customerName}`}
-      filtered={shown.length < rows.length}
-      toolbar={
-        <>
-          <FilterMenu label="Status" value={status} onChange={setStatus} options={STATUSES} />
-          <FilterMenu label="Show" value={health} onChange={setHealth} options={HEALTH} anyLabel="All" />
-        </>
-      }
-    />
+    <div className="space-y-3">
+      <DataTable
+        label="Contracts"
+        rows={list.rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        search={false}
+        pageSize={list.size}
+        csv={{ filename: "fowlex-contracts" }}
+        onRowClick={(r) => router.push(`/contracts/${r.id}`)}
+        rowLabel={(r) => `Open ${r.number}, ${r.customerName}`}
+        filtered={!!(filters.q || status || health)}
+        filterCount={[status, health].filter(Boolean).length}
+        toolbar={
+          <>
+            <UrlSearch value={filters.q ?? ""} label="Search contracts" placeholder="Search by customer or number" />
+            <FilterMenu label="Status" value={status} onChange={(v) => set({ status: v })} options={STATUSES} />
+            <FilterMenu
+              label="Show"
+              value={health}
+              onChange={(v) => set({ health: v })}
+              options={HEALTH}
+              anyLabel="All"
+            />
+          </>
+        }
+      />
+      <UrlPager page={list.page} size={list.size} total={list.total} />
+    </div>
   );
 }

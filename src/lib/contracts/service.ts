@@ -25,6 +25,8 @@ import { connectDb } from "@/lib/db";
 import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { contractAgreed, contractChangeAsked, contractChangeDecided, contractEnding } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
+import { pinnedPage } from "@/lib/pinned-page";
 import { nextSequence } from "@/models/counter";
 import { can } from "@/lib/auth/permissions";
 import { ContractModel, ContractTemplateModel } from "@/models/contract";
@@ -131,6 +133,114 @@ export async function listContracts(
     await Promise.all(waiting.map(async (w) => [String(w.contractId), await changeView(w, who)] as const)),
   );
   return docs.map((d) => view(d as unknown as Doc, names, today, pending.get(String(d._id)) ?? null));
+}
+
+/** Contract documents as the screens show them: customer names and waiting changes for these alone. */
+async function viewsOf(businessId: string, docs: unknown[], today: string): Promise<ContractView[]> {
+  const list = docs as Doc[];
+  if (!list.length) return [];
+  const [customers, waiting] = await Promise.all([
+    CustomerModel.find({ businessId, _id: { $in: [...new Set(list.map((d) => String(d.customerId)))] } }, { name: 1 })
+      .setOptions({ withDeleted: true })
+      .lean(),
+    ContractChangeModel.find({
+      businessId,
+      status: "pending",
+      contractId: { $in: list.map((d) => String(d._id)) },
+    }).lean() as unknown as Promise<ChangeDoc[]>,
+  ]);
+  const names = new Map(customers.map((c) => [String(c._id), c.name]));
+  const who = await namesOf(waiting.map((w) => w.createdBy));
+  const pending = new Map(
+    await Promise.all(waiting.map(async (w) => [String(w.contractId), await changeView(w, who)] as const)),
+  );
+  return list.map((d) => view(d, names, today, pending.get(String(d._id)) ?? null));
+}
+
+/** Contracts matching a filter on the business's, newest start first: for the few a summary needs. */
+export async function contractsWhere(
+  businessId: string,
+  filter: Record<string, unknown>,
+  today = lagosToday(),
+): Promise<ContractView[]> {
+  await connectDb();
+  const docs = await ContractModel.find({ ...filter, businessId })
+    .sort({ startDate: -1, number: -1 })
+    .lean();
+  return viewsOf(businessId, docs, today);
+}
+
+/** How many contracts the business has, drafts and ended ones too. */
+export async function countContracts(businessId: string) {
+  await connectDb();
+  return ContractModel.countDocuments({ businessId });
+}
+
+/** What a contract list can be narrowed to: one customer's, where they stand today, and words. */
+export type ContractFilters = { customerId?: string; status?: ContractStatus; q?: string };
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Where a contract stands today (`contractStatus`), as a filter on what's stored. */
+export const statusFilter = (status: ContractStatus, today: string): Record<string, unknown> =>
+  status === "active"
+    ? { status: "active", endDate: { $gte: today } }
+    : status === "expired"
+      ? { status: "active", endDate: { $lt: today } }
+      : { status };
+
+/** The contracts a list's filters keep, as a MongoDB filter; null when none can match. */
+export async function contractFilter(
+  businessId: string,
+  { customerId, status, q }: ContractFilters,
+  today: string,
+): Promise<Record<string, unknown> | null> {
+  if (customerId !== undefined && !Types.ObjectId.isValid(customerId)) return null;
+  const words = q?.trim();
+  // A customer's name is searched on the customers, the few it matches then on the contracts.
+  const named = words
+    ? await CustomerModel.find({ businessId, name: { $regex: escape(words), $options: "i" } }, { _id: 1 })
+        .limit(500)
+        .lean()
+    : [];
+  return {
+    businessId,
+    ...(customerId && { customerId }),
+    ...(status && statusFilter(status, today)),
+    ...(words && {
+      $or: [
+        { number: { $regex: escape(words), $options: "i" } },
+        ...(named.length ? [{ customerId: { $in: named.map((c) => c._id) } }] : []),
+      ],
+    }),
+  };
+}
+
+/**
+ * A page of contracts, newest start first, read from the database with the total the filters
+ * match. `first` puts those contracts at the top in that order (the list's "at risk" first);
+ * `extra` narrows it further.
+ */
+export async function pageContracts(
+  businessId: string,
+  filters: ContractFilters,
+  ask: PageAsk,
+  {
+    today = lagosToday(),
+    first = [],
+    extra,
+  }: { today?: string; first?: string[]; extra?: Record<string, unknown> } = {},
+): Promise<Paged<ContractView>> {
+  await connectDb();
+  const filter = await contractFilter(businessId, filters, today);
+  if (!filter) return pagedOf([], 0, ask);
+  const { docs, total } = await pinnedPage(
+    ContractModel as never,
+    extra ? { ...filter, $and: [extra] } : filter,
+    first,
+    { sort: { startDate: -1, number: -1 }, ask },
+  );
+  return pagedOf(await viewsOf(businessId, docs, today), total, ask);
 }
 
 /**
@@ -571,6 +681,25 @@ export async function listTemplates(businessId: string): Promise<TemplateView[]>
   await connectDb();
   const docs = await ContractTemplateModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();
   return docs.map((d) => templateView(d as unknown as TemplateDoc));
+}
+
+/** A page of the templates, A to Z, read from the database with the total. */
+export async function pageTemplates(businessId: string, ask: PageAsk): Promise<Paged<TemplateView>> {
+  await connectDb();
+  const [docs, total] = await Promise.all([
+    ContractTemplateModel.find({ businessId })
+      .collation({ locale: "en" })
+      .sort({ name: 1, _id: 1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean(),
+    ContractTemplateModel.countDocuments({ businessId }),
+  ]);
+  return pagedOf(
+    docs.map((d) => templateView(d as unknown as TemplateDoc)),
+    total,
+    ask,
+  );
 }
 
 /** Keeps a contract's terms under a name, to start the next one from. */

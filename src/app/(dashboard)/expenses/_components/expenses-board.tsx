@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { ExpenseSheet, PAYMENT_TONE } from "./expense-sheet";
 import { BudgetsPanel } from "./budget-bars";
-import { RepeatsPanel } from "./repeats-panel";
+import { NO_REPEATS, RepeatsPanel } from "./repeats-panel";
 import { type SpendDefaults, SpendSheet } from "./spend-sheet";
 import { PeriodPicker, type View } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
@@ -20,7 +20,7 @@ import { APPROVAL_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { budgetRows } from "@/lib/expenses/budget";
 import type { ExpenseView } from "@/lib/expenses/service";
-import type { RecurringView } from "@/lib/recurring/service";
+import type { RecurringPage } from "@/lib/recurring/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -107,7 +107,7 @@ export function useSpending(
  */
 export function ExpensesBoard({
   expenses,
-  recurring = [],
+  recurring = NO_REPEATS,
   openId,
   payNow = false,
   spendForBatch,
@@ -116,7 +116,7 @@ export function ExpensesBoard({
   ...props
 }: SpendProps & {
   expenses: ExpenseView[];
-  recurring?: RecurringView[];
+  recurring?: RecurringPage;
   /** Opens this expense (a link from a batch or elsewhere). */
   openId?: string;
   /** And goes straight to paying it (after booking chicks to pay through Paystack). */
@@ -192,7 +192,7 @@ function Analytics({
   insights: ReturnType<typeof expenseInsights<ExpenseView>>;
   expenses: ExpenseView[];
   categories: CategoryView[];
-  recurring: RecurringView[];
+  recurring: RecurringPage;
   today: string;
   canWrite: boolean;
   onOpen: (e: ExpenseView) => void;

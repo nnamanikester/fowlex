@@ -1,8 +1,9 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { supplierAnalytics } from "./analytics";
+import { readSupplierFilters, supplierAnalytics, supplierList } from "./analytics";
 import { createSupplier } from "./service";
+import { SupplierModel } from "@/models/supplier";
 import { periodRange } from "@/lib/analytics/period";
 import { supplierBalances } from "@/lib/expenses/service";
 import { ExpenseModel } from "@/models/expense";
@@ -90,7 +91,14 @@ describe("supplierAnalytics", () => {
     expect(a.owedKobo).toBe(19_800_000 + 1_500_000);
     expect(a.sendingKobo).toBe(85_000_000);
 
-    const row = (id: string) => a.rows.find((r) => r.id === id)!;
+    const list = await supplierList(owner.businessId, {
+      period: periodRange("month", TODAY),
+      today: TODAY,
+      money: true,
+      filters: {},
+      ask: { page: 1, size: 50 },
+    });
+    const row = (id: string) => list.rows.find((r) => r.id === id)!;
     expect(row(mill.id)).toMatchObject({
       spentKobo: 29_700_000,
       purchases: 2,
@@ -198,7 +206,19 @@ describe("supplierAnalytics", () => {
       ["Bleach", -20, ""],
       ["Charcoal", null, ""],
     ]);
-    expect(r.rows.find((x) => x.id === idle.id)).toMatchObject({ purchases: 0, lastPurchase: null, oldestDays: null });
+    const list = await supplierList(owner.businessId, {
+      period: periodRange("month", TODAY),
+      today: TODAY,
+      money: true,
+      filters: {},
+      ask: { page: 1, size: 50 },
+    });
+    expect(list.rows.find((x) => x.id === idle.id)).toMatchObject({
+      purchases: 0,
+      lastPurchase: null,
+      oldestDays: null,
+    });
+    expect(r).toMatchObject({ used: 0, onList: 1, biggest: [], owing: [] });
     expect(r.payouts).toEqual([expect.objectContaining({ supplierName: "A removed supplier", status: "success" })]);
   });
 
@@ -228,6 +248,146 @@ describe("supplierAnalytics", () => {
     expect(a.months[0].other).toBe(300_000);
 
     const quiet = await supplierAnalytics(String(oid()), periodRange("month", TODAY), TODAY);
-    expect(quiet).toMatchObject({ rows: [], spentKobo: 0, owedKobo: 0, series: [], prices: [], payouts: [] });
+    expect(quiet).toMatchObject({ onList: 0, used: 0, spentKobo: 0, owedKobo: 0, series: [], prices: [], payouts: [] });
   });
+
+  it("ranks the biggest and the oldest owed from the database, not from every supplier", async () => {
+    const { owner, mill, hatchery, vet } = await farm();
+    const a = await supplierAnalytics(owner.businessId, periodRange("month", TODAY), TODAY);
+    expect(a.biggest.map((b) => [b.id, b.spentKobo])).toEqual([
+      [hatchery.id, 85_000_000],
+      [mill.id, 29_700_000],
+      [vet.id, 1_500_000],
+    ]);
+    expect(a.owing.map((o) => [o.name, o.owedKobo, o.sendingKobo, o.oldestDays, o.payable])).toEqual([
+      ["Top Feeds", 19_800_000, 0, 27, false],
+      ["Vet Plus", 1_500_000, 0, 8, false],
+      ["Amo Hatchery", 0, 85_000_000, null, false],
+    ]);
+    expect(a).toMatchObject({ used: 3, onList: 3 });
+  });
+});
+
+describe("supplierList", () => {
+  const month = periodRange("month", TODAY);
+  const ask = (page = 1, size = 50) => ({ page, size });
+  const names = (p: { rows: { name: string }[] }) => p.rows.map((r) => r.name);
+
+  it("puts who's owed most first, then A to Z, a page at a time, with the whole list's sums", async () => {
+    const { owner } = await farm();
+    await createSupplier(owner, { name: "Bolt Fuel", supplies: ["fuel"] });
+    const list = (page: number, filters = {}) =>
+      supplierList(owner.businessId, { period: month, today: TODAY, money: true, filters, ask: ask(page, 2) });
+
+    const first = await list(1);
+    expect(names(first)).toEqual(["Top Feeds", "Vet Plus"]);
+    expect(first).toMatchObject({ total: 4, page: 1, size: 2 });
+    // Sums are every supplier's, not the page's.
+    expect(first.sums).toEqual({ spentKobo: 116_200_000, purchases: 4, owedKobo: 21_300_000 });
+    expect(names(await list(2))).toEqual(["Amo Hatchery", "Bolt Fuel"]);
+    expect((await list(3)).rows).toEqual([]);
+
+    // Narrowed in the query: the sums follow.
+    const feed = await list(1, { supply: "feed" });
+    expect(names(feed)).toEqual(["Top Feeds"]);
+    expect(feed.sums).toEqual({ spentKobo: 29_700_000, purchases: 2, owedKobo: 19_800_000 });
+  });
+
+  it("filters by words, what they supply, status and what to show", async () => {
+    const { owner, vet } = await farm();
+    await createSupplier(owner, { name: "Bolt Fuel", supplies: ["fuel"], contactName: "Kunle" });
+    await SupplierModel.updateOne({ _id: vet.id }, { $set: { archived: true } });
+    const list = async (filters: Parameters<typeof supplierList>[1]["filters"]) =>
+      names(await supplierList(owner.businessId, { period: month, today: TODAY, money: true, filters, ask: ask() }));
+
+    expect(await list({})).toEqual(["Top Feeds", "Amo Hatchery", "Bolt Fuel"]);
+    expect(await list({ status: "archived" })).toEqual(["Vet Plus"]);
+    expect(await list({ status: "all" })).toEqual(["Top Feeds", "Vet Plus", "Amo Hatchery", "Bolt Fuel"]);
+    expect(await list({ q: "amo" })).toEqual(["Amo Hatchery"]);
+    expect(await list({ q: "kunle" })).toEqual(["Bolt Fuel"]);
+    // What they supply, in words: "chicks" is Amo's.
+    expect(await list({ q: "chicks" })).toEqual(["Amo Hatchery"]);
+    expect(await list({ q: "(" })).toEqual([]);
+    expect(await list({ show: "owed" })).toEqual(["Top Feeds", "Amo Hatchery"]);
+    expect(await list({ show: "bought" })).toEqual(["Top Feeds", "Amo Hatchery"]);
+    expect(await list({ show: "nobank" })).toEqual(["Top Feeds", "Amo Hatchery", "Bolt Fuel"]);
+    expect(await list({ show: "owed", supply: "chicks" })).toEqual(["Amo Hatchery"]);
+  });
+
+  it("without money, lists A to Z with nothing spent or owed", async () => {
+    const { owner } = await farm();
+    const page = await supplierList(owner.businessId, {
+      period: month,
+      today: TODAY,
+      money: false,
+      filters: { show: "owed" },
+      ask: ask(1, 2),
+    });
+    expect(names(page)).toEqual(["Amo Hatchery", "Top Feeds"]);
+    expect(page.total).toBe(3);
+    expect(page.rows.every((r) => r.spentKobo === 0 && r.owedKobo === 0 && r.lastPurchase === null)).toBe(true);
+    expect(page.sums).toEqual({ spentKobo: 0, purchases: 0, owedKobo: 0 });
+  });
+
+  it("is empty for a business with none", async () => {
+    const page = await supplierList(String(oid()), {
+      period: month,
+      today: TODAY,
+      money: true,
+      filters: {},
+      ask: ask(),
+    });
+    expect(page).toMatchObject({ rows: [], total: 0, sums: { spentKobo: 0, purchases: 0, owedKobo: 0 } });
+  });
+
+  it("reads its filters from the address, leaving out what it doesn't know", () => {
+    expect(readSupplierFilters({ q: " amo ", supply: "feed", status: "archived", show: "owed" })).toEqual({
+      q: "amo",
+      supply: "feed",
+      status: "archived",
+      show: "owed",
+    });
+    expect(readSupplierFilters({ supply: "gold", status: "gone", show: ["owed"] })).toEqual({
+      q: "",
+      supply: undefined,
+      status: "active",
+      show: undefined,
+    });
+    expect(readSupplierFilters({ status: "all" }).status).toBe("all");
+  });
+
+  it("opens the first page of 10,000 suppliers in under a second", async () => {
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    const businessId = new Types.ObjectId(owner.businessId);
+    await SupplierModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId,
+        name: `Supplier ${String(i).padStart(5, "0")}`,
+        nameKey: `supplier ${i}`,
+        supplies: ["feed"],
+        contactName: "",
+        phone: "",
+        email: "",
+        address: "",
+        notes: "",
+        bank: null,
+        archived: false,
+        deletedAt: null,
+      })),
+    );
+    await SupplierModel.syncIndexes();
+    const started = performance.now();
+    const page = await supplierList(owner.businessId, {
+      period: month,
+      today: TODAY,
+      money: true,
+      filters: {},
+      ask: ask(),
+    });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows[0].name).toBe("Supplier 00000");
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
 });

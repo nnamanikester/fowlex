@@ -33,6 +33,7 @@ import { formatMoney } from "@/lib/money";
 import { type MoneyRegion, moneyConfig, moneyConfigs, type WithdrawalLimits } from "@/lib/money/countries";
 import { regionOfBusiness } from "@/lib/money/region";
 import { chargesForBusiness } from "@/lib/money/schedule";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { isProviderTrouble } from "@/lib/paystack/client";
 import { initiateTransfer, verifyTransfer } from "@/lib/paystack/transfers";
 import { refusal } from "@/lib/payouts/service";
@@ -226,20 +227,46 @@ export type WithdrawPanel = {
   financeMayWithdraw: boolean;
   approvalAboveKobo: number | null;
   rules: WithdrawalRules;
-  withdrawals: (WithdrawalView & { canApprove: boolean })[];
+  /** Withdrawals another owner asked for that this person may approve now: every one, never paged. */
+  waiting: (WithdrawalView & { canApprove: boolean })[];
+  /** The business's withdrawals, newest first, a page at a time. */
+  withdrawals: Paged<WithdrawalView & { canApprove: boolean }>;
 };
 
-export async function withdrawPanel(user: CurrentUser, now = new Date()): Promise<WithdrawPanel> {
+/** Withdrawals a page on the wallet page. */
+export const WITHDRAWALS_PAGE = 20;
+
+export async function withdrawPanel(
+  user: CurrentUser,
+  now = new Date(),
+  ask: PageAsk = { page: 1, size: WITHDRAWALS_PAGE },
+): Promise<WithdrawPanel> {
   await connectDb();
   const region = await regionOfBusiness(user.businessId);
-  const [security, wallet, pin, rules, frozen, recent] = await Promise.all([
+  const mine = { businessId: user.businessId };
+  const [security, wallet, pin, rules, frozen, recent, total, approvals] = await Promise.all([
     securityOf(user.businessId),
     businessWallet(user.businessId, { region }),
     pinOf(user),
     withdrawalRules(region),
     frozenWhy(user.businessId),
-    WithdrawalModel.find({ businessId: user.businessId }).sort({ createdAt: -1 }).limit(20).lean<Lean[]>(),
+    WithdrawalModel.find(mine).sort({ createdAt: -1, _id: -1 }).skip(skipOf(ask)).limit(ask.size).lean<Lean[]>(),
+    WithdrawalModel.countDocuments(mine),
+    user.role === "owner"
+      ? WithdrawalModel.find({ ...mine, status: "approval", "approval.expiresAt": { $gt: now } })
+          .sort({ createdAt: -1, _id: -1 })
+          .lean<Lean[]>()
+      : Promise.resolve([]),
   ]);
+  const shown = (w: Lean) => ({
+    ...withdrawalView(w),
+    canApprove:
+      w.status === "approval" &&
+      user.role === "owner" &&
+      String(w.requestedBy.id) !== user.id &&
+      !!w.approval &&
+      w.approval.expiresAt > now,
+  });
   const ready = bankReadyAt(security, now);
   return {
     currency: region.currency,
@@ -262,15 +289,8 @@ export async function withdrawPanel(user: CurrentUser, now = new Date()): Promis
     financeMayWithdraw: security.financeMayWithdraw,
     approvalAboveKobo: security.approvalAboveKobo,
     rules,
-    withdrawals: recent.map((w) => ({
-      ...withdrawalView(w),
-      canApprove:
-        w.status === "approval" &&
-        user.role === "owner" &&
-        String(w.requestedBy.id) !== user.id &&
-        !!w.approval &&
-        w.approval.expiresAt > now,
-    })),
+    waiting: approvals.map(shown).filter((w) => w.canApprove),
+    withdrawals: pagedOf(recent.map(shown), total, ask),
   };
 }
 

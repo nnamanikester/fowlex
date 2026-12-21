@@ -42,6 +42,8 @@ const schema = new Schema(
 schema.plugin(basePlugin, { level: "business", audit: { label: (c) => String(c.number) } });
 schema.index({ businessId: 1, number: 1 }, { unique: true });
 schema.index({ businessId: 1, customerId: 1, status: 1 });
+// The contract list's order (newest start first), read a page at a time.
+schema.index({ businessId: 1, startDate: -1, number: -1 });
 
 export type Contract = InferSchemaType<typeof schema> & BusinessBase;
 export const ContractModel =
@@ -55,6 +57,8 @@ const templateSchema = new Schema({
   months: { type: Number, required: true, min: 1, max: 60 },
 });
 templateSchema.plugin(basePlugin, { level: "business", audit: { label: (t) => String(t.name) } });
+// The templates A to Z, read a page at a time.
+templateSchema.index({ businessId: 1, name: 1 }, { collation: { locale: "en" } });
 
 export type ContractTemplate = InferSchemaType<typeof templateSchema> & BusinessBase;
 export const ContractTemplateModel =

@@ -1,9 +1,10 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
-import { contractAnalytics } from "./analytics";
+import { contractAnalytics, contractList, readContractFilters } from "./analytics";
 import { contractDashboard } from "./dashboard";
-import { createContract } from "./service";
+import { countContracts, createContract, pageContracts, pageTemplates } from "./service";
+import { ContractModel, ContractTemplateModel } from "@/models/contract";
 import { periodRange } from "@/lib/analytics/period";
 import { createCustomer } from "@/lib/customers/service";
 import { SalesOrderModel } from "@/models/sales-order";
@@ -72,13 +73,15 @@ describe("contractAnalytics", () => {
     const own = (await contractDashboard(owner.businessId, grillDeal.id, TODAY))!.fulfilment;
     expect(own.customer.state).toBe("behind");
     expect(a.atRisk.map((r) => r.id)).toEqual([grillDeal.id]);
-    const grill = a.rows.find((r) => r.id === grillDeal.id)!;
+    const list = await contractList(owner.businessId, { today: TODAY, filters: {}, ask: { page: 1, size: 50 } });
+    const grill = list.rows.find((r) => r.id === grillDeal.id)!;
     expect(grill.fulfilment).toEqual(own);
     // Bukka is keeping to theirs and ends in 22 days: due for renewal.
-    expect(a.rows.find((r) => r.id === bukkaDeal.id)!.atRisk).toBe(false);
+    expect(list.rows.find((r) => r.id === bukkaDeal.id)!.atRisk).toBe(false);
     expect(a.renewals.map((r) => [r.id, r.endsIn])).toEqual([[bukkaDeal.id, 22]]);
-    // A draft isn't running: no fulfilment, never at risk.
-    expect(a.rows.find((r) => r.id === draft.id)).toMatchObject({ fulfilment: null, atRisk: false });
+    // A draft isn't running: no fulfilment, never at risk, and not in the summary.
+    expect(list.rows.find((r) => r.id === draft.id)).toMatchObject({ fulfilment: null, atRisk: false });
+    expect(a.valued.map((r) => r.id).sort()).toEqual([grillDeal.id, bukkaDeal.id].sort());
 
     // Across the running contracts, to date.
     expect(a.active).toBe(2);
@@ -99,7 +102,140 @@ describe("contractAnalytics", () => {
 
   it("is quiet with no contracts", async () => {
     const a = await contractAnalytics(String(oid()), periodRange("3m", TODAY), TODAY);
-    expect(a).toMatchObject({ rows: [], active: 0, rate: null, atRisk: [], renewals: [], delivered: 0 });
+    expect(a).toMatchObject({ valued: [], active: 0, rate: null, atRisk: [], renewals: [], delivered: 0 });
     expect(a.months.map((m) => m.promised)).toEqual([0, 0, 0]);
   });
+});
+
+/** A contract stored as it is, for ones the screens can't make (long ended) and for many at once. */
+const stored = (businessId: string, customerId: string, i: number, extra: Record<string, unknown> = {}) => ({
+  businessId: new Types.ObjectId(businessId),
+  customerId: new Types.ObjectId(customerId),
+  number: `CON-OLD-${String(i).padStart(5, "0")}`,
+  pricing: "perBird",
+  priceKobo: 500_000,
+  minBirds: null,
+  minPer: "week",
+  deliveryEvery: "weekly",
+  termsDays: 7,
+  startDate: "2025-01-01",
+  endDate: "2025-06-30",
+  reviewOn: null,
+  notes: "",
+  document: null,
+  status: "terminated",
+  terminatedOn: "2025-03-01",
+  deletedAt: null,
+  ...extra,
+});
+
+describe("contractList", () => {
+  const ask = (page = 1, size = 50) => ({ page, size });
+  const ids = (p: { rows: { id: string }[] }) => p.rows.map((r) => r.id);
+
+  it("puts those at risk first, then the newest start, a page at a time", async () => {
+    const { owner, grillDeal, bukkaDeal, draft } = await farm();
+    const list = (page: number, filters = {}) =>
+      contractList(owner.businessId, { today: TODAY, filters, ask: ask(page, 2) });
+    const first = await list(1);
+    expect(ids(first)).toEqual([grillDeal.id, draft.id]);
+    expect(first).toMatchObject({ total: 3, page: 1, size: 2 });
+    expect(first.rows[0]).toMatchObject({ atRisk: true, customerName: "The Grill" });
+    const second = await list(2);
+    expect(ids(second)).toEqual([bukkaDeal.id]);
+    expect(second.rows[0]).toMatchObject({ atRisk: false, endsIn: 22 });
+    expect(second.rows[0].fulfilment).not.toBeNull();
+  });
+
+  it("filters by where each stands, how it's kept and words, in the query", async () => {
+    const { owner, grillDeal, bukkaDeal, draft } = await farm();
+    const bukka = String(bukkaDeal.customerId);
+    const old = await ContractModel.collection.insertOne(
+      stored(owner.businessId, bukka, 1, { status: "active", terminatedOn: null }),
+    );
+    const gone = await ContractModel.collection.insertOne(stored(owner.businessId, bukka, 2));
+    const list = async (filters: Parameters<typeof contractList>[1]["filters"]) =>
+      ids(await contractList(owner.businessId, { today: TODAY, filters, ask: ask() }));
+
+    expect(await list({ status: "active" })).toEqual([grillDeal.id, bukkaDeal.id]);
+    expect(await list({ status: "draft" })).toEqual([draft.id]);
+    expect(await list({ status: "expired" })).toEqual([String(old.insertedId)]);
+    expect(await list({ status: "terminated" })).toEqual([String(gone.insertedId)]);
+    expect(await list({ health: "risk" })).toEqual([grillDeal.id]);
+    expect(await list({ health: "keeping" })).toEqual([bukkaDeal.id]);
+    expect(await list({ health: "ending" })).toEqual([bukkaDeal.id]);
+    expect(await list({ q: "grill" })).toEqual([grillDeal.id]);
+    expect(await list({ q: grillDeal.number.toLowerCase() })).toEqual([grillDeal.id]);
+    expect(await list({ q: "nobody at all" })).toEqual([]);
+    expect(await list({ q: "bukka", status: "draft" })).toEqual([draft.id]);
+    expect(await countContracts(owner.businessId)).toBe(5);
+  });
+
+  it("pages one customer's contracts, and none for a customer that can't be", async () => {
+    const { owner, bukkaDeal, draft } = await farm();
+    const page = await pageContracts(owner.businessId, { customerId: String(bukkaDeal.customerId) }, ask(), {
+      today: TODAY,
+    });
+    expect(ids(page)).toEqual([draft.id, bukkaDeal.id]);
+    expect(page.total).toBe(2);
+    expect(await pageContracts(owner.businessId, { customerId: "nope" }, ask())).toMatchObject({ rows: [], total: 0 });
+  });
+
+  it("reads its filters from the address, leaving out what it doesn't know", () => {
+    expect(readContractFilters({ q: " grill ", status: "expired", health: "risk" })).toEqual({
+      q: "grill",
+      status: "expired",
+      health: "risk",
+    });
+    expect(readContractFilters({ status: "lost", health: ["risk"] })).toEqual({
+      q: "",
+      status: undefined,
+      health: undefined,
+    });
+  });
+
+  it("opens the first page of 10,000 contracts in under a second", async () => {
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    const customer = await createCustomer(owner, { name: "The Grill", type: "lounge", termsDays: 14 });
+    await ContractModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => stored(owner.businessId, customer.id, i)),
+    );
+    await ContractModel.syncIndexes();
+    const started = performance.now();
+    const page = await contractList(owner.businessId, { today: TODAY, filters: {}, ask: ask() });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+  }, 60_000);
+});
+
+describe("pageTemplates", () => {
+  it("pages the templates A to Z with the total, quickly with 10,000", async () => {
+    const owner = actor({ email: "a@f.com" });
+    await seatActors();
+    await ContractTemplateModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(owner.businessId),
+        name: `Template ${String(9_999 - i).padStart(5, "0")}`,
+        pricing: "perBird",
+        priceKobo: 500_000,
+        minBirds: null,
+        minPer: "week",
+        deliveryEvery: "weekly",
+        termsDays: 7,
+        months: 6,
+        deletedAt: null,
+      })),
+    );
+    await ContractTemplateModel.syncIndexes();
+    const started = performance.now();
+    const page = await pageTemplates(owner.businessId, { page: 1, size: 50 });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, page: 1, size: 50 });
+    expect(page.rows[0].name).toBe("Template 00000");
+    const last = await pageTemplates(owner.businessId, { page: 200, size: 50 });
+    expect(last.rows.at(-1)!.name).toBe("Template 09999");
+    expect((await pageTemplates(owner.businessId, { page: 201, size: 50 })).rows).toEqual([]);
+  }, 60_000);
 });

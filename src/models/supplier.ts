@@ -39,6 +39,8 @@ const schema = new Schema(
 
 schema.plugin(basePlugin, { level: "business", audit: { label: (s) => String(s.name), exclude: ["nameKey"] } });
 schema.index({ businessId: 1, nameKey: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+// The supplier list A to Z, read a page at a time.
+schema.index({ businessId: 1, name: 1 }, { collation: { locale: "en" } });
 
 export type Supplier = InferSchemaType<typeof schema> & BusinessBase;
 export const SupplierModel =

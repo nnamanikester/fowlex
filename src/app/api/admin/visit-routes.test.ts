@@ -150,13 +150,13 @@ describe("looking as a business (plan step 7.4)", () => {
       ["expenses", () => listExpenses(app("/api/expenses"))],
       ["invoices", () => listInvoices(app("/api/invoices"))],
       ["inventory", () => listItems()],
-      ["employees", () => listEmployees()],
+      ["employees", () => listEmployees(app("/api/employees"))],
       ["sales", () => listSales(app("/api/sales"))],
-      ["suppliers", () => listSuppliers()],
+      ["suppliers", () => listSuppliers(app("/api/suppliers"))],
       ["contracts", () => listContracts(app("/api/contracts"))],
-      ["recurring", () => listRecurring()],
-      ["payroll", () => listPayroll()],
-      ["assets", () => listAssets()],
+      ["recurring", () => listRecurring(app("/api/recurring"))],
+      ["payroll", () => listPayroll(app("/api/payroll"))],
+      ["assets", () => listAssets(app("/api/assets"))],
       ["logs", () => listLogs(app("/api/logs"))],
     ];
     for (const [name, read] of pages) expect([name, (await read()).status]).toEqual([name, 200]);

@@ -7,25 +7,35 @@ import { Landmark, Phone, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, Fab, Panel } from "@/components/kit";
+import { UrlPager } from "@/components/tables/url-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmployeeSheet, payLine } from "./employee-sheet";
 import { formatNaira } from "@/lib/money";
 import { PAY_TYPE_LABELS } from "@/lib/people/rules";
-import type { EmployeeView } from "@/lib/people/service";
+import type { Paged } from "@/lib/paging";
+import type { EmployeeView, PeopleSummary } from "@/lib/people/service";
 import { formatPhone, maskAccount } from "@/lib/suppliers/rules";
 
-/** Everyone who works on the farm, as cards; each opens the person's page. */
+/**
+ * Everyone who works on the farm, as cards a page at a time (those who left too with `?left=1`);
+ * each opens the person's page.
+ */
 export function PeopleBoard({
   employees,
+  summary,
+  showLeft = false,
   owing: owingIn = {},
   batches,
   today,
   canWrite,
   canInvite,
 }: {
-  employees: EmployeeView[];
-  /** Advances each person still has to pay back. */
+  employees: Paged<EmployeeView>;
+  /** How many work here and left, and the monthly salaries: for the whole farm, not the page. */
+  summary: PeopleSummary;
+  showLeft?: boolean;
+  /** Advances each person on the page still has to pay back. */
   owing?: Record<string, number>;
   batches: { id: string; code: string }[];
   today: string;
@@ -35,17 +45,15 @@ export function PeopleBoard({
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const owing = new Map(Object.entries(owingIn));
-  const [showLeft, setShowLeft] = React.useState(false);
-  const working = employees.filter((e) => e.status === "active");
-  const shown = showLeft ? employees : working;
-  const monthly = working.filter((e) => e.payType === "monthly").reduce((n, e) => n + e.rateKobo, 0);
+  const anyone = summary.working + summary.left > 0;
+  const monthly = summary.monthlyKobo;
 
   return (
     <div className="space-y-4">
-      {employees.length > 0 && (
+      {anyone && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-fg-muted">
-            <span className="num font-semibold text-fg">{working.length}</span> working here
+            <span className="num font-semibold text-fg">{summary.working}</span> working here
             {monthly > 0 && (
               <>
                 {" · "}
@@ -60,7 +68,7 @@ export function PeopleBoard({
           )}
         </div>
       )}
-      {employees.length === 0 ? (
+      {!anyone ? (
         <Panel>
           <EmptyState
             icon={<Users />}
@@ -77,7 +85,7 @@ export function PeopleBoard({
         </Panel>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((e) => (
+          {employees.rows.map((e) => (
             <li key={e.id} className="relative">
               <Link
                 href={`/people/${e.id}`}
@@ -116,14 +124,15 @@ export function PeopleBoard({
           ))}
         </ul>
       )}
-      {employees.some((e) => e.status === "left") && (
-        <button
-          type="button"
-          className="focus-ring rounded-md text-sm font-medium text-brand-fg"
-          onClick={() => setShowLeft((v) => !v)}
+      <UrlPager page={employees.page} size={employees.size} total={employees.total} />
+      {summary.left > 0 && (
+        <Link
+          href={showLeft ? "/people" : "/people?left=1"}
+          scroll={false}
+          className="focus-ring inline-block rounded-md text-sm font-medium text-brand-fg"
         >
           {showLeft ? "Hide people who left" : "Show people who left"}
-        </button>
+        </Link>
       )}
       {canWrite && <Fab label="Add someone" icon={<Plus />} onClick={() => setAdding(true)} />}
       {adding && (

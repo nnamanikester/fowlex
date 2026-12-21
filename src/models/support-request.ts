@@ -91,6 +91,8 @@ schema.plugin(basePlugin, { level: "business", audit: false });
 schema.index({ status: 1, lastMessageAt: -1 });
 schema.index({ status: 1, "assignee.id": 1, awaitingSince: 1 });
 schema.index({ businessId: 1, accountId: 1, createdAt: -1 });
+/** A person's own conversations, newest first (Help → Your messages). */
+schema.index({ businessId: 1, accountId: 1, lastMessageAt: -1, _id: -1 });
 schema.index({ number: 1 }, { unique: true });
 
 export type SupportRequest = InferSchemaType<typeof schema> & BusinessBase;
