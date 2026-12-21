@@ -20,6 +20,7 @@ import { BusinessModel } from "@/models/business";
 import { PlanModel } from "@/models/plan";
 import { PlatformSettingsModel } from "@/models/platform-settings";
 import { SupportMacroModel } from "@/models/support-macro";
+import { pricingChanged } from "@/lib/site/pricing";
 
 /**
  * The console's Settings (the settings redo): Fowlex's settings in sections, each saved on its own
@@ -242,6 +243,8 @@ export async function saveSection(section: "company" | "billing", input: Record<
         { upsert: true, session, runValidators: true },
       ),
   );
+  // VAT shows on the pricing page.
+  if (section === "company") pricingChanged();
   return settingsOverview();
 }
 
@@ -289,6 +292,8 @@ export async function saveFeatures(input: Record<string, unknown>) {
         { upsert: true, session, runValidators: true },
       ),
   );
+  // A paused feature isn't offered on the pricing page.
+  pricingChanged();
   return settingsOverview();
 }
 

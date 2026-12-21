@@ -678,6 +678,13 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   `APP_URL`): with a plan and interval when the button is for one, else sign-up picks the plan.
 - Company details (`COMPANY`, `src/lib/site/company.ts`: Fowlex Farms Ltd, RC 10042758, the phone);
   WhatsApp and email come from the console (`supportContacts`).
+- `/pricing` (9.3) reads `pricingPlans()` (`src/lib/site/pricing.ts`: `publicPlans` and the VAT,
+  `"use cache"` for minutes under `PRICING_TAG`) and prices each card with `planCards()`
+  (`src/lib/site/plan-cards.ts`: `priceOf` at the plan's farms, sign-up's own button words and
+  `farmsLine`, what it adds over the plan below from the catalog), so it can't disagree with
+  checkout. The console's plan, VAT and feature-switch saves call `pricingChanged()`, so a change
+  shows on the next visit. Monthly or yearly is two radio buttons and CSS (`:has`), no script;
+  `?interval=yearly` opens on yearly; each button opens sign-up with `?plan=&interval=`.
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 

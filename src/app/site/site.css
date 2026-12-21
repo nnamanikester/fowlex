@@ -624,3 +624,275 @@ a.s-way:hover {
     grid-template-columns: 2fr repeat(3, 1fr);
   }
 }
+
+/* Pricing (9.3) */
+.s-pricing-head {
+  padding-bottom: 0;
+}
+.s-pricing {
+  padding-block: 2.5rem clamp(4rem, 9vw, 6rem);
+}
+/* Monthly or yearly: two radio buttons, and CSS shows the prices for the one chosen. */
+.s-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--s-sky);
+  margin: 0;
+  min-width: 15rem;
+  min-height: 3.25rem;
+}
+.s-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.s-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.s-switch input:checked + label {
+  background: var(--s-ink);
+  color: var(--s-paper);
+}
+.s-switch input:focus-visible + label {
+  outline: 3px solid var(--s-ink);
+  outline-offset: 2px;
+}
+.s-switch-note {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--s-savanna);
+  color: #fff;
+}
+.s-when-yearly {
+  display: none;
+}
+.s-pricing:has(#pay-yearly:checked) .s-when-yearly {
+  display: revert;
+}
+.s-pricing:has(#pay-yearly:checked) .s-when-monthly {
+  display: none;
+}
+.s-plans {
+  list-style: none;
+  padding: 0;
+  margin: 2rem 0 0;
+  display: grid;
+  gap: 1.25rem;
+}
+@media (min-width: 52rem) {
+  .s-plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 72rem) {
+  .s-plans[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .s-plans[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.s-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 1.75rem;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--s-line);
+}
+.s-plan[data-recommended] {
+  background: var(--s-ink);
+  color: var(--s-paper);
+  box-shadow: 0 30px 60px -30px rgb(14 33 42 / 0.6);
+}
+.s-plan.s-held {
+  min-height: 34rem;
+  background: var(--s-sky);
+  box-shadow: none;
+}
+.s-switch.s-held {
+  width: 15rem;
+}
+.s-plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.s-plan h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.s-plan-tag {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--s-comb);
+  color: #fff;
+}
+.s-plan-desc {
+  margin: 0.5rem 0 0;
+  color: var(--s-ink-soft);
+}
+@media (min-width: 52rem) {
+  /* Side by side, the prices and buttons line up: every description gets three lines' room. */
+  .s-plan-desc {
+    min-height: 4.8em;
+  }
+}
+.s-plan[data-recommended] .s-plan-desc,
+.s-plan[data-recommended] .s-price-per,
+.s-plan[data-recommended] .s-price-total,
+.s-plan[data-recommended] .s-plan-adds-title {
+  color: color-mix(in srgb, var(--s-paper) 82%, transparent);
+}
+.s-price {
+  margin: 1.5rem 0 0;
+  display: grid;
+  gap: 0.375rem;
+}
+.s-price-amount {
+  font-size: clamp(2.5rem, 4.5vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.s-price-per {
+  color: var(--s-ink-soft);
+  font-weight: 600;
+}
+.s-price-total {
+  margin: 0.375rem 0 0;
+  min-height: 1.6em;
+  font-size: 0.9375rem;
+  color: var(--s-ink-soft);
+}
+.s-price-total strong {
+  color: var(--s-savanna);
+}
+.s-plan[data-recommended] .s-price-total strong {
+  color: #b9d99a;
+}
+.s-plan-go {
+  margin-top: 1.25rem;
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding-block: 0.6rem;
+}
+.s-plan-trial {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.s-plan-lines {
+  list-style: none;
+  padding: 1.25rem 0 0;
+  margin: 1.25rem 0 0;
+  border-top: 1px solid var(--s-line);
+  display: grid;
+  gap: 0.6rem;
+  font-size: 0.9875rem;
+}
+.s-plan[data-recommended] .s-plan-lines {
+  border-color: color-mix(in srgb, var(--s-paper) 22%, transparent);
+}
+.s-plan-lines li {
+  padding-left: 1.5rem;
+  position: relative;
+}
+.s-plan-lines li::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: 0.45em;
+  width: 0.45rem;
+  height: 0.75rem;
+  border: solid var(--s-earth-light);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.s-plan-adds-title {
+  margin: 1.25rem 0 0;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--s-ink-soft);
+}
+.s-plan-adds {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0.6rem;
+}
+.s-plans-note {
+  margin: 1.5rem 0 0;
+  color: var(--s-ink-soft);
+  max-width: 48rem;
+  font-size: 0.9375rem;
+}
+.s-pricing .s-wrap > .s-plans-note a,
+.s-pricing .s-intro a,
+.s-faq-more a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.s-every {
+  background: var(--s-sky);
+}
+.s-faq-item {
+  border-top: 1px solid var(--s-line);
+}
+.s-faq-item:last-of-type {
+  border-bottom: 1px solid var(--s-line);
+}
+.s-faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 1.25rem 2.5rem 1.25rem 0;
+  font-weight: 700;
+  font-size: 1.1875rem;
+  position: relative;
+}
+.s-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+.s-faq-item summary::after {
+  content: "+";
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.75rem;
+  font-weight: 400;
+  color: var(--s-earth);
+  transition: transform 200ms ease-out;
+}
+.s-faq-item[open] summary::after {
+  transform: translateY(-50%) rotate(45deg);
+}
+.s-faq-item p {
+  margin: 0 0 1.25rem;
+  color: var(--s-ink-soft);
+  max-width: 40rem;
+}
+.s-faq-more {
+  margin-top: 1.5rem;
+  color: var(--s-ink-soft);
+}
