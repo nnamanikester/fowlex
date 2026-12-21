@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsDesk } from "./settings-desk";
+import { SWITCHES } from "@/lib/plans/switches";
 
 const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -74,6 +75,33 @@ const OVERVIEW = {
   },
   email: { from: "Fowlex <hello@fowlex.com>", replyTo: "", sending: false },
   security: { idleMinutes: 30, rememberDays: 30 },
+  features: {
+    rows: [
+      {
+        ...SWITCHES.find((s) => s.key === "payroll")!,
+        on: true,
+        plans: ["Growth", "Pro"],
+        businesses: 12,
+        everyone: false,
+      },
+      { ...SWITCHES.find((s) => s.key === "hatchery")!, on: true, plans: ["Pro"], businesses: 1, everyone: false },
+      { ...SWITCHES.find((s) => s.key === "what_if")!, on: true, plans: [], businesses: 0, everyone: false },
+      { ...SWITCHES.find((s) => s.key === "market")!, on: false, plans: [], businesses: 14, everyone: true },
+    ],
+    values: { payroll: true, hatchery: true, what_if: true, market: false },
+    lastChanged: { market: { byName: "Tunde", at: "2026-12-21T10:00:00.000Z" } },
+    history: [
+      {
+        id: "s1",
+        at: "2026-12-21T10:00:00.000Z",
+        byName: "Tunde",
+        kind: "feature_switches",
+        reason: "The market isn't built yet",
+        fields: ["market"],
+        turned: { market: false },
+      },
+    ],
+  },
 };
 
 type Call = { path: string; method: string; body?: unknown };
@@ -126,7 +154,7 @@ describe("Settings (the settings redo)", () => {
       "Support",
       "Email",
       "Security",
-      "MarketOff",
+      "Features1 paused",
     ]);
     expect(screen.getByText("Changed by Sade, 3 Dec 2026")).toBeTruthy();
     expect(screen.getAllByText("Not changed yet").length).toBeGreaterThan(0);
@@ -207,7 +235,7 @@ describe("Settings (the settings redo)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Company and tax/ }));
   });
 
-  it("shows Email with a test, Security, Market, Fees and Support; hides what the role can't change", async () => {
+  it("shows Email with a test, Security, Fees and Support; hides what the role can't change", async () => {
     const calls = api();
     nav.query = "section=email";
     const { rerender } = render(<SettingsDesk />);
@@ -221,11 +249,6 @@ describe("Settings (the settings redo)", () => {
     rerender(<SettingsDesk />);
     expect(await screen.findByText("30 minutes without using the console")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Staff" }).getAttribute("href")).toBe("/staff");
-    nav.query = "section=market";
-    rerender(<SettingsDesk />);
-    expect((await screen.findByRole("switch", { name: "Market for every business" })).hasAttribute("disabled")).toBe(
-      true,
-    );
     nav.query = "section=fees";
     rerender(<SettingsDesk />);
     expect(await screen.findByText(/changed fee schedule/)).toBeTruthy();
@@ -250,6 +273,7 @@ describe("Settings (the settings redo)", () => {
     render(<SettingsDesk />);
     const sections = within(await screen.findByRole("navigation", { name: "Sections" }));
     expect(sections.queryByRole("button", { name: /Company/ })).toBeNull();
+    expect(sections.queryByRole("button", { name: /Features/ })).toBeNull();
     expect(await screen.findByText(/1 saved reply\./)).toBeTruthy();
     fireEvent.click(sections.getByRole("button", { name: /Email/ }));
     cleanup();
@@ -269,5 +293,158 @@ describe("Settings (the settings redo)", () => {
     api(() => new Response(JSON.stringify({ error: { code: "forbidden", message: "Not for you." } }), { status: 403 }));
     render(<SettingsDesk />);
     expect(await screen.findByText("Not for you.")).toBeTruthy();
+  });
+
+  it("Features: in plans and Fowlex-wide, each with its effect, its reach and who changed it last", async () => {
+    api();
+    nav.query = "section=features";
+    render(<SettingsDesk />);
+    const inPlans = within(await screen.findByRole("region", { name: "In plans" }));
+    const wide = within(screen.getByRole("region", { name: "Fowlex-wide" }));
+    expect(inPlans.getByRole("switch", { name: "Payroll for every business" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(inPlans.getByText(/^On Growth and Pro: 12 businesses/)).toBeTruthy();
+    expect(inPlans.getByText(/^On Pro: 1 business ·/)).toBeTruthy();
+    expect(inPlans.getByText(/^In no plan yet/)).toBeTruthy();
+    expect(inPlans.getByText(/Off: Payroll and attendance show as paused/)).toBeTruthy();
+    expect(inPlans.queryByRole("switch", { name: /Market/ })).toBeNull();
+    expect(wide.getByRole("switch", { name: "Market for every business" }).getAttribute("aria-checked")).toBe("false");
+    expect(wide.getByText("Paused")).toBeTruthy();
+    expect(wide.getByText("Every business: 14 businesses · Changed by Tunde, 21 Dec 2026")).toBeTruthy();
+    const history = within(screen.getByRole("region", { name: "History" }));
+    expect(history.getByText(/turned Market off/)).toBeTruthy();
+    expect(history.getByText("“The market isn't built yet”")).toBeTruthy();
+  });
+
+  it("turning one off asks first, says what businesses will see, needs why, and saves at once", async () => {
+    const calls = api((c) =>
+      c.path === "/api/settings/sections/features"
+        ? {
+            ...OVERVIEW,
+            features: {
+              ...OVERVIEW.features,
+              rows: OVERVIEW.features.rows.map((r) => (r.key === "payroll" ? { ...r, on: false } : r)),
+              values: { ...OVERVIEW.features.values, payroll: false },
+              lastChanged: { payroll: { byName: "You", at: "2026-12-21T12:00:00.000Z" } },
+            },
+          }
+        : undefined,
+    );
+    nav.query = "section=features";
+    render(<SettingsDesk />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Payroll for every business" }));
+    const ask = within(screen.getByRole("dialog", { name: "Pause Payroll?" }));
+    expect(ask.getByText(/12 businesses on Growth and Pro will see/)).toBeTruthy();
+    expect(ask.getByText(/Fowlex has paused this for now\. Your records are safe\./)).toBeTruthy();
+    expect(ask.getByText(/nobody can work out or pay a month's pay/)).toBeTruthy();
+    // Nothing saved yet, and leaving asks.
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    // Keep it on: nothing changes.
+    fireEvent.click(ask.getByRole("button", { name: "Keep it on" }));
+    expect(screen.getByRole("switch", { name: "Payroll for every business" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+
+    // Again, with too short a why: refused before it's sent.
+    fireEvent.click(screen.getByRole("switch", { name: "Payroll for every business" }));
+    const again = within(screen.getByRole("dialog", { name: "Pause Payroll?" }));
+    fireEvent.change(again.getByLabelText("Why"), { target: { value: "outage" } });
+    fireEvent.click(again.getByRole("button", { name: "Pause for every business" }));
+    expect(await again.findByText("Say why, in at least 10 characters.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+
+    fireEvent.change(again.getByLabelText("Why"), { target: { value: "Paystack transfers are failing" } });
+    fireEvent.click(again.getByRole("button", { name: "Pause for every business" }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Payroll paused for every business", expect.anything()),
+    );
+    expect(calls.find((c) => c.path === "/api/settings/sections/features")!.body).toEqual({
+      values: { payroll: false },
+      reason: "Paystack transfers are failing",
+    });
+    expect(screen.getByRole("switch", { name: "Payroll for every business" }).getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    expect(await screen.findByText(/Changed by You, 21 Dec 2026/)).toBeTruthy();
+    expect(screen.queryByText("Changes not saved")).toBeNull();
+  });
+
+  it("turning one back on is a change to save with why; a refusal shows in the confirm", async () => {
+    const calls = api((c) =>
+      c.path === "/api/settings/sections/features" &&
+      (c.body as { values: Record<string, boolean> }).values.hatchery === false
+        ? new Response(JSON.stringify({ error: { code: "x", message: "Something went wrong." } }), { status: 500 })
+        : undefined,
+    );
+    nav.query = "section=features";
+    render(<SettingsDesk />);
+    const market = await screen.findByRole("switch", { name: "Market for every business" });
+    fireEvent.click(market);
+    expect(screen.queryByRole("dialog", { name: /Pause/ })).toBeNull();
+    expect(screen.getByText("Not saved")).toBeTruthy();
+    expect(screen.getByText("Changes not saved")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.queryByText("Not saved")).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Market for every business" }));
+    // Off again before saving: back as it was, with no question.
+    fireEvent.click(screen.getByRole("switch", { name: "Market for every business" }));
+    expect(screen.queryByRole("dialog", { name: /Pause/ })).toBeNull();
+    expect(screen.queryByText("Changes not saved")).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Market for every business" }));
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "The market is ready to launch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved", expect.anything()));
+    expect(calls.find((c) => c.path === "/api/settings/sections/features")!.body).toEqual({
+      values: { payroll: true, hatchery: true, what_if: true, market: true },
+      reason: "The market is ready to launch",
+    });
+
+    // A refusal from the server stays in the confirm.
+    fireEvent.click(screen.getByRole("switch", { name: "Hatchery for every business" }));
+    const ask = within(screen.getByRole("dialog", { name: "Pause Hatchery?" }));
+    expect(ask.getByText(/1 business on Pro will see/)).toBeTruthy();
+    fireEvent.change(ask.getByLabelText("Why"), { target: { value: "Reminders are misfiring" } });
+    fireEvent.click(ask.getByRole("button", { name: "Pause for every business" }));
+    expect(await ask.findByText("Something went wrong.")).toBeTruthy();
+  });
+
+  it("says who a pause reaches when no plan has it, or when there are no plans", async () => {
+    api((c) =>
+      c.path === "/api/settings"
+        ? {
+            ...OVERVIEW,
+            features: {
+              ...OVERVIEW.features,
+              rows: [
+                ...OVERVIEW.features.rows.slice(2),
+                { ...SWITCHES.find((s) => s.key === "layers")!, on: true, plans: [], businesses: 3, everyone: true },
+              ],
+              values: { what_if: true, market: false, layers: true },
+              history: [],
+            },
+          }
+        : undefined,
+    );
+    nav.query = "section=features";
+    render(<SettingsDesk />);
+    expect(await screen.findByText(/^No plans yet, so every business has it: 3 businesses/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "What-if planner for every business" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Pause What-if planner?" })).getByText(
+        /No business has it in its plan now; any that gets it will see/,
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it on" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Layers and eggs for every business" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Pause Layers and eggs?" })).getByText(
+        /Every business \(3 businesses\) will see/,
+      ),
+    ).toBeTruthy();
   });
 });

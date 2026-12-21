@@ -111,6 +111,15 @@ points to one plan version (`Business.planId`, versioned in `src/lib/plans/servi
   (403 `feature_locked`); wherever a counted thing is made, the service calls `requireLimit("key")`
   (403 `limit_reached`). Pages wrap their content in `<RequireFeature>` (the calm `UpgradeSheet`
   when locked); client code asks `useFeature("key")`; jobs pass `everyBusiness(job, { needs })`.
+- Fowlex-wide switches sit above every plan (`src/lib/plans/switches.ts`, the one catalog: every
+  non-core feature, plus Fowlex-wide ones no plan sells, the `market`; core features have none; a
+  test fails if code names a key it doesn't have). Saved as `PlatformSettings.featureSwitches`
+  (key → `{ on }`, missing is on) from the console's Settings → Features (plans.edit, a reason,
+  audited as `feature_switches`). `entitlementsOf()` leaves a paused feature out whatever the plan
+  or an override says (`Entitlements.paused`), so every check above honours it: the API answers
+  403 `feature_paused` ("Fowlex has paused this for now. Your records are safe."), `<RequireFeature>`
+  shows the calm `PausedSheet` (no way to plans), and plan cards (`planChoices`, `publicPlans`)
+  never offer it. A Fowlex-wide one is read with `switchedOn("market")`/`requireSwitchedOn`.
 - With no plans in the database (a fresh one, and every test that doesn't make plans), everything
   is allowed and nothing is limited. A test about plans makes its own with `createPlan()`.
 

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
  */
 export function Sidebar({ rail = false }: { rail?: boolean }) {
   const pathname = usePathname();
-  const { me, badges, allows } = useWorkspace();
+  const { me, badges, allows, paused } = useWorkspace();
   const { openPalette } = useShell();
   const mod = useModKey();
   const groups = navFor(me.role);
@@ -131,7 +131,11 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
                     <Link
                       href={href}
                       aria-current={active ? "page" : undefined}
-                      aria-label={locked ? `${label}, not in your plan` : badgeLabel(label, badges[href])}
+                      aria-label={
+                        locked
+                          ? `${label}, ${paused(feature) ? "paused by Fowlex" : "not in your plan"}`
+                          : badgeLabel(label, badges[href])
+                      }
                       aria-keyshortcuts={`G ${key.toUpperCase()}`}
                       className={cn(
                         "focus-ring group relative flex h-10 items-center gap-3 rounded-xl text-sm font-semibold transition-colors duration-150",

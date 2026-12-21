@@ -11,6 +11,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { createEmployee } from "@/lib/people/service";
 import { FEATURE_KEYS } from "@/lib/plans/features";
 import { createPlan } from "@/lib/plans/service";
+import { PlatformSettingsModel } from "@/models/platform-settings";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -127,6 +128,27 @@ describe("the app obeys the plan", () => {
     expect((await listRuns()).status).toBe(200);
     expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(201);
     expect(starter.key).toBe("starter");
+  });
+
+  it("a feature Fowlex paused answers 403 feature_paused on Growth, and works again once it's back on", async () => {
+    await createPlan(GROWTH);
+    const turn = (on: boolean) =>
+      PlatformSettingsModel.updateOne(
+        { key: "platform" },
+        { $set: { "featureSwitches.payroll": { on } } },
+        { upsert: true },
+      );
+    await turn(false);
+    const paused = await listRuns();
+    expect(paused.status).toBe(403);
+    expect((await paused.json()).error).toMatchObject({
+      code: "feature_paused",
+      message: "Fowlex has paused this for now. Your records are safe.",
+      details: { feature: "payroll" },
+    });
+    expect((await startRun(req("POST", { period: "2026-11" }))).status).toBe(403);
+    await turn(true);
+    expect((await listRuns()).status).toBe(200);
   });
 
   it("refuses a second farm on Starter with a clear message, and allows it on Growth", async () => {

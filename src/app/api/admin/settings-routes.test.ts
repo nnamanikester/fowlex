@@ -7,7 +7,12 @@ import { PATCH as saveContacts } from "./settings/support/route";
 import type { AdminRole } from "@/lib/admin/permissions";
 import { ADMIN_COOKIE, signAdminSession } from "@/lib/admin/session";
 import { PLATFORM_DEFAULTS, platformSettings } from "@/lib/billing/platform";
+import { createBusiness } from "@/lib/businesses/service";
 import { outbox } from "@/lib/email";
+import { pausedFeatures } from "@/lib/plans/paused";
+import { assignPlan, createPlan } from "@/lib/plans/service";
+import { asPlatform } from "@/lib/tenancy/context";
+import { BusinessModel } from "@/models/business";
 import { AdminAuditModel } from "@/models/admin-audit";
 import { makePlatformUser } from "@/test/admin";
 import { setupTestDb } from "@/test/db";
@@ -143,6 +148,91 @@ describe("Settings (the settings redo)", () => {
     expect(await (await testEmail()).json()).toEqual({ sentTo: expect.stringMatching(/@fowlex\.com$/) });
     expect(outbox().at(-1)).toMatchObject({ subject: "A test email from Fowlex's console" });
     expect((await section("company", { values: COMPANY, reason: "Not mine to change" })).status).toBe(403);
+  });
+
+  it("Features: every switch with its reach; pausing and resuming, each with a reason, audited and in the history", async () => {
+    await signInAs("super_admin", "Tunde");
+    // No plans yet: every business has every feature.
+    const [a, b, c] = await Promise.all(
+      ["Ada Farms", "Bola Farms", "Closed Farms"].map((name) => createBusiness({ name })),
+    );
+    await asPlatform(() => BusinessModel.updateOne({ _id: c._id }, { status: "closed" }));
+    let o = await overview();
+    expect(o.features.values).toMatchObject({ payroll: true, market: true });
+    expect(o.features.rows.find((r: { key: string }) => r.key === "payroll")).toMatchObject({
+      group: "plans",
+      label: "Payroll",
+      plans: [],
+      businesses: 2,
+      everyone: true,
+    });
+
+    const plan = { monthlyKobo: 2_500_000, yearlyKobo: 25_000_000, farmsIncluded: 1, extraFarmKobo: null, limits: {} };
+    const growth = await createPlan({ ...plan, name: "Growth", features: ["payroll"] });
+    const pro = await createPlan({ ...plan, name: "Pro", monthlyKobo: 9_000_000, features: ["payroll", "hatchery"] });
+    await createPlan({ ...plan, name: "Starter", monthlyKobo: 1_000_000, features: [], isDefault: true });
+    await assignPlan(String(a._id), growth.id);
+    await assignPlan(String(b._id), pro.id);
+    o = await overview();
+    const row = (key: string) => o.features.rows.find((r: { key: string }) => r.key === key);
+    expect(row("payroll")).toMatchObject({ plans: ["Growth", "Pro"], businesses: 2, everyone: false });
+    expect(row("hatchery")).toMatchObject({ plans: ["Pro"], businesses: 1 });
+    expect(row("analytics")).toMatchObject({ plans: [], businesses: 0 });
+    expect(row("market")).toMatchObject({ group: "platform", plans: [], businesses: 2, everyone: true });
+    expect(row("sales")).toBeUndefined();
+
+    // Refused: no reason, an unknown or core key, not on or off, nothing changing.
+    const features = (body: unknown) => section("features", body);
+    expect(await refused(features({ values: { payroll: false }, reason: "short" }))).toMatchObject({
+      status: 400,
+      code: "reason_required",
+    });
+    for (const values of [{ sales: false }, { payroll: "off" }, null, ["payroll"]])
+      expect(await refused(features({ values, reason: "Paystack transfers are failing" }))).toMatchObject({
+        status: 400,
+        code: "invalid",
+      });
+    expect(await refused(features({ values: { payroll: true }, reason: "Nothing to see here" }))).toMatchObject({
+      status: 409,
+      code: "nothing_to_change",
+    });
+
+    const paused = await (
+      await features({ values: { payroll: false, market: false }, reason: "Paystack transfers are failing" })
+    ).json();
+    expect(await pausedFeatures()).toEqual(["payroll", "market"]);
+    expect(paused.features.values).toMatchObject({ payroll: false, market: false, hatchery: true });
+    expect(paused.features.lastChanged.payroll).toMatchObject({ byName: "Tunde" });
+    expect(paused.features.lastChanged.hatchery).toBeUndefined();
+    expect(paused.features.history[0]).toMatchObject({
+      kind: "feature_switches",
+      reason: "Paystack transfers are failing",
+      fields: ["payroll", "market"],
+      turned: { payroll: false, market: false },
+    });
+    const audit = await AdminAuditModel.findOne({ kind: "feature_switches" }).lean();
+    expect(audit).toMatchObject({
+      action: "plans.edit",
+      adminName: "Tunde",
+      before: { payroll: true, market: true },
+      after: { payroll: false, market: false },
+    });
+
+    await signInAs("super_admin", "Sade");
+    const back = await (await features({ values: { payroll: true }, reason: "Paystack is answering again" })).json();
+    expect(await pausedFeatures()).toEqual(["market"]);
+    expect(back.features.lastChanged).toMatchObject({ payroll: { byName: "Sade" }, market: { byName: "Tunde" } });
+    expect(back.features.history.map((h: { turned: unknown }) => h.turned)).toEqual([
+      { payroll: true },
+      { payroll: false, market: false },
+    ]);
+    // Company's history isn't Features'.
+    expect(back.company.history).toEqual([]);
+
+    // Support can't switch features.
+    await signInAs("support", "Bola");
+    expect((await features({ values: { market: true }, reason: "The market is ready to launch" })).status).toBe(403);
+    expect(await pausedFeatures()).toEqual(["market"]);
   });
 
   it("is for staff who keep billing or support", async () => {

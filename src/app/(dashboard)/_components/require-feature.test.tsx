@@ -40,6 +40,19 @@ describe("a page for a feature", () => {
     expect(screen.queryByText(/isn't in your plan/)).toBeNull();
   });
 
+  it("paused by Fowlex: the calm paused panel, with no way to plans (upgrading wouldn't help)", async () => {
+    requireUser.mockResolvedValue({ role: "owner", businessId: "b1" });
+    // Growth includes payroll, but Fowlex has paused it for every business.
+    loadEntitlements.mockResolvedValue({ features: CORE_FEATURES, paused: ["payroll"] });
+    render(await FeatureGate({ feature: "payroll", children: <p>This month&apos;s pay</p> }));
+    expect(screen.getByRole("heading", { level: 1, name: "Payroll" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Paused by Fowlex for now" })).toBeTruthy();
+    expect(screen.getByText("Payroll is paused for every business for a while. Your records are safe.")).toBeTruthy();
+    expect(screen.queryByText(/isn't in your plan/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+    expect(screen.queryByText("This month's pay")).toBeNull();
+  });
+
   it("tells someone who can't change the plan to ask an owner, with no button", async () => {
     requireUser.mockResolvedValue({ role: "manager", businessId: "b1" });
     loadEntitlements.mockResolvedValue(STARTER);

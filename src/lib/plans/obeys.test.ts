@@ -9,6 +9,7 @@ import { resetSimulator } from "@/lib/paystack/simulator";
 import { quickSale } from "@/lib/sales/quick";
 import { everyBusiness } from "@/lib/tenancy/jobs";
 import { BatchModel } from "@/models/batch";
+import { PlatformSettingsModel } from "@/models/platform-settings";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 
@@ -115,5 +116,24 @@ describe("scheduled jobs for a feature", () => {
     await createPlan(CORE_ONLY);
     expect(await everyBusiness(job, { needs: "recurring" })).toBe(0);
     expect(await everyBusiness(job)).toBe(all);
+  });
+
+  it("skip every business while Fowlex has the feature paused, whatever the plan, and pick them up again", async () => {
+    await farm();
+    const job = vi.fn(async () => 1);
+    const all = await everyBusiness(job, { needs: "hatchery" });
+    expect(all).toBeGreaterThan(0);
+    const turn = (on: boolean) =>
+      PlatformSettingsModel.updateOne(
+        { key: "platform" },
+        { $set: { "featureSwitches.hatchery": { on } } },
+        { upsert: true },
+      );
+    await turn(false);
+    expect(await everyBusiness(job, { needs: "hatchery" })).toBe(0);
+    expect(await everyBusiness(job, { needs: "recurring" })).toBe(all);
+    expect(await everyBusiness(job)).toBe(all);
+    await turn(true);
+    expect(await everyBusiness(job, { needs: "hatchery" })).toBe(all);
   });
 });
