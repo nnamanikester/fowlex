@@ -11,13 +11,19 @@ import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { BarList, BreakdownBar, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
-import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
+import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange, periodWords } from "@/lib/analytics/period";
 import type { CustomerAnalytics, CustomerRow } from "@/lib/customers/analytics";
-import { CUSTOMER_TYPE_LABELS, CUSTOMER_TYPES, type CustomerType, termsLine } from "@/lib/customers/rules";
+import {
+  CUSTOMER_SORTS,
+  CUSTOMER_TYPE_LABELS,
+  CUSTOMER_TYPES,
+  type CustomerType,
+  termsLine,
+} from "@/lib/customers/rules";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { AGING_LABELS } from "@/lib/statements/rules";
@@ -249,6 +255,9 @@ const OWING = [
 function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; periodLabel: string }) {
   const router = useRouter();
   const { params, go, pending } = useListParams();
+  // Name, kind and terms sort the whole list on the server; the figures are worked out, so don't.
+  // Export CSV downloads every customer the filters, search and order match.
+  const server = useListSort(CUSTOMER_SORTS, "/api/customers/csv");
   // Filtered and paged by the server, from the address: active customers unless asked otherwise.
   const pick = <T extends string>(name: string, values: readonly { value: T }[]) => {
     const v = params.get(name);
@@ -426,6 +435,7 @@ function CustomerTable({ list, periodLabel }: { list: Paged<CustomerRow>; period
         search={false}
         pageSize={list.size}
         csv={{ filename: "fowlex-customers" }}
+        server={server}
         onRowClick={(r) => router.push(`/customers/${r.id}`)}
         rowLabel={(r) => `Open ${r.name}`}
         filtered={filtered}

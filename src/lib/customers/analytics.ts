@@ -2,11 +2,11 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { CUSTOMER_TYPES, type CustomerType } from "./rules";
+import { CUSTOMER_SORTS, CUSTOMER_TYPES, type CustomerType } from "./rules";
 import { type CustomerFilters, type CustomerView, pageCustomers } from "./service";
 import type { PeriodRange } from "@/lib/analytics/period";
 import { connectDb } from "@/lib/db";
-import { type PageAsk, type Paged } from "@/lib/paging";
+import { oneParam, type PageAsk, type Paged, sortParam } from "@/lib/paging";
 import { type AgingBand, agingBand } from "@/lib/statements/rules";
 import { aging } from "@/lib/statements/service";
 import { CustomerModel } from "@/models/customer";
@@ -73,6 +73,26 @@ export type CustomerAnalytics = {
 /** The list's own filter on what customers did: owe, owe past due, or bought in the period. */
 export const CUSTOMER_SHOWS = ["owes", "overdue", "bought"] as const;
 export type CustomerShow = (typeof CUSTOMER_SHOWS)[number];
+
+type Query = Record<string, string | string[] | undefined>;
+
+/**
+ * The customer list's filters and order as the Customers screen keeps them in its address
+ * (`?status=all|archived` — active when unsaid — `&type=&show=&q=&sort=&dir=`), for the screen and
+ * its CSV: anything that can't be is left out, never refused.
+ */
+export function customerListOf(query: Query): CustomerFilters & { show?: CustomerShow } {
+  const status = oneParam(query.status);
+  const type = oneParam(query.type);
+  const show = oneParam(query.show);
+  return {
+    status: status === "all" ? undefined : status === "archived" ? "archived" : "active",
+    type: CUSTOMER_TYPES.includes(type as CustomerType) ? (type as CustomerType) : undefined,
+    show: CUSTOMER_SHOWS.includes(show as CustomerShow) ? (show as CustomerShow) : undefined,
+    q: oneParam(query.q),
+    sort: sortParam(query.sort, query.dir, CUSTOMER_SORTS),
+  };
+}
 
 /** Income from invoices, as the profit and loss counts it: sent, or a draft already paid towards. */
 const INVOICED = { $or: [{ state: "sent" as const }, { state: "draft" as const, paidKobo: { $gt: 0 } }] };
