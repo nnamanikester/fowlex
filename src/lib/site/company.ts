@@ -8,8 +8,15 @@ export const COMPANY = {
   phone: "+2348101584839",
 } as const;
 
-/** "+2348101584839" as people read it: "+234 810 158 4839". */
-export const phoneForPeople = (phone: string) => phone.replace(/^\+234(\d{3})(\d{3})(\d{4})$/, "+234 $1 $2 $3");
+/**
+ * A Nigerian number as people read it, however it was typed: "+2348101584839", "2348101584839" or
+ * "08101584839" all become "+234 810 158 4839". Anything else is shown as it was given.
+ */
+export function phoneForPeople(phone: string) {
+  const digits = phone.replace(/[\s-]/g, "");
+  const local = /^(?:\+?234|0)(\d{10})$/.exec(digits)?.[1];
+  return local ? `+234 ${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}` : phone;
+}
 
 /** A WhatsApp chat with a number (any format), for wa.me: digits only, Nigeria's 0 turned into 234. */
 export const whatsappLink = (number: string, text?: string) => {

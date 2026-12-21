@@ -35,8 +35,10 @@ describe("who sells Fowlex", () => {
   it("is Fowlex Farms Ltd, with its CAC number and phone", () => {
     expect(COMPANY).toEqual({ name: "Fowlex Farms Ltd", rcNumber: "10042758", phone: "+2348101584839" });
     expect(phoneForPeople(COMPANY.phone)).toBe("+234 810 158 4839");
-    // Anything else is shown as it was given.
-    expect(phoneForPeople("0801 234 5678")).toBe("0801 234 5678");
+    // However it was typed, a Nigerian number reads the same; anything else is shown as it was given.
+    expect(phoneForPeople("2348101584839")).toBe("+234 810 158 4839");
+    expect(phoneForPeople("0801 234-5678")).toBe("+234 801 234 5678");
+    expect(phoneForPeople("12345")).toBe("12345");
   });
 
   it("opens WhatsApp with the number however it was typed", () => {

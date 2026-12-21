@@ -26,6 +26,8 @@ export type PlanPrice = {
 export type PlanCard = {
   key: string;
   name: string;
+  /** Who it's for, in a line (the launch plans'), else null: the console's description stands alone. */
+  audience: string | null;
   description: string;
   recommended: boolean;
   /** Yearly against twelve months: "2 months free" or "Save 17%", or null when there's no saving. */
@@ -38,6 +40,13 @@ export type PlanCard = {
   /** The plan below it on the ladder ("Everything in Starter, plus"), and what this one adds. */
   below: string | null;
   adds: string[];
+};
+
+/** Who each launch plan is for: the reader finds themselves before they read the price. */
+const AUDIENCES: Record<string, string> = {
+  starter: "For one farm getting its records in order.",
+  growth: "For farms that sell on credit, get paid online and pay a team.",
+  pro: "For businesses with many farms, layers or a hatchery.",
 };
 
 const ladder = (plans: PublicPlan[]) => [...plans].sort((a, b) => a.monthlyKobo - b.monthlyKobo);
@@ -78,6 +87,7 @@ export function planCards(plans: PublicPlan[], vat: PriceSettings): PlanCard[] {
     return {
       key: plan.key,
       name: plan.name,
+      audience: AUDIENCES[plan.key] ?? null,
       description: plan.description,
       recommended: plan.isDefault,
       yearlySaving: savingOf(plan),
@@ -98,11 +108,6 @@ export function planCards(plans: PublicPlan[], vat: PriceSettings): PlanCard[] {
   });
 }
 
-/** What every plan has (the core of the catalog), for "Every plan includes". */
-export const EVERY_PLAN = (Object.keys(FEATURES) as FeatureKey[])
-  .filter((key) => FEATURES[key].core)
-  .map((key) => ({ key, label: FEATURES[key].label, description: FEATURES[key].description }));
-
 /**
  * Which public plans include every one of `features`, in words: "In every plan", "On Growth and
  * Pro", or null when none does (or there are no plans), so a page never names a plan that lacks it.
@@ -115,4 +120,39 @@ export function plansWith(plans: PublicPlan[], features: FeatureKey[]): string |
   if (having.length === sorted.length) return "In every plan";
   const names = having.map((p) => p.name);
   return `On ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+}
+
+export type CompareRow = { label: string; values: (string | boolean)[] };
+
+/**
+ * Every plan side by side, cheapest first, from the plans themselves: the limits in words, then
+ * each switchable feature as yes or no (the core ones are in every plan, said once).
+ */
+export function compareRows(plans: PublicPlan[], vat: PriceSettings) {
+  const sorted = ladder(plans);
+  const many = (n: number | null, all: string) => (n == null ? all : n.toLocaleString("en-NG"));
+  const limits: CompareRow[] = [
+    {
+      label: "Farms included",
+      values: sorted.map((p) => (p.farmsIncluded == null ? "As many as you run" : String(p.farmsIncluded))),
+    },
+    {
+      label: "Each farm more, a month",
+      values: sorted.map((p) =>
+        p.farmsIncluded == null || p.extraFarmKobo == null
+          ? false
+          : nairaText(priceOf({ plan: p, interval: "monthly", farms: p.farmsIncluded + 1, settings: vat }).extraFarms),
+      ),
+    },
+    { label: "People on your team", values: sorted.map((p) => many(p.limits.team, "No limit")) },
+    { label: "Houses", values: sorted.map((p) => many(p.limits.houses, "No limit")) },
+    { label: "Batches at a time", values: sorted.map((p) => many(p.limits.active_batches, "No limit")) },
+    { label: "Free trial", values: sorted.map((p) => (p.trial?.days ? `${p.trial.days} days` : false)) },
+  ];
+  const switchable = FEATURE_KEYS.filter((k) => !FEATURES[k].core && sorted.some((p) => p.features.includes(k)));
+  const features: CompareRow[] = [
+    { label: "Batches, daily log, stock, sales, invoices, expenses and reports", values: sorted.map(() => true) },
+    ...switchable.map((k) => ({ label: FEATURES[k].label, values: sorted.map((p) => p.features.includes(k)) })),
+  ];
+  return { plans: sorted.map((p) => ({ key: p.key, name: p.name })), limits, features };
 }

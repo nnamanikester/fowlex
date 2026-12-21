@@ -51,6 +51,34 @@ const TOUR = ["broilers", "stock-feed", "sales-invoices", "payments-wallet", "re
   .map(jobBySlug)
   .filter((j) => j !== null);
 
+/** What goes wrong on a farm without its numbers, in the farmer's words, and what Fowlex changes. */
+export const PAINS = [
+  {
+    pain: "The feed ran out on Sunday and nobody told me.",
+    fix: "The store counts itself down as the farm hands log, and warns you before anything runs short.",
+  },
+  {
+    pain: "The count is off by twenty birds, and nobody knows why.",
+    fix: "Every death, cull and sale is logged by the person who saw it, so the flock has to add up.",
+  },
+  {
+    pain: "Feed and eggs went out below my price.",
+    fix: "Your price list fills in every sale, and every sale, bag and tray that leaves the store is on record.",
+  },
+  {
+    pain: "A buyer still owes me from two batches ago.",
+    fix: "Every invoice carries its due date, reminders go out, and you see who owes what at a glance.",
+  },
+  {
+    pain: "The batch is sold. Did it make money?",
+    fix: "Each batch's profit, with its chicks, feed and drugs and its fair share of the wages and diesel.",
+  },
+  {
+    pain: "I only trust the numbers when I'm standing on the farm.",
+    fix: "The whole farm on your phone, wherever you are, with each person seeing only their part.",
+  },
+] as const;
+
 const CHAIN = [
   { what: "You sell 200 birds to a restaurant.", then: "" },
   { what: "The flock goes down by 200.", then: "Its numbers, its feed per bird and its profit move with it." },
@@ -92,10 +120,10 @@ export default function SiteHome() {
       <section className="s-home-hero" aria-labelledby="hero-title">
         <div className="s-wrap s-home-hero-grid">
           <div className="s-hero-copy">
-            <h1 id="hero-title">Every bird, bag and naira, counted.</h1>
+            <h1 id="hero-title">Know where every bird, bag and naira went.</h1>
             <p className="s-hero-lede">
-              Fowlex runs a poultry business from any phone: the daily log, the store, sales and invoices, payments,
-              staff and the profit of every batch, in one place and in naira.
+              Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
+              see the birds, the feed, the sales and the money as it happens, from wherever you are.
             </p>
             <div className="s-actions">
               <a className="s-btn s-btn-go" href={signUpUrl()}>
@@ -108,7 +136,7 @@ export default function SiteHome() {
             <ul className="s-hero-ticks">
               <li>Start with a free trial</li>
               <li>Your records stay yours</li>
-              <li>Set up one question at a time</li>
+              <li>We set it up with you</li>
             </ul>
           </div>
           <ProductShot
@@ -150,6 +178,26 @@ export default function SiteHome() {
             </span>
           </li>
         </ul>
+      </section>
+
+      <section className="s-section s-pains" aria-labelledby="pains-title">
+        <div className="s-wrap">
+          <h2 className="s-h2" id="pains-title">
+            You know what you spent. Do you know what you made?
+          </h2>
+          <p className="s-intro">
+            Most farms run on an exercise book, a WhatsApp group and the owner&apos;s memory. It works, until the day it
+            doesn&apos;t.
+          </p>
+          <ul className="s-pain-list">
+            {PAINS.map((p) => (
+              <li key={p.pain}>
+                <p className="s-pain">&ldquo;{p.pain}&rdquo;</p>
+                <p>{p.fix}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       <section className="s-section s-tour" id="tour" aria-labelledby="tour-title">
@@ -298,9 +346,11 @@ export default function SiteHome() {
         <div className="s-wrap s-close-grid">
           <div>
             <h2 className="s-h2" id="close-title">
-              Start with one farm. Grow to many.
+              Your farm is your livelihood. Run it on numbers you can trust.
             </h2>
-            <p className="s-intro">Try it free with your own batches, and keep everything you record.</p>
+            <p className="s-intro">
+              Try it free with your own batches, with us beside you to set it up. Everything you record stays yours.
+            </p>
           </div>
           <div className="s-actions">
             <a className="s-btn s-btn-go" href={signUpUrl()}>

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import SiteHome, { DAY, PlansTeaser } from "./page";
+import SiteHome, { DAY, PAINS, PlansTeaser } from "./page";
 import type { PublicPlan } from "@/lib/plans/service";
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -17,9 +17,22 @@ describe("the site's home", () => {
 
   it("leads with what Fowlex is, on the real product", () => {
     render(<SiteHome />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Every bird, bag and naira, counted.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Know where every bird, bag and naira went.");
     expect(screen.getByAltText(/^The overview of a poultry farm/)).toBeTruthy();
     expect(screen.getByAltText(/^Sell now on a phone/)).toBeTruthy();
+  });
+
+  it("names the farmer's own problems, each with what Fowlex changes", () => {
+    render(<SiteHome />);
+    const pains = screen
+      .getByRole("heading", { name: "You know what you spent. Do you know what you made?" })
+      .closest("section")!;
+    const items = within(pains).getAllByRole("listitem");
+    expect(items).toHaveLength(PAINS.length);
+    expect(items[0].textContent).toBe(`“${PAINS[0].pain}”${PAINS[0].fix}`);
+    expect(
+      screen.getByRole("heading", { name: "Your farm is your livelihood. Run it on numbers you can trust." }),
+    ).toBeTruthy();
   });
 
   it("tours every job with tabs that work without script, each leading to its page", () => {

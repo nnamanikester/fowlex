@@ -80,6 +80,8 @@ export const RULES = {
   portalPayAccount: rule("portal-pay:account", 20, TEN_MINUTES, "That's a lot of payments started."),
   /** Messages to Fowlex's support, from one address. */
   helpContactIp: rule("help-contact:ip", 20, HOUR, "You've sent us a lot of messages."),
+  /** fowlex.com's contact form (a walkthrough, a question), from one address. */
+  siteEnquiryIp: rule("site-enquiry:ip", 5, HOUR, "You've sent us a few messages already. We'll be in touch."),
   /** The console: wrong passwords and codes from one address. */
   consoleSignInIp: rule("console-sign-in:ip", 10, TEN_MINUTES, "That's a lot of wrong tries from here."),
 } as const satisfies Record<string, Rule>;
