@@ -85,6 +85,7 @@ schema.index({ slug: 1 }, { unique: true });
 schema.index({ status: 1, createdAt: -1 });
 // The console's Businesses list: by name, in each view (src/lib/admin/businesses.ts).
 schema.index({ name: 1 });
+schema.index({ createdAt: 1 });
 schema.index({ status: 1, name: 1 });
 schema.index({ "health.lastCharge": 1, name: 1 });
 schema.index({ "health.useFalling": 1, name: 1 });

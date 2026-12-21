@@ -151,6 +151,33 @@ describe("the console's businesses list (plan step 7.2)", () => {
     await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=trialing", { scroll: false }));
   });
 
+  it("sorts the whole list on the server from the headers it can, and exports everything that matches", async () => {
+    nav.query = "view=at_risk&q=harb&sort=joined&dir=desc&page=2";
+    const asked = server(ROWS, 120);
+    render(<BusinessList />);
+    await waitFor(() =>
+      expect(asked).toEqual(["/api/businesses?view=at_risk&q=harb&sort=joined&dir=desc&page=2&size=50"]),
+    );
+    const table = await screen.findByRole("table", { name: "Businesses" });
+    // Only what the database orders can be sorted: name and when it joined, not worked-out columns.
+    expect(within(table).getByRole("button", { name: /Business/ })).toBeTruthy();
+    expect(within(table).queryByRole("button", { name: /Monthly/ })).toBeNull();
+    expect(within(table).queryByRole("button", { name: /Health/ })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: /Business/ }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/businesses?view=at_risk&q=harb&sort=name", {
+      scroll: false,
+    });
+    // The export is the server's: every business in the view, search and order, not this page.
+    const links: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      links.push(`${this.getAttribute("href")} ${this.download}`);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Export CSV/ }));
+    expect(links).toEqual([
+      "/api/businesses/export?view=at_risk&q=harb&sort=joined&dir=desc fowlex-businesses.csv",
+    ]);
+  });
+
   it("says what went wrong when the list can't be read", async () => {
     vi.stubGlobal(
       "fetch",

@@ -95,7 +95,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Owner",
     cell: (b) => b.owner?.name ?? <span className="text-fg-subtle">None</span>,
-    sortValue: (b) => b.owner?.name ?? "",
     csv: (b) => (b.owner ? `${b.owner.name} <${b.owner.email}>` : ""),
     defaultHidden: true,
   },
@@ -103,7 +102,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     id: "plan",
     header: "Plan",
     cell: (b) => b.plan?.name ?? <span className="text-fg-subtle">None</span>,
-    sortValue: (b) => b.plan?.name ?? "",
     csv: (b) => b.plan?.name ?? "",
     hideBelow: "md",
   },
@@ -122,7 +120,6 @@ const COLUMNS: Column<BusinessRow>[] = [
         )}
       </span>
     ),
-    sortValue: (b) => b.subscription?.status ?? "",
     csv: (b) => [b.status, b.subscription?.status ?? "none"].join(" / "),
   },
   {
@@ -130,7 +127,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Farms",
     cell: (b) => b.farms,
-    sortValue: (b) => b.farms,
     csv: (b) => b.farms,
     align: "right",
     hideBelow: "lg",
@@ -140,7 +136,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "People",
     cell: (b) => b.people,
-    sortValue: (b) => b.people,
     csv: (b) => b.people,
     align: "right",
     hideBelow: "lg",
@@ -150,7 +145,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Last active",
     cell: (b) => lastSeen(b.lastActiveAt),
-    sortValue: (b) => b.lastActiveAt ?? "",
     csv: (b) => b.lastActiveAt ?? "",
     hideBelow: "md",
   },
@@ -158,7 +152,6 @@ const COLUMNS: Column<BusinessRow>[] = [
     id: "mrr",
     header: "Monthly",
     cell: (b) => formatNaira(b.mrrKobo),
-    sortValue: (b) => b.mrrKobo,
     csv: (b) => b.mrrKobo / 100,
     align: "right",
     total: (rows) => formatNaira(rows.reduce((s, r) => s + r.mrrKobo, 0)),
@@ -169,8 +162,16 @@ const COLUMNS: Column<BusinessRow>[] = [
     onPhone: false,
     header: "Trial ends",
     cell: (b) => (b.subscription?.status === "trialing" ? day(b.subscription.trialEndsAt) : ""),
-    sortValue: (b) => (b.subscription?.status === "trialing" ? (b.subscription.trialEndsAt ?? "") : ""),
     csv: (b) => (b.subscription?.status === "trialing" ? (b.subscription.trialEndsAt ?? "") : ""),
+    defaultHidden: true,
+  },
+  {
+    id: "joined",
+    onPhone: false,
+    header: "Joined",
+    cell: (b) => day(b.createdAt),
+    sortValue: (b) => b.createdAt ?? "",
+    csv: (b) => b.createdAt ?? "",
     defaultHidden: true,
   },
   {
@@ -188,13 +189,14 @@ const COLUMNS: Column<BusinessRow>[] = [
       ) : (
         <span className="text-fg-subtle">Fine</span>
       ),
-    sortValue: (b) => b.health.length,
     csv: (b) => b.health.map((h) => HEALTH[h]).join("; ") || "Fine",
   },
 ];
 
 /** Rows a page. */
 export const PAGE_SIZE = 50;
+/** The columns the server sorts the whole list by (src/lib/admin/businesses.ts DIRECTORY_SORTS). */
+const SORTS = ["name", "joined"];
 
 /**
  * Every business on Fowlex (plan step 7.2): views (All, Past due, On trial, At risk, Suspended)
@@ -216,9 +218,15 @@ export function BusinessList() {
   }, [params]);
   const q = params.get("q")?.trim() ?? "";
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  // The order the whole list is sorted by, on the server: a column the database can order.
+  const sort = SORTS.includes(params.get("sort") ?? "") ? params.get("sort")! : "";
+  const dir = sort && params.get("dir") === "desc" ? "desc" : sort ? "asc" : "";
+  const order = React.useMemo((): Record<string, string> => (sort ? { sort, dir } : {}), [sort, dir]);
+  const asked = new URLSearchParams({ ...filters, ...(q && { q }), ...order }).toString();
   const key = new URLSearchParams({
     ...filters,
     ...(q && { q }),
+    ...order,
     ...(page > 1 && { page: String(page) }),
     size: String(PAGE_SIZE),
   }).toString();
@@ -250,8 +258,8 @@ export function BusinessList() {
     [router, path],
   );
   const go = React.useCallback(
-    (next: Record<string, string | undefined>) => apply({ ...filters, ...(q && { q }), ...next }),
-    [apply, filters, q],
+    (next: Record<string, string | undefined>) => apply({ ...filters, ...(q && { q }), ...order, ...next }),
+    [apply, filters, q, order],
   );
   React.useEffect(() => {
     if (search.trim() === q) return;
@@ -268,7 +276,7 @@ export function BusinessList() {
       <SavedViews
         storageKey="businesses"
         current={filters}
-        onApply={(f) => apply({ ...f, ...(q && { q }) })}
+        onApply={(f) => apply({ ...f, ...(q && { q }), ...order })}
         views={[
           { id: "all", label: "All", filters: {}, count: counts?.all },
           { id: "past_due", label: "Past due", filters: { view: "past_due" }, count: counts?.past_due },
@@ -290,7 +298,9 @@ export function BusinessList() {
             onRowClick={(b) => router.push(`/businesses/${b.id}`)}
             filtered={Object.keys(filters).length > 0 || !!q}
             pageSize={PAGE_SIZE}
-            csv={{ filename: "fowlex-businesses" }}
+            csv={{ filename: "fowlex-businesses", href: `/api/businesses/export${asked ? `?${asked}` : ""}` }}
+            sort={{ id: sort || "name", dir: dir === "desc" ? "desc" : "asc" }}
+            onSort={(next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined })}
             toolbar={
               <>
                 <label className="relative block min-w-0 flex-1 sm:max-w-xs">

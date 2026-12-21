@@ -39,6 +39,8 @@ type Desk = {
 };
 /** Rows a page. */
 export const PAGE_SIZE = 50;
+/** The columns the server sorts the whole list by (src/lib/billing/desk.ts DESK_SORTS). */
+const SORTS = ["business", "status", "next"];
 const FILTER_KEYS = [
   "view",
   "q",
@@ -118,8 +120,14 @@ export function SubscriptionsDesk({
   const tab = params.get("tab") === "forecast" ? "forecast" : "list";
   const open = params.get("open");
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  // The order the whole list is sorted by, on the server: a column the database can order.
+  const sort = SORTS.includes(params.get("sort") ?? "") ? params.get("sort")! : "";
+  const dir = sort && params.get("dir") === "desc" ? "desc" : sort ? "asc" : "";
+  const order = React.useMemo((): Record<string, string> => (sort ? { sort, dir } : {}), [sort, dir]);
+  const asked = new URLSearchParams({ ...filters, ...order }).toString();
   const key = new URLSearchParams({
     ...filters,
+    ...order,
     ...(page > 1 && { page: String(page) }),
     size: String(PAGE_SIZE),
   }).toString();
@@ -155,6 +163,7 @@ export function SubscriptionsDesk({
       const query = new URLSearchParams();
       for (const [k, v] of Object.entries({
         ...filters,
+        ...order,
         ...(tab === "forecast" && { tab }),
         ...(open && { open }),
         ...(page > 1 && Object.keys(next).every((k) => k === "open") && { page: String(page) }),
@@ -163,7 +172,7 @@ export function SubscriptionsDesk({
         if (v) query.set(k, v);
       router.replace(query.size ? `${path}?${query}` : path, { scroll: false });
     },
-    [filters, tab, open, page, router, path],
+    [filters, order, tab, open, page, router, path],
   );
   React.useEffect(() => {
     if (search.trim() === q) return;
@@ -191,7 +200,6 @@ export function SubscriptionsDesk({
           {r.pending && <span className="block text-xs text-fg-muted">→ {r.pending} at renewal</span>}
         </span>
       ),
-      sortValue: (r) => r.plan.name,
       csv: (r) => `${r.plan.name} v${r.plan.version}`,
     },
     {
@@ -227,7 +235,6 @@ export function SubscriptionsDesk({
           )}
         </span>
       ),
-      sortValue: (r) => r.monthlyKobo,
       csv: (r) => r.monthlyKobo / 100,
       align: "right",
       total: (rows) => naira(rows.reduce((n, r) => n + r.monthlyKobo, 0)),
@@ -236,7 +243,6 @@ export function SubscriptionsDesk({
       id: "pays",
       header: "Each period",
       cell: (r) => <span className="num">{naira(r.totalKobo)}</span>,
-      sortValue: (r) => r.totalKobo,
       csv: (r) => r.totalKobo / 100,
       align: "right",
       hideBelow: "lg",
@@ -247,7 +253,7 @@ export function SubscriptionsDesk({
       header: "Next charge",
       cell: (r) =>
         r.status === "trialing" && r.trialEndsAt ? <span>Trial ends {day(r.trialEndsAt)}</span> : day(r.nextChargeAt),
-      sortValue: (r) => r.nextChargeAt ?? r.trialEndsAt ?? "",
+      sortValue: (r) => r.nextChargeAt ?? "",
       csv: (r) => r.nextChargeAt ?? "",
       hideBelow: "md",
     },
@@ -255,7 +261,6 @@ export function SubscriptionsDesk({
       id: "card",
       header: "Card",
       cell: (r) => (r.hasCard ? "On file" : <span className="text-fg-muted">None</span>),
-      sortValue: (r) => Number(r.hasCard),
       csv: (r) => (r.hasCard ? "yes" : "no"),
       hideBelow: "lg",
     },
@@ -364,8 +369,9 @@ export function SubscriptionsDesk({
                   filterCount={activeFilters.length}
                   pageSize={PAGE_SIZE}
                   filtered={Object.keys(filters).length > 0}
-                  csv={{ filename: "fowlex-subscriptions" }}
-                  initialSort={{ id: "business", dir: "asc" }}
+                  csv={{ filename: "fowlex-subscriptions", href: `/api/subscriptions/desk/export${asked ? `?${asked}` : ""}` }}
+                  sort={{ id: sort || "business", dir: dir === "desc" ? "desc" : "asc" }}
+                  onSort={(next) => go({ sort: next?.id, dir: next?.dir === "desc" ? "desc" : undefined })}
                   selectable={{
                     label: (r) => r.business,
                     actions: (rows, clear) => (

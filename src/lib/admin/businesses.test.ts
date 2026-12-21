@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
-import { businessDirectory, noteHealth, refreshHealth } from "./businesses";
+import { businessDirectory, businessesCsv, CSV_BATCH, noteHealth, refreshHealth } from "./businesses";
 import { companyMetrics } from "./metrics";
 import { periodRange } from "@/lib/analytics/period";
 import { listSubscriptions } from "@/lib/billing/admin";
@@ -301,6 +301,48 @@ describe("the businesses list in pages (7.12)", () => {
     // The row names its first owner.
     expect(found.rows[0].owner).toEqual({ name: "First Owner", email: "first.owner@farm.ng" });
     expect(found.total).toBe(1);
+  });
+
+  it("sorts the whole list by name or when each joined, either way, before paging", async () => {
+    const joined = (name: string, daysAgo: number) =>
+      BusinessModel.collection.insertOne({
+        name,
+        slug: name.toLowerCase(),
+        status: "active",
+        planId: null,
+        createdAt: ago(daysAgo),
+        deletedAt: null,
+      });
+    await joined("Baobab", 3);
+    await joined("Acacia", 1);
+    await joined("Cedar", 2);
+    const names = async (query: Parameters<typeof businessDirectory>[0]) =>
+      (await businessDirectory(query, NOW)).rows.map((r) => r.name);
+    expect(await names({ sort: "name", dir: "desc", size: 2 })).toEqual(["Cedar", "Baobab"]);
+    expect(await names({ sort: "joined", size: 2 })).toEqual(["Baobab", "Cedar"]);
+    expect(await names({ sort: "joined", dir: "desc", page: 2, size: 2 })).toEqual(["Baobab"]);
+  });
+
+  it("exports every business that matches as CSV, a batch at a time, in the list's order", async () => {
+    await BusinessModel.collection.insertMany(
+      Array.from({ length: CSV_BATCH + 10 }, (_, i) => ({
+        name: `Farm ${String(i).padStart(4, "0")}`,
+        slug: `farm-${i}`,
+        status: i % 2 ? "active" : "suspended",
+        planId: null,
+        createdAt: ago(1),
+        deletedAt: null,
+      })),
+    );
+    const all = await businessesCsv({ sort: "name", dir: "desc" }, NOW);
+    expect(all.rows).toBe(CSV_BATCH + 10);
+    const lines = all.csv.trim().split("\r\n");
+    expect(lines).toHaveLength(CSV_BATCH + 11);
+    expect(lines[0]).toContain('"Business","Short name"');
+    expect(lines[1]).toContain(`"Farm ${String(CSV_BATCH + 9).padStart(4, "0")}"`);
+    // The view and search apply: only the suspended ones whose name matches.
+    const some = await businessesCsv({ view: "suspended", q: "farm 00" }, NOW);
+    expect(some.rows).toBe(50);
   });
 
   it("opens the first page of 10,000 businesses, with their health, in under a second", async () => {

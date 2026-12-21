@@ -21,7 +21,8 @@ import { REASON_MIN } from "@/lib/admin/audit";
 import { consoleTitle } from "@/lib/admin/business-profile";
 import { HttpError } from "@/lib/auth/guard";
 import { connectDb } from "@/lib/db";
-import { PAGE_SIZE, type PageAsk, pagedOf, skipOf } from "@/lib/paging";
+import { toCsv } from "@/lib/csv";
+import { dirOf, PAGE_SIZE, type PageAsk, pagedOf, skipOf, type SortAsk } from "@/lib/paging";
 import { type PlanView, toPlanView } from "@/lib/plans/service";
 import { asPlatform } from "@/lib/tenancy/context";
 import { AdminAuditModel } from "@/models/admin-audit";
@@ -88,6 +89,12 @@ export type DeskFilters = {
   deal?: string;
   card?: string;
 };
+
+const FILTER_KEYS = ["view", "q", "plan", "version", "interval", "status", "from", "to", "min", "max", "deal", "card"] as const;
+
+/** The desk's view and filters from the address. */
+export const deskFilters = (params: URLSearchParams): DeskFilters =>
+  Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])));
 
 export type DeskRow = {
   businessId: string;
@@ -211,6 +218,117 @@ function rowOf(e: BookEntry): DeskRow {
   };
 }
 
+/** What the desk sorts by, each one the database orders: business name, status, next charge. */
+export const DESK_SORTS = ["business", "status", "next"] as const;
+export type DeskSort = (typeof DESK_SORTS)[number];
+export const DESK_ORDER: SortAsk<DeskSort> = { sort: "business", dir: "asc" };
+const SORT_FIELD: Record<Exclude<DeskSort, "business">, string> = { status: "status", next: "nextChargeAt" };
+
+export type DeskAsk = DeskFilters & Partial<PageAsk> & Partial<SortAsk<DeskSort>>;
+
+/** The plans, deals and settings it's priced with, and the queries for the filters and the view. */
+async function deskQuery(filters: DeskFilters, now: Date) {
+  const [versions, deals, settings] = await Promise.all([
+    PlanModel.find({}).lean(),
+    dealsInForce(now),
+    platformSettings(),
+  ]);
+  const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
+  const base = await matching(filters, { plans, deals, settings });
+  const view: DeskView = isView(filters.view) ? filters.view : "all";
+  return { plans, deals, settings, base, shown: and(base, VIEWS[view](now, deals)) };
+}
+
+/**
+ * The businesses of `limit` subscriptions from `skip`, in the order asked for over the whole list
+ * (by business name unless asked), `_id` last so the order never shifts between pages.
+ */
+async function pageOf(shown: Filter, order: Partial<SortAsk<DeskSort>>, skip: number, limit: number) {
+  const sort = order.sort ?? DESK_ORDER.sort;
+  const dir = dirOf(order.dir ?? DESK_ORDER.dir);
+  if (sort === "business") {
+    const ids = await SubscriptionModel.distinct("businessId", shown);
+    const page = await BusinessModel.find({ _id: { $in: ids } }, { _id: 1 })
+      .sort({ name: dir, _id: dir })
+      .skip(skip)
+      .limit(limit)
+      .lean();
+    return page.map((b) => b._id as Types.ObjectId);
+  }
+  const page = await SubscriptionModel.find(shown, { businessId: 1 })
+    .sort({ [SORT_FIELD[sort]]: dir, _id: dir })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+  return page.map((s) => s.businessId as Types.ObjectId);
+}
+
+/** Those businesses' subscriptions as the desk lists them, priced now, in the same order. */
+async function rowsFor(businessIds: Types.ObjectId[], now: Date) {
+  const book = new Map((await subscriptionBook(now, { businessIds })).map((e) => [e.businessId, e]));
+  return businessIds.flatMap((id) => {
+    const e = book.get(String(id));
+    return e ? [rowOf(e)] : [];
+  });
+}
+
+/** Rows of the CSV read at once. */
+export const CSV_BATCH = 500;
+
+/**
+ * Every subscription that matches the desk's view and filters, in its order, as CSV (the
+ * console's Export): read and priced `CSV_BATCH` at a time. Returns the file and how many rows.
+ */
+export async function subscriptionsCsv(filters: DeskAsk = {}, now = new Date()) {
+  await connectDb();
+  return asPlatform(async () => {
+    const { shown } = await deskQuery(filters, now);
+    const lines: (string | number)[][] = [];
+    for (let skip = 0; ; skip += CSV_BATCH) {
+      const ids = await pageOf(shown, filters, skip, CSV_BATCH);
+      for (const r of await rowsFor(ids, now)) lines.push(csvLine(r));
+      if (ids.length < CSV_BATCH) break;
+    }
+    return { csv: toCsv(CSV_HEADER, lines), rows: lines.length };
+  });
+}
+
+/** The CSV's columns, the desk's own. */
+export const CSV_HEADER = [
+  "Business",
+  "Plan",
+  "Version",
+  "Status",
+  "Paused",
+  "Cancelling",
+  "Interval",
+  "Farms",
+  "A month (₦)",
+  "Each period (₦)",
+  "Next charge",
+  "Trial ends",
+  "Card",
+  "Deal",
+  "At renewal",
+];
+const csvLine = (r: DeskRow) => [
+  r.business,
+  r.plan.name,
+  r.plan.version,
+  r.status,
+  r.paused ? "yes" : "no",
+  r.cancelAtPeriodEnd ? "yes" : "no",
+  r.interval,
+  r.farms,
+  r.monthlyKobo / 100,
+  r.totalKobo / 100,
+  r.nextChargeAt ?? "",
+  r.trialEndsAt ?? "",
+  r.hasCard ? "yes" : "no",
+  r.deal ? `${r.deal.kind === "percent" ? `${r.deal.value}%` : `₦${r.deal.value / 100}`} off` : "",
+  r.pending ?? "",
+];
+
 type Group = {
   _id: {
     planId: Types.ObjectId;
@@ -230,27 +348,19 @@ type Group = {
  * to filter by. Filtered, counted and paged in the database: only the page's rows are priced one by
  * one; the strip prices each plan version, interval, farms and deal there are once.
  */
-export async function subscriptionDesk(filters: DeskFilters & Partial<PageAsk> = {}, now = new Date()) {
+export async function subscriptionDesk(filters: DeskAsk = {}, now = new Date()) {
   const ask: PageAsk = { page: filters.page ?? 1, size: filters.size ?? PAGE_SIZE };
   await connectDb();
   return asPlatform(async () => {
-    const [versions, deals, settings] = await Promise.all([
-      PlanModel.find({}).lean(),
-      dealsInForce(now),
-      platformSettings(),
-    ]);
-    const plans = new Map(versions.map((p) => [String(p._id), toPlanView(p as Parameters<typeof toPlanView>[0])]));
-    const base = await matching(filters, { plans, deals, settings });
-    const view: DeskView = isView(filters.view) ? filters.view : "all";
-    const shown = and(base, VIEWS[view](now, deals));
+    const { plans, deals, settings, base, shown } = await deskQuery(filters, now);
     const dealt = [...deals.keys()].map(oid);
-    const [counts, ids, groups, onPlans] = await Promise.all([
+    const [counts, total, groups, onPlans] = await Promise.all([
       Promise.all(
         (Object.keys(VIEWS) as DeskView[]).map(
           async (v) => [v, await SubscriptionModel.countDocuments(and(base, VIEWS[v](now, deals)))] as const,
         ),
       ),
-      SubscriptionModel.distinct("businessId", shown),
+      SubscriptionModel.countDocuments(shown),
       SubscriptionModel.aggregate<Group>([
         { $match: shown },
         {
@@ -269,21 +379,7 @@ export async function subscriptionDesk(filters: DeskFilters & Partial<PageAsk> =
       ]),
       SubscriptionModel.distinct("planId"),
     ]);
-    const page = await BusinessModel.find({ _id: { $in: ids } }, { _id: 1 })
-      .sort({ name: 1, _id: 1 })
-      .skip(skipOf(ask))
-      .limit(ask.size)
-      .lean();
-    const book = new Map(
-      (await subscriptionBook(now, { businessIds: page.map((b) => b._id as Types.ObjectId) })).map((e) => [
-        e.businessId,
-        e,
-      ]),
-    );
-    const rows = page.flatMap((b) => {
-      const e = book.get(String(b._id));
-      return e ? [rowOf(e)] : [];
-    });
+    const rows = await rowsFor(await pageOf(shown, filters, skipOf(ask), ask.size), now);
 
     const strip = { subscriptions: 0, paying: 0, mrrKobo: 0, trialing: 0 };
     for (const { _id: g, n } of groups) {
@@ -311,7 +407,7 @@ export async function subscriptionDesk(filters: DeskFilters & Partial<PageAsk> =
       byKey.set(p.key, entry);
     }
     return {
-      ...pagedOf(rows, ids.length, ask),
+      ...pagedOf(rows, total, ask),
       counts: Object.fromEntries(counts) as Record<DeskView, number>,
       strip: {
         ...strip,
