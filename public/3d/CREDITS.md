@@ -12,6 +12,15 @@ MIT, CC-BY (credited on the site), or made by Fowlex.
 | `farm.glb`                            | The farm kit (9.8, detail pass 9.9b): two houses of 3 m bays, gables, aprons, ground, paths, puddles, instanced scatter, office, store, generator shed, water tank, wall and gate, trees, and the farm's small things | Modelled by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/farm-kit.py`), coloured from the palette atlas, ambient occlusion baked in Cycles (`bake.py`), compressed with gltf-transform (meshopt, ETC1S KTX2, GPU instancing), 21 Dec 2026. No library assets. | Fowlex  |
 | `birds.glb`, `egg.glb`, `props/*.glb` | Kit 2 (9.9): chick, grower, broiler and layer with Idle, Peck and Walk; the hero egg and its Hatch clip; an egg tray, a plastic egg crate, a feed bag, a tube feeder, a bell drinker and a pickup                     | Modelled, rigged and animated by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/birds.py`, `egg.py`, `props.py`), coloured from the palette atlas, light baked in Cycles (`bake-objects.py`), compressed with gltf-transform, 20 Dec 2026. No library assets.   | Fowlex  |
 
+## Served on the site (`public/marketing`, 9.2)
+
+Stills of the farm kit, shown on fowlex.com until its 3D arrives.
+
+| File                                                                           | What it is                                                           | Source and steps                                                                                  | Licence |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
+| `farm-golden-1440.webp`                                                        | The home page's hero: the houses at golden hour                      | The look-dev render of `farm.glb` (`design/site/look-dev/before-hero-1440x900.webp`), 20 Dec 2026 | Fowlex  |
+| `farm-dawn.webp`, `farm-noon.webp`, `farm-golden-mood.webp`, `farm-night.webp` | The farm at four times of day: the home page's day, About, the close | The 9.7 blockout renders (`design/site/moods/`), resized to 1200 × 750 WebP                       | Fowlex  |
+
 ## Not served
 
 | File                             | What it is                                                                    | Source and steps                                                                                                                                                                                                                                                                                  | Licence                                       |

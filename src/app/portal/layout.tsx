@@ -8,6 +8,7 @@ import { paletteFor } from "@/lib/brand/palette";
 import { loadEntitlements, loadSettings } from "@/lib/page-data";
 import { allows } from "@/lib/plans/entitlements";
 import { appNameOf } from "@/lib/settings/rules";
+import { Providers } from "@/providers";
 
 /** The portal's tabs carry the business's name ("Customer portal · Green Acres"), not Fowlex's. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,16 +21,18 @@ export async function generateMetadata(): Promise<Metadata> {
 /** The customer portal: its own plain frame, away from the farm's dashboard. */
 export default function PortalLayout({ children }: LayoutProps<"/portal">) {
   return (
-    <div className="min-h-dvh bg-canvas">
-      <Suspense>
-        <PortalBrand />
-      </Suspense>
-      <main id="main" className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8 sm:py-12">
+    <Providers>
+      <div className="min-h-dvh bg-canvas">
         <Suspense>
-          <PortalOpen>{children}</PortalOpen>
+          <PortalBrand />
         </Suspense>
-      </main>
-    </div>
+        <main id="main" className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8 sm:py-12">
+          <Suspense>
+            <PortalOpen>{children}</PortalOpen>
+          </Suspense>
+        </main>
+      </div>
+    </Providers>
   );
 }
 

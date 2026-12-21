@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Urbanist } from "next/font/google";
 
-import { Providers } from "@/providers";
 import "./globals.css";
 
 /** The Pickriders pair: Urbanist for the interface (tabular figures for money), Geist Mono for codes. */
 const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--font-urbanist" });
-const geistMono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "--font-geist-mono" });
+// Codes only (invoice numbers, references): loaded when a page uses it, never preloaded, so pages
+// without codes (the marketing site) don't wait for it.
+const geistMono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "--font-geist-mono", preload: false });
 
 export const metadata: Metadata = {
   title: { default: "Fowlex", template: "%s · Fowlex" },
@@ -27,12 +28,15 @@ export const viewport: Viewport = {
   ],
 };
 
+/**
+ * The frame every page shares: fonts and the document. The app's client-side providers (theme,
+ * server state, toasts) are in each of its sections' layouts, so the marketing site (src/app/site)
+ * ships none of them.
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${urbanist.variable} ${geistMono.variable}`} suppressHydrationWarning>
-      <body>
-        <Providers>{children}</Providers>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

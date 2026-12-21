@@ -1,0 +1,626 @@
+/*
+ * fowlex.com's own look (9.2), apart from the app's tokens: the farm's colours from the 3D palette
+ * (design/site/palette.png). Laterite earth and Harmattan sky behind, Fowlex charcoal for words,
+ * comb red for the one button that starts something. Urbanist throughout, as in the app. Always
+ * light: the site is the farm in daylight, whatever the phone's setting.
+ */
+.site {
+  --s-ink: #0e212a; /* Fowlex charcoal */
+  --s-ink-soft: #3d4c52; /* 9.3:1 on paper */
+  --s-paper: #fbf6ee; /* Fowlex cream */
+  --s-sky: #efe0c8; /* Harmattan haze */
+  --s-earth: #9c4321; /* laterite, deep enough for cream text (5.9:1) */
+  --s-earth-light: #c86a3e;
+  --s-savanna: #3d5a2b;
+  --s-comb: #ba2234; /* comb red: Start free only */
+  --s-comb-hover: #9e1b2b;
+  --s-line: #e3d6c2;
+  --s-measure: 66ch;
+  --s-gutter: clamp(1rem, 4vw, 2.5rem);
+
+  color-scheme: light;
+  min-height: 100dvh;
+  background: var(--s-paper);
+  color: var(--s-ink);
+  font-family: var(--font-urbanist), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  font-feature-settings: "tnum" 0;
+}
+.site a {
+  color: inherit;
+}
+.site :focus-visible {
+  outline: 3px solid var(--s-ink);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.s-wrap {
+  width: min(100% - 2 * var(--s-gutter), 72rem);
+  margin-inline: auto;
+}
+.s-skip {
+  position: absolute;
+  left: -999px;
+  top: 0.5rem;
+  z-index: 50;
+  background: var(--s-ink);
+  color: var(--s-paper) !important;
+  padding: 0.5rem 0.875rem;
+  border-radius: 8px;
+}
+.s-skip:focus {
+  left: 0.5rem;
+}
+
+/* Buttons: comb red starts something; charcoal outline is the quiet way. */
+.s-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 1.375rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+.s-btn-go {
+  background: var(--s-comb);
+  color: #fff !important;
+}
+.s-btn-go:hover {
+  background: var(--s-comb-hover);
+}
+.s-btn-quiet {
+  box-shadow: inset 0 0 0 2px var(--s-ink);
+  color: var(--s-ink);
+}
+.s-btn-quiet:hover {
+  background: var(--s-ink);
+  color: var(--s-paper) !important;
+}
+.s-btn-small {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+}
+
+/* Header */
+.s-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--s-paper) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--s-line);
+}
+.s-header-row {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 4rem;
+}
+.s-logo {
+  display: inline-flex;
+  flex: none;
+}
+.s-nav {
+  display: none;
+  gap: 1.75rem;
+  margin-left: 1rem;
+}
+.s-nav a,
+.s-signin {
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 0.9375rem;
+}
+.s-nav a:hover,
+.s-signin:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.s-header-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.s-signin {
+  display: none;
+}
+.s-menu {
+  position: relative;
+}
+.s-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+}
+.s-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.s-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  width: min(18rem, calc(100vw - 2rem));
+  background: var(--s-paper);
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  padding: 0.5rem;
+  box-shadow: 0 18px 40px -18px rgb(14 33 42 / 0.35);
+  display: grid;
+}
+.s-menu-panel a {
+  padding: 0.75rem 0.875rem;
+  border-radius: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.s-menu-panel a:hover {
+  background: var(--s-sky);
+}
+@media (min-width: 52rem) {
+  .s-nav,
+  .s-signin {
+    display: flex;
+  }
+  .s-menu {
+    display: none;
+  }
+}
+
+/* Hero: the words in the Harmattan sky, the farm at golden hour rising beneath them. The one
+   moment that moves on load. */
+.s-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(#b8a69c, #c6ac96 70%);
+}
+.s-hero-copy {
+  position: relative;
+  z-index: 1;
+  padding-block: clamp(3rem, 9vw, 6.5rem) 0;
+}
+.s-hero h1 {
+  font-size: clamp(2.75rem, 8.6vw, 6.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  margin: 0;
+  max-width: 11ch;
+  text-wrap: balance;
+}
+.s-hero-lede {
+  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+  line-height: 1.45;
+  color: #24343b;
+  max-width: 33rem;
+  margin: 1.5rem 0 0;
+  text-wrap: pretty;
+}
+.s-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+.s-hero-img {
+  display: block;
+  width: 100%;
+  height: clamp(19rem, 62vw, 46rem);
+  margin-top: -3rem;
+  object-fit: cover;
+  object-position: 38% 70%;
+  mask-image: linear-gradient(transparent, #000 32%);
+}
+@media (min-width: 64rem) {
+  /* Wide screens: the words sit left in the sky, the houses run off to the right beneath them. */
+  .s-hero-img {
+    margin-top: -11rem;
+    height: 48rem;
+    object-position: 50% 62%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-hero-img {
+    animation: s-settle 1600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .s-hero-copy > * {
+    animation: s-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .s-hero-copy > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+  .s-hero-copy > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+}
+@keyframes s-settle {
+  from {
+    transform: translateY(2.5rem) scale(1.04);
+  }
+}
+@keyframes s-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Sections */
+.s-section {
+  padding-block: clamp(4rem, 10vw, 7.5rem);
+}
+.s-h2 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  margin: 0;
+  max-width: 20ch;
+  text-wrap: balance;
+}
+.s-intro {
+  font-size: 1.1875rem;
+  color: var(--s-ink-soft);
+  max-width: 40rem;
+  margin: 1rem 0 0;
+  text-wrap: pretty;
+}
+
+/* A day on the farm: a real sequence, so it carries the hour, and the farm's light moves with it. */
+.s-day {
+  list-style: none;
+  padding: 0;
+  margin: clamp(2.5rem, 6vw, 4rem) 0 0;
+  display: grid;
+  gap: clamp(3rem, 7vw, 4.5rem) 2rem;
+}
+.s-scene {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--s-sky);
+}
+.s-scene-img {
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.s-scene .s-phone {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: clamp(10rem, 42%, 14rem);
+  transform: translate(-50%, 34%);
+  border-radius: 2rem 2rem 0 0;
+  padding: 0.4rem 0.4rem 0;
+  background: var(--s-ink);
+  box-shadow: 0 -20px 50px -20px rgb(14 33 42 / 0.6);
+}
+.s-scene .s-phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 1.65rem 1.65rem 0 0;
+}
+.s-hour {
+  margin-top: 1.5rem;
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--s-earth);
+  font-variant-numeric: tabular-nums;
+}
+.s-moment h3 {
+  font-size: clamp(1.375rem, 2.6vw, 1.75rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin: 0.5rem 0 0;
+  font-weight: 800;
+}
+.s-moment p {
+  margin: 0.625rem 0 0;
+  color: var(--s-ink-soft);
+  max-width: 34rem;
+}
+@media (min-width: 52rem) {
+  .s-day {
+    grid-template-columns: 1fr 1fr;
+  }
+  /* The afternoon and night sit lower, so the eye walks the day in a zigzag. */
+  .s-moment:nth-child(even) {
+    margin-top: 6rem;
+  }
+}
+
+/* One tap records the rest: the laterite band. */
+.s-split {
+  display: grid;
+  gap: 1rem 4rem;
+}
+@media (min-width: 60rem) {
+  .s-split {
+    grid-template-columns: 5fr 6fr;
+    align-items: start;
+  }
+  .s-split .s-chain {
+    margin-top: 0;
+  }
+}
+.s-earth {
+  background: var(--s-earth);
+  color: var(--s-paper);
+}
+.s-earth .s-intro {
+  color: color-mix(in srgb, var(--s-paper) 92%, transparent);
+}
+.s-chain {
+  list-style: none;
+  padding: 0;
+  margin: 2.5rem 0 0;
+  display: grid;
+  gap: 0;
+  max-width: 46rem;
+}
+.s-chain li {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  padding: 1rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--s-paper) 30%, transparent);
+}
+.s-chain li:first-child {
+  border-top: 0;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+}
+.s-chain li span {
+  display: block;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--s-paper) 90%, transparent);
+  margin-top: 0.25rem;
+}
+
+/* Made for here: plain facts in two columns. */
+.s-facts {
+  display: grid;
+  gap: 2rem 3rem;
+  margin: 2.5rem 0 0;
+}
+.s-facts dt {
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.s-facts dd {
+  margin: 0.375rem 0 0;
+  color: var(--s-ink-soft);
+}
+@media (min-width: 44rem) {
+  .s-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The close: night on the farm. */
+.s-night {
+  position: relative;
+  isolation: isolate;
+  color: var(--s-paper);
+  background: var(--s-ink);
+  overflow: hidden;
+}
+.s-night-img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+.s-night .s-btn-quiet {
+  box-shadow: inset 0 0 0 2px var(--s-paper);
+  color: var(--s-paper);
+}
+.s-night .s-btn-quiet:hover {
+  background: var(--s-paper);
+  color: var(--s-ink) !important;
+}
+.s-night .s-intro {
+  color: color-mix(in srgb, var(--s-paper) 85%, transparent);
+}
+
+/* Plain pages (about, contact, security, legal) */
+.s-page {
+  padding-block: clamp(3rem, 8vw, 5.5rem);
+}
+.s-page h1 {
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  margin: 0;
+  max-width: 18ch;
+  text-wrap: balance;
+}
+.s-prose {
+  max-width: var(--s-measure);
+  margin-top: 2rem;
+}
+.s-prose > * + * {
+  margin-top: 1rem;
+}
+.s-prose h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 800;
+  margin-top: 2.5rem;
+}
+.s-prose h3 {
+  font-size: 1.1875rem;
+  font-weight: 800;
+  margin-top: 1.75rem;
+}
+.s-prose ul,
+.s-prose ol {
+  padding-left: 1.25rem;
+}
+.s-prose ul {
+  list-style: disc;
+}
+.s-prose ol {
+  list-style: decimal;
+}
+.s-prose li + li {
+  margin-top: 0.5rem;
+}
+.s-prose ul li::marker {
+  color: var(--s-earth);
+}
+.s-prose a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--s-earth-light);
+}
+/* A plain page with a picture beside it on wide screens (about). */
+.s-aside {
+  display: grid;
+  gap: 2.5rem;
+}
+.s-aside-img {
+  width: 100%;
+  height: auto;
+  border-radius: 28px;
+}
+@media (min-width: 64rem) {
+  .s-aside {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+    gap: 4rem;
+    align-items: start;
+  }
+  .s-aside-img {
+    position: sticky;
+    top: 6rem;
+    margin-top: 2rem;
+  }
+}
+.s-meta {
+  color: var(--s-ink-soft);
+  margin-top: 1rem;
+}
+.s-ways {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  max-width: 46rem;
+}
+.s-way {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 18px;
+  background: var(--s-sky);
+  text-decoration: none;
+}
+.s-way strong {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.s-way span {
+  color: var(--s-ink-soft);
+}
+.s-way-held {
+  min-height: 6.5rem;
+  visibility: hidden;
+}
+a.s-way:hover {
+  background: color-mix(in srgb, var(--s-sky) 70%, var(--s-earth-light));
+}
+@media (min-width: 44rem) {
+  .s-ways {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* WhatsApp, always to hand. */
+.s-whatsapp {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  background: #1f7a45; /* WhatsApp's green, darkened for white (5.4:1) */
+  color: #fff !important;
+  box-shadow: 0 12px 24px -10px rgb(14 33 42 / 0.5);
+}
+.s-whatsapp:hover {
+  background: #17603a;
+}
+
+/* Footer */
+.s-footer {
+  border-top: 1px solid var(--s-line);
+  padding-block: 3rem 2.5rem;
+  font-size: 0.9375rem;
+}
+.s-footer-cols {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.s-footer h2 {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  margin: 0 0 0.75rem;
+}
+.s-footer ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.s-footer a {
+  color: var(--s-ink-soft);
+  text-decoration: none;
+}
+.s-footer a:hover {
+  color: var(--s-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.s-trust {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--s-line);
+  color: var(--s-ink-soft);
+  display: grid;
+  gap: 0.25rem;
+}
+@media (min-width: 52rem) {
+  .s-footer-cols {
+    grid-template-columns: 2fr repeat(3, 1fr);
+  }
+}
