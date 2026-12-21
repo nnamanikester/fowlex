@@ -19,7 +19,7 @@ import { ServerPager } from "@/components/tables/server-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type AuthError, authRequest } from "@/lib/auth/client";
-import { countsNow, forgoneNow } from "@/lib/billing/deal-counts";
+import { countsNow } from "@/lib/billing/deal-counts";
 import type { DealRow } from "@/lib/billing/deal-desk";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,8 @@ type Desk = {
   size: number;
   total: number;
   counts: Record<string, number>;
+  /** The totals row, over every deal in the view and filters. */
+  sums: { forgoneMonthlyKobo: number; forgoneTotalKobo: number };
   strip: {
     active: number;
     forgoneMonthlyKobo: number;
@@ -108,6 +110,7 @@ export function DealsDesk({ canChange }: { canChange: boolean }) {
   const stale = !!loaded && loaded.key !== key;
   const refresh = () => setTurn((t) => t + 1);
 
+  const sums = data?.sums ?? { forgoneMonthlyKobo: 0, forgoneTotalKobo: 0 };
   const columns: Column<DealRow>[] = [
     {
       id: "business",
@@ -164,7 +167,7 @@ export function DealsDesk({ canChange }: { canChange: boolean }) {
       sortValue: (r) => r.forgoneMonthlyKobo,
       csv: (r) => r.forgoneMonthlyKobo / 100,
       align: "right",
-      total: (rows) => naira(forgoneNow(rows)),
+      total: () => naira(sums.forgoneMonthlyKobo),
     },
     {
       id: "total",
@@ -174,7 +177,7 @@ export function DealsDesk({ canChange }: { canChange: boolean }) {
       csv: (r) => r.forgoneTotalKobo / 100,
       align: "right",
       hideBelow: "lg",
-      total: (rows) => naira(rows.reduce((n, r) => n + r.forgoneTotalKobo, 0)),
+      total: () => naira(sums.forgoneTotalKobo),
     },
     {
       id: "by",

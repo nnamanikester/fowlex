@@ -236,6 +236,12 @@ describe("the Withdrawals desk", () => {
       risk: { high: 0, medium: 0, low: 1 },
     });
     expect(desk.strip.oldestHours).toBe(0);
+    // The totals row covers every withdrawal in the view, whatever page is shown; another view's are its own.
+    expect(desk.sums.amountKobo).toBe(N(10_000));
+    const past = await asAdmin(() => withdrawalDesk({ size: 5, page: 4 }, clock));
+    expect(past.rows).toEqual([]);
+    expect(past.sums.amountKobo).toBe(N(10_000));
+    expect((await asAdmin(() => withdrawalDesk({ view: "paid" }, clock))).sums.amountKobo).toBe(0);
     // Search by the business's name; an unknown view falls back to the queue; sizes are kept sane.
     const name = desk.rows[0].businessName;
     expect((await asAdmin(() => withdrawalDesk({ q: name.slice(0, 4) }, clock))).total).toBe(1);

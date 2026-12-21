@@ -247,6 +247,12 @@ export async function withdrawalDesk(
       page: at,
       size: pageSize,
       total,
+      // The table's totals row: every withdrawal in the view and search, not just the page.
+      sums: {
+        amountKobo: byStatus
+          .filter((s) => !statuses.length || statuses.includes(s._id))
+          .reduce((n, s) => n + s.kobo, 0),
+      },
       counts,
       strip: {
         decisions: counts.review,
