@@ -14,6 +14,7 @@ import { HelpArticleModel } from "@/models/help-article";
 import { SubscriptionModel } from "@/models/subscription";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { realFile } from "@/test/files";
 
 const session = vi.hoisted(() => ({ user: null as CurrentUser | null }));
 vi.mock("@/lib/auth/current-user", () => ({
@@ -66,7 +67,7 @@ describe("/api/help", () => {
 
   it("shows a guide's pictures to anyone signed in", async () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
-    const { url } = await storeHelpImage(new File([new Uint8Array([1])], "a.webp", { type: "image/webp" }));
+    const { url } = await storeHelpImage(realFile("image/webp", 16, "a.webp"));
     const id = url.split("/").pop()!;
     expect((await image(id)).status).toBe(401);
     session.user = actor({ role: "sales" });

@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ExpenseSheet } from "./expense-sheet";
+import { ExpensesBoard, ExpenseTable, type SpendProps } from "./expenses-board";
+import { readRange } from "@/lib/analytics/period";
+import type { ExpensePage, ExpenseView } from "@/lib/expenses/service";
+import { WorkspaceProvider } from "@/lib/workspace";
+
+const replace = vi.fn();
+const query = { params: "" };
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace }),
+  usePathname: () => "/expenses",
+  useSearchParams: () => new URLSearchParams(query.params),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
+
+beforeEach(() => {
+  query.params = "view=list";
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const FARMS = [
+  { id: "f1", name: "North site", state: "Ogun" },
+  { id: "f2", name: "South site", state: "Oyo" },
+];
+const inWorkspace = (ui: React.ReactNode, farms = FARMS) =>
+  render(
+    <WorkspaceProvider
+      me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }}
+      farms={farms}
+      farmId="f1"
+      allFarms
+      canSeeAll
+      batches={[]}
+    >
+      {ui}
+    </WorkspaceProvider>,
+  );
+
+const expense = (number: string, description: string, fields: Partial<ExpenseView> = {}) =>
+  ({
+    id: number,
+    number,
+    description,
+    farmId: "f1",
+    date: "2026-12-01",
+    category: "feed",
+    payeeName: "",
+    supplierId: null,
+    batchId: null,
+    lines: [],
+    amountKobo: 50_000,
+    method: "cash",
+    paymentStatus: "paid",
+    approval: "approved",
+    approvalNote: "",
+    paidOn: "2026-12-01",
+    notes: "",
+    receipt: null,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    ...fields,
+  }) as unknown as ExpenseView;
+
+const SPEND = {
+  categories: [
+    { key: "feed", name: "Feed" },
+    { key: "transport", name: "Transport" },
+  ],
+  suppliers: [],
+  items: [],
+  batches: [{ id: "b1", code: "B-2026-01" }],
+  today: "2026-12-02",
+  canWrite: true,
+  canPay: false,
+} as unknown as SpendProps;
+
+const page = (rows: ExpenseView[], fields: Partial<ExpensePage> = {}): ExpensePage => ({
+  rows,
+  total: rows.length,
+  page: 1,
+  size: 50,
+  amountKobo: rows.reduce((n, e) => n + e.amountKobo, 0),
+  used: { categories: ["feed"], batches: ["b1"] },
+  ...fields,
+});
+const table = (list: ExpensePage, farms = FARMS) =>
+  inWorkspace(<ExpenseTable list={list} props={SPEND} onOpen={vi.fn()} onSpend={vi.fn()} />, farms);
+const rows = () => [...screen.getByRole("table").querySelectorAll("tbody tr")].map((r) => r.textContent ?? "");
+const choose = async (filter: RegExp, option: RegExp) => {
+  fireEvent.click(screen.getByRole("button", { name: filter }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: option }));
+};
+
+describe("the expenses list, a page at a time", () => {
+  it("shows the server's page, the total of every match, and moves pages in the address", () => {
+    query.params = "view=list&show=owed";
+    table(page([expense("EX-1", "Fuel"), expense("EX-2", "Starter")], { total: 120, amountKobo: 9_000_000 }));
+    expect(rows()).toHaveLength(2);
+    expect(screen.getAllByText("₦90,000.00").length).toBeGreaterThan(0);
+    expect(screen.getByText("1–50")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&show=owed&page=2", { scroll: false });
+  });
+
+  it("keeps its filters in the address, from page 1", async () => {
+    query.params = "view=list&page=3";
+    table(page([expense("EX-1", "Fuel", { batchId: "b1" })]));
+    await choose(/^Show:/, /Owed/);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&show=owed", { scroll: false });
+    await choose(/^Category:/, /Feed/);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&category=feed", { scroll: false });
+    await choose(/^Batch:/, /B-2026-01/);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&inBatch=b1", { scroll: false });
+    await choose(/^Farm:/, /Whole business/);
+    expect(replace).toHaveBeenLastCalledWith("/expenses?view=list&farm=shared", { scroll: false });
+  });
+
+  it("shows the filters the address asks for, and only the period's categories", async () => {
+    query.params = "view=list&show=waiting&category=feed&farm=f2&q=fuel";
+    table(page([]));
+    expect(screen.getByRole("button", { name: "Show: Waiting for approval" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Category: Feed" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Farm: South site" })).toBeTruthy();
+    expect((screen.getByRole("searchbox", { name: "Search expenses" }) as HTMLInputElement).value).toBe("fuel");
+    expect(screen.getAllByText("Nothing matches these filters.").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Category: Feed" }));
+    expect(await screen.findByRole("menuitem", { name: /Feed/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Transport/ })).toBeNull();
+  });
+
+  it("says there are none in the period when nothing is filtered", () => {
+    table(page([]), FARMS.slice(0, 1));
+    expect(screen.getByText("No expenses in this period")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Farm:/ })).toBeNull();
+  });
+});
+
+describe("the Expenses page", () => {
+  it("opens the expense the address names, found on its own", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("[]")),
+    );
+    const opened = expense("EX-9", "Generator diesel");
+    inWorkspace(
+      <ExpensesBoard
+        {...SPEND}
+        list={page([expense("EX-1", "Fuel")])}
+        counted={[]}
+        waiting={[]}
+        open={opened}
+        period={readRange({}, "2026-12-02")}
+        view="list"
+      />,
+    );
+    expect(await screen.findByRole("dialog", { name: /Generator diesel/ })).toBeTruthy();
+    expect(rows().join()).not.toContain("Generator diesel");
+  });
+});
+
+describe("an expense after its transfer changes", () => {
+  it("reloads the expense itself, not the whole list", async () => {
+    const calls: string[] = [];
+    const pending = {
+      id: "p1",
+      expenseId: "EX-1",
+      reference: "r",
+      amountKobo: 50_000,
+      feeKobo: 0,
+      status: "pending",
+      recipient: { accountName: "Feed Mill", bankName: "GTBank", accountNumber: "0123456789" },
+      failure: "",
+      createdAt: "2026-12-01T09:00:00.000Z",
+      settledAt: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        calls.push(path);
+        if (path.startsWith("/api/expenses/EX-1/payouts?"))
+          return new Response(JSON.stringify({ rows: [pending], total: 1, page: 1, size: 10 }));
+        if (path === "/api/payouts/p1/check") return new Response(JSON.stringify({ ...pending, status: "success" }));
+        if (path === "/api/expenses/EX-1")
+          return new Response(JSON.stringify(expense("EX-1", "Fuel", { paymentStatus: "paid", method: "paystack" })));
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    inWorkspace(
+      <ExpenseSheet
+        expense={expense("EX-1", "Fuel", { paymentStatus: "paying", paidOn: null })}
+        categories={SPEND.categories}
+        suppliers={[]}
+        items={[]}
+        batches={[]}
+        canWrite
+        canPay
+        canApprove={false}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Check with Paystack/ }));
+    await waitFor(() => expect(calls).toContain("/api/expenses/EX-1"));
+    expect(calls).not.toContain("/api/expenses");
+  });
+});

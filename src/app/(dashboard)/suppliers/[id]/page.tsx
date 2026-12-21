@@ -6,7 +6,8 @@ import { SupplierDetail } from "./_components/supplier-detail";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { loadBatches, loadCategories, loadExpenses, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
+import { listExpenses } from "@/lib/expenses/service";
+import { loadBatches, loadCategories, loadItems, loadSuppliers, requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Supplier" };
 
@@ -26,7 +27,8 @@ async function Supplier({ params }: Pick<PageProps<"/suppliers/[id]">, "params">
   const { id } = await params;
   const [suppliers, expenses, items, batches, categories] = await Promise.all([
     loadSuppliers(user.businessId),
-    can(user.role, "expense.read") ? loadExpenses(user.businessId) : Promise.resolve([]),
+    // This supplier's purchases only.
+    can(user.role, "expense.read") ? listExpenses(user.businessId, { supplierId: id }) : Promise.resolve([]),
     loadItems(user.farmId),
     loadBatches(user.farmId),
     loadCategories(user.businessId),
@@ -37,7 +39,7 @@ async function Supplier({ params }: Pick<PageProps<"/suppliers/[id]">, "params">
     <SupplierDetail
       supplier={supplier}
       categories={categories}
-      expenses={expenses.filter((e) => e.supplierId === id)}
+      expenses={expenses}
       suppliers={suppliers}
       items={items}
       batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}

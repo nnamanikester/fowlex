@@ -11,7 +11,7 @@ import { pageAssets } from "@/lib/assets/service";
 import { PAGE_SIZE as ASSETS_A_PAGE } from "@/lib/paging";
 import { batchCosts } from "@/lib/batches/costs";
 import { listCategories } from "@/lib/expenses/categories-service";
-import { listExpenses, supplierBalances } from "@/lib/expenses/service";
+import { supplierBalances } from "@/lib/expenses/service";
 import { listHouses } from "@/lib/houses/service";
 import { listItems } from "@/lib/inventory/items";
 import { listMovements } from "@/lib/inventory/movements";
@@ -113,13 +113,6 @@ async function suppliersCached(businessId: string) {
 }
 
 export const loadSuppliers = PRODUCTION ? suppliersCached : (businessId: string) => listSuppliers(businessId);
-async function expensesCached(businessId: string) {
-  "use cache: private";
-  cacheLife("session");
-  return listExpenses(businessId);
-}
-
-export const loadExpenses = PRODUCTION ? expensesCached : (businessId: string) => listExpenses(businessId);
 
 async function balancesCached(businessId: string) {
   "use cache: private";

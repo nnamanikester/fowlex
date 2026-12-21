@@ -83,6 +83,7 @@ const NOT_A_LIST: Record<string, string> = {
   "dev/outbox": DEV,
   "dev/paystack/charge": DEV,
   "expense-categories": CHOICES,
+  "expenses/[id]": ONE,
   "expenses/[id]/pay": ONE,
   farms: OWN,
   "hatchery/settings/[id]/hatch-cost": ONE,
@@ -146,13 +147,6 @@ const NOT_YET: string[] = [
   "admin/treasury/fees",
   "admin/treasury/own",
   "admin/withdrawals",
-  "customers",
-  "expenses",
-  "invoices",
-  "invoices/[id]/payments",
-  "logs",
-  "sales",
-  "wallet/transactions",
 ];
 
 const API = join(process.cwd(), "src/app/api");

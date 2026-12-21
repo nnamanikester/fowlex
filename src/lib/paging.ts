@@ -40,7 +40,17 @@ export function pageOfQuery(
   query: Record<string, string | string[] | undefined>,
   { key = "page", size = PAGE_SIZE }: { key?: string; size?: number } = {},
 ): PageAsk {
-  const raw = query[key];
-  const n = Number(Array.isArray(raw) ? raw[0] : raw);
-  return { page: Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1, size: Math.min(size, PAGE_MAX) };
+  return { page: pageParam(query[key]), size: Math.min(size, PAGE_MAX) };
 }
+
+/** One value of a page's `searchParams` (the first when repeated), undefined when empty. */
+export const oneParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+/**
+ * The page a screen's address asks for (`searchParams.page`), for a server-rendered list: 1 when
+ * unsaid or not a whole number from 1 (a screen never refuses, it opens the first page).
+ */
+export const pageParam = (v: string | string[] | undefined) => {
+  const n = Number(oneParam(v));
+  return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1;
+};

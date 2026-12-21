@@ -15,6 +15,7 @@ import { sendFowlexTemplate } from "@/lib/emails/send";
 import { emailChangeCode, emailChangeNotice, passwordChanged } from "@/lib/emails/templates";
 import { isEmail } from "@/lib/onboarding/rules";
 import { phoneOf } from "@/lib/regions";
+import { isWhatItSays } from "@/lib/security/sniff";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
 import { AccountModel, emailConfirmed } from "@/models/account";
 import { EmailConfirmationModel } from "@/models/email-confirmation";
@@ -88,8 +89,10 @@ export async function setPhoto(accountId: string, file: unknown, now = new Date(
   if (!PHOTO_TYPES.includes(file.type)) throw new HttpError(400, "invalid", "Use a JPEG, PNG or WebP photo.", "photo");
   if (file.size > PHOTO_MAX_BYTES)
     throw new HttpError(413, "too_big", "That photo is too big. Try a smaller one.", "photo");
-  await connectDb();
   const bytes = Buffer.from(await file.arrayBuffer());
+  // The bytes must be the image the type says, so a photo can never be served back as a page.
+  if (!isWhatItSays(bytes, file.type)) throw new HttpError(400, "invalid", "That isn't a photo. Try another.", "photo");
+  await connectDb();
   await AccountModel.updateOne({ _id: accountId }, { photo: bytes, photoType: file.type, photoAt: now });
 }
 

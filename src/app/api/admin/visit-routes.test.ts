@@ -145,7 +145,7 @@ describe("looking as a business (plan step 7.4)", () => {
     };
     const before = await snapshot();
     const pages: [string, () => Promise<Response>][] = [
-      ["customers", () => listCustomers()],
+      ["customers", () => listCustomers(app("/api/customers"))],
       ["activity", () => activityFeed(app("/api/activity"))],
       ["expenses", () => listExpenses(app("/api/expenses"))],
       ["invoices", () => listInvoices(app("/api/invoices"))],

@@ -357,7 +357,7 @@ describe("required two-step for owners and finance", () => {
     const snoozed = keep(await later());
     expect(snoozed.status).toBe(200);
     expect(snoozed.headers.getSetCookie().join()).toMatch(/fowlex_two_step_later=1/);
-    expect((await listCustomers()).status).toBe(200);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(200);
 
     // The week is over.
     await AccountModel.updateOne({ _id: accountId }, { twoStepGraceUntil: new Date(Date.now() - 1000) });
@@ -365,12 +365,12 @@ describe("required two-step for owners and finance", () => {
     expect(
       (await (later as unknown as (r: Request) => Promise<Response>)(post("/api/account/two-step/later"))).status,
     ).toBe(409);
-    const refused = await listCustomers();
+    const refused = await listCustomers(new Request("https://app.fowlex.com/api/customers"));
     expect(refused.status).toBe(403);
     expect((await refused.json()).error.code).toBe("two_step_required");
     // Setting it up still works, and then everything does.
     await setUpAuthenticator();
-    expect((await listCustomers()).status).toBe(200);
+    expect((await listCustomers(new Request("https://app.fowlex.com/api/customers"))).status).toBe(200);
   });
 
   it("doesn't ask people who can't move money", async () => {

@@ -1,0 +1,77 @@
+import { createHmac } from "node:crypto";
+
+import { describe, expect, it } from "vitest";
+
+import { contentSecurityPolicy, securityHeaders } from "./headers";
+import { isWhatItSays, sniffType } from "./sniff";
+import { resendSignatureValid } from "@/lib/operations/service";
+import { realFile } from "@/test/files";
+
+const bytes = async (file: File) => new Uint8Array(await file.arrayBuffer());
+
+describe("what a file really is", () => {
+  it("knows photos and PDFs by their first bytes, whatever they're called", async () => {
+    for (const type of ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"])
+      expect(sniffType(await bytes(realFile(type)))).toBe(type);
+    expect(sniffType(await bytes(realFile("image/heif")))).toBe("image/heic");
+    expect(sniffType(new TextEncoder().encode("<html><script>alert(1)</script>"))).toBeNull();
+    expect(sniffType(new Uint8Array())).toBeNull();
+  });
+
+  it("refuses a file that isn't what it says", async () => {
+    expect(isWhatItSays(await bytes(realFile("image/png")), "image/png")).toBe(true);
+    expect(isWhatItSays(await bytes(realFile("image/heic")), "image/heif")).toBe(true);
+    expect(isWhatItSays(await bytes(realFile("image/png")), "image/jpeg")).toBe(false);
+    expect(isWhatItSays(new TextEncoder().encode("<svg onload=alert(1)>"), "image/png")).toBe(false);
+  });
+});
+
+describe("security headers", () => {
+  const header = (dev: boolean, key: string) => securityHeaders({ dev }).find((h) => h.key === key)?.value;
+
+  it("in production: HSTS, no framing, nosniff, a strict policy and few browser features", () => {
+    expect(header(false, "Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains");
+    expect(header(false, "X-Frame-Options")).toBe("DENY");
+    expect(header(false, "X-Content-Type-Options")).toBe("nosniff");
+    expect(header(false, "Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(header(false, "Permissions-Policy")).toContain("microphone=()");
+    const csp = header(false, "Content-Security-Policy")!;
+    for (const rule of [
+      "default-src 'self'",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ])
+      expect(csp).toContain(rule);
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("upgrade-insecure-requests");
+  });
+
+  it("in development: no HSTS, and what the dev server needs", () => {
+    expect(header(true, "Strict-Transport-Security")).toBeUndefined();
+    expect(contentSecurityPolicy({ dev: true })).toContain("'unsafe-eval'");
+    expect(contentSecurityPolicy({ dev: true })).toContain("ws:");
+  });
+});
+
+describe("Resend's delivery reports", () => {
+  const SECRET = `whsec_${Buffer.from("a-resend-secret").toString("base64")}`;
+  const signed = (body: string, at: number) => {
+    const signature = createHmac("sha256", Buffer.from("a-resend-secret"))
+      .update(`msg_1.${at}.${body}`)
+      .digest("base64");
+    return new Headers({ "svix-id": "msg_1", "svix-timestamp": String(at), "svix-signature": `v1,${signature}` });
+  };
+
+  it("are taken when signed just now, and refused as a replay when signed long ago or far ahead", () => {
+    const now = Date.parse("2026-12-20T10:00:00Z");
+    const at = now / 1000;
+    expect(resendSignatureValid("{}", signed("{}", at), SECRET, now)).toBe(true);
+    expect(resendSignatureValid("{}", signed("{}", at - 600), SECRET, now)).toBe(false);
+    expect(resendSignatureValid("{}", signed("{}", at + 600), SECRET, now)).toBe(false);
+    const garbled = signed("{}", at);
+    garbled.set("svix-timestamp", "soon");
+    expect(resendSignatureValid("{}", garbled, SECRET, now)).toBe(false);
+  });
+});

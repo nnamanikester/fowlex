@@ -15,7 +15,7 @@ import { ServerPager } from "@/components/tables/server-pager";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import type { AuditDetail, AuditRow } from "@/lib/admin/audit-search";
-import { auditSentence, deviceOf, recordPage, typeWords } from "@/lib/admin/audit-words";
+import { auditSentence, deviceOf, lineDiff, recordPage, typeWords } from "@/lib/admin/audit-words";
 import { actionLabel, LOGGED_ACTIONS, type LoggedAction } from "@/lib/admin/labels";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { presetRange } from "@/lib/dates";
@@ -488,50 +488,35 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
   );
 }
 
-/** The fields at the top level whose values differ. */
-function changedKeys(before: unknown, after: unknown) {
-  const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-  const a = obj(before);
-  const b = obj(after);
-  return new Set(
-    [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-      (k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null),
-    ),
-  );
-}
+const pretty = (value: unknown) => (value === null ? "" : JSON.stringify(value, null, 2));
 
-/** Before and after, side by side (stacked on a phone), each highlighted, the changed fields marked. */
+/**
+ * Before and after, side by side (stacked on a phone), each highlighted, with only the lines that
+ * changed marked: a line diff of the two, so an unchanged item inside a changed list stays plain.
+ */
 function Diff({ before, after }: { before: unknown; after: unknown }) {
-  const changed = changedKeys(before, after);
+  const was = pretty(before);
+  const now = pretty(after);
+  const { removed, added } = lineDiff(was ? was.split("\n") : [], now ? now.split("\n") : []);
   return (
     <section aria-label="Before and after" className="grid gap-3 md:grid-cols-2">
-      <JsonPane title="Before" value={before} changed={changed} tone="before" />
-      <JsonPane title="After" value={after} changed={changed} tone="after" />
+      <JsonPane title="Before" text={was} marked={removed} tone="before" />
+      <JsonPane title="After" text={now} marked={added} tone="after" />
     </section>
   );
 }
 
 function JsonPane({
   title,
-  value,
-  changed,
+  text,
+  marked,
   tone,
 }: {
   title: string;
-  value: unknown;
-  changed: Set<string>;
+  text: string;
+  marked: Set<number>;
   tone: "before" | "after";
 }) {
-  const text = value === null ? "" : JSON.stringify(value, null, 2);
-  // The top-level field each line belongs to, so a change marks all of its lines.
-  const lines: { line: string; marked: boolean }[] = [];
-  let field: string | null = null;
-  for (const line of text.split("\n")) {
-    const top = /^ {2}"([^"]+)":/.exec(line);
-    if (top) field = top[1];
-    else if (/^[{}[\]]/.test(line)) field = null;
-    lines.push({ line, marked: field !== null && changed.has(field) });
-  }
   return (
     <figure className="min-w-0 overflow-hidden rounded-xl border border-line">
       <figcaption className="flex items-center justify-between gap-2 border-b border-line bg-surface-subtle px-3 py-1.5">
@@ -540,13 +525,13 @@ function JsonPane({
       </figcaption>
       {text ? (
         <pre className="max-h-96 overflow-auto py-2 font-mono text-xs leading-5" aria-label={`${title} values`}>
-          {lines.map((l, i) => (
+          {text.split("\n").map((line, i) => (
             <div
               key={i}
-              data-changed={l.marked || undefined}
-              className={cn("px-3", l.marked && (tone === "before" ? "bg-danger-subtle" : "bg-success-subtle"))}
+              data-changed={marked.has(i) || undefined}
+              className={cn("px-3", marked.has(i) && (tone === "before" ? "bg-danger-subtle" : "bg-success-subtle"))}
             >
-              <Highlighted line={l.line} />
+              <Highlighted line={line} />
             </div>
           ))}
         </pre>

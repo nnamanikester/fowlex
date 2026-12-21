@@ -20,6 +20,7 @@ import { today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { scheduleFor, vaccineFor } from "@/lib/health/rules";
 import { createHealthEvent } from "@/lib/health/service";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { dropLogFeed, stockItem, syncLogFeed } from "@/lib/inventory/movements";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { BatchModel } from "@/models/batch";
@@ -78,6 +79,34 @@ export async function listLogs(farmId: string, batchId: string): Promise<LogView
   if (!Types.ObjectId.isValid(batchId)) return [];
   const logs = await DailyLogModel.find({ farmId, batchId }).sort({ date: -1 }).lean();
   return logs.map((l) => view(l as unknown as Doc));
+}
+
+/**
+ * A page of a batch's logs, newest day first, with how many there are: with `date`, only the log
+ * that covers that day (its own day, or the week's or month's it falls in), found in the database.
+ */
+export async function pageLogs(
+  farmId: string,
+  batchId: string,
+  { date }: { date?: string },
+  ask: PageAsk,
+): Promise<Paged<LogView>> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(batchId)) return pagedOf([], 0, ask);
+  const query = {
+    farmId,
+    batchId,
+    ...(date && { date: { $lte: date }, $or: [{ endDate: { $gte: date } }, { endDate: null, date }] }),
+  };
+  const [logs, total] = await Promise.all([
+    DailyLogModel.find(query).sort({ date: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    DailyLogModel.countDocuments(query),
+  ]);
+  return pagedOf(
+    logs.map((l) => view(l as unknown as Doc)),
+    total,
+    ask,
+  );
 }
 
 export type LogTotals = {

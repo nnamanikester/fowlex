@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type InvoicePage, InvoicesBoard } from "./invoices-board";
+import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
+import type { InvoiceView } from "@/lib/invoices/service";
+import { WorkspaceProvider } from "@/lib/workspace";
+
+const replace = vi.fn();
+const query = { params: "view=list" };
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, refresh: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/invoices",
+  useSearchParams: () => new URLSearchParams(query.params),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
+
+const FARMS = [
+  { id: "f1", name: "North site", state: "Ogun" },
+  { id: "f2", name: "South site", state: "Oyo" },
+];
+
+const invoice = (n: number, over: Partial<InvoiceView> = {}) =>
+  ({
+    id: `i${n}`,
+    version: 0,
+    number: `INV-2026-${String(n).padStart(4, "0")}`,
+    customerId: "c1",
+    customerName: n % 2 ? "Mama Chi" : "The Grill",
+    customerEmail: "",
+    orderIds: [],
+    farmIds: ["f1"],
+    lines: [{ orderId: null, description: "Birds", amountKobo: 100_000 }],
+    issueDate: "2026-12-01",
+    dueDate: "2026-12-15",
+    subtotalKobo: 100_000,
+    discountKobo: 0,
+    vatRateBps: null,
+    vatKobo: 0,
+    totalKobo: 100_000,
+    paidKobo: 0,
+    balanceKobo: 100_000,
+    notes: "",
+    state: "sent",
+    status: "sent",
+    sentAt: null,
+    sentTo: "",
+    voidReason: "",
+    ...over,
+  }) as InvoiceView;
+
+const page = (rows: InvoiceView[], over: Partial<InvoicePage> = {}): InvoicePage => ({
+  rows,
+  total: rows.length,
+  page: 1,
+  size: 50,
+  sums: { totalKobo: 12_000_000, paidKobo: 3_000_000, balanceKobo: 9_000_000 },
+  ...over,
+});
+
+function board(props: Partial<React.ComponentProps<typeof InvoicesBoard>> = {}) {
+  return render(
+    <WorkspaceProvider
+      me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }}
+      farms={FARMS}
+      farmId="f1"
+      allFarms
+      canSeeAll
+      batches={[]}
+    >
+      <InvoicesBoard
+        data={{} as InvoiceAnalytics}
+        invoices={page([invoice(1), invoice(2)])}
+        anyInvoices
+        filters={{}}
+        customers={[{ id: "c1", name: "Mama Chi", email: "" }]}
+        vatRateBps={null}
+        period={{ period: "6m", from: "2026-07-01", to: "2026-12-31" } as never}
+        view="list"
+        query={{ view: "list" }}
+        today="2026-12-02"
+        canWrite
+        canPay
+        simulated={false}
+        owing={null}
+        {...props}
+      />
+    </WorkspaceProvider>,
+  );
+}
+
+beforeEach(() => {
+  query.params = "view=list";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 200 })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const rows = () => [...screen.getByRole("table").querySelectorAll("tbody tr")].map((r) => r.textContent ?? "");
+
+describe("the invoices list, a page at a time", () => {
+  it("shows the page the server sent, with the totals of every invoice that matches", () => {
+    board();
+    expect(rows()).toHaveLength(2);
+    const foot = screen.getByRole("table").querySelector("tfoot")!;
+    expect(foot.textContent).toContain("₦120,000.00");
+    expect(foot.textContent).toContain("₦90,000.00");
+  });
+
+  it("moves between pages in the address, keeping the filters", () => {
+    query.params = "view=list&show=unpaid";
+    board({
+      invoices: page(
+        Array.from({ length: 50 }, (_, i) => invoice(i + 1)),
+        { total: 120 },
+      ),
+      filters: { show: "unpaid" },
+    });
+    expect(screen.getByText("1–50")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list&show=unpaid&page=2", { scroll: false });
+  });
+
+  it("says whose birds each bills, with two farms", () => {
+    board({ invoices: page([invoice(1, { farmIds: ["f1", "f2"] }), invoice(2, { farmIds: [] })]) });
+    expect(within(screen.getByRole("table")).getByRole("columnheader", { name: /Farm/ })).toBeTruthy();
+    expect(rows()[0]).toContain("North site, South site");
+    expect(rows()[1]).toContain("–");
+  });
+
+  it("keeps what to show and the farm in the address, from page 1", async () => {
+    query.params = "view=list&page=3";
+    board();
+    fireEvent.click(screen.getByRole("button", { name: "Show: All" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Overdue/ }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list&show=overdue", { scroll: false });
+    fireEvent.click(screen.getByRole("button", { name: "Farm: All farms" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /South site/ }));
+    expect(replace).toHaveBeenLastCalledWith("/invoices?view=list&farm=f2", { scroll: false });
+  });
+
+  it("shows the filters and search from the address, and says when nothing matches them", () => {
+    query.params = "view=list&show=paid&q=grill";
+    board({ invoices: page([]), filters: { show: "paid", q: "grill" } });
+    expect(screen.getByRole("button", { name: "Show: Paid" })).toBeTruthy();
+    expect((screen.getByRole("searchbox", { name: "Search invoices" }) as HTMLInputElement).value).toBe("grill");
+    expect(screen.getAllByText("Nothing matches these filters.").length).toBeGreaterThan(0);
+  });
+
+  it("says there are none yet, or none in the period", () => {
+    board({ invoices: page([]), anyInvoices: false });
+    expect(screen.getByText("No invoices yet")).toBeTruthy();
+    cleanup();
+    board({ invoices: page([]) });
+    expect(screen.getByText("No invoices in this period")).toBeTruthy();
+  });
+
+  it("opens the invoice the address names, though it isn't on the page", () => {
+    board({ openInvoice: invoice(77, { customerName: "Bisi" }) });
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText("INV-2026-0077 · Bisi")).toBeTruthy();
+  });
+
+  it("opens a row's invoice", () => {
+    board();
+    fireEvent.click(screen.getByRole("row", { name: "Open INV-2026-0002, The Grill" }));
+    expect(within(screen.getByRole("dialog")).getByText("INV-2026-0002 · The Grill")).toBeTruthy();
+  });
+});

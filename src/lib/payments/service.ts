@@ -11,6 +11,7 @@ import { appOrigin, farmBrand, sendTemplate } from "@/lib/emails/send";
 import { paymentReceipt, paymentReceivedTeam } from "@/lib/emails/templates";
 import { formatNaira } from "@/lib/money";
 import { chargesForBusiness } from "@/lib/money/schedule";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
@@ -73,6 +74,22 @@ export async function listPayments(
     .sort({ date: -1, _id: -1 })
     .lean()) as unknown as Doc[];
   return views(businessId, docs);
+}
+
+/** A page of an invoice's payments, newest first, counted in the database. */
+export async function pagePayments(businessId: string, invoiceId: string, ask: PageAsk): Promise<Paged<PaymentView>> {
+  await connectDb();
+  if (!Types.ObjectId.isValid(invoiceId)) return pagedOf([], 0, ask);
+  const filter = { businessId, invoiceId };
+  const [docs, total] = await Promise.all([
+    PaymentModel.find(filter)
+      .sort({ date: -1, _id: -1 })
+      .skip(skipOf(ask))
+      .limit(ask.size)
+      .lean() as unknown as Promise<Doc[]>,
+    PaymentModel.countDocuments(filter),
+  ]);
+  return pagedOf(await views(businessId, docs), total, ask);
 }
 
 /**
