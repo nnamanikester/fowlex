@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { apiRoute, requirePermission } from "@/lib/auth/guard";
-import { listPayments, recordPayment } from "@/lib/payments/service";
+import { pageAsk } from "@/lib/paging";
+import { pagePayments, recordPayment } from "@/lib/payments/service";
 
-/** The payments on an invoice. */
-export const GET = apiRoute(async (_request: Request, context: RouteContext<"/api/invoices/[id]/payments">) => {
+/** A page of the payments on an invoice, newest first, with the total. */
+export const GET = apiRoute(async (request: Request, context: RouteContext<"/api/invoices/[id]/payments">) => {
   const actor = await requirePermission("invoice.read");
-  return NextResponse.json(await listPayments(actor.businessId, { invoiceId: (await context.params).id }));
+  const ask = pageAsk(new URL(request.url).searchParams);
+  return NextResponse.json(await pagePayments(actor.businessId, (await context.params).id, ask));
 });
 
 /** Records money the customer paid on it. */

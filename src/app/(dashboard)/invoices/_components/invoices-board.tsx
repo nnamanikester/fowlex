@@ -12,6 +12,7 @@ import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, TrendChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
+import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { daysBetween } from "@/lib/batches/rules";
@@ -19,8 +20,10 @@ import { delta, pointsDelta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { formatRange } from "@/lib/dates";
 import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
-import { INVOICE_STATUS_LABELS, INVOICE_TONE, type InvoiceStatus, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
-import type { InvoiceView } from "@/lib/invoices/service";
+import { INVOICE_STATUS_LABELS, INVOICE_TONE, LATE_BANDS, LATE_LABELS } from "@/lib/invoices/rules";
+import type { InvoiceShow, InvoiceSums, InvoiceView } from "@/lib/invoices/service";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 import { formatNaira } from "@/lib/money";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
@@ -32,6 +35,9 @@ const day = (d: string) => formatRange({ from: d, to: d });
 const n = (x: number) => x.toLocaleString("en-NG");
 const live = (i: InvoiceView) => i.status !== "paid" && i.status !== "void";
 
+/** A page of invoices, with the sums of every one that matches. */
+export type InvoicePage = Paged<InvoiceView> & { sums: InvoiceSums };
+
 /**
  * Invoices: first what's billed and collected (against the period before, how much of it is paid
  * and how fast, what's late and how late, who owes, and the transfer accounts), then every invoice
@@ -40,6 +46,8 @@ const live = (i: InvoiceView) => i.status !== "paid" && i.status !== "void";
 export function InvoicesBoard({
   data,
   invoices,
+  anyInvoices,
+  filters,
   customers,
   vatRateBps,
   period,
@@ -50,11 +58,16 @@ export function InvoicesBoard({
   canPay,
   simulated,
   start,
-  openId,
+  openInvoice,
   owing,
 }: {
   data: InvoiceAnalytics;
-  invoices: InvoiceView[];
+  /** One page of the period's invoices and every one still to be paid, with the sums of all that match. */
+  invoices: InvoicePage;
+  /** Whether the business has any invoice at all. */
+  anyInvoices: boolean;
+  /** The list's filters, from the address. */
+  filters: { show?: InvoiceShow; farm?: string; q?: string };
   customers: { id: string; name: string; email: string }[];
   vatRateBps: number | null;
   period: PeriodRange;
@@ -66,17 +79,15 @@ export function InvoicesBoard({
   simulated: boolean;
   /** Open "New invoice" at once, for a customer and orders (from an order's "Make an invoice"). */
   start?: { customerId?: string; orderIds?: string[] };
-  /** Open this invoice at once (from an order's "See its invoice"). */
-  openId?: string;
+  /** Open this invoice at once (from an order's "See its invoice"), read on its own. */
+  openInvoice?: InvoiceView | null;
   /** Who owes, by customer and age (the aging panel). */
   owing: React.ReactNode;
 }) {
   // Without analytics in the plan, the list is the page.
   view = useAnalyticsView(view);
   const router = useRouter();
-  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(
-    start ? "new" : (invoices.find((i) => i.id === openId) ?? null),
-  );
+  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(start ? "new" : (openInvoice ?? null));
   const add = canWrite ? (
     <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={() => setOpen("new")}>
       <Plus /> New invoice
@@ -87,8 +98,6 @@ export function InvoicesBoard({
     toast.success(message);
     router.refresh();
   };
-  // The period's invoices, and every one still to be paid whatever its day.
-  const listed = invoices.filter((i) => live(i) || (i.issueDate >= period.from && i.issueDate <= period.to));
 
   return (
     <div className="space-y-4">
@@ -106,16 +115,17 @@ export function InvoicesBoard({
         <Analytics data={data} owing={owing} />
       ) : (
         <InvoiceTable
-          invoices={listed}
+          invoices={invoices}
+          filters={filters}
           today={today}
           onOpen={setOpen}
           empty={
             <Panel>
               <EmptyState
                 icon={<ReceiptText />}
-                title={invoices.length ? "No invoices in this period" : "No invoices yet"}
+                title={anyInvoices ? "No invoices in this period" : "No invoices yet"}
                 description={
-                  invoices.length
+                  anyInvoices
                     ? "Choose a longer period to see more."
                     : "Once an order is delivered, bill it here: the invoice is numbered, worked out with VAT if it's on, and emailed as a PDF."
                 }
@@ -280,31 +290,32 @@ const SHOW = [
   { value: "void", label: "Void" },
 ] as const;
 
+/**
+ * A page of invoices from the server: its filters (what to show, the farm, the search) and the page
+ * are in the address, and the totals row is every invoice that matches, not just the page's.
+ */
 export function InvoiceTable({
   invoices,
+  filters,
   today,
   onOpen,
   empty,
 }: {
-  invoices: InvoiceView[];
+  invoices: InvoicePage;
+  filters: { show?: InvoiceShow; farm?: string; q?: string };
   today: string;
   onOpen: (i: InvoiceView) => void;
   empty: React.ReactNode;
 }) {
-  const [show, setShow] = React.useState<(typeof SHOW)[number]["value"] | "">("");
+  const { go, pending } = useListParams();
   // With more than one farm, each invoice says whose birds it bills (its orders' batch lines' farms).
   const { farms } = useWorkspace();
-  const [farm, setFarm] = React.useState("");
+  const { sums } = invoices;
   const farmsOf = (i: InvoiceView) =>
     (i.farmIds ?? [])
       .map((id) => farmNameOf(farms, id))
       .filter(Boolean)
       .join(", ");
-  const shown = invoices.filter(
-    (i) =>
-      (!show ? true : show === "unpaid" ? live(i) : i.status === (show as InvoiceStatus)) &&
-      (!farm || (i.farmIds ?? []).includes(farm)),
-  );
   const columns: Column<InvoiceView>[] = [
     {
       id: "customer",
@@ -372,8 +383,8 @@ export function InvoiceTable({
       cell: (i) => formatNaira(i.totalKobo),
       sortValue: (i) => i.totalKobo,
       csv: (i) => i.totalKobo / 100,
-      total: (rows) => formatNaira(rows.reduce((t, i) => t + (i.status === "void" ? 0 : i.totalKobo), 0)),
-      totalCsv: (rows) => rows.reduce((t, i) => t + (i.status === "void" ? 0 : i.totalKobo), 0) / 100,
+      total: () => formatNaira(sums.totalKobo),
+      totalCsv: () => sums.totalKobo / 100,
       hideBelow: "md",
     },
     {
@@ -384,8 +395,8 @@ export function InvoiceTable({
       cell: (i) => (i.paidKobo ? formatNaira(i.paidKobo) : <span className="text-fg-subtle">–</span>),
       sortValue: (i) => i.paidKobo,
       csv: (i) => i.paidKobo / 100,
-      total: (rows) => formatNaira(rows.reduce((t, i) => t + i.paidKobo, 0)),
-      totalCsv: (rows) => rows.reduce((t, i) => t + i.paidKobo, 0) / 100,
+      total: () => formatNaira(sums.paidKobo),
+      totalCsv: () => sums.paidKobo / 100,
       hideBelow: "lg",
       onPhone: false,
     },
@@ -397,8 +408,8 @@ export function InvoiceTable({
       cell: (i) => (live(i) && i.balanceKobo ? formatNaira(i.balanceKobo) : <span className="text-fg-subtle">–</span>),
       sortValue: (i) => (live(i) ? i.balanceKobo : 0),
       csv: (i) => (live(i) ? i.balanceKobo / 100 : 0),
-      total: (rows) => formatNaira(rows.reduce((t, i) => t + (live(i) ? i.balanceKobo : 0), 0)),
-      totalCsv: (rows) => rows.reduce((t, i) => t + (live(i) ? i.balanceKobo : 0), 0) / 100,
+      total: () => formatNaira(sums.balanceKobo),
+      totalCsv: () => sums.balanceKobo / 100,
     },
     {
       id: "status",
@@ -408,25 +419,37 @@ export function InvoiceTable({
       csv: (i) => INVOICE_STATUS_LABELS[i.status],
     },
   ];
+  const filterCount = [filters.show, filters.farm].filter(Boolean).length;
   return (
-    <DataTable
-      label="Invoices"
-      rows={shown}
-      columns={columns}
-      getRowId={(i) => i.id}
-      searchPlaceholder="Search by customer or number"
-      initialSort={{ id: "issued", dir: "desc" }}
-      csv={{ filename: "fowlex-invoices" }}
-      onRowClick={onOpen}
-      rowLabel={(i) => `Open ${i.number}, ${i.customerName}`}
-      filtered={shown.length < invoices.length}
-      toolbar={
-        <>
-          <FilterMenu label="Show" value={show} onChange={setShow} options={SHOW} anyLabel="All" />
-          <FarmFilter value={farm} onChange={setFarm} />
-        </>
-      }
-      empty={empty}
-    />
+    <div className={cn("space-y-3", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
+      <DataTable
+        label="Invoices"
+        rows={invoices.rows}
+        columns={columns}
+        getRowId={(i) => i.id}
+        search={false}
+        pageSize={invoices.size}
+        csv={{ filename: "fowlex-invoices" }}
+        onRowClick={onOpen}
+        rowLabel={(i) => `Open ${i.number}, ${i.customerName}`}
+        filtered={filterCount > 0 || !!filters.q}
+        filterCount={filterCount}
+        toolbar={
+          <>
+            <ListSearch label="Search invoices" placeholder="Search by customer or number" />
+            <FilterMenu
+              label="Show"
+              value={filters.show ?? ""}
+              onChange={(show) => go({ show: show || undefined })}
+              options={SHOW}
+              anyLabel="All"
+            />
+            <FarmFilter value={filters.farm ?? ""} onChange={(farm) => go({ farm: farm || undefined })} />
+          </>
+        }
+        empty={empty}
+      />
+      <ListPager page={invoices.page} size={invoices.size} total={invoices.total} />
+    </div>
   );
 }

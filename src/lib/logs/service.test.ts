@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createLog, deleteLog, listLogs, logTotals, updateLog } from "./service";
+import { createLog, deleteLog, listLogs, logTotals, pageLogs, updateLog } from "./service";
+import { Types } from "mongoose";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { BatchModel } from "@/models/batch";
@@ -51,6 +52,61 @@ async function farm(delivered = 1000) {
   });
   return { actor, batch, log };
 }
+
+describe("a page of a batch's logs", () => {
+  it("pages newest first with the total, and finds the log covering a day in the database", async () => {
+    const { actor, batch, log } = await farm();
+    for (const date of ["2026-11-21", "2026-11-22", "2026-11-23"]) await createLog(actor, log({ date }), {}, TODAY);
+    // A week logged together, from the 14th to the 20th.
+    await createLog(actor, log({ date: "2026-11-14", endDate: "2026-11-20", deaths: 9 }), {}, TODAY);
+    const first = await pageLogs(actor.farmId, batch.id, {}, { page: 1, size: 2 });
+    expect(first).toMatchObject({ total: 4, page: 1, size: 2 });
+    expect(first.rows.map((l) => l.date)).toEqual(["2026-11-23", "2026-11-22"]);
+    const second = await pageLogs(actor.farmId, batch.id, {}, { page: 2, size: 2 });
+    expect(second.rows.map((l) => l.date)).toEqual(["2026-11-21", "2026-11-14"]);
+
+    const day = (date: string) => pageLogs(actor.farmId, batch.id, { date }, { page: 1, size: 50 });
+    expect((await day("2026-11-22")).rows.map((l) => l.date)).toEqual(["2026-11-22"]);
+    expect(await day("2026-11-17")).toMatchObject({ total: 1, rows: [{ date: "2026-11-14", endDate: "2026-11-20" }] });
+    expect(await day("2026-11-20")).toMatchObject({ total: 1 });
+    expect(await day("2026-11-25")).toMatchObject({ total: 0, rows: [] });
+    // Another farm's view, or a batch id that can't be, finds nothing.
+    expect((await pageLogs(String(new Types.ObjectId()), batch.id, {}, { page: 1, size: 50 })).total).toBe(0);
+    expect(await pageLogs(actor.farmId, "nope", {}, { page: 1, size: 50 })).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+      size: 50,
+    });
+  });
+
+  it("opens the first page of a batch's 10,000 logs in under a second", async () => {
+    const { actor, batch } = await farm();
+    const start = Date.parse("1990-01-01");
+    await DailyLogModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        businessId: new Types.ObjectId(actor.businessId),
+        farmId: new Types.ObjectId(actor.farmId),
+        batchId: new Types.ObjectId(batch.id),
+        date: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+        endDate: null,
+        deaths: i % 3,
+        feedKg: 80,
+        supplies: [],
+        eggs: null,
+        deletedAt: null,
+      })),
+    );
+    await DailyLogModel.syncIndexes();
+    const started = performance.now();
+    const page = await pageLogs(actor.farmId, batch.id, {}, { page: 1, size: 50 });
+    const day = await pageLogs(actor.farmId, batch.id, { date: "2000-06-01" }, { page: 1, size: 50 });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page).toMatchObject({ total: 10_000, size: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(day.rows.map((l) => l.date)).toEqual(["2000-06-01"]);
+  }, 60_000);
+});
 
 describe("daily logs", () => {
   it("records a day with defaults, and lists newest first", async () => {

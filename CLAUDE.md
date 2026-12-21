@@ -382,8 +382,8 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
 The wallet page (`/wallet`, `src/lib/wallets/statement.ts`; `wallet.read`: owners and finance, and
 `online_payments`, the nav's "Wallet" with its lock): balance, held, can be spent, money in (after
 charges) and out (with them) this month (`walletOverview`), Top up, the withdraw section, and every
-movement with its charges in the data table (`walletLines`, `GET /api/wallet/transactions?from&to`,
-filters by kind and direction). Lines that moved the balance are ordered by `settledAt`, so the last
+movement with its charges in the data table, a page at a time (`walletPage`,
+`GET /api/wallet/transactions?from&to&kind&direction&q&page`, the filters kept in the address). Lines that moved the balance are ordered by `settledAt`, so the last
 one's `balanceAfter` is the wallet's balance; held ones show with no balance after. The statement
 (`walletStatement`: the balance before the first day, each movement, the balance at the end; to today
 the closing is the wallet's) downloads as a PDF in the business's brand or CSV

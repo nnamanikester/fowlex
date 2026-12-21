@@ -4,8 +4,11 @@ import { invoiceStatus, invoiceTotals, vatOn } from "./rules";
 import {
   createInvoice,
   getInvoice,
+  hasInvoices,
   invoicePdf,
+  invoiceSums,
   listInvoices,
+  pageInvoices,
   sendInvoice,
   updateInvoice,
   voidInvoice,
@@ -17,6 +20,7 @@ import { outbox } from "@/lib/email";
 import { createHouse } from "@/lib/houses/service";
 import { createOrder, deliverOrder, listOrders, outstanding } from "@/lib/sales/service";
 import { getSettings, updateBrand } from "@/lib/settings/service";
+import { BatchModel } from "@/models/batch";
 import { InvoiceModel } from "@/models/invoice";
 import { actor } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
@@ -354,4 +358,148 @@ describe("invoice rules", () => {
     });
     expect(invoiceTotals([{ amountKobo: 50 }], 100, null).totalKobo).toBe(0);
   });
+});
+
+describe("invoice pages", () => {
+  /** Five invoices: overdue, paid, a draft, void (The Grill's), and part paid (Mama Put's), two issued long ago. */
+  async function five() {
+    const f = await farm();
+    const { owner, grill, delivered } = f;
+    const put = await createCustomer(owner, { name: "Mama Put", type: "lounge", email: "put@f.ng", termsDays: 7 });
+    const bill = async (customerId = grill.id) =>
+      createInvoice(owner, { orderIds: [(await delivered(10, customerId)).id] }, TODAY);
+    const overdue = await bill();
+    const paid = await bill();
+    const draft = await bill();
+    const voided = await bill();
+    const part = await bill(put.id);
+    for (const i of [overdue, paid, part]) await sendInvoice(owner, i.id, "https://app.fowlex.com", TODAY);
+    await voidInvoice(owner, voided.id, "Mistake", TODAY);
+    await InvoiceModel.updateOne({ _id: overdue.id }, { dueDate: "2026-11-01", issueDate: "2026-01-05" });
+    await InvoiceModel.updateOne({ _id: paid.id }, { paidKobo: paid.totalKobo });
+    await InvoiceModel.updateOne({ _id: part.id }, { paidKobo: 10_000 });
+    await InvoiceModel.updateOne({ _id: voided.id }, { issueDate: "2026-01-06" });
+    return { ...f, put, overdue, paid, draft, voided, part };
+  }
+  const ALL = { page: 1, size: 50 };
+  const numbers = (p: { rows: { number: string }[] }) => p.rows.map((r) => r.number);
+
+  it("pages newest first with the total, and each filter matches what the invoice's status says", async () => {
+    const { owner, overdue, paid, draft, voided, part } = await five();
+    const all = await pageInvoices(owner.businessId, {}, ALL, TODAY);
+    expect(all.total).toBe(5);
+    expect(numbers(all)).toEqual([part, draft, paid, voided, overdue].map((i) => i.number));
+    const second = await pageInvoices(owner.businessId, {}, { page: 2, size: 2 }, TODAY);
+    expect(second).toMatchObject({ total: 5, page: 2, size: 2 });
+    expect(numbers(second)).toEqual([paid.number, voided.number]);
+
+    const every = await listInvoices(owner.businessId, { today: TODAY });
+    const shows = {
+      unpaid: (s: string) => s !== "paid" && s !== "void",
+      overdue: (s: string) => s === "overdue",
+      paid: (s: string) => s === "paid",
+      draft: (s: string) => s === "draft",
+      void: (s: string) => s === "void",
+    };
+    for (const [show, matches] of Object.entries(shows)) {
+      const page = await pageInvoices(owner.businessId, { show: show as keyof typeof shows }, ALL, TODAY);
+      const expected = every.filter((i) => matches(i.status)).map((i) => i.number);
+      expect(numbers(page).sort(), show).toEqual(expected.sort());
+      expect(expected.length, show).toBeGreaterThan(0);
+    }
+  });
+
+  it("sums every invoice that matches, not just the page's", async () => {
+    const { owner, overdue, paid, draft, part } = await five();
+    const page = await pageInvoices(owner.businessId, {}, { page: 1, size: 1 }, TODAY);
+    expect(page.rows).toHaveLength(1);
+    expect(page.sums).toEqual({
+      totalKobo: overdue.totalKobo + paid.totalKobo + draft.totalKobo + part.totalKobo,
+      paidKobo: paid.totalKobo + 10_000,
+      balanceKobo: overdue.totalKobo + draft.totalKobo + part.totalKobo - 10_000,
+    });
+    expect(await invoiceSums(owner.businessId, { show: "unpaid", customerId: part.customerId }, TODAY)).toEqual({
+      totalKobo: part.totalKobo,
+      paidKobo: 10_000,
+      balanceKobo: part.totalKobo - 10_000,
+    });
+  });
+
+  it("keeps the period's invoices and every one still to be paid, whatever its day", async () => {
+    const { owner, overdue, voided } = await five();
+    const period = await pageInvoices(owner.businessId, { from: "2026-11-01", to: "2026-11-30" }, ALL, TODAY);
+    // The overdue one was issued in January but is still owed; the void one from January isn't listed.
+    expect(numbers(period)).toContain(overdue.number);
+    expect(numbers(period)).not.toContain(voided.number);
+    expect(period.total).toBe(4);
+    const january = await pageInvoices(owner.businessId, { from: "2026-01-01", to: "2026-01-31" }, ALL, TODAY);
+    expect(numbers(january).sort()).toEqual([overdue.number, voided.number, "INV-2026-0003", "INV-2026-0005"].sort());
+  });
+
+  it("finds by customer, by the customer's name or number, and by farm", async () => {
+    const { owner, put, part, overdue, batch } = await five();
+    expect(numbers(await pageInvoices(owner.businessId, { customerId: put.id }, ALL, TODAY))).toEqual([part.number]);
+    expect(numbers(await pageInvoices(owner.businessId, { q: "mama" }, ALL, TODAY))).toEqual([part.number]);
+    expect(numbers(await pageInvoices(owner.businessId, { q: ` ${overdue.number} ` }, ALL, TODAY))).toEqual([
+      overdue.number,
+    ]);
+    expect((await pageInvoices(owner.businessId, { q: "(.*" }, ALL, TODAY)).total).toBe(0);
+    const farmId = String((await BatchModel.findById(batch.id).lean())!.farmId);
+    expect((await pageInvoices(owner.businessId, { farmId }, ALL, TODAY)).total).toBe(5);
+    expect((await pageInvoices(owner.businessId, { farmId: String(oid()) }, ALL, TODAY)).total).toBe(0);
+  });
+
+  it("finds nothing for an id that can't be, and says whether there are any at all", async () => {
+    const { owner, put } = await five();
+    const none = { rows: [], total: 0, page: 1, size: 50, sums: { totalKobo: 0, paidKobo: 0, balanceKobo: 0 } };
+    expect(await pageInvoices(owner.businessId, { customerId: "nope" }, ALL, TODAY)).toEqual(none);
+    expect(await pageInvoices(owner.businessId, { farmId: "nope" }, ALL, TODAY)).toEqual(none);
+    expect(await invoiceSums(owner.businessId, { customerId: "nope" })).toEqual(none.sums);
+    expect(await invoiceSums(owner.businessId, { customerId: String(oid()) })).toEqual(none.sums);
+    expect(await hasInvoices(owner.businessId)).toBe(true);
+    expect(await hasInvoices(owner.businessId, put.id)).toBe(true);
+    expect(await hasInvoices(owner.businessId, String(oid()))).toBe(false);
+    expect(await hasInvoices(owner.businessId, "nope")).toBe(false);
+  });
+
+  it("opens the first page of 10,000 invoices in under a second", async () => {
+    const businessId = oid();
+    const customerId = oid();
+    await InvoiceModel.collection.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => {
+        const day = `2026-${String((i % 12) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`;
+        return {
+          businessId,
+          customerId,
+          number: `INV-${String(i).padStart(5, "0")}`,
+          orderIds: [],
+          lines: [],
+          issueDate: day,
+          dueDate: day,
+          subtotalKobo: 100_000,
+          discountKobo: 0,
+          vatRateBps: null,
+          vatKobo: 0,
+          totalKobo: 100_000,
+          paidKobo: i % 3 ? 0 : 100_000,
+          notes: "",
+          state: i % 7 ? "sent" : "draft",
+          sentAt: null,
+          sentTo: "",
+          voidReason: "",
+          remindersSent: 0,
+          payToken: null,
+          deletedAt: null,
+          __v: 0,
+        };
+      }),
+    );
+    await InvoiceModel.syncIndexes();
+    const started = performance.now();
+    const page = await pageInvoices(String(businessId), { from: "2026-12-01", to: "2026-12-31" }, ALL, TODAY);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(page.rows).toHaveLength(50);
+    expect(page.total).toBeGreaterThan(6000);
+    expect(page.rows[0].issueDate).toBe("2026-12-28");
+  }, 60_000);
 });

@@ -96,11 +96,11 @@ export function ExpenseSheet({
     try {
       const [list, fresh] = await Promise.all([
         apiRequest<PayoutView[]>(`/api/expenses/${expense.id}/payouts`, "GET"),
-        apiRequest<ExpenseView[]>(`/api/expenses`, "GET").then((all) => all.find((e) => e.id === expense.id)),
+        apiRequest<ExpenseView>(`/api/expenses/${expense.id}`, "GET"),
       ]);
       setPayouts(list);
       setHistoryProblem(null);
-      if (fresh) setCurrent(fresh);
+      setCurrent(fresh);
     } catch (e) {
       setHistoryProblem(asProblem(e).message);
     }

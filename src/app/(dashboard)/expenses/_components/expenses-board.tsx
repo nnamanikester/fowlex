@@ -13,23 +13,24 @@ import { PeriodPicker, type View } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
+import { ListPager, ListSearch, useListParams } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatRange } from "@/lib/dates";
 import { APPROVAL_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { budgetRows } from "@/lib/expenses/budget";
-import type { ExpenseView } from "@/lib/expenses/service";
+import type { ExpensePage, ExpenseView } from "@/lib/expenses/service";
 import type { RecurringView } from "@/lib/recurring/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import { filterExpenses } from "@/lib/expenses/filter";
 import { expenseInsights } from "@/lib/expenses/insights";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
 import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
 
@@ -103,22 +104,29 @@ export function useSpending(
 /**
  * Expenses: first what the farm spends (against the period before, what's owed and waiting, this
  * month at its pace, by category month by month, against budgets, batch and shared costs, and the
- * biggest), then every expense in the period in a table to search, filter, sort and export.
+ * biggest), then the period's expenses a page at a time in a table to search, filter, sort and export.
  */
 export function ExpensesBoard({
-  expenses,
+  list,
+  counted,
+  waiting,
   recurring = [],
-  openId,
+  open,
   payNow = false,
   spendForBatch,
   period,
   view,
   ...props
 }: SpendProps & {
-  expenses: ExpenseView[];
+  /** A page of the period's expenses, as the address's filters ask. */
+  list: ExpensePage;
+  /** What the analytics count (`expensesForInsights`): empty when the list is shown. */
+  counted: ExpenseView[];
+  /** Waiting for an owner's approval, whatever their day. */
+  waiting: ExpenseView[];
   recurring?: RecurringView[];
   /** Opens this expense (a link from a batch or elsewhere). */
-  openId?: string;
+  open?: ExpenseView | null;
   /** And goes straight to paying it (after booking chicks to pay through Paystack). */
   payNow?: boolean;
   /** Opens Spend money charged to this batch. */
@@ -130,12 +138,11 @@ export function ExpensesBoard({
   view = useAnalyticsView(view);
   const { categories } = props;
   const { spend, show, sheets } = useSpending(props, {
-    open: expenses.find((e) => e.id === openId) ?? null,
+    open: open ?? null,
     pay: payNow,
     spend: spendForBatch ? { kind: "other", batchId: spendForBatch } : null,
   });
-  const waiting = expenses.filter((e) => e.approval === "pending");
-  const insights = expenseInsights(expenses, categories, period, props.today);
+  const insights = expenseInsights(counted, categories, period, props.today);
 
   return (
     <div className="space-y-4">
@@ -157,7 +164,7 @@ export function ExpensesBoard({
       {view === "analytics" ? (
         <Analytics
           insights={insights}
-          expenses={expenses}
+          expenses={counted}
           categories={categories}
           recurring={recurring}
           today={props.today}
@@ -166,12 +173,7 @@ export function ExpensesBoard({
           onSpend={() => spend({})}
         />
       ) : (
-        <ExpenseTable
-          expenses={expenses.filter((e) => e.date >= period.from && e.date <= period.to)}
-          props={props}
-          onOpen={show}
-          onSpend={() => spend({})}
-        />
+        <ExpenseTable list={list} props={props} onOpen={show} onSpend={() => spend({})} />
       )}
       {props.canWrite && <Fab label="Spend money" icon={<Plus />} onClick={() => spend({})} />}
       {sheets}
@@ -345,34 +347,37 @@ const SHOW = [
   { value: "approved", label: "Approved" },
 ] as const;
 
+/**
+ * A page of the period's expenses. Its filters (`show`, `category`, `inBatch`, `farm`), search (`q`)
+ * and page live in the address and are applied by the server; the total is all that match.
+ */
 export function ExpenseTable({
-  expenses,
+  list,
   props,
   onOpen,
   onSpend,
 }: {
-  expenses: ExpenseView[];
+  list: ExpensePage;
   props: SpendProps;
   onOpen: (e: ExpenseView) => void;
   onSpend: () => void;
 }) {
   const { categories } = props;
-  const [status, setStatus] = React.useState<(typeof SHOW)[number]["value"] | "">("");
-  const [category, setCategory] = React.useState("");
-  const [batch, setBatch] = React.useState("");
+  const { params, go, pending } = useListParams();
+  const status = (SHOW.find((s) => s.value === params.get("show"))?.value ?? "") as (typeof SHOW)[number]["value"] | "";
+  const category = params.get("category") ?? "";
+  // `inBatch`: the page's `batch` is Spend money's batch (`?spend=1&batch=`).
+  const batch = params.get("inBatch") ?? "";
   // One farm's costs, or those the whole business shares ("shared").
-  const [farm, setFarm] = React.useState("");
+  const farm = params.get("farm") ?? "";
+  const filtered = !!(status || category || batch || farm || params.get("q"));
+  const expenses = list.rows;
   const suppliers = new Map(props.suppliers.map((s) => [s.id, s.name]));
   const batches = new Map((props.allBatches ?? props.batches).map((b) => [b.id, b.code]));
   // With more than one farm, each cost says whose it is.
   const { farms } = useWorkspace();
   const farmName = (e: ExpenseView) =>
     e.farmId ? (farms.find((f) => f.id === e.farmId)?.name ?? "") : "Whole business";
-  const shown = filterExpenses(
-    expenses,
-    { query: "", month: "", category, status: status || "all", batch },
-    { categories, suppliers },
-  ).filter((e) => !farm || (farm === "shared" ? !e.farmId : e.farmId === farm));
   const payee = (e: ExpenseView) => (e.supplierId ? (suppliers.get(e.supplierId) ?? "") : e.payeeName);
   const columns: Column<ExpenseView>[] = [
     {
@@ -463,7 +468,8 @@ export function ExpenseTable({
       cell: (e) => formatNaira(e.amountKobo),
       sortValue: (e) => e.amountKobo,
       csv: (e) => e.amountKobo / 100,
-      total: (rows) => formatNaira(rows.reduce((s, e) => s + e.amountKobo, 0)),
+      // Every expense that matches, not only this page's.
+      total: () => formatNaira(list.amountKobo),
       totalCsv: (rows) => rows.reduce((s, e) => s + e.amountKobo, 0) / 100,
     },
     {
@@ -506,69 +512,81 @@ export function ExpenseTable({
       onPhone: false,
     },
   ];
-  const usedCategories = categories.filter((c) => expenses.some((e) => e.category === c.key));
-  const usedBatches = [...new Set(expenses.map((e) => e.batchId).filter((b): b is string => !!b))];
+  // The period's categories and batches, whatever page shows.
+  const usedCategories = categories.filter((c) => list.used.categories.includes(c.key));
   return (
-    <DataTable
-      label="Expenses"
-      rows={shown}
-      columns={columns}
-      getRowId={(e) => e.id}
-      searchPlaceholder="Search by what, who or number"
-      initialSort={{ id: "date", dir: "desc" }}
-      csv={{ filename: `fowlex-expenses-${props.today}` }}
-      onRowClick={onOpen}
-      rowLabel={(e) => `Open ${e.number}, ${e.description || categoryName(categories, e.category)}`}
-      filtered={shown.length < expenses.length}
-      toolbar={
-        <>
-          <FilterMenu label="Show" value={status} onChange={setStatus} options={SHOW} anyLabel="All" />
-          <FilterMenu
-            label="Category"
-            value={category}
-            onChange={setCategory}
-            options={usedCategories.map((c) => ({ value: c.key, label: c.name }))}
-          />
-          <FilterMenu
-            label="Batch"
-            value={batch}
-            onChange={setBatch}
-            options={[
-              { value: "shared", label: "Shared (no batch)" },
-              ...usedBatches.map((b) => ({ value: b, label: batches.get(b) ?? b })),
-            ]}
-          />
-          {farms.length > 1 && (
+    <div className={cn("space-y-3", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
+      <DataTable
+        label="Expenses"
+        rows={expenses}
+        columns={columns}
+        getRowId={(e) => e.id}
+        search={false}
+        pageSize={list.size}
+        initialSort={{ id: "date", dir: "desc" }}
+        csv={{ filename: `fowlex-expenses-${props.today}` }}
+        onRowClick={onOpen}
+        rowLabel={(e) => `Open ${e.number}, ${e.description || categoryName(categories, e.category)}`}
+        filtered={filtered}
+        filterCount={[status, category, batch, farm].filter(Boolean).length}
+        toolbar={
+          <>
+            <ListSearch label="Search expenses" placeholder="Search by what, who or number" />
             <FilterMenu
-              label="Farm"
-              value={farm}
-              onChange={setFarm}
-              anyLabel="All farms"
+              label="Show"
+              value={status}
+              onChange={(v) => go({ show: v || undefined })}
+              options={SHOW}
+              anyLabel="All"
+            />
+            <FilterMenu
+              label="Category"
+              value={category}
+              onChange={(v) => go({ category: v || undefined })}
+              options={usedCategories.map((c) => ({ value: c.key, label: c.name }))}
+            />
+            <FilterMenu
+              label="Batch"
+              value={batch}
+              onChange={(v) => go({ inBatch: v || undefined })}
               options={[
-                ...farms.map((f) => ({ value: f.id, label: f.name })),
-                { value: "shared", label: "Whole business" },
+                { value: "shared", label: "Shared (no batch)" },
+                ...list.used.batches.map((b) => ({ value: b, label: batches.get(b) ?? b })),
               ]}
             />
-          )}
-        </>
-      }
-      empty={
-        <Panel>
-          <EmptyState
-            icon={<Receipt />}
-            title="No expenses in this period"
-            description="Choose a longer period, or record what was spent."
-            action={
-              props.canWrite ? (
-                <Button size="sm" onClick={onSpend}>
-                  <Plus /> Spend money
-                </Button>
-              ) : undefined
-            }
-          />
-        </Panel>
-      }
-    />
+            {farms.length > 1 && (
+              <FilterMenu
+                label="Farm"
+                value={farm}
+                onChange={(v) => go({ farm: v || undefined })}
+                anyLabel="All farms"
+                options={[
+                  ...farms.map((f) => ({ value: f.id, label: f.name })),
+                  { value: "shared", label: "Whole business" },
+                ]}
+              />
+            )}
+          </>
+        }
+        empty={
+          <Panel>
+            <EmptyState
+              icon={<Receipt />}
+              title="No expenses in this period"
+              description="Choose a longer period, or record what was spent."
+              action={
+                props.canWrite ? (
+                  <Button size="sm" onClick={onSpend}>
+                    <Plus /> Spend money
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Panel>
+        }
+      />
+      <ListPager page={list.page} size={list.size} total={list.total} />
+    </div>
   );
 }
 

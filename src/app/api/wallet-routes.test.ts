@@ -77,9 +77,26 @@ describe("the wallet page's API", () => {
     await fundWallet(owner.businessId, 5_000_000);
     const at = (q: string) => new Request(`${BASE}/api/wallet/x${q}`);
     const lines = await (await transactions(at(""))).json();
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ net: 5_000_000, balanceAfter: 5_000_000 });
+    expect(lines).toMatchObject({ total: 1, page: 1, size: 50 });
+    expect(lines.rows[0]).toMatchObject({ net: 5_000_000, balanceAfter: 5_000_000 });
     expect((await transactions(at("?from=nope"))).status).toBe(400);
+    await fundWallet(owner.businessId, 1_000_000, "fund-2");
+    const second = await (await transactions(at("?size=1&page=2&kind=deposit&direction=credit"))).json();
+    expect(second).toMatchObject({ total: 2, page: 2, size: 1 });
+    expect(second.rows).toHaveLength(1);
+    expect((await (await transactions(at("?direction=debit"))).json()).total).toBe(0);
+    expect(
+      (await (await transactions(at("?q=fund-2"))).json()).rows.map((l: { reference: string }) => l.reference),
+    ).toEqual(["fund-2"]);
+    for (const [query, field] of [
+      ["?page=0", "page"],
+      ["?size=999", "size"],
+      ["?direction=sideways", "direction"],
+    ]) {
+      const refused = await transactions(at(query));
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).error.field).toBe(field);
+    }
     const pdf = await statement(at(""));
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
     const csv = await statement(at("?format=csv"));

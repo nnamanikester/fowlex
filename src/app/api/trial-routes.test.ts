@@ -73,8 +73,8 @@ describe("a free trial", () => {
     expect(refused.status).toBe(403);
     expect((await refused.json()).error.code).toBe("read_only");
     // Nothing is lost: it all still reads.
-    const listed = await (await listCustomers()).json();
-    expect(listed.map((c: { name: string }) => c.name)).toContain("Mama Chidi");
+    const listed = await (await listCustomers(new Request("https://app.fowlex.com/api/customers"))).json();
+    expect(listed.rows.map((c: { name: string }) => c.name)).toContain("Mama Chidi");
 
     // Paying turns it all back on.
     mockPaystack();
@@ -86,8 +86,10 @@ describe("a free trial", () => {
     );
     expect((await subscriptionOf(ada.businessId))!.status).toBe("active");
     expect((await addCustomer(post("/api/customers", { name: "Baba Tunde", type: "individual" }))).status).toBe(201);
-    const after = await (await listCustomers()).json();
-    expect(after.map((c: { name: string }) => c.name)).toEqual(expect.arrayContaining(["Mama Chidi", "Baba Tunde"]));
+    const after = await (await listCustomers(new Request("https://app.fowlex.com/api/customers"))).json();
+    expect(after.rows.map((c: { name: string }) => c.name)).toEqual(
+      expect.arrayContaining(["Mama Chidi", "Baba Tunde"]),
+    );
   });
 
   it("needing a card: read-only until the ₦50 card check, then the days start and the check is refunded", async () => {

@@ -13,7 +13,7 @@ import {
   validateExpense,
 } from "./rules";
 import { checkAssetFromExpense, createAssetFromExpense } from "@/lib/assets/service";
-import { assertCategory } from "./categories-service";
+import { assertCategory, listCategories } from "./categories-service";
 import { repeatMonthly } from "@/lib/recurring/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -21,6 +21,7 @@ import { requireFeature } from "@/lib/plans/guard";
 import { can } from "@/lib/auth/permissions";
 import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import { type PageAsk, type Paged, pagedOf, skipOf } from "@/lib/paging";
 import { appOrigin, sendTemplate } from "@/lib/emails/send";
 import { approvalNeeded, expenseDecided } from "@/lib/emails/templates";
 import { readSettings } from "@/lib/settings/service";
@@ -130,12 +131,157 @@ const view = (e: Doc): ExpenseView => ({
   createdAt: (e.createdAt ?? new Date(0)).toISOString(),
 });
 
-/** The business's expenses (every farm's and the shared ones), newest first; `supplierId` narrows them to one supplier. */
-export async function listExpenses(businessId: string, { supplierId }: { supplierId?: string } = {}) {
+const between = (from?: string, to?: string) =>
+  from || to ? { date: { ...(from && { $gte: from }), ...(to && { $lte: to }) } } : {};
+
+/**
+ * The business's expenses (every farm's and the shared ones), newest first, for screens that need
+ * a whole set rather than a page: `supplierId` one supplier's, `from`/`to` the days between (both
+ * included), `ids` these ones. The Expenses list pages instead (`pageExpenses`).
+ */
+export async function listExpenses(
+  businessId: string,
+  { supplierId, from, to, ids }: { supplierId?: string; from?: string; to?: string; ids?: string[] } = {},
+) {
   await connectDb();
-  const filter = { businessId, ...(supplierId && Types.ObjectId.isValid(supplierId) && { supplierId }) };
+  const filter = {
+    businessId,
+    ...(supplierId && Types.ObjectId.isValid(supplierId) && { supplierId }),
+    ...between(from, to),
+    ...(ids && { _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } }),
+  };
   const docs = await ExpenseModel.find(filter).sort({ date: -1, createdAt: -1 }).lean();
   return docs.map((d) => view(d as unknown as Doc));
+}
+
+/** `2026-11` → `2026-10`. */
+const monthBefore = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+
+/**
+ * What the Expenses page's analytics count (`expenseInsights`): the period and the one before,
+ * this month and last, and whatever is still owed, on its way or waiting for an owner whatever its
+ * day. Not every expense the business ever had.
+ */
+export async function expensesForInsights(
+  businessId: string,
+  period: { from: string; to: string; previous: { from: string; to: string } },
+  today: string,
+) {
+  await connectDb();
+  const from = [period.from, period.previous.from, `${monthBefore(today.slice(0, 7))}-01`].sort()[0];
+  const to = [period.to, today].sort()[1];
+  const docs = await ExpenseModel.find({
+    businessId,
+    $or: [
+      between(from, to),
+      { approval: "pending" },
+      { approval: { $ne: "rejected" }, paymentStatus: { $in: ["unpaid", "failed", "paying", "otp"] } },
+    ],
+  })
+    .sort({ date: -1, createdAt: -1 })
+    .lean();
+  return docs.map((d) => view(d as unknown as Doc));
+}
+
+/** What the Expenses list shows: owed (not paid yet, or on its way), paid, waiting for an owner, approved. */
+export const EXPENSE_SHOWS = ["owed", "paid", "waiting", "approved"] as const;
+export type ExpenseShow = (typeof EXPENSE_SHOWS)[number];
+
+export type ExpenseQuery = {
+  /** Days from and to (Lagos), both included. */
+  from?: string;
+  to?: string;
+  show?: ExpenseShow;
+  /** A category key. */
+  category?: string;
+  /** A batch id, or "shared" for spending charged to no batch. */
+  batch?: string;
+  /** A farm id, or "shared" for what the whole business shares. */
+  farm?: string;
+  supplierId?: string;
+  /** Words found in the number, description, category, payee or notes (any order, any case). */
+  q?: string;
+};
+
+export type ExpensePage = Paged<ExpenseView> & {
+  /** What every expense the filters match comes to, not only this page's. */
+  amountKobo: number;
+  /** The categories and batches the period's expenses use, for the list's filters. */
+  used: { categories: string[]; batches: string[] };
+};
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const oid = (id: string) => new Types.ObjectId(id);
+
+/** The query a page of expenses is read with, ids as ObjectIds (aggregates don't cast); null when nothing can match. */
+async function expenseMatch(businessId: string, f: ExpenseQuery) {
+  const ids = [f.supplierId, f.batch === "shared" ? undefined : f.batch, f.farm === "shared" ? undefined : f.farm];
+  if (ids.some((id) => id && !Types.ObjectId.isValid(id))) return null;
+  const and: Record<string, unknown>[] = [];
+  if (f.show === "owed") and.push({ paymentStatus: { $ne: "paid" } });
+  if (f.show === "paid") and.push({ paymentStatus: "paid" });
+  if (f.show === "waiting") and.push({ approval: "pending" });
+  // Older expenses have no approval saved: they were approved.
+  if (f.show === "approved") and.push({ approval: { $in: ["approved", null] } });
+  if (f.category) and.push({ category: f.category });
+  if (f.batch) and.push({ batchId: f.batch === "shared" ? null : oid(f.batch) });
+  if (f.farm) and.push({ farmId: f.farm === "shared" ? null : oid(f.farm) });
+  if (f.supplierId) and.push({ supplierId: oid(f.supplierId) });
+  const words = (f.q ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (words.length) {
+    // A category or supplier is found by its name, then its expenses by its key or id.
+    const [categories, suppliers] = await Promise.all([
+      listCategories(businessId),
+      SupplierModel.find({ businessId }, { name: 1 }).lean(),
+    ]);
+    for (const word of words) {
+      const rx = new RegExp(escapeRegex(word), "i");
+      and.push({
+        $or: [
+          { number: rx },
+          { description: rx },
+          { payeeName: rx },
+          { notes: rx },
+          { category: { $in: categories.filter((c) => rx.test(c.name)).map((c) => c.key) } },
+          { supplierId: { $in: suppliers.filter((s) => rx.test(s.name)).map((s) => s._id) } },
+        ],
+      });
+    }
+  }
+  // The business at the top, where the tenant guard looks for it.
+  return { businessId: oid(businessId), ...between(f.from, f.to), ...(and.length && { $and: and }) };
+}
+
+/**
+ * A page of the business's expenses, newest first, filtered and counted in the database, with what
+ * all of them come to and the period's categories and batches for the filters.
+ */
+export async function pageExpenses(businessId: string, f: ExpenseQuery, ask: PageAsk): Promise<ExpensePage> {
+  await connectDb();
+  const period = { businessId, ...between(f.from, f.to) };
+  const [match, categories, batches] = await Promise.all([
+    expenseMatch(businessId, f),
+    ExpenseModel.distinct("category", period),
+    ExpenseModel.distinct("batchId", period),
+  ]);
+  const used = {
+    categories: (categories as string[]).sort(),
+    batches: (batches as unknown[]).filter(Boolean).map(String),
+  };
+  if (!match) return { ...pagedOf([], 0, ask), amountKobo: 0, used };
+  const [docs, total, [sum]] = await Promise.all([
+    ExpenseModel.find(match).sort({ date: -1, createdAt: -1 }).skip(skipOf(ask)).limit(ask.size).lean(),
+    ExpenseModel.countDocuments(match),
+    ExpenseModel.aggregate<{ kobo: number }>([
+      { $match: match },
+      { $group: { _id: null, kobo: { $sum: "$amountKobo" } } },
+    ]),
+  ]);
+  const rows = docs.map((d) => view(d as unknown as Doc));
+  return { ...pagedOf(rows, total, ask), amountKobo: sum?.kobo ?? 0, used };
 }
 
 export async function getExpense(businessId: string, id: string) {
