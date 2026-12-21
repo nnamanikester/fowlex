@@ -259,6 +259,31 @@ async function pageOf(shown: Filter, order: SortAsk<DeskSort> | undefined, skip:
       .lean();
     return page.map((b) => b._id as Types.ObjectId);
   }
+  if (sort === "next") {
+    // Those with no next charge (cancelled, read-only, in grace) come last whichever way it's
+    // sorted, so the next charges asked for lead: the dated ones in order, then the rest.
+    const dated = { $and: [shown, { nextChargeAt: { $ne: null } }] } as Filter;
+    const undated = { $and: [shown, { nextChargeAt: null }] } as Filter;
+    const datedCount = await SubscriptionModel.countDocuments(dated);
+    const first =
+      skip < datedCount
+        ? await SubscriptionModel.find(dated, { businessId: 1 })
+            .sort({ nextChargeAt: dir, _id: dir })
+            .skip(skip)
+            .limit(limit)
+            .lean()
+        : [];
+    const left = limit - first.length;
+    const then =
+      left > 0
+        ? await SubscriptionModel.find(undated, { businessId: 1 })
+            .sort({ _id: dir })
+            .skip(Math.max(0, skip - datedCount))
+            .limit(left)
+            .lean()
+        : [];
+    return [...first, ...then].map((s) => s.businessId as Types.ObjectId);
+  }
   const page = await SubscriptionModel.find(shown, { businessId: 1 })
     .sort({ [SORT_FIELD[sort]]: dir, _id: dir })
     .skip(skip)

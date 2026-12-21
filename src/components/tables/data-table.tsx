@@ -147,7 +147,9 @@ export function DataTable<T>({
     // `defaults` only changes with the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);
-  const visible = columns.filter((c, i) => i === 0 || !hidden.has(c.id));
+  // The column the server sorts by always shows, so its arrow says what order the rows are in.
+  const sortedBy = server?.sort?.id;
+  const visible = columns.filter((c, i) => i === 0 || c.id === sortedBy || !hidden.has(c.id));
   const [densityStored, storeDensity] = useStored(`fowlex:density:${label}`, initialDensity);
   const compact = densityStored === "compact";
   const toggle = (id: string) => {
