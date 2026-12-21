@@ -14,7 +14,11 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { ADMIN_ROLE_LABELS, ADMIN_ROLES, type AdminRole } from "@/lib/admin/permissions";
+import { ServerPager } from "@/components/tables/server-pager";
+import { pageIn, useAddress, useLoaded, useSearchBox } from "@/components/tables/use-paged";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
+import type { Paged } from "@/lib/paging";
+import { cn } from "@/lib/utils";
 
 export type StaffMember = {
   id: string;
@@ -27,6 +31,8 @@ export type StaffMember = {
   lastLoginAt: string | null;
   isYou: boolean;
 };
+
+const SIZE = 50;
 
 type Pending =
   | { kind: "role"; member: StaffMember }
@@ -56,30 +62,15 @@ function state(m: StaffMember) {
  */
 /** The People tab: everyone on the staff, adding someone, and each one's changes. */
 export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
-  const [staff, setStaff] = React.useState<StaffMember[] | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const { params, go } = useAddress();
+  const page = pageIn(params);
+  const q = params.get("q") ?? "";
+  const url = `/api/staff?${new URLSearchParams({ page: String(page), size: String(SIZE), ...(q && { q }) })}`;
+  const { data, stale, failure, reload: load } = useLoaded<Paged<StaffMember>>(url);
+  const [search, setSearch] = useSearchBox(q, (next) => go({ q: next, page: undefined }));
   const [inviting, setInviting] = React.useState(false);
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [issued, setIssued] = React.useState<{ name: string; password: string } | null>(null);
-
-  const load = React.useCallback(async () => {
-    try {
-      setStaff((await authRequest<{ staff: StaffMember[] }>("/api/staff", "GET")).staff);
-      setFailure(null);
-    } catch (e) {
-      setFailure(e as AuthError);
-    }
-  }, []);
-  // The list on arrival; changes reload it with `load`.
-  React.useEffect(() => {
-    let live = true;
-    authRequest<{ staff: StaffMember[] }>("/api/staff", "GET")
-      .then((result) => live && setStaff(result.staff))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   /** Sends a change; a refusal is thrown on for the dialog to show. The list reloads after. */
   const send = async (path: string, method: "PATCH" | "DELETE", body?: unknown) => {
@@ -176,14 +167,30 @@ export function StaffManager({ tabs }: { tabs?: React.ReactNode } = {}) {
       />
       {tabs}
       {failure && <FormAlert title={failure.message} className="mb-4" />}
-      {staff ? (
-        <DataTable
-          label="Staff"
-          rows={staff}
-          columns={columns}
-          getRowId={(m) => m.id}
-          searchPlaceholder="Search staff"
-        />
+      {data ? (
+        <div className={cn("space-y-3", stale && "opacity-60 transition-opacity")} aria-busy={stale}>
+          <DataTable
+            label="Staff"
+            rows={data.rows}
+            columns={columns}
+            getRowId={(m) => m.id}
+            search={false}
+            pageSize={SIZE}
+            toolbar={
+              <label className="relative block min-w-0 flex-1 sm:max-w-xs">
+                <span className="sr-only">Search staff</span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by name or email"
+                  className="focus-ring h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+                />
+              </label>
+            }
+          />
+          <ServerPager page={data.page} size={data.size} total={data.total} onPage={(p) => go({ page: p })} />
+        </div>
       ) : (
         !failure && <p className="text-sm text-fg-muted">Loading the staff…</p>
       )}
