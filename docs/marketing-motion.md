@@ -123,3 +123,18 @@ instead of a screenshot, played once in view and again on a tap:
 
 Each flow is shown finished in the markup; numbers that move through several values (the store) step
 from their own start each time, so a replay begins right.
+
+## The other pages (R8)
+
+Small, quick, never in the way; every page reads complete with no script.
+
+- **Pricing** (`src/components/site/pages/compare-focus.tsx`): pointing at (or tapping, or tabbing to)
+  a plan's column in the compare table highlights it, and the rows where it differs from the plan
+  before it (`data-changed`, worked out on the server) stand out.
+- **About** (`story-rail.tsx`): a rail beside "Why we built it" draws down as it's read, each
+  paragraph coming up to full strength as the rail reaches it (scrubbed).
+- **Security** (`withdraw-steps.tsx`): the locks every withdrawal passes (PIN, a code, your own bank
+  account with its 48-hour wait, a second owner, the email when it's sent), joined by a line and ticked
+  in order as the list comes into view, and again on a tap.
+- **Contact** (`enquiry-form.tsx`): each field answers with a tick (`data-ok`) once it holds a good
+  answer, popping in unless motion is reduced.

@@ -11,6 +11,13 @@ import { FARM_SIZES_LIST, WANT_CHOICES } from "@/lib/site/enquiry-choices";
  * what happens next. Works with no script (a Server Action); with it, errors show by each field and
  * the thank-you replaces the form. Carries the visit's campaign tags, as sign-up does.
  */
+/** A field answers as it's filled: a tick once it holds a good answer (remodel R8). */
+function markField(e: React.FormEvent<HTMLFormElement>) {
+  const el = e.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  const field = el.closest?.(".s-field");
+  if (field) field.toggleAttribute("data-ok", el.value.trim() !== "" && el.checkValidity());
+}
+
 export function EnquiryForm() {
   const [state, action, pending] = React.useActionState<EnquiryState, FormData>(enquire, { status: "idle" });
   const source = React.useRef<HTMLInputElement>(null);
@@ -47,7 +54,7 @@ export function EnquiryForm() {
     ) : null;
 
   return (
-    <form action={action} className="s-form" noValidate>
+    <form action={action} className="s-form" noValidate onInput={markField}>
       <fieldset className="s-wants">
         <legend>What would you like?</legend>
         {WANT_CHOICES.map((w, i) => (
