@@ -2997,3 +2997,118 @@ a.s-way:hover {
     width: 62%;
   }
 }
+
+/* "Do it once" (R5): one sale, a line down a spine, a branch to each thing it records. */
+.c-flow {
+  --vk-size: 14px;
+  --c-x: 1.6rem; /* where the spine runs, under the sale's icon */
+  margin-top: 2rem;
+  display: grid;
+  max-width: 34rem;
+}
+.c-sale,
+.c-card {
+  color: var(--vk-ink);
+}
+.c-sale {
+  display: grid;
+  gap: 0.6em;
+}
+.c-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3em;
+  height: 2.3em;
+  border-radius: 0.65em;
+  background: var(--vk-teal-soft);
+  color: var(--vk-teal);
+}
+.c-icon svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.c-what {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.05em;
+  color: var(--vk-head);
+  line-height: 1.25;
+}
+.c-then {
+  margin: 0.2em 0 0.6em;
+  font-size: 0.85em;
+  color: var(--vk-muted);
+}
+.c-fig {
+  margin: 0.1em 0;
+  font-size: 1.5em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vk-head);
+}
+.c-feed,
+.c-spine,
+.c-branch {
+  display: block;
+  background: var(--s-paper);
+  border-radius: 99px;
+}
+.c-feed {
+  width: 3px;
+  height: 1.5rem;
+  margin-left: var(--c-x);
+  transform-origin: top center;
+}
+.c-dest {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 calc(var(--c-x) + 1.6rem);
+  display: grid;
+  gap: 0.9rem;
+}
+.c-spine {
+  position: absolute;
+  left: var(--c-x);
+  top: 0;
+  bottom: 2.2rem;
+  width: 3px;
+  transform-origin: top center;
+}
+.c-dest > li {
+  position: relative;
+}
+.c-branch {
+  position: absolute;
+  left: -1.6rem;
+  top: 2rem;
+  width: 1.6rem;
+  height: 3px;
+  transform-origin: left center;
+}
+.c-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.8em;
+  align-items: start;
+}
+@media (max-width: 30rem) {
+  .c-flow {
+    --vk-size: 13px;
+    --c-x: 1.3rem;
+  }
+}
+
+/* "Your money" (R5): the wallet through one day. */
+.m-stage {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--s-sky) 45%, var(--s-paper));
+}
+.m-wallet {
+  --vk-size: clamp(13px, 1.1vw, 16px);
+  width: min(100%, 26em);
+  margin: 0;
+}

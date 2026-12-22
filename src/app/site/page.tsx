@@ -7,13 +7,15 @@ import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucid
 import { JobIcon } from "@/components/site/job-icon";
 import { type DayHour, DayHourCard, DaySky } from "@/components/site/home/day-art";
 import { DayMotion } from "@/components/site/home/day-motion";
+import { ChainArt } from "@/components/site/home/chain-art";
+import { ChainMotion, MoneyMotion } from "@/components/site/home/flow-motion";
+import { MoneyArt } from "@/components/site/home/money-art";
 import { PainCard } from "@/components/site/home/pains";
 import { TourArt } from "@/components/site/home/tour-art";
 import { TourMotion } from "@/components/site/home/tour-motion";
 import { HeroArt } from "@/components/site/hero/hero-art";
 import { HeroMotion } from "@/components/site/hero/hero-motion";
 import { JsonLd } from "@/components/site/json-ld";
-import { ProductShot } from "@/components/site/product-shot";
 import { jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
 import { planCards } from "@/lib/site/plan-cards";
@@ -24,8 +26,6 @@ import { softwareLd } from "@/lib/site/seo";
 const HERO_ID = "hero";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-
-const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
 
 /** A day on a farm with Fowlex, in the order it happens: whose hour it is, and their part on their phone. */
 export const DAY: DayHour[] = [
@@ -273,14 +273,9 @@ export default function SiteHome() {
             </h2>
             <p className="s-intro">No copying a sale into a book, then a spreadsheet, then a bank app.</p>
           </div>
-          <ol className="s-chain">
-            {CHAIN.map((step) => (
-              <li key={step.what}>
-                {step.what}
-                {step.then && <span>{step.then}</span>}
-              </li>
-            ))}
-          </ol>
+          <ChainMotion>
+            <ChainArt steps={CHAIN} />
+          </ChainMotion>
         </div>
       </section>
 
@@ -322,12 +317,9 @@ export default function SiteHome() {
               How we keep it safe <ArrowRight aria-hidden className="size-4" />
             </Link>
           </div>
-          <ProductShot
-            screen={shot(
-              "wallet",
-              "The wallet: what's in it, what's held, what can be spent, and withdrawing to the bank",
-            )}
-          />
+          <MoneyMotion>
+            <MoneyArt />
+          </MoneyMotion>
         </div>
       </section>
 

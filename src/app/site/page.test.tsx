@@ -117,6 +117,31 @@ describe("the site's home", () => {
     expect(day.querySelector("[data-sun]")).toBeTruthy();
   });
 
+  it("follows one sale into everything it records, and the wallet through its day, finished before any script", async () => {
+    const { BIG_SALE, PAYMENT, PAYOUT, WALLET_DAY } = await import("@/lib/site/kit-data");
+    const { formatTick } = await import("@/lib/site/motion");
+    render(<SiteHome />);
+    const chain = screen.getByRole("heading", { name: "Do it once. Fowlex records the rest." }).closest("section")!;
+    const cards = [...chain.querySelectorAll("[data-dest]")];
+    expect(cards.map((c) => c.querySelector(".c-what")!.textContent)).toEqual([
+      "The flock goes down by 200.",
+      "The invoice is made and sent.",
+      "The payment lands in your wallet.",
+      "This month's profit is up to date.",
+    ]);
+    expect(cards.map((c) => c.querySelector("[data-tick]")!.textContent)).toEqual([
+      formatTick(BIG_SALE.alive.after),
+      formatTick(BIG_SALE.totalKobo, "naira"),
+      formatTick(BIG_SALE.payment.net, "naira"),
+      formatTick(BIG_SALE.income.after, "naira"),
+    ]);
+    expect(chain.querySelectorAll("[data-branch]")).toHaveLength(4);
+    const wallet = screen.getByRole("img", { name: /^The wallet: Harbour Grill's payment lands/ });
+    expect(wallet.querySelector("[data-balance]")!.textContent).toBe(formatTick(WALLET_DAY.end, "naira"));
+    for (const l of [...PAYMENT.lines, ...PAYOUT.lines])
+      expect(wallet.textContent).toContain(`${l.label}: ${formatTick(l.amount, "naira")}`);
+  });
+
   it("leads into the app's sign-up, the features, the prices and the security page", () => {
     vi.stubEnv("APP_URL", "https://dev.fowlex.com/");
     render(<SiteHome />);

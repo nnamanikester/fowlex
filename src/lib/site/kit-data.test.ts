@@ -51,3 +51,16 @@ describe("the pay run", () => {
     expect(PAYROLL.totalKobo).toBe(PAYROLL.payKobo + fees);
   });
 });
+
+describe("one sale, and the wallet's day", () => {
+  it("records the sale everywhere by the same numbers", async () => {
+    const { BIG_SALE, WALLET_DAY } = await import("./kit-data");
+    const ngn = defaultSchedule({ countryCode: "NG", currency: "NGN" });
+    expect(BIG_SALE.totalKobo).toBe(BIG_SALE.birds * BIG_SALE.priceKobo);
+    expect(BIG_SALE.alive.before - BIG_SALE.alive.after).toBe(BIG_SALE.birds);
+    expect(BIG_SALE.income.after - BIG_SALE.income.before).toBe(BIG_SALE.totalKobo);
+    expect(BIG_SALE.payment).toEqual(chargesFor({ kind: "payment", amount: BIG_SALE.totalKobo, schedule: ngn }));
+    expect(WALLET_DAY.landed - WALLET_DAY.start).toBe(PAYMENT.net);
+    expect(WALLET_DAY.landed - WALLET_DAY.end).toBe(PAYOUT.total);
+  });
+});
