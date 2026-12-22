@@ -1,7 +1,7 @@
 "use client";
 
 // GSAP and the plugins the site uses, loaded on first need (never on a level-0 visit) and registered
-// once. All free since GSAP 3.13: ScrollTrigger, DrawSVG, MorphSVG, SplitText, Flip.
+// once. All free since GSAP 3.13: ScrollTrigger, DrawSVG, MorphSVG, SplitText, Flip, MotionPath.
 
 type Kit = {
   gsap: typeof import("gsap").gsap;
@@ -20,9 +20,20 @@ export function loadGsap(): Promise<Kit> {
     import("gsap/MorphSVGPlugin"),
     import("gsap/SplitText"),
     import("gsap/Flip"),
-  ]).then(([{ gsap }, { ScrollTrigger }, { DrawSVGPlugin }, { MorphSVGPlugin }, { SplitText }, { Flip }]) => {
-    gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin, MorphSVGPlugin, SplitText, Flip);
-    return { gsap, ScrollTrigger, Flip, SplitText };
-  });
+    import("gsap/MotionPathPlugin"),
+  ]).then(
+    ([
+      { gsap },
+      { ScrollTrigger },
+      { DrawSVGPlugin },
+      { MorphSVGPlugin },
+      { SplitText },
+      { Flip },
+      { MotionPathPlugin },
+    ]) => {
+      gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin, MorphSVGPlugin, SplitText, Flip, MotionPathPlugin);
+      return { gsap, ScrollTrigger, Flip, SplitText };
+    },
+  );
   return loading;
 }

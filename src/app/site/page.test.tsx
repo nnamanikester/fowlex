@@ -92,26 +92,29 @@ describe("the site's home", () => {
     expect(panel("payments-wallet").textContent).toContain("In the wallet");
   });
 
-  it("walks a day on the farm in order, each hour on a real phone screen", () => {
+  it("walks a day on the farm in order, each hour its person on their own phone, finished before any script", () => {
     render(<SiteHome />);
     const day = screen.getByRole("heading", { name: "A day on the farm, kept for you" }).closest("section")!;
+    expect(day.id).toBe("day");
     expect(Array.from(day.querySelectorAll("time")).map((t) => t.textContent)).toEqual([
       "6:30",
       "11:00",
       "15:00",
       "20:00",
     ]);
+    // Each hour's phone is a picture named by what it shows, and whose it is.
     expect(
       within(day)
         .getAllByRole("img")
-        .map((i) => i.getAttribute("alt")),
-    ).toEqual(DAY.map((d) => d.phone.alt));
-    // The farm's day in 3D has its place beside the hours (drawn only at level 2 or more), and the
-    // scene follows the hours' list, so it's the one the page renders.
-    expect(day.id).toBe("day");
-    const story = day.querySelector(".s-day-story")!;
-    expect(story.querySelector(".s-day-scene")).toBeTruthy();
-    expect(story.querySelectorAll(".s-day4 > li")).toHaveLength(DAY.length);
+        .map((i) => i.getAttribute("aria-label")),
+    ).toEqual(DAY.map((d) => d.label));
+    expect([...day.querySelectorAll("[data-who]")].map((w) => w.textContent)).toEqual(
+      DAY.map((d) => `${d.who.name[0]}${d.who.name}, ${d.who.role}`),
+    );
+    // The sky: the sun's path with a mark for each hour, the sun set at its end.
+    expect(day.querySelectorAll(".d-mark")).toHaveLength(DAY.length);
+    expect(day.querySelector("[data-arc]")).toBeTruthy();
+    expect(day.querySelector("[data-sun]")).toBeTruthy();
   });
 
   it("leads into the app's sign-up, the features, the prices and the security page", () => {
