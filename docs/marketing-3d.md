@@ -548,3 +548,28 @@ The home page opens on one batch's life, scrubbed by scroll, and ends on the rea
   the cube root of weight); the key light's shadow widens from 0.4 m to the compound (`shadowReach`).
 - The 3D's content security policy (`wasm-unsafe-eval`, `blob:` for textures) now also covers `site.`
   hosts, so a preview shows the 3D as the live site will.
+
+## A day on the farm (9.12)
+
+The home page's four hours (`DAY`: 6:30 log the morning, 11:00 know what's in the store, 15:00 sell
+20 birds, 20:00 see where the money went), each already ending on its real phone screen, walk past a
+3D view of the farm that follows the day.
+
+- Where: at level 2 or 3 the hours become a column of steps (phone and words, each about three
+  quarters of a screen) beside a sticky view (desktop: on the right; stacked: across the top, 40% of
+  the height, with the steps read below it). Nothing is pinned: the page scrolls as it always does.
+  Below level 2 the slot is out of the layout and the hours stay a grid of phones.
+- The timeline (`src/lib/site/day-story.ts`, pure and tested): `DAY_STOPS`, one per hour, each a mood
+  from `LOOKS` and a framing: house A's feeders at dawn (the inside shot), the feed stacked by the
+  store's door at noon (from its east side), the pickup on the yard at golden hour, and house A's open
+  side at night with its lamps on over the flock. The scroll is the list of hours crossing a line (the
+  screen's middle; 70% down on phones, below the view): each hour holds while its step is on the line
+  (`HOLD`, 55% of its share), then the camera moves to the next, rising 8 m over what's between
+  (`dayCamera`), and the light mixes into the next mood (`mixLook` in `look.ts`: every colour and
+  number, the sun the shorter way round, the lamps fading up).
+- In the scene: the farm, 60 birds in house A (160 at level 3) and the pickup, lit by one sky, sun,
+  fill, fog and seven lamps (each house and the office's veranda) that follow the light every frame
+  through refs; nothing re-renders. It loads the same files as the hero, so the home page's 3D stays
+  1,222 KB of its 1,536.
+- Any scene's frame loop holds during a fast scroll and starts again once the page has been still for
+  `SETTLE_MS` (180 ms), so a jump down the page (a link, End) never leaves a scene frozen.

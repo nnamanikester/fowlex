@@ -2,7 +2,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FAST_SCROLL, Pausing } from "./scene-canvas";
+import { FAST_SCROLL, Pausing, SETTLE_MS } from "./scene-canvas";
 import { resetScrollSpeed, sample, startSmoothScroll } from "./scroll";
 
 const setFrameloop = vi.hoisted(() => vi.fn());
@@ -58,6 +58,23 @@ describe("the scene's frame loop", () => {
     expect(setFrameloop).not.toHaveBeenCalled();
     sample(1300, (FAST_SCROLL / 1000) * 100 + 50 + 250);
     expect(setFrameloop).toHaveBeenLastCalledWith("always");
+  });
+});
+
+describe("after a jump down the page", () => {
+  it("draws again once the page is still, with no further scroll to say so", () => {
+    vi.useFakeTimers();
+    resetScrollSpeed();
+    setFrameloop.mockClear();
+    render(<Pausing />);
+    sample(1000, 0);
+    sample(1010, 5000);
+    expect(setFrameloop).toHaveBeenLastCalledWith("never");
+    vi.advanceTimersByTime(SETTLE_MS - 10);
+    expect(setFrameloop).toHaveBeenLastCalledWith("never");
+    vi.advanceTimersByTime(20);
+    expect(setFrameloop).toHaveBeenLastCalledWith("always");
+    vi.useRealTimers();
   });
 });
 

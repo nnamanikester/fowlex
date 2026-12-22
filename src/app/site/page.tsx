@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { DaySlot } from "@/components/site/scenes/day-slot";
 import { HeroSlot } from "@/components/site/scenes/hero-slot";
 import { JsonLd } from "@/components/site/json-ld";
 import { ProductShot } from "@/components/site/product-shot";
@@ -285,26 +286,29 @@ export default function SiteHome() {
             The farm hand logs from the house, the manager watches the store and you see the money: each on their own
             phone, each seeing only what their job needs.
           </p>
-          <ol className="s-day4">
-            {DAY.map((moment) => (
-              <li key={moment.hour}>
-                <div className="s-device s-device-flat">
-                  <Image
-                    src={moment.phone.src}
-                    alt={moment.phone.alt}
-                    width={720}
-                    height={1558}
-                    sizes="(min-width: 64rem) 15rem, 60vw"
-                  />
-                </div>
-                <div className="s-hour">
-                  <time>{moment.hour}</time>
-                </div>
-                <h3>{moment.title}</h3>
-                <p>{moment.body}</p>
-              </li>
-            ))}
-          </ol>
+          <div className="s-day-story">
+            <DaySlot />
+            <ol className="s-day4">
+              {DAY.map((moment) => (
+                <li key={moment.hour}>
+                  <div className="s-device s-device-flat">
+                    <Image
+                      src={moment.phone.src}
+                      alt={moment.phone.alt}
+                      width={720}
+                      height={1558}
+                      sizes="(min-width: 64rem) 15rem, 60vw"
+                    />
+                  </div>
+                  <div className="s-hour">
+                    <time>{moment.hour}</time>
+                  </div>
+                  <h3>{moment.title}</h3>
+                  <p>{moment.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 

@@ -2143,3 +2143,79 @@ a.s-way:hover {
     align-content: center;
   }
 }
+
+/* A day on the farm (9.12): at levels 2 and 3 the hours become a column of steps that scroll past a
+   sticky 3D view of the farm, which follows the day from dawn to night. Below that the slot is out
+   of the layout and the hours stay a grid of phones. */
+.s-day-scene {
+  display: none;
+}
+:root[data-level="2"] .s-day-scene,
+:root[data-level="3"] .s-day-scene {
+  display: block;
+  position: sticky;
+  top: 5.5rem;
+  height: calc(100svh - 7.5rem);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(14 33 42 / 0.08),
+    0 40px 80px -40px rgb(14 33 42 / 0.55);
+  background: var(--s-ink);
+}
+:root[data-level="2"] .s-day-scene .s-scene-canvas,
+:root[data-level="3"] .s-day-scene .s-scene-canvas {
+  inset: 0;
+}
+:root[data-level="2"] .s-day-story .s-day4,
+:root[data-level="3"] .s-day-story .s-day4 {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-top: 0;
+  /* Room after the last hour, so the scene stays whole on screen while it's read. A margin, not
+     padding: it lengthens the scene's grid row (how far it stays put) without making the list taller,
+     whose four hours must split it evenly as the scene's timeline assumes. */
+  margin-bottom: 18svh;
+}
+:root[data-level="2"] .s-day-story .s-day4 > li,
+:root[data-level="3"] .s-day-story .s-day4 > li {
+  min-height: 75svh;
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: 0 1.5rem;
+  align-content: center;
+  align-items: start;
+}
+:root[data-level="2"] .s-day-story .s-day4 > li > .s-device,
+:root[data-level="3"] .s-day-story .s-day4 > li > .s-device {
+  grid-row: 1 / span 3;
+}
+@media (min-width: 64rem) {
+  :root[data-level="2"] .s-day-story,
+  :root[data-level="3"] .s-day-story {
+    margin-top: 2.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem;
+    align-items: start;
+  }
+  :root[data-level="2"] .s-day-scene,
+  :root[data-level="3"] .s-day-scene {
+    order: 2;
+  }
+}
+@media (max-width: 63.99rem) {
+  :root[data-level="2"] .s-day-scene,
+  :root[data-level="3"] .s-day-scene {
+    top: 4.5rem;
+    height: 40svh;
+    z-index: 2;
+    margin-top: 2rem;
+  }
+  :root[data-level="2"] .s-day-story .s-day4 > li,
+  :root[data-level="3"] .s-day-story .s-day4 > li {
+    min-height: 62svh;
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+    padding-top: 1.5rem;
+  }
+}

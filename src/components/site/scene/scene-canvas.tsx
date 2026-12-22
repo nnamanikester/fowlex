@@ -12,6 +12,8 @@ export const DPR: Record<2 | 3, [number, number]> = { 2: [0.75, 1.25], 3: [1, 1.
 
 /** Faster than this (CSS px per second), the scene holds its frame; it draws again below half of it. */
 export const FAST_SCROLL = 2600;
+/** A fast scroll is over once the page has been still this long (a jump sends no "stopped" event). */
+export const SETTLE_MS = 180;
 
 /**
  * The site's canvas (only scene modules import it, so three.js loads with them): no antialiasing,
@@ -52,14 +54,23 @@ export function Pausing() {
             apply();
           });
     watch?.observe(gl.domElement);
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const stop = onScrollSpeed((speed) => {
+      clearTimeout(settle);
       const next = fast ? speed > FAST_SCROLL / 2 : speed > FAST_SCROLL;
       if (next !== fast) {
         fast = next;
         apply();
       }
+      // A jump (a link, End, Page Down) is one fast sample and then silence: draw again once it's still.
+      if (fast)
+        settle = setTimeout(() => {
+          fast = false;
+          apply();
+        }, SETTLE_MS);
     });
     return () => {
+      clearTimeout(settle);
       watch?.disconnect();
       stop();
     };
