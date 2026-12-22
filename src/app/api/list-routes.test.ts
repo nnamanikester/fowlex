@@ -22,6 +22,7 @@ const HEALTH = "The health check uptime monitors call: ok or not.";
 /** GETs that answer no list that grows, and why. */
 const NOT_A_LIST: Record<string, string> = {
   account: OWN,
+  "account/notifications": OWN,
   "account/photo": FILE,
   "account/security": OWN,
   "activity/unread": SUMMARY,
