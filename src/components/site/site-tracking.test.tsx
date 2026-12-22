@@ -88,13 +88,13 @@ describe("what the site measures", () => {
 describe("Vercel's analytics", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("load in production only (locally they'd break the content security policy)", () => {
-    vi.stubEnv("NODE_ENV", "production");
+  it("load only on Vercel, which serves them (elsewhere they'd 404 or break the content security policy)", () => {
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
     render(<SiteTracking />);
     expect(screen.getByTestId("analytics")).toBeTruthy();
     expect(screen.getByTestId("speed")).toBeTruthy();
     cleanup();
-    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "");
     render(<SiteTracking />);
     expect(screen.queryByTestId("analytics")).toBeNull();
   });

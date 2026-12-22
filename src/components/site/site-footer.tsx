@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { LiteSwitch } from "./scene/lite-switch";
 import { COMPANY } from "@/lib/site/company";
 import { JOBS } from "@/lib/site/jobs";
 
@@ -58,6 +59,7 @@ export function SiteFooter() {
             {COMPANY.name}, RC {COMPANY.rcNumber}, registered with the Corporate Affairs Commission.
           </p>
           <p>Payments by Paystack. VAT added at checkout.</p>
+          <LiteSwitch />
         </div>
       </div>
     </footer>

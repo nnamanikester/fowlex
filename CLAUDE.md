@@ -715,6 +715,16 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   next, and the walkthrough form: a Server Action (`enquire`; the site has no APIs) through
   `saveEnquiry` (`src/lib/site/enquiries.ts`: checked field by field, `RULES.siteEnquiryIp` five an
   hour, kept as a `SiteEnquiry` with the visit's tags, emailed to the console's support email).
+- 3D (9.10, `src/components/site/scene/`, `src/lib/site/tier.ts`): `chooseLevel` picks each visit's
+  level once, after the page shows (the server always draws the poster): 0 poster (Lite, Data Saver,
+  reduced motion, 2G, no WebGL), 1 image sequence (3G, a weak GPU, ≤ 2 GB or 2 cores), 2 lighter 3D,
+  3 everything (a strong GPU, or 8 GB and 8 cores). Lite mode is a footer switch (`LiteSwitch`,
+  remembered in localStorage, `?lite=1`). A scene goes in a `SceneSlot` (poster always; its module,
+  and three.js with it, fetched only at level ≥ 2 and near the screen; dropped when far) on a
+  `SceneCanvas` (no antialiasing, resolution that drops when frames slow, paused off screen and in
+  fast scrolls). Scroll drives scenes through refs (`useScrollProgress`, GSAP ScrollTrigger, pinned
+  for ≤ 1.5 screens), with Lenis smooth scroll on desktop at level ≥ 2 only (`SiteMotion`). Nothing
+  of three.js, GSAP or Lenis loads at levels 0 and 1.
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 
