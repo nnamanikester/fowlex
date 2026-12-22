@@ -337,19 +337,19 @@ its bays in, in order, then its gables and apron.
 ## Kit 2: the birds, the hero egg and props (9.9)
 
 All of it modelled by Fowlex in Blender through the Blender MCP, on the palette, light baked into
-vertex colours (no lightmap: these move) and lifted like the farm's. Together 286 KB of its 900 KB.
-Renders in `design/site/kit-birds-egg/`.
+vertex colours (no lightmap: these move) and lifted like the farm's. Together 695 KB of its 900 KB.
+Renders in `design/site/kit-birds-egg/` and `design/site/kit-props/`.
 
-| File                  | What it is                                                                                      | Size, triangles |
-| --------------------- | ----------------------------------------------------------------------------------------------- | --------------- |
-| `birds.glb`           | `ChickRig`, `GrowerRig`, `BroilerRig`, `LayerRig`: chick, grower and white broiler, brown layer | 102 KB, 1,794   |
-| `egg.glb`             | The hero egg (6 cm), its four cap pieces and the chick that hatches                             | 106 KB, 4,918   |
-| `props/egg-tray.glb`  | A paper pulp tray of 30 brown eggs (30 cm square)                                               | 35 KB, 1,692    |
-| `props/egg-crate.glb` | A green plastic tray of 30                                                                      | 39 KB, 1,740    |
-| `props/feed-bag.glb`  | A 25 kg woven feed bag, cream with a green band, no brand                                       | 17 KB, 228      |
-| `props/feeder.glb`    | A red tube feeder on its hanger                                                                 | 17 KB, 320      |
-| `props/drinker.glb`   | A red bell drinker on its cord                                                                  | 17 KB, 188      |
-| `props/pickup.glb`    | A generic teal single-cab pickup, no badges or make                                             | 21 KB, 552      |
+| File                  | What it is                                                                                        | Size, triangles |
+| --------------------- | ------------------------------------------------------------------------------------------------- | --------------- |
+| `birds.glb`           | `ChickRig`, `GrowerRig`, `BroilerRig`, `LayerRig`: chick, grower and white broiler, brown layer   | 102 KB, 1,794   |
+| `egg.glb`             | The hero egg (6 cm), its four cap pieces and the chick that hatches                               | 106 KB, 4,918   |
+| `props/egg-tray.glb`  | A moulded paper pulp tray of 30 brown eggs (30 × 25 cm): round cups, cone posts between them      | 105 KB, 6,024   |
+| `props/egg-crate.glb` | A green plastic tray of 30: square cups, flat ribs, a rim                                         | 94 KB, 6,024    |
+| `props/feed-bag.glb`  | A 25 kg woven feed bag lying flat, plump, pinched to stitched ends, green bands, no brand         | 21 KB, 836      |
+| `props/feeder.glb`    | A red tube feeder: pan with a curled lip, grill, feed, skirt, tube, domed lid, wire hanger        | 26 KB, 928      |
+| `props/drinker.glb`   | A red bell drinker: rolled trough rim with water, the bell, ballast cap, valve, hook, cord        | 24 KB, 704      |
+| `props/pickup.glb`    | A generic teal single-cab pickup, no badges or make: arches, glass, mirrors, grille, lathed tyres | 40 KB, 2,244    |
 
 **The birds** (rebuilt in 9.9b, part C): one family. Bodies are soft forms (body, breast, rump,
 neck, head, tail fan) fused by a voxel remesh and reduced to a few large facets; wings are shells
@@ -423,6 +423,17 @@ then `export-animated.py` with `MATERIAL = ""` (keep each mesh's own material: `
 `BirdColour`), then compress with `--resample false` as well: resampling thins the keys to a
 tolerance that opens gaps between the pieces at this scale. Headless works:
 `Blender -b --factory-startup --python <a runner that execs the three>`.
+
+**The props** (detailed in 9.9b, part E), faceted like the birds: real silhouettes, not blocks. The
+feeder and drinker are lathed profiles (a pan whose lip curls in, a trough with a rolled rim and
+water, a bell, a domed lid); the trays are moulded height fields (pulp: round cups with cone posts
+where four meet; plastic: square cups, flat ribs, a rim) holding egg-shaped eggs (broad end down, a
+few paler shells, each a little tilted); the bag is a subdivided pillow pinched to its stitched ends,
+with its fold sewn over; the pickup is cut from its side profile (wheel arches, the bonnet's slope,
+the nose), pushed across and bevelled, its cab narrowing to the roof, glass proud of the panels,
+mirrors, door seams, a slatted grille and lathed tyres with dished rims. `props.py` builds them, then
+`bake-objects.py` and `export-animated.py` once per prop (the others in `SKIP`, the prop moved to the
+origin), then step 8 as a baked asset (`yarn 3d:prepare`, `etc1s`, meshopt).
 
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
