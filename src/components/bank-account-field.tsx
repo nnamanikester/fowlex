@@ -94,10 +94,13 @@ export function BankAccountField({
     };
   }, [banksAttempt]);
 
-  // Tell the form where the check is, and the account once the bank has named it.
+  // Tell the form where the check is, and the account once the bank has named it. Not when the field
+  // first appears: the form already has its value, and a late report would clear an error it just set.
+  const mounted = React.useRef(false);
   React.useEffect(() => {
     stated.current?.(state);
-    changed.current(state === "found" ? account : null);
+    if (mounted.current) changed.current(state === "found" ? account : null);
+    mounted.current = true;
   }, [state, account]);
 
   // On a phone the answer lands under the keyboard: bring it into view.
