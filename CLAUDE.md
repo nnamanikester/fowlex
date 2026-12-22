@@ -740,6 +740,12 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   screen's middle (70% down on phones, below the scene), then moves on. Nothing is pinned; below
   level 2 the hours stay a grid of phones. A scene's frame loop resumes on its own after a jump down
   the page (`SETTLE_MS`).
+- Motion and vector UI (remodel R1, `docs/marketing-motion.md`): the site shows Fowlex's own screens as
+  vector UI (`src/components/site/ui-kit/`, `.vk-` styles, figures from `src/lib/site/kit-data.ts`
+  through the app's own rules) moved by GSAP (`src/components/site/motion/`: `useScrub`, `usePlay`,
+  `draw`/`rise`/`count`/`press` on `data-*` parts). The markup is always the finished state; level 0
+  never loads GSAP. No new 3D modelling; outside art only from open sources listed in
+  `public/marketing/CREDITS.md`. Kit page: `/dev/motion-kit` (not in production).
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 
