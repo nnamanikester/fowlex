@@ -728,7 +728,7 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   for ≤ 1.5 screens), with Lenis smooth scroll on desktop at level ≥ 2 only (`SiteMotion`). Nothing
   of three.js, GSAP or Lenis loads at levels 0 and 1.
 - The hero (9.11, `src/components/site/scenes/hero.tsx`, the timeline in `src/lib/site/hero-story.ts`,
-  the camera in `src/lib/3d/hero-camera.ts`): at level ≥ 2 the hero section is three screens tall with
+  the camera in `src/lib/3d/hero-camera.ts`): at level ≥ 2 the hero section is six screens tall (five of scroll) with
   a sticky inside; one egg hatches in house A, the camera pulls back to the farm as a batch of 3,000
   grows to day 42 on the app's Ross 308 curve (`standardWeight`), its figures written into the HTML
   stats (`data-hero-stat`), and the scene fades to the real product shot. With no script, or at
