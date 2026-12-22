@@ -23,6 +23,7 @@ const NORTH: FarmView = {
   name: "North site",
   state: "Ogun",
   address: "Km 4, Abeokuta road",
+  logTime: "07:00",
   status: "active",
   houses: 2,
   liveBirds: 1000,
@@ -115,7 +116,7 @@ describe("FarmsManager", () => {
     expect(sent[0]).toEqual({
       url: "/api/farms",
       method: "POST",
-      body: { name: "South site", state: "Oyo", address: "Ring road" },
+      body: { name: "South site", state: "Oyo", address: "Ring road", logTime: "07:00" },
     });
     expect(router.refresh).toHaveBeenCalled();
 

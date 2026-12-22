@@ -76,6 +76,7 @@ const NOT_A_LIST: Record<string, string> = {
   "cron/contracts": JOB,
   "cron/forecast": JOB,
   "cron/hatchery": JOB,
+  "cron/log-reminders": JOB,
   "cron/low-stock": JOB,
   "cron/monthly": JOB,
   "cron/reconcile": JOB,

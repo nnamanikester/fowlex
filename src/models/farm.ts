@@ -17,6 +17,8 @@ const schema = new Schema({
   state: { type: String, trim: true, default: "" },
   /** A closed farm keeps its history; nothing new happens on it. */
   status: { type: String, enum: FARM_STATUSES, default: "active" },
+  /** When the day should be logged by ("HH:MM", the business's time): the phone reminder goes then (Phase 12). */
+  logTime: { type: String, default: "07:00" },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (f) => String(f.name) } });
 // Held to its business; outside one, a lookup names the business or the farm itself.

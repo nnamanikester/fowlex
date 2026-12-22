@@ -14,6 +14,7 @@ import { sendMonthlySummaries } from "@/lib/finance/monthly-email";
 import { takeAllSnapshots } from "@/lib/forecast/snapshots";
 import { sendHatcheryReminders } from "@/lib/hatchery/reminders";
 import { sendLowStockAlerts } from "@/lib/inventory/alerts";
+import { sendLogReminders } from "@/lib/notify/log-reminders";
 import { runWaitingExports } from "@/lib/exports/service";
 import { sendOverdueReminders } from "@/lib/invoices/reminders";
 import { sendDueMessageEmails } from "@/lib/messages/service";
@@ -99,6 +100,11 @@ export const JOBS = {
     label: "Hatchery reminders",
     schedule: "Daily, 16:00 Lagos",
     run: async (origin: string) => ({ sent: await sendHatcheryReminders(origin) }),
+  },
+  "log-reminders": {
+    label: "Daily log reminders on phones",
+    schedule: "Hourly (GitHub Actions)",
+    run: async () => ({ reached: await sendLogReminders() }),
   },
   forecast: {
     label: "Forecast snapshots",
