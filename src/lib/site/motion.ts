@@ -45,3 +45,8 @@ export function formatTick(value: number, format: TickFormat = "int") {
   if (format === "pct") return `${PCT.format(value)}%`;
   return INT.format(Math.round(value));
 }
+
+/** The site's workbenches (the motion kit) exist in development and previews, never in production. */
+export function workbenchAllowed(env: Record<string, string | undefined>) {
+  return env.VERCEL_ENV !== "production" && !(env.NODE_ENV === "production" && !env.VERCEL_ENV);
+}

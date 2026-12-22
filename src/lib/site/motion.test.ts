@@ -28,3 +28,13 @@ describe("the site's motion rules", () => {
     expect(MOTION.calm).toBeLessThan(0.35);
   });
 });
+
+describe("where the site's workbenches exist", () => {
+  it("in development and previews, never in production", async () => {
+    const { workbenchAllowed } = await import("./motion");
+    expect(workbenchAllowed({ NODE_ENV: "development" })).toBe(true);
+    expect(workbenchAllowed({ NODE_ENV: "production", VERCEL_ENV: "preview" })).toBe(true);
+    expect(workbenchAllowed({ NODE_ENV: "production", VERCEL_ENV: "production" })).toBe(false);
+    expect(workbenchAllowed({ NODE_ENV: "production" })).toBe(false);
+  });
+});

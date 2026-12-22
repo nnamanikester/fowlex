@@ -15,7 +15,13 @@ export function MoneyArt() {
       <div aria-hidden>
         <p className="vk-label">In the wallet</p>
         <p className="vk-big">
-          <span className="vk-num" data-balance>
+          <span
+            className="vk-num"
+            data-balance
+            data-start={WALLET_DAY.start}
+            data-landed={WALLET_DAY.landed}
+            data-end={WALLET_DAY.end}
+          >
             {formatTick(WALLET_DAY.end, "naira")}
           </span>
         </p>

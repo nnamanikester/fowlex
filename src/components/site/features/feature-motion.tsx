@@ -7,7 +7,6 @@ import * as React from "react";
 import { buildMoney } from "@/components/site/home/flow-motion";
 import { buildScreen } from "@/components/site/home/tour-motion";
 import { type Build, usePlay } from "@/components/site/motion";
-import { LOG, STORE } from "@/lib/site/kit-data";
 import { MOTION } from "@/lib/site/motion";
 
 /** A number shown in `el` stepping through `values`, each step starting at its time (from its own start, so a replay begins right). */
@@ -38,14 +37,19 @@ export const buildStock: Build = (tl, root) => {
   if (delivery) tl.from(delivery, { x: -30, autoAlpha: 0, duration: 0.4, ease: MOTION.ease }, 0);
   const bags = root.querySelectorAll("[data-bag]");
   if (bags.length) tl.from(bags, { y: -14, autoAlpha: 0, duration: 0.25, stagger: 0.06, ease: "back.out(2)" }, 0.25);
-  const full = STORE.bought / STORE.bags;
+  // The store's figures ride on the finished markup, so no money or batch rules load here.
+  const store = q("[data-store]")?.dataset ?? {};
+  const bought = Number(store.storeBought);
+  const left = Number(store.storeLeft);
+  const perDay = Number(store.storePerDay);
+  const full = bought / left;
   const gauge = q("[data-gauge]");
   if (gauge) {
     tl.set(gauge, { scaleX: 0 }, 0);
     tl.fromTo(gauge, { scaleX: 0 }, { scaleX: full, duration: 0.6, ease: MOTION.ease, immediateRender: false }, 0.6);
   }
-  steps(tl, q("[data-bags]"), [0, STORE.bought, STORE.bags], [0.6, 1.9]);
-  steps(tl, q("[data-days]"), [0, STORE.bought / LOG.bags, STORE.daysLeft], [0.6, 1.9]);
+  steps(tl, q("[data-bags]"), [0, bought, left], [0.6, 1.9]);
+  steps(tl, q("[data-days]"), [0, bought / perDay, Math.floor(left / perDay)], [0.6, 1.9]);
   const log = q("[data-log]");
   if (log) tl.from(log, { y: 14, autoAlpha: 0, duration: 0.35, ease: MOTION.ease }, 1.5);
   if (gauge)

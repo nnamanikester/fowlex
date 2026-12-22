@@ -2,7 +2,7 @@
 
 fowlex.com shows Fowlex itself: its own screens, drawn as vector UI, acting out real jobs as the page
 scrolls. Lines draw, numbers count, cards rise, a button sinks under a finger. No 3D is modelled for
-it; the made-for-us 3D (9.6–9.12) stays only until R2 and R4 replace it.
+it; the made-for-us 3D (9.6–9.12) was removed in R9, with its models, scenes and Blender scripts.
 
 ## Rules
 
@@ -21,8 +21,8 @@ it; the made-for-us 3D (9.6–9.12) stays only until R2 and R4 replace it.
 
 ## Pieces
 
-- `src/components/site/motion/`: `loadGsap()` (GSAP, ScrollTrigger, DrawSVG, MorphSVG, SplitText and
-  Flip, loaded on first need, registered once), `useMoves`, `useScrub(root, build, { start, end })`,
+- `src/components/site/motion/`: `loadGsap()` (GSAP, ScrollTrigger, DrawSVG and MotionPath, loaded on
+  first need, registered once; add a plugin only when a section uses it), `useMoves`, `useScrub(root, build, { start, end })`,
   `usePlay(root, build)` (returns `replay`), and the moves: `draw` (`data-draw` paths), `rise`
   (`data-rise` parts), `count` (`data-tick` numbers, with `data-from`, `data-to`, `data-format`:
   `int`, `naira` from kobo, `kg`, `pct`) and `press` (`data-press`).
@@ -31,7 +31,7 @@ it; the made-for-us 3D (9.6–9.12) stays only until R2 and R4 replace it.
   `Sidebar`, and the screens: `LogStep`, `BatchCard`, `SellNow`, `InvoiceCard`, `WalletCard`,
   `StockGauge`, `ProfitChart`, `MetricCard`, with `Tick` for any counted number. Styles are the
   "Vector UI kit" block in `src/app/site/site.css` (`.vk-` classes, the app's colours).
-- The kit page, `/dev/motion-kit` on a `site.` host (development and previews only, like look-dev):
+- The kit page, `/dev/motion-kit` on a `site.` host (development and previews only, `workbenchAllowed`):
   every screen playing, Play to replay, and a laptop scrubbed by scroll. `?level=0` shows it still.
 
 ## Art from outside
@@ -92,7 +92,6 @@ line's ends are in the art's own 1000 × 700 units.
   as the sun reaches each mark, that hour's phone rises, its person slides in, its words follow and
   its numbers count; after the last hour the stars come out. Finished (no script, level 0): the
   whole day drawn, the sun set, every hour there.
-- The 3D day (9.12) is off the page; its scene files go in R9.
 
 ## "Do it once" and your money (R5)
 
@@ -149,3 +148,28 @@ Small, quick, never in the way; every page reads complete with no script.
   in order as the list comes into view, and again on a tap.
 - **Contact** (`enquiry-form.tsx`): each field answers with a tick (`data-ok`) once it holds a good
   answer, popping in unless motion is reduced.
+
+## Speed, accessibility and no script (R9)
+
+Checked on a production build (`yarn build && yarn start`, a `site.` host):
+
+- **No 3D left**: the models (`public/3d`), scenes, look-dev, `src/lib/3d`, the Blender and budget
+  scripts, three.js and its kin are gone, and with them the 3D's content-security allowances
+  (`'wasm-unsafe-eval'`, `blob:` in `connect-src`): every host has one policy.
+- **No script**: every page's words and finished drawings are in the HTML. The feature pages read
+  their job at the top (they're all built ahead), not inside a loading boundary, which React would
+  have left hidden without script. Known gap: Pricing's plans come live from the database and stream
+  in, so without script it shows its heading and a placeholder.
+- **Reduced motion / Lite / level 0**: everything finished, and no GSAP downloaded (checked by the
+  scripts' contents, not their names).
+- **Accessibility**: axe finds no serious or critical issue on any page (the batch pill's text now uses
+  the app's darker teal, 5.9:1).
+- **Weight**: the home page's script, all of it after scrolling the whole page, is 185 KB compressed at
+  level 0 (React and Next are about 125 KB of it) and 255 KB with motion. `loadGsap` loads only the
+  plugins in use (ScrollTrigger, DrawSVG, MotionPath), and motion code never imports the money or batch
+  rules: the figures it counts through ride on the finished markup (`data-*`).
+- **Lighthouse** (mobile): home 93–94, feature pages 96, Pricing 95; accessibility 96–100; best
+  practices 100; no layout shift. (SEO reads 69 on `site.` hosts only because they send `noindex` on
+  purpose.)
+- **Frame rate**: 60 fps scrolling the whole home page at 390 × 844 with the CPU slowed 4×, 95% of
+  frames under 17 ms. A real mid-range Android is still worth a look after it deploys.

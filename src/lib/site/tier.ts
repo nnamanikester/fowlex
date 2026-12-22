@@ -1,13 +1,12 @@
 // Safe for the browser: data only.
 
 /**
- * How much of the site's 3D a visitor gets (9.10), chosen once per visit from their phone and
- * network:
+ * How much the site moves for a visitor (9.10), chosen once per visit from their phone and network:
  *
- * - 0: a still poster with CSS reveals. three.js is never downloaded.
- * - 1: a scroll-scrubbed image sequence or video (9.14): looks 3D, costs no GPU.
- * - 2: real-time 3D, lighter (fewer birds, lower resolution).
- * - 3: real-time 3D, everything.
+ * - 0: everything shown finished, nothing moving, and no animation code downloaded (Lite mode, Data
+ *   Saver, reduced motion, 2G, no WebGL).
+ * - 1 to 3: the scroll-drawn sections play (docs/marketing-motion.md). The site's vector motion is
+ *   light enough that 1, 2 and 3 play the same; the levels above 0 stay for anything heavier later.
  */
 export type Level = 0 | 1 | 2 | 3;
 

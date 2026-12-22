@@ -666,8 +666,8 @@ fowlex.com is served from this codebase (`src/app/site`), the way the console is
 to sign in; it has no APIs (`/api/*` is 404 there), and `/site` is 404 on the app and console hosts.
 Only the main domain is indexed: `site.` hosts, the app and the console send `X-Robots-Tag: noindex`.
 
-- Its own look (`src/app/site/site.css`, `.site` and `s-` classes, always light): the 3D palette's
-  laterite, Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are the
+- Its own look (`src/app/site/site.css`, `.site` and `s-` classes, always light): laterite,
+  Harmattan sky and charcoal, comb red only for Start free, Urbanist. Pictures are the
   app's own screens (`public/marketing/app`), framed by `ProductShot` (a browser, a phone in front),
   taken from Sunrise Poultry, a made-up demo farm (`seedDemoFarm`, `src/test/demo-farm.ts`, filled
   through the app's own services; its test keeps it healthy: a profit, nothing overdue, nothing
@@ -715,25 +715,20 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   next, and the walkthrough form: a Server Action (`enquire`; the site has no APIs) through
   `saveEnquiry` (`src/lib/site/enquiries.ts`: checked field by field, `RULES.siteEnquiryIp` five an
   hour, kept as a `SiteEnquiry` with the visit's tags, emailed to the console's support email).
-- 3D (9.10, `src/components/site/scene/`, `src/lib/site/tier.ts`): `chooseLevel` picks each visit's
+- Levels (9.10, `src/components/site/scene/`, `src/lib/site/tier.ts`): `chooseLevel` picks each visit's
   level once, before the first paint (the layout's inline `LEVEL_SCRIPT` sets `<html data-level>`, so
-  CSS gives the 3D its room from the start; `?level=0`–`3` forces one; the server always draws the
-  poster): 0 poster (Lite, Data Saver,
-  reduced motion, 2G, no WebGL), 1 image sequence (3G, a weak GPU, ≤ 2 GB or 2 cores), 2 lighter 3D,
-  3 everything (a strong GPU, or 8 GB and 8 cores). Lite mode is a footer switch (`LiteSwitch`,
-  remembered in localStorage, `?lite=1`). A scene goes in a `SceneSlot` (poster always; its module,
-  and three.js with it, fetched only at level ≥ 2 and near the screen; dropped when far) on a
-  `SceneCanvas` (no antialiasing, resolution that drops when frames slow, paused off screen and in
-  fast scrolls). Scroll drives scenes through refs (`useScrollProgress`, GSAP ScrollTrigger, pinned
-  for ≤ 1.5 screens), with Lenis smooth scroll on desktop at level ≥ 2 only (`SiteMotion`). Nothing
-  of three.js, GSAP or Lenis loads at levels 0 and 1.
+  CSS lays the scroll-drawn sections out right from the start; `?level=0`–`3` forces one): 0 shows
+  everything finished with no animation code (Lite, Data Saver, reduced motion, 2G, no WebGL); 1 to 3
+  play the motion alike. Lite mode is a footer switch (`LiteSwitch`, remembered in localStorage,
+  `?lite=1`). Lenis smooth scroll runs on desktop when the visit animates (`SiteMotion`). The site
+  has no 3D: the made-for-us models, scenes, look-dev and Blender scripts were removed in R9.
 - The hero (remodel R2, `src/components/site/hero/`): the farm hand's phone in front of the owner's
   laptop, drawn with the vector UI kit (`HeroArt`, finished: the log saved, the overview moved by it,
   figures from `heroLog()`), played by `HeroMotion` (`buildHero`): the phone asks how many died and how
   many bags, saves, a line runs to the laptop, and its banner, figures and income line update.
   Scrubbed by scroll at level ≥ 1: on wide screens the section is 260svh with a sticky inside; on
   narrow ones the story runs while the art passes through the screen (`clamp(top 85%)` to
-  `bottom 25%`). The 3D egg (9.11) is off the page; its files go in R9.
+  `bottom 25%`).
 - Pains and tour (remodel R3, `src/components/site/home/`): each pain is struck through by a drawn
   line as it scrolls in and answered with a tick; the tour's tabs (radio buttons, no script needed)
   show each job as a vector screen that plays in view and again when its tab is chosen.
@@ -741,6 +736,10 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   `flow-motion.tsx`): one sale's line branches to the flock, invoice, wallet and income cards, each
   updating as it arrives (`BIG_SALE`); the wallet rises with a payment and falls with a payout, every
   charge line from `chargesFor` (`WALLET_DAY`). Scrubbed by scroll, finished with no script.
+- Speed and no script (remodel R9, `docs/marketing-motion.md`): every page reads complete without
+  script (keep page content out of loading boundaries where the data is known at build; Pricing's live
+  plans are the one exception); motion code never imports money or batch rules (counted figures ride on
+  `data-*` in the markup); `loadGsap` loads only the plugins in use.
 - Feature pages (remodel R7, `src/components/site/features/`): each opens on its job as a vector flow
   (the store filling then counting down; an invoice paid into the wallet and a payout; houses joining a
   farm and a batch booked; layers', hatchery's and the tour's screens), played in view and on a tap.
@@ -753,12 +752,12 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 - A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
   sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
   arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's
-  numbers counting; stars after the last. Finished with no script. The 3D day's files go in R9.
+  numbers counting; stars after the last. Finished with no script.
 - Motion and vector UI (remodel R1, `docs/marketing-motion.md`): the site shows Fowlex's own screens as
   vector UI (`src/components/site/ui-kit/`, `.vk-` styles, figures from `src/lib/site/kit-data.ts`
   through the app's own rules) moved by GSAP (`src/components/site/motion/`: `useScrub`, `usePlay`,
   `draw`/`rise`/`count`/`press` on `data-*` parts). The markup is always the finished state; level 0
-  never loads GSAP. No new 3D modelling; outside art only from open sources listed in
+  never loads GSAP. No 3D modelling; outside art only from open sources listed in
   `public/marketing/CREDITS.md`. Kit page: `/dev/motion-kit` (not in production).
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
