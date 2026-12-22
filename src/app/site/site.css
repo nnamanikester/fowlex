@@ -1954,3 +1954,74 @@ a.s-way:hover {
 .s-close .s-h2 {
   max-width: 22ch;
 }
+
+/* 3D scenes (9.10): the poster always there, the canvas over it once loaded */
+.s-scene-slot {
+  position: relative;
+  isolation: isolate;
+}
+.s-scene-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.s-scene-canvas canvas {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-scene-canvas {
+    animation: s-fade 500ms ease-out both;
+  }
+}
+@keyframes s-fade {
+  from {
+    opacity: 0;
+  }
+}
+.s-scene-poster[data-hidden] {
+  visibility: hidden;
+}
+.s-lite {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--s-ink);
+  cursor: pointer;
+}
+.s-lite-track {
+  position: relative;
+  width: 2.4rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: #d8ccb8;
+  transition: background-color 150ms ease-out;
+}
+.s-lite-thumb {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(14 33 42 / 0.35);
+  transition: transform 150ms ease-out;
+}
+.s-lite[aria-checked="true"] .s-lite-track {
+  background: var(--s-savanna);
+}
+.s-lite[aria-checked="true"] .s-lite-thumb {
+  transform: translateX(1.05rem);
+}
+.s-lite-hint {
+  font-weight: 500;
+  color: var(--s-ink-soft);
+}

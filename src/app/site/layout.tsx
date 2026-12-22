@@ -5,9 +5,12 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { JsonLd } from "@/components/site/json-ld";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteTracking } from "@/components/site/site-tracking";
+import { SiteLevelProvider } from "@/components/site/scene/level";
+import { SiteMotion } from "@/components/site/scene/site-motion";
 import { WhatsappButton } from "@/components/site/whatsapp-button";
 import { SITE_URL } from "@/lib/legal";
 import { organizationLd } from "@/lib/site/seo";
+import { LEVEL_SCRIPT } from "@/lib/site/tier";
 
 import "./site.css";
 
@@ -26,18 +29,21 @@ export const metadata: Metadata = {
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="site">
-      <a className="s-skip" href="#main">
-        Skip to content
-      </a>
-      <JsonLd data={organizationLd()} />
-      <SiteHeader />
-      <main id="main">{children}</main>
-      <SiteFooter />
-      <Suspense fallback={null}>
-        <WhatsappButton />
-      </Suspense>
-      <SiteTracking />
-    </div>
+    <SiteLevelProvider>
+      <div className="site">
+        <a className="s-skip" href="#main">
+          Skip to content
+        </a>
+        <JsonLd data={organizationLd()} />
+        <SiteHeader />
+        <main id="main">{children}</main>
+        <SiteFooter />
+        <Suspense fallback={null}>
+          <WhatsappButton />
+        </Suspense>
+        <SiteTracking />
+        <SiteMotion />
+      </div>
+    </SiteLevelProvider>
   );
 }

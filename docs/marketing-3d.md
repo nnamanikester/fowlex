@@ -493,3 +493,24 @@ Before and after frames are in `design/site/look-dev/`.
   at 512² it is 186 KB and 4,100 triangles, with no validation errors. It is a toolkit test, not
   art-directed, so it isn't served: it lives at `src/lib/3d/fixtures/feeder.glb`, where the budget
   check's tests read it as a real compressed GLB. The 9.9 feeder replaces it on the site.
+
+## The engine (9.10)
+
+Each visit gets a level, chosen once in the browser (`chooseLevel`, `src/lib/site/tier.ts`) from
+Lite mode, Data Saver, reduced motion, the network, memory, cores and what WebGL says the GPU is:
+
+| Level | Who gets it                                                 | What they see                                    |
+| ----- | ----------------------------------------------------------- | ------------------------------------------------ |
+| 0     | Lite, Data Saver, reduced motion, 2G, no WebGL              | the poster and CSS reveals; three.js never loads |
+| 1     | 3G, a weak GPU (budget Mali, older Adreno, PowerVR), ≤ 2 GB | the scroll-scrubbed image sequence (9.14)        |
+| 2     | everyone else                                               | real-time 3D at 0.75–1.25× resolution            |
+| 3     | a strong GPU, or 8 GB and 8 cores, on a fast network        | real-time 3D at 1–1.75×                          |
+
+`SceneSlot` holds a scene's place: the poster is always drawn by the server (so the page reads with
+no script and the largest paint is the poster or the headline), and the scene's module is fetched only
+at level 2 or more and within a screen and a half, then dropped once well past. `SceneCanvas` draws
+with no antialiasing, lowers its resolution when drei's `PerformanceMonitor` sees frames slow, and
+stops the frame loop off screen and while the page scrolls faster than 2,600 px a second. Scroll
+reaches the scene through refs (`useScrollProgress`: GSAP's ScrollTrigger, scrubbed, optionally
+pinned), never React state; on a desktop at level 2 or more, Lenis smooths the scroll and drives
+ScrollTrigger.
