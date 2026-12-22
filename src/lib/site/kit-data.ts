@@ -76,3 +76,17 @@ export function heroLog(day = 26) {
     bags: { before: STORE.bought, after: STORE.bags },
   };
 }
+
+/** A month's pay run: each person paid to their bank from the wallet, each transfer with its own fee. */
+export const PAYROLL = (() => {
+  const people = [
+    { name: "Ada", role: "Manager", payKobo: 18_000_000 },
+    { name: "Bisi", role: "Sales", payKobo: 11_000_000 },
+    { name: "Musa", role: "Farm hand", payKobo: 8_500_000 },
+    { name: "Tunde", role: "Farm hand", payKobo: 8_500_000 },
+  ];
+  const each = people.map((p) => chargesFor({ kind: "payout", amount: p.payKobo, schedule: NGN }));
+  const payKobo = people.reduce((s, p) => s + p.payKobo, 0);
+  const feesKobo = each.reduce((s, c) => s + c.paystackFee + c.fowlexCharge, 0);
+  return { month: "December", people, payKobo, feesKobo, totalKobo: payKobo + feesKobo };
+})();

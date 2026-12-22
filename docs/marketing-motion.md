@@ -63,3 +63,15 @@ story across it. Narrow: the art scrolls through the screen and the story runs f
 of the screen (clamped to the page's top, since it's already in view) to its bottom at 25%. The art
 is a container: both devices take their size from its width (`cqw`), so it scales as one picture; the
 line's ends are in the art's own 1000 × 700 units.
+
+## The pains and the tour (R3)
+
+- **Pains** (`src/components/site/home/pains.tsx`): each card, as it scrolls in (`usePlay`, top at
+  78%), draws a pen's two strokes through the problem in the farmer's words (DrawSVG), fades the
+  quote, and brings in Fowlex's answer with a tick. The markup is the struck, answered state.
+- **Tour** (`tour-art.tsx`, `tour-motion.tsx`): the six tabs stay radio buttons that work without
+  script; each panel shows its job as a vector screen: two batches, the store gauge, Sell now with
+  the invoice beside it, the wallet with its charges, the income figure and chart, the month's pay run
+  (`PAYROLL`, each transfer charged by `chargesFor`). The open tab plays when the tour comes into view,
+  and a tab plays again each time it's chosen (`buildScreen`: parts rise, numbers count, lines draw,
+  the button is pressed, a card slides out).

@@ -1944,12 +1944,56 @@ a.s-way:hover {
   color: var(--s-ink-soft);
 }
 .s-pain-list .s-pain {
+  position: relative;
   margin: 0;
   font-size: 1.1875rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--s-ink);
+}
+/* Finished: the problem struck through and faded; the answer beside a tick (R3). */
+.s-pain-quote {
+  color: color-mix(in srgb, var(--s-ink) 45%, var(--s-paper));
+}
+.s-strike {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.s-strike path {
+  fill: none;
+  stroke: var(--s-red, #ba2234);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.s-pain-list .s-pain-fix {
+  margin-top: 0.9rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: start;
+  color: var(--s-ink);
+}
+.s-pain-tick {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+}
+.s-pain-tick svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 3;
 }
 .s-close .s-h2 {
   max-width: 22ch;
@@ -2869,4 +2913,64 @@ a.s-way:hover {
   margin: 0;
   font-size: 0.7em;
   color: var(--vk-muted);
+}
+.vk-person > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.vk-person small {
+  color: var(--vk-muted);
+  font-size: 0.85em;
+}
+.vk-initial {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 99em;
+  background: var(--vk-teal-soft);
+  color: var(--vk-teal);
+  font-weight: 800;
+  font-size: 0.85em;
+}
+
+/* The tour's screens (R3): each job as Fowlex's own screen, on a soft stage. */
+.t-art {
+  min-height: 24rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--s-sky) 45%, var(--s-paper));
+  display: grid;
+  place-items: center;
+  --vk-size: clamp(12px, 1.05vw, 15px);
+}
+.t-art > .vk-card {
+  width: min(100%, 25em);
+}
+.t-art-cards {
+  gap: 1rem;
+  align-content: center;
+}
+.t-art-cards > .vk-card {
+  width: min(100%, 25em);
+}
+.t-art-phone {
+  position: relative;
+  grid-template-columns: auto;
+}
+.t-art-phone .vk-phone {
+  --vk-size: clamp(10px, 0.95vw, 13px);
+}
+.t-slide {
+  position: absolute;
+  right: 6%;
+  bottom: 10%;
+  width: min(56%, 19em);
+}
+@media (max-width: 40rem) {
+  .t-slide {
+    right: 2%;
+    width: 62%;
+  }
 }

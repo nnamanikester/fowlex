@@ -734,6 +734,9 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   Scrubbed by scroll at level ≥ 1: on wide screens the section is 260svh with a sticky inside; on
   narrow ones the story runs while the art passes through the screen (`clamp(top 85%)` to
   `bottom 25%`). The 3D egg (9.11) is off the page; its files go in R9.
+- Pains and tour (remodel R3, `src/components/site/home/`): each pain is struck through by a drawn
+  line as it scrolls in and answered with a tick; the tour's tabs (radio buttons, no script needed)
+  show each job as a vector screen that plays in view and again when its tab is chosen.
 - A day on the farm (9.12, `src/components/site/scenes/day.tsx`, the timeline in
   `src/lib/site/day-story.ts`): at level ≥ 2 the home page's four hours (`DAY`) become a column of
   steps beside a sticky 3D view that holds on each hour's place in its light (house A at dawn, the
