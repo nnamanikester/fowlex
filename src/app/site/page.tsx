@@ -6,6 +6,9 @@ import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { PainCard } from "@/components/site/home/pains";
+import { TourArt } from "@/components/site/home/tour-art";
+import { TourMotion } from "@/components/site/home/tour-motion";
 import { DaySlot } from "@/components/site/scenes/day-slot";
 import { HeroArt } from "@/components/site/hero/hero-art";
 import { HeroMotion } from "@/components/site/hero/hero-motion";
@@ -188,10 +191,7 @@ export default function SiteHome() {
           </p>
           <ul className="s-pain-list">
             {PAINS.map((p) => (
-              <li key={p.pain}>
-                <p className="s-pain">&ldquo;{p.pain}&rdquo;</p>
-                <p>{p.fix}</p>
-              </li>
+              <PainCard key={p.pain} pain={p.pain} fix={p.fix} />
             ))}
           </ul>
         </div>
@@ -205,7 +205,7 @@ export default function SiteHome() {
           <p className="s-intro">
             Each part works on its own and records into the others, so the numbers always agree.
           </p>
-          <div className="s-tabs">
+          <TourMotion>
             <div className="s-tab-list" role="radiogroup" aria-label="Choose a part of Fowlex">
               {TOUR.map((job, i) => (
                 <label key={job.slug} className="s-tab">
@@ -230,10 +230,10 @@ export default function SiteHome() {
                     More about {job.name.toLowerCase()} <ArrowRight aria-hidden className="size-4" />
                   </Link>
                 </div>
-                <ProductShot screen={job.screen} />
+                <TourArt slug={job.slug} />
               </div>
             ))}
-          </div>
+          </TourMotion>
         </div>
       </section>
 

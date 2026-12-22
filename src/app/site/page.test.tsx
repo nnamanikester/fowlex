@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import SiteHome, { DAY, PAINS, PlansTeaser } from "./page";
+import { PAYROLL } from "@/lib/site/kit-data";
 import type { PublicPlan } from "@/lib/plans/service";
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -53,6 +54,11 @@ describe("the site's home", () => {
     const items = within(pains).getAllByRole("listitem");
     expect(items).toHaveLength(PAINS.length);
     expect(items[0].textContent).toBe(`“${PAINS[0].pain}”${PAINS[0].fix}`);
+    // Finished before any script: each problem struck through, its answer ticked.
+    for (const item of items) {
+      expect(item.querySelector(".s-strike path")).toBeTruthy();
+      expect(item.querySelector(".s-pain-tick")).toBeTruthy();
+    }
     expect(
       screen.getByRole("heading", { name: "Your farm is your livelihood. Run it on numbers you can trust." }),
     ).toBeTruthy();
@@ -78,6 +84,12 @@ describe("the site's home", () => {
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
     ).toEqual(tabs.map((t) => `/features/${t.value}`));
+    // Each job shows Fowlex's own screen, drawn: Sell now with its invoice, the pay run with its total.
+    const panel = (slug: string) => tour.querySelector(`[data-tab="${slug}"]`)!;
+    expect(screen.getByRole("img", { name: /^Sell now on a phone/ })).toBeTruthy();
+    expect(panel("sales-invoices").textContent).toContain("INV-2026-0142");
+    expect(panel("staff-payroll").textContent).toContain(`Pay ${PAYROLL.people.length} people`);
+    expect(panel("payments-wallet").textContent).toContain("In the wallet");
   });
 
   it("walks a day on the farm in order, each hour on a real phone screen", () => {

@@ -38,3 +38,16 @@ describe("the hero's story", () => {
     expect(h.feedPerBird.after - h.feedPerBird.before).toBeCloseTo((LOG.bags * 25) / h.alive.after, 1);
   });
 });
+
+describe("the pay run", () => {
+  it("pays each person, each transfer charged as the app charges it", async () => {
+    const { PAYROLL } = await import("./kit-data");
+    const ngn = defaultSchedule({ countryCode: "NG", currency: "NGN" });
+    const fees = PAYROLL.people.reduce((s, p) => {
+      const c = chargesFor({ kind: "payout", amount: p.payKobo, schedule: ngn });
+      return s + c.paystackFee + c.fowlexCharge;
+    }, 0);
+    expect(PAYROLL.feesKobo).toBe(fees);
+    expect(PAYROLL.totalKobo).toBe(PAYROLL.payKobo + fees);
+  });
+});
