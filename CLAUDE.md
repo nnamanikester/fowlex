@@ -744,6 +744,10 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 - Feature pages (remodel R7, `src/components/site/features/`): each opens on its job as a vector flow
   (the store filling then counting down; an invoice paid into the wallet and a payout; houses joining a
   farm and a batch booked; layers', hatchery's and the tour's screens), played in view and on a tap.
+
+- Farms and plans (remodel R6, `src/components/site/home/farm-*.tsx`, `teaser-motion.tsx`): each farm
+  card's drawing plays in view and on hover; the home's plans have a Monthly | Yearly switch (radios
+  and CSS, both links in the markup) whose prices roll in, with the recommended plan lifted.
 - A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
   sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
   arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's
