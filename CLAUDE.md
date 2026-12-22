@@ -741,6 +741,9 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   `flow-motion.tsx`): one sale's line branches to the flock, invoice, wallet and income cards, each
   updating as it arrives (`BIG_SALE`); the wallet rises with a payment and falls with a payout, every
   charge line from `chargesFor` (`WALLET_DAY`). Scrubbed by scroll, finished with no script.
+- Farms and plans (remodel R6, `src/components/site/home/farm-*.tsx`, `teaser-motion.tsx`): each farm
+  card's drawing plays in view and on hover; the home's plans have a Monthly | Yearly switch (radios
+  and CSS, both links in the markup) whose prices roll in, with the recommended plan lifted.
 - A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
   sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
   arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's

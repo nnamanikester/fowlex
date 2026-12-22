@@ -7,6 +7,9 @@ import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucid
 import { JobIcon } from "@/components/site/job-icon";
 import { type DayHour, DayHourCard, DaySky } from "@/components/site/home/day-art";
 import { DayMotion } from "@/components/site/home/day-motion";
+import { FarmArt } from "@/components/site/home/farm-art";
+import { FarmMotion } from "@/components/site/home/farm-motion";
+import { TeaserMotion } from "@/components/site/home/teaser-motion";
 import { ChainArt } from "@/components/site/home/chain-art";
 import { ChainMotion, MoneyMotion } from "@/components/site/home/flow-motion";
 import { MoneyArt } from "@/components/site/home/money-art";
@@ -18,7 +21,7 @@ import { HeroMotion } from "@/components/site/hero/hero-motion";
 import { JsonLd } from "@/components/site/json-ld";
 import { jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
-import { planCards } from "@/lib/site/plan-cards";
+import { INTERVALS, planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
 import { softwareLd } from "@/lib/site/seo";
 
@@ -287,14 +290,16 @@ export default function SiteHome() {
           <ul className="s-job-cards s-job-cards-all">
             {FARMS.map((f) => (
               <li key={f.title}>
-                <Link href={`/features/${f.slug}`} className="s-job-card">
-                  <JobIcon slug={f.slug} />
-                  <strong>{f.title}</strong>
-                  <span>{f.body}</span>
-                  <span className="s-job-card-go">
-                    See how <ArrowRight aria-hidden className="size-4" />
-                  </span>
-                </Link>
+                <FarmMotion>
+                  <Link href={`/features/${f.slug}`} className="s-job-card s-farm-card">
+                    <FarmArt slug={f.slug} />
+                    <strong>{f.title}</strong>
+                    <span>{f.body}</span>
+                    <span className="s-job-card-go">
+                      See how <ArrowRight aria-hidden className="size-4" />
+                    </span>
+                  </Link>
+                </FarmMotion>
               </li>
             ))}
           </ul>
@@ -357,6 +362,7 @@ export async function PlansTeaser() {
   const { plans, vat } = await pricingPlans();
   const cards = planCards(plans, vat);
   if (!cards.length) return null;
+  const saving = cards.find((c) => c.yearlySaving)?.yearlySaving;
   return (
     <section className="s-section s-teaser" aria-labelledby="plans-title">
       <JsonLd data={softwareLd(plans)} />
@@ -369,21 +375,37 @@ export async function PlansTeaser() {
             Compare plans <ArrowRight aria-hidden className="size-4" />
           </Link>
         </div>
-        <ul className="s-teaser-plans">
-          {cards.map((c) => (
-            <li key={c.key}>
-              <strong>{c.name}</strong>
-              <span className="s-teaser-price">
-                {c.prices.monthly.amount}
-                <small> {c.prices.monthly.per}</small>
-              </span>
-              <span>{c.description}</span>
-              <a href={c.prices.monthly.href} className="s-mega-link">
-                {c.prices.monthly.action} <ArrowRight aria-hidden className="size-4" />
-              </a>
-            </li>
-          ))}
-        </ul>
+        <TeaserMotion>
+          <fieldset className="s-switch s-teaser-switch">
+            <legend className="sr-only">How often to pay</legend>
+            <input type="radio" name="teaser-interval" id="teaser-monthly" value="monthly" defaultChecked />
+            <label htmlFor="teaser-monthly">Monthly</label>
+            <input type="radio" name="teaser-interval" id="teaser-yearly" value="yearly" />
+            <label htmlFor="teaser-yearly">Yearly{saving && <span className="s-switch-note">{saving}</span>}</label>
+          </fieldset>
+          <ul className="s-teaser-plans">
+            {cards.map((c) => (
+              <li key={c.key} data-recommended={c.recommended || undefined}>
+                <strong>
+                  {c.name}
+                  {c.recommended && <span className="s-plan-tag">Recommended</span>}
+                </strong>
+                {INTERVALS.map((interval) => (
+                  <span key={interval} className={`s-when-${interval} s-teaser-when`}>
+                    <span className="s-teaser-price" data-price>
+                      {c.prices[interval].amount}
+                      <small> {c.prices[interval].per}</small>
+                    </span>
+                    <span>{c.description}</span>
+                    <a href={c.prices[interval].href} className="s-mega-link">
+                      {c.prices[interval].action} <ArrowRight aria-hidden className="size-4" />
+                    </a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </TeaserMotion>
         <p className="s-plans-note">
           {vat.vatOn && vat.vatRate > 0 ? `Before VAT at ${vat.vatRate}%. ` : ""}Monthly or yearly, and yearly costs
           less.
