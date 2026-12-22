@@ -3320,3 +3320,103 @@ a.s-way:hover {
     transform: scale(0);
   }
 }
+
+/* The farm cards' drawings (R6). */
+.s-farm-card .f-art {
+  width: 7.5rem;
+  height: auto;
+  margin-bottom: 0.5rem;
+  overflow: visible;
+}
+.f-line {
+  fill: none;
+  stroke: var(--s-earth);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.f-bird {
+  fill: #fff;
+  stroke: var(--s-ink);
+  stroke-width: 1.4;
+}
+.f-egg {
+  fill: #c99a6b;
+}
+.f-egg-shell {
+  fill: #e8d9b5;
+  stroke: var(--s-earth);
+  stroke-width: 2;
+}
+.f-crack {
+  stroke-width: 2;
+}
+.f-chick {
+  fill: #e0b040;
+}
+.f-beak {
+  fill: var(--s-earth);
+}
+.f-eye {
+  fill: var(--s-ink);
+}
+.f-house {
+  fill: #fff;
+  stroke: var(--s-ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.f-hub {
+  fill: var(--s-earth);
+}
+
+/* The plans in brief (R6): a switch that works with no script, and the recommended plan lifted. */
+.s-teaser-switch {
+  margin-top: 2rem;
+}
+.s-teaser-body:has(#teaser-yearly:checked) .s-when-yearly {
+  display: flex;
+}
+.s-teaser-body:has(#teaser-yearly:checked) .s-when-monthly {
+  display: none;
+}
+.s-teaser-when {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.s-teaser-when.s-when-monthly {
+  display: flex;
+}
+.s-teaser-when > span:not(.s-teaser-price) {
+  color: var(--s-ink-soft);
+  font-size: 0.9375rem;
+}
+.s-teaser-price {
+  display: block;
+  color: var(--s-ink);
+}
+.s-teaser-plans strong {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.s-teaser-plans li[data-recommended] {
+  position: relative;
+  z-index: 1;
+  border-radius: 18px;
+  background: var(--s-paper);
+  box-shadow:
+    0 0 0 1px var(--s-line),
+    0 28px 48px -30px rgb(14 33 42 / 0.45);
+  transform: translateY(-0.75rem);
+}
+@media (min-width: 52rem) {
+  .s-teaser-plans li[data-recommended],
+  .s-teaser-plans li[data-recommended] + li {
+    border-left-color: transparent;
+  }
+  .s-teaser-plans li[data-recommended]:first-child {
+    padding-left: 1.75rem;
+  }
+}

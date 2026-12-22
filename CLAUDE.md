@@ -747,6 +747,9 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 - Other pages (remodel R8, `src/components/site/pages/`): the compare table highlights the plan pointed
   at and what it adds; About's story has a rail drawn as it's read; Security draws the withdrawal locks
   in order; the contact form ticks each good answer.
+- Farms and plans (remodel R6, `src/components/site/home/farm-*.tsx`, `teaser-motion.tsx`): each farm
+  card's drawing plays in view and on hover; the home's plans have a Monthly | Yearly switch (radios
+  and CSS, both links in the markup) whose prices roll in, with the recommended plan lifted.
 - A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
   sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
   arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's

@@ -108,6 +108,17 @@ line's ends are in the art's own 1000 × 700 units.
 - Both scrubbed by scroll (`buildChain`, `buildMoney` in `flow-motion.tsx`); waiting cards are
   dimmed until their line arrives. Finished with no script.
 
+## The farms and the plans (R6)
+
+- **Made for the farm you run** (`src/components/site/home/farm-art.tsx`, `farm-motion.tsx`): each
+  card has its farm in a few strokes: a house filling with birds, a tray filling with eggs, a chick
+  climbing out of a cracked egg, three farms joined to one business. Each plays when its card comes
+  into view and again on hover or focus (`buildFarm`: lines draw, parts pop in one after another).
+- **The plans in brief** (`teaser-motion.tsx`): a Monthly | Yearly switch (two radio buttons and
+  CSS, no script needed) with both prices and both sign-up links in the markup; choosing one rolls its
+  prices in (`rollPrices`). The recommended plan sits lifted on a card, and rises into place as the
+  plans come into view (`buildLift`).
+
 ## The feature pages' flows (R7)
 
 Each `/features/<job>` page opens on its job in Fowlex's own screens (`src/components/site/features/`)

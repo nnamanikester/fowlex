@@ -162,7 +162,7 @@ describe("the site's home", () => {
 describe("the home's plans in brief", () => {
   afterEach(cleanup);
 
-  it("shows each public plan's monthly price, before VAT, leading to sign-up and the full prices", async () => {
+  it("shows each public plan's price monthly or yearly, before VAT, leading to sign-up and the full prices", async () => {
     data.plans = [
       {
         key: "starter",
@@ -181,10 +181,15 @@ describe("the home's plans in brief", () => {
     ] as PublicPlan[];
     render((await PlansTeaser())!);
     expect(screen.getByText("₦25,000")).toBeTruthy();
+    // The switch is two radios (no script needed); the yearly price and its link are there to show.
+    expect((screen.getByLabelText("Monthly") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText(/^Yearly/));
+    expect((screen.getByLabelText(/^Yearly/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText("₦250,000")).toBeTruthy();
+    expect(
+      screen.getAllByRole("link", { name: /Start my 14-day free trial/ }).map((a) => a.getAttribute("href")),
+    ).toEqual([expect.stringContaining("interval=monthly"), expect.stringContaining("interval=yearly")]);
     expect(screen.getByText("Before VAT at 7.5%. Monthly or yearly, and yearly costs less.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Start my 14-day free trial/ }).getAttribute("href")).toContain(
-      "/auth/signup?plan=starter&interval=monthly",
-    );
     expect(screen.getByRole("link", { name: /Compare plans/ }).getAttribute("href")).toBe("/pricing");
     data.plans = [];
     expect(await PlansTeaser()).toBeNull();
