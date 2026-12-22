@@ -1,6 +1,6 @@
 "use client";
 
-// The look-dev scene (9.9b): the kits on the real web stack (R3F, drei, meshopt, KTX2) under the
+// The look-dev scene (9.9b): the kits on the real web stack (R3F, drei, meshopt) under the
 // look recipe (src/lib/3d/look.ts). A workbench for approving the look; the scroll scenes take
 // their lighting and loaders from the same modules.
 import { ContactShadows, PerspectiveCamera, SoftShadows, useGLTF } from "@react-three/drei";
@@ -30,10 +30,9 @@ import { framingFor, type ShotName } from "@/lib/3d/shots";
 
 export type Shot = ShotName;
 
-/** A site GLB, with meshopt and KTX2 set up for this renderer (shared with the scroll scenes). */
+/** A site GLB, with meshopt set up (shared with the scroll scenes). */
 export function useAsset(url: string) {
-  const gl = useThree((s) => s.gl);
-  return useGLTF(url, false, true, (loader) => configureLoader(loader, gl));
+  return useGLTF(url, false, true, (loader) => configureLoader(loader));
 }
 
 /** A loaded GLB, lit by the recipe (its bake kept as occlusion). */
