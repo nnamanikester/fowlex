@@ -31,6 +31,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
   return (
     <SiteLevelProvider>
       <div className="site">
+        {/* Before anything paints: the level for this phone on <html data-level>, so the 3D's room is right from the start. */}
+        <script dangerouslySetInnerHTML={{ __html: LEVEL_SCRIPT }} />
         <a className="s-skip" href="#main">
           Skip to content
         </a>
