@@ -733,6 +733,13 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   grows to day 42 on the app's Ross 308 curve (`standardWeight`), its figures written into the HTML
   stats (`data-hero-stat`), and the scene fades to the real product shot. With no script, or at
   levels 0 and 1, it's the product hero with the finished batch's figures.
+- A day on the farm (9.12, `src/components/site/scenes/day.tsx`, the timeline in
+  `src/lib/site/day-story.ts`): at level ≥ 2 the home page's four hours (`DAY`) become a column of
+  steps beside a sticky 3D view that holds on each hour's place in its light (house A at dawn, the
+  store at noon, the pickup at golden hour, house A's lamps at night) while that step crosses the
+  screen's middle (70% down on phones, below the scene), then moves on. Nothing is pinned; below
+  level 2 the hours stay a grid of phones. A scene's frame loop resumes on its own after a jump down
+  the page (`SETTLE_MS`).
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 

@@ -83,3 +83,52 @@ export function moodOf(value: string | null | undefined): Mood {
 export function lookDevAllowed(env: Record<string, string | undefined>) {
   return env.VERCEL_ENV !== "production" && !(env.NODE_ENV === "production" && !env.VERCEL_ENV);
 }
+
+/** Two sRGB hex colours mixed: t = 0 is a, 1 is b. */
+export function mixHex(a: string, b: string, t: number) {
+  const pa = Number.parseInt(a.slice(1), 16);
+  const pb = Number.parseInt(b.slice(1), 16);
+  const ch = (n: number, shift: number) => (n >> shift) & 255;
+  const mix = (shift: number) => Math.round(ch(pa, shift) + (ch(pb, shift) - ch(pa, shift)) * t);
+  return `#${((mix(16) << 16) | (mix(8) << 8) | mix(0)).toString(16).padStart(6, "0")}`;
+}
+
+/**
+ * The light between two moods, for a scene that moves through the day (9.12): every colour and number
+ * mixed, the sun swinging along the shorter way round, the lamps fading up (on once they show at all).
+ */
+export function mixLook(a: Look, b: Look, t: number): Look {
+  const k = Math.min(1, Math.max(0, t));
+  const n = (x: number, y: number) => x + (y - x) * k;
+  const c = (x: string, y: string) => mixHex(x, y, k);
+  const turn = ((((b.sun.azimuth - a.sun.azimuth) % 360) + 540) % 360) - 180;
+  const lamps = n(a.lamps.on ? a.lamps.intensity : 0, b.lamps.on ? b.lamps.intensity : 0);
+  return {
+    sun: {
+      color: c(a.sun.color, b.sun.color),
+      intensity: n(a.sun.intensity, b.sun.intensity),
+      elevation: n(a.sun.elevation, b.sun.elevation),
+      azimuth: a.sun.azimuth + turn * k,
+    },
+    fill: {
+      sky: c(a.fill.sky, b.fill.sky),
+      ground: c(a.fill.ground, b.fill.ground),
+      intensity: n(a.fill.intensity, b.fill.intensity),
+    },
+    sky: { top: c(a.sky.top, b.sky.top), horizon: c(a.sky.horizon, b.sky.horizon) },
+    fog: { color: c(a.fog.color, b.fog.color), near: n(a.fog.near, b.fog.near), far: n(a.fog.far, b.fog.far) },
+    exposure: n(a.exposure, b.exposure),
+    bloom: {
+      threshold: n(a.bloom.threshold, b.bloom.threshold),
+      intensity: n(a.bloom.intensity, b.bloom.intensity),
+      radius: n(a.bloom.radius, b.bloom.radius),
+    },
+    grade: {
+      saturation: n(a.grade.saturation, b.grade.saturation),
+      contrast: n(a.grade.contrast, b.grade.contrast),
+      brightness: n(a.grade.brightness, b.grade.brightness),
+      vignette: n(a.grade.vignette, b.grade.vignette),
+    },
+    lamps: { on: lamps > 0, color: c(a.lamps.color, b.lamps.color), intensity: lamps },
+  };
+}

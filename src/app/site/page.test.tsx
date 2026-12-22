@@ -87,6 +87,12 @@ describe("the site's home", () => {
         .getAllByRole("img")
         .map((i) => i.getAttribute("alt")),
     ).toEqual(DAY.map((d) => d.phone.alt));
+    // The farm's day in 3D has its place beside the hours (drawn only at level 2 or more), and the
+    // scene follows the hours' list, so it's the one the page renders.
+    expect(day.id).toBe("day");
+    const story = day.querySelector(".s-day-story")!;
+    expect(story.querySelector(".s-day-scene")).toBeTruthy();
+    expect(story.querySelectorAll(".s-day4 > li")).toHaveLength(DAY.length);
   });
 
   it("leads into the app's sign-up, the features, the prices and the security page", () => {

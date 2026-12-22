@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOOKS, lookDevAllowed, moodOf, MOODS, sunDirection } from "./look";
+import { LOOKS, lookDevAllowed, mixHex, mixLook, moodOf, MOODS, sunDirection } from "./look";
 
 const HEX = /^#[0-9a-f]{6}$/;
 
@@ -67,5 +67,31 @@ describe("where the look-dev page exists", () => {
   it("never in production, on Vercel or a plain production build", () => {
     expect(lookDevAllowed({ NODE_ENV: "production", VERCEL_ENV: "production" })).toBe(false);
     expect(lookDevAllowed({ NODE_ENV: "production" })).toBe(false);
+  });
+});
+
+describe("moving between moods", () => {
+  it("mixes colours channel by channel", () => {
+    expect(mixHex("#000000", "#ffffff", 0)).toBe("#000000");
+    expect(mixHex("#000000", "#ffffff", 1)).toBe("#ffffff");
+    expect(mixHex("#000000", "#ff8040", 0.5)).toBe("#804020");
+  });
+
+  it("is each mood at its ends and between them on the way", () => {
+    expect(mixLook(LOOKS.dawn, LOOKS.noon, 0)).toEqual(LOOKS.dawn);
+    const noon = mixLook(LOOKS.dawn, LOOKS.noon, 1);
+    expect({ ...noon, lamps: LOOKS.noon.lamps }).toEqual(LOOKS.noon);
+    const mid = mixLook(LOOKS.dawn, LOOKS.noon, 0.5);
+    expect(mid.sun.elevation).toBeCloseTo((LOOKS.dawn.sun.elevation + LOOKS.noon.sun.elevation) / 2);
+    expect(mid.exposure).toBeCloseTo((LOOKS.dawn.exposure + LOOKS.noon.exposure) / 2);
+    expect(mixLook(LOOKS.dawn, LOOKS.noon, 2)).toEqual(noon);
+  });
+
+  it("swings the sun the shorter way round, and fades the lamps up toward night", () => {
+    // golden (−150°) to night (60°): 150° back the other way, not 210° forward.
+    expect(mixLook(LOOKS.golden, LOOKS.night, 0.5).sun.azimuth).toBeCloseTo(-150 - 75);
+    expect(mixLook(LOOKS.golden, LOOKS.night, 0).lamps).toMatchObject({ on: false, intensity: 0 });
+    expect(mixLook(LOOKS.golden, LOOKS.night, 0.5).lamps).toMatchObject({ on: true, intensity: 4.5 });
+    expect(mixLook(LOOKS.golden, LOOKS.night, 1).lamps).toMatchObject({ on: true, intensity: 9 });
   });
 });

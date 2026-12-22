@@ -90,10 +90,10 @@ export function Sky({ look }: { look: Look }) {
   );
 }
 
-const SKY_VERTEX = `varying vec3 vDir;
+export const SKY_VERTEX = `varying vec3 vDir;
 void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-const SKY_FRAGMENT = `uniform vec3 top; uniform vec3 horizon; uniform vec3 haze; uniform vec3 sunColor; uniform vec3 sunDir; uniform float glow;
+export const SKY_FRAGMENT = `uniform vec3 top; uniform vec3 horizon; uniform vec3 haze; uniform vec3 sunColor; uniform vec3 sunDir; uniform float glow;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
