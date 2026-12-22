@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { JsonLd } from "@/components/site/json-ld";
 import { Check } from "lucide-react";
 
+import { CompareFocus } from "@/components/site/pages/compare-focus";
 import { type CompareRow, compareRows, type PlanCard, planCards } from "@/lib/site/plan-cards";
 import type { PriceSettings } from "@/lib/billing/price";
 import type { PublicPlan } from "@/lib/plans/service";
@@ -243,7 +244,9 @@ function Compare({ plans, vat }: { plans: PublicPlan[]; vat: PriceSettings }) {
       <tr key={r.label}>
         <th scope="row">{r.label}</th>
         {r.values.map((v, i) => (
-          <td key={head[i].key}>{cell(v, head[i].name)}</td>
+          <td key={head[i].key} data-changed={i > 0 && v !== r.values[i - 1] ? "" : undefined}>
+            {cell(v, head[i].name)}
+          </td>
         ))}
       </tr>
     ));
@@ -253,7 +256,8 @@ function Compare({ plans, vat }: { plans: PublicPlan[]; vat: PriceSettings }) {
         <h2 className="s-h2" id="compare-title">
           Every plan, side by side
         </h2>
-        <div className="s-compare-wrap">
+        <p className="s-intro">Point at a plan to see what it adds over the one before.</p>
+        <CompareFocus>
           <table className="s-compare">
             <thead>
               <tr>
@@ -278,7 +282,7 @@ function Compare({ plans, vat }: { plans: PublicPlan[]; vat: PriceSettings }) {
               {body(features)}
             </tbody>
           </table>
-        </div>
+        </CompareFocus>
       </div>
     </section>
   );

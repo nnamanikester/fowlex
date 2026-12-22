@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { StoryRail } from "@/components/site/pages/story-rail";
 
 import { ProductShot } from "@/components/site/product-shot";
 import { COMPANY } from "@/lib/site/company";
@@ -66,38 +67,40 @@ export default function AboutPage() {
           <h2 className="s-h2" id="story-title">
             Why we built it
           </h2>
-          <div className="s-prose s-story-text">
-            <p className="s-story-lead">
-              We raise broilers and sell them to restaurants and lounges. Like most farms, we always knew what we spent.
-              What we couldn&apos;t see, quickly and for certain, was what each batch made.
-            </p>
-            <p>
-              On most farms the numbers live in too many places: a notebook in the house, messages on a phone, receipts
-              in a drawer, and the owner&apos;s memory. Each one is nearly right. Together they rarely add up. Where did
-              the feed go? Did the count in the house match the count in the book? Who still owed us from the last
-              batch, and how much?
-            </p>
-            <p>
-              Feed is most of what a batch costs, and it kept getting dearer. In January 2024 a poultry farmers&apos;
-              association said up to half of poultry farmers had closed their farms (
-              <a href="https://nairametrics.com/2024/01/26/up-to-50-of-poultry-farmers-in-nigeria-have-closed-their-shops-poultry-association/">
-                Nairametrics
-              </a>
-              ). When margins are that thin, a bag that walks out unrecorded, a buyer who never pays or a batch sold
-              below its cost is the difference between a good year and a hard one.
-            </p>
-            <p>
-              Most farm software is made for big operations: desktops, large teams and perfect internet. Most farms
-              aren&apos;t like that. So we built our own. A daily log a farm hand can fill in a minute on any phone. A
-              store that counts itself down. Sales that make their own invoices. Money that lands, and leaves, where you
-              can see it. Our farm runs on it.
-            </p>
-            <p>
-              We&apos;re opening it to other farms because the problems we had aren&apos;t ours alone, and because every
-              farm that knows its numbers makes better decisions: when to buy feed, what to charge, which batch to grow
-              next.
-            </p>
-          </div>
+          <StoryRail>
+            <div className="s-prose s-story-text">
+              <p className="s-story-lead">
+                We raise broilers and sell them to restaurants and lounges. Like most farms, we always knew what we
+                spent. What we couldn&apos;t see, quickly and for certain, was what each batch made.
+              </p>
+              <p>
+                On most farms the numbers live in too many places: a notebook in the house, messages on a phone,
+                receipts in a drawer, and the owner&apos;s memory. Each one is nearly right. Together they rarely add
+                up. Where did the feed go? Did the count in the house match the count in the book? Who still owed us
+                from the last batch, and how much?
+              </p>
+              <p>
+                Feed is most of what a batch costs, and it kept getting dearer. In January 2024 a poultry farmers&apos;
+                association said up to half of poultry farmers had closed their farms (
+                <a href="https://nairametrics.com/2024/01/26/up-to-50-of-poultry-farmers-in-nigeria-have-closed-their-shops-poultry-association/">
+                  Nairametrics
+                </a>
+                ). When margins are that thin, a bag that walks out unrecorded, a buyer who never pays or a batch sold
+                below its cost is the difference between a good year and a hard one.
+              </p>
+              <p>
+                Most farm software is made for big operations: desktops, large teams and perfect internet. Most farms
+                aren&apos;t like that. So we built our own. A daily log a farm hand can fill in a minute on any phone. A
+                store that counts itself down. Sales that make their own invoices. Money that lands, and leaves, where
+                you can see it. Our farm runs on it.
+              </p>
+              <p>
+                We&apos;re opening it to other farms because the problems we had aren&apos;t ours alone, and because
+                every farm that knows its numbers makes better decisions: when to buy feed, what to charge, which batch
+                to grow next.
+              </p>
+            </div>
+          </StoryRail>
         </div>
       </section>
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { WithdrawSteps } from "@/components/site/pages/withdraw-steps";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/security" },
@@ -27,6 +28,7 @@ export default function SecurityPage() {
             </li>
           </ul>
           <h2>Withdrawals</h2>
+          <WithdrawSteps />
           <ul>
             <li>Money leaves your wallet only for your business&apos;s own bank account, checked with the bank.</li>
             <li>Each withdrawal needs the person&apos;s own PIN and a code sent to their email.</li>

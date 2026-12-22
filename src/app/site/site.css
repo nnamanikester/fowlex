@@ -3205,6 +3205,122 @@ a.s-way:hover {
   color: var(--vk-muted);
 }
 
+/* The other pages' touches (R8). */
+/* Pricing: the plan pointed at, and what it adds over the one before. */
+.s-compare td,
+.s-compare thead th {
+  transition: background-color 160ms ease-out;
+}
+.s-compare[data-col="1"] :is(td, thead th):nth-child(2),
+.s-compare[data-col="2"] :is(td, thead th):nth-child(3),
+.s-compare[data-col="3"] :is(td, thead th):nth-child(4),
+.s-compare[data-col="4"] :is(td, thead th):nth-child(5),
+.s-compare[data-col="5"] :is(td, thead th):nth-child(6) {
+  background: color-mix(in srgb, var(--s-sky) 55%, #fff);
+}
+.s-compare[data-col="2"] td:nth-child(3)[data-changed],
+.s-compare[data-col="3"] td:nth-child(4)[data-changed],
+.s-compare[data-col="4"] td:nth-child(5)[data-changed],
+.s-compare[data-col="5"] td:nth-child(6)[data-changed] {
+  background: color-mix(in srgb, var(--s-earth) 16%, #fff);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--s-earth);
+}
+
+/* About: a rail beside the story, drawn as it's read. */
+.s-story-rail {
+  position: relative;
+  padding-left: 1.5rem;
+}
+.s-rail {
+  position: absolute;
+  left: 0;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--s-earth);
+}
+
+/* Security: the locks every withdrawal passes. */
+.s-locks {
+  position: relative;
+  list-style: none;
+  margin: 1.25rem 0 1.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.s-locks-line {
+  position: absolute;
+  left: 0.85rem;
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 2px;
+  background: color-mix(in srgb, var(--s-earth) 55%, transparent);
+}
+.s-locks li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: 0 0.9rem;
+  margin: 0;
+}
+.s-locks li::before {
+  content: none;
+}
+.s-lock-tick {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+}
+.s-lock-tick svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 3;
+}
+.s-locks b {
+  color: var(--s-ink);
+}
+.s-locks li > span:last-child {
+  color: var(--s-ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Contact: a field answers with a tick once it holds a good answer. */
+.s-field > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.s-field[data-ok] > span:first-child::after {
+  content: "✓";
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-field[data-ok] > span:first-child::after {
+    animation: s-tick-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+@keyframes s-tick-in {
+  from {
+    transform: scale(0);
+  }
+}
+
 /* The farm cards' drawings (R6). */
 .s-farm-card .f-art {
   width: 7.5rem;

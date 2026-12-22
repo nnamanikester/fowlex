@@ -41,6 +41,19 @@ describe("the contact form", () => {
     expect(screen.getByRole("status").textContent).toContain("the same working day");
   });
 
+  it("answers each field with a tick once it holds a good answer", () => {
+    render(<EnquiryForm />);
+    const field = (label: RegExp) => screen.getByLabelText(label).closest(".s-field")!;
+    fireEvent.input(screen.getByLabelText(/^Your name/), { target: { value: "Ada Obi" } });
+    expect(field(/^Your name/).hasAttribute("data-ok")).toBe(true);
+    fireEvent.input(screen.getByLabelText(/^Email/), { target: { value: "not an email" } });
+    expect(field(/^Email/).hasAttribute("data-ok")).toBe(false);
+    fireEvent.input(screen.getByLabelText(/^Email/), { target: { value: "ada@farm.ng" } });
+    expect(field(/^Email/).hasAttribute("data-ok")).toBe(true);
+    fireEvent.input(screen.getByLabelText(/^Your name/), { target: { value: "  " } });
+    expect(field(/^Your name/).hasAttribute("data-ok")).toBe(false);
+  });
+
   it("shows what's wrong beside each field, and when to wait", async () => {
     enquire.mockResolvedValueOnce({
       status: "invalid",
