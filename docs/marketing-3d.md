@@ -106,9 +106,11 @@ CC0 needs no credit, but every asset still goes in `CREDITS.md` with its page.
 ### Compression tools
 
 - `gltf-transform` is a dev dependency: `npx gltf-transform ...`.
-- KTX2 textures need KTX-Software's `ktx` on the `PATH` (4.3 or newer): install the `.pkg` for your
-  Mac from [KTX-Software's releases](https://github.com/KhronosGroup/KTX-Software/releases) (it isn't
-  on Homebrew), then `ktx --version`.
+- No KTX2. Its Basis transcoder builds functions from strings at run time (embind's `new Function`),
+  which the site's content security policy refuses (no `'unsafe-eval'`, by design), so a KTX2 model
+  never finishes loading in production (development allows it, which hid this until 9.11 shipped).
+  Textures are PNG (the palette, exact and lossless) or WebP (a lightmap); `loaders.test.ts` fails
+  on any GLB that uses another format or an extension the site doesn't load.
 - `npx gltfjsx model.glb --transform --types` (9.10) turns a GLB into a typed React Three Fiber
   component.
 
@@ -151,20 +153,17 @@ the work so it can be checked at each step.
 
    ```sh
    yarn 3d:prepare raw.glb prepared.glb       # unlit materials, no normals (src/lib/3d/baked.ts)
-   npx gltf-transform etc1s prepared.glb tex.glb
-   npx gltf-transform optimize tex.glb public/3d/farm.glb --compress meshopt --texture-compress false \
+   npx gltf-transform optimize prepared.glb public/3d/farm.glb --compress meshopt --texture-compress false \
      --simplify false --flatten false --join false --instance false --palette false \
      --prune-solid-textures false
    ```
 
-   Baked assets are drawn unlit, so their normals are dead weight. ETC1S for every texture, the
-   lightmap too (`--texture-compress ktx2` picks UASTC for the lightmap's slot: 513 KB instead of
-   about 50 KB). Textures before meshopt: `etc1s` after `optimize` writes the geometry back
-   uncompressed. Keep the scene's names and parts (`--flatten`, `--join`, `--instance` and
-   `--palette` false) so the site can move bays, and `--simplify false` when the model was already
-   reduced in Blender. A prop needs no more than 512² (the 9.6 feeder at 1024² was over budget).
-   three.js decodes meshopt with `MeshoptDecoder` and KTX2 with `KTX2Loader` and its Basis
-   transcoder.
+   Baked assets are drawn unlit, so their normals are dead weight. Textures stay as Blender wrote
+   them: the palette a PNG (24 KB, exact); a lightmap goes to WebP first
+   (`npx gltf-transform webp prepared.glb prepared.glb --slots occlusionTexture --quality 88`, about
+   22 KB). Keep the scene's names and parts (`--flatten`, `--join`, `--instance` and `--palette`
+   false) so the site can move bays, and `--simplify false` when the model was already reduced in
+   Blender. three.js decodes meshopt with `MeshoptDecoder`; the browser decodes PNG and WebP itself.
 
 9. **Budget.** `yarn 3d:budget` (also in CI) fails when a GLB is over its size or triangle budget, or
    has none. Over budget: reduce in Blender, shrink the texture, or split the file.
@@ -181,10 +180,10 @@ Sizes are the GLB on disk after compression (KB = 1,024 bytes); triangles are wh
 
 | Section            | File(s)                   | Size     | Triangles | Textures                                           |
 | ------------------ | ------------------------- | -------- | --------- | -------------------------------------------------- |
-| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap              |
+| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | the 1024² palette (PNG) and one lightmap (WebP)    |
 | The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each          |
 | The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | vertex colours; shell pieces and a crack attribute |
-| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                                      |
+| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², PNG or WebP                               |
 | Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                                    |
 | The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12)          |
 | The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)              |
@@ -278,7 +277,7 @@ pickup, the birds' scale, the pot brooder, egg buckets) are modelled from genera
 ## The farm kit (9.8, detail pass 9.9b)
 
 `public/3d/farm.glb`: 527 KB and 44,472 triangles (budget 600 KB and 60,000), one 1024² palette atlas
-and one 1024² ambient-occlusion lightmap, both ETC1S KTX2. Renders on the look-dev page, every mood and
+and one 1024² ambient-occlusion lightmap (the palette PNG, the lightmap WebP). Renders on the look-dev page, every mood and
 the yard and inside shots, in `design/site/look-dev/farm-*.webp` (the 9.8 flat previews are in
 `design/site/kit-farm/`).
 
@@ -329,7 +328,7 @@ Kit 2 is still baked and unlit until its own passes.
 
 The birds, the egg and the props are kit 2 (9.9, and parts C–E of 9.9b).
 
-**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader` (`src/lib/3d/loaders.ts`).
+**On the site (9.10).** Load with `GLTFLoader` and `MeshoptDecoder` (`src/lib/3d/loaders.ts`).
 Materials are standard and lit; `vertexColors` carry the occlusion; the ground's occlusion texture on
 `uv1` is its `aoMap`. Light it with the look recipe (`src/lib/3d/look.ts`). A house builds by bringing
 its bays in, in order, then its gables and apron.
@@ -433,7 +432,7 @@ with its fold sewn over; the pickup is cut from its side profile (wheel arches, 
 the nose), pushed across and bevelled, its cab narrowing to the roof, glass proud of the panels,
 mirrors, door seams, a slatted grille and lathed tyres with dished rims. `props.py` builds them, then
 `bake-objects.py` and `export-animated.py` once per prop (the others in `SKIP`, the prop moved to the
-origin), then step 8 as a baked asset (`yarn 3d:prepare`, `etc1s`, meshopt).
+origin), then step 8 as a baked asset (`yarn 3d:prepare`, meshopt).
 
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
@@ -443,8 +442,7 @@ props are modelled on it instead (the 9.6 feeder stays the budget check's fixtur
 The kits are judged as the site will show them, on the real web stack, not in flat Blender previews.
 
 **The workbench:** `/dev/look-dev` (in development and previews; 404 in production, never indexed).
-React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt, and KTX2
-through the Basis transcoder served from `public/3d/basis`). It shows the farm, a flock of broilers in
+React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt). It shows the farm, a flock of broilers in
 house A, the pickup and props; pick the time of day and the shot, and it shows the frame rate. For
 screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside|yard|birds|egg&flock=60&chrome=0`; the
 birds take `clip`, `angle` and `t` (seconds), and the egg `p` (its progress, 0–1; without it, the
@@ -476,7 +474,7 @@ and 60 fps at 390 × 844 (dpr 3) under Chrome's 4× CPU slowdown, on an Apple-si
 mid-range phone's GPU is slower, which 9.10's levels handle.
 
 **Security:** the 3D pages only (the marketing host and `/dev/look-dev`) get a content security policy
-with `'wasm-unsafe-eval'` (the transcoder's WebAssembly) and `blob:` in `connect-src` (textures the GLTF
+with `'wasm-unsafe-eval'` (the meshopt decoder's WebAssembly) and `blob:` in `connect-src` (textures the GLTF
 loader unpacks); the app and the console keep the stricter one (`headerRules`,
 `src/lib/security/headers.ts`). `/3d/` files skip the sign-in proxy: they're public.
 

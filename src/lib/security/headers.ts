@@ -9,9 +9,10 @@
  *   Fowlex (and Sentry, when it's on); no plugins; forms and the base only to Fowlex. Next.js's own
  *   inline scripts need 'unsafe-inline' for now (a nonce per request would end static pages).
  * - The 3D pages only (the marketing host and the look-dev page, never the app or the console) add
- *   two local allowances: 'wasm-unsafe-eval', so the self-hosted Basis transcoder (public/3d/basis)
- *   can compile its WebAssembly, and blob: in connect-src, so the GLTF loader can read the textures
- *   it unpacks from a model into blob URLs.
+ *   two local allowances: 'wasm-unsafe-eval', so the meshopt decoder can compile its WebAssembly, and
+ *   blob: in connect-src, so the GLTF loader can read the textures it unpacks from a model into blob
+ *   URLs. Never 'unsafe-eval': nothing the 3D loads may build code from strings (that's why its
+ *   textures are PNG and WebP, not KTX2, whose Basis transcoder does).
  * - The browser features a page may ask for: the camera (receipt photos) and passkeys, on Fowlex
  *   only; never the microphone, location or payment handlers.
  */
