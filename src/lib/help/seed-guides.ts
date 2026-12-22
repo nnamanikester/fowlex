@@ -207,7 +207,7 @@ Tap **Log another batch** to do the next house.
     title: "Record vaccines and medicine",
     summary: "Follow the vaccination programme and record every drug, vaccine and vet visit on a batch.",
     category: "daily-log",
-    body: `Each batch has a vaccination programme for Newcastle and Gumboro, on the days most Nigerian broiler farms use. Fowlex shows what's due, given or overdue.
+    body: `Each batch has a vaccination programme for Newcastle and Gumboro, on the days most broiler farms use. Fowlex shows what's due, given or overdue.
 
 ![A batch's Health tab, with the vaccination programme and health record](/help/shots/health-tab.webp)
 

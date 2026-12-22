@@ -15,9 +15,11 @@ describe("the site's home", () => {
     vi.unstubAllEnvs();
   });
 
-  it("leads with what Fowlex is, on the real product", () => {
+  it("leads with what Fowlex is, on the real product, for farms anywhere", () => {
     render(<SiteHome />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Know where every bird, bag and naira went.");
+    // Written for poultry farmers anywhere: no country in the copy.
+    expect(document.body.textContent).not.toMatch(/Nigeria|Lagos|naira/i);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Know where every bird, bag and payment went.");
     expect(screen.getByAltText(/^The overview of a poultry farm/)).toBeTruthy();
     expect(screen.getByAltText(/^Sell now on a phone/)).toBeTruthy();
   });

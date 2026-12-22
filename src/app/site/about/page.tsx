@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
   title: "About",
   description:
-    "Fowlex began on a Nigerian broiler farm that needed to know where every bird, bag and naira went. Now it keeps the records for other farms too.",
+    "Fowlex began on a broiler farm that needed to know where every bird, bag and payment went. Now it keeps the records for other farms too.",
 };
 
 /** What Fowlex believes, each in a line a farmer can hold us to. */
@@ -23,12 +23,12 @@ const BELIEFS = [
     body: "One action records everything it implies. Sell twenty birds and the flock, the invoice, the money and the profit all move. Nobody types it twice.",
   },
   {
-    title: "Made for here",
-    body: "Naira and VAT. Feed by the bag. Buyers who pay later. Payments through Paystack. A phone, not a desktop, and a network that comes and goes.",
+    title: "Made for how farms really run",
+    body: "Feed by the bag. Buyers who pay later. Cash, transfers and cards. A phone, not a desktop, and a network that comes and goes.",
   },
   {
     title: "Money done carefully",
-    body: "Every charge shown before you confirm. Every naira in your wallet on its statement. Withdrawals only to your own bank, with a PIN and a code.",
+    body: "Every charge shown before you confirm. Every payment in your wallet on its statement. Withdrawals only to your own bank, with a PIN and a code.",
   },
 ] as const;
 
@@ -49,8 +49,8 @@ export default function AboutPage() {
           <div>
             <h1>We built the record book we couldn&apos;t find</h1>
             <p className="s-hero-lede">
-              Fowlex began on our own broiler farm in Nigeria. We needed to know, every day and for certain, where every
-              bird, every bag of feed and every naira went. Now it does that for other farms too.
+              Fowlex began on our own broiler farm. We needed to know, every day and for certain, where every bird,
+              every bag of feed and every payment went. Now it does that for other farms too.
             </p>
           </div>
           <ProductShot
@@ -78,8 +78,8 @@ export default function AboutPage() {
               batch, and how much?
             </p>
             <p>
-              Feed is most of what a batch costs, and it kept getting dearer. In January 2024 the Poultry Association of
-              Nigeria&apos;s Lagos chapter said up to half of poultry farmers had closed their farms (
+              Feed is most of what a batch costs, and it kept getting dearer. In January 2024 a poultry farmers&apos;
+              association said up to half of poultry farmers had closed their farms (
               <a href="https://nairametrics.com/2024/01/26/up-to-50-of-poultry-farmers-in-nigeria-have-closed-their-shops-poultry-association/">
                 Nairametrics
               </a>
@@ -87,10 +87,10 @@ export default function AboutPage() {
               below its cost is the difference between a good year and a hard one.
             </p>
             <p>
-              Most farm software is made for somewhere else: dollars, desktops, big teams and perfect internet. Farming
-              here is different. So we built our own. A daily log a farm hand can fill in a minute on any phone. A store
-              that counts itself down. Sales that make their own invoices. Money that lands, and leaves, where you can
-              see it. Our farm runs on it.
+              Most farm software is made for big operations: desktops, large teams and perfect internet. Most farms
+              aren&apos;t like that. So we built our own. A daily log a farm hand can fill in a minute on any phone. A
+              store that counts itself down. Sales that make their own invoices. Money that lands, and leaves, where you
+              can see it. Our farm runs on it.
             </p>
             <p>
               We&apos;re opening it to other farms because the problems we had aren&apos;t ours alone, and because every
@@ -144,7 +144,7 @@ export default function AboutPage() {
             </h2>
             <p className="s-intro">
               Fowlex is made and sold by {COMPANY.name}, RC {COMPANY.rcNumber}, registered with the Corporate Affairs
-              Commission in Nigeria.
+              Commission.
             </p>
           </div>
           <div className="s-actions">

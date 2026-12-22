@@ -120,7 +120,7 @@ export default function SiteHome() {
       <section className="s-home-hero" aria-labelledby="hero-title">
         <div className="s-wrap s-home-hero-grid">
           <div className="s-hero-copy">
-            <h1 id="hero-title">Know where every bird, bag and naira went.</h1>
+            <h1 id="hero-title">Know where every bird, bag and payment went.</h1>
             <p className="s-hero-lede">
               Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
               see the birds, the feed, the sales and the money as it happens, from wherever you are.
@@ -151,12 +151,12 @@ export default function SiteHome() {
         </div>
       </section>
 
-      <section className="s-facts-strip" aria-label="Made for farms in Nigeria">
+      <section className="s-facts-strip" aria-label="What every farm gets">
         <ul className="s-wrap">
           <li>
             <Banknote aria-hidden />
             <span>
-              <strong>Naira, with VAT done</strong> Prices, invoices and reports in naira
+              <strong>Invoices in your name</strong> With your logo, emailed to the customer in one tap
             </span>
           </li>
           <li>
@@ -323,7 +323,7 @@ export default function SiteHome() {
               <li>Customers pay by card or transfer through Paystack, into your Fowlex wallet.</li>
               <li>Pay suppliers and the month&apos;s wages from it, with every charge shown before you confirm.</li>
               <li>Withdraw only to your own bank account, with a PIN and a code each time.</li>
-              <li>Each business sees only its own records, and every naira in the wallet is on its statement.</li>
+              <li>Each business sees only its own records, and every payment in the wallet is on its statement.</li>
             </ul>
             <Link href="/security" className="s-mega-link">
               How we keep it safe <ArrowRight aria-hidden className="size-4" />
@@ -378,7 +378,7 @@ export async function PlansTeaser() {
       <div className="s-wrap">
         <div className="s-teaser-head">
           <h2 className="s-h2" id="plans-title">
-            Prices in naira, from one farm to many
+            One price, from one farm to many
           </h2>
           <Link href="/pricing" className="s-mega-link">
             Compare plans <ArrowRight aria-hidden className="size-4" />

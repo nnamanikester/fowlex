@@ -13,11 +13,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
   title: "Contact sales and support",
   description:
-    "Book a free walkthrough of Fowlex, ask a question, or get help. People who farm reply the same working day, Monday to Saturday, 8am to 6pm Lagos time.",
+    "Book a free walkthrough of Fowlex, ask a question, or get help. People who farm reply the same working day, Monday to Saturday, 8am to 6pm WAT.",
 };
 
 /** When Fowlex answers: the promise the contact page makes, and keeps. */
-export const HOURS = "Monday to Saturday, 8am to 6pm, Lagos time";
+export const HOURS = "Monday to Saturday, 8am to 6pm WAT";
 
 /**
  * Contact (enterprise-level): a clear promise of when we reply, three doors by need, what happens

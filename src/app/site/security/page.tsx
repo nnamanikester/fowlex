@@ -23,7 +23,7 @@ export default function SecurityPage() {
             </li>
             <li>Every charge is shown before anyone confirms a payment, a payout or a withdrawal.</li>
             <li>
-              Every naira in and out of your wallet is a line in its statement, and none can be edited or deleted.
+              Every payment in and out of your wallet is a line in its statement, and none can be edited or deleted.
             </li>
           </ul>
           <h2>Withdrawals</h2>
