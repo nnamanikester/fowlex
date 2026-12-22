@@ -185,7 +185,8 @@ describe("What's new and notices in the app (the messages redo, 7.11)", () => {
     ]);
     render(<Notices />);
     expect((await screen.findByRole("link", { name: /Read more/ })).getAttribute("target")).toBe("_blank");
-    const card = within(screen.getByRole("region", { name: /What's new/ }));
+    // The What's new sheet opens just after it renders (a dialog shown in an effect): wait for it.
+    const card = within(await screen.findByRole("region", { name: /What's new/ }));
     expect(card.queryAllByRole("tab")).toHaveLength(0);
     expect(card.getByRole("heading", { name: "December's new things" })).toBeTruthy();
     const dialog = document.querySelector("dialog")!;
