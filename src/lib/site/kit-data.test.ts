@@ -28,3 +28,13 @@ describe("the vector screens' figures", () => {
     expect(MONTHS).toHaveLength(6);
   });
 });
+
+describe("the hero's story", () => {
+  it("moves the overview by exactly what the morning's log says", async () => {
+    const { heroLog } = await import("./kit-data");
+    const h = heroLog();
+    expect(h.alive.before - h.alive.after).toBe(LOG.deaths);
+    expect(h.bags.before - h.bags.after).toBe(LOG.bags);
+    expect(h.feedPerBird.after - h.feedPerBird.before).toBeCloseTo((LOG.bags * 25) / h.alive.after, 1);
+  });
+});

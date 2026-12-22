@@ -7,7 +7,8 @@ import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucid
 
 import { JobIcon } from "@/components/site/job-icon";
 import { DaySlot } from "@/components/site/scenes/day-slot";
-import { HeroSlot } from "@/components/site/scenes/hero-slot";
+import { HeroArt } from "@/components/site/hero/hero-art";
+import { HeroMotion } from "@/components/site/hero/hero-motion";
 import { JsonLd } from "@/components/site/json-ld";
 import { ProductShot } from "@/components/site/product-shot";
 import { jobBySlug } from "@/lib/site/jobs";
@@ -15,44 +16,13 @@ import { signUpUrl } from "@/lib/site/links";
 import { planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
 import { softwareLd } from "@/lib/site/seo";
-import { HERO_CHICKS, heroAt, heroNumbers } from "@/lib/site/hero-story";
 
-/** The hero section the 3D story scrolls over (src/components/site/scenes/hero.tsx). */
-const HERO_ID = "hero-story";
+/** The hero section the story scrolls over (src/components/site/hero). */
+const HERO_ID = "hero";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
-
-/**
- * One batch's numbers beside the hero: as a finished batch on day 42 (what reads with no script, or a
- * poster), counted up from the hatch as the 3D story plays (the scene writes into data-hero-stat).
- */
-function HeroStats() {
-  const n = heroNumbers(heroAt(1));
-  const stats = [
-    ["day", "Age", n.day],
-    ["alive", "Birds alive", n.alive],
-    ["weight", "Average weight", n.weight],
-    ["feed", "Feed eaten", n.feed],
-    ["mortality", "Mortality", n.mortality],
-  ] as const;
-  return (
-    <div className="s-hero-stats" aria-label={`A batch of ${HERO_CHICKS.toLocaleString("en-NG")} broilers`}>
-      <p className="s-hero-stats-title">
-        A batch of {HERO_CHICKS.toLocaleString("en-NG")} broilers, as Fowlex keeps it
-      </p>
-      <dl>
-        {stats.map(([key, label, value]) => (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd data-hero-stat={key}>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
 
 /** A day on a farm with Fowlex, in the order it happens, each hour with the real screen on a phone. */
 export const DAY = [
@@ -170,20 +140,10 @@ export default function SiteHome() {
                   See what it does
                 </Link>
               </div>
-              <HeroStats />
             </div>
-            <HeroSlot
-              poster={
-                <ProductShot
-                  screen={shot(
-                    "overview",
-                    "The overview of a poultry farm: income, costs, profit, live birds and what customers owe",
-                  )}
-                  phone={shot("phone-sell", "Sell now on a phone: 20 birds at ₦8,000, ₦160,000 in cash")}
-                  priority
-                />
-              }
-            />
+            <HeroMotion>
+              <HeroArt />
+            </HeroMotion>
           </div>
         </div>
       </section>

@@ -210,7 +210,7 @@ export function StockGauge({ bags = STORE.bags }: { bags?: number }) {
 /** Six months of income and costs, as the overview draws them. */
 export function ProfitChart() {
   const w = 300;
-  const h = 120;
+  const h = 84;
   const max = Math.max(...MONTHS.map((m) => Math.max(m.income, m.costs)));
   const x = (i: number) => 8 + (i * (w - 16)) / (MONTHS.length - 1);
   const y = (v: number) => h - 8 - (v / max) * (h - 24);
@@ -224,7 +224,7 @@ export function ProfitChart() {
           <i className="vk-key vk-key-income" /> Income <i className="vk-key vk-key-costs" /> Costs
         </span>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${w} ${h}`}>
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1="0" x2={w} y1={h * f} y2={h * f} className="vk-grid" />
         ))}
@@ -250,7 +250,7 @@ export function MetricCard({ label, valueKobo, points }: { label: string; valueK
       <p className="vk-big">
         <Tick value={valueKobo} format="naira" />
       </p>
-      <svg viewBox="0 0 100 32" preserveAspectRatio="none">
+      <svg viewBox="0 0 100 32">
         <path d={d} className="vk-line vk-line-income" data-draw />
       </svg>
     </div>
@@ -263,5 +263,88 @@ export function Done() {
     <span className="vk-done">
       <Check />
     </span>
+  );
+}
+
+/** One question of the daily log, answered: a number, the chips that pick it, and the button on. */
+export function LogQuestion({
+  step,
+  question,
+  value,
+  chips,
+  button = "Next",
+  unit,
+}: {
+  step: string;
+  question: string;
+  value: number;
+  chips: number[];
+  button?: string;
+  unit?: string;
+}) {
+  return (
+    <div className="vk-screen">
+      <p className="vk-step">{step}</p>
+      <h4 className="vk-q">{question}</h4>
+      <div className="vk-stepper">
+        <span>−</span>
+        <span>
+          <Tick value={value} />
+          {unit && <small className="vk-unit"> {unit}</small>}
+        </span>
+        <span>+</span>
+      </div>
+      <div className="vk-chips">
+        {chips.map((n) => (
+          <span key={n} data-on={n === value ? "" : undefined}>
+            {n}
+          </span>
+        ))}
+      </div>
+      <span className="vk-btn" data-press>
+        {button}
+      </span>
+    </div>
+  );
+}
+
+/** The log saved: what was recorded, each line ticked. */
+export function LogSaved({ lines }: { lines: string[] }) {
+  return (
+    <div className="vk-screen vk-saved">
+      <Done />
+      <h4 className="vk-q">Today&apos;s log is saved</h4>
+      <ul>
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      <p className="vk-step">The owner sees it now.</p>
+    </div>
+  );
+}
+
+/** One of the overview's small figures: a label, its number and what changed. */
+export function StatCard({
+  label,
+  value,
+  from,
+  format = "int",
+  note,
+}: {
+  label: string;
+  value: number;
+  from?: number;
+  format?: TickFormat;
+  note?: string;
+}) {
+  return (
+    <div className="vk-card vk-stat">
+      <p className="vk-label">{label}</p>
+      <p className="vk-stat-num">
+        <Tick value={value} from={from} format={format} />
+      </p>
+      {note && <p className="vk-stat-note">{note}</p>}
+    </div>
   );
 }

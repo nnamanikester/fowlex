@@ -62,3 +62,17 @@ export const MONTHS = [
   { month: "Nov", income: 15_300, costs: 9_100 },
   { month: "Dec", income: 23_700, costs: 12_600 },
 ] as const;
+
+/** The hero's story (R2): the morning's log on a phone, and what it changes on the owner's laptop. */
+export function heroLog(day = 26) {
+  const b = batchOn(day);
+  const kgUsed = LOG.bags * 25;
+  return {
+    batch: b,
+    who: { hand: "Musa", owner: "You" },
+    alive: { before: b.alive + LOG.deaths, after: b.alive },
+    /** Feed a bird so far, before and after the morning's 12 bags. */
+    feedPerBird: { before: Math.round((b.feedPerBirdKg - kgUsed / b.alive) * 100) / 100, after: b.feedPerBirdKg },
+    bags: { before: STORE.bought, after: STORE.bags },
+  };
+}
