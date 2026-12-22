@@ -2026,11 +2026,12 @@ a.s-way:hover {
   color: var(--s-ink-soft);
 }
 
-/* The hero story (9.11): at levels 2 and 3 the section is three screens tall and its inside stays on
+/* The hero story (9.11): at levels 2 and 3 the section is six screens tall (five of scroll, slow enough
+   to catch every crack, the chick and the flock growing) and its inside stays on
    screen while the 3D story plays; the level is set before the first paint, so nothing moves. */
 :root[data-level="2"] .s-hero-story,
 :root[data-level="3"] .s-hero-story {
-  height: 300svh;
+  height: 600svh;
   padding: 0;
   overflow: visible;
 }

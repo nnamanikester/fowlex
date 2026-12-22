@@ -528,15 +528,15 @@ ScrollTrigger.
 
 The home page opens on one batch's life, scrubbed by scroll, and ends on the real app.
 
-- Where: the hero section itself (`#hero-story`). At level 2 or 3 CSS makes it three screens tall with
+- Where: the hero section itself (`#hero-story`). At level 2 or 3 CSS makes it six screens tall (five of scroll: slow enough to catch every action) with
   a sticky inside, so the copy, the figures and the scene stay put while the story runs
   (`useScrollProgress(..., { sticky: true })`: from the section's top at the screen's top to its
   bottom at the screen's bottom). Stacked (under 64rem), the copy scrolls by and the figures (one row:
   age, birds alive, weight) and the scene stick under the header, the scene filling the height. At
   levels 0 and 1 nothing changes: the product hero, the figures as a finished batch.
-- The timeline (`heroAt(progress)`, pure and tested): 0–0.38 the egg hatches (`HatchDriver`); 0.38–0.84
+- The timeline (`heroAt(progress)`, pure and tested): 0–0.5 the egg hatches (`HatchDriver`); 0.5–0.86
   the camera pulls back (eased) from the egg to the inside of house A to the farm (`heroCamera`, the
-  egg, inside and hero framings from `shots.ts`), while the batch goes from day 1 to day 42; 0.86–0.97
+  egg, inside and hero framings from `shots.ts`), while the batch goes from day 1 to day 42; 0.88–0.97
   the canvas fades out and the product shot (the slot's poster, kept with `keepPoster`) fades in.
 - The batch: 3,000 chicks; weight is the app's Ross 308 standard (`standardWeight`), mortality reaches
   4% front-loaded in the first week, feed is birds × weight × a conversion rising from 1.0 to 1.6.

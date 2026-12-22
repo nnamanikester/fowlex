@@ -5,8 +5,12 @@ import { standardWeight } from "@/lib/batches/kpis";
 /** The batch the hero follows: as many chicks as a small house holds. */
 export const HERO_CHICKS = 3000;
 
-/** Where the scroll's progress goes: the hatch, then the pull back as the flock grows, then the app. */
-export const PHASES = { hatchEnd: 0.38, growEnd: 0.84, screenStart: 0.86, screenEnd: 0.97 } as const;
+/**
+ * Where the scroll's progress goes, over five screens of scroll: half to the hatch (each wobble, the
+ * cap lifting, the pieces falling, the chick climbing out, hopping down and looking round), then the
+ * pull back as the flock grows to day 42, then the app.
+ */
+export const PHASES = { hatchEnd: 0.5, growEnd: 0.86, screenStart: 0.88, screenEnd: 0.97 } as const;
 
 export type HeroFrame = {
   /** The egg's hatch, 0 to 1 (hatchAt in src/lib/3d/hatch.ts). */
