@@ -138,11 +138,11 @@ the work so it can be checked at each step.
    world uses one material. A TRELLIS texture is baked down to the palette or replaced by it.
 5. **Rig** (birds only). 6–10 bones (body, neck, head, two legs, two wings), weights painted, the
    clips (idle, peck, walk) as NLA actions named for what they are.
-6. **Bake.** Light baked in Cycles, so the browser draws no real lights or shadows (day to night is a
-   tint): into vertex colours on every object, and into a 1024² lightmap on the ground's second UV
-   set, where the shadows of houses and trees fall. Bake neutral daylight, then lift it (light =
-   0.3 + 0.7 × baked) so the inside of a house is never black. `scripts/3d/blender/bake.py` does
-   all of it. Animations are baked to keyframes on export.
+6. **Bake.** In Cycles. For a lit asset (the farm, since 9.9b): ambient occlusion only, into vertex
+   colours and, for the ground, a 1024² lightmap on its second UV set; the site's key light and sky do
+   the rest (`scripts/3d/blender/bake.py`). For a baked, unlit asset (kit 2 until its passes): neutral
+   daylight into vertex colours, lifted so nothing is black (`bake-objects.py`). Animations are baked
+   to keyframes on export.
 7. **Export.** glTF 2.0, **GLB**, the active scene only, +Y up, apply modifiers, the active colour
    attribute as `COLOR_0`, no cameras or lights; animations on (birds) with "Group by NLA track".
    `scripts/3d/blender/export.py` does it for a baked kit. Name the file for what it is (`farm.glb`,
@@ -179,15 +179,15 @@ Sizes are the GLB on disk after compression (KB = 1,024 bytes); triangles are wh
 (an instanced mesh counts once per instance). They live in `src/lib/3d/budget.ts`, and
 `scripts/3d/budget.mts` checks every GLB under `public/3d` against them.
 
-| Section            | File(s)                   | Size     | Triangles | Textures                                  |
-| ------------------ | ------------------------- | -------- | --------- | ----------------------------------------- |
-| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap     |
-| The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each |
-| The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | the atlas; shell pieces and a crack morph |
-| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                             |
-| Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                           |
-| The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12) |
-| The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)     |
+| Section            | File(s)                   | Size     | Triangles | Textures                                           |
+| ------------------ | ------------------------- | -------- | --------- | -------------------------------------------------- |
+| The farm (9.8)     | `farm.glb`                | ≤ 600 KB | ≤ 60,000  | one 1024² KTX2 atlas and one lightmap              |
+| The birds (9.9)    | `birds.glb`               | ≤ 450 KB | ≤ 9,000   | the atlas; chick, grower, adult ≤ 3k each          |
+| The hero egg (9.9) | `egg.glb`                 | ≤ 150 KB | ≤ 6,000   | vertex colours; shell pieces and a crack attribute |
+| Props              | `props/*.glb` (each)      | ≤ 300 KB | ≤ 10,000  | ≤ 1024², KTX2                                      |
+| Kit 2 together     | birds, egg and props      | ≤ 900 KB |           |                                                    |
+| The home page      | everything in `public/3d` | ≤ 1.5 MB |           | what the home page downloads in 3D (9.12)          |
+| The light version  | posters and sequence      | ≤ 1 MB   |           | the whole home page on slow 3G (9.14)              |
 
 The light version isn't 3D and isn't checked by this script; Lighthouse CI holds it (9.16). A new
 kind of file gets its budget in `BUDGETS` first, or the check fails.
@@ -275,36 +275,64 @@ two 36 × 9 m houses 14 m apart, ridge 4.1 m, eaves 2.6 m, a 0.9 m block wall, p
 office and store by the gate; the pickup on the yard. Gaps with no reference (the gable end, the
 pickup, the birds' scale, the pot brooder, egg buckets) are modelled from general knowledge.
 
-## The farm kit (9.8)
+## The farm kit (9.8, detail pass 9.9b)
 
-`public/3d/farm.glb`: 441 KB and 33,544 triangles (budget 600 KB and 60,000), one 1024² palette atlas
-and one 1024² lightmap, both ETC1S KTX2. Renders in `design/site/kit-farm/`.
+`public/3d/farm.glb`: 527 KB and 44,472 triangles (budget 600 KB and 60,000), one 1024² palette atlas
+and one 1024² ambient-occlusion lightmap, both ETC1S KTX2. Renders on the look-dev page, every mood and
+the yard and inside shots, in `design/site/look-dev/farm-*.webp` (the 9.8 flat previews are in
+`design/site/kit-farm/`).
 
-**Built** by `scripts/3d/blender/farm-kit.py`, baked by `bake.py` and exported by `export.py`, then
-prepared and compressed (step 8). Every part is modelled by Fowlex in Blender through the Blender MCP;
-nothing comes from a library. The layout is the 9.7 blockout's.
+**Rebuild it** in Blender (5.3) through the Blender MCP, in this order: `scripts/3d/blender/farm-kit.py`
+(with `ATLAS_PATH` set), `bake.py` (`BAKE_SAMPLES = 48; AO_DISTANCE = 1.5; FLOOR = 0.3;
+LIGHTMAP_PATH = …`), `export.py` (`GLB_PATH = …`), then compress (step 8, but no `yarn 3d:prepare`: the
+farm is lit now) with `--instance true --instance-min 30`, so the scatter becomes GPU instances while
+bays and trees stay their own nodes.
+
+**Lit, not unlit.** Since 9.9b the farm is lit by the site's real key light and sky (see Look
+development): it keeps its normals (weighted, so bevels catch the light), and only ambient occlusion is
+baked: into vertex colours (`COLOR_0`) and into the ground's lightmap (its occlusion texture, `uv1`).
+Kit 2 is still baked and unlit until its own passes.
+
+**The detail rules:**
+
+- **Bevels:** 1.5 cm, one segment, by angle (35°), weighted normals, on the forms you see (walls,
+  coping, ridge, slabs, buildings, props); never on wire, ribs, streaks, posts or fittings, which are
+  flat strips or plain boxes. Strips are one-sided: the palette material is double-sided in glTF.
+- **Gradients and wear:** occlusion never below 0.3 (the fill still reaches into a house); a dust grade
+  darkens everything within 0.8 m of the ground toward its foot; block courses every 22.5 cm on block
+  walls; a darker plinth on gables and the office; rust streaks running down the roof; dust along the
+  eaves; translucent skylight sheets (their own material, alpha 0.55) instead of orange squares.
+- **Ground:** a 60 × 60 grid jittered so its cells read as earth, gentle roll (8 cm inside the wall,
+  up to a metre beyond), laterite and lighter earth inside, dry grass with green and bare patches
+  outside; the road, footpaths and the pickup's tyre tracks as ribbons (their own object, never
+  occluded); glassy puddles where the drinkers drain (their own material).
+- **Scatter:** stones, darker stones, grass tufts and fallen leaves, instanced (one mesh each), denser
+  beyond the wall and kept off the houses.
+- **Sharing:** bays come in four variants (plain, skylight, curtain part-way, curtain down) and trees in
+  four, each built once and linked to every bay or spot that uses it: the file holds 37 meshes for 782
+  objects.
 
 **What's in it**, by node name:
 
-| Node                                     | What it is                                                                                                                                                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HouseA_Bay00`–`11`, `HouseB_Bay00`–`11` | 3 m bays: litter floor, block wall and mesh both sides, a post, rolled tarpaulin, roof with ribs and rust, rafters, three tube feeders and bell drinkers. House A's last two bays have a curtain let down. |
-| `HouseA_GableWest`/`East`, `HouseB_…`    | The gable ends: block wall to the ridge, mesh vents, the door on the west end, the roof's overhang.                                                                                                        |
-| `Ground`                                 | 160 × 160 m, a 40 × 40 patchwork of laterite, dust and dry grass; the lightmap's surface.                                                                                                                  |
-| `Road`                                   | The road past the gate and the yard track.                                                                                                                                                                 |
-| `Office`, `Store`                        | Block, zinc and veranda; the store with 25 kg bags (cream, a green band) on a pallet.                                                                                                                      |
-| `Boundary`                               | The block wall with pillars every 3 m, and the green steel gate.                                                                                                                                           |
-| `Trees`                                  | Savanna trees and shrubs.                                                                                                                                                                                  |
+| Node                                                                       | What it is                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HouseA_Bay00`–`11`, `HouseB_Bay00`–`11`                                   | 3 m bays: litter in patches, block wall with courses and coping, flat wire mesh, a post, the tarpaulin rolled or let down, the roof with ribs, rust and dust, skylights on every third, rafters, two tube feeders (pans 35 cm across) hung on lines, three nipple drinker lines, a bulb on its wire. |
+| `HouseA_GableWest`/`East`, `HouseB_…`                                      | Gable ends: block to the ridge with courses and a darker plinth, vents, the door (west), the roof overhang.                                                                                                                                                                                          |
+| `HouseA_Apron`, `HouseB_Apron`                                             | The concrete slab round each house's base.                                                                                                                                                                                                                                                           |
+| `Ground`, `Paths`, `Puddles`                                               | The ground; the road, footpaths and tyre tracks; the puddles.                                                                                                                                                                                                                                        |
+| `Scatter_*`                                                                | Stones, darker stones, grass tufts and leaves (GPU instances).                                                                                                                                                                                                                                       |
+| `Office`, `Store`, `Boundary`                                              | The office with its veranda and barred windows, the block store, the wall with pillars, courses and the green gate.                                                                                                                                                                                  |
+| `Tree00`–`34`, `ShadeTree`                                                 | Savanna trees, and the big shade tree by the office.                                                                                                                                                                                                                                                 |
+| `FeedBags`, `FeedBags2`                                                    | 25 kg woven bags on pallets by the store (cream with a green band: an invented mark, never a brand).                                                                                                                                                                                                 |
+| `GeneratorShed`, `WaterTank`                                               | A generator under a zinc shed; a black 2,000-litre tank on a steel stand.                                                                                                                                                                                                                            |
+| `Wheelbarrow`, `FootbathA`/`B`, `EggCrates`, `WashingLine`, `PlasticChair` | The farm's small things: a barrow, footbaths at the doors, crates of eggs, a washing line, a white monobloc chair under the shade tree.                                                                                                                                                              |
 
-The birds, eggs, crates and the pickup are kit 2 (9.9).
+The birds, the egg and the props are kit 2 (9.9, and parts C–E of 9.9b).
 
-**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader`. Every material is
-unlit (`KHR_materials_unlit`, so `MeshBasicMaterial`) with `vertexColors` (the baked light). The
-ground's material carries the lightmap as its occlusion texture on `uv1`: move it to `lightMap` (and
-clear `aoMap`). Time of day is one colour multiplied over everything (`material.color`), as the
-renders show: dawn about `#ebdbdb`, golden hour `#ffc78c`, night `#4d6194`, with the sky colours in
-"Light and time of day". A house builds by bringing its bays in, in order, then its gables; the ground
-under a house is baked in the house's shadow, so bring the bays in quickly or fade the footprint.
+**On the site (9.10).** Load with `GLTFLoader`, `MeshoptDecoder` and `KTX2Loader` (`src/lib/3d/loaders.ts`).
+Materials are standard and lit; `vertexColors` carry the occlusion; the ground's occlusion texture on
+`uv1` is its `aoMap`. Light it with the look recipe (`src/lib/3d/look.ts`). A house builds by bringing
+its bays in, in order, then its gables and apron.
 
 ## Kit 2: the birds, the hero egg and props (9.9)
 
@@ -315,7 +343,7 @@ Renders in `design/site/kit-birds-egg/`.
 | File                  | What it is                                                                                      | Size, triangles |
 | --------------------- | ----------------------------------------------------------------------------------------------- | --------------- |
 | `birds.glb`           | `ChickRig`, `GrowerRig`, `BroilerRig`, `LayerRig`: chick, grower and white broiler, brown layer | 102 KB, 1,794   |
-| `egg.glb`             | The hero egg (6 cm) and the chick that hatches from it                                          | 39 KB, 1,002    |
+| `egg.glb`             | The hero egg (6 cm), its four cap pieces and the chick that hatches                             | 106 KB, 4,918   |
 | `props/egg-tray.glb`  | A paper pulp tray of 30 brown eggs (30 cm square)                                               | 35 KB, 1,692    |
 | `props/egg-crate.glb` | A green plastic tray of 30                                                                      | 39 KB, 1,740    |
 | `props/feed-bag.glb`  | A 25 kg woven feed bag, cream with a green band, no brand                                       | 17 KB, 228      |
@@ -323,29 +351,136 @@ Renders in `design/site/kit-birds-egg/`.
 | `props/drinker.glb`   | A red bell drinker on its cord                                                                  | 17 KB, 188      |
 | `props/pickup.glb`    | A generic teal single-cab pickup, no badges or make                                             | 21 KB, 552      |
 
-**The birds.** Each is a skinned mesh on a 9-bone rig (`Root`, `Body`, `Neck`, `Head`, `Tail`,
-`Wing.L`/`R`, `Leg.L`/`R`; the chick has no tail or comb), at real size: an adult broiler stands
-about 0.4 m. Three clips at 24 fps: `Idle` (2 s, a loop: breathing, head turns, tail), `Peck` (1 s:
-forward and down into the litter, and up), `Walk` (1 s, a loop: legs, a bob, the head forward and
-back). Each clip holds all four rigs' tracks under the same bone names, so it plays on whichever rig
-it's given (`mixer = new AnimationMixer(broilerRig)`). For a flock, clone a rig with
-`SkeletonUtils.clone` and offset each one's clip time so they don't move as one.
+**The birds** (rebuilt in 9.9b, part C): one family. Bodies are soft forms (body, breast, rump,
+neck, head, tail fan) fused by a voxel remesh and reduced to a few large facets; wings are shells
+on the body's curve; combs and wattles have volume; eyes are small dark spheres with a highlight;
+legs have three toes forward and one back. Each is a skinned mesh on a 9-bone rig (`Root`, `Body`,
+`Neck`, `Head`, `Tail`, `Wing.L`/`R`, `Leg.L`/`R`) in three levels of detail on the same skeleton:
+`Broiler_LOD0`–`2`, `Layer_…` (1,500 / 440 / 99 triangles) and `Chick_…` (1,000 / 292 / 87).
+`GrowerRig` is the broiler's own meshes at 0.65 scale, so the family is one shape. Four clips at
+24 fps with anticipation and easing: `Idle` (2 s, loop), `Peck` (1.25 s: a small rise, a strike
+forward and down, a pause, back), `Walk` (1 s, loop) and `Flap` (1.5 s: a crouch, two beats, a
+fold). Each clip carries every rig's tracks under the same bone names; `clipFor` keeps one rig's.
 
-**The egg.** `Egg` (the root) holds `EggCup`, `EggShard0`–`2` (the top, which sits on the cup and
-looks whole until it breaks), `EggCrack` (a dark zigzag; its `Crack` morph grows it from nothing to
-the whole line) and `EggChick`. One clip, `Hatch` (3 s, play once): the egg wobbles while the crack
-grows (to 1.2 s), the shards lift, tip out and land beside the cup (1.25–1.9 s), and the chick,
-curled small inside, rises with a soft squash and stretch and stands in the cup (to 3 s). Scale the
-root up for the hero shot. Animated meshes sit in unnamed child nodes of their named nodes; the
-`Crack` weights target `EggCrack`'s mesh.
+The birds carry no texture: each corner's whole colour (its palette swatch × the feathers'
+gradient, warmer on the back and lighter on the breast × baked occlusion) is in `COLOR_0`, under a
+plain white material, lit on the site. `birds.glb`: 279 KB and 7,496 triangles (budget 450 KB and
+9,000).
 
-**Made by** `scripts/3d/blender/birds.py`, `egg.py` (after `birds.py`: it copies the chick) and
-`props.py`, baked by `bake-objects.py` and exported by `export-animated.py` (the props one file each,
-centred), then step 8. Bake the birds in rest pose (the script does), the egg's shell at frame 1 and
-its chick at frame 72, standing in the open: baked inside the closed shell it comes out dark.
+**The flock** (`src/lib/3d/flock.ts`, `flock-driver.ts`): birds within 14 m of the camera are
+skinned and animated from a pool of at most 48 (`TIERS`), each on its own clip, offset and pace;
+within 32 m one instanced LOD1 mesh with a cheap peck-bob; beyond, one instanced LOD2 mesh, still.
+Tiers are re-chosen every 0.3 s. Instanced rings use `restGeometry`, the mesh as its bones hold it
+(never `skeleton.pose()`: compression folds a scale into the bind matrices). 200 birds in house A:
+60 fps at 1440 × 900, and 55–60 fps at 390 × 844 under 4× CPU slowdown.
+
+**Rebuild the birds** in Blender (5.3), headless or through the MCP: `scripts/3d/blender/birds.py`
+(with `ATLAS_PATH`), `bake-birds.py` (`BAKE_SAMPLES = 64; FLOOR = 0.4`), `export-animated.py`
+(`GLB_PATH = …; SKIP = ("Floor",); MATERIAL = "BirdColour"`), then compress with meshopt only
+(no texture, no `yarn 3d:prepare`).
+
+**The hero egg** (rebuilt in 9.9b, part D). A 6 cm brown egg: `EggCup` (the bottom, below a zigzag
+ring at 62% of its height), `EggPiece0`–`3` (the cap, in four pieces that part along meridians) and
+`EggChick` (birds.py's chick, skinned, with a `Blink` shape key). The shell is solid (0.7 mm, cream on
+its inside and cut edges, the inner membrane) and cut exactly along the crack lines, with the egg's
+own normals on its outside, so the pieces shade as one egg until they part. The cracks are thin
+ribbons on the shell; each corner's `_CRACKT` says when it shows (0–1, spreading from the impact
+point; −1 the outside, −2 the inside and cut edges).
+
+One clip, `Hatch` (24 fps, 168 frames, 7 s), driven by progress, never played:
+
+| Frames  | What happens                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| 6–47    | three wobbles, each stronger, and the cracks spread a third further with each                             |
+| 48–62   | the chick pushes the cap up (still whole: the pieces move together), then shoves it off                   |
+| 62–168  | the pieces fall under a rigid-body simulation, baked to keys: they bounce once and settle, never floating |
+| 62–96   | the chick climbs onto the rim on the camera's right, then unfolds there to about the egg's height         |
+| 96–112  | it hops down beside the egg                                                                               |
+| 112–168 | it shakes (112–130), blinks (136, 151) and looks left, then right                                         |
+
+The script checks every other frame that no chick vertex is inside the cup's wall or (before the
+cap goes) above the ring outside the lifted cap, and prints any frame that clips (none today).
+
+**On the site** (`src/lib/3d/hatch.ts`, `hatch-driver.ts`, `egg-shell.ts`): `hatchAt(progress)` maps
+0–1 evenly onto the clip and gives the crack's reach (stepped with the wobbles: 0.34, 0.68, 1), whether
+it has broken, and how much dust to show. 9.11 passes scroll progress; without it the egg plays an
+idle loop (`loopProgress`: the hatch, two seconds on the chick, again). `HatchDriver` copies the
+scene with `SkeletonUtils.clone` (a plain copy leaves the chick bound to the original's bones), holds
+the clip at that time with `mixer.setTime`, and gives the shell its material: the loaded one plus, in
+its shader, the cracks (a crack corner is discarded until the reach passes its `_CRACKT`), fine brown
+speckles (a few cells of a 3D grid at 1,400 per metre, darkened by 35%), a wrap term that warms the
+side away from the light (the shell colour × (1, 0.82, 0.62) × 0.35, growing toward the silhouette), and a warm fresnel rim (`#ffc78c` × 1.6, cubed) bright
+enough to bloom, on the outside only: the cut edges sit side-on to the eye and would glow at every
+seam. Dust: 70 soft points in a slanting beam over the egg, additive, never bright enough to bloom,
+that drift in once the shell gives.
+
+**Made by** `scripts/3d/blender/birds.py`, `egg.py` (after `birds.py`: it runs birds.py's helpers
+for the chick) and `props.py`, baked by `bake-objects.py` and exported by `export-animated.py` (the
+props one file each, centred), then step 8. The egg: run `egg.py`, then `bake-egg.py` (with
+`BAKE_BIRDS` set to `bake-birds.py`'s path; it bakes at frame 1 with the chick in rest pose, and gives
+the outside corners on each cut the colour of their neighbours, since occlusion at a cut is wrong),
+then `export-animated.py` with `MATERIAL = ""` (keep each mesh's own material: `EggShell` and
+`BirdColour`), then compress with `--resample false` as well: resampling thins the keys to a
+tolerance that opens gaps between the pieces at this scale. Headless works:
+`Blender -b --factory-startup --python <a runner that execs the three>`.
 
 **Not from TRELLIS.** Its models bring their own textures, which would break the one palette, so the
 props are modelled on it instead (the 9.6 feeder stays the budget check's fixture).
+
+## Look development (9.9b)
+
+The kits are judged as the site will show them, on the real web stack, not in flat Blender previews.
+
+**The workbench:** `/dev/look-dev` (in development and previews; 404 in production, never indexed).
+React Three Fiber v9 and drei, with the production loaders (`src/lib/3d/loaders.ts`: meshopt, and KTX2
+through the Basis transcoder served from `public/3d/basis`). It shows the farm, a flock of broilers in
+house A, the pickup and props; pick the time of day and the shot, and it shows the frame rate. For
+screenshots: `?mood=dawn|noon|golden|night&shot=hero|inside|yard|birds|egg&flock=60&chrome=0`; the
+birds take `clip`, `angle` and `t` (seconds), and the egg `p` (its progress, 0–1; without it, the
+idle loop).
+
+**The recipe** (`src/lib/3d/look.ts`, exact values for each time of day): AgX tone mapping (through
+postprocessing; the renderer itself does none), one warm key light with PCSS soft shadows (4096² map
+over the compound), a hemisphere fill (sky colour over the red earth's bounce), the bake kept as
+ambient occlusion (`src/lib/3d/materials.ts`), distance fog in the haze colour, bloom on highlights only,
+a light grade (saturation, contrast, vignette) and SMAA. The order matters: tone mapping comes before
+the grade, which works in display range; grading the raw HDR image turns bright saturated colours
+(the chick in the sun, red feeders) into NaN, which shows as black. Golden hour: the sun `#ffc07a` at 3.4, 13° up,
+from −150° so it rakes the long side the camera sees; fog `#eebd8c` from 110 to 360 m.
+
+**The sky:** a dome that rises from the horizon colour to the top colour within 16° of the horizon, a
+band of haze along the horizon in the fog's colour, and the sun's disc, a glow round it and the sky
+warming toward it (none of that at night but a faint moon glow).
+
+**Grounding:** every mesh casts and takes the key light's shadows (trees too), and one contact-shadow
+pass under the whole compound, rendered once after the models load, darkens the ground where walls,
+trees, the pickup and props stand on it.
+
+**Cameras:** each shot has a desktop framing and a phone framing of its own (`src/lib/3d/shots.ts`),
+chosen by the canvas's shape (narrower than 0.8 wide ÷ tall is a phone). On a phone the subject fills
+the frame and the horizon sits in the top third (`horizonAt` checks it).
+
+**Frame rate:** the workbench reports it (`window.__lookdev.fps`). Today's kits: 60 fps at 1440 × 900,
+and 60 fps at 390 × 844 (dpr 3) under Chrome's 4× CPU slowdown, on an Apple-silicon GPU; a real
+mid-range phone's GPU is slower, which 9.10's levels handle.
+
+**Security:** the 3D pages only (the marketing host and `/dev/look-dev`) get a content security policy
+with `'wasm-unsafe-eval'` (the transcoder's WebAssembly) and `blob:` in `connect-src` (textures the GLTF
+loader unpacks); the app and the console keep the stricter one (`headerRules`,
+`src/lib/security/headers.ts`). `/3d/` files skip the sign-in proxy: they're public.
+
+**Compared with the references** (our golden-hour hero beside Canadian Dairy Farm Discovery,
+Messenger and Explore Primland, at the same size; the sheet is kept outside the repo because those
+frames are other studios' work). The light and mood hold up. The gaps, for the detail pass:
+
+1. Density and life: the references are full (trees, fields, vehicles, animals, birds in the sky);
+   ours is two houses on open ground.
+2. The ground: flat colour and blotches, where theirs has bands, paths, crops and soft gradients.
+3. Materials: hard grey boxes with no bevels, gradients or wear; the roof squares read as mistakes.
+4. Palette in this light: our ground runs dark and heavy; theirs are lighter with more greens.
+5. Motion and atmosphere: no birds in the sky, dust, clouds or particles yet.
+
+Before and after frames are in `design/site/look-dev/`.
 
 ## First run (9.6)
 

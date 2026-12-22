@@ -31,6 +31,7 @@ import { cookies } from "next/headers";
 import { TwoStepGate } from "@/components/two-step/gate";
 import { LATER_COOKIE } from "@/lib/auth/two-step-state";
 import { setupPending } from "@/lib/onboarding/setup";
+import { Providers } from "@/providers";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -38,9 +39,11 @@ import { setupPending } from "@/lib/onboarding/setup";
  */
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
-    <Suspense fallback={<ShellFallback />}>
-      <SignedIn>{children}</SignedIn>
-    </Suspense>
+    <Providers>
+      <Suspense fallback={<ShellFallback />}>
+        <SignedIn>{children}</SignedIn>
+      </Suspense>
+    </Providers>
   );
 }
 

@@ -54,7 +54,7 @@ const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 describe("signing up", () => {
   it("asks one thing a screen, checks it in words, and makes the account with the plan the link chose", async () => {
     serve((url) => (url === "/api/auth/signup" ? { status: 201, body: { ...VIEW } } : undefined));
-    render(<SignupFlow view={null} plan="growth" interval="yearly" />);
+    render(<SignupFlow view={null} plan="growth" interval="yearly" source={{ utm_source: "whatsapp" }} />);
     expect(heading()).toBe("Let's set up your farm business");
     next();
     expect(heading()).toBe("What's your name?");
@@ -99,6 +99,7 @@ describe("signing up", () => {
         terms: true,
         plan: "growth",
         interval: "yearly",
+        source: { utm_source: "whatsapp" },
       },
     });
     // The account exists: there's no going back to its screens.

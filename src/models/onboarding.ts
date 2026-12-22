@@ -26,6 +26,20 @@ const schema = new Schema({
   },
   /** The first farm setup made, so going back changes it rather than adding another. */
   farmId: { type: Schema.Types.ObjectId, ref: "Farm", default: null },
+  /** Where the sign-up came from: the campaign tags on the link they followed (sourceOf), or null. */
+  source: {
+    type: new Schema(
+      {
+        utm_source: String,
+        utm_medium: String,
+        utm_campaign: String,
+        utm_content: String,
+        utm_term: String,
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
   /** The screen they're on. */
   step: { type: String, default: "welcome" },
   /** Optional screens they skipped: the getting-started checklist offers them again. */

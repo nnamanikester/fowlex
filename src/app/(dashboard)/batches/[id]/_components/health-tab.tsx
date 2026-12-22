@@ -121,7 +121,7 @@ export function HealthTab({
     <div className="space-y-4">
       <Panel
         title="Vaccination programme"
-        description="Newcastle and Gumboro, on the days most Nigerian broiler farms use."
+        description="Newcastle and Gumboro, on the days most broiler farms use."
         flush
       >
         <ul className="divide-y divide-line">

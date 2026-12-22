@@ -7,10 +7,16 @@ MIT, CC-BY (credited on the site), or made by Fowlex.
 
 ## Served (`public/3d`)
 
-| File                                  | What it is                                                                                                                                                                                        | Source and steps                                                                                                                                                                                                                                                                  | Licence |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `farm.glb`                            | The farm kit (9.8): two houses of 3 m bays, gables, ground, road, office, store with feed bags, wall and gate, trees                                                                              | Modelled by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/farm-kit.py`), coloured from the palette atlas, light baked in Cycles (`bake.py`), compressed with gltf-transform (meshopt, ETC1S KTX2), 20 Dec 2026. No library assets.                           | Fowlex  |
-| `birds.glb`, `egg.glb`, `props/*.glb` | Kit 2 (9.9): chick, grower, broiler and layer with Idle, Peck and Walk; the hero egg and its Hatch clip; an egg tray, a plastic egg crate, a feed bag, a tube feeder, a bell drinker and a pickup | Modelled, rigged and animated by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/birds.py`, `egg.py`, `props.py`), coloured from the palette atlas, light baked in Cycles (`bake-objects.py`), compressed with gltf-transform, 20 Dec 2026. No library assets. | Fowlex  |
+| File                     | What it is                                                                                                                                                                                                            | Source and steps                                                                                                                                                                                                                                                                                                                                                         | Licence |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `farm.glb`               | The farm kit (9.8, detail pass 9.9b): two houses of 3 m bays, gables, aprons, ground, paths, puddles, instanced scatter, office, store, generator shed, water tank, wall and gate, trees, and the farm's small things | Modelled by Fowlex in Blender 5.3 through the Blender MCP (`scripts/3d/blender/farm-kit.py`), coloured from the palette atlas, ambient occlusion baked in Cycles (`bake.py`), compressed with gltf-transform (meshopt, ETC1S KTX2, GPU instancing), 21 Dec 2026. No library assets.                                                                                      | Fowlex  |
+| `birds.glb`              | The birds (9.9b, part C): broiler, layer, grower and chick, three LODs each, with Idle, Peck, Walk and Flap                                                                                                           | Modelled, rigged and animated by Fowlex in Blender 5.3 (`scripts/3d/blender/birds.py`), occlusion and colour baked into vertex colours (`bake-birds.py`), compressed with gltf-transform (meshopt), 21 Dec 2026. No library assets.                                                                                                                                      | Fowlex  |
+| `egg.glb`, `props/*.glb` | Kit 2 (9.9; the egg rebuilt in 9.9b, part D): the hero egg, its cap pieces, chick and Hatch clip; an egg tray, a plastic egg crate, a feed bag, a tube feeder, a bell drinker and a pickup                            | Modelled, rigged and animated by Fowlex in Blender 5.3 through the Blender MCP and headless (`scripts/3d/blender/birds.py`, `egg.py`, `props.py`), coloured from the palette atlas, light baked in Cycles (`bake-objects.py`, `bake-egg.py`), the egg's pieces simulated in Blender's rigid-body solver, compressed with gltf-transform, 20 Dec 2026. No library assets. | Fowlex  |
+
+## Served on the site (`public/marketing`)
+
+Screens of the app itself (`public/marketing/app`), taken at 2x from a demo farm the app filled
+through its own services (Sunrise Poultry: made-up names, not a customer). Fowlex's own.
 
 ## Not served
 
@@ -39,3 +45,17 @@ Not served. Recraft images are made on Fowlex's Recraft account, Recraft V4.1 ra
 
 Not used: a Recraft V3 custom style made from three of the mood renders, and one frame made with it;
 it copied the blockout too literally. It was replaced by the V4 style made from the concept frames.
+
+## Look development (`design/site/look-dev/`, 9.9b)
+
+The comparison with the reference sites is kept outside the repo: their frames are other studios' work.
+
+| File                                                                                                                     | What it is                                                                                                       | Source                          | Licence |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------- |
+| `before-hero-*.webp`, `after-hero-*.webp`, `farm-*.webp`, `birds-*.webp`, `flock-*.webp`, `egg-*.webp`, `egg-hatch.webm` | The look-dev page's shots (the hero, the birds, the egg's hatch and a screen recording of it), desktop and phone | Made by Fowlex: `/dev/look-dev` | Fowlex  |
+
+## Code served with the 3D
+
+| File                       | What it is                                        | Source                                                | Licence    |
+| -------------------------- | ------------------------------------------------- | ----------------------------------------------------- | ---------- |
+| `basis/basis_transcoder.*` | The Basis Universal transcoder, for KTX2 textures | three.js 0.187 (`examples/jsm/libs/basis`), unchanged | Apache-2.0 |

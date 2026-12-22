@@ -10,6 +10,8 @@ import {
 } from "@/lib/admin/session";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/jwt";
 import { homeFor } from "@/lib/auth/permissions";
+import { SITE_URL } from "@/lib/legal";
+import { isIndexedHost, isSiteHost, isWwwHost } from "@/lib/site/host";
 
 /** Pages and APIs anyone may reach: sign-in, the offline page, the design system, the public order page, and the auth endpoints. */
 // Webhooks prove who they are with a signature, not a session; cron jobs with CRON_SECRET.
@@ -27,6 +29,8 @@ const PUBLIC = [
   "/api/public",
   // For the uptime monitor: is the app up and its database answering (no secrets).
   "/api/healthz",
+  // Search engines: nothing here is for them (src/app/robots.ts).
+  "/robots.txt",
 ];
 /** Where customers may go, and nobody else. */
 const PORTAL = ["/portal", "/api/portal"];
@@ -36,6 +40,8 @@ const under = (pathname: string, prefixes: string[]) =>
 
 /** The admin console's own pages and APIs, which exist only on its host. */
 const ADMIN = ["/admin", "/api/admin"];
+/** The marketing site's pages, which exist only on its hosts (see siteProxy). */
+const SITE = ["/site"];
 /** On the admin host, what anyone may reach: signing in, and clearing an ended session. */
 const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired", "/api/healthz"];
 
@@ -78,6 +84,24 @@ async function adminProxy(request: NextRequest) {
   return response;
 }
 
+/**
+ * The marketing site, on the main domain (fowlex.com) and on `site.` hosts for a look before it
+ * ships (site.dev.fowlex.com, site.localhost:3000). Every path is the site's: `/x` is served from
+ * /site/x, so nothing of the app, the console or the portal answers here, and it has no APIs. No one
+ * is ever asked to sign in. `www.` goes to the main domain, and only the main domain is indexed.
+ */
+function siteProxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const host = hostOfRequest(request);
+  if (isWwwHost(host)) return NextResponse.redirect(new URL(pathname + search, SITE_URL), 308);
+  if (pathname === "/api" || pathname.startsWith("/api/")) return notFound(pathname, request);
+  // Next's own files for the site's pages (share images) already name /site: served as they are.
+  const target = under(pathname, SITE) ? pathname : `/site${pathname === "/" ? "" : pathname}`;
+  const response = NextResponse.rewrite(new URL(`${target}${search}`, request.url));
+  if (!isIndexedHost(host)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
 /** The host the request was sent to (the Host header, as the platform passes it on). */
 const hostOfRequest = (request: NextRequest) => request.headers.get("host") ?? request.nextUrl.host;
 
@@ -90,12 +114,24 @@ function hostOf(origin: string) {
 }
 
 /**
- * The first check on every request: a visitor without a valid session is sent to sign in (pages)
- * or told 401 (APIs). It only checks the token; pages and APIs check the user in the database too,
- * so a turned-off account is caught there. The admin console's host is handled apart (adminProxy).
+ * The first check on every request. The admin console's host (adminProxy) and the marketing site's
+ * (siteProxy) are handled apart; everything else is the app, never indexed.
  */
 export async function proxy(request: NextRequest) {
-  if (isAdminHost(hostOfRequest(request))) return adminProxy(request);
+  const host = hostOfRequest(request);
+  if (isAdminHost(host)) return adminProxy(request);
+  if (isSiteHost(host)) return siteProxy(request);
+  const response = await appProxy(request);
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
+/**
+ * The app: a visitor without a valid session is sent to sign in (pages) or told 401 (APIs). It only
+ * checks the token; pages and APIs check the user in the database too, so a turned-off account is
+ * caught there.
+ */
+async function appProxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // A change sent from another site (even fowlex.com, which a browser counts as the same site and
   // so sends the session cookie to) is refused. Webhooks and cron send no Origin.
@@ -104,6 +140,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: { code: "forbidden", message: "Not from here." } }, { status: 403 });
   // The console doesn't exist here: a business person never learns it's there.
   if (under(pathname, ADMIN)) return notFound(pathname, request);
+  // Nor does the marketing site: it's only ever on its own host.
+  if (under(pathname, SITE)) return notFound(pathname, request);
   const isPublic = under(pathname, PUBLIC);
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
@@ -129,8 +167,10 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Everything but Next's own files and the public folder's images.
   // The app's manifest, icons and service worker load for anyone (a phone installs it before signing in);
-  // so do the help guides' committed screenshots (public/help/shots), nothing private in them.
+  // so do the help guides' committed screenshots (public/help/shots), nothing private in them, and the
+  // marketing site's 3D (public/3d: models, the Basis transcoder, their credits) and its pictures
+  // (public/marketing), which every host serves as they are; and Vercel's analytics (/_vercel).
   matcher: [
-    "/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|help/shots/|sw.js|manifest.webmanifest).*)",
+    "/((?!_next/static|_next/image|icon.png|apple-icon.png|brand/|icons/|help/shots/|3d/|marketing/|_vercel/|sw.js|manifest.webmanifest).*)",
   ],
 };
