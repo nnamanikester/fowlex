@@ -107,3 +107,19 @@ line's ends are in the art's own 1000 × 700 units.
   each charge line, the balance falling to what the finished card shows.
 - Both scrubbed by scroll (`buildChain`, `buildMoney` in `flow-motion.tsx`); waiting cards are
   dimmed until their line arrives. Finished with no script.
+
+## The feature pages' flows (R7)
+
+Each `/features/<job>` page opens on its job in Fowlex's own screens (`src/components/site/features/`)
+instead of a screenshot, played once in view and again on a tap:
+
+- **Stock and feed**: Golden Feeds delivers 180 bags, the store fills from 0 to 180 (15 days), Musa
+  logs the morning's 12 bags, the store falls to 168 (14 days).
+- **Payments and the wallet**: the invoice shows Sent, then Paid; the wallet's day plays (R5's).
+- **Broilers**: three houses join into Sunrise Poultry, then batch B-2026-06 is booked into House A.
+- **Layers**: a day's eggs in trays of 30 and the laying rate. **Hatchery**: an incubator on day 18 of
+  21, eggs set and fertile at candling (`LAYERS`, `HATCH`).
+- **Sales, payroll, reports**: the tour's screens (R3).
+
+Each flow is shown finished in the markup; numbers that move through several values (the store) step
+from their own start each time, so a replay begins right.

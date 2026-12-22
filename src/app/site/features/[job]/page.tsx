@@ -7,7 +7,8 @@ import { ArrowRight } from "lucide-react";
 import { JobIcon } from "@/components/site/job-icon";
 import { JsonLd } from "@/components/site/json-ld";
 import { PlansWith } from "@/components/site/plans-with";
-import { ProductShot } from "@/components/site/product-shot";
+import { FeatureArt } from "@/components/site/features/feature-art";
+import { FeatureMotion } from "@/components/site/features/feature-motion";
 import { JOBS, jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
 import { breadcrumbLd } from "@/lib/site/seo";
@@ -64,7 +65,9 @@ export async function Job({ params }: Pick<PageProps<"/site/features/[job]">, "p
               <PlansWith features={job.features} />
             </Suspense>
           </div>
-          <ProductShot screen={job.screen} phone={job.phone} priority />
+          <FeatureMotion slug={job.slug}>
+            <FeatureArt slug={job.slug} />
+          </FeatureMotion>
         </div>
       </section>
 
