@@ -6,7 +6,7 @@
 
 import { standardWeight } from "@/lib/batches/kpis";
 import { chargesFor, defaultSchedule } from "@/lib/money/charges";
-import { fcrBy, HERO_CHICKS, mortalityBy } from "./hero-story";
+import { fcrBy, HERO_CHICKS, mortalityBy } from "./batch-curve";
 
 const NGN = defaultSchedule({ countryCode: "NG", currency: "NGN" });
 

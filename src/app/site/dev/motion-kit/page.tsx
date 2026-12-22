@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { KitShowcase } from "@/components/site/ui-kit/showcase";
-import { lookDevAllowed } from "@/lib/3d/look";
+import { workbenchAllowed } from "@/lib/site/motion";
 
 export const metadata: Metadata = { title: "Motion kit", robots: { index: false, follow: false } };
 
@@ -19,7 +19,7 @@ export default function MotionKitPage() {
 
 async function Kit() {
   await connection();
-  if (!lookDevAllowed(process.env)) notFound();
+  if (!workbenchAllowed(process.env)) notFound();
   return (
     <section className="s-section">
       <div className="s-wrap">

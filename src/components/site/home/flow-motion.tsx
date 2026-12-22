@@ -6,7 +6,6 @@ import * as React from "react";
 
 import { useScrub } from "@/components/site/motion";
 import { count, press } from "@/components/site/motion/tweens";
-import { WALLET_DAY } from "@/lib/site/kit-data";
 import { formatTick, MOTION } from "@/lib/site/motion";
 
 /** One sale, then a line to each thing it records; each card wakes and counts as its line arrives. */
@@ -32,14 +31,20 @@ export function buildChain(tl: gsap.core.Timeline, root: Element) {
 /** The wallet's day: the payment lands with its charges, the balance rises; the feed mill is paid, it falls. */
 export function buildMoney(tl: gsap.core.Timeline, root: Element) {
   const balance = root.querySelector<HTMLElement>("[data-balance]");
+  // The day's balances ride on the finished markup (data-start, -landed, -end), so no money rules load here.
+  const day = {
+    start: Number(balance?.dataset.start),
+    landed: Number(balance?.dataset.landed),
+    end: Number(balance?.dataset.end),
+  };
   const show = (n: number) => {
     if (balance) balance.textContent = formatTick(n, "naira");
   };
-  const value = { n: WALLET_DAY.start };
-  show(WALLET_DAY.start);
+  const value = { n: day.start };
+  show(day.start);
   const rows: [string, number][] = [
-    ["[data-in]", WALLET_DAY.landed],
-    ["[data-out]", WALLET_DAY.end],
+    ["[data-in]", day.landed],
+    ["[data-out]", day.end],
   ];
   rows.forEach(([sel, to], i) => {
     const row = root.querySelector(sel);

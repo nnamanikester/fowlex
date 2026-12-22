@@ -39,7 +39,7 @@ describe("the wallet's day", () => {
   it("opens on the morning balance, rises as the payment lands and falls as the feed mill is paid", () => {
     const { tl, calls } = timeline();
     const root = html(
-      `<span data-balance>end</span><div data-in><small data-charge>a</small></div><div data-out><i data-leave></i><small data-charge>b</small></div>`,
+      `<span data-balance data-start="${WALLET_DAY.start}" data-landed="${WALLET_DAY.landed}" data-end="${WALLET_DAY.end}">end</span><div data-in><small data-charge>a</small></div><div data-out><i data-leave></i><small data-charge>b</small></div>`,
     );
     buildMoney(tl, root);
     const balance = root.querySelector("[data-balance]")!;

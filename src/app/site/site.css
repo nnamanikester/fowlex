@@ -1999,32 +1999,7 @@ a.s-way:hover {
   max-width: 22ch;
 }
 
-/* 3D scenes (9.10): the poster always there, the canvas over it once loaded */
-.s-scene-slot {
-  position: relative;
-  isolation: isolate;
-}
-.s-scene-canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
-.s-scene-canvas canvas {
-  display: block;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .s-scene-canvas {
-    animation: s-fade 500ms ease-out both;
-  }
-}
-@keyframes s-fade {
-  from {
-    opacity: 0;
-  }
-}
-.s-scene-poster[data-hidden] {
-  visibility: hidden;
-}
+/* The Lite switch (9.10): stops all motion, remembered. */
 .s-lite {
   justify-self: start;
   display: inline-flex;
@@ -2693,7 +2668,7 @@ a.s-way:hover {
 }
 .vk-pill[data-status="sent"] {
   background: var(--vk-teal-soft);
-  color: var(--vk-teal);
+  color: #245a6e; /* the app's darker teal for text: 5.9:1 on the pill */
 }
 .vk-pill[data-status="paid"] {
   background: #e1f1e3;

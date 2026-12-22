@@ -28,7 +28,13 @@ function StockFlow() {
           ))}
         </span>
       </div>
-      <div className="vk vk-card" data-store>
+      <div
+        className="vk vk-card"
+        data-store
+        data-store-bought={STORE.bought}
+        data-store-left={STORE.bags}
+        data-store-per-day={STORE.perDay}
+      >
         <div className="vk-batch-head">
           <Wheat />
           <div>

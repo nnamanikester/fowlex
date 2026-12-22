@@ -22,7 +22,7 @@ describe("the store's flow", () => {
   it("opens empty, fills with the delivery, then the morning's log takes its bags", () => {
     const { tl, calls } = timeline();
     const root = html(
-      "<div data-delivery><i data-bag></i></div><i data-gauge></i><span data-bags>168</span><span data-days>14</span><div data-log></div>",
+      `<div data-delivery><i data-bag></i></div><div data-store data-store-bought="${STORE.bought}" data-store-left="${STORE.bags}" data-store-per-day="${LOG.bags}"><i data-gauge></i><span data-bags>168</span><span data-days>14</span></div><div data-log></div>`,
     );
     buildStock(tl, root, kit);
     expect(root.querySelector("[data-bags]")!.textContent).toBe("0");

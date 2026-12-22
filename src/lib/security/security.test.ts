@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { contentSecurityPolicy, type HeaderRule, headerRules, MARKETING_HOSTS, securityHeaders } from "./headers";
+import { contentSecurityPolicy, headerRules, securityHeaders } from "./headers";
 import { isWhatItSays, sniffType } from "./sniff";
 import { resendSignatureValid } from "@/lib/operations/service";
 import { realFile } from "@/test/files";
@@ -51,32 +51,12 @@ describe("security headers", () => {
     expect(csp).not.toMatch(/connect-src[^;]*blob:/);
   });
 
-  it("the 3D pages, and only they, may compile WebAssembly and read blob: textures", () => {
-    const csp = (rule: HeaderRule) => rule.headers.find((h) => h.key === "Content-Security-Policy")!.value;
-    const [app, ...threeD] = headerRules();
-    expect(app.source).toBe("/:path*");
-    expect(app.has).toBeUndefined();
-    expect(csp(app)).not.toContain("wasm-unsafe-eval");
-    expect(app.headers.map((h) => h.key)).toContain("Strict-Transport-Security");
-    expect(threeD.map((r) => r.has?.[0].value ?? r.source)).toEqual([
-      ...MARKETING_HOSTS,
-      "/dev/look-dev",
-      "/dev/look-dev/:path*",
-    ]);
-    for (const rule of threeD) {
-      expect(csp(rule)).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
-      expect(csp(rule)).toMatch(/connect-src 'self' blob: /);
-      expect(csp(rule)).toContain("frame-ancestors 'none'");
-    }
-    expect(csp(headerRules({ dev: true })[3])).toContain("'unsafe-eval'");
-    // The hosts are patterns, as Next matches them: the main domain, its www, any site. preview, and
-    // nothing that merely contains them.
-    const hosts = MARKETING_HOSTS.map((h) => new RegExp(`^${h}$`));
-    const isThreeD = (host: string) => hosts.some((r) => r.test(host));
-    for (const host of ["fowlex.com", "www.fowlex.com", "site.dev.fowlex.com", "site.localhost:3000"])
-      expect(isThreeD(host), host).toBe(true);
-    for (const host of ["app.fowlex.com", "admin.fowlex.com", "fowlexXcom", "dev.fowlex.com"])
-      expect(isThreeD(host), host).toBe(false);
+  it("is one set of headers for every path and host: the site needs no allowance of its own", () => {
+    const rules = headerRules();
+    expect(rules).toEqual([{ source: "/:path*", headers: securityHeaders() }]);
+    const csp = rules[0].headers.find((h) => h.key === "Content-Security-Policy")!.value;
+    expect(csp).not.toContain("wasm-unsafe-eval");
+    expect(csp).not.toMatch(/connect-src[^;]*blob:/);
   });
 
   it("in development: no HSTS, and what the dev server needs", () => {
