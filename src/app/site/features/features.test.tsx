@@ -20,6 +20,18 @@ vi.mock("next/navigation", () => ({
 afterEach(cleanup);
 const params = (job: string) => ({ params: Promise.resolve({ job }) }) as never;
 
+/** A line of what each job's opening flow shows. */
+const OPENS_ON: Record<string, string> = {
+  broilers: "Sunrise Poultry",
+  "stock-feed": "Golden Feeds delivered",
+  "sales-invoices": "Sell now",
+  "payments-wallet": "In the wallet",
+  "staff-payroll": "December pay",
+  reports: "Income and costs",
+  layers: "Eggs today",
+  hatchery: "Incubator 1",
+};
+
 describe("the features pages", () => {
   it("lists every job on one page, each leading to its own", () => {
     render(<FeaturesPage />);
@@ -32,7 +44,9 @@ describe("the features pages", () => {
     for (const job of JOBS) {
       render(await Job(params(job.slug)));
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(job.headline);
-      expect(screen.getByAltText(job.screen.alt)).toBeTruthy();
+      // It opens on its job in Fowlex's own screens, drawn, finished before any script runs.
+      const stage = document.querySelector(".ff-stage")!;
+      expect(stage.textContent).toContain(OPENS_ON[job.slug]);
       expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(
         job.points.map((p) => p.title),
       );

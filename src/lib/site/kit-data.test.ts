@@ -64,3 +64,15 @@ describe("one sale, and the wallet's day", () => {
     expect(WALLET_DAY.landed - WALLET_DAY.end).toBe(PAYOUT.total);
   });
 });
+
+describe("the feature pages' figures", () => {
+  it("add up", async () => {
+    const { LAYERS, HATCH, DELIVERY, HOUSES } = await import("./kit-data");
+    expect(LAYERS.trays * 30 + LAYERS.loose).toBe(LAYERS.eggs);
+    expect(LAYERS.rate).toBeCloseTo((LAYERS.eggs / LAYERS.hens) * 100, 1);
+    expect(HATCH.fertilePct).toBeCloseTo((HATCH.fertile / HATCH.set) * 100, 1);
+    expect(HATCH.day).toBeLessThanOrEqual(HATCH.of);
+    expect(DELIVERY.bags - LOG.bags).toBe(STORE.bags);
+    expect(HOUSES.filter((h) => h.batch)).toHaveLength(2);
+  });
+});

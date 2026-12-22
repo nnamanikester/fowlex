@@ -117,3 +117,48 @@ export const WALLET_DAY = (() => {
   const landed = start + PAYMENT.net;
   return { start, landed, end: landed - PAYOUT.total };
 })();
+
+/** Layers (R7): a house of hens and a day's eggs, in trays of 30. */
+export const LAYERS = (() => {
+  const hens = 3_000;
+  const eggs = 2_736;
+  return {
+    house: "House C",
+    hens,
+    eggs,
+    trays: Math.floor(eggs / 30),
+    loose: eggs % 30,
+    cracked: 6,
+    rate: Math.round((eggs / hens) * 1000) / 10,
+  };
+})();
+
+/** A hatchery's setting (R7): eggs set, the day of 21, and how many were fertile at candling. */
+export const HATCH = (() => {
+  const set = 4_800;
+  const fertile = 4_224;
+  return {
+    setting: "S-2026-04",
+    incubator: "Incubator 1",
+    set,
+    day: 18,
+    of: 21,
+    fertile,
+    fertilePct: Math.round((fertile / set) * 1000) / 10,
+  };
+})();
+
+/** Feed into the store (R7): a delivery, then the morning's log taking bags out. */
+export const DELIVERY = { from: "Golden Feeds", bags: STORE.bought, item: STORE.item } as const;
+
+/** A farm and its houses (R7): what each house holds, and the batch booked into the empty one. */
+export const HOUSES = [
+  { name: "House A", holds: 3_000, batch: "B-2026-06", note: "Day 1 · 3,000 chicks" },
+  {
+    name: "House B",
+    holds: 3_500,
+    batch: "B-2026-05",
+    note: `Day 26 · ${batchOn(26).alive.toLocaleString("en-NG")} birds`,
+  },
+  { name: "House C", holds: 3_000, batch: null, note: "Cleaned, ready in 6 days" },
+] as const;

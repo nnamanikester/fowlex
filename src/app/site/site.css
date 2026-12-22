@@ -3113,6 +3113,98 @@ a.s-way:hover {
   margin: 0;
 }
 
+/* The feature pages' opening flows (R7). */
+.ff-stage {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 22px;
+  background: color-mix(in srgb, #fff 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--s-line);
+  min-height: 24rem;
+  --vk-size: clamp(13px, 1.05vw, 15px);
+}
+.ff-stage .t-art {
+  width: 100%;
+  background: none;
+  padding: 0;
+  min-height: 0;
+}
+.ff-stack {
+  display: grid;
+  gap: 0.9rem;
+  width: min(100%, 27em);
+}
+.ff-stack .vk-card,
+.ff-stack .m-wallet {
+  width: 100%;
+}
+.ff-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.8em;
+  align-items: center;
+}
+.ff-row b {
+  display: block;
+  color: var(--vk-head);
+  font-size: 0.95em;
+}
+.ff-row small {
+  color: var(--vk-muted);
+  font-size: 0.8em;
+}
+.ff-bags {
+  display: grid;
+  grid-template-columns: repeat(3, 1.2em);
+  gap: 0.2em;
+}
+.ff-bags i {
+  height: 0.8em;
+  border-radius: 0.2em;
+  background: linear-gradient(#f6f0e2 55%, #2e7d4f 55% 75%, #f6f0e2 75%);
+  box-shadow: 0 0 0 1px var(--vk-line);
+}
+.ff-farm,
+.ff-solo {
+  width: min(100%, 27em);
+}
+.ff-houses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6em;
+  margin-top: 0.4em;
+}
+.ff-house {
+  display: grid;
+  gap: 0.3em;
+  justify-items: start;
+  padding: 0.8em;
+  border-radius: 0.8em;
+  background: var(--vk-canvas);
+  box-shadow: inset 0 0 0 1px var(--vk-line);
+}
+.ff-house > svg {
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--vk-teal);
+}
+.ff-house b {
+  color: var(--vk-head);
+  font-size: 0.9em;
+}
+.ff-house small {
+  color: var(--vk-muted);
+  font-size: 0.72em;
+}
+.ff-solo .vk-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ff-solo .vk-stats dd small {
+  font-size: 0.6em;
+  color: var(--vk-muted);
+}
+
 /* The farm cards' drawings (R6). */
 .s-farm-card .f-art {
   width: 7.5rem;
