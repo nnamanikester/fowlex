@@ -20,22 +20,29 @@ describe("the site's home", () => {
     // Written for poultry farmers anywhere: no country in the copy.
     expect(document.body.textContent).not.toMatch(/Nigeria|Lagos|naira/i);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Know where every bird, bag and payment went.");
-    expect(screen.getByAltText(/^The overview of a poultry farm/)).toBeTruthy();
-    expect(screen.getByAltText(/^Sell now on a phone/)).toBeTruthy();
+    // The product itself, drawn: the farm hand's phone and the owner's laptop, named for screen readers.
+    expect(screen.getByRole("img", { name: /^The owner's overview on a laptop/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /^Musa's phone: today's log saved/ })).toBeTruthy();
   });
 
-  it("follows one batch beside the hero, read as a finished batch before any script runs", () => {
+  it("shows the hero's story finished before any script runs: the log saved and the overview moved by it", async () => {
+    const { heroLog, LOG } = await import("@/lib/site/kit-data");
+    const h = heroLog();
     render(<SiteHome />);
-    const stats = screen.getByLabelText("A batch of 3,000 broilers");
-    const value = (key: string) => stats.querySelector(`[data-hero-stat="${key}"]`)!.textContent;
-    expect([value("day"), value("alive"), value("weight"), value("feed"), value("mortality")]).toEqual([
-      "Day 42",
-      "2,880",
-      "3.35 kg",
-      "15,432 kg",
-      "4.0%",
+    const hero = document.getElementById("hero")!;
+    expect(hero.getAttribute("aria-labelledby")).toBe("hero-title");
+    expect(hero.querySelector('[data-layer="saved"]')!.textContent).toContain(`${LOG.bags} bags of feed`);
+    // Every counted figure shows its finished value, which is the log's effect on the batch and the store.
+    const shown = [...hero.querySelectorAll<HTMLElement>("[data-stats] [data-tick]")].map((t) => [
+      Number(t.dataset.from),
+      Number(t.dataset.to),
     ]);
-    expect(document.getElementById("hero-story")!.getAttribute("aria-labelledby")).toBe("hero-title");
+    expect(shown).toEqual([
+      [h.alive.before, h.alive.after],
+      [h.feedPerBird.before, h.feedPerBird.after],
+      [h.bags.before, h.bags.after],
+    ]);
+    expect(hero.querySelector("[data-toast]")!.textContent).toContain(`${LOG.deaths} died, ${LOG.bags} bags`);
   });
 
   it("names the farmer's own problems, each with what Fowlex changes", () => {

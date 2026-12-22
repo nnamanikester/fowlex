@@ -40,3 +40,26 @@ Only open sources free for commercial use, each file listed with its licence in
 `public/marketing/CREDITS.md` before it ships: people from Open Peeps (CC0) when a section needs them,
 Lucide icons (ISC, already the app's), LottieFiles loops only where that file's licence allows, and 3D
 models only where a section truly needs one, from CC0 libraries (Kenney, Quaternius, Poly Pizza).
+
+## The hero (R2)
+
+`src/components/site/hero/`: `HeroArt` draws the owner's laptop (sidebar, a banner, three figures,
+income and costs) with Musa the farm hand's phone in front, a line between them, and who each is.
+Finished, it shows the log saved and the overview moved by it (`heroLog()`: 3 deaths take live birds
+from 2,889 to 2,886, 12 bags take the store from 180 to 168, feed a bird rises by 300 kg over the
+flock). `HeroMotion` plays `buildHero`, scrubbed by scroll:
+
+| Story time | What happens                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| 0–2.6      | "How many birds died today?" counts to 3; Next is pressed                                  |
+| 2.7–5.2    | "How many bags of feed did they eat?" counts to 12; Save the log is pressed                |
+| 5.3        | Today's log is saved                                                                       |
+| 5.5–6.7    | the line runs from the phone to the laptop                                                 |
+| 6.9–8.9    | "Musa logged House A" arrives; live birds, feed a bird and the store count; income redraws |
+| then       | held finished for the last stretch of scroll                                               |
+
+Wide screens (64rem and up) at level 1 or more: the hero section is 260svh with a sticky inside, the
+story across it. Narrow: the art scrolls through the screen and the story runs from its top at 85%
+of the screen (clamped to the page's top, since it's already in view) to its bottom at 25%. The art
+is a container: both devices take their size from its width (`cqw`), so it scales as one picture; the
+line's ends are in the art's own 1000 × 700 units.

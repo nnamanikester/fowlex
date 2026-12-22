@@ -37,6 +37,8 @@ export function count(tl: Tl, root: Element, at?: At, duration: number = MOTION.
     const from = Number(el.dataset.from ?? 0);
     const format = (el.dataset.format ?? "int") as TickFormat;
     const value = { n: from };
+    // Show where it starts at once: a scrubbed story opens on the "before" numbers, not the finished ones.
+    el.textContent = formatTick(from, format);
     tl.to(
       value,
       {
@@ -46,7 +48,7 @@ export function count(tl: Tl, root: Element, at?: At, duration: number = MOTION.
         onUpdate: () => {
           el.textContent = formatTick(value.n, format);
         },
-        onStart: () => {
+        onReverseComplete: () => {
           el.textContent = formatTick(from, format);
         },
       },

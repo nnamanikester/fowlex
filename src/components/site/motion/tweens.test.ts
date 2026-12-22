@@ -47,13 +47,14 @@ describe("the site's moves", () => {
       '<span data-tick data-from="3000" data-to="2886">2,886</span><span data-tick data-to="64000000" data-format="naira">₦640,000</span>',
     );
     count(tl, root, 0.2);
+    // Each shows where it starts at once.
+    expect([...root.querySelectorAll("span")].map((e) => e.textContent)).toEqual(["3,000", "₦0"]);
     expect(calls).toHaveLength(2);
     expect(calls[0].at).toBe(0.2);
     expect(calls[1].at).toBe("<");
     const [first, second] = root.querySelectorAll("span");
     const play = (i: number, n: number) => {
       const c = calls[i];
-      (c.vars.onStart as () => void)();
       (c.targets as { n: number }).n = n;
       (c.vars.onUpdate as () => void)();
     };
@@ -62,6 +63,9 @@ describe("the site's moves", () => {
     play(1, 32_000_000);
     expect(second.textContent).toBe("₦320,000");
     expect(calls[1].vars.n).toBe(64_000_000);
+    // Scrolled back past its start, it shows where it started again.
+    (calls[0].vars.onReverseComplete as () => void)();
+    expect(first.textContent).toBe("3,000");
   });
 
   it("presses a button down and back", () => {

@@ -727,12 +727,13 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   fast scrolls). Scroll drives scenes through refs (`useScrollProgress`, GSAP ScrollTrigger, pinned
   for ≤ 1.5 screens), with Lenis smooth scroll on desktop at level ≥ 2 only (`SiteMotion`). Nothing
   of three.js, GSAP or Lenis loads at levels 0 and 1.
-- The hero (9.11, `src/components/site/scenes/hero.tsx`, the timeline in `src/lib/site/hero-story.ts`,
-  the camera in `src/lib/3d/hero-camera.ts`): at level ≥ 2 the hero section is six screens tall (five of scroll) with
-  a sticky inside; one egg hatches in house A, the camera pulls back to the farm as a batch of 3,000
-  grows to day 42 on the app's Ross 308 curve (`standardWeight`), its figures written into the HTML
-  stats (`data-hero-stat`), and the scene fades to the real product shot. With no script, or at
-  levels 0 and 1, it's the product hero with the finished batch's figures.
+- The hero (remodel R2, `src/components/site/hero/`): the farm hand's phone in front of the owner's
+  laptop, drawn with the vector UI kit (`HeroArt`, finished: the log saved, the overview moved by it,
+  figures from `heroLog()`), played by `HeroMotion` (`buildHero`): the phone asks how many died and how
+  many bags, saves, a line runs to the laptop, and its banner, figures and income line update.
+  Scrubbed by scroll at level ≥ 1: on wide screens the section is 260svh with a sticky inside; on
+  narrow ones the story runs while the art passes through the screen (`clamp(top 85%)` to
+  `bottom 25%`). The 3D egg (9.11) is off the page; its files go in R9.
 - A day on the farm (9.12, `src/components/site/scenes/day.tsx`, the timeline in
   `src/lib/site/day-story.ts`): at level ≥ 2 the home page's four hours (`DAY`) become a column of
   steps beside a sticky 3D view that holds on each hour's place in its light (house A at dawn, the

@@ -2026,121 +2026,178 @@ a.s-way:hover {
   color: var(--s-ink-soft);
 }
 
-/* The hero story (9.11): at levels 2 and 3 the section is six screens tall (five of scroll, slow enough
-   to catch every crack, the chick and the flock growing) and its inside stays on
-   screen while the 3D story plays; the level is set before the first paint, so nothing moves. */
-:root[data-level="2"] .s-hero-story,
-:root[data-level="3"] .s-hero-story {
-  height: 600svh;
-  padding: 0;
-  overflow: visible;
-}
-:root[data-level="2"] .s-hero-sticky,
-:root[data-level="3"] .s-hero-sticky {
-  position: sticky;
-  top: 4rem;
-  min-height: calc(100svh - 4rem);
-  display: grid;
-  align-items: center;
-  padding-block: 2rem;
-  overflow: hidden;
-}
-.s-hero-stats {
-  margin-top: 2rem;
-  padding: 1rem 1.25rem;
-  border-radius: 16px;
-  background: color-mix(in srgb, #fff 70%, transparent);
-  box-shadow: inset 0 0 0 1px var(--s-line);
-  max-width: 34rem;
-}
-.s-hero-stats-title {
-  margin: 0 0 0.6rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--s-ink-soft);
-}
-.s-hero-stats dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  gap: 0.75rem 1rem;
-}
-.s-hero-stats dt {
-  font-size: 0.8125rem;
-  color: var(--s-ink-soft);
-}
-.s-hero-stats dd {
-  margin: 0.15rem 0 0;
-  font-size: 1.125rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-.s-home-shot .s-scene-canvas {
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow:
-    0 0 0 1px rgb(14 33 42 / 0.08),
-    0 40px 80px -40px rgb(14 33 42 / 0.55);
-  transition: opacity 120ms linear;
-}
-/* Stacked (phones and tablets): the copy scrolls by, then the batch's figures and the scene stay on
-   screen together while the story plays, the figures one compact row above it. */
-@media (max-width: 63.99rem) {
-  :root[data-level="2"] .s-hero-sticky,
-  :root[data-level="3"] .s-hero-sticky {
-    position: static;
-    height: 100%;
-    min-height: 0;
-    padding-block: 2.5rem 1.5rem;
+/* The hero (remodel R2): the farm hand's phone in front of the owner's laptop. On a wide screen at
+   level 1 or more the section is tall with a sticky inside, and scrolling plays the story; the level
+   is set before the first paint, so nothing moves. Below that it plays once in view. */
+@media (min-width: 64rem) {
+  :root[data-level="1"] .s-hero-story,
+  :root[data-level="2"] .s-hero-story,
+  :root[data-level="3"] .s-hero-story {
+    height: 260svh;
+    padding: 0;
     overflow: visible;
   }
-  :root[data-level="2"] .s-hero-story .s-home-hero-grid,
-  :root[data-level="3"] .s-hero-story .s-home-hero-grid {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-  :root[data-level="2"] .s-hero-story .s-hero-copy,
-  :root[data-level="3"] .s-hero-story .s-hero-copy {
-    display: contents;
-  }
-  :root[data-level="2"] .s-hero-story .s-hero-stats,
-  :root[data-level="3"] .s-hero-story .s-hero-stats {
+  :root[data-level="1"] .s-hero-sticky,
+  :root[data-level="2"] .s-hero-sticky,
+  :root[data-level="3"] .s-hero-sticky {
     position: sticky;
-    top: 4.5rem;
-    z-index: 1;
-    margin: 0;
-    height: 4.25rem;
-    padding: 0.6rem 1rem;
-    background: color-mix(in srgb, var(--s-paper) 92%, transparent);
-    backdrop-filter: blur(8px);
-  }
-  :root[data-level="2"] .s-hero-story .s-hero-stats-title,
-  :root[data-level="3"] .s-hero-story .s-hero-stats-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  :root[data-level="2"] .s-hero-story .s-hero-stats dl,
-  :root[data-level="3"] .s-hero-story .s-hero-stats dl {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  :root[data-level="2"] .s-hero-story .s-hero-stats dl > :nth-child(n + 4),
-  :root[data-level="3"] .s-hero-story .s-hero-stats dl > :nth-child(n + 4) {
-    display: none;
-  }
-  /* The scene fills what's left of the phone's height; the app's screen ends centred in it. */
-  :root[data-level="2"] .s-hero-story .s-home-shot,
-  :root[data-level="3"] .s-hero-story .s-home-shot {
-    position: sticky;
-    top: 9.25rem;
-    height: calc(100svh - 10.25rem);
+    top: 4rem;
+    min-height: calc(100svh - 4rem);
     display: grid;
-    align-content: center;
+    align-items: center;
+    padding-block: 2rem;
+    overflow: hidden;
+  }
+}
+.h-stage {
+  min-width: 0;
+}
+/* The art is a container: both devices take their size (and so everything in them, sized in em) from
+   its width, so the drawing scales as one picture. */
+.h-art {
+  position: relative;
+  aspect-ratio: 1000 / 700;
+  width: 100%;
+  container-type: inline-size;
+}
+.h-laptop {
+  position: absolute;
+  right: 0;
+  top: 4%;
+  --vk-size: 1.9cqw; /* 46em wide = 87% of the art */
+}
+.h-laptop .vk-laptop-screen {
+  grid-template-columns: 10em minmax(0, 1fr);
+}
+.h-phone.vk-phone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  --vk-size: 1.42cqw; /* 20em wide = 28% of the art */
+}
+@media (min-width: 64rem) {
+  .s-home-hero .h-stage {
+    margin-right: calc(-1 * clamp(1rem, 6vw, 9rem));
+  }
+}
+.h-desk {
+  padding: 1.1em 1.2em;
+  display: grid;
+  gap: 0.8em;
+  align-content: start;
+}
+.h-desk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.h-desk-head b {
+  font-size: 1.4em;
+  font-weight: 800;
+  color: var(--vk-head);
+}
+.h-desk-head span {
+  font-size: 0.8em;
+  color: var(--vk-muted);
+}
+.h-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.55em 0.8em;
+  border-radius: 0.7em;
+  background: var(--vk-head);
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.h-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8em;
+}
+.h-layers {
+  display: grid;
+  flex: 1;
+}
+.h-layer {
+  grid-area: 1 / 1;
+}
+/* Finished: only the saved log shows; the questions are there for the story to play. */
+.h-layer:not([data-layer="saved"]) {
+  visibility: hidden;
+  opacity: 0;
+}
+.h-link {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.h-link path {
+  fill: none;
+  stroke: var(--s-earth, #9c4321);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.h-link circle {
+  fill: var(--s-earth, #9c4321);
+}
+.h-who {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+  border-radius: 99rem;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(14 33 42 / 0.08),
+    0 10px 24px -12px rgb(14 33 42 / 0.4);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--s-ink);
+  white-space: nowrap;
+}
+.h-who-hand {
+  left: 2%;
+  bottom: -2.4rem;
+}
+.h-who-owner {
+  right: 4%;
+  top: -1.5rem;
+}
+.h-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 99rem;
+  background: #c99a4b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.h-toast .h-avatar {
+  width: 1.7em;
+  height: 1.7em;
+  font-size: 0.85em;
+}
+.h-avatar-owner {
+  background: var(--s-ink);
+}
+@media (max-width: 63.99rem) {
+  .h-art {
+    margin-top: 2.5rem;
+    aspect-ratio: 1000 / 760;
+  }
+  .h-who {
+    font-size: 0.7rem;
+  }
+  .h-who-hand {
+    bottom: -2rem;
   }
 }
 
@@ -2673,19 +2730,18 @@ a.s-way:hover {
 }
 .vk-chart svg {
   width: 100%;
-  height: 8em;
+  height: auto;
 }
 .vk-grid {
   stroke: var(--vk-line);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  stroke-width: 0.6;
 }
+/* Lines keep the drawing's own units (no non-scaling stroke), so drawing them measures true. */
 .vk-line {
   fill: none;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
 }
 .vk-line-income {
   stroke: var(--vk-teal);
@@ -2702,7 +2758,7 @@ a.s-way:hover {
 }
 .vk-metric svg {
   width: 100%;
-  height: 2.4em;
+  height: auto;
 }
 .vk-done {
   display: inline-grid;
@@ -2769,4 +2825,48 @@ a.s-way:hover {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1em;
+}
+.vk-unit {
+  font-size: 0.4em;
+  font-weight: 600;
+  color: var(--vk-muted);
+}
+.vk-saved {
+  align-items: start;
+}
+.vk-saved .vk-done {
+  width: 2.4em;
+  height: 2.4em;
+  margin-top: 0.6em;
+}
+.vk-saved ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35em;
+  width: 100%;
+}
+.vk-saved li {
+  padding: 0.55em 0.8em;
+  border-radius: 0.6em;
+  background: var(--vk-card);
+  box-shadow: 0 0 0 1px var(--vk-line);
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.vk-stat {
+  padding: 0.8em 0.9em;
+}
+.vk-stat-num {
+  margin: 0.15em 0 0.1em;
+  font-size: 1.5em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vk-head);
+}
+.vk-stat-note {
+  margin: 0;
+  font-size: 0.7em;
+  color: var(--vk-muted);
 }
