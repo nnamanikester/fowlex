@@ -75,3 +75,21 @@ line's ends are in the art's own 1000 × 700 units.
   (`PAYROLL`, each transfer charged by `chargesFor`). The open tab plays when the tour comes into view,
   and a tab plays again each time it's chosen (`buildScreen`: parts rise, numbers count, lines draw,
   the button is pressed, a card slides out).
+
+## A day on the farm (R4)
+
+`src/components/site/home/day-art.tsx` and `day-motion.tsx`, the path in `src/lib/site/day-arc.ts`.
+
+- **The sky**: a strip with a gradient from sunrise to night, the sun's path as one dome (a Bézier in
+  the strip's 1000 × 180 units), a mark for each hour above its column (`DAY_MARKS`: where the dome
+  crosses each column's middle, and how far along its length that is), stars on the night side. It
+  stays at the top (sticky) while the hours scroll under it, so the sun keeps pace with them.
+- **The hours** (`DAY` in the home page): each is its person (Musa the farm hand, Ada the manager,
+  Bisi in sales, you the owner) on their own phone doing their part: the daily log, the store gauge,
+  Sell now, the overview.
+- **By scroll** (`buildDay`, `useScrub` from the story's top at 75% to its bottom at 70%): the path
+  draws and the sun travels it for the whole day (GSAP's MotionPath, now registered with the rest);
+  as the sun reaches each mark, that hour's phone rises, its person slides in, its words follow and
+  its numbers count; after the last hour the stars come out. Finished (no script, level 0): the
+  whole day drawn, the sun set, every hour there.
+- The 3D day (9.12) is off the page; its scene files go in R9.

@@ -1,15 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { type DayHour, DayHourCard, DaySky } from "@/components/site/home/day-art";
+import { DayMotion } from "@/components/site/home/day-motion";
 import { PainCard } from "@/components/site/home/pains";
 import { TourArt } from "@/components/site/home/tour-art";
 import { TourMotion } from "@/components/site/home/tour-motion";
-import { DaySlot } from "@/components/site/scenes/day-slot";
 import { HeroArt } from "@/components/site/hero/hero-art";
 import { HeroMotion } from "@/components/site/hero/hero-motion";
 import { JsonLd } from "@/components/site/json-ld";
@@ -27,33 +27,41 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
 
-/** A day on a farm with Fowlex, in the order it happens, each hour with the real screen on a phone. */
-export const DAY = [
+/** A day on a farm with Fowlex, in the order it happens: whose hour it is, and their part on their phone. */
+export const DAY: DayHour[] = [
   {
     hour: "6:30",
     title: "Log the morning",
     body: "Deaths, sick birds and bags of feed, one question a screen. Made for the farm hand in the house.",
-    phone: shot("phone-log", "The simple daily log asking which batch, with each batch's house, day and birds"),
+    who: { name: "Musa", role: "farm hand" },
+    label: "Musa's phone: the daily log, how many birds died today, 3",
+    screen: "log",
   },
   {
     hour: "11:00",
     title: "Know what's in the store",
     body: "Feed and vaccines go down as they're used, with a warning before anything runs out.",
-    phone: shot("phone-inventory", "The store on a phone, with feed, vaccines and what's running low"),
+    who: { name: "Ada", role: "manager" },
+    label: "Ada's phone: the store, 168 bags of finisher feed, 14 days left",
+    screen: "store",
   },
   {
     hour: "15:00",
     title: "Sell 20 birds",
     body: "Birds, price and how they pay. The flock and the invoice update in the same tap.",
-    phone: shot("phone-sell", "Sell now: 20 birds at ₦8,000 each, ₦160,000 in cash"),
+    who: { name: "Bisi", role: "sales" },
+    label: "Bisi's phone: Sell now, 20 birds at ₦8,000, ₦160,000 in cash",
+    screen: "sell",
   },
   {
     hour: "20:00",
     title: "See where the money went",
     body: "Income, costs and what needs you tomorrow, for one farm or the whole business.",
-    phone: shot("phone-overview", "The overview on a phone: income and costs this month"),
+    who: { name: "You", role: "the owner" },
+    label: "Your phone: the overview, live birds and this month's income",
+    screen: "overview",
   },
-] as const;
+];
 
 /** The jobs the home page's tour shows, in order. */
 const TOUR = ["broilers", "stock-feed", "sales-invoices", "payments-wallet", "reports", "staff-payroll"]
@@ -246,29 +254,14 @@ export default function SiteHome() {
             The farm hand logs from the house, the manager watches the store and you see the money: each on their own
             phone, each seeing only what their job needs.
           </p>
-          <div className="s-day-story">
-            <DaySlot />
+          <DayMotion>
+            <DaySky />
             <ol className="s-day4">
               {DAY.map((moment) => (
-                <li key={moment.hour}>
-                  <div className="s-device s-device-flat">
-                    <Image
-                      src={moment.phone.src}
-                      alt={moment.phone.alt}
-                      width={720}
-                      height={1558}
-                      sizes="(min-width: 64rem) 15rem, 60vw"
-                    />
-                  </div>
-                  <div className="s-hour">
-                    <time>{moment.hour}</time>
-                  </div>
-                  <h3>{moment.title}</h3>
-                  <p>{moment.body}</p>
-                </li>
+                <DayHourCard key={moment.hour} moment={moment} />
               ))}
             </ol>
-          </div>
+          </DayMotion>
         </div>
       </section>
 

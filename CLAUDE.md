@@ -737,13 +737,10 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 - Pains and tour (remodel R3, `src/components/site/home/`): each pain is struck through by a drawn
   line as it scrolls in and answered with a tick; the tour's tabs (radio buttons, no script needed)
   show each job as a vector screen that plays in view and again when its tab is chosen.
-- A day on the farm (9.12, `src/components/site/scenes/day.tsx`, the timeline in
-  `src/lib/site/day-story.ts`): at level ≥ 2 the home page's four hours (`DAY`) become a column of
-  steps beside a sticky 3D view that holds on each hour's place in its light (house A at dawn, the
-  store at noon, the pickup at golden hour, house A's lamps at night) while that step crosses the
-  screen's middle (70% down on phones, below the scene), then moves on. Nothing is pinned; below
-  level 2 the hours stay a grid of phones. A scene's frame loop resumes on its own after a jump down
-  the page (`SETTLE_MS`).
+- A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
+  sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
+  arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's
+  numbers counting; stars after the last. Finished with no script. The 3D day's files go in R9.
 - Motion and vector UI (remodel R1, `docs/marketing-motion.md`): the site shows Fowlex's own screens as
   vector UI (`src/components/site/ui-kit/`, `.vk-` styles, figures from `src/lib/site/kit-data.ts`
   through the app's own rules) moved by GSAP (`src/components/site/motion/`: `useScrub`, `usePlay`,

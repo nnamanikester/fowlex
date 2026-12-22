@@ -2245,79 +2245,102 @@ a.s-way:hover {
   }
 }
 
-/* A day on the farm (9.12): at levels 2 and 3 the hours become a column of steps that scroll past a
-   sticky 3D view of the farm, which follows the day from dawn to night. Below that the slot is out
-   of the layout and the hours stay a grid of phones. */
-.s-day-scene {
-  display: none;
+/* A day on the farm (remodel R4): a sky strip with the sun's path from sunrise to night, and under
+   each hour its person on their own phone. The strip stays at the top while the hours
+   scroll under it, so the sun keeps pace with them. */
+.d-story {
+  margin-top: 2.5rem;
 }
-:root[data-level="2"] .s-day-scene,
-:root[data-level="3"] .s-day-scene {
-  display: block;
+.d-sky {
   position: sticky;
-  top: 5.5rem;
-  height: calc(100svh - 7.5rem);
-  border-radius: 18px;
+  top: 4.75rem;
+  z-index: 2;
+  border-radius: 20px;
   overflow: hidden;
+  background: linear-gradient(90deg, #f2c9a8 0%, #cfe3ec 32%, #9cc7de 50%, #f6b77c 70%, #16303c 92%);
+  box-shadow:
+    inset 0 0 0 1px rgb(14 33 42 / 0.08),
+    0 12px 24px -18px rgb(14 33 42 / 0.5);
+}
+.d-sky svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.d-arc-track,
+.d-arc {
+  fill: none;
+  stroke-linecap: round;
+}
+.d-arc-track {
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 2;
+  stroke-dasharray: 2 8;
+}
+.d-arc {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.d-mark {
+  fill: #fff;
+  stroke: rgb(14 33 42 / 0.25);
+  stroke-width: 1.5;
+}
+.d-sun {
+  fill: #ffd27a;
+}
+.d-sun-glow {
+  fill: #ffd27a;
+  opacity: 0.35;
+}
+.d-star {
+  fill: #fff;
+  opacity: 0.85;
+}
+.d-ground {
+  fill: color-mix(in srgb, var(--s-earth) 70%, #6b3a20);
+}
+.s-day-band .s-day4 {
+  --vk-size: 11px;
+}
+.s-day4 > li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+}
+.d-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 1.25rem 0 0.75rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+  border-radius: 99rem;
+  background: #fff;
   box-shadow:
     0 0 0 1px rgb(14 33 42 / 0.08),
-    0 40px 80px -40px rgb(14 33 42 / 0.55);
-  background: var(--s-ink);
+    0 10px 24px -12px rgb(14 33 42 / 0.4);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--s-ink);
 }
-:root[data-level="2"] .s-day-scene .s-scene-canvas,
-:root[data-level="3"] .s-day-scene .s-scene-canvas {
-  inset: 0;
-}
-:root[data-level="2"] .s-day-story .s-day4,
-:root[data-level="3"] .s-day-story .s-day4 {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin-top: 0;
-  /* Room after the last hour, so the scene stays whole on screen while it's read. A margin, not
-     padding: it lengthens the scene's grid row (how far it stays put) without making the list taller,
-     whose four hours must split it evenly as the scene's timeline assumes. */
-  margin-bottom: 18svh;
-}
-:root[data-level="2"] .s-day-story .s-day4 > li,
-:root[data-level="3"] .s-day-story .s-day4 > li {
-  min-height: 75svh;
-  display: grid;
-  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
-  gap: 0 1.5rem;
-  align-content: center;
-  align-items: start;
-}
-:root[data-level="2"] .s-day-story .s-day4 > li > .s-device,
-:root[data-level="3"] .s-day-story .s-day4 > li > .s-device {
-  grid-row: 1 / span 3;
+.d-phone .vk-phone {
+  max-width: 100%;
 }
 @media (min-width: 64rem) {
-  :root[data-level="2"] .s-day-story,
-  :root[data-level="3"] .s-day-story {
-    margin-top: 2.5rem;
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 3rem;
-    align-items: start;
-  }
-  :root[data-level="2"] .s-day-scene,
-  :root[data-level="3"] .s-day-scene {
-    order: 2;
+  .s-day-band .s-day4 {
+    --vk-size: clamp(9px, 0.82vw, 12px);
   }
 }
-@media (max-width: 63.99rem) {
-  :root[data-level="2"] .s-day-scene,
-  :root[data-level="3"] .s-day-scene {
+@media (max-width: 39.99rem) {
+  .d-sky {
     top: 4.5rem;
-    height: 40svh;
-    z-index: 2;
-    margin-top: 2rem;
+    box-shadow:
+      inset 0 0 0 1px rgb(14 33 42 / 0.08),
+      0 12px 24px -16px rgb(14 33 42 / 0.5);
   }
-  :root[data-level="2"] .s-day-story .s-day4 > li,
-  :root[data-level="3"] .s-day-story .s-day4 > li {
-    min-height: 62svh;
-    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
-    padding-top: 1.5rem;
+  .s-day4 > li {
+    justify-items: center;
+    text-align: center;
   }
 }
 
