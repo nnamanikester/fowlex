@@ -160,6 +160,12 @@ describe("What's new and notices in the app (the messages redo, 7.11)", () => {
     const link = banner.getByRole("link", { name: /See your wallet/ });
     expect(link.getAttribute("href")).toBe("/wallet");
     expect(link.getAttribute("target")).toBeNull();
+    // "Seen" goes when the banner shows (an effect after it renders): wait for it, as a person reads first.
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && (c.body as { what?: string } | undefined)?.what === "seen")).toBe(
+        true,
+      ),
+    );
     fireEvent.click(link);
     fireEvent.click(banner.getByRole("button", { name: "Got it" }));
     await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
@@ -179,7 +185,8 @@ describe("What's new and notices in the app (the messages redo, 7.11)", () => {
     ]);
     render(<Notices />);
     expect((await screen.findByRole("link", { name: /Read more/ })).getAttribute("target")).toBe("_blank");
-    const card = within(screen.getByRole("region", { name: /What's new/ }));
+    // The What's new sheet opens just after it renders (a dialog shown in an effect): wait for it.
+    const card = within(await screen.findByRole("region", { name: /What's new/ }));
     expect(card.queryAllByRole("tab")).toHaveLength(0);
     expect(card.getByRole("heading", { name: "December's new things" })).toBeTruthy();
     const dialog = document.querySelector("dialog")!;

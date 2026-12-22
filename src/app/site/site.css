@@ -1944,6 +1944,7 @@ a.s-way:hover {
   color: var(--s-ink-soft);
 }
 .s-pain-list .s-pain {
+  position: relative;
   margin: 0;
   font-size: 1.1875rem;
   font-weight: 800;
@@ -1951,6 +1952,1446 @@ a.s-way:hover {
   line-height: 1.3;
   color: var(--s-ink);
 }
+/* Finished: the problem struck through and faded; the answer beside a tick (R3). */
+.s-pain-quote {
+  color: color-mix(in srgb, var(--s-ink) 45%, var(--s-paper));
+}
+.s-strike {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.s-strike path {
+  fill: none;
+  stroke: var(--s-red, #ba2234);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.s-pain-list .s-pain-fix {
+  margin-top: 0.9rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: start;
+  color: var(--s-ink);
+}
+.s-pain-tick {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+}
+.s-pain-tick svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 3;
+}
 .s-close .s-h2 {
   max-width: 22ch;
+}
+
+/* The Lite switch (9.10): stops all motion, remembered. */
+.s-lite {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--s-ink);
+  cursor: pointer;
+}
+.s-lite-track {
+  position: relative;
+  width: 2.4rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: #d8ccb8;
+  transition: background-color 150ms ease-out;
+}
+.s-lite-thumb {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(14 33 42 / 0.35);
+  transition: transform 150ms ease-out;
+}
+.s-lite[aria-checked="true"] .s-lite-track {
+  background: var(--s-savanna);
+}
+.s-lite[aria-checked="true"] .s-lite-thumb {
+  transform: translateX(1.05rem);
+}
+.s-lite-hint {
+  font-weight: 500;
+  color: var(--s-ink-soft);
+}
+
+/* The hero (remodel R2): the farm hand's phone in front of the owner's laptop. On a wide screen at
+   level 1 or more the section is tall with a sticky inside, and scrolling plays the story; the level
+   is set before the first paint, so nothing moves. Below that it plays once in view. */
+@media (min-width: 64rem) {
+  :root[data-level="1"] .s-hero-story,
+  :root[data-level="2"] .s-hero-story,
+  :root[data-level="3"] .s-hero-story {
+    height: 260svh;
+    padding: 0;
+    overflow: visible;
+  }
+  :root[data-level="1"] .s-hero-sticky,
+  :root[data-level="2"] .s-hero-sticky,
+  :root[data-level="3"] .s-hero-sticky {
+    position: sticky;
+    top: 4rem;
+    min-height: calc(100svh - 4rem);
+    display: grid;
+    align-items: center;
+    padding-block: 2rem;
+    overflow: hidden;
+  }
+}
+.h-stage {
+  min-width: 0;
+}
+/* The art is a container: both devices take their size (and so everything in them, sized in em) from
+   its width, so the drawing scales as one picture. */
+.h-art {
+  position: relative;
+  aspect-ratio: 1000 / 700;
+  width: 100%;
+  container-type: inline-size;
+}
+.h-laptop {
+  position: absolute;
+  right: 0;
+  top: 4%;
+  --vk-size: 1.9cqw; /* 46em wide = 87% of the art */
+}
+.h-laptop .vk-laptop-screen {
+  grid-template-columns: 10em minmax(0, 1fr);
+}
+.h-phone.vk-phone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  --vk-size: 1.42cqw; /* 20em wide = 28% of the art */
+}
+@media (min-width: 64rem) {
+  .s-home-hero .h-stage {
+    margin-right: calc(-1 * clamp(1rem, 6vw, 9rem));
+  }
+}
+.h-desk {
+  padding: 1.1em 1.2em;
+  display: grid;
+  gap: 0.8em;
+  align-content: start;
+}
+.h-desk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.h-desk-head b {
+  font-size: 1.4em;
+  font-weight: 800;
+  color: var(--vk-head);
+}
+.h-desk-head span {
+  font-size: 0.8em;
+  color: var(--vk-muted);
+}
+.h-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.55em 0.8em;
+  border-radius: 0.7em;
+  background: var(--vk-head);
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.h-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8em;
+}
+.h-layers {
+  display: grid;
+  flex: 1;
+}
+.h-layer {
+  grid-area: 1 / 1;
+}
+/* Finished: only the saved log shows; the questions are there for the story to play. */
+.h-layer:not([data-layer="saved"]) {
+  visibility: hidden;
+  opacity: 0;
+}
+.h-link {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.h-link path {
+  fill: none;
+  stroke: var(--s-earth, #9c4321);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.h-link circle {
+  fill: var(--s-earth, #9c4321);
+}
+.h-who {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+  border-radius: 99rem;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(14 33 42 / 0.08),
+    0 10px 24px -12px rgb(14 33 42 / 0.4);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--s-ink);
+  white-space: nowrap;
+}
+.h-who-hand {
+  left: 2%;
+  bottom: -2.4rem;
+}
+.h-who-owner {
+  right: 4%;
+  top: -1.5rem;
+}
+.h-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 99rem;
+  background: #c99a4b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.h-toast .h-avatar {
+  width: 1.7em;
+  height: 1.7em;
+  font-size: 0.85em;
+}
+.h-avatar-owner {
+  background: var(--s-ink);
+}
+@media (max-width: 63.99rem) {
+  .h-art {
+    margin-top: 2.5rem;
+    aspect-ratio: 1000 / 760;
+  }
+  .h-who {
+    font-size: 0.7rem;
+  }
+  .h-who-hand {
+    bottom: -2rem;
+  }
+}
+
+/* A day on the farm (remodel R4): a sky strip with the sun's path from sunrise to night, and under
+   each hour its person on their own phone. The strip stays at the top while the hours
+   scroll under it, so the sun keeps pace with them. */
+.d-story {
+  margin-top: 2.5rem;
+}
+.d-sky {
+  position: sticky;
+  top: 4.75rem;
+  z-index: 2;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #f2c9a8 0%, #cfe3ec 32%, #9cc7de 50%, #f6b77c 70%, #16303c 92%);
+  box-shadow:
+    inset 0 0 0 1px rgb(14 33 42 / 0.08),
+    0 12px 24px -18px rgb(14 33 42 / 0.5);
+}
+.d-sky svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.d-arc-track,
+.d-arc {
+  fill: none;
+  stroke-linecap: round;
+}
+.d-arc-track {
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 2;
+  stroke-dasharray: 2 8;
+}
+.d-arc {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.d-mark {
+  fill: #fff;
+  stroke: rgb(14 33 42 / 0.25);
+  stroke-width: 1.5;
+}
+.d-sun {
+  fill: #ffd27a;
+}
+.d-sun-glow {
+  fill: #ffd27a;
+  opacity: 0.35;
+}
+.d-star {
+  fill: #fff;
+  opacity: 0.85;
+}
+.d-ground {
+  fill: color-mix(in srgb, var(--s-earth) 70%, #6b3a20);
+}
+.s-day-band .s-day4 {
+  --vk-size: 11px;
+}
+.s-day4 > li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+}
+.d-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 1.25rem 0 0.75rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+  border-radius: 99rem;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(14 33 42 / 0.08),
+    0 10px 24px -12px rgb(14 33 42 / 0.4);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--s-ink);
+}
+.d-phone .vk-phone {
+  max-width: 100%;
+}
+@media (min-width: 64rem) {
+  .s-day-band .s-day4 {
+    --vk-size: clamp(9px, 0.82vw, 12px);
+  }
+}
+@media (max-width: 39.99rem) {
+  .d-sky {
+    top: 4.5rem;
+    box-shadow:
+      inset 0 0 0 1px rgb(14 33 42 / 0.08),
+      0 12px 24px -16px rgb(14 33 42 / 0.5);
+  }
+  .s-day4 > li {
+    justify-items: center;
+    text-align: center;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Vector UI kit (R1): Fowlex's screens drawn small, in the app's own look. Sized in em: set
+   --vk-size on a device (or any parent) to scale everything inside it.
+   ------------------------------------------------------------------------------------------------ */
+.vk,
+.vk-card {
+  --vk-canvas: #f7f2ea;
+  --vk-card: #ffffff;
+  --vk-line: #e6ded0;
+  --vk-ink: #16232a;
+  --vk-head: #0e212a;
+  --vk-muted: #5b6569;
+  --vk-teal: #3a7a92;
+  --vk-teal-soft: #e5eef1;
+  --vk-teal-line: #c3d7df;
+  --vk-red: #ba2234;
+  --vk-green: #2f7a3e;
+  --vk-orange: #d9692b;
+  font-size: var(--vk-size, 14px);
+  margin: 0;
+  color: var(--vk-ink);
+  font-family: inherit;
+  line-height: 1.35;
+}
+.vk svg {
+  display: block;
+}
+.vk-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Devices */
+.vk-phone {
+  width: 20em;
+  aspect-ratio: 9 / 19.2;
+  padding: 0.6em;
+  border-radius: 2.6em;
+  background: #0e212a;
+  box-shadow:
+    0 0 0 0.12em #2a3d47 inset,
+    0 2.4em 4em -1.6em rgb(14 33 42 / 0.45),
+    0 0.6em 1.2em -0.6em rgb(14 33 42 / 0.3);
+}
+.vk-phone-screen {
+  position: relative;
+  height: 100%;
+  border-radius: 2em;
+  overflow: hidden;
+  background: var(--vk-canvas);
+  display: flex;
+  flex-direction: column;
+}
+.vk-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.7em 1.4em 0.2em;
+  font-size: 0.78em;
+  font-weight: 700;
+}
+.vk-status-icons {
+  display: flex;
+  gap: 0.25em;
+}
+.vk-status-icons i {
+  width: 0.9em;
+  height: 0.55em;
+  border-radius: 0.15em;
+  background: var(--vk-ink);
+}
+.vk-laptop {
+  width: 46em;
+}
+.vk-laptop-lid {
+  padding: 0.8em;
+  border-radius: 1.1em 1.1em 0.3em 0.3em;
+  background: #0e212a;
+  box-shadow: 0 2.4em 4em -1.8em rgb(14 33 42 / 0.5);
+}
+.vk-laptop-screen {
+  aspect-ratio: 16 / 10;
+  border-radius: 0.4em;
+  overflow: hidden;
+  background: var(--vk-canvas);
+  display: grid;
+  grid-template-columns: 11em minmax(0, 1fr);
+}
+.vk-laptop-base {
+  height: 1.1em;
+  margin: 0 -2.4em;
+  border-radius: 0 0 1.2em 1.2em;
+  background: linear-gradient(#cfd5d8, #a9b2b6);
+}
+
+/* The app's frame */
+.vk-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.6em 1.1em;
+  font-size: 0.9em;
+}
+.vk-topbar svg,
+.vk-tabbar svg {
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 1.8;
+}
+.vk-topbar-icons {
+  margin-left: auto;
+  display: flex;
+  gap: 0.8em;
+  color: var(--vk-muted);
+}
+.vk-tabbar {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--vk-line);
+  background: var(--vk-card);
+  padding: 0.5em 0.2em 0.9em;
+}
+.vk-tabbar span {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  font-size: 0.66em;
+  color: var(--vk-muted);
+}
+.vk-tabbar span[data-active] {
+  color: var(--vk-teal);
+  font-weight: 700;
+}
+.vk-sidebar {
+  background: linear-gradient(180deg, #13262f, #0e212a);
+  color: #e9e4db;
+  padding: 1em 0.7em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  font-size: 0.82em;
+}
+.vk-mark {
+  width: 6.2em;
+  height: auto;
+  margin: 0 0 0.9em 0.3em;
+}
+.vk-side-batch {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em;
+  margin-bottom: 0.7em;
+  border-radius: 0.6em;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.vk-side-batch > span {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 0.45em;
+  background: var(--vk-red);
+  font-weight: 800;
+  font-size: 0.85em;
+}
+.vk-side-batch b {
+  display: block;
+  font-size: 0.92em;
+}
+.vk-side-batch small {
+  color: #9ba6aa;
+  font-size: 0.78em;
+}
+.vk-side-item {
+  padding: 0.45em 0.6em;
+  border-radius: 0.5em;
+  color: #c7cfd2;
+}
+.vk-side-item[data-active] {
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  box-shadow: inset 0.18em 0 0 var(--vk-red);
+}
+
+/* Screens and cards */
+.vk-screen {
+  padding: 0.6em 1.1em 1em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+}
+.vk-step,
+.vk-label {
+  margin: 0;
+  font-size: 0.78em;
+  color: var(--vk-muted);
+}
+.vk-q {
+  margin: 0.2em 0 0.3em;
+  font-size: 1.35em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--vk-head);
+  line-height: 1.15;
+}
+.vk-stepper {
+  display: grid;
+  grid-template-columns: 3em 1fr 3em;
+  align-items: center;
+  text-align: center;
+  background: var(--vk-card);
+  border: 1px solid var(--vk-line);
+  border-radius: 0.9em;
+  font-size: 1.1em;
+}
+.vk-stepper > span:not(.vk-num) {
+  padding: 0.5em 0;
+  color: var(--vk-muted);
+  font-size: 1.3em;
+}
+.vk-stepper .vk-num {
+  font-size: 2.2em;
+  font-weight: 800;
+  color: var(--vk-head);
+}
+.vk-chips {
+  display: flex;
+  gap: 0.4em;
+}
+.vk-chips span {
+  flex: 1;
+  text-align: center;
+  padding: 0.45em 0;
+  border-radius: 0.6em;
+  background: var(--vk-card);
+  border: 1px solid var(--vk-line);
+  font-weight: 700;
+  font-size: 0.85em;
+}
+.vk-chips span[data-on] {
+  background: var(--vk-head);
+  border-color: var(--vk-head);
+  color: #fff;
+}
+.vk-chips-wide span {
+  font-size: 0.72em;
+  padding: 0.6em 0;
+}
+.vk-field {
+  padding: 0.55em 0.8em;
+  border-radius: 0.6em;
+  background: var(--vk-card);
+  border: 1px solid var(--vk-line);
+  font-weight: 600;
+}
+.vk-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 0.3em;
+  font-size: 0.85em;
+  color: var(--vk-muted);
+}
+.vk-total .vk-num {
+  font-size: 1.6em;
+  font-weight: 800;
+  color: var(--vk-head);
+}
+.vk-btn {
+  display: block;
+  margin-top: 0.3em;
+  padding: 0.75em;
+  border-radius: 0.8em;
+  background: var(--vk-head);
+  color: #fff;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.9em;
+}
+.vk-card {
+  background: var(--vk-card);
+  border-radius: 1em;
+  padding: 1em 1.1em;
+  box-shadow:
+    0 0 0 1px var(--vk-line),
+    0 1.2em 2.4em -1.6em rgb(14 33 42 / 0.3);
+}
+.vk-batch-head {
+  display: flex;
+  gap: 0.7em;
+  align-items: center;
+}
+.vk-batch-head > svg {
+  width: 2.2em;
+  height: 2.2em;
+  padding: 0.45em;
+  border-radius: 0.6em;
+  background: var(--vk-teal-soft);
+  color: var(--vk-teal);
+}
+.vk-batch-head b {
+  display: block;
+  font-size: 1.05em;
+  color: var(--vk-head);
+}
+.vk-batch-head small {
+  color: var(--vk-muted);
+  font-size: 0.8em;
+}
+.vk-stats {
+  margin: 0.9em 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7em 1em;
+}
+.vk-stats dt {
+  font-size: 0.75em;
+  color: var(--vk-muted);
+}
+.vk-stats dd {
+  margin: 0.1em 0 0;
+  font-weight: 800;
+  font-size: 1.15em;
+  color: var(--vk-head);
+}
+.vk-invoice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  margin-bottom: 0.7em;
+}
+.vk-invoice-head b {
+  display: block;
+  color: var(--vk-head);
+}
+.vk-invoice-head small {
+  color: var(--vk-muted);
+  font-size: 0.8em;
+}
+.vk-pill {
+  padding: 0.25em 0.7em;
+  border-radius: 99em;
+  font-size: 0.75em;
+  font-weight: 700;
+}
+.vk-pill[data-status="sent"] {
+  background: var(--vk-teal-soft);
+  color: #245a6e; /* the app's darker teal for text: 5.9:1 on the pill */
+}
+.vk-pill[data-status="paid"] {
+  background: #e1f1e3;
+  color: var(--vk-green);
+}
+.vk-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5em 0;
+  border-top: 1px solid var(--vk-line);
+  font-size: 0.88em;
+}
+.vk-row-total {
+  font-weight: 800;
+  color: var(--vk-head);
+}
+.vk-big {
+  margin: 0.15em 0 0.5em;
+  font-size: 1.9em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vk-head);
+}
+.vk-big small {
+  font-size: 0.45em;
+  font-weight: 600;
+  color: var(--vk-muted);
+}
+.vk-move {
+  display: flex;
+  gap: 0.6em;
+  padding: 0.6em 0;
+  border-top: 1px solid var(--vk-line);
+}
+.vk-move > svg {
+  flex: none;
+  width: 1.9em;
+  height: 1.9em;
+  padding: 0.4em;
+  border-radius: 99em;
+  background: #e1f1e3;
+  color: var(--vk-green);
+}
+.vk-move-out > svg {
+  background: #fbe9e1;
+  color: var(--vk-orange);
+}
+.vk-move b {
+  display: block;
+  font-size: 0.85em;
+  color: var(--vk-head);
+}
+.vk-move small {
+  display: block;
+  font-size: 0.72em;
+  color: var(--vk-muted);
+}
+.vk-gauge {
+  height: 0.7em;
+  border-radius: 99em;
+  background: #efe8dc;
+  overflow: hidden;
+  margin-bottom: 0.5em;
+}
+.vk-gauge i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c99a4b, #e0b040);
+  transform-origin: left;
+}
+.vk-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.6em;
+  font-size: 0.85em;
+}
+.vk-chart-head b {
+  color: var(--vk-head);
+}
+.vk-chart-head span {
+  color: var(--vk-muted);
+  font-size: 0.85em;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.vk-key {
+  display: inline-block;
+  width: 1em;
+  height: 0.18em;
+  border-radius: 99em;
+}
+.vk-key-income {
+  background: var(--vk-teal);
+}
+.vk-key-costs {
+  background: var(--vk-orange);
+  margin-left: 0.5em;
+}
+.vk-chart svg {
+  width: 100%;
+  height: auto;
+}
+.vk-grid {
+  stroke: var(--vk-line);
+  stroke-width: 0.6;
+}
+/* Lines keep the drawing's own units (no non-scaling stroke), so drawing them measures true. */
+.vk-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.vk-line-income {
+  stroke: var(--vk-teal);
+}
+.vk-line-costs {
+  stroke: var(--vk-orange);
+}
+.vk-months {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7em;
+  color: var(--vk-muted);
+  margin-top: 0.3em;
+}
+.vk-metric svg {
+  width: 100%;
+  height: auto;
+}
+.vk-done {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 99em;
+  background: var(--vk-green);
+  color: #fff;
+}
+.vk-done svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* The motion kit page (development only). */
+.kit-grid {
+  margin-top: 2rem;
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+.kit-item {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+.kit-item:last-child {
+  grid-column: 1 / -1;
+}
+.kit-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.kit-item-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.kit-stage {
+  padding: 1.5rem;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--s-sky) 45%, var(--s-paper));
+  display: grid;
+  place-items: center;
+  min-height: 22rem;
+}
+.kit-stage > .vk-card {
+  width: min(100%, 22rem);
+}
+.kit-stage-wide {
+  overflow: hidden;
+}
+.kit-stage-wide .vk-laptop {
+  --vk-size: clamp(7px, 1.3vw, 15px);
+}
+.kit-laptop-body {
+  padding: 1em;
+  display: grid;
+  gap: 1em;
+  align-content: start;
+}
+.kit-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em;
+}
+.vk-unit {
+  font-size: 0.4em;
+  font-weight: 600;
+  color: var(--vk-muted);
+}
+.vk-saved {
+  align-items: start;
+}
+.vk-saved .vk-done {
+  width: 2.4em;
+  height: 2.4em;
+  margin-top: 0.6em;
+}
+.vk-saved ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35em;
+  width: 100%;
+}
+.vk-saved li {
+  padding: 0.55em 0.8em;
+  border-radius: 0.6em;
+  background: var(--vk-card);
+  box-shadow: 0 0 0 1px var(--vk-line);
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.vk-stat {
+  padding: 0.8em 0.9em;
+}
+.vk-stat-num {
+  margin: 0.15em 0 0.1em;
+  font-size: 1.5em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vk-head);
+}
+.vk-stat-note {
+  margin: 0;
+  font-size: 0.7em;
+  color: var(--vk-muted);
+}
+.vk-person > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.vk-person small {
+  color: var(--vk-muted);
+  font-size: 0.85em;
+}
+.vk-initial {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 99em;
+  background: var(--vk-teal-soft);
+  color: var(--vk-teal);
+  font-weight: 800;
+  font-size: 0.85em;
+}
+
+/* The tour's screens (R3): each job as Fowlex's own screen, on a soft stage. */
+.t-art {
+  min-height: 24rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--s-sky) 45%, var(--s-paper));
+  display: grid;
+  place-items: center;
+  --vk-size: clamp(12px, 1.05vw, 15px);
+}
+.t-art > .vk-card {
+  width: min(100%, 25em);
+}
+.t-art-cards {
+  gap: 1rem;
+  align-content: center;
+}
+.t-art-cards > .vk-card {
+  width: min(100%, 25em);
+}
+.t-art-phone {
+  position: relative;
+  grid-template-columns: auto;
+}
+.t-art-phone .vk-phone {
+  --vk-size: clamp(10px, 0.95vw, 13px);
+}
+.t-slide {
+  position: absolute;
+  right: 6%;
+  bottom: 10%;
+  width: min(56%, 19em);
+}
+@media (max-width: 40rem) {
+  .t-slide {
+    right: 2%;
+    width: 62%;
+  }
+}
+
+/* "Do it once" (R5): one sale, a line down a spine, a branch to each thing it records. */
+.c-flow {
+  --vk-size: 14px;
+  --c-x: 1.6rem; /* where the spine runs, under the sale's icon */
+  margin-top: 2rem;
+  display: grid;
+  max-width: 34rem;
+}
+.c-sale,
+.c-card {
+  color: var(--vk-ink);
+}
+.c-sale {
+  display: grid;
+  gap: 0.6em;
+}
+.c-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3em;
+  height: 2.3em;
+  border-radius: 0.65em;
+  background: var(--vk-teal-soft);
+  color: var(--vk-teal);
+}
+.c-icon svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.c-what {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.05em;
+  color: var(--vk-head);
+  line-height: 1.25;
+}
+.c-then {
+  margin: 0.2em 0 0.6em;
+  font-size: 0.85em;
+  color: var(--vk-muted);
+}
+.c-fig {
+  margin: 0.1em 0;
+  font-size: 1.5em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vk-head);
+}
+.c-feed,
+.c-spine,
+.c-branch {
+  display: block;
+  background: var(--s-paper);
+  border-radius: 99px;
+}
+.c-feed {
+  width: 3px;
+  height: 1.5rem;
+  margin-left: var(--c-x);
+  transform-origin: top center;
+}
+.c-dest {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 calc(var(--c-x) + 1.6rem);
+  display: grid;
+  gap: 0.9rem;
+}
+.c-spine {
+  position: absolute;
+  left: var(--c-x);
+  top: 0;
+  bottom: 2.2rem;
+  width: 3px;
+  transform-origin: top center;
+}
+.c-dest > li {
+  position: relative;
+}
+.c-branch {
+  position: absolute;
+  left: -1.6rem;
+  top: 2rem;
+  width: 1.6rem;
+  height: 3px;
+  transform-origin: left center;
+}
+.c-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.8em;
+  align-items: start;
+}
+@media (max-width: 30rem) {
+  .c-flow {
+    --vk-size: 13px;
+    --c-x: 1.3rem;
+  }
+}
+
+/* "Your money" (R5): the wallet through one day. */
+.m-stage {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--s-sky) 45%, var(--s-paper));
+}
+.m-wallet {
+  --vk-size: clamp(13px, 1.1vw, 16px);
+  width: min(100%, 26em);
+  margin: 0;
+}
+
+/* The feature pages' opening flows (R7). */
+.ff-stage {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 22px;
+  background: color-mix(in srgb, #fff 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--s-line);
+  min-height: 24rem;
+  --vk-size: clamp(13px, 1.05vw, 15px);
+}
+.ff-stage .t-art {
+  width: 100%;
+  background: none;
+  padding: 0;
+  min-height: 0;
+}
+.ff-stack {
+  display: grid;
+  gap: 0.9rem;
+  width: min(100%, 27em);
+}
+.ff-stack .vk-card,
+.ff-stack .m-wallet {
+  width: 100%;
+}
+.ff-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.8em;
+  align-items: center;
+}
+.ff-row b {
+  display: block;
+  color: var(--vk-head);
+  font-size: 0.95em;
+}
+.ff-row small {
+  color: var(--vk-muted);
+  font-size: 0.8em;
+}
+.ff-bags {
+  display: grid;
+  grid-template-columns: repeat(3, 1.2em);
+  gap: 0.2em;
+}
+.ff-bags i {
+  height: 0.8em;
+  border-radius: 0.2em;
+  background: linear-gradient(#f6f0e2 55%, #2e7d4f 55% 75%, #f6f0e2 75%);
+  box-shadow: 0 0 0 1px var(--vk-line);
+}
+.ff-farm,
+.ff-solo {
+  width: min(100%, 27em);
+}
+.ff-houses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6em;
+  margin-top: 0.4em;
+}
+.ff-house {
+  display: grid;
+  gap: 0.3em;
+  justify-items: start;
+  padding: 0.8em;
+  border-radius: 0.8em;
+  background: var(--vk-canvas);
+  box-shadow: inset 0 0 0 1px var(--vk-line);
+}
+.ff-house > svg {
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--vk-teal);
+}
+.ff-house b {
+  color: var(--vk-head);
+  font-size: 0.9em;
+}
+.ff-house small {
+  color: var(--vk-muted);
+  font-size: 0.72em;
+}
+.ff-solo .vk-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ff-solo .vk-stats dd small {
+  font-size: 0.6em;
+  color: var(--vk-muted);
+}
+
+/* The other pages' touches (R8). */
+/* Pricing: the plan pointed at, and what it adds over the one before. */
+.s-compare td,
+.s-compare thead th {
+  transition: background-color 160ms ease-out;
+}
+.s-compare[data-col="1"] :is(td, thead th):nth-child(2),
+.s-compare[data-col="2"] :is(td, thead th):nth-child(3),
+.s-compare[data-col="3"] :is(td, thead th):nth-child(4),
+.s-compare[data-col="4"] :is(td, thead th):nth-child(5),
+.s-compare[data-col="5"] :is(td, thead th):nth-child(6) {
+  background: color-mix(in srgb, var(--s-sky) 55%, #fff);
+}
+.s-compare[data-col="2"] td:nth-child(3)[data-changed],
+.s-compare[data-col="3"] td:nth-child(4)[data-changed],
+.s-compare[data-col="4"] td:nth-child(5)[data-changed],
+.s-compare[data-col="5"] td:nth-child(6)[data-changed] {
+  background: color-mix(in srgb, var(--s-earth) 16%, #fff);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--s-earth);
+}
+
+/* About: a rail beside the story, drawn as it's read. */
+.s-story-rail {
+  position: relative;
+  padding-left: 1.5rem;
+}
+.s-rail {
+  position: absolute;
+  left: 0;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--s-earth);
+}
+
+/* Security: the locks every withdrawal passes. */
+.s-locks {
+  position: relative;
+  list-style: none;
+  margin: 1.25rem 0 1.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.s-locks-line {
+  position: absolute;
+  left: 0.85rem;
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 2px;
+  background: color-mix(in srgb, var(--s-earth) 55%, transparent);
+}
+.s-locks li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: 0 0.9rem;
+  margin: 0;
+}
+.s-locks li::before {
+  content: none;
+}
+.s-lock-tick {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+}
+.s-lock-tick svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 3;
+}
+.s-locks b {
+  color: var(--s-ink);
+}
+.s-locks li > span:last-child {
+  color: var(--s-ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Contact: a field answers with a tick once it holds a good answer. */
+.s-field > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.s-field[data-ok] > span:first-child::after {
+  content: "✓";
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 99rem;
+  background: #2f7a3e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-field[data-ok] > span:first-child::after {
+    animation: s-tick-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+@keyframes s-tick-in {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* The farm cards' drawings (R6). */
+.s-farm-card .f-art {
+  width: 7.5rem;
+  height: auto;
+  margin-bottom: 0.5rem;
+  overflow: visible;
+}
+.f-line {
+  fill: none;
+  stroke: var(--s-earth);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.f-bird {
+  fill: #fff;
+  stroke: var(--s-ink);
+  stroke-width: 1.4;
+}
+.f-egg {
+  fill: #c99a6b;
+}
+.f-egg-shell {
+  fill: #e8d9b5;
+  stroke: var(--s-earth);
+  stroke-width: 2;
+}
+.f-crack {
+  stroke-width: 2;
+}
+.f-chick {
+  fill: #e0b040;
+}
+.f-beak {
+  fill: var(--s-earth);
+}
+.f-eye {
+  fill: var(--s-ink);
+}
+.f-house {
+  fill: #fff;
+  stroke: var(--s-ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.f-hub {
+  fill: var(--s-earth);
+}
+
+/* The plans in brief (R6): a switch that works with no script, and the recommended plan lifted. */
+.s-teaser-switch {
+  margin-top: 2rem;
+}
+.s-teaser-body:has(#teaser-yearly:checked) .s-when-yearly {
+  display: flex;
+}
+.s-teaser-body:has(#teaser-yearly:checked) .s-when-monthly {
+  display: none;
+}
+.s-teaser-when {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.s-teaser-when.s-when-monthly {
+  display: flex;
+}
+.s-teaser-when > span:not(.s-teaser-price) {
+  color: var(--s-ink-soft);
+  font-size: 0.9375rem;
+}
+.s-teaser-price {
+  display: block;
+  color: var(--s-ink);
+}
+.s-teaser-plans strong {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.s-teaser-plans li[data-recommended] {
+  position: relative;
+  z-index: 1;
+  border-radius: 18px;
+  background: var(--s-paper);
+  box-shadow:
+    0 0 0 1px var(--s-line),
+    0 28px 48px -30px rgb(14 33 42 / 0.45);
+  transform: translateY(-0.75rem);
+}
+@media (min-width: 52rem) {
+  .s-teaser-plans li[data-recommended],
+  .s-teaser-plans li[data-recommended] + li {
+    border-left-color: transparent;
+  }
+  .s-teaser-plans li[data-recommended]:first-child {
+    padding-left: 1.75rem;
+  }
 }

@@ -115,11 +115,8 @@ describe("proxy", () => {
     expect(runs("/brand/fowlex-icon-color.svg")).toBe(false);
     expect(runs("/icon.png")).toBe(false);
     expect(runs("/help/shots/batches.webp")).toBe(false);
-    expect(runs("/3d/farm.glb")).toBe(false);
-    expect(runs("/3d/basis/basis_transcoder.wasm")).toBe(false);
     expect(runs("/marketing/app/overview.webp")).toBe(false);
     expect(runs("/_vercel/insights/script.js")).toBe(false);
-    expect(runs("/3dx")).toBe(true);
     expect(runs("/help")).toBe(true);
     expect(runs("/help/book-a-batch")).toBe(true);
     expect(runs("/batches")).toBe(true);

@@ -1,50 +1,70 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { type DayHour, DayHourCard, DaySky } from "@/components/site/home/day-art";
+import { DayMotion } from "@/components/site/home/day-motion";
+import { FarmArt } from "@/components/site/home/farm-art";
+import { FarmMotion } from "@/components/site/home/farm-motion";
+import { TeaserMotion } from "@/components/site/home/teaser-motion";
+import { ChainArt } from "@/components/site/home/chain-art";
+import { ChainMotion, MoneyMotion } from "@/components/site/home/flow-motion";
+import { MoneyArt } from "@/components/site/home/money-art";
+import { PainCard } from "@/components/site/home/pains";
+import { TourArt } from "@/components/site/home/tour-art";
+import { TourMotion } from "@/components/site/home/tour-motion";
+import { HeroArt } from "@/components/site/hero/hero-art";
+import { HeroMotion } from "@/components/site/hero/hero-motion";
 import { JsonLd } from "@/components/site/json-ld";
-import { ProductShot } from "@/components/site/product-shot";
 import { jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
-import { planCards } from "@/lib/site/plan-cards";
+import { INTERVALS, planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
 import { softwareLd } from "@/lib/site/seo";
 
+/** The hero section the story scrolls over (src/components/site/hero). */
+const HERO_ID = "hero";
+
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
-
-/** A day on a farm with Fowlex, in the order it happens, each hour with the real screen on a phone. */
-export const DAY = [
+/** A day on a farm with Fowlex, in the order it happens: whose hour it is, and their part on their phone. */
+export const DAY: DayHour[] = [
   {
     hour: "6:30",
     title: "Log the morning",
     body: "Deaths, sick birds and bags of feed, one question a screen. Made for the farm hand in the house.",
-    phone: shot("phone-log", "The simple daily log asking which batch, with each batch's house, day and birds"),
+    who: { name: "Musa", role: "farm hand" },
+    label: "Musa's phone: the daily log, how many birds died today, 3",
+    screen: "log",
   },
   {
     hour: "11:00",
     title: "Know what's in the store",
     body: "Feed and vaccines go down as they're used, with a warning before anything runs out.",
-    phone: shot("phone-inventory", "The store on a phone, with feed, vaccines and what's running low"),
+    who: { name: "Ada", role: "manager" },
+    label: "Ada's phone: the store, 168 bags of finisher feed, 14 days left",
+    screen: "store",
   },
   {
     hour: "15:00",
     title: "Sell 20 birds",
     body: "Birds, price and how they pay. The flock and the invoice update in the same tap.",
-    phone: shot("phone-sell", "Sell now: 20 birds at ₦8,000 each, ₦160,000 in cash"),
+    who: { name: "Bisi", role: "sales" },
+    label: "Bisi's phone: Sell now, 20 birds at ₦8,000, ₦160,000 in cash",
+    screen: "sell",
   },
   {
     hour: "20:00",
     title: "See where the money went",
     body: "Income, costs and what needs you tomorrow, for one farm or the whole business.",
-    phone: shot("phone-overview", "The overview on a phone: income and costs this month"),
+    who: { name: "You", role: "the owner" },
+    label: "Your phone: the overview, live birds and this month's income",
+    screen: "overview",
   },
-] as const;
+];
 
 /** The jobs the home page's tour shows, in order. */
 const TOUR = ["broilers", "stock-feed", "sales-invoices", "payments-wallet", "reports", "staff-payroll"]
@@ -117,37 +137,28 @@ const FARMS = [
 export default function SiteHome() {
   return (
     <>
-      <section className="s-home-hero" aria-labelledby="hero-title">
-        <div className="s-wrap s-home-hero-grid">
-          <div className="s-hero-copy">
-            <h1 id="hero-title">Know where every bird, bag and payment went.</h1>
-            <p className="s-hero-lede">
-              Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
-              see the birds, the feed, the sales and the money as it happens, from wherever you are.
-            </p>
-            <div className="s-actions">
-              <a className="s-btn s-btn-go" href={signUpUrl()}>
-                Start free
-              </a>
-              <Link className="s-btn s-btn-quiet" href="/features">
-                See what it does
-              </Link>
+      <section className="s-home-hero s-hero-story" id={HERO_ID} aria-labelledby="hero-title">
+        <div className="s-hero-sticky">
+          <div className="s-wrap s-home-hero-grid">
+            <div className="s-hero-copy">
+              <h1 id="hero-title">Know where every bird, bag and payment went.</h1>
+              <p className="s-hero-lede">
+                Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
+                see the birds, the feed, the sales and the money as it happens, from wherever you are.
+              </p>
+              <div className="s-actions">
+                <a className="s-btn s-btn-go" href={signUpUrl()}>
+                  Start free
+                </a>
+                <Link className="s-btn s-btn-quiet" href="/features">
+                  See what it does
+                </Link>
+              </div>
             </div>
-            <ul className="s-hero-ticks">
-              <li>Start with a free trial</li>
-              <li>Your records stay yours</li>
-              <li>We set it up with you</li>
-            </ul>
+            <HeroMotion>
+              <HeroArt />
+            </HeroMotion>
           </div>
-          <ProductShot
-            screen={shot(
-              "overview",
-              "The overview of a poultry farm: income, costs, profit, live birds and what customers owe",
-            )}
-            phone={shot("phone-sell", "Sell now on a phone: 20 birds at ₦8,000, ₦160,000 in cash")}
-            priority
-            className="s-home-shot"
-          />
         </div>
       </section>
 
@@ -191,10 +202,7 @@ export default function SiteHome() {
           </p>
           <ul className="s-pain-list">
             {PAINS.map((p) => (
-              <li key={p.pain}>
-                <p className="s-pain">&ldquo;{p.pain}&rdquo;</p>
-                <p>{p.fix}</p>
-              </li>
+              <PainCard key={p.pain} pain={p.pain} fix={p.fix} />
             ))}
           </ul>
         </div>
@@ -208,7 +216,7 @@ export default function SiteHome() {
           <p className="s-intro">
             Each part works on its own and records into the others, so the numbers always agree.
           </p>
-          <div className="s-tabs">
+          <TourMotion>
             <div className="s-tab-list" role="radiogroup" aria-label="Choose a part of Fowlex">
               {TOUR.map((job, i) => (
                 <label key={job.slug} className="s-tab">
@@ -233,10 +241,10 @@ export default function SiteHome() {
                     More about {job.name.toLowerCase()} <ArrowRight aria-hidden className="size-4" />
                   </Link>
                 </div>
-                <ProductShot screen={job.screen} />
+                <TourArt slug={job.slug} />
               </div>
             ))}
-          </div>
+          </TourMotion>
         </div>
       </section>
 
@@ -249,26 +257,14 @@ export default function SiteHome() {
             The farm hand logs from the house, the manager watches the store and you see the money: each on their own
             phone, each seeing only what their job needs.
           </p>
-          <ol className="s-day4">
-            {DAY.map((moment) => (
-              <li key={moment.hour}>
-                <div className="s-device s-device-flat">
-                  <Image
-                    src={moment.phone.src}
-                    alt={moment.phone.alt}
-                    width={720}
-                    height={1558}
-                    sizes="(min-width: 64rem) 15rem, 60vw"
-                  />
-                </div>
-                <div className="s-hour">
-                  <time>{moment.hour}</time>
-                </div>
-                <h3>{moment.title}</h3>
-                <p>{moment.body}</p>
-              </li>
-            ))}
-          </ol>
+          <DayMotion>
+            <DaySky />
+            <ol className="s-day4">
+              {DAY.map((moment) => (
+                <DayHourCard key={moment.hour} moment={moment} />
+              ))}
+            </ol>
+          </DayMotion>
         </div>
       </section>
 
@@ -280,14 +276,9 @@ export default function SiteHome() {
             </h2>
             <p className="s-intro">No copying a sale into a book, then a spreadsheet, then a bank app.</p>
           </div>
-          <ol className="s-chain">
-            {CHAIN.map((step) => (
-              <li key={step.what}>
-                {step.what}
-                {step.then && <span>{step.then}</span>}
-              </li>
-            ))}
-          </ol>
+          <ChainMotion>
+            <ChainArt steps={CHAIN} />
+          </ChainMotion>
         </div>
       </section>
 
@@ -299,14 +290,16 @@ export default function SiteHome() {
           <ul className="s-job-cards s-job-cards-all">
             {FARMS.map((f) => (
               <li key={f.title}>
-                <Link href={`/features/${f.slug}`} className="s-job-card">
-                  <JobIcon slug={f.slug} />
-                  <strong>{f.title}</strong>
-                  <span>{f.body}</span>
-                  <span className="s-job-card-go">
-                    See how <ArrowRight aria-hidden className="size-4" />
-                  </span>
-                </Link>
+                <FarmMotion>
+                  <Link href={`/features/${f.slug}`} className="s-job-card s-farm-card">
+                    <FarmArt slug={f.slug} />
+                    <strong>{f.title}</strong>
+                    <span>{f.body}</span>
+                    <span className="s-job-card-go">
+                      See how <ArrowRight aria-hidden className="size-4" />
+                    </span>
+                  </Link>
+                </FarmMotion>
               </li>
             ))}
           </ul>
@@ -329,12 +322,9 @@ export default function SiteHome() {
               How we keep it safe <ArrowRight aria-hidden className="size-4" />
             </Link>
           </div>
-          <ProductShot
-            screen={shot(
-              "wallet",
-              "The wallet: what's in it, what's held, what can be spent, and withdrawing to the bank",
-            )}
-          />
+          <MoneyMotion>
+            <MoneyArt />
+          </MoneyMotion>
         </div>
       </section>
 
@@ -372,6 +362,7 @@ export async function PlansTeaser() {
   const { plans, vat } = await pricingPlans();
   const cards = planCards(plans, vat);
   if (!cards.length) return null;
+  const saving = cards.find((c) => c.yearlySaving)?.yearlySaving;
   return (
     <section className="s-section s-teaser" aria-labelledby="plans-title">
       <JsonLd data={softwareLd(plans)} />
@@ -384,21 +375,37 @@ export async function PlansTeaser() {
             Compare plans <ArrowRight aria-hidden className="size-4" />
           </Link>
         </div>
-        <ul className="s-teaser-plans">
-          {cards.map((c) => (
-            <li key={c.key}>
-              <strong>{c.name}</strong>
-              <span className="s-teaser-price">
-                {c.prices.monthly.amount}
-                <small> {c.prices.monthly.per}</small>
-              </span>
-              <span>{c.description}</span>
-              <a href={c.prices.monthly.href} className="s-mega-link">
-                {c.prices.monthly.action} <ArrowRight aria-hidden className="size-4" />
-              </a>
-            </li>
-          ))}
-        </ul>
+        <TeaserMotion>
+          <fieldset className="s-switch s-teaser-switch">
+            <legend className="sr-only">How often to pay</legend>
+            <input type="radio" name="teaser-interval" id="teaser-monthly" value="monthly" defaultChecked />
+            <label htmlFor="teaser-monthly">Monthly</label>
+            <input type="radio" name="teaser-interval" id="teaser-yearly" value="yearly" />
+            <label htmlFor="teaser-yearly">Yearly{saving && <span className="s-switch-note">{saving}</span>}</label>
+          </fieldset>
+          <ul className="s-teaser-plans">
+            {cards.map((c) => (
+              <li key={c.key} data-recommended={c.recommended || undefined}>
+                <strong>
+                  {c.name}
+                  {c.recommended && <span className="s-plan-tag">Recommended</span>}
+                </strong>
+                {INTERVALS.map((interval) => (
+                  <span key={interval} className={`s-when-${interval} s-teaser-when`}>
+                    <span className="s-teaser-price" data-price>
+                      {c.prices[interval].amount}
+                      <small> {c.prices[interval].per}</small>
+                    </span>
+                    <span>{c.description}</span>
+                    <a href={c.prices[interval].href} className="s-mega-link">
+                      {c.prices[interval].action} <ArrowRight aria-hidden className="size-4" />
+                    </a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </TeaserMotion>
         <p className="s-plans-note">
           {vat.vatOn && vat.vatRate > 0 ? `Before VAT at ${vat.vatRate}%. ` : ""}Monthly or yearly, and yearly costs
           less.

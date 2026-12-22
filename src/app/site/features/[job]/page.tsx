@@ -7,7 +7,8 @@ import { ArrowRight } from "lucide-react";
 import { JobIcon } from "@/components/site/job-icon";
 import { JsonLd } from "@/components/site/json-ld";
 import { PlansWith } from "@/components/site/plans-with";
-import { ProductShot } from "@/components/site/product-shot";
+import { FeatureArt } from "@/components/site/features/feature-art";
+import { FeatureMotion } from "@/components/site/features/feature-motion";
 import { JOBS, jobBySlug } from "@/lib/site/jobs";
 import { signUpUrl } from "@/lib/site/links";
 import { breadcrumbLd } from "@/lib/site/seo";
@@ -21,13 +22,13 @@ export async function generateMetadata({ params }: PageProps<"/site/features/[jo
   return job ? { title: job.name, description: job.lede, alternates: { canonical: `/features/${job.slug}` } } : {};
 }
 
-/** One job Fowlex does (9.4): what it is in the farmer's words, real screens, what it records, and its plans. */
+/**
+ * One job Fowlex does (9.4): what it is in the farmer's words, its flow, what it records, and its plans.
+ * Every job's page is built ahead (generateStaticParams), so it's read at the top: no loading boundary,
+ * which would leave the page hidden for anyone without script.
+ */
 export default function JobPage({ params }: PageProps<"/site/features/[job]">) {
-  return (
-    <Suspense fallback={<section className="s-feature-hero" aria-busy />}>
-      <Job params={params} />
-    </Suspense>
-  );
+  return <Job params={params} />;
 }
 
 export async function Job({ params }: Pick<PageProps<"/site/features/[job]">, "params">) {
@@ -64,7 +65,9 @@ export async function Job({ params }: Pick<PageProps<"/site/features/[job]">, "p
               <PlansWith features={job.features} />
             </Suspense>
           </div>
-          <ProductShot screen={job.screen} phone={job.phone} priority />
+          <FeatureMotion slug={job.slug}>
+            <FeatureArt slug={job.slug} />
+          </FeatureMotion>
         </div>
       </section>
 

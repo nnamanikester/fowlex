@@ -11,7 +11,8 @@ function sitePages(dir = "src/app/site", at = ""): string[] {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
-      if (name.startsWith("[...")) continue;
+      // Catch-alls aren't pages, and dev/ holds workbenches (the motion kit) never served in production.
+      if (name.startsWith("[...") || (name === "dev" && !at)) continue;
       if (name === "[job]") out.push(...JOBS.map((j) => `${at}/${j.slug}`));
       else out.push(...sitePages(full, `${at}/${name}`));
     } else if (name === "page.tsx") out.push(at || "/");
