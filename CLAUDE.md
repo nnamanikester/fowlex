@@ -737,6 +737,10 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
 - Pains and tour (remodel R3, `src/components/site/home/`): each pain is struck through by a drawn
   line as it scrolls in and answered with a tick; the tour's tabs (radio buttons, no script needed)
   show each job as a vector screen that plays in view and again when its tab is chosen.
+- "Do it once" and your money (remodel R5, `src/components/site/home/chain-art.tsx`, `money-art.tsx`,
+  `flow-motion.tsx`): one sale's line branches to the flock, invoice, wallet and income cards, each
+  updating as it arrives (`BIG_SALE`); the wallet rises with a payment and falls with a payout, every
+  charge line from `chargesFor` (`WALLET_DAY`). Scrubbed by scroll, finished with no script.
 - A day on the farm (remodel R4, `src/components/site/home/day-*.tsx`, `src/lib/site/day-arc.ts`): a
   sticky sky strip whose sun travels its path by scroll (MotionPath), each of the four hours (`DAY`)
   arriving as the sun reaches its mark: its person on their own phone (vector UI) and that phone's

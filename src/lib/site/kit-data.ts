@@ -90,3 +90,30 @@ export const PAYROLL = (() => {
   const feesKobo = each.reduce((s, c) => s + c.paystackFee + c.fowlexCharge, 0);
   return { month: "December", people, payKobo, feesKobo, totalKobo: payKobo + feesKobo };
 })();
+
+/** "Do it once" (R5): one sale of 200 birds, and everything it records, worked out as the app does. */
+export const BIG_SALE = (() => {
+  const birds = 200;
+  const priceKobo = 800_000;
+  const totalKobo = birds * priceKobo;
+  const batch = batchOn(42);
+  const payment = chargesFor({ kind: "payment", amount: totalKobo, schedule: NGN });
+  const incomeBefore = 2_370_000_000;
+  return {
+    customer: "Harbour Grill",
+    birds,
+    priceKobo,
+    totalKobo,
+    invoice: "INV-2026-0143",
+    alive: { before: batch.alive, after: batch.alive - birds },
+    payment,
+    income: { before: incomeBefore, after: incomeBefore + totalKobo },
+  };
+})();
+
+/** "Your money" (R5): the wallet before, as the invoice lands, and after the feed mill is paid. */
+export const WALLET_DAY = (() => {
+  const start = 470_000_000;
+  const landed = start + PAYMENT.net;
+  return { start, landed, end: landed - PAYOUT.total };
+})();

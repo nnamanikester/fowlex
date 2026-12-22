@@ -93,3 +93,17 @@ line's ends are in the art's own 1000 × 700 units.
   its numbers count; after the last hour the stars come out. Finished (no script, level 0): the
   whole day drawn, the sun set, every hour there.
 - The 3D day (9.12) is off the page; its scene files go in R9.
+
+## "Do it once" and your money (R5)
+
+- **Do it once** (`src/components/site/home/chain-art.tsx`): one sale (200 birds to Harbour Grill at
+  ₦8,000, `BIG_SALE`) on top; a line runs from it down a spine and branches to the four things it
+  records, each a card with the home page's `CHAIN` words and its number moved by the sale: live birds
+  2,880 → 2,680, the invoice for ₦1,600,000, ₦1,600,000 in the wallet (Paystack's ₦2,000 fee paid by
+  the customer, from `chargesFor`), the month's income up by the sale. The lines are CSS bars scaled
+  from their ends, so they fit any width.
+- **Your money** (`money-art.tsx`): the wallet through one day (`WALLET_DAY`): the morning balance,
+  Harbour Grill's ₦640,000 landing with each charge line, the balance rising, the feed mill paid with
+  each charge line, the balance falling to what the finished card shows.
+- Both scrubbed by scroll (`buildChain`, `buildMoney` in `flow-motion.tsx`); waiting cards are
+  dimmed until their line arrives. Finished with no script.
