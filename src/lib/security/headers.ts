@@ -50,8 +50,12 @@ export function securityHeaders({ dev = false }: { dev?: boolean } = {}) {
   ];
 }
 
-/** Where the 3D runs: the marketing site's hosts, and the look-dev page (development and previews). */
-export const MARKETING_HOSTS = ["fowlex.com", "www.fowlex.com"];
+/**
+ * Where the 3D runs: the marketing site's hosts (the main domain, its www, and any `site.` host for a
+ * look before it ships, as src/lib/site/host.ts serves them; Next matches each as a pattern), and the
+ * look-dev page (development and previews).
+ */
+export const MARKETING_HOSTS = ["fowlex\\.com", "www\\.fowlex\\.com", "site\\..+"];
 export const THREE_D_PATHS = ["/dev/look-dev", "/dev/look-dev/:path*"];
 
 /**

@@ -716,7 +716,9 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   `saveEnquiry` (`src/lib/site/enquiries.ts`: checked field by field, `RULES.siteEnquiryIp` five an
   hour, kept as a `SiteEnquiry` with the visit's tags, emailed to the console's support email).
 - 3D (9.10, `src/components/site/scene/`, `src/lib/site/tier.ts`): `chooseLevel` picks each visit's
-  level once, after the page shows (the server always draws the poster): 0 poster (Lite, Data Saver,
+  level once, before the first paint (the layout's inline `LEVEL_SCRIPT` sets `<html data-level>`, so
+  CSS gives the 3D its room from the start; `?level=0`–`3` forces one; the server always draws the
+  poster): 0 poster (Lite, Data Saver,
   reduced motion, 2G, no WebGL), 1 image sequence (3G, a weak GPU, ≤ 2 GB or 2 cores), 2 lighter 3D,
   3 everything (a strong GPU, or 8 GB and 8 cores). Lite mode is a footer switch (`LiteSwitch`,
   remembered in localStorage, `?lite=1`). A scene goes in a `SceneSlot` (poster always; its module,
@@ -725,6 +727,12 @@ Only the main domain is indexed: `site.` hosts, the app and the console send `X-
   fast scrolls). Scroll drives scenes through refs (`useScrollProgress`, GSAP ScrollTrigger, pinned
   for ≤ 1.5 screens), with Lenis smooth scroll on desktop at level ≥ 2 only (`SiteMotion`). Nothing
   of three.js, GSAP or Lenis loads at levels 0 and 1.
+- The hero (9.11, `src/components/site/scenes/hero.tsx`, the timeline in `src/lib/site/hero-story.ts`,
+  the camera in `src/lib/3d/hero-camera.ts`): at level ≥ 2 the hero section is three screens tall with
+  a sticky inside; one egg hatches in house A, the camera pulls back to the farm as a batch of 3,000
+  grows to day 42 on the app's Ross 308 curve (`standardWeight`), its figures written into the HTML
+  stats (`data-hero-stat`), and the scene fades to the real product shot. With no script, or at
+  levels 0 and 1, it's the product hero with the finished batch's figures.
 - `/terms` and `/privacy` render `docs/legal/*.md` (`legalDoc`, the help centre's safe Markdown); a
   file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION` or the page refuses to build.
 

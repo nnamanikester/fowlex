@@ -132,6 +132,26 @@ describe("drawing a flock by distance", () => {
     expect(d.pool.filter((b) => b.bird.visible).every((b) => d.tiers[b.spot] === 0)).toBe(true);
   });
 
+  it("grows every bird where it stands, near, middle and far", () => {
+    const d = new FlockDriver(rig(), [clip], spots, 48);
+    d.update(eye(0), 0, RETIER_EVERY);
+    d.setSize(0.4);
+    const near = d.pool.find((b) => b.spot >= 0)!;
+    expect(near.bird.scale.x).toBeCloseTo(0.4);
+    expect(near.bird.position.x).toBe(spots[near.spot].x);
+    const far = d.tiers.indexOf(2);
+    const m = new Matrix4();
+    d.far.getMatrixAt(far, m);
+    const pos = new Vector3().setFromMatrixPosition(m);
+    expect(pos.x).toBe(spots[far].x);
+    expect(new Vector3().setFromMatrixScale(m).x).toBeCloseTo(0.4);
+    // A bird placed later is the flock's size too; a tiny change does nothing.
+    d.update(eye(60), 0.4, RETIER_EVERY);
+    expect(d.pool.filter((b) => b.spot >= 0).every((b) => Math.abs(b.bird.scale.x - 0.4) < 1e-6)).toBe(true);
+    d.setSize(0.401);
+    expect(d.size).toBe(0.4);
+  });
+
   it("hides pool birds it doesn't need, and stops them", () => {
     const d = new FlockDriver(rig(), [clip], [spot(0), spot(100)], 2);
     d.update(eye(0), 0, RETIER_EVERY);

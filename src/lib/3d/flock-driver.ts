@@ -76,6 +76,8 @@ export class FlockDriver {
   readonly far: InstancedMesh;
   readonly pool: PoolBird[];
   tiers: Tier[] = [];
+  /** The whole flock's size against grown birds (the hero grows it from chick to day 42). */
+  size = 1;
   private since = RETIER_EVERY;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -133,6 +135,15 @@ export class FlockDriver {
     this.mid.instanceMatrix.needsUpdate = true;
   }
 
+  /** Grows (or shrinks) every bird where it stands: the animated ones, and both instanced rings. */
+  setSize(size: number) {
+    if (Math.abs(size - this.size) < 0.002) return;
+    this.size = size;
+    for (const b of this.pool) if (b.spot >= 0) b.bird.scale.setScalar(this.spots[b.spot].scale * size);
+    this.spots.forEach((s, i) => this.far.setMatrixAt(i, this.tiers[i] === 2 ? this.matrix(s, 0, 0) : HIDDEN));
+    this.far.instanceMatrix.needsUpdate = true;
+  }
+
   retier(eye: Vector3) {
     this.tiers = assignTiers(
       this.spots.map((s) => eye.distanceTo(this.p.set(s.x, 0.2, s.z))),
@@ -164,7 +175,7 @@ export class FlockDriver {
     b.bird.visible = true;
     b.bird.position.set(s.x, 0.06, s.z);
     b.bird.rotation.set(0, s.heading, 0);
-    b.bird.scale.setScalar(s.scale);
+    b.bird.scale.setScalar(s.scale * this.size);
     b.mixer.stopAllAction();
     const action = b.actions[s.clip];
     if (action) startClip(action, s.offset, s.speed);
@@ -172,7 +183,7 @@ export class FlockDriver {
 
   private matrix(s: FlockBird, lift: number, pitch: number) {
     this.q.setFromEuler(this.e.set(pitch, s.heading, 0, "YXZ"));
-    return this.m.compose(this.p.set(s.x, 0.06 + lift, s.z), this.q, this.s.setScalar(s.scale));
+    return this.m.compose(this.p.set(s.x, 0.06 + lift * this.size, s.z), this.q, this.s.setScalar(s.scale * this.size));
   }
 
   dispose() {

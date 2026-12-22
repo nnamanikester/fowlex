@@ -24,6 +24,20 @@ describe("the site's home", () => {
     expect(screen.getByAltText(/^Sell now on a phone/)).toBeTruthy();
   });
 
+  it("follows one batch beside the hero, read as a finished batch before any script runs", () => {
+    render(<SiteHome />);
+    const stats = screen.getByLabelText("A batch of 3,000 broilers");
+    const value = (key: string) => stats.querySelector(`[data-hero-stat="${key}"]`)!.textContent;
+    expect([value("day"), value("alive"), value("weight"), value("feed"), value("mortality")]).toEqual([
+      "Day 42",
+      "2,880",
+      "3.35 kg",
+      "15,432 kg",
+      "4.0%",
+    ]);
+    expect(document.getElementById("hero-story")!.getAttribute("aria-labelledby")).toBe("hero-title");
+  });
+
   it("names the farmer's own problems, each with what Fowlex changes", () => {
     render(<SiteHome />);
     const pains = screen

@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, Smartphone } from "lucide-react";
 
 import { JobIcon } from "@/components/site/job-icon";
+import { HeroSlot } from "@/components/site/scenes/hero-slot";
 import { JsonLd } from "@/components/site/json-ld";
 import { ProductShot } from "@/components/site/product-shot";
 import { jobBySlug } from "@/lib/site/jobs";
@@ -13,10 +14,44 @@ import { signUpUrl } from "@/lib/site/links";
 import { planCards } from "@/lib/site/plan-cards";
 import { pricingPlans } from "@/lib/site/pricing";
 import { softwareLd } from "@/lib/site/seo";
+import { HERO_CHICKS, heroAt, heroNumbers } from "@/lib/site/hero-story";
+
+/** The hero section the 3D story scrolls over (src/components/site/scenes/hero.tsx). */
+const HERO_ID = "hero-story";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const shot = (name: string, alt: string) => ({ src: `/marketing/app/${name}.webp`, alt });
+
+/**
+ * One batch's numbers beside the hero: as a finished batch on day 42 (what reads with no script, or a
+ * poster), counted up from the hatch as the 3D story plays (the scene writes into data-hero-stat).
+ */
+function HeroStats() {
+  const n = heroNumbers(heroAt(1));
+  const stats = [
+    ["day", "Age", n.day],
+    ["alive", "Birds alive", n.alive],
+    ["weight", "Average weight", n.weight],
+    ["feed", "Feed eaten", n.feed],
+    ["mortality", "Mortality", n.mortality],
+  ] as const;
+  return (
+    <div className="s-hero-stats" aria-label={`A batch of ${HERO_CHICKS.toLocaleString("en-NG")} broilers`}>
+      <p className="s-hero-stats-title">
+        A batch of {HERO_CHICKS.toLocaleString("en-NG")} broilers, as Fowlex keeps it
+      </p>
+      <dl>
+        {stats.map(([key, label, value]) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd data-hero-stat={key}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 /** A day on a farm with Fowlex, in the order it happens, each hour with the real screen on a phone. */
 export const DAY = [
@@ -117,37 +152,38 @@ const FARMS = [
 export default function SiteHome() {
   return (
     <>
-      <section className="s-home-hero" aria-labelledby="hero-title">
-        <div className="s-wrap s-home-hero-grid">
-          <div className="s-hero-copy">
-            <h1 id="hero-title">Know where every bird, bag and payment went.</h1>
-            <p className="s-hero-lede">
-              Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
-              see the birds, the feed, the sales and the money as it happens, from wherever you are.
-            </p>
-            <div className="s-actions">
-              <a className="s-btn s-btn-go" href={signUpUrl()}>
-                Start free
-              </a>
-              <Link className="s-btn s-btn-quiet" href="/features">
-                See what it does
-              </Link>
+      <section className="s-home-hero s-hero-story" id={HERO_ID} aria-labelledby="hero-title">
+        <div className="s-hero-sticky">
+          <div className="s-wrap s-home-hero-grid">
+            <div className="s-hero-copy">
+              <h1 id="hero-title">Know where every bird, bag and payment went.</h1>
+              <p className="s-hero-lede">
+                Fowlex is the record book your poultry farm keeps by itself. Farm hands log the day on their phones; you
+                see the birds, the feed, the sales and the money as it happens, from wherever you are.
+              </p>
+              <div className="s-actions">
+                <a className="s-btn s-btn-go" href={signUpUrl()}>
+                  Start free
+                </a>
+                <Link className="s-btn s-btn-quiet" href="/features">
+                  See what it does
+                </Link>
+              </div>
+              <HeroStats />
             </div>
-            <ul className="s-hero-ticks">
-              <li>Start with a free trial</li>
-              <li>Your records stay yours</li>
-              <li>We set it up with you</li>
-            </ul>
+            <HeroSlot
+              poster={
+                <ProductShot
+                  screen={shot(
+                    "overview",
+                    "The overview of a poultry farm: income, costs, profit, live birds and what customers owe",
+                  )}
+                  phone={shot("phone-sell", "Sell now on a phone: 20 birds at ₦8,000, ₦160,000 in cash")}
+                  priority
+                />
+              }
+            />
           </div>
-          <ProductShot
-            screen={shot(
-              "overview",
-              "The overview of a poultry farm: income, costs, profit, live birds and what customers owe",
-            )}
-            phone={shot("phone-sell", "Sell now on a phone: 20 birds at ₦8,000, ₦160,000 in cash")}
-            priority
-            className="s-home-shot"
-          />
         </div>
       </section>
 

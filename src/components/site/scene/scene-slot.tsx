@@ -19,11 +19,14 @@ export function SceneSlot({
   poster,
   load,
   sequence,
+  keepPoster = false,
   className = "",
 }: {
   poster: React.ReactNode;
   load: () => Promise<SceneModule>;
   sequence?: React.ReactNode;
+  /** Leave the poster under the scene (the hero fades its scene out to reveal it). */
+  keepPoster?: boolean;
   className?: string;
 }) {
   const { level } = useSiteLevel();
@@ -51,7 +54,7 @@ export function SceneSlot({
   const show3d = level >= 2 && near && Scene;
   return (
     <div ref={root} className={`s-scene-slot ${className}`} data-level={level}>
-      <div className="s-scene-poster" data-hidden={show3d ? "" : undefined}>
+      <div className="s-scene-poster" data-hidden={show3d && !keepPoster ? "" : undefined}>
         {level === 1 && sequence ? sequence : poster}
       </div>
       {show3d && (
