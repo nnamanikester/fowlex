@@ -45,10 +45,15 @@ afterEach(() => {
 });
 
 const Scene = () => <canvas data-testid="scene" />;
-const slot = (load = vi.fn(async () => ({ default: Scene }))) => {
+const slot = (load = vi.fn(async () => ({ default: Scene })), keepPoster = false) => {
   render(
     <SiteLevelProvider>
-      <SceneSlot poster={<div role="img" aria-label="The farm at dawn" />} load={load} sequence={<p>sequence</p>} />
+      <SceneSlot
+        poster={<div role="img" aria-label="The farm at dawn" />}
+        load={load}
+        sequence={<p>sequence</p>}
+        keepPoster={keepPoster}
+      />
       <Level />
     </SiteLevelProvider>,
   );
@@ -69,6 +74,19 @@ describe("a 3D scene's place on the page", () => {
     // Well past it: dropped again.
     near(false);
     expect(screen.queryByTestId("scene")).toBeNull();
+  });
+
+  it("hides the poster under a running scene, unless the scene reveals it itself (the hero)", async () => {
+    browser();
+    slot();
+    near(true);
+    await screen.findByTestId("scene");
+    expect(document.querySelector(".s-scene-poster")!.hasAttribute("data-hidden")).toBe(true);
+    cleanup();
+    slot(undefined, true);
+    near(true);
+    await screen.findByTestId("scene");
+    expect(document.querySelector(".s-scene-poster")!.hasAttribute("data-hidden")).toBe(false);
   });
 
   it("renders no canvas and fetches nothing with reduced motion", () => {

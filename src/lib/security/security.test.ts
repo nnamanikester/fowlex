@@ -69,6 +69,14 @@ describe("security headers", () => {
       expect(csp(rule)).toContain("frame-ancestors 'none'");
     }
     expect(csp(headerRules({ dev: true })[3])).toContain("'unsafe-eval'");
+    // The hosts are patterns, as Next matches them: the main domain, its www, any site. preview, and
+    // nothing that merely contains them.
+    const hosts = MARKETING_HOSTS.map((h) => new RegExp(`^${h}$`));
+    const isThreeD = (host: string) => hosts.some((r) => r.test(host));
+    for (const host of ["fowlex.com", "www.fowlex.com", "site.dev.fowlex.com", "site.localhost:3000"])
+      expect(isThreeD(host), host).toBe(true);
+    for (const host of ["app.fowlex.com", "admin.fowlex.com", "fowlexXcom", "dev.fowlex.com"])
+      expect(isThreeD(host), host).toBe(false);
   });
 
   it("in development: no HSTS, and what the dev server needs", () => {

@@ -525,3 +525,28 @@ stops the frame loop off screen and while the page scrolls faster than 2,600 px 
 reaches the scene through refs (`useScrollProgress`: GSAP's ScrollTrigger, scrubbed, optionally
 pinned), never React state; on a desktop at level 2 or more, Lenis smooths the scroll and drives
 ScrollTrigger.
+
+## The hero (9.11)
+
+The home page opens on one batch's life, scrubbed by scroll, and ends on the real app.
+
+- Where: the hero section itself (`#hero-story`). At level 2 or 3 CSS makes it three screens tall with
+  a sticky inside, so the copy, the figures and the scene stay put while the story runs
+  (`useScrollProgress(..., { sticky: true })`: from the section's top at the screen's top to its
+  bottom at the screen's bottom). Stacked (under 64rem), the copy scrolls by and the figures (one row:
+  age, birds alive, weight) and the scene stick under the header, the scene filling the height. At
+  levels 0 and 1 nothing changes: the product hero, the figures as a finished batch.
+- The timeline (`heroAt(progress)`, pure and tested): 0–0.38 the egg hatches (`HatchDriver`); 0.38–0.84
+  the camera pulls back (eased) from the egg to the inside of house A to the farm (`heroCamera`, the
+  egg, inside and hero framings from `shots.ts`), while the batch goes from day 1 to day 42; 0.86–0.97
+  the canvas fades out and the product shot (the slot's poster, kept with `keepPoster`) fades in.
+- The batch: 3,000 chicks; weight is the app's Ross 308 standard (`standardWeight`), mortality reaches
+  4% front-loaded in the first week, feed is birds × weight × a conversion rising from 1.0 to 1.6.
+  The scene writes the figures into the page's `data-hero-stat` elements when they change; the server
+  draws day 42, so with no script it reads as a finished batch.
+- In the scene: the egg stands on the house's real floor (a ray down the farm model), on a patch of
+  litter with its own contact shadow; the flock (60 birds at level 2, 160 at 3) is kept 3 m clear of
+  the egg, appears once the camera has pulled back, and grows in place (`FlockDriver.setSize`, size by
+  the cube root of weight); the key light's shadow widens from 0.4 m to the compound (`shadowReach`).
+- The 3D's content security policy (`wasm-unsafe-eval`, `blob:` for textures) now also covers `site.`
+  hosts, so a preview shows the 3D as the live site will.

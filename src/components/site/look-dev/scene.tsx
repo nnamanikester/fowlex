@@ -15,12 +15,12 @@ import {
   Vignette,
 } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { Suspense, useMemo, useRef } from "react";
+import { type Ref, Suspense, useMemo, useRef } from "react";
 
 import { Flock } from "./flock";
 import { EggStage } from "./egg";
 import { BirdStage } from "./stage";
-import { BackSide, Color, MathUtils } from "three";
+import { BackSide, Color, type DirectionalLight, MathUtils } from "three";
 
 import type { ClipName } from "@/lib/3d/flock";
 import { ASSETS, configureLoader } from "@/lib/3d/loaders";
@@ -30,7 +30,8 @@ import { framingFor, type ShotName } from "@/lib/3d/shots";
 
 export type Shot = ShotName;
 
-function useAsset(url: string) {
+/** A site GLB, with meshopt and KTX2 set up for this renderer (shared with the scroll scenes). */
+export function useAsset(url: string) {
   const gl = useThree((s) => s.gl);
   return useGLTF(url, false, true, (loader) => configureLoader(loader, gl));
 }
@@ -52,7 +53,7 @@ function Stage({ clip, angle, time }: { clip: ClipName; angle?: number; time?: n
   return <BirdStage gltf={gltf} clip={clip} angle={angle} time={time} />;
 }
 
-function Lit({ url, ...props }: { url: string } & Omit<ThreeElements["primitive"], "object">) {
+export function Lit({ url, ...props }: { url: string } & Omit<ThreeElements["primitive"], "object">) {
   const { scene } = useAsset(url);
   const lit = useMemo(() => {
     const copy = scene.clone(true);
@@ -63,7 +64,7 @@ function Lit({ url, ...props }: { url: string } & Omit<ThreeElements["primitive"
 }
 
 /** The sky: horizon colour rising to the top, haze along the horizon, and a glow round the sun. Never fogged. */
-function Sky({ look }: { look: Look }) {
+export function Sky({ look }: { look: Look }) {
   const uniforms = useMemo(
     () => ({
       top: { value: new Color(look.sky.top) },
@@ -104,14 +105,18 @@ void main() {
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
-/** extent: half the width the key light's shadow covers (70 m for the farm, 1.5 m for the birds' stage). */
-function Lights({ look, extent = 70 }: { look: Look; extent?: number }) {
+/**
+ * extent: half the width the key light's shadow covers (70 m for the farm, 1.5 m for the birds' stage).
+ * keyRef: the key light, for a scene that moves its shadow's reach as the camera travels (the hero).
+ */
+export function Lights({ look, extent = 70, keyRef }: { look: Look; extent?: number; keyRef?: Ref<DirectionalLight> }) {
   const [x, y, z] = sunDirection(look.sun.elevation, look.sun.azimuth);
   return (
     <>
       <fog attach="fog" args={[look.fog.color, look.fog.near, look.fog.far]} />
       <hemisphereLight args={[look.fill.sky, look.fill.ground, look.fill.intensity * look.exposure]} />
       <directionalLight
+        ref={keyRef}
         castShadow
         color={look.sun.color}
         intensity={look.sun.intensity * look.exposure}

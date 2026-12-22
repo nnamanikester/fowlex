@@ -2025,3 +2025,120 @@ a.s-way:hover {
   font-weight: 500;
   color: var(--s-ink-soft);
 }
+
+/* The hero story (9.11): at levels 2 and 3 the section is three screens tall and its inside stays on
+   screen while the 3D story plays; the level is set before the first paint, so nothing moves. */
+:root[data-level="2"] .s-hero-story,
+:root[data-level="3"] .s-hero-story {
+  height: 300svh;
+  padding: 0;
+  overflow: visible;
+}
+:root[data-level="2"] .s-hero-sticky,
+:root[data-level="3"] .s-hero-sticky {
+  position: sticky;
+  top: 4rem;
+  min-height: calc(100svh - 4rem);
+  display: grid;
+  align-items: center;
+  padding-block: 2rem;
+  overflow: hidden;
+}
+.s-hero-stats {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, #fff 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--s-line);
+  max-width: 34rem;
+}
+.s-hero-stats-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--s-ink-soft);
+}
+.s-hero-stats dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+.s-hero-stats dt {
+  font-size: 0.8125rem;
+  color: var(--s-ink-soft);
+}
+.s-hero-stats dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.s-home-shot .s-scene-canvas {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(14 33 42 / 0.08),
+    0 40px 80px -40px rgb(14 33 42 / 0.55);
+  transition: opacity 120ms linear;
+}
+/* Stacked (phones and tablets): the copy scrolls by, then the batch's figures and the scene stay on
+   screen together while the story plays, the figures one compact row above it. */
+@media (max-width: 63.99rem) {
+  :root[data-level="2"] .s-hero-sticky,
+  :root[data-level="3"] .s-hero-sticky {
+    position: static;
+    height: 100%;
+    min-height: 0;
+    padding-block: 2.5rem 1.5rem;
+    overflow: visible;
+  }
+  :root[data-level="2"] .s-hero-story .s-home-hero-grid,
+  :root[data-level="3"] .s-hero-story .s-home-hero-grid {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  :root[data-level="2"] .s-hero-story .s-hero-copy,
+  :root[data-level="3"] .s-hero-story .s-hero-copy {
+    display: contents;
+  }
+  :root[data-level="2"] .s-hero-story .s-hero-stats,
+  :root[data-level="3"] .s-hero-story .s-hero-stats {
+    position: sticky;
+    top: 4.5rem;
+    z-index: 1;
+    margin: 0;
+    height: 4.25rem;
+    padding: 0.6rem 1rem;
+    background: color-mix(in srgb, var(--s-paper) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  :root[data-level="2"] .s-hero-story .s-hero-stats-title,
+  :root[data-level="3"] .s-hero-story .s-hero-stats-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :root[data-level="2"] .s-hero-story .s-hero-stats dl,
+  :root[data-level="3"] .s-hero-story .s-hero-stats dl {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  :root[data-level="2"] .s-hero-story .s-hero-stats dl > :nth-child(n + 4),
+  :root[data-level="3"] .s-hero-story .s-hero-stats dl > :nth-child(n + 4) {
+    display: none;
+  }
+  /* The scene fills what's left of the phone's height; the app's screen ends centred in it. */
+  :root[data-level="2"] .s-hero-story .s-home-shot,
+  :root[data-level="3"] .s-hero-story .s-home-shot {
+    position: sticky;
+    top: 9.25rem;
+    height: calc(100svh - 10.25rem);
+    display: grid;
+    align-content: center;
+  }
+}

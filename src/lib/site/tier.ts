@@ -119,9 +119,16 @@ export function tier() {
     };
   }
 
-  /** The level for this window, written on <html data-level> for CSS (and read back by the app). */
+  /**
+   * The level for this window, written on <html data-level> for CSS (and read back by the app).
+   * `?level=0` to `3` in the address sets it outright, to see each version on one device.
+   */
   function detect(win: Window): Level {
-    const level = chooseLevel(readSignals(win));
+    const asked = new URLSearchParams(win.location.search).get("level");
+    const level =
+      asked === "0" || asked === "1" || asked === "2" || asked === "3"
+        ? (Number(asked) as Level)
+        : chooseLevel(readSignals(win));
     win.document.documentElement.dataset.level = String(level);
     return level;
   }
