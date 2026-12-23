@@ -11,11 +11,12 @@ import { ConfirmDialog, Fab } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import type { FarmView } from "@/lib/farms/manage";
-import { type FarmInput, validateFarm } from "@/lib/farms/rules";
+import { DEFAULT_LOG_TIME, type FarmInput, LOG_TIMES, validateFarm } from "@/lib/farms/rules";
 
 const count = (n: number) => n.toLocaleString("en-NG");
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
@@ -108,7 +109,7 @@ export function FarmsManager({ farms }: { farms: FarmView[] }) {
   );
 }
 
-const EMPTY: FarmInput = { name: "", state: "", address: "" };
+const EMPTY: FarmInput = { name: "", state: "", address: "", logTime: DEFAULT_LOG_TIME };
 
 function FarmSheet({
   farm,
@@ -126,7 +127,9 @@ function FarmSheet({
 
   const form = useFormik<FarmInput>({
     enableReinitialize: true,
-    initialValues: current ? { name: current.name, state: current.state, address: current.address } : EMPTY,
+    initialValues: current
+      ? { name: current.name, state: current.state, address: current.address, logTime: current.logTime }
+      : EMPTY,
     validate: (values) => validateFarm(values),
     onSubmit: async (values, helpers) => {
       setFailure(null);
@@ -142,7 +145,7 @@ function FarmSheet({
       }
     },
   });
-  useFocusFirstError(form, ["name", "state", "address"]);
+  useFocusFirstError(form, ["name", "state", "address", "logTime"]);
 
   // Each opening starts clean.
   const key = farm === "new" ? "new" : (current?.id ?? "");
@@ -227,6 +230,26 @@ function FarmSheet({
           </Field>
           <Field id="address" label="Address" error={error("address")} hint="Optional">
             {(a11y) => <Textarea {...a11y} {...form.getFieldProps("address")} rows={2} maxLength={200} />}
+          </Field>
+          <Field
+            id="logTime"
+            label="Daily log by"
+            error={error("logTime")}
+            hint="If a house isn't logged by then, whoever logs it gets a reminder on their phone."
+          >
+            {(a11y) => (
+              <Select
+                {...a11y}
+                value={form.values.logTime ?? DEFAULT_LOG_TIME}
+                onChange={(e) => void form.setFieldValue("logTime", e.target.value)}
+              >
+                {LOG_TIMES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </Select>
+            )}
           </Field>
           {current?.status === "closed" && (
             <p className="flex items-start gap-2 rounded-xl bg-surface-subtle px-3 py-2.5 text-sm text-fg-muted">

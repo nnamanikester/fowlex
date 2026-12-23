@@ -79,6 +79,7 @@ import { GET as contractsCron } from "./cron/contracts/route";
 import { GET as forecastCron } from "./cron/forecast/route";
 import { GET as monthlyCron } from "./cron/monthly/route";
 import { GET as remindersCron } from "./cron/reminders/route";
+import { GET as logRemindersCron } from "./cron/log-reminders/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
 import { POST as deliverOrder } from "./sales/[id]/deliver/route";
 import { PATCH as updateOrder } from "./sales/[id]/route";
@@ -213,6 +214,18 @@ describe("GET /api/cron/reminders and /api/cron/monthly", () => {
       expect(await run.json()).toMatchObject(path === "reminders" ? { sent: 0, messages: 0 } : { sent: 0 });
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("GET /api/cron/log-reminders", () => {
+  it("is for the scheduler alone; with no farm waiting on a log, no phone is reached", async () => {
+    expect((await logRemindersCron(new Request(`${BASE}/api/cron/log-reminders`))).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    const run = await logRemindersCron(
+      new Request(`${BASE}/api/cron/log-reminders`, { headers: { authorization: "Bearer s3cret" } }),
+    );
+    expect(await run.json()).toEqual({ reached: 0 });
+    vi.unstubAllEnvs();
   });
 });
 

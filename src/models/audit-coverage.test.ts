@@ -83,6 +83,8 @@ const NOT_AUDITED = [
   "DeviceSession",
   // A phone's push subscription (Phase 12): the browser's own keys, kept only to send to it.
   "PushDevice",
+  // Which daily log reminders went out: short-lived bookkeeping so each is sent once.
+  "ReminderSent",
 ];
 
 const audited = isAudited;

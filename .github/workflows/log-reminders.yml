@@ -1,0 +1,31 @@
+# Daily log reminders go out at each farm's own logging time, then to managers at 16:00 and owners at
+# 19:00, so the job must run every hour; Vercel Hobby's cron runs only once a day. The job is safe to
+# run as often as this likes: each reminder is claimed before it's sent.
+#
+# Repository secrets: APP_URL (https://app.fowlex.com) and CRON_SECRET (the same as Vercel's).
+name: Log reminders
+
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the reminder job
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL or CRON_SECRET isn't set; nothing to run."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/log-reminders"

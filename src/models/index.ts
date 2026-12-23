@@ -49,6 +49,7 @@ import { PasskeyModel } from "./passkey";
 import { WebAuthnChallengeModel } from "./webauthn-challenge";
 import { DeviceSessionModel } from "./device-session";
 import { PushDeviceModel } from "./push-device";
+import { ReminderSentModel } from "./reminder-sent";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -139,6 +140,7 @@ export const ALL_MODELS = [
   WebAuthnChallengeModel,
   DeviceSessionModel,
   PushDeviceModel,
+  ReminderSentModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,
