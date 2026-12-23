@@ -84,6 +84,7 @@ const NOT_A_LIST: Record<string, string> = {
   "cron/reminders": JOB,
   "cron/treasury": JOB,
   "cron/wallets": JOB,
+  "cron/weekly": JOB,
   "customers/[id]": ONE,
   "customers/[id]/statement": "One customer's statement over the days asked.",
   "customers/[id]/statement/pdf": FILE,

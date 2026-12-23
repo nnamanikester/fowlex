@@ -603,6 +603,14 @@ the farm's week, and a summary screen that taps through to everything.
   sends only the latest stage due. Read-only businesses are skipped. Vercel Hobby runs crons once a
   day, so GitHub Actions calls it hourly (`.github/workflows/log-reminders.yml`, secrets `APP_URL` and
   `CRON_SECRET`); on Vercel Pro it can move to `vercel.json`.
+- The week by email (12.4, `src/lib/notify/weekly.ts`, `weeklySummary` in the templates): Mondays at
+  07:00 Lagos (`/api/cron/weekly`, Vercel's cron, `0 6 * * 1`), last Monday to Sunday against the week
+  before: days logged of the days each house had birds (a note when short), birds, deaths, feed, sold
+  (`orderSums`), money in (payments) and out (expenses paid), what customers owe (`invoiceAnalytics`),
+  and what's coming (vaccines, sales, feed to buy), with links and a button to `/today`. To owners and
+  to managers who turn it on (`Account.notify.weekly`, null follows the role: `wantsWeekly`), over the
+  farms each works on; sent once per person a week (`ReminderSent`, `weekly:<business>:<account>:<monday>`);
+  a business with nothing in the week is left alone. Turned off in My account's Notifications.
 - Today (12.3, `/today`, `src/lib/today/service.ts`, first in the nav, `batch.read`): the farm in view
   (or every farm) at a glance. "Needs you" first (houses not logged, vaccines due, stock running low,
   invoices overdue), then one tile a part, each opening its own screen: birds alive and died today,

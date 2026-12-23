@@ -34,7 +34,7 @@ async function Account() {
   const [profile, security, notify] = await Promise.all([
     profileOf(user.accountId),
     securityOf(user),
-    choicesOf(user.accountId),
+    choicesOf(user.accountId, user.role),
   ]);
   return (
     <div className="space-y-6">

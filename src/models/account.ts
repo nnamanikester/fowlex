@@ -71,6 +71,8 @@ const schema = new Schema(
       log: { type: Boolean, default: true },
       quietFrom: { type: String, default: "21:00" },
       quietTo: { type: String, default: "06:00" },
+      /** The Monday email with the farm's week (12.4): null follows the role (owners yes, managers no). */
+      weekly: { type: Boolean, default: null },
     },
   },
   { timestamps: true },
