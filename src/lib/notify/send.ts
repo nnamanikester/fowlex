@@ -102,8 +102,11 @@ export async function notify(
   return { sent };
 }
 
-/** A person's choices as My account shows them. */
-export async function choicesOf(accountId: string) {
+/** Whether a person gets the Monday email: their choice, else owners yes and everyone else no. */
+export const wantsWeekly = (choice: boolean | null | undefined, role: string) => choice ?? role === "owner";
+
+/** A person's choices as My account shows them (the Monday email's default follows their `role`). */
+export async function choicesOf(accountId: string, role = "owner") {
   await connectDb();
   const account = await AccountModel.findById(accountId, { notify: 1 }).lean();
   const devices = await PushDeviceModel.countDocuments({ accountId });
@@ -111,15 +114,17 @@ export async function choicesOf(accountId: string) {
     log: account?.notify?.log !== false,
     quietFrom: account?.notify?.quietFrom ?? "21:00",
     quietTo: account?.notify?.quietTo ?? "06:00",
+    weekly: wantsWeekly(account?.notify?.weekly, role),
     devices,
     publicKey: pushKeys()?.publicKey ?? null,
   };
 }
 
-/** Changes what they want: any of `log`, `quietFrom`, `quietTo`. */
-export async function setChoices(accountId: string, input: Record<string, unknown>) {
+/** Changes what they want: any of `log`, `weekly`, `quietFrom`, `quietTo`. */
+export async function setChoices(accountId: string, input: Record<string, unknown>, role = "owner") {
   const set: Record<string, unknown> = {};
   if (typeof input.log === "boolean") set["notify.log"] = input.log;
+  if (typeof input.weekly === "boolean") set["notify.weekly"] = input.weekly;
   for (const key of ["quietFrom", "quietTo"] as const) {
     if (input[key] === undefined) continue;
     if (typeof input[key] !== "string" || minutesOf(input[key]) === null)
@@ -128,7 +133,7 @@ export async function setChoices(accountId: string, input: Record<string, unknow
   }
   await connectDb();
   if (Object.keys(set).length) await AccountModel.updateOne({ _id: accountId }, { $set: set });
-  return choicesOf(accountId);
+  return choicesOf(accountId, role);
 }
 
 /** Keeps a phone's subscription for the person (moving it to them if someone else had it). */

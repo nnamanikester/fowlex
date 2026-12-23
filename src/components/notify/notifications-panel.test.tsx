@@ -10,7 +10,14 @@ const installFlow = vi.hoisted(() => ({
 }));
 vi.mock("@/components/install/install", () => ({ useInstallFlow: () => installFlow.value }));
 
-const CHOICES: NotifyChoices = { log: true, quietFrom: "21:00", quietTo: "06:00", devices: 0, publicKey: "BAAA" };
+const CHOICES: NotifyChoices = {
+  log: true,
+  weekly: true,
+  quietFrom: "21:00",
+  quietTo: "06:00",
+  devices: 0,
+  publicKey: "BAAA",
+};
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let subscription: { endpoint: string; toJSON: () => unknown; unsubscribe: () => Promise<boolean> } | null = null;
@@ -87,6 +94,15 @@ describe("phone notifications in My account", () => {
       expect(calls).toContainEqual({ url: "/api/account/notifications", method: "PATCH", body: { log: false } }),
     );
     expect(screen.getByRole("switch", { name: "Daily log reminders" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("turns the Monday email off", async () => {
+    phone();
+    render(<NotificationsPanel choices={CHOICES} />);
+    fireEvent.click(screen.getByRole("switch", { name: "The week by email" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ url: "/api/account/notifications", method: "PATCH", body: { weekly: false } }),
+    );
   });
 
   it("says what to do when the phone has blocked them, or said no when asked", async () => {

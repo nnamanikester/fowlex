@@ -7,6 +7,7 @@ const labels = (role: Parameters<typeof navFor>[0]) => navFor(role).flatMap((g) 
 describe("nav", () => {
   it("has the pages from the plan, each with its own shortcut and path", () => {
     expect(ALL_ITEMS.map((i) => i.label)).toEqual([
+      "Today",
       "Overview",
       "Batches",
       "Daily log",
@@ -45,8 +46,8 @@ describe("nav", () => {
   });
 
   it("shows staff the farm and no money", () => {
-    expect(labels("staff")).toEqual(["Batches", "Daily log", "Inventory", "Hatchery"]);
-    expect(navFor("staff").map((g) => g.title)).toEqual(["Farm"]);
+    expect(labels("staff")).toEqual(["Today", "Batches", "Daily log", "Inventory", "Hatchery"]);
+    expect(navFor("staff").map((g) => g.title)).toEqual(["Overview", "Farm"]);
   });
 
   it("shows customers nothing: they use the portal", () => {

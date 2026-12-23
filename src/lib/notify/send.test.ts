@@ -92,6 +92,7 @@ describe("a person's phones and choices", () => {
       log: true,
       quietFrom: "21:00",
       quietTo: "06:00",
+      weekly: true,
       devices: 0,
       publicKey: "public-key",
     });
@@ -101,5 +102,12 @@ describe("a person's phones and choices", () => {
     });
     await expect(setChoices(accountId, { quietTo: "5am" })).rejects.toMatchObject({ field: "quietTo" });
     expect(await setChoices(accountId, {})).toMatchObject({ log: true });
+  });
+
+  it("send the Monday email to owners unless they say no, and to others only when they ask", async () => {
+    expect((await choicesOf(accountId, "owner")).weekly).toBe(true);
+    expect((await choicesOf(accountId, "manager")).weekly).toBe(false);
+    expect(await setChoices(accountId, { weekly: true }, "manager")).toMatchObject({ weekly: true });
+    expect(await setChoices(accountId, { weekly: false }, "owner")).toMatchObject({ weekly: false });
   });
 });

@@ -78,6 +78,7 @@ import { GET as listContracts, POST as createContract } from "./contracts/route"
 import { GET as contractsCron } from "./cron/contracts/route";
 import { GET as forecastCron } from "./cron/forecast/route";
 import { GET as monthlyCron } from "./cron/monthly/route";
+import { GET as weeklyCron } from "./cron/weekly/route";
 import { GET as remindersCron } from "./cron/reminders/route";
 import { GET as logRemindersCron } from "./cron/log-reminders/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
@@ -201,11 +202,12 @@ describe("GET /api/reports/summary", () => {
   });
 });
 
-describe("GET /api/cron/reminders and /api/cron/monthly", () => {
+describe("GET /api/cron/reminders, /api/cron/monthly and /api/cron/weekly", () => {
   it("are for the cron alone; with nothing due, nothing is sent", async () => {
     for (const [cron, path] of [
       [remindersCron, "reminders"],
       [monthlyCron, "monthly"],
+      [weeklyCron, "weekly"],
     ] as const) {
       expect((await cron(new Request(`${BASE}/api/cron/${path}`))).status).toBe(401);
       vi.stubEnv("CRON_SECRET", "s3cret");

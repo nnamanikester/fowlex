@@ -612,6 +612,21 @@ the farm's week, and a summary screen that taps through to everything.
   farms with birds logging 6+ of 7 days and owners opening it 3+ of 7 days, and the farms going
   quiet (the longest without a log first; 3 days or more is worth a call), each linking to its
   business; each business's Overview shows its farms (5/7, 19/28) and owners.
+- The week by email (12.4, `src/lib/notify/weekly.ts`, `weeklySummary` in the templates): Mondays at
+  07:00 Lagos (`/api/cron/weekly`, Vercel's cron, `0 6 * * 1`), last Monday to Sunday against the week
+  before: days logged of the days each house had birds (a note when short), birds, deaths, feed, sold
+  (`orderSums`), money in (payments) and out (expenses paid), what customers owe (`invoiceAnalytics`),
+  and what's coming (vaccines, sales, feed to buy), with links and a button to `/today`. To owners and
+  to managers who turn it on (`Account.notify.weekly`, null follows the role: `wantsWeekly`), over the
+  farms each works on; sent once per person a week (`ReminderSent`, `weekly:<business>:<account>:<monday>`);
+  a business with nothing in the week is left alone. Turned off in My account's Notifications.
+- Today (12.3, `/today`, `src/lib/today/service.ts`, first in the nav, `batch.read`): the farm in view
+  (or every farm) at a glance. "Needs you" first (houses not logged, vaccines due, stock running low,
+  invoices overdue), then one tile a part, each opening its own screen: birds alive and died today,
+  houses logged today, feed's days left (the Inventory screen's own figure for one farm) and used
+  today, eggs today (layers only), sold in the last 7 days (`orderSums`, linking to Sales on those
+  days) and owed to you (`invoiceAnalytics`). Each part follows the role's permissions. Its guide is
+  `today-at-a-glance` (migration `2027-01-02-today-guide`). It's timed in the load test.
 
 ## Rate limits
 

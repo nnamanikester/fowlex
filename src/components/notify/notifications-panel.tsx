@@ -14,6 +14,7 @@ import { canNotify, currentSubscription, turnOff, turnOn } from "@/lib/notify/cl
 
 export type NotifyChoices = {
   log: boolean;
+  weekly: boolean;
   quietFrom: string;
   quietTo: string;
   devices: number;
@@ -115,8 +116,8 @@ export function NotificationsPanel({ choices: initial }: { choices: NotifyChoice
   return (
     <Panel
       label="Phone notifications"
-      title="Phone notifications"
-      description="A tap on the shoulder when the day isn't logged. Only on your phone, never by email."
+      title="Notifications"
+      description="A tap on the shoulder when the day isn't logged, only on your phone, and the farm's week by email on Mondays."
     >
       <div className="space-y-5">
         <ThisPhone
@@ -136,6 +137,19 @@ export function NotificationsPanel({ choices: initial }: { choices: NotifyChoice
             </p>
           </div>
           <ToggleSwitch checked={choices.log} onChange={(log) => void save({ log })} ariaLabel="Daily log reminders" />
+        </div>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-semibold text-fg-heading">The week by email</p>
+            <p className="text-sm text-fg-muted">
+              On Mondays: days logged per house, birds, deaths, feed, sales and money, and what&apos;s coming.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={choices.weekly}
+            onChange={(weekly) => void save({ weekly })}
+            ariaLabel="The week by email"
+          />
         </div>
         <div>
           <p className="font-semibold text-fg-heading">Quiet hours</p>

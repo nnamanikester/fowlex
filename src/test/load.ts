@@ -2,6 +2,7 @@ import type { Model } from "mongoose";
 import { Types } from "mongoose";
 
 import { listAssets } from "@/lib/assets/service";
+import { today as todayAtAGlance } from "@/lib/today/service";
 import { listAudit } from "@/lib/audit/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { listBatches } from "@/lib/batches/service";
@@ -253,6 +254,7 @@ export async function loadTimings(me: Awaited<ReturnType<typeof seedLoadBusiness
   const batch = (await BatchModel.findOne({ farmId: me.farmId }).sort({ placedOn: -1 }).lean())!;
   const pages: Record<string, () => Promise<unknown>> = {
     overview: async () => overview(await moneyScopeOf(user), today),
+    today: () => todayAtAGlance(user, today),
     invoices: () => listInvoices(me.businessId, { today }),
     orders: () => listOrders(me.businessId),
     customers: () => listCustomers(me.businessId),
