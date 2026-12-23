@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Sun,
   TrendingUp,
   Truck,
   UserRound,
@@ -44,6 +45,14 @@ export const NAV: NavGroup[] = [
   {
     title: "Overview",
     items: [
+      {
+        href: "/today",
+        label: "Today",
+        icon: Sun,
+        permission: "batch.read",
+        key: "d",
+        keywords: "summary glance birds deaths feed eggs sales owe needs",
+      },
       {
         href: "/",
         label: "Overview",

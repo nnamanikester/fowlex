@@ -603,6 +603,13 @@ the farm's week, and a summary screen that taps through to everything.
   sends only the latest stage due. Read-only businesses are skipped. Vercel Hobby runs crons once a
   day, so GitHub Actions calls it hourly (`.github/workflows/log-reminders.yml`, secrets `APP_URL` and
   `CRON_SECRET`); on Vercel Pro it can move to `vercel.json`.
+- Today (12.3, `/today`, `src/lib/today/service.ts`, first in the nav, `batch.read`): the farm in view
+  (or every farm) at a glance. "Needs you" first (houses not logged, vaccines due, stock running low,
+  invoices overdue), then one tile a part, each opening its own screen: birds alive and died today,
+  houses logged today, feed's days left (the Inventory screen's own figure for one farm) and used
+  today, eggs today (layers only), sold in the last 7 days (`orderSums`, linking to Sales on those
+  days) and owed to you (`invoiceAnalytics`). Each part follows the role's permissions. Its guide is
+  `today-at-a-glance` (migration `2027-01-02-today-guide`). It's timed in the load test.
 
 ## Rate limits
 
