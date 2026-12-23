@@ -594,6 +594,15 @@ the farm's week, and a summary screen that taps through to everything.
   opens its `url` on a tap. My account's `NotificationsPanel` turns it on per phone, sends a test
   (`RULES.notifyTestAccount`, five an hour), and sets the choices; an iPhone not yet on the Home Screen
   is shown how first. After a saved log, `NotifyNudge` offers reminders once per phone.
+- Daily log reminder (12.2, `src/lib/notify/log-reminders.ts`): each farm has a "Daily log by" time
+  (`Farm.logTime`, 05:00 to 12:00 in `LOG_TIMES`, default 07:00, in Settings → Farms). While a house
+  with birds has no log covering the day, the hourly job `log-reminders` (`/api/cron/log-reminders`)
+  reminds whoever logs it at that time (staff, else managers, else owners), then the farm's managers at
+  16:00 and its owners at 19:00, through `notify` (so choices and quiet hours hold). Each stage is
+  claimed once per farm and day (`ReminderSent`, `log:<farm>:<day>:<stage>`, kept a week); a late run
+  sends only the latest stage due. Read-only businesses are skipped. Vercel Hobby runs crons once a
+  day, so GitHub Actions calls it hourly (`.github/workflows/log-reminders.yml`, secrets `APP_URL` and
+  `CRON_SECRET`); on Vercel Pro it can move to `vercel.json`.
 
 ## Rate limits
 

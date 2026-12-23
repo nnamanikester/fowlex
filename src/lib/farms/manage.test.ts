@@ -45,6 +45,8 @@ describe("farm rules", () => {
     expect(validateFarm({ name: "A", state: "x".repeat(41) }).state).toBe("Use at most 40 characters.");
     expect(validateFarm({ name: "A", address: 4 }).address).toBe("Enter the address.");
     expect(validateFarm({ name: "A", address: "x".repeat(201) }).address).toBe("Use at most 200 characters.");
+    expect(validateFarm({ name: "A", logTime: "05:00" })).toEqual({});
+    expect(validateFarm({ name: "A", logTime: "12:30" }).logTime).toBe("Choose a time between 05:00 and 12:00.");
   });
 });
 
@@ -81,7 +83,16 @@ describe("the business's farms", () => {
     const { owner } = await ownerWithBirds();
     const south = await addFarm(owner, { name: "South site" });
     const saved = await updateFarm(owner, south.id, { name: "South farm", state: "Ogun", address: "Km 4" });
-    expect(saved).toMatchObject({ id: south.id, name: "South farm", state: "Ogun", address: "Km 4" });
+    expect(saved).toMatchObject({ id: south.id, name: "South farm", state: "Ogun", address: "Km 4", logTime: "07:00" });
+    // Its daily log time: kept when not given, changed when it is, refused off the list.
+    expect(await updateFarm(owner, south.id, { name: "South farm", logTime: "06:30" })).toMatchObject({
+      logTime: "06:30",
+    });
+    expect(await updateFarm(owner, south.id, { name: "South farm" })).toMatchObject({ logTime: "06:30" });
+    await expect(updateFarm(owner, south.id, { name: "South farm", logTime: "23:00" })).rejects.toMatchObject({
+      status: 400,
+      field: "logTime",
+    });
     // Keeping its own name is fine; taking another farm's isn't.
     await expect(updateFarm(owner, south.id, { name: "South farm" })).resolves.toMatchObject({ name: "South farm" });
     await expect(updateFarm(owner, south.id, { name: "fowlex farms" })).rejects.toMatchObject({ status: 409 });

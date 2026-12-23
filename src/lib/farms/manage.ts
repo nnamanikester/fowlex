@@ -2,7 +2,7 @@ import "server-only";
 
 import { isValidObjectId, Types } from "mongoose";
 
-import { type FarmInput, tidy, validateFarm } from "./rules";
+import { DEFAULT_LOG_TIME, type FarmInput, tidy, validateFarm } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { requireLimit } from "@/lib/plans/guard";
@@ -18,6 +18,7 @@ import { HouseModel } from "@/models/house";
 /** A farm as the Farms page shows it. */
 export type FarmView = FarmInput & {
   id: string;
+  logTime: string;
   status: "active" | "closed";
   /** Houses on it. */
   houses: number;
@@ -26,13 +27,21 @@ export type FarmView = FarmInput & {
 };
 
 type Owner = Pick<CurrentUser, "businessId">;
-type FarmDoc = { _id: unknown; name: string; state?: string | null; address?: string | null; status?: string | null };
+type FarmDoc = {
+  _id: unknown;
+  name: string;
+  state?: string | null;
+  address?: string | null;
+  status?: string | null;
+  logTime?: string | null;
+};
 
 const view = (f: FarmDoc, houses = 0, birds = 0): FarmView => ({
   id: String(f._id),
   name: f.name,
   state: f.state ?? "",
   address: f.address ?? "",
+  logTime: f.logTime ?? DEFAULT_LOG_TIME,
   status: f.status === "closed" ? "closed" : "active",
   houses,
   liveBirds: birds,
@@ -87,6 +96,7 @@ function clean(input: Record<string, unknown>): FarmInput {
     name: typeof input.name === "string" ? tidy(input.name) : input.name,
     state: typeof input.state === "string" ? tidy(input.state) : (input.state ?? ""),
     address: typeof input.address === "string" ? input.address.trim() : (input.address ?? ""),
+    ...(input.logTime !== undefined && { logTime: input.logTime }),
   };
   const errors = validateFarm(values);
   const [field] = Object.keys(errors) as (keyof FarmInput)[];
@@ -127,7 +137,7 @@ export async function addFarm(actor: Owner, input: Record<string, unknown>): Pro
   return view(await createFarm(actor.businessId, values));
 }
 
-/** Saves a farm's name, state and address. */
+/** Saves a farm's name, state, address and logging time. */
 export async function updateFarm(actor: Owner, id: string, input: Record<string, unknown>): Promise<FarmView> {
   const values = clean(input);
   const farm = await farmOf(actor, id);
