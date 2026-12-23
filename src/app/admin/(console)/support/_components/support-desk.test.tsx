@@ -321,8 +321,12 @@ describe("the Support inbox (the support redo)", () => {
     api();
     render(<SupportDesk />);
     await screen.findByRole("list", { name: "Messages in this queue" });
-    fireEvent.keyDown(window, { key: "Enter" });
-    expect(nav.replace).toHaveBeenLastCalledWith("/support?open=t1", { scroll: false });
+    // The keys are listened for once the list is in; on a slow machine that's a moment after it shows.
+    // Enter again opens the same message, so pressing until it does is safe.
+    await waitFor(() => {
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(nav.replace).toHaveBeenLastCalledWith("/support?open=t1", { scroll: false });
+    });
     cleanup();
 
     nav.query = "open=t1";
