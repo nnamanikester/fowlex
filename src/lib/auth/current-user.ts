@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cacheLife } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { waitUntil } from "@vercel/functions";
 
 import { deviceOpen } from "./devices";
 import { SESSION_COOKIE, verifySession } from "./jwt";
@@ -13,6 +14,7 @@ import { connectDb } from "@/lib/db";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_COOKIE, type FarmAccess, resolveFarm } from "@/lib/farms/view";
 import { ALL_BUSINESSES } from "@/lib/tenancy/context";
+import { noteOpened } from "@/lib/usage/opened";
 import { AccountModel } from "@/models/account";
 import { BusinessModel } from "@/models/business";
 import { SupportVisitModel } from "@/models/support-visit";
@@ -171,5 +173,8 @@ export const getSessionUser = cache(lookUpUser);
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/api/auth/session/expired");
+  // The first page of their day notes it (once a day; never a support visit).
+  const noting = noteOpened(user);
+  if (noting) waitUntil(noting);
   return user;
 }

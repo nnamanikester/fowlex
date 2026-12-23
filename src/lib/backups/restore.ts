@@ -72,6 +72,7 @@ export const NOT_RESTORED: Readonly<Record<string, string>> = Object.freeze({
   withdrawalpins: "Withdrawal PINs are secrets; people set them again.",
   supportvisits: "Fowlex's support visits: a record of what staff did, kept as it is.",
   counters: "Merged, not replaced: each takes the higher of then and now.",
+  activitydays: "The days people opened Fowlex, for Fowlex's own insight: nothing the business keeps.",
   featureuses: "Counts of feature use for Fowlex's own insight: nothing the business keeps.",
   exportjobs: "Background exports: a download's bookkeeping, made again on asking.",
 });

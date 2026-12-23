@@ -76,6 +76,8 @@ const NOT_AUDITED = [
   "RateLimit",
   // Counts of feature use per business and day (src/lib/usage): Fowlex's insight, nothing anyone recorded.
   "FeatureUse",
+  // The days each person opened Fowlex in a business (src/lib/usage/opened.ts): Fowlex's insight, nothing anyone recorded.
+  "ActivityDay",
   // Sign-in secrets and their bookkeeping: passkeys' public keys, one-time challenges and signed-in
   // devices. Adding, removing and resetting them is logged as events (and in the admin audit log).
   "Passkey",

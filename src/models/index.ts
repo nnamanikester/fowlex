@@ -1,4 +1,5 @@
 import { AccountModel } from "./account";
+import { ActivityDayModel } from "./activity-day";
 import { AdminAuditModel } from "./admin-audit";
 import { AdvanceModel } from "./advance";
 import { AssetModel } from "./asset";
@@ -115,6 +116,7 @@ export const ALL_MODELS = [
   FarmModel,
   FeatureOverrideModel,
   FeatureUseModel,
+  ActivityDayModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HelpArticleModel,

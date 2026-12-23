@@ -117,6 +117,23 @@ const PROFILE = {
     { key: "houses", label: "Houses", used: 2, limit: 10 },
     { key: "active_batches", label: "Active batches", used: 3, limit: null },
   ],
+  habits: {
+    today: "2026-12-23",
+    farms: [
+      {
+        farmId: "f1",
+        farmName: "North Farm",
+        businessId: "b1",
+        businessName: "Harbour Birds",
+        birds: true,
+        week: 5,
+        month: 19,
+        lastLogged: "2026-12-23",
+        quietDays: 0,
+      },
+    ],
+    owners: [{ accountId: "a1", name: "Chika Eze", week: 3, month: 10, lastOpened: "2026-12-22" }],
+  },
   plan: { name: "Starter", version: 1 },
   wallet: {
     currency: "NGN",
@@ -314,6 +331,17 @@ describe("a business's page (plan step 7.3)", () => {
     expect(await screen.findByText(/Withdrawals are frozen by Bola: Checking a disputed payment/)).toBeTruthy();
     expect(screen.getByText("1 farm · 2 people")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Lately" })).getByText("Renewals paused")).toBeTruthy();
+  });
+
+  it("shows on its overview how often its farms are logged and its owners open Fowlex", async () => {
+    nav.query = "";
+    server();
+    render(<BusinessPage businessId="b1" canOverride />);
+    const panel = await screen.findByRole("region", { name: "How often it uses Fowlex" });
+    const farm = within(within(panel).getByRole("list", { name: "Farms" })).getByRole("listitem");
+    expect(farm.textContent).toBe("North FarmLogged 5/7 days · 19/28 · last 23 Dec");
+    const owner = within(within(panel).getByRole("list", { name: "Owners" })).getByRole("listitem");
+    expect(owner.textContent).toBe("Chika EzeOpened Fowlex 3 of the last 7 days · 10 of 28Last 22 Dec");
   });
 
   it("offers every subscription action on its billing tab, and its invoices", async () => {

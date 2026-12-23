@@ -10,6 +10,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { currentActor, setActor, withAuditContext } from "@/lib/audit/context";
 import { recordRequest } from "@/lib/usage/service";
+import { noteOpened } from "@/lib/usage/opened";
 import { currentBusiness, setBusiness, TenantError, withTenantContext } from "@/lib/tenancy/context";
 import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
@@ -55,6 +56,9 @@ export async function requireSession(): Promise<CurrentUser> {
       : { id: user.id, name: user.name, origin: user.role === "customer" ? "customer" : "person" },
   );
   setBusiness(user.businessId);
+  // The day they opened Fowlex, once a day (never a support visit): the console's 12.5 figures.
+  const noting = noteOpened(user);
+  if (noting) waitUntil(noting);
   // What this request reports to Sentry (when it's on) carries their ids, never their name.
   await tagRequest({ businessId: user.businessId, userId: user.id, route: requests.getStore()?.path, app: "app" });
   refuseOnReadOnlyVisit(user);

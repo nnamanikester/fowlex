@@ -74,6 +74,8 @@ describe("the levels migration", () => {
             "exportjobs",
             // And counts of feature use (phase 8): never on a farm.
             "featureuses",
+            // And the days people opened Fowlex (phase 12): never on a farm.
+            "activitydays",
           ].includes(name),
       );
     now.push("forecastsnapshots");
