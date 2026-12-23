@@ -578,6 +578,23 @@ published by Fowlex's staff in the console (Help, `help.edit`), so a fix needs n
   status, who's on it and private notes, all through `adminAction`. The person reads the thread at
   `/help/messages`.
 
+## Every day on Fowlex (Phase 12)
+
+Bring people back daily: reminders only as phone notifications (never email), a weekly email with
+the farm's week, and a summary screen that taps through to everything.
+
+- Phone notifications (12.1, `src/lib/notify/`): web push to the installed app (Android; iPhone from
+  iOS 16.4 once on the Home Screen; desktop browsers). Keys in `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/
+  `VAPID_SUBJECT` (none set: nothing is sent, and My account says so). One `PushDevice` per
+  subscription (the account's, not a business's; moves to whoever allowed it last; dropped on a 404 or
+  410 from the push service). `notify(accountId, { kind, title, body, url, tag }, { timeZone })` is
+  the one way to send: it honours the person's choices (`Account.notify`: `log` on by default) and
+  quiet hours (`quietFrom`/`quietTo`, "HH:MM" in the business's time, default 21:00 to 06:00); a
+  `test` ignores both. Tests swap the sender with `setPushSender`. The service worker shows it and
+  opens its `url` on a tap. My account's `NotificationsPanel` turns it on per phone, sends a test
+  (`RULES.notifyTestAccount`, five an hour), and sets the choices; an iPhone not yet on the Home Screen
+  is shown how first. After a saved log, `NotifyNudge` offers reminders once per phone.
+
 ## Rate limits
 
 Counts live in MongoDB (`RateLimit`, a TTL collection, one `$inc` per try; no Redis), kept by

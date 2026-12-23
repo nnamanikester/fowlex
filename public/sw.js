@@ -94,7 +94,9 @@ self.addEventListener("message", (event) => {
         Promise.all(
           data.paths.map((path) =>
             fetch(path, { credentials: "same-origin" })
-              .then((res) => (res.ok && !res.redirected ? cache.put(pageKey(new URL(path, self.location.origin)), res) : null))
+              .then((res) =>
+                res.ok && !res.redirected ? cache.put(pageKey(new URL(path, self.location.origin)), res) : null,
+              )
               .catch(() => null),
           ),
         ),
@@ -103,4 +105,37 @@ self.addEventListener("message", (event) => {
   }
   // Signed out: forget every page kept for this person.
   if (data.type === "clear") event.waitUntil(caches.delete(PAGES));
+});
+
+// Phone notifications (Phase 12, src/lib/notify): show what the server sent, and open the page it
+// names when tapped, bringing Fowlex forward if it's already open.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "Fowlex", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Fowlex", {
+      body: data.body || "",
+      tag: data.tag || "fowlex",
+      renotify: true,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-72.png",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === url.origin);
+      if (open) return open.navigate(url.href).then((w) => (w || open).focus());
+      return self.clients.openWindow(url.href);
+    }),
+  );
 });

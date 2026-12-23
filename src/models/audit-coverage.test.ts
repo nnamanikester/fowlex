@@ -81,6 +81,8 @@ const NOT_AUDITED = [
   "Passkey",
   "WebAuthnChallenge",
   "DeviceSession",
+  // A phone's push subscription (Phase 12): the browser's own keys, kept only to send to it.
+  "PushDevice",
 ];
 
 const audited = isAudited;

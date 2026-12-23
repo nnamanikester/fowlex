@@ -48,6 +48,7 @@ import { RateLimitModel } from "./rate-limit";
 import { PasskeyModel } from "./passkey";
 import { WebAuthnChallengeModel } from "./webauthn-challenge";
 import { DeviceSessionModel } from "./device-session";
+import { PushDeviceModel } from "./push-device";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -137,6 +138,7 @@ export const ALL_MODELS = [
   PasskeyModel,
   WebAuthnChallengeModel,
   DeviceSessionModel,
+  PushDeviceModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,
