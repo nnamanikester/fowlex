@@ -15,6 +15,7 @@ import { takeAllSnapshots } from "@/lib/forecast/snapshots";
 import { sendHatcheryReminders } from "@/lib/hatchery/reminders";
 import { sendLowStockAlerts } from "@/lib/inventory/alerts";
 import { sendLogReminders } from "@/lib/notify/log-reminders";
+import { sendWeeklySummaries } from "@/lib/notify/weekly";
 import { runWaitingExports } from "@/lib/exports/service";
 import { sendOverdueReminders } from "@/lib/invoices/reminders";
 import { sendDueMessageEmails } from "@/lib/messages/service";
@@ -110,6 +111,11 @@ export const JOBS = {
     label: "Forecast snapshots",
     schedule: "Monthly, 1st at 02:00 Lagos",
     run: async () => ({ saved: await takeAllSnapshots(today()) }),
+  },
+  weekly: {
+    label: "The farm's week by email",
+    schedule: "Mondays, 07:00 Lagos",
+    run: async (origin: string) => ({ sent: await sendWeeklySummaries(origin) }),
   },
   monthly: {
     label: "Monthly summaries",
