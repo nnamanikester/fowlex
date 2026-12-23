@@ -30,6 +30,7 @@ export const HELP_CATEGORY_KEYS = Object.keys(HELP_CATEGORIES) as HelpCategory[]
  */
 export const HELP_SCREENS = {
   "/": "Overview",
+  "/today": "Today",
   "/batches": "Batches",
   "/log": "Daily log",
   "/inventory": "Inventory",
