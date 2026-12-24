@@ -42,6 +42,8 @@ const under = (pathname: string, prefixes: string[]) =>
 const ADMIN = ["/admin", "/api/admin"];
 /** The marketing site's pages, which exist only on its hosts (see siteProxy). */
 const SITE = ["/site"];
+/** Where the installed app opens: sent on to the person's own home page. */
+const START = "/start";
 /** On the admin host, what anyone may reach: signing in, and clearing an ended session. */
 const ADMIN_PUBLIC = ["/sign-in", "/api/sign-in", "/api/session/expired", "/api/healthz"];
 
@@ -146,6 +148,8 @@ async function appProxy(request: NextRequest) {
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (session && pathname === "/auth/login") return NextResponse.redirect(new URL(homeFor(session.role), request.url));
+  // The installed app opens here (manifest.ts): each person's own home page.
+  if (session && pathname === START) return NextResponse.redirect(new URL(homeFor(session.role), request.url));
   if (isPublic) return NextResponse.next();
 
   if (session) {

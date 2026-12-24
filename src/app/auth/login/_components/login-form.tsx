@@ -21,7 +21,7 @@ import {
 import { safeRedirect } from "@/lib/auth/paths";
 
 /** Where a sign-in goes next, as the server says it. */
-type Signed = { choose?: boolean; signup?: boolean; next?: "two-step" };
+type Signed = { choose?: boolean; signup?: boolean; next?: "two-step"; home?: string };
 const PASSKEY_PATHS = { optionsPath: "/api/auth/passkey/options", verifyPath: "/api/auth/passkey" };
 
 const FIELDS = ["email", "password"] as const;
@@ -44,14 +44,15 @@ export function LoginForm() {
   const withRedirect = (path: string) => `${path}${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}`;
   /** On from a sign-in: sign-up carried on, a business chosen, the second step, or in. */
   const goOn = React.useCallback(
-    ({ choose, signup, next: step }: Signed) => {
+    ({ choose, signup, next: step, home }: Signed) => {
       if (signup) router.replace("/auth/signup");
       // Two-step on: the second step first.
       else if (step === "two-step") router.replace(withRedirect("/auth/two-step"));
       // Someone in several businesses chooses which to open first.
       else if (choose) router.replace(withRedirect("/auth/choose"));
+      // Where they were headed, else their own home page (Today, for owners and managers).
       // Server components render afresh for the new session.
-      else router.replace(next);
+      else router.replace(next === "/" && home ? home : next);
       router.refresh();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

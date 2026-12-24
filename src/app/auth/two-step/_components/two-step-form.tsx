@@ -48,8 +48,10 @@ export function TwoStepForm() {
     };
   }, []);
 
-  const goOn = ({ choose }: Signed) => {
-    router.replace(choose ? `/auth/choose${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}` : next);
+  const goOn = ({ choose, home }: Signed) => {
+    // Where they were headed, else their own home page (Today, for owners and managers).
+    const to = next === "/" && home ? home : next;
+    router.replace(choose ? `/auth/choose${next === "/" ? "" : `?redirect=${encodeURIComponent(next)}`}` : to);
     router.refresh();
   };
   const startAgain = failure?.code === "start_again" || failure?.code === "locked";

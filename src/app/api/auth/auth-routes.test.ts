@@ -80,7 +80,7 @@ describe("POST /api/auth/login", () => {
     const { user } = await seed();
     const response = await signIn();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ name: "Ada", role: "owner", home: "/" });
+    expect(await response.json()).toEqual({ name: "Ada", role: "owner", home: "/today" });
     expect(response.headers.getSetCookie()[0]).toMatch(/HttpOnly/i);
     expect(await sessionOf(response)).toEqual({
       sessionId: expect.any(String),

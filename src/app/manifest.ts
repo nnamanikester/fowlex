@@ -6,7 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Fowlex",
     short_name: "Fowlex",
     description: "Run the farm: batches, daily logs, stock, sales and money, even with little signal.",
-    start_url: "/",
+    // Each person's own home page (src/proxy.ts): Today for owners and managers, the log for staff.
+    start_url: "/start",
     scope: "/",
     display: "standalone",
     orientation: "portrait",

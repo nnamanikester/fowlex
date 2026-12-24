@@ -96,7 +96,7 @@ Owners and managers can tap the **…** button on a batch for **Edit batch**, **
     title: "Read your Overview",
     summary: "Money at a glance, the birds on the farm and what needs attention, on one page.",
     category: "getting-started",
-    body: `The Overview is the first page owners, managers and finance see. It answers "how is the farm doing?" in one look.
+    body: `The Overview is the money at a glance: the first page finance sees, a tap from Today for owners and managers. It answers "how is the farm doing?" in one look.
 
 ![The Overview page, with income, costs, live birds and what customers owe](/help/shots/overview.webp)
 

@@ -623,10 +623,13 @@ the farm's week, and a summary screen that taps through to everything.
 - Today (12.3, `/today`, `src/lib/today/service.ts`, first in the nav, `batch.read`): the farm in view
   (or every farm) at a glance. "Needs you" first (houses not logged, vaccines due, stock running low,
   invoices overdue), then one tile a part, each opening its own screen: birds alive and died today,
-  houses logged today, feed's days left (the Inventory screen's own figure for one farm) and used
-  today, eggs today (layers only), sold in the last 7 days (`orderSums`, linking to Sales on those
-  days) and owed to you (`invoiceAnalytics`). Each part follows the role's permissions. Its guide is
-  `today-at-a-glance` (migration `2027-01-02-today-guide`). It's timed in the load test.
+  houses logged today, feed's days left (the Inventory screen's own figure for one farm) and used today,
+  eggs today (layers only), sold in the last 7 days (`orderSums`, linking to Sales on those days) and
+  owed to you (`invoiceAnalytics`). Each part follows the role's permissions. Its guide is
+  `today-at-a-glance` (migration `2027-01-02-today-guide`). It's timed in the load test. Owners and
+  managers start on it: `homeFor` is `/today` for them, sign-in goes to the `home` it answers when no
+  page was asked for, and the installed app opens `/start` (`manifest.ts`), which the proxy sends to
+  each person's home.
 
 ## Rate limits
 

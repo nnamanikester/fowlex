@@ -111,5 +111,7 @@ export function can(role: Role, permission: Permission) {
 
 /** Where each role lands: staff on the daily log (no money), sales on sales, customers in their portal. */
 export function homeFor(role: Role) {
+  // Owners and managers start on Today (12.3): the farm at a glance, what needs them first.
+  if (role === "owner" || role === "manager") return "/today";
   return role === "customer" ? "/portal" : role === "staff" ? "/log" : role === "sales" ? "/sales" : "/";
 }
