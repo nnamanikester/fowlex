@@ -39,6 +39,7 @@ export const NOTICE_DAYS = 30;
  * a decision, not an accident (a test fails until it's on this list or KEPT_ON_DELETION).
  */
 export const DELETED_COLLECTIONS = Object.freeze([
+  "activitydays",
   "advances",
   "assets",
   "attendances",

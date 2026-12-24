@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { Dashboard } from "./_components/dashboard";
+import { FarmHabits } from "./_components/farm-habits";
 import { PeriodPicker } from "@/components/analytics/period-picker";
 import { PageHeader } from "@/components/kit/page-header";
 import { PageSkeleton } from "@/components/kit/skeletons";
 import { requireAdminPage } from "@/lib/admin/guard";
 import { defaultMetricOf } from "@/lib/admin/dashboard-keys";
-import { companyMetrics, isMetricKey, metricsFor } from "@/lib/admin/metrics";
+import { companyMetrics, fowlexHabits, isMetricKey, metricsFor } from "@/lib/admin/metrics";
 import { periodWords, readRange } from "@/lib/analytics/period";
 import { today } from "@/lib/dates";
 
@@ -39,7 +40,8 @@ async function Home({ searchParams }: Pick<PageProps<"/admin">, "searchParams">)
   const day = today(now);
   const period = readRange(query, day, "last-30");
   // Only what this role may see leaves the server: no revenue or money for support or sales.
-  const data = metricsFor(admin.role, await companyMetrics(period, now));
+  const [metrics, habits] = await Promise.all([companyMetrics(period, now), fowlexHabits(now)]);
+  const data = metricsFor(admin.role, metrics);
   const metric = isMetricKey(query.metric) && data.metrics[query.metric] ? query.metric : defaultMetricOf(data);
   const keep: Record<string, string> = {};
   for (const k of ["period", "from", "to"]) if (typeof query[k] === "string") keep[k] = query[k] as string;
@@ -57,6 +59,10 @@ async function Home({ searchParams }: Pick<PageProps<"/admin">, "searchParams">)
         query={keep}
         comparedTo={period.period === "custom" ? "vs the days before" : `vs the ${periodBefore(period.period)}`}
       />
+      {/* How often farms use Fowlex (12.5): always the last 7 and 28 days, whatever the period. */}
+      <div className="mt-8">
+        <FarmHabits habits={habits} />
+      </div>
     </>
   );
 }

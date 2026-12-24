@@ -603,6 +603,15 @@ the farm's week, and a summary screen that taps through to everything.
   sends only the latest stage due. Read-only businesses are skipped. Vercel Hobby runs crons once a
   day, so GitHub Actions calls it hourly (`.github/workflows/log-reminders.yml`, secrets `APP_URL` and
   `CRON_SECRET`); on Vercel Pro it can move to `vercel.json`.
+- How often farms use Fowlex (12.5, `src/lib/admin/metrics.ts`: `businessHabits`, `fowlexHabits`):
+  days logged in the last 7 and 28 Lagos days per farm (any log covering the day, worked out from
+  `DailyLog`), and days each owner opened Fowlex (`ActivityDay`, `src/models/activity-day.ts`: one
+  row per business, account and Lagos day, upserted by `noteOpened` in `src/lib/usage/opened.ts` from
+  `requireSession` and `requireUser`, at most once a day per server and person; never on a support
+  visit or for customers; kept 90 days, deleted with the business). The console's dashboard shows
+  farms with birds logging 6+ of 7 days and owners opening it 3+ of 7 days, and the farms going
+  quiet (the longest without a log first; 3 days or more is worth a call), each linking to its
+  business; each business's Overview shows its farms (5/7, 19/28) and owners.
 - The week by email (12.4, `src/lib/notify/weekly.ts`, `weeklySummary` in the templates): Mondays at
   07:00 Lagos (`/api/cron/weekly`, Vercel's cron, `0 6 * * 1`), last Monday to Sunday against the week
   before: days logged of the days each house had birds (a note when short), birds, deaths, feed, sold
