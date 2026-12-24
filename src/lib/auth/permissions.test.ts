@@ -59,7 +59,7 @@ describe("permissions", () => {
     expect(PERMISSIONS.filter((p) => can("customer", p))).toEqual([]);
   });
 
-  it("sends each role to its own home page", () => {
-    expect(ROLES.map(homeFor)).toEqual(["/", "/", "/", "/sales", "/log", "/portal"]);
+  it("sends each role to its own home page: owners and managers to Today", () => {
+    expect(ROLES.map(homeFor)).toEqual(["/today", "/today", "/", "/sales", "/log", "/portal"]);
   });
 });

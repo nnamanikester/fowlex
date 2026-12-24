@@ -93,16 +93,25 @@ describe("proxy", () => {
   });
 
   it("sends the signed-in away from the sign-in page to their home", async () => {
-    expect((await visit("/auth/login", "owner")).location).toBe("/");
+    expect((await visit("/auth/login", "owner")).location).toBe("/today");
     expect((await visit("/auth/login", "staff")).location).toBe("/log");
     expect((await visit("/auth/login", "customer")).location).toBe("/portal");
+  });
+
+  it("opens the installed app on each person's own home page", async () => {
+    expect((await visit("/start", "owner")).location).toBe("/today");
+    expect((await visit("/start", "manager")).location).toBe("/today");
+    expect((await visit("/start", "staff")).location).toBe("/log");
+    expect((await visit("/start", "customer")).location).toBe("/portal");
+    // Signed out, it asks them to sign in first.
+    expect((await visit("/start")).location).toContain("/auth/login");
   });
 
   it("keeps customers in the portal and everyone else out of it", async () => {
     expect((await visit("/portal", "customer")).passes).toBe(true);
     expect((await visit("/batches", "customer")).location).toBe("/portal");
     expect(await visit("/api/reports/summary", "customer")).toMatchObject({ status: 403 });
-    expect((await visit("/portal", "owner")).location).toBe("/");
+    expect((await visit("/portal", "owner")).location).toBe("/today");
     expect(await visit("/api/portal/invoices", "manager")).toMatchObject({ status: 403 });
     expect((await visit("/batches", "staff")).passes).toBe(true);
   });

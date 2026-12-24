@@ -6,15 +6,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LoginForm } from "./login-form";
 
 const replace = vi.fn();
+let query = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, refresh: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(query),
 }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   replace.mockReset();
+  query = "";
 });
 
 const stub = (body: unknown) =>
@@ -42,5 +44,16 @@ describe("signing in", () => {
     await signIn();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(screen.getByRole("link", { name: "Set up your farm business" }).getAttribute("href")).toBe("/auth/signup");
+  });
+
+  it("opens their own home page (Today, for an owner), or the page they were headed to", async () => {
+    stub({ name: "Ada", role: "owner", home: "/today" });
+    await signIn();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/today"));
+    cleanup();
+    replace.mockReset();
+    query = "redirect=%2Finvoices";
+    await signIn();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/invoices"));
   });
 });
