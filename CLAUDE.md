@@ -382,10 +382,9 @@ session })`, receipt sent after commit with `announcePayment`) and posts the lan
   it) is then booked once as its bank-charges expense. `paidKobo` keeps what was really paid.
 - The settle pass (`settleWallets` in `src/lib/wallets/jobs.ts`) settles collections still waiting
   2 minutes after they were made, and expires unpaid ones (a transfer account at its expiry, a
-  checkout after a day). It's safe on any schedule and runs from `/api/cron/wallets` (daily at
-  04:15 UTC: Vercel Hobby allows a cron only once a day; on Pro, set it back to every 10 minutes,
-  `*/10 * * * *`, a one-line change in `vercel.json`), at the start of the daily billing cron, and
-  for one business when its Finance page opens.
+  checkout after a day). It's safe on any schedule and runs from `/api/cron/wallets` (every 10
+  minutes, `*/10 * * * *`, which needs Vercel Pro: Hobby allows a cron only once a day), at the start
+  of the daily billing cron, and for one business when its Finance page opens.
 - Top-ups: `POST /api/wallet/top-up` (owners and finance, `online_payments`; ₦100 to ₦10,000,000,
   card or transfer; a card returns to `/wallet?topup=`) and `GET /api/wallet/top-up/[id]`; the
   wallet page's `TopUp` (`src/components/wallet/wallet-panel.tsx`) starts one. With the customer
@@ -600,9 +599,8 @@ the farm's week, and a summary screen that taps through to everything.
   reminds whoever logs it at that time (staff, else managers, else owners), then the farm's managers at
   16:00 and its owners at 19:00, through `notify` (so choices and quiet hours hold). Each stage is
   claimed once per farm and day (`ReminderSent`, `log:<farm>:<day>:<stage>`, kept a week); a late run
-  sends only the latest stage due. Read-only businesses are skipped. Vercel Hobby runs crons once a
-  day, so GitHub Actions calls it hourly (`.github/workflows/log-reminders.yml`, secrets `APP_URL` and
-  `CRON_SECRET`); on Vercel Pro it can move to `vercel.json`.
+  sends only the latest stage due. Read-only businesses are skipped. Vercel's cron runs it hourly at
+  5 past (`vercel.json`; more than daily needs Vercel Pro).
 - How often farms use Fowlex (12.5, `src/lib/admin/metrics.ts`: `businessHabits`, `fowlexHabits`):
   days logged in the last 7 and 28 Lagos days per farm (any log covering the day, worked out from
   `DailyLog`), and days each owner opened Fowlex (`ActivityDay`, `src/models/activity-day.ts`: one
