@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 
+import { OrderFlow } from "./order-flow";
 import { type BatchOption, type CustomerOption, OrderSheet } from "./order-sheet";
 import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { EmptyState, Fab, Panel } from "@/components/kit";
@@ -14,6 +15,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, ORDER_TONE, orderGoods } from "@/lib/sales/rules";
+import type { PriceOption } from "@/lib/shop/prices";
 import type { OrderView } from "@/lib/sales/service";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useWorkspace } from "@/lib/workspace";
@@ -31,6 +33,8 @@ export function OrdersList({
   batches,
   eggTrays = 0,
   chicksInStock = 0,
+  prices = [],
+  trayPriceKobo = null,
   today,
   canWrite,
   title = "Orders",
@@ -49,6 +53,9 @@ export function OrdersList({
   /** Trays of eggs and day-old chicks in stock: an order can be for these alone. */
   eggTrays?: number;
   chicksInStock?: number;
+  /** The farm's prices (the usual one first) and its usual price a tray, for a new order. */
+  prices?: PriceOption[];
+  trayPriceKobo?: number | null;
   today: string;
   canWrite: boolean;
   title?: string;
@@ -58,7 +65,9 @@ export function OrdersList({
   showCustomer?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = React.useState<OrderView | "new" | null>(() => orders.find((o) => o.id === openId) ?? null);
+  const [open, setOpen] = React.useState<OrderView | "new" | "full" | null>(
+    () => orders.find((o) => o.id === openId) ?? null,
+  );
   const [show, setShow] = React.useState<"pending" | "done" | "all">("pending");
   // With more than one farm, each order says whose birds it sells, and the list can show one farm's.
   const { farms } = useWorkspace();
@@ -145,9 +154,28 @@ export function OrdersList({
         )}
       </Panel>
       {fab && canWrite && !reason && <Fab label="New order" icon={<Plus />} onClick={() => setOpen("new")} />}
-      {open && (
+      {open === "new" && (
+        <OrderFlow
+          customers={customers}
+          customerId={customerId}
+          batches={batches}
+          eggTrays={eggTrays}
+          trayPriceKobo={trayPriceKobo}
+          chicksInStock={chicksInStock}
+          prices={prices}
+          today={today}
+          onClose={() => setOpen(null)}
+          onFull={() => setOpen("full")}
+          onSaved={(message) => {
+            setOpen(null);
+            toast.success(message);
+            refreshWhenOnline(router);
+          }}
+        />
+      )}
+      {open && open !== "new" && (
         <OrderSheet
-          order={open === "new" ? null : open}
+          order={open === "full" ? null : open}
           customers={customers}
           customerId={customerId}
           batches={batches}

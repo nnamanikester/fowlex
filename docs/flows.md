@@ -34,9 +34,10 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
   `FlowProgress`, `FlowStep`, `FlowBar` (Back, the one main button, what stops it going on),
   `nextAction`, `ConfirmSentence`, `FlowDone` (saved, or kept on the phone with no signal),
   `MoreDetail`.
-- Steps: `ChoiceStep`, `YesNo`, `CountStep`, `AmountStep` (naira, with the usual amount a tap
+- Steps: `ChoiceStep`, `YesNo`, `CountStep` (with `quick` counts a tap each), `AmountStep` (naira, with the usual amount a tap
   away), `PickStep` (a person, an item or an expense; searchable from six), `DayStep` (Today,
-  Yesterday, a day that matters such as the day it ran short, or another day), `Usually`, and
+  Yesterday, a day that matters such as the day it ran short, or another day; `ahead` for a day to
+  come: Today, Tomorrow, or another day from today), `Usually`, and
   `Question`, `Choice`, `Count`, `BagLevel` from the simple screens.
 - Words: `naira()` and `dayWords()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec".
 
@@ -70,6 +71,31 @@ The list only shrinks; one that becomes a flow must come off it.
   pay step), the day, the sentence. "More detail": what exactly, who was paid, the batch or the
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
   there for several items at once, delivery, a new item, a bank account typed in, and equipment.
+
+- **Selling** (15.3; `sales/_components/sell-now-flow.tsx`, `order-flow.tsx`, the shared parts in
+  `sale-parts.tsx`, and `invoices/_components/payments-panel.tsx`):
+  - **Sell now**: what (birds, eggs, day-old chicks, or birds and eggs; asked only when there's more
+    than one to sell), how many (quick counts, never more than are free), who (someone walking in or
+    a saved customer, the last one on this phone chosen; not asked with no customers saved), the
+    price (asked only when nothing is priced yet or the price list has several; a customer's contract
+    sets it, looked up before going on, and a per-kg price asks "Did you weigh them?" with the
+    batch's weight as the "about"), how they pay (Cash now, They'll pay later, and Transfer now only
+    with online payments and a signal), then the sentence ("Sold 40 birds to someone walking in for
+    ₦280,000, paid in cash."). "More detail": the batch, the price, their name or phone, a delivery
+    charge, a discount and a note. A walk-in cash sale at the price list is four taps and a count.
+    It saves through the outbox as before (`/api/sales/quick`, which now also takes `customerId`,
+    `chicks` and `chickPriceKobo`, `deliveryKobo`, `discountKobo` and `notes`); a transfer still turns
+    into the bank slip.
+  - **A new order**: who (usually the last), what, the batch (when there are several), how many, the
+    day it goes (`DayStep ahead`: Today, Tomorrow, another day), the price (the same rule), then the
+    sentence with what they already owe against their limit; over it, the server's refusal turns the
+    button into "Book it anyway". "More detail": a delivery charge and notes (a discount goes on its
+    invoice). Birds from several batches open the full form (`order-sheet.tsx`), which also changes,
+    delivers and deletes a booked order. Saved through the outbox as before.
+  - **Record a payment**: what's left to pay is the amount chosen, so "How did the ₦34,000 come?"
+    (Bank transfer, Cash, POS, the last one marked) then Save is two taps; "They paid only part of
+    it" asks how much. The day and the bank's reference are "More detail". Paystack payments land by
+    themselves and are never offered.
 
 ## Bulk purchases: attaching stock to an expense
 

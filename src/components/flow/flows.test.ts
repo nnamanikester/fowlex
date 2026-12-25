@@ -38,14 +38,13 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/inventory/equipment/_components/equipment-board.tsx": LATER,
   "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
   "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
-  "app/(dashboard)/invoices/_components/payments-panel.tsx": LATER,
   "app/(dashboard)/log/_components/log-form.tsx":
     "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
   "app/(dashboard)/people/_components/employee-sheet.tsx": LATER,
   "app/(dashboard)/people/[id]/_components/advance-sheet.tsx": LATER,
-  "app/(dashboard)/sales/_components/order-sheet.tsx": LATER,
-  "app/(dashboard)/sales/_components/sell-now-sheet.tsx": LATER,
+  "app/(dashboard)/sales/_components/order-sheet.tsx":
+    "An order once it's booked: change it, deliver it (weighed on the day) or delete it, and a new one with birds from several batches, behind the order flow's “Use the full form”. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/settings/_components/settings-form.tsx": LATER,
   "app/(dashboard)/settings/brand/_components/brand-form.tsx": LATER,
   "app/(dashboard)/settings/farms/_components/farms-manager.tsx": LATER,
@@ -112,6 +111,9 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
         "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/sales/_components/sell-now-flow.tsx",
+        "app/(dashboard)/sales/_components/order-flow.tsx",
+        "app/(dashboard)/invoices/_components/payments-panel.tsx",
       ]),
     );
   });

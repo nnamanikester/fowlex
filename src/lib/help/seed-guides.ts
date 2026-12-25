@@ -395,16 +395,18 @@ Candling, moving and hatch days also show on the [Daily log](/log) when they're 
     title: "Sell birds on the spot with Sell now",
     summary: "Someone buying at the farm gate? Sell to anyone in one step: cash, transfer or pay later.",
     category: "selling",
-    body: `Sell now is for walk-in buyers. No customer details are needed.
+    body: `Sell now is for walk-in buyers. No customer details are needed: it asks one question at a time.
 
 ![The Sell now sheet with number of birds, price and how they pay](/help/shots/sell-now.webp)
 
 1. Open [Sales](/sales) and tap **Sell now**.
-2. Enter how many **Birds** (or tap a quick amount). Change the batch if you need to.
-3. Under **Price**, tap one of your prices, or choose **Per bird** or **Per kg** and type it. If you weighed them, enter **They weigh (kg)**.
-4. Under **How do they pay?**, choose **Cash now**, **Transfer now** or **Pay later** (see below).
-5. If you like, tap **Add their name or phone (optional)** so you find them next time.
-6. Tap the big button, like **Sold: ₦70,000 cash**.
+2. If you have birds, eggs or chicks to sell, choose **What are they buying?**
+3. Choose **How many** (or tap a quick amount), then **Next**.
+4. Choose **Who is buying?**: **Someone walking in**, or one of your customers. The one you sold to last is marked **Usually this**.
+5. The price comes from their contract or your price list. You're only asked when there's a choice to make. Priced by the kg? Type their weight if you weighed them.
+6. Choose how they pay (see below), check the sentence, and tap **Save**.
+
+**More detail** under the sentence has the batch, the price, their name or phone, a delivery charge, a discount and a note.
 
 The birds come off the batch and the sale is recorded with its invoice.
 
@@ -412,7 +414,7 @@ The birds come off the batch and the sale is recorded with its invoice.
 
 - **Cash now**: marked paid at once.
 - **Transfer now**: Fowlex gives an account for this sale. Show them the screen or send the details. It's marked paid when the money lands.
-- **Pay later**: the invoice waits until they pay.
+- **They'll pay later**: the invoice waits until they pay.
 
 > **Tip:** Fowlex shows the batch's **Break-even** price, so you know if a price is too low before you sell.`,
     keywords: ["sell", "sell now", "walk in", "buyer", "birds", "cash", "transfer", "pos", "money", "gate"],
@@ -426,15 +428,16 @@ The birds come off the batch and the sale is recorded with its invoice.
     title: "Take orders and share your order link",
     summary: "Book what a customer is buying, mark it delivered, and let buyers order from a link.",
     category: "selling",
-    body: `An order is what a customer is buying: which batch, how many birds and the day. When it's delivered, the birds come off the batch.
+    body: `An order is what a customer is buying: which batch, how many birds and the day it goes. When it's delivered, the birds come off the batch.
 
 ![The New order sheet with customer, delivery day and birds](/help/shots/new-order.webp)
 
-1. Open [Sales](/sales) and tap **New order**.
-2. Choose the **Customer** and the **Delivery day**.
-3. Under **Birds**, choose **From batch** and how many **Birds**. Pick **Per kg** or **Per bird** and the price. A customer's contract fills the price in.
-4. Add any **Delivery charge** and **Notes**. Tap **Book order**.
-5. On the day, open the order and tap **Delivered**, enter the **Total weight (kg)** if you weighed them, then **Mark delivered**.
+1. Open [Sales](/sales) and tap **New order**. It asks one question at a time.
+2. Choose **Who is the order for?**, what they're buying, the batch and how many.
+3. Choose **When does it go?**: **Today**, **Tomorrow** or another day.
+4. The price comes from their contract or your price list; you're only asked when there's a choice. Check the sentence (it says what they already owe against their limit) and tap **Book the order**.
+5. **More detail** has a delivery charge and notes. Birds from several batches? Tap **Use the full form**.
+6. On the day, open the order and tap **Delivered**, enter the **Total weight (kg)** if you weighed them, then **Mark delivered**.
 
 ## Your order link
 
@@ -527,10 +530,11 @@ While it runs, the customer's orders use its price.
 
 ## When they pay
 
-1. Open the invoice and tap **Record a payment**.
-2. Enter the **Amount paid** (tap **Pays it in full** for all of it).
-3. Choose **Paid by**: **Transfer**, **Cash** or **POS**, and the day. Add the bank's **Reference** if you have it.
-4. Save. The invoice shows what's left to pay.
+1. Open the invoice and tap **Record a payment**. All that's left to pay is chosen already.
+2. Choose how it came: **Bank transfer**, **Cash** or **POS**. Paid only part? Tap **They paid only part of it** and type how much.
+3. Check the sentence and tap **Save**. **More detail** has the day it came and the bank's **Reference**.
+
+The invoice shows what's left to pay.
 
 If you take payments online, tap **Pay by transfer** for an account just for this invoice, or **Send pay link** so they pay by card, bank app or USSD. It's marked paid by itself.
 

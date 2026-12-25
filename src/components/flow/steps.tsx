@@ -88,9 +88,40 @@ export function YesNo({
   );
 }
 
-/** How many, with big − and + (a number pad when typed). */
-export function CountStep(props: React.ComponentProps<typeof Count>) {
-  return <Count {...props} />;
+/** How many, with big − and + (a number pad when typed), and the usual counts a tap each (`quick`). */
+export function CountStep({
+  quick = [],
+  ...props
+}: React.ComponentProps<typeof Count> & {
+  /** Counts a tap away ("1, 2, 5, 10, 20"), those over `max` left off. */
+  quick?: number[];
+}) {
+  const shown = quick.filter((q) => props.max === undefined || q <= props.max);
+  return (
+    <div className="space-y-4">
+      <Count {...props} />
+      {shown.length > 0 && (
+        <div role="group" aria-label="Quick counts" className="flex flex-wrap gap-2">
+          {shown.map((q) => (
+            <button
+              key={q}
+              type="button"
+              aria-pressed={props.value === q}
+              onClick={() => props.onChange(q)}
+              className={cn(
+                "focus-ring num min-h-12 min-w-14 rounded-xl border px-4 text-lg font-semibold transition-colors",
+                props.value === q
+                  ? "border-brand bg-brand-subtle text-brand-fg"
+                  : "border-line-strong bg-surface text-fg hover:border-fg-subtle",
+              )}
+            >
+              {q.toLocaleString("en-NG")}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Naira, on the number pad, big; the usual amount one tap away. */
@@ -210,7 +241,8 @@ export function PickStep({
 
 /**
  * Which day: Today and Yesterday a tap each, any day that matters to this flow (`also`, "The day it
- * ran short"), or Other with a date to choose. Never a day after today.
+ * ran short"), or Other with a date to choose. Never a day after today, unless the flow looks
+ * `ahead` (the day an order goes): then Today and Tomorrow, and never a day before today.
  */
 export function DayStep({
   value,
@@ -218,18 +250,21 @@ export function DayStep({
   today,
   also,
   min,
+  ahead = false,
 }: {
   value: string;
   onChange: (day: string) => void;
   today: string;
   also?: { label: string; day: string } | null;
   min?: string;
+  ahead?: boolean;
 }) {
   const yesterday = addDays(today, -1);
+  const tomorrow = addDays(today, 1);
   const fixed = [
     { label: "Today", day: today },
-    { label: "Yesterday", day: yesterday },
-    ...(also && also.day !== today && also.day !== yesterday ? [also] : []),
+    ahead ? { label: "Tomorrow", day: tomorrow } : { label: "Yesterday", day: yesterday },
+    ...(also && also.day !== today && also.day !== (ahead ? tomorrow : yesterday) ? [also] : []),
   ];
   const [other, setOther] = React.useState(() => !fixed.some((f) => f.day === value));
   return (
@@ -260,8 +295,8 @@ export function DayStep({
           <Input
             type="date"
             value={value}
-            max={today}
-            min={min}
+            max={ahead ? undefined : today}
+            min={ahead ? today : min}
             onChange={(e) => e.target.value && onChange(e.target.value)}
             className="h-14 text-lg sm:text-lg"
           />
