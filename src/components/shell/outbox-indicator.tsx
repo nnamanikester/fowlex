@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
-import { useOutbox } from "@/lib/offline/outbox";
+import { type Outgoing, forgetDropped, useOutbox } from "@/lib/offline/outbox";
 import { cn } from "@/lib/utils";
 
 /** Whether the phone has a signal, as the browser sees it (true while rendering on the server). */
@@ -26,6 +26,15 @@ function useOnline() {
   );
 }
 
+const droppedTitle = (dropped: Outgoing[]) =>
+  dropped.length === 1 ? "1 save on this phone wasn't sent" : `${dropped.length} saves on this phone weren't sent`;
+const droppedDetail = (dropped: Outgoing[]) =>
+  `${dropped.length === 1 ? "It was" : "They were"} saved before Fowlex kept who saved what, so we can't tell whose ${
+    dropped.length === 1 ? "it is" : "they are"
+  }. Please record ${dropped.length === 1 ? "it" : "them"} again if ${
+    dropped.length === 1 ? "it's" : "they're"
+  } yours: ${dropped.map((d) => d.label).join("; ")}.`;
+
 /**
  * In the header: no signal, and what's waiting on this phone to be sent (it goes by itself when
  * the signal is back, or on Send now), and anything the farm's server refused. Hidden when
@@ -36,7 +45,7 @@ export function OutboxIndicator() {
   const [open, setOpen] = React.useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { queued, failed, sending, flush, dismiss } = useOutbox({
+  const { queued, failed, sending, flush, dismiss, dropped } = useOutbox({
     onSent: (sent) => {
       router.refresh();
       // The daily log says so itself for the logs it sent.
@@ -44,6 +53,17 @@ export function OutboxIndicator() {
       toast.success(sent.length === 1 ? `Sent: ${sent[0].label}.` : `${sent.length} things saved offline are sent.`);
     },
   });
+  // Saves from before the phone kept who made them: not sent, said once, so they can be redone.
+  React.useEffect(() => {
+    if (!dropped.length) return;
+    toast.warning(droppedTitle(dropped), {
+      id: "outbox-dropped",
+      description: droppedDetail(dropped),
+      duration: Infinity,
+      closeButton: true,
+    });
+    forgetDropped();
+  }, [dropped]);
   if (online && !queued.length && !failed.length) return null;
   const waiting = queued.length;
   const label = !online

@@ -22,11 +22,14 @@ const as = (role: CurrentUser["role"]): CurrentUser => ({
   access: { allFarms: true, farmIds: [] },
 });
 // The farm a request names, or a throw for no request at all (a script, a test).
-const request = vi.hoisted(() => ({ farm: undefined as string | null | undefined }));
+const request = vi.hoisted(() => ({
+  farm: undefined as string | null | undefined,
+  savedBy: {} as Record<string, string>,
+}));
 vi.mock("next/headers", () => ({
   headers: async () => {
     if (request.farm === undefined) throw new Error("outside a request");
-    return new Headers(request.farm ? { "x-fowlex-farm": request.farm } : {});
+    return new Headers({ ...(request.farm ? { "x-fowlex-farm": request.farm } : {}), ...request.savedBy });
   },
 }));
 vi.mock("@/lib/farms/options", () => ({
@@ -38,6 +41,7 @@ vi.mock("@/lib/farms/options", () => ({
 beforeEach(() => {
   session.user = null;
   request.farm = undefined;
+  request.savedBy = {};
 });
 
 describe("guards", () => {
@@ -45,6 +49,30 @@ describe("guards", () => {
     await expect(requireSession()).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     session.user = as("staff");
     expect(await requireSession()).toEqual(as("staff"));
+  });
+
+  it("requireSession: refuses a save from the phone's outbox made by someone else, or in another business", async () => {
+    session.user = as("owner");
+    request.farm = null;
+    request.savedBy = { "x-fowlex-saved-by": "a1", "x-fowlex-saved-in": "b1" };
+    expect(await requireSession()).toEqual(as("owner"));
+    request.savedBy = { "x-fowlex-saved-by": "a1", "x-fowlex-saved-in": "b2" };
+    await expect(requireSession()).rejects.toMatchObject({ status: 409, code: "saved_by_someone_else" });
+    request.savedBy = { "x-fowlex-saved-by": "a2", "x-fowlex-saved-in": "b1" };
+    await expect(requireSession()).rejects.toMatchObject({ status: 409, code: "saved_by_someone_else" });
+    // Through a route: a plain refusal, and nothing after the check runs, so nothing is written.
+    const write = vi.fn();
+    const handler = async (request: Request) => {
+      await requireSession();
+      write(request.method);
+      return NextResponse.json({ ok: true });
+    };
+    const response = await apiRoute(handler)(new Request("http://x/api/expenses", { method: "POST" }));
+    expect(response.status).toBe(409);
+    expect(write).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      error: { code: "saved_by_someone_else", message: expect.stringContaining("someone else") },
+    });
   });
 
   it("requireSession: works on the farm a request names, only when it's one of theirs", async () => {
