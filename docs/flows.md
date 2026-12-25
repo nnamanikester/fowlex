@@ -16,6 +16,12 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
 - **Rare fields sit behind "More detail"** on the confirm step (a batch, a receipt, notes, who was
   paid when they aren't a saved supplier). What a flow can't do yet opens the full form, filled in
   with the answers so far.
+- **Never promise a total before the path is chosen.** Progress says "Step 1" until the answer that
+  decides the path is given, then "Step 2 of 7" for that path, so the count never jumps.
+- **Never offer what can't be done.** A payment the business can't make (Pay now with Paystack with
+  no online payments, no owner, or no checked bank account) isn't shown at all.
+- **Say amounts the way people do.** Bags to the nearest quarter ("about 13¾ bags", "half a bag",
+  "About ¼ left"); only the words round, the stored value doesn't (`bagWords`, `bagLevelLabel`).
 - **Back keeps every answer.** Answers live in the flow's state, not in the screen.
 - **Motion is onboarding's**: CSS only, under 350ms, a fade with reduced motion
   (`src/lib/onboarding/motion.ts`, "Onboarding motion" in `globals.css`).
@@ -47,7 +53,12 @@ The list only shrinks; one that becomes a flow must come off it.
 - **Record the purchase** (the "Used but never bought" warning, `record-purchase.tsx`): first "Did
   you already record what you spent on this?"
   - Yes: choose the expense (the farm's own or shared, last 90 days, "₦10,000 · Drugs and vaccines ·
-    20 Dec"), and the item is attached to it with the quantity used and no price (below).
+    20 Dec"), and the item is attached to it with the quantity used and no price (below). The
+    expenses that fit the item come first (`fitsItem`: its category is the one that kind of stock
+    counts as, a farm's own "Vet" category for drugs, or it already bought that kind), with "Show
+    all expenses" for the rest. Each reads "₦10,000 · 24 Dec" over "Drugs and vaccines · Agro Vet
+    Store · EXP-2026-0026". Once attached: "Amprolium is now part of EXP-2026-0026 (₦10,000, drugs
+    and vaccines). Its share: ₦10,000 for 4 sachets, ₦2,500 each."
   - No: how many (the missing amount to start with), what it all cost, from whom (usually the last
     supplier), paid or still owed, the day (the day it ran short to start with), then the sentence.
     Saved as a stock purchase through the expense service, the line given as a total

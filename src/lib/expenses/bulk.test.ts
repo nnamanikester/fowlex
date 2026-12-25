@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bulkPot, shareBulk } from "./bulk";
+import { bulkPot, fitsItem, shareBulk } from "./bulk";
 import { lineTotal } from "./rules";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -86,5 +86,23 @@ describe("sharing a bulk purchase", () => {
   it("counts a line given whole at its total", () => {
     expect(lineTotal({ quantity: 3, unitCostKobo: 33_333, totalKobo: 100_000 })).toBe(100_000);
     expect(lineTotal({ quantity: 3, unitCostKobo: 33_333 })).toBe(99_999);
+  });
+
+  it("finds the expenses that look like they paid for a kind of stock", () => {
+    const e = (categoryKey: string, category: string, boughtKinds: string[] = []) => ({
+      categoryKey,
+      category,
+      boughtKinds,
+    });
+    expect(fitsItem(e("medication", "Drugs and vaccines"), "vaccine")).toBe(true);
+    expect(fitsItem(e("medication", "Drugs and vaccines"), "disinfectant")).toBe(true);
+    expect(fitsItem(e("c-1a2b", "Vet visits"), "medication")).toBe(true);
+    expect(fitsItem(e("labour", "Labour"), "medication")).toBe(false);
+    expect(fitsItem(e("feed", "Feed"), "feed")).toBe(true);
+    expect(fitsItem(e("feed", "Feed"), "medication")).toBe(false);
+    expect(fitsItem(e("other", "Other", ["medication"]), "vaccine")).toBe(true);
+    expect(fitsItem(e("fuel", "Fuel"), "fuel")).toBe(true);
+    expect(fitsItem(e("other", "Other"), "litter")).toBe(true);
+    expect(fitsItem(e("c-1a2b", "Vet visits"), "feed")).toBe(false);
   });
 });

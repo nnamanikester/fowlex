@@ -26,8 +26,8 @@ import { useLogOutbox } from "@/lib/logs/outbox";
 import {
   BAG_KG,
   type BagMark,
-  bagCount,
-  bagPart,
+  bagPartWords,
+  bagWords,
   bagsUsed,
   type Eggs,
   kgFromBags,
@@ -360,7 +360,9 @@ export function SimpleLog({
       ? "All fine: nobody sick, nobody died."
       : `${n(sick)} fell sick, ${n(deaths)} died${culls ? `, ${n(culls)} culled` : ""}.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
-    used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
+    used !== null && used >= 0
+      ? `${bagWords(used).replace(/^./, (c) => c.toUpperCase())} of feed (${n(kgFromBags(used, bagKg))} kg).`
+      : "",
     ...due
       .filter((d) => d.key in given)
       .map((d) =>
@@ -546,7 +548,7 @@ export function SimpleLog({
         </p>
       )}
 
-      <FlowProgress index={index} count={steps.length} />
+      <FlowProgress index={index} count={normal === null ? null : steps.length} />
 
       <FlowStep id={at} order={steps}>
         {at === "batch" && (
@@ -712,7 +714,7 @@ export function SimpleLog({
               </Field>
               {used !== null && used >= 0 && (
                 <p className="text-center text-lg font-semibold text-fg" aria-live="polite">
-                  Eaten: {bagCount(used)}
+                  Eaten: {bagWords(used)}
                 </p>
               )}
             </div>
@@ -1027,7 +1029,7 @@ function StoreCounts({
                   label={`How much of another bag of ${item.name} was used?`}
                   value={part[item.id] ?? 0}
                   onChange={(p) => onPart((u) => ({ ...u, [item.id]: p }))}
-                  describe={(p) => (p ? `${bagPart(p)} of a bag used` : "None of another bag")}
+                  describe={(p) => (p ? `${bagPartWords(p)} of a bag used` : "None of another bag")}
                   describedBy={a11y["aria-describedby"]}
                 />
               )}
@@ -1056,4 +1058,4 @@ const taken = (items: SupplyStock[], qty: Record<string, number>, part: Record<s
     .filter((t) => t.quantity > 0);
 /** "2 sachets Amprolium", "1 3/16 bags Wood shavings". */
 const amountOf = (item: SupplyStock, q: number) =>
-  `${item.unit === "bag" ? bagCount(q, "") : quantity(q, item.unit as Unit)} ${item.name}`;
+  `${item.unit === "bag" ? bagWords(q, "") : quantity(q, item.unit as Unit)} ${item.name}`;

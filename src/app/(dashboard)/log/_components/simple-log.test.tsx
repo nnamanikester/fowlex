@@ -187,7 +187,9 @@ describe("the simple log", () => {
     // One batch growing: it's the one, not asked.
     expect(screen.queryByRole("heading", { name: "Which batch?" })).toBeNull();
     expect(heading("Which days are you logging?")).toBeTruthy();
-    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
+    // No total promised before "Was everything normal?" decides the path.
+    expect(screen.getByText("Step 1")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     tap(/^Today/);
     expect(heading("Was everything normal today?")).toBeTruthy();
     tap(/^Yes, all fine/);
@@ -248,6 +250,24 @@ describe("the simple log", () => {
     // Again: the extras aren't asked unless asked for.
     tap("Log again");
     expect(heading("Which days are you logging?")).toBeTruthy();
+  });
+
+  it("says the feed in quarters, the way people say it, and still sends it exactly", async () => {
+    renderSimple();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    for (let i = 0; i < 13; i++) tap("One more bag");
+    fireEvent.keyDown(slider("How full was the open bag when you started?"), { key: "End" });
+    const now = slider("How much is left in the open bag now?");
+    fireEvent.keyDown(now, { key: "Home" });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(now, { key: "ArrowUp" });
+    expect(now.getAttribute("aria-valuetext")).toBe("About ¼ left");
+    expect(screen.getByText("Eaten: about 13¾ bags")).toBeTruthy();
+    next();
+    expect(screen.getByText("About 13¾ bags of feed (345.3 kg).")).toBeTruthy();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(sent[0]).toMatchObject({ feedBags: 13, bagLeftBefore: 1, bagLeft: 3 / 16 });
   });
 
   it("asks which batch when more than one is growing", () => {
@@ -374,7 +394,7 @@ describe("the simple log", () => {
     // Not asked again: yesterday's log left it half full.
     expect(screen.queryByRole("slider", { name: "How full was the open bag when you started?" })).toBeNull();
     fireEvent.keyDown(slider("How much is left in the open bag now?"), { key: "Home" });
-    expect(screen.getByText("Eaten: ½ bag")).toBeTruthy();
+    expect(screen.getByText("Eaten: half a bag")).toBeTruthy();
   });
 
   it("keeps the log on the phone when there's no signal", async () => {
@@ -495,7 +515,7 @@ describe("the simple log", () => {
     next();
     tap("No");
     next();
-    expect(screen.getByText("Also used: 2 sachets Virkon S, 1 bag Wood shavings.")).toBeTruthy();
+    expect(screen.getByText("Also used: 2 sachets Virkon S, a full bag Wood shavings.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0].supplies).toEqual([
@@ -521,11 +541,11 @@ describe("the simple log", () => {
     tap("One more bag");
     // Up three sixteenths: 3/16 of a bag besides the full one.
     for (let i = 0; i < 3; i++) fireEvent.keyDown(part, { key: "ArrowUp" });
-    expect(part.getAttribute("aria-valuetext")).toBe("3/16 of a bag used");
+    expect(part.getAttribute("aria-valuetext")).toBe("about ¼ of a bag used");
     next();
     tap("No");
     next();
-    expect(screen.getByText("Also used: 1 3/16 bags Wood shavings.")).toBeTruthy();
+    expect(screen.getByText("Also used: about 1¼ bags Wood shavings.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0].supplies).toEqual([{ itemId: shavings.id, quantity: 1.1875 }]);
@@ -547,7 +567,7 @@ describe("the simple log", () => {
     next();
     tap("No");
     next();
-    expect(screen.getByText("Also used: ½ bag Wood shavings.")).toBeTruthy();
+    expect(screen.getByText("Also used: half a bag Wood shavings.")).toBeTruthy();
   });
 
   it("asks about medicine every time, and keeps the days birds can't be sold for meat", async () => {

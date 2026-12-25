@@ -35,20 +35,27 @@ export function useFlow<S extends string>(order: readonly S[], first: S = order[
   return { at, go, next, back, index, count: order.length, order };
 }
 
-/** "Step 2 of 5" and a bar that fills as it goes (by scale, so it only composites). */
-export function FlowProgress({ index, count }: { index: number; count: number }) {
-  const share = count > 1 ? index / (count - 1) : 1;
+/**
+ * "Step 2 of 5" and a bar that fills as it goes (by scale, so it only composites). Until the answer
+ * that decides the path is given, `count` is null: it says "Step 1" and promises no total, so the
+ * count never jumps.
+ */
+export function FlowProgress({ index, count }: { index: number; count: number | null }) {
+  const share = count === null ? 0 : count > 1 ? index / (count - 1) : 1;
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-semibold text-fg-muted" aria-live="polite">
-        Step {index + 1} of {count}
+        Step {index + 1}
+        {count !== null && ` of ${count}`}
       </p>
       <div
-        role="progressbar"
-        aria-label="How far along"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(share * 100)}
+        {...(count !== null && {
+          role: "progressbar",
+          "aria-label": "How far along",
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-valuenow": Math.round(share * 100),
+        })}
         className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
       >
         <span
@@ -151,9 +158,9 @@ export function FlowSheet({
 }: {
   title: string;
   onClose: () => void;
-  /** Where it is, for the progress; omitted on the saved screen. */
+  /** Where it is, for the progress; omitted on the saved screen. `count` null until the path is chosen. */
   index?: number;
-  count?: number;
+  count?: number | null;
   /** The step showing, and the order of them all, for the direction it slides. */
   step: string;
   order: readonly string[];

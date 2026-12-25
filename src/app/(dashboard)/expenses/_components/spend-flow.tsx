@@ -204,16 +204,14 @@ export function SpendFlow({
 
   // Paying now through Paystack is for an owner, with online payments, to a saved supplier's checked account.
   const payable = canPay && online && !!supplier?.bank;
+  // Offered only when it can work: never a payment the business can't make.
   const paidOptions: Option<Paid>[] = [
-    ...(canPay && online
+    ...(payable && supplier?.bank
       ? [
           {
             value: "paystack" as const,
             title: "Pay now with Paystack",
-            detail: supplier?.bank
-              ? `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`
-              : undefined,
-            disabledReason: payable ? undefined : "Choose a saved supplier with a bank account first.",
+            detail: `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`,
             icon: <Send aria-hidden />,
           },
         ]
@@ -330,7 +328,7 @@ export function SpendFlow({
       help={<HelpLink screen="sheet:expense" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
-      count={kind ? order.length : 7}
+      count={kind ? order.length : null}
       step={flow.at}
       order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}

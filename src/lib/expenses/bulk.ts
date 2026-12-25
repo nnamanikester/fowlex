@@ -1,5 +1,6 @@
 // Safe for the browser: no model or database imports here.
-import { type Line, lineTotal } from "./rules";
+import { CATEGORY_FOR_ITEM, type Line, lineTotal } from "./rules";
+import type { Category as ItemCategory } from "@/lib/inventory/rules";
 
 /**
  * Bulk buying: "₦10,000 of drugs and vaccines" recorded as one expense, then the things it bought
@@ -48,4 +49,25 @@ export function bulkPot(e: {
 }) {
   const priced = e.lines.filter((l) => !l.bulk).reduce((n, l) => n + lineTotal(l), 0);
   return e.amountKobo - e.deliveryKobo - priced;
+}
+
+/** Words in a category's name that say it's drugs and vaccines (a farm's own "Vet" category, say). */
+const VET_WORDS = /vet|drug|medic|vaccin/i;
+
+/**
+ * Whether an expense looks like it paid for this kind of stock, so it's offered first: its category
+ * is the one a purchase of that kind counts as (CATEGORY_FOR_ITEM: drugs and vaccines for
+ * medication, vaccines and disinfectant; feed for feed…), a farm's own category named for it
+ * ("Vet"), or it already bought stock of that kind.
+ */
+export function fitsItem(
+  expense: { categoryKey: string; category: string; boughtKinds: string[] },
+  itemCategory: ItemCategory,
+) {
+  const kind = CATEGORY_FOR_ITEM[itemCategory];
+  return (
+    expense.categoryKey === kind ||
+    expense.boughtKinds.includes(kind) ||
+    (kind === "medication" && VET_WORDS.test(expense.category))
+  );
 }

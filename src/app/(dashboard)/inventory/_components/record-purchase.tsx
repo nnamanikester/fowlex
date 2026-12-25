@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { AttachableExpense } from "@/lib/expenses/attach";
+import { bulkPot, fitsItem } from "@/lib/expenses/bulk";
 import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
@@ -51,6 +52,12 @@ const PAID_WORDS: Record<Paid, string> = {
   pos: "paid by POS",
   later: "still owed",
 };
+
+/** "already split across 2 things", for an expense that already shares its amount. */
+/** "₦2,500", or "about ₦3,333.33" when it doesn't divide exactly. */
+const perUnit = (kobo: number, quantity: number) =>
+  `${Number.isInteger(kobo / quantity) ? "" : "about "}${naira(Math.round(kobo / quantity))}`;
+const splitWords = (n: number) => (n ? `already split across ${n} ${n === 1 ? "thing" : "things"}` : "");
 
 const lastMethod = (): Paid | null => {
   try {
@@ -85,7 +92,7 @@ export function RecordPurchase({
   onClose,
   onDone,
 }: {
-  item: Pick<ItemView, "id" | "name" | "unit" | "onHand" | "shortSince" | "lastBought">;
+  item: Pick<ItemView, "id" | "name" | "category" | "unit" | "onHand" | "shortSince" | "lastBought">;
   suppliers: SupplierView[];
   today: string;
   onClose: () => void;
@@ -102,6 +109,8 @@ export function RecordPurchase({
   const [already, setAlready] = React.useState<boolean | null>(null);
   const [expenses, setExpenses] = React.useState<AttachableExpense[] | null>(null);
   const [expenseId, setExpenseId] = React.useState<string | null>(null);
+  // The expenses that look like they paid for this kind of stock come first; the rest on asking.
+  const [showAll, setShowAll] = React.useState(false);
   const [count, setCount] = React.useState(missing || 1);
   const [costKobo, setCostKobo] = React.useState<number | null>(null);
   const [supplierId, setSupplierId] = React.useState<string>(usualSupplier ?? NOT_SAVED);
@@ -158,9 +167,21 @@ export function RecordPurchase({
   const chosen = expenses?.find((e) => e.id === expenseId) ?? null;
   const supplier = open.find((s) => s.id === supplierId);
   const sentence = `Bought ${what}${supplier ? ` from ${supplier.name}` : payee.trim() ? ` from ${payee.trim()}` : ""} for ${naira(costKobo ?? 0)} on ${dayWords(date, today)}, ${method ? PAID_WORDS[method] : ""}.`;
+  const fitting = (expenses ?? []).filter((e) => fitsItem(e, item.category));
+  const others = (expenses ?? []).filter((e) => !fitsItem(e, item.category));
+  // Nothing fits: everything, with no button to press first.
+  const shown = showAll || !fitting.length ? [...fitting, ...others] : fitting;
+  const attached = q(missing || count);
+  const expenseWords = (e: { number: string; amountKobo: number }, category: string) =>
+    `${e.number} (${naira(e.amountKobo)}, ${category.replace(/^./, (c) => c.toLowerCase())})`;
   const attachSentence = chosen
-    ? `Add ${q(missing || count)} of ${item.name} to ${chosen.number}, ${chosen.description || chosen.category} (${naira(chosen.amountKobo)}, ${dayWords(chosen.date, today)}).`
+    ? `${item.name} becomes part of ${expenseWords(chosen, chosen.category)}: ${attached}, with no price needed.`
     : "";
+  const attachHint = !chosen
+    ? ""
+    : chosen.bulkCount
+      ? `${naira(chosen.leftKobo)} of it is shared with the ${chosen.bulkCount === 1 ? "item" : `${chosen.bulkCount} items`} already on it, by what each usually costs.`
+      : `It takes ${chosen.leftKobo === chosen.amountKobo ? "the whole" : "what's left of the"} ${naira(chosen.leftKobo)}, ${perUnit(chosen.leftKobo, missing || count)} a ${item.unit}.`;
 
   // What stops each step going on, said on the bar once they try.
   const blocker: Partial<Record<Step, string>> = {
@@ -184,8 +205,17 @@ export function RecordPurchase({
         quantity: missing || count,
       });
       const line = expense.lines.find((l) => l.itemId === item.id && l.bulk);
+      const bulk = expense.lines.filter((l) => l.bulk);
+      const share = line?.totalKobo ?? 0;
+      const quantity = line?.quantity ?? (missing || count);
+      const eachWords = `${perUnit(share, quantity)} each`;
+      const sharing = bulk.length - 1;
       setDone({
-        sentence: `${q(missing || count)} of ${item.name} added to ${expense.number}${line?.totalKobo != null ? `: ${naira(line.totalKobo)} of its ${naira(expense.amountKobo)}` : ""}.`,
+        sentence: `${item.name} is now part of ${expenseWords(expense, chosen.category)}. Its share: ${
+          sharing
+            ? `${naira(share)} of the ${naira(bulkPot(expense))} for ${q(quantity)} (shared by usual price with ${sharing} other ${sharing === 1 ? "item" : "items"}).`
+            : `${naira(share)} for ${q(quantity)}, ${eachWords}.`
+        }`,
         offline: false,
       });
       onDone();
@@ -260,7 +290,7 @@ export function RecordPurchase({
       title={title}
       onClose={() => !busy && onClose()}
       index={flow.index}
-      count={already === null ? 3 : order.length}
+      count={already === null ? null : order.length}
       step={flow.at}
       order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
@@ -285,7 +315,14 @@ export function RecordPurchase({
       )}
 
       {flow.at === "pick" && (
-        <Question title="Which expense was it?" hint="What you spent in the last 90 days.">
+        <Question
+          title="Which expense was it?"
+          hint={
+            fitting.length && !showAll
+              ? "What you spent in the last 90 days that looks like it."
+              : "What you spent in the last 90 days."
+          }
+        >
           {expenses === null ? (
             <p className="text-base text-fg-muted" role="status">
               Finding your expenses…
@@ -294,18 +331,13 @@ export function RecordPurchase({
             <PickStep
               label="Search expenses"
               value={expenseId}
-              options={expenses.map((e) => ({
+              options={shown.map((e) => ({
                 id: e.id,
-                title: `${naira(e.amountKobo)} · ${e.category} · ${dayWords(e.date, today)}`,
-                detail: [
-                  e.description,
-                  e.payee,
-                  e.number,
-                  e.bulkCount ? `already split across ${e.bulkCount} ${e.bulkCount === 1 ? "thing" : "things"}` : "",
-                ]
+                title: `${naira(e.amountKobo)} · ${dayWords(e.date, today)}`,
+                detail: [e.category, e.payee || e.description, e.number, splitWords(e.bulkCount)]
                   .filter(Boolean)
                   .join(" · "),
-                words: e.number,
+                words: `${e.description} ${e.payee}`,
               }))}
               onPick={(id) => {
                 setExpenseId(id);
@@ -329,6 +361,11 @@ export function RecordPurchase({
               }
             />
           )}
+          {!showAll && fitting.length > 0 && others.length > 0 && (
+            <Button variant="ghost" fullWidth className="mt-3" onClick={() => setShowAll(true)}>
+              Show all expenses ({others.length} more)
+            </Button>
+          )}
         </Question>
       )}
 
@@ -336,10 +373,7 @@ export function RecordPurchase({
         <Question title="Is this right?">
           <div className="space-y-3">
             <ConfirmSentence>{attachSentence}</ConfirmSentence>
-            <p className="text-base text-fg-muted">
-              No price needed: its {naira(chosen.amountKobo)} is shared across what it bought, by what each usually
-              costs.
-            </p>
+            <p className="text-base text-fg-muted">{attachHint}</p>
           </div>
         </Question>
       )}

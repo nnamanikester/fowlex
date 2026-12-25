@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { filterExpenses } from "./filter";
-import { expenseInsights } from "./insights";
+import { expenseInsights, REST } from "./insights";
 import { periodRange } from "@/lib/analytics/period";
 
 const TODAY = "2026-11-20";
@@ -86,8 +86,18 @@ describe("expenseInsights", () => {
     const many = ["a", "b", "c", "d", "e", "f", "g"].map((k, x) => e("2026-01-10", k, (x + 1) * 100));
     const j = expenseInsights(many, [], periodRange("month", "2026-01-15"), "2026-01-15");
     expect(j.series).toHaveLength(6);
-    expect(j.series.at(-1)).toEqual({ key: "other", label: "Everything else" });
-    expect(j.months[0].other).toBe(300);
+    expect(j.series.at(-1)).toEqual({ key: REST, label: "Everything else" });
+    expect(j.months[0][REST]).toBe(300);
+  });
+
+  it("keeps the built-in Other category apart from everything else, each once", () => {
+    const many = ["other", "b", "c", "d", "e", "f", "g"].map((k, x) => e("2026-01-10", k, (7 - x) * 100));
+    const j = expenseInsights(many, [], periodRange("month", "2026-01-15"), "2026-01-15");
+    const keys = j.series.map((s) => s.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain("other");
+    expect(j.months[0].other).toBe(700);
+    expect(j.months[0][REST]).toBe(300);
     expect(j.lastMonthKobo).toBe(0);
   });
 });

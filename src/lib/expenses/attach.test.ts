@@ -167,8 +167,11 @@ describe("attaching stock used but never bought to an expense recorded first", (
       { itemId: feed.id, quantity: 20, unitCostKobo: 1_800_000, totalKobo: null, bulk: false },
       { itemId: drug.id, quantity: 4, unitCostKobo: 100_000, totalKobo: 400_000, bulk: true },
     ]);
-    // Still offered: more can share what's left.
-    expect((await attachableExpenses(owner, TODAY)).map((x) => x.id)).toContain(bought.id);
+    // Still offered: more can share what's left; it bought feed and drugs, so it fits either.
+    expect((await attachableExpenses(owner, TODAY)).find((x) => x.id === bought.id)?.boughtKinds.sort()).toEqual([
+      "feed",
+      "medication",
+    ]);
   });
 
   it("offers the farm's own and shared expenses of the last 90 days that can take it, newest first", async () => {
@@ -204,6 +207,8 @@ describe("attaching stock used but never bought to an expense recorded first", (
     expect(list[1]).toMatchObject({
       number: vet.number,
       category: "Drugs and vaccines",
+      categoryKey: "medication",
+      boughtKinds: [],
       amountKobo: 1_000_000,
       bulkCount: 0,
     });

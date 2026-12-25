@@ -22,11 +22,12 @@ const MILL = "m".repeat(24);
 const amprolium = {
   id: DRUG,
   name: "Amprolium",
+  category: "medication",
   unit: "sachet",
   onHand: -4,
   shortSince: "2026-11-20",
   lastBought: { supplierId: MILL, unitCostKobo: 150_000, date: "2026-11-10" },
-} as Pick<ItemView, "id" | "name" | "unit" | "onHand" | "shortSince" | "lastBought">;
+} as Pick<ItemView, "id" | "name" | "category" | "unit" | "onHand" | "shortSince" | "lastBought">;
 const suppliers = [
   { id: "v".repeat(24), name: "Vet shop", archived: false },
   { id: MILL, name: "Feed mill", archived: false },
@@ -38,6 +39,8 @@ const vet: AttachableExpense = {
   amountKobo: 1_000_000,
   leftKobo: 1_000_000,
   category: "Drugs and vaccines",
+  categoryKey: "medication",
+  boughtKinds: [],
   description: "Drugs from the vet",
   payee: "Dr Bello",
   bulkCount: 0,
@@ -46,6 +49,7 @@ const vet: AttachableExpense = {
 let sent: { url: string; method: string; body: Record<string, unknown> | null }[] = [];
 let attachable: AttachableExpense[] = [vet];
 let refuse: { status: number; message: string } | null = null;
+let shared = false;
 beforeEach(() => {
   sent = [];
   attachable = [vet];
@@ -67,7 +71,14 @@ beforeEach(() => {
             id: vet.id,
             number: vet.number,
             amountKobo: 1_000_000,
-            lines: [{ itemId: DRUG, quantity: 4, unitCostKobo: 250_000, totalKobo: 1_000_000, bulk: true }],
+            lines: shared
+              ? [
+                  { itemId: "b".repeat(24), quantity: 2, unitCostKobo: 100_000, totalKobo: 200_000, bulk: true },
+                  { itemId: "c".repeat(24), quantity: 2, unitCostKobo: 100_000, totalKobo: 200_000, bulk: true },
+                  { itemId: DRUG, quantity: 4, unitCostKobo: 150_000, totalKobo: 600_000, bulk: true },
+                ]
+              : [{ itemId: DRUG, quantity: 4, unitCostKobo: 250_000, totalKobo: 1_000_000, bulk: true }],
+            deliveryKobo: 0,
           }),
           { status: 200 },
         );
@@ -91,18 +102,32 @@ describe("recording the purchase of stock used but never bought", () => {
   it("asks first whether it was recorded, then attaches it to the expense chosen with no price asked", async () => {
     const { onDone } = show();
     expect(heading("Did you already record what you spent on this?")).toBeTruthy();
+    // No total until the answer decides the path.
+    expect(screen.getByText("Step 1")).toBeTruthy();
     tap(/^Yes, I recorded it/);
+    expect(screen.getByText("Step 2 of 3")).toBeTruthy();
     expect(heading("Which expense was it?")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: /^₦10,000 · Drugs and vaccines · 24 Nov/ }));
+    const option = await screen.findByRole("button", { name: /^₦10,000 · 24 Nov/ });
+    // The category once, with who was paid and the number.
+    expect(option.textContent).toContain("Drugs and vaccines · Dr Bello · EXP-2026-0004");
+    expect(option.textContent?.match(/Drugs and vaccines/g)).toHaveLength(1);
+    fireEvent.click(option);
     expect(heading("Is this right?")).toBeTruthy();
     expect(
-      screen.getByText("Add 4 sachets of Amprolium to EXP-2026-0004, Drugs from the vet (₦10,000, 24 Nov)."),
+      screen.getByText(
+        "Amprolium becomes part of EXP-2026-0004 (₦10,000, drugs and vaccines): 4 sachets, with no price needed.",
+      ),
     ).toBeTruthy();
+    expect(screen.getByText("It takes the whole ₦10,000, ₦2,500 a sachet.")).toBeTruthy();
     // Nothing asks for a price.
     expect(screen.queryByRole("textbox")).toBeNull();
     tap(/Add to this expense/);
     expect(await screen.findByRole("heading", { name: "Added" })).toBeTruthy();
-    expect(screen.getByText("4 sachets of Amprolium added to EXP-2026-0004: ₦10,000 of its ₦10,000.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Amprolium is now part of EXP-2026-0004 (₦10,000, drugs and vaccines). Its share: ₦10,000 for 4 sachets, ₦2,500 each.",
+      ),
+    ).toBeTruthy();
     expect(sent.at(-1)).toMatchObject({
       url: `/api/expenses/${vet.id}/attach`,
       method: "POST",
@@ -111,24 +136,53 @@ describe("recording the purchase of stock used but never bought", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it("searches a long list of expenses", async () => {
+  it("offers first the expenses that fit the item, the rest on asking, searchable", async () => {
     attachable = [
-      vet,
       ...[1, 2, 3, 4, 5].map((n) => ({
         ...vet,
         id: String(n).repeat(24),
         number: `EXP-2026-001${n}`,
-        category: "Rent",
+        category: n === 5 ? "Feed" : "Rent",
+        categoryKey: n === 5 ? "feed" : "rent",
+        // A feed purchase that also bought drugs fits.
+        boughtKinds: n === 5 ? ["feed", "medication"] : [],
         description: `Rent ${n}`,
+        payee: "",
+        amountKobo: 70_000,
       })),
+      vet,
     ];
     show();
     tap(/^Yes, I recorded it/);
-    const search = await screen.findByRole("searchbox", { name: "Search expenses" });
+    await screen.findByRole("button", { name: /^₦10,000 · 24 Nov/ });
+    expect(screen.getAllByRole("button", { name: /^₦700 / })).toHaveLength(1);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    tap("Show all expenses (4 more)");
+    expect(screen.getAllByRole("button", { name: /^₦700 / })).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /Show all expenses/ })).toBeNull();
+    const search = screen.getByRole("searchbox", { name: "Search expenses" });
     fireEvent.change(search, { target: { value: "vet" } });
     expect(screen.getAllByRole("button", { name: /^₦10,000 / })).toHaveLength(1);
     fireEvent.change(search, { target: { value: "goats" } });
     expect(screen.getByText("Nothing matches “goats”.")).toBeTruthy();
+  });
+
+  it("shows everything when nothing fits, and says plainly what a shared expense gives it", async () => {
+    attachable = [{ ...vet, category: "Labour", categoryKey: "labour", bulkCount: 2, leftKobo: 1_000_000 }];
+    shared = true;
+    show();
+    tap(/^Yes, I recorded it/);
+    fireEvent.click(await screen.findByRole("button", { name: /^₦10,000 · 24 Nov/ }));
+    expect(
+      screen.getByText("₦10,000 of it is shared with the 2 items already on it, by what each usually costs."),
+    ).toBeTruthy();
+    tap(/Add to this expense/);
+    expect(
+      await screen.findByText(
+        "Amprolium is now part of EXP-2026-0004 (₦10,000, labour). Its share: ₦6,000 of the ₦10,000 for 4 sachets (shared by usual price with 2 other items).",
+      ),
+    ).toBeTruthy();
+    shared = false;
   });
 
   it("offers to record what it cost when no expense can take it, and says why one was refused", async () => {
@@ -152,6 +206,7 @@ describe("recording the purchase of stock used but never bought", () => {
     const { onDone } = show();
     tap(/^No, not yet/);
     expect(heading("How many sachets were bought?")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 7")).toBeTruthy();
     // Filled in with what's missing.
     expect((screen.getByLabelText("Amprolium") as HTMLInputElement).value).toBe("4");
     tap(/^Next/);

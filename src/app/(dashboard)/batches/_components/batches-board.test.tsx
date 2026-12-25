@@ -165,6 +165,39 @@ describe("the batches list on every farm", () => {
   });
 });
 
+describe("paying for booked chicks", () => {
+  const zartech = [{ id: "h".repeat(24), name: "Zartech", chicks: true, payable: true }];
+  const book = (canPay: boolean, features?: string[]) =>
+    render(
+      <WorkspaceProvider
+        me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }}
+        batches={[]}
+        {...(features && { features: features as never })}
+      >
+        <BookChicksSheet
+          houses={HOUSES}
+          hatcheries={zartech}
+          last={null}
+          today={TODAY}
+          canPay={canPay}
+          onClose={vi.fn()}
+        />
+      </WorkspaceProvider>,
+    );
+
+  it("offers Pay now with Paystack only when it can work", () => {
+    book(true);
+    expect(screen.queryByText("Pay now with Paystack")).not.toBeNull();
+    cleanup();
+    // Not an owner, or online payments not on the plan: not offered at all.
+    book(false);
+    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
+    cleanup();
+    book(true, []);
+    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
+  });
+});
+
 describe("booking chicks while every farm is in view", () => {
   it("asks which farm, offers its houses, and sends the batch there", async () => {
     inWorkspace(

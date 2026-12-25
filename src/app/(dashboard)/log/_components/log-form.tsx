@@ -28,7 +28,7 @@ import { quantity, type Unit } from "@/lib/inventory/rules";
 import {
   BAG_KG,
   type BagMark,
-  bagCount,
+  bagWords,
   bags,
   bagsUsed,
   FEED_TYPES,
@@ -815,7 +815,7 @@ export function LogForm({
             </Field>
             {bagUse !== null && bagUse >= 0 && (
               <p className="num text-sm font-semibold text-fg sm:col-span-2" aria-live="polite">
-                Used: {bagCount(bagUse)}, {feedKg.toLocaleString("en-NG")} kg
+                Used: {bagWords(bagUse)}, {feedKg.toLocaleString("en-NG")} kg
               </p>
             )}
           </div>

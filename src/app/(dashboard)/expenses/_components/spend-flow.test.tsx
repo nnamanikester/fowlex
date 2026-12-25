@@ -4,9 +4,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SpendFlow } from "./spend-flow";
+import { SpendSheet } from "./spend-sheet";
 import { DEFAULT_CATEGORIES } from "@/lib/expenses/categories";
 import type { ItemView } from "@/lib/inventory/items";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { WorkspaceProvider } from "@/lib/workspace";
 
 vi.mock("@/lib/upload-client", () => ({
   uploadReceipt: vi.fn(async (file: File) => ({ url: "/api/uploads/r1", name: file.name })),
@@ -85,7 +87,9 @@ describe("spending money, one question at a time", () => {
   it("records a running cost: what kind, how much, who, paid, the day, then one sentence", async () => {
     const { onSaved } = show();
     expect(heading("What was it for?")).toBeTruthy();
+    expect(screen.getByText("Step 1")).toBeTruthy();
     tap(/^A running cost/);
+    expect(screen.getByText("Step 2 of 7")).toBeTruthy();
     expect(heading("What kind of cost?")).toBeTruthy();
     tap(/^Transport/);
     expect(heading("How much was spent?")).toBeTruthy();
@@ -94,8 +98,8 @@ describe("spending money, one question at a time", () => {
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1500" } });
     tap(/^Next/);
     tap(/^Okada rider/);
-    // No Paystack to someone without a bank account.
-    expect(screen.getByRole("button", { name: /^Pay now with Paystack/ }).getAttribute("aria-disabled")).toBe("true");
+    // Never offered a payment that can't be made: no Paystack to someone without a bank account.
+    expect(screen.queryByRole("button", { name: /^Pay now with Paystack/ })).toBeNull();
     tap(/^Paid in cash/);
     tap(/^Next/);
     expect(screen.getByText("Spent ₦1,500 on transport, paid to Okada rider, on 7 Dec, paid in cash.")).toBeTruthy();
@@ -150,6 +154,69 @@ describe("spending money, one question at a time", () => {
       method: "paystack",
     });
     expect(onSaved.mock.calls[0][1]).toEqual({ pay: true });
+  });
+
+  it("offers Pay now with Paystack only when it can work", () => {
+    const toPaid = () => {
+      tap(/^Stock/);
+      tap(/^Starter feed/);
+      tap(/^Next/);
+      tap("Use the usual ₦18,000");
+      tap(/^Next/);
+      tap(/^Feed mill/);
+      expect(heading("Is it paid?")).toBeTruthy();
+    };
+    const paystack = () => screen.queryByRole("button", { name: /^Pay now with Paystack/ });
+    show();
+    toPaid();
+    expect(paystack()).not.toBeNull();
+    cleanup();
+    // Not an owner: they can't send money.
+    show({ canPay: false });
+    toPaid();
+    expect(paystack()).toBeNull();
+    cleanup();
+    // Online payments not on the plan.
+    render(
+      <WorkspaceProvider me={{ id: "u", name: "Ada", email: "a@f.ng", role: "owner" }} batches={[]} features={[]}>
+        <SpendFlow
+          categories={DEFAULT_CATEGORIES}
+          suppliers={[mill]}
+          items={[feed]}
+          batches={[]}
+          today={TODAY}
+          canPay
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+          onFull={vi.fn()}
+        />
+      </WorkspaceProvider>,
+    );
+    toPaid();
+    expect(paystack()).toBeNull();
+  });
+
+  it("never offers Paystack in the full form when it can't be used", () => {
+    const sheet = (canPay: boolean) =>
+      render(
+        <SpendSheet
+          categories={DEFAULT_CATEGORIES}
+          suppliers={[mill, rider]}
+          items={[feed]}
+          batches={[]}
+          today={TODAY}
+          canPay={canPay}
+          defaults={{ kind: "stock", supplierId: rider.id }}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    sheet(true);
+    // A saved supplier with no bank account: it can't be paid through Paystack.
+    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
+    cleanup();
+    sheet(false);
+    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
   });
 
   it("starts where it's opened from: buying one item, or for a batch", () => {

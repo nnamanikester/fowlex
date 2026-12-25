@@ -5,12 +5,13 @@ import { Types } from "mongoose";
 import { bulkPot, shareBulk } from "./bulk";
 import { categoryName } from "./categories";
 import { listCategories } from "./categories-service";
-import { describeLines, LIMITS } from "./rules";
+import { CATEGORY_FOR_ITEM, describeLines, LIMITS } from "./rules";
 import { getExpense } from "./service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { addDays, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
+import type { Category as ItemCategory } from "@/lib/inventory/rules";
 import { ledger } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
 import { ExpenseModel } from "@/models/expense";
@@ -40,7 +41,11 @@ export type AttachableExpense = {
   amountKobo: number;
   /** What its bulk lines can share: the amount less what's priced already and the delivery. */
   leftKobo: number;
+  /** Its category's name, and its key. */
   category: string;
+  categoryKey: string;
+  /** The expense categories of the stock it already bought (CATEGORY_FOR_ITEM), to find the ones that fit. */
+  boughtKinds: string[];
   description: string;
   /** Who was paid: a saved supplier's name, or the name typed. */
   payee: string;
@@ -130,6 +135,13 @@ export async function attachableExpenses(actor: CurrentUser, today = lagosToday(
   ]);
   const online = new Set(paid.map(String));
   const names = new Map(suppliers.map((s) => [String(s._id), s.name]));
+  const bought = await InventoryItemModel.find(
+    { farmId: actor.farmId, _id: { $in: docs.flatMap((d) => (d.lines ?? []).map((l) => l.itemId)) } },
+    { category: 1 },
+  )
+    .setOptions({ withDeleted: true })
+    .lean();
+  const kindOf = new Map(bought.map((i) => [String(i._id), CATEGORY_FOR_ITEM[i.category as ItemCategory]]));
   return docs
     .filter((d) => !refusal(d, actor.farmId, online.has(String(d._id))))
     .slice(0, MOST)
@@ -140,6 +152,12 @@ export async function attachableExpenses(actor: CurrentUser, today = lagosToday(
       amountKobo: d.amountKobo,
       leftKobo: potOf(d),
       category: categoryName(categories, d.category),
+      categoryKey: d.category,
+      boughtKinds: [
+        ...new Set(
+          (d.lines ?? []).flatMap((l) => (kindOf.has(String(l.itemId)) ? [kindOf.get(String(l.itemId))!] : [])),
+        ),
+      ],
       description: d.description ?? "",
       payee: d.supplierId ? (names.get(String(d.supplierId)) ?? "") : (d.payeeName ?? ""),
       bulkCount: (d.lines ?? []).filter((l) => l.bulk).length,
