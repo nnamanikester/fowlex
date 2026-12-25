@@ -16,42 +16,30 @@ import { formatPhone, SUPPLIES, SUPPLY_LABELS, type SupplierInput, validateSuppl
 import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
 
-const EMPTY: SupplierInput = {
-  name: "",
-  supplies: [],
-  contactName: "",
-  phone: "",
-  email: "",
-  address: "",
-  notes: "",
-  bank: null,
-};
-
-/** Add or edit a supplier. Exported for adding one in the middle of a purchase. */
+/**
+ * Changes a supplier already saved (the full form, for fixing things), archives or deletes one. A
+ * new one is the flow (`supplier-flow.tsx`).
+ */
 export function SupplierSheet({
   supplier,
   onClose,
   onSaved,
 }: {
-  supplier: SupplierView | null;
+  supplier: SupplierView;
   onClose: () => void;
   onSaved: (message: string, saved: SupplierView) => void;
 }) {
-  const [v, setV] = React.useState<SupplierInput>(() =>
-    supplier
-      ? {
-          name: supplier.name,
-          supplies: supplier.supplies,
-          contactName: supplier.contactName,
-          phone: supplier.phone ? formatPhone(supplier.phone) : "",
-          email: supplier.email,
-          address: supplier.address,
-          notes: supplier.notes,
-          bank: supplier.bank,
-        }
-      : EMPTY,
-  );
-  const [bankState, setBankState] = React.useState<BankState>(supplier?.bank ? "found" : "empty");
+  const [v, setV] = React.useState<SupplierInput>(() => ({
+    name: supplier.name,
+    supplies: supplier.supplies,
+    contactName: supplier.contactName,
+    phone: supplier.phone ? formatPhone(supplier.phone) : "",
+    email: supplier.email,
+    address: supplier.address,
+    notes: supplier.notes,
+    bank: supplier.bank,
+  }));
+  const [bankState, setBankState] = React.useState<BankState>(supplier.bank ? "found" : "empty");
   const [submitted, setSubmitted] = React.useState(false);
   const action = useAction();
   const [deleting, setDeleting] = React.useState(false);
@@ -78,13 +66,11 @@ export function SupplierSheet({
     }
     await action.run(
       () =>
-        supplier
-          ? apiRequest<SupplierView>(`/api/suppliers/${supplier.id}`, "PATCH", {
-              ...v,
-              ...extra,
-              version: supplier.version,
-            })
-          : apiRequest<SupplierView>("/api/suppliers", "POST", v),
+        apiRequest<SupplierView>(`/api/suppliers/${supplier.id}`, "PATCH", {
+          ...v,
+          ...extra,
+          version: supplier.version,
+        }),
       {
         key: extra.archived !== undefined ? "archive" : "save",
         onSuccess: (saved) =>
@@ -93,9 +79,7 @@ export function SupplierSheet({
               ? extra.archived
                 ? `${saved.name} archived.`
                 : `${saved.name} is back.`
-              : supplier
-                ? `${saved.name} saved.`
-                : `${saved.name} added.`,
+              : `${saved.name} saved.`,
             saved,
           ),
       },
@@ -107,8 +91,8 @@ export function SupplierSheet({
       <Sheet
         open
         onClose={() => !action.busy && onClose()}
-        title={supplier ? supplier.name : "Add a supplier"}
-        subtitle={supplier ? "Edit supplier" : "Someone you buy from or pay"}
+        title={`Change ${supplier.name}`}
+        subtitle="Edit supplier"
         footer={
           <div className="space-y-2">
             <ActionFeedback action={action} />
@@ -120,30 +104,28 @@ export function SupplierSheet({
               loading={action.isPending("save")}
               disabled={action.busy}
             >
-              {supplier ? "Save changes" : "Add supplier"}
+              Save changes
             </Button>
-            {supplier && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  changes
-                  variant="ghost"
-                  loading={action.isPending("archive")}
-                  disabled={action.busy}
-                  onClick={() => void save({ archived: !supplier.archived })}
-                >
-                  <Archive /> {supplier.archived ? "Unarchive" : "Archive"}
-                </Button>
-                <Button
-                  changes
-                  variant="ghost"
-                  className="text-danger-fg"
-                  disabled={action.busy}
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 /> Delete
-                </Button>
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                changes
+                variant="ghost"
+                loading={action.isPending("archive")}
+                disabled={action.busy}
+                onClick={() => void save({ archived: !supplier.archived })}
+              >
+                <Archive /> {supplier.archived ? "Unarchive" : "Archive"}
+              </Button>
+              <Button
+                changes
+                variant="ghost"
+                className="text-danger-fg"
+                disabled={action.busy}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 /> Delete
+              </Button>
+            </div>
           </div>
         }
       >
@@ -220,7 +202,7 @@ export function SupplierSheet({
             <legend className="px-1 text-sm font-semibold text-fg">Bank account for payments</legend>
             <p className="text-sm text-fg-muted">Optional. Add it to pay them from Fowlex through Paystack.</p>
             <BankAccountField
-              value={supplier?.bank ?? null}
+              value={supplier.bank}
               onChange={(bank) => set("bank", bank)}
               onState={setBankState}
               error={action.fieldError("bank", submitted ? bankError : undefined)}
@@ -256,19 +238,17 @@ export function SupplierSheet({
           </Field>
         </form>
       </Sheet>
-      {supplier && (
-        <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Delete ${supplier.name}?`}
-          description="They leave your suppliers. Their history stays in the audit log."
-          confirmLabel="Delete supplier"
-          onConfirm={async () => {
-            await apiRequest(`/api/suppliers/${supplier.id}`, "DELETE");
-            onSaved(`${supplier.name} deleted.`, supplier);
-          }}
-        />
-      )}
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${supplier.name}?`}
+        description="They leave your suppliers. Their history stays in the audit log."
+        confirmLabel="Delete supplier"
+        onConfirm={async () => {
+          await apiRequest(`/api/suppliers/${supplier.id}`, "DELETE");
+          onSaved(`${supplier.name} deleted.`, supplier);
+        }}
+      />
     </>
   );
 }

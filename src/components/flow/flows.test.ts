@@ -19,8 +19,10 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
   "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
   "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
-  "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
-  "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
+  "app/(dashboard)/contracts/_components/contract-sheet.tsx":
+    "A contract already written: finishing or activating a draft, changing a running one (an owner approves), ending it early or deleting a draft. The full form for fixing things; a new one is the flow (contract-flow.tsx).",
+  "app/(dashboard)/customers/_components/customer-sheet.tsx":
+    "Changing a customer already saved, archiving or deleting one: the full form for fixing things. A new one is the flow (customer-flow.tsx).",
   "app/(dashboard)/expenses/_components/expense-sheet.tsx": LATER,
   "app/(dashboard)/expenses/_components/repeats-panel.tsx": LATER,
   "app/(dashboard)/expenses/_components/spend-sheet.tsx":
@@ -36,8 +38,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/inventory/[id]/_components/item-detail.tsx": LATER,
   "app/(dashboard)/inventory/[id]/_components/transfer-sheet.tsx": LATER,
   "app/(dashboard)/inventory/equipment/_components/equipment-board.tsx": LATER,
-  "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
-  "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
+  "app/(dashboard)/invoices/_components/invoice-sheet.tsx":
+    "An invoice already made: sending it, paying it (the payment flow), voiding it, and a draft's discount, due day and note before it's sent. Making one is the flow (invoice-flow.tsx).",
   "app/(dashboard)/log/_components/log-form.tsx":
     "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
@@ -50,7 +52,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/settings/farms/_components/farms-manager.tsx": LATER,
   "app/(dashboard)/settings/houses/_components/houses-manager.tsx": LATER,
   "app/(dashboard)/settings/users/_components/team-manager.tsx": LATER,
-  "app/(dashboard)/suppliers/_components/supplier-sheet.tsx": LATER,
+  "app/(dashboard)/suppliers/_components/supplier-sheet.tsx":
+    "Changing a supplier already saved (their bank account too), archiving or deleting one: the full form for fixing things. A new one is the flow (supplier-flow.tsx).",
   "components/account/my-account.tsx": LATER,
   "components/help/contact-form.tsx": LATER,
   "components/help/write-back.tsx": LATER,
@@ -114,6 +117,10 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/sales/_components/sell-now-flow.tsx",
         "app/(dashboard)/sales/_components/order-flow.tsx",
         "app/(dashboard)/invoices/_components/payments-panel.tsx",
+        "app/(dashboard)/customers/_components/customer-flow.tsx",
+        "app/(dashboard)/suppliers/_components/supplier-flow.tsx",
+        "app/(dashboard)/invoices/_components/invoice-flow.tsx",
+        "app/(dashboard)/contracts/_components/contract-flow.tsx",
       ]),
     );
   });

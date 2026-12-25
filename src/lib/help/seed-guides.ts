@@ -335,11 +335,11 @@ An owner or manager then opens [Inventory](/inventory), where the count waits un
     category: "stock",
     body: `[Suppliers](/suppliers) are the people you buy from: hatcheries, feed mills, vets, transport. Each has a page with what you bought and what you owe.
 
-1. Open [Suppliers](/suppliers) and tap **Add a supplier**.
-2. Enter the **Name** and tick what they supply, like **Day-old chicks**, **Feed** or **Drugs and vaccines**.
-3. Add a **Contact person** and **Phone** if you like.
-4. Under **Bank account for payments**, choose their bank and type the account number. The bank fills in the name.
-5. Tap **Add supplier**.
+1. Open [Suppliers](/suppliers) and tap **Add a supplier**. It asks one question at a time.
+2. Type their **name** and tap **Next**.
+3. Type their **phone number**, or leave it empty. Check the sentence and tap **Add** with their name.
+
+**More detail**, under the sentence, has what they supply (like **Day-old chicks**, **Feed** or **Drugs and vaccines**), their **bank account** to pay them through Paystack (choose the bank and type the number; the bank fills in the name), email, contact person, address and notes. You can add these later on their page too.
 
 ## Buying and paying
 
@@ -351,7 +351,7 @@ The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and h
 
 > **Tip:** Only owners send money through Paystack. Anyone else can record a purchase as owed for an owner to pay.`,
     keywords: ["suppliers", "vendors", "feed mill", "hatchery", "vet", "owe", "pay", "money", "transfer", "cash"],
-    pages: ["/suppliers"],
+    pages: ["/suppliers", "sheet:supplier"],
     roles: ["owner", "manager", "finance"],
     order: 3,
   },
@@ -476,20 +476,24 @@ You get an email for each order.
 
 ## Add a customer
 
-1. Open [Customers](/customers) and tap **Add a customer**.
-2. Enter the **Name** and choose the **Kind of customer**.
-3. Under **Paying**, tap **On delivery** or the days they have to pay, like 14 days.
-4. Set **Most they may owe** if you want a warning before an order takes them over it.
-5. Add their **Phone** and **Email** (for invoices and statements). Tap **Add customer**.
+1. Open [Customers](/customers) and tap **Add a customer**. It asks one question at a time.
+2. Type their **name** and tap **Next**.
+3. Type their **phone number**, or leave it empty. Check the sentence and tap **Add** with their name.
+
+**More detail**, under the sentence, has the kind of customer, their **Email** (for invoices and statements), the **Days they have to pay** (**On delivery**, or 7, 14 or 30 days), the **Most they may owe** (a warning before an order takes them over it), a contact person, the delivery address and notes. You can add these later on their page too.
 
 On their page, the **Statement** shows what they owed, were billed and paid. Tap **PDF** or **Email it**.
 
 ## Write a contract
 
-1. Open [Contracts](/contracts) and tap **Write a contract**.
-2. Choose the **Customer**, how it's **Priced** (per kg or per bird) and the price.
-3. Set when it **Starts** and **Ends**, the fewest birds they take and the deliveries.
-4. Attach the signed copy if you have one. Tap **Make it active**, or **Save as draft**.
+1. Open [Contracts](/contracts) and tap **Write a contract**. It asks one question at a time.
+2. Choose **Who is the contract with?** (from a customer's page, it's them already).
+3. **What price did you agree?** Your last contract's price is chosen already, marked **Usually this**, and each template is a tap. Or choose **Per kg** or **Per bird** and type it.
+4. **How often do they take birds?**: every week, every two weeks, every month, or when they order.
+5. **For how long?**: 3, 6 or 12 months from today, or **Until another day**.
+6. Check the sentence and tap **Make it active**. Not signed yet? Tap **Save it as a draft**.
+
+**More detail**, under the sentence, has the day it starts, the fewest birds they take, the days to pay each invoice, when prices can be reviewed, the signed copy, notes, and keeping the terms as a template.
 
 While it runs, the customer's orders use its price.
 
@@ -506,7 +510,7 @@ While it runs, the customer's orders use its price.
       "price per kg",
       "credit",
     ],
-    pages: ["/customers", "/contracts"],
+    pages: ["/customers", "/contracts", "sheet:customer", "sheet:contract"],
     roles: ["owner", "manager", "finance", "sales"],
     order: 3,
   },
@@ -519,14 +523,15 @@ While it runs, the customer's orders use its price.
     category: "invoices",
     body: `An invoice bills a customer for orders you've delivered. Sell now makes its own invoice for you.
 
-![The New invoice sheet with delivered orders ticked](/help/shots/new-invoice.webp)
+![Billing a customer: their delivered orders all ticked, and one sentence saying what's billed and where it's emailed](/help/shots/new-invoice.webp)
 
 ## Send an invoice
 
 1. Open [Invoices](/invoices) and tap **New invoice**.
-2. Choose the **Customer**. Their delivered orders show under **Delivered orders to bill**.
-3. Tick the orders to bill. Add a **Discount** or a **Note on the invoice** if you like.
-4. Tap **Create and send**. It's emailed to the customer with a PDF. Or tap **Save as draft** to check it first.
+2. **Who are you billing?** Only customers with delivered orders not yet billed are listed, with what's waiting. Tap one.
+3. Their orders are all ticked already. Untick any to bill later, check the sentence, and tap **Send the invoice**. It's emailed to the customer with a PDF.
+
+**More detail** has a **Discount**, the **Invoice date**, a **Note on the invoice**, and **Save it to check first, without sending**. A customer with no email yet? Tap **Save the invoice**, then add their email on their page and send it, or share the PDF.
 
 ## When they pay
 

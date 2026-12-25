@@ -10,3 +10,6 @@ export const dayWords = (day: string, today: string) => {
   const full = formatRange({ from: day, to: day });
   return day.slice(0, 4) === today.slice(0, 4) ? full.replace(/ \d{4}$/, "") : full;
 };
+
+/** A code that never breaks across lines: "INV‑2026‑0006", its hyphens non-breaking. */
+export const unbroken = (code: string) => code.replace(/-/g, "‑");
