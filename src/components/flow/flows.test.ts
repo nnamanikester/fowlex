@@ -18,7 +18,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/batches/_components/batch-sheet.tsx": LATER,
   "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
   "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
-  "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
+  "app/(dashboard)/batches/[id]/_components/health-sheet.tsx":
+    "The full form for fixing a health record already saved, or deleting it. New ones are the flow (health-flow.tsx).",
   "app/(dashboard)/contracts/_components/contract-sheet.tsx":
     "A contract already written: finishing or activating a draft, changing a running one (an owner approves), ending it early or deleting a draft. The full form for fixing things; a new one is the flow (contract-flow.tsx).",
   "app/(dashboard)/customers/_components/customer-sheet.tsx":
@@ -121,6 +122,7 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/suppliers/_components/supplier-flow.tsx",
         "app/(dashboard)/invoices/_components/invoice-flow.tsx",
         "app/(dashboard)/contracts/_components/contract-flow.tsx",
+        "app/(dashboard)/batches/[id]/_components/health-flow.tsx",
       ]),
     );
   });
