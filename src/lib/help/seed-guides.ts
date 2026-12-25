@@ -290,13 +290,34 @@ Drugs and vaccines are always recorded on one batch like this, never counted and
 
 1. Open [Inventory](/inventory). **Analytics** shows how long the feed lasts, what to reorder and what stock is worth.
 2. Tap **Stock** to see every item. Items marked **Low** are below your reorder level.
-3. To add something you already keep, tap **Add an item**. Enter its **Name** (like Starter feed), **Kind** and **Counted in** (bags, kg, bottles…).
-4. For feed in bags, fill in **Kg per bag** so daily feed in kg comes off stock.
-5. Set **Reorder below** to be warned when it runs low. Tap **Add item**.
+
+## Add an item
+
+Tap **Add an item**. Fowlex asks one thing at a time:
+
+1. **What's it called?** Type the name on the bag or box, like Starter feed, and tap **Next**.
+2. **What kind of thing is it?** Feed, drugs, vaccines, litter, fuel and so on. When the name says it, the kind is chosen already. How it's counted follows the kind: feed in 25 kg bags, vaccines in vials, diesel by the litre.
+3. Check the sentence and tap **Save**.
+
+Under **More detail** you can change how it's counted, set a reminder for when it runs low, and add a drug's withdrawal days.
+
+![Add an item: what kind of thing it is, each with how it's counted](/help/shots/add-item.webp)
+
+## What's on the shelf, what was used, and moves
+
+Tap an item to open it.
+
+- **Opening stock**: for something new to Fowlex, say how many bags are on the shelf, what they all cost, and whether it's paid. It goes into spending, so the books add up.
+- **Record usage**: how much was used and for which batch. With one batch growing, it isn't asked.
+- **Move to another farm**: which farm and how many. It moves at what it cost, so nothing is added to spending.
 
 ## When you buy more
 
-Tap **Buy stock**. Choose the supplier, the item, how many and the price, then how it was paid. The stock goes up and the cost is recorded as an expense in one step.
+Tap **Buy stock**. Choose the item, how many and what it all cost, who it came from and how it was paid. The stock goes up and the cost is recorded as an expense in one step.
+
+## Equipment
+
+Drinkers, a generator, an incubator: things that last years are under **Equipment**. Tap **Buy equipment** and say what it is, what it cost and how long it lasts (the usual for that kind is chosen already), then who it came from, how it was paid and the day. Fowlex shares its cost over those months. When it's sold or thrown away, tap it, then **Sold or scrapped**.
 
 > **Tip:** Tap an item to see every bag that came in and went out, and which batch used it.`,
     keywords: [
@@ -311,8 +332,20 @@ Tap **Buy stock**. Choose the supplier, the item, how many and the price, then h
       "inventory",
       "drugs",
       "reorder",
+      "equipment",
+      "generator",
+      "move",
+      "transfer",
+      "opening stock",
     ],
-    pages: ["/inventory"],
+    pages: [
+      "/inventory",
+      "sheet:add-item",
+      "sheet:stock-use",
+      "sheet:stock-move",
+      "sheet:equipment",
+      "sheet:equipment-sold",
+    ],
     roles: [],
     order: 1,
     popular: true,
@@ -333,13 +366,17 @@ Tap **Buy stock**. Choose the supplier, the item, how many and the price, then h
 5. Can't reach something? Tap **I can't count it now**.
 6. Check **Is this right?** and tap **Send the count**.
 
+## Count one item
+
+Open an item in [Inventory](/inventory) and tap **Count stock**. Say how many full bags there are and how full the open one is. If there are fewer than the store showed, they come off as used. If there are more, Fowlex asks where they came from: **Bought, and not recorded** (then what they all cost and whether it's paid) or **Miscounted before**.
+
 ## Putting the stock right
 
-An owner or manager then opens [Inventory](/inventory), where the count waits under **Check the count**. They see each difference and tap **Put the stock right**. Extra stock can be marked **Bought, not recorded** (with what it cost) or **Miscounted before**.
+An owner or manager then opens [Inventory](/inventory), where the count waits under **Store counts to check**. Tap it to see what differs, then **Put the stock right** or **Throw this count away**. For anything more than the store showed, say where it came from: **Bought, and not recorded** (with what it all cost and how it was paid) or **Miscounted before**. Check the sentence and save.
 
 > **Tip:** No signal in the store? The count is saved on the phone and sends by itself.`,
     keywords: ["count", "stock take", "stocktake", "bags", "sacks", "feed", "store", "shelves", "check", "missing"],
-    pages: ["/inventory/count"],
+    pages: ["/inventory/count", "sheet:stock-count", "sheet:count-check"],
     roles: ["owner", "manager", "staff"],
     order: 2,
   },
@@ -350,11 +387,11 @@ An owner or manager then opens [Inventory](/inventory), where the count waits un
     category: "stock",
     body: `[Suppliers](/suppliers) are the people you buy from: hatcheries, feed mills, vets, transport. Each has a page with what you bought and what you owe.
 
-1. Open [Suppliers](/suppliers) and tap **Add a supplier**.
-2. Enter the **Name** and tick what they supply, like **Day-old chicks**, **Feed** or **Drugs and vaccines**.
-3. Add a **Contact person** and **Phone** if you like.
-4. Under **Bank account for payments**, choose their bank and type the account number. The bank fills in the name.
-5. Tap **Add supplier**.
+1. Open [Suppliers](/suppliers) and tap **Add a supplier**. It asks one question at a time.
+2. Type their **name** and tap **Next**.
+3. Type their **phone number**, or leave it empty. Check the sentence and tap **Add** with their name.
+
+**More detail**, under the sentence, has what they supply (like **Day-old chicks**, **Feed** or **Drugs and vaccines**), their **bank account** to pay them through Paystack (choose the bank and type the number; the bank fills in the name), email, contact person, address and notes. You can add these later on their page too.
 
 ## Buying and paying
 
@@ -366,7 +403,7 @@ The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and h
 
 > **Tip:** Only owners send money through Paystack. Anyone else can record a purchase as owed for an owner to pay.`,
     keywords: ["suppliers", "vendors", "feed mill", "hatchery", "vet", "owe", "pay", "money", "transfer", "cash"],
-    pages: ["/suppliers"],
+    pages: ["/suppliers", "sheet:supplier"],
     roles: ["owner", "manager", "finance"],
     order: 3,
   },
@@ -493,20 +530,24 @@ You get an email for each order.
 
 ## Add a customer
 
-1. Open [Customers](/customers) and tap **Add a customer**.
-2. Enter the **Name** and choose the **Kind of customer**.
-3. Under **Paying**, tap **On delivery** or the days they have to pay, like 14 days.
-4. Set **Most they may owe** if you want a warning before an order takes them over it.
-5. Add their **Phone** and **Email** (for invoices and statements). Tap **Add customer**.
+1. Open [Customers](/customers) and tap **Add a customer**. It asks one question at a time.
+2. Type their **name** and tap **Next**.
+3. Type their **phone number**, or leave it empty. Check the sentence and tap **Add** with their name.
+
+**More detail**, under the sentence, has the kind of customer, their **Email** (for invoices and statements), the **Days they have to pay** (**On delivery**, or 7, 14 or 30 days), the **Most they may owe** (a warning before an order takes them over it), a contact person, the delivery address and notes. You can add these later on their page too.
 
 On their page, the **Statement** shows what they owed, were billed and paid. Tap **PDF** or **Email it**.
 
 ## Write a contract
 
-1. Open [Contracts](/contracts) and tap **Write a contract**.
-2. Choose the **Customer**, how it's **Priced** (per kg or per bird) and the price.
-3. Set when it **Starts** and **Ends**, the fewest birds they take and the deliveries.
-4. Attach the signed copy if you have one. Tap **Make it active**, or **Save as draft**.
+1. Open [Contracts](/contracts) and tap **Write a contract**. It asks one question at a time.
+2. Choose **Who is the contract with?** (from a customer's page, it's them already).
+3. **What price did you agree?** Your last contract's price is chosen already, marked **Usually this**, and each template is a tap. Or choose **Per kg** or **Per bird** and type it.
+4. **How often do they take birds?**: every week, every two weeks, every month, or when they order.
+5. **For how long?**: 3, 6 or 12 months from today, or **Until another day**.
+6. Check the sentence and tap **Make it active**. Not signed yet? Tap **Save it as a draft**.
+
+**More detail**, under the sentence, has the day it starts, the fewest birds they take, the days to pay each invoice, when prices can be reviewed, the signed copy, notes, and keeping the terms as a template.
 
 While it runs, the customer's orders use its price.
 
@@ -523,7 +564,7 @@ While it runs, the customer's orders use its price.
       "price per kg",
       "credit",
     ],
-    pages: ["/customers", "/contracts"],
+    pages: ["/customers", "/contracts", "sheet:customer", "sheet:contract"],
     roles: ["owner", "manager", "finance", "sales"],
     order: 3,
   },
@@ -536,14 +577,15 @@ While it runs, the customer's orders use its price.
     category: "invoices",
     body: `An invoice bills a customer for orders you've delivered. Sell now makes its own invoice for you.
 
-![The New invoice sheet with delivered orders ticked](/help/shots/new-invoice.webp)
+![Billing a customer: their delivered orders all ticked, and one sentence saying what's billed and where it's emailed](/help/shots/new-invoice.webp)
 
 ## Send an invoice
 
 1. Open [Invoices](/invoices) and tap **New invoice**.
-2. Choose the **Customer**. Their delivered orders show under **Delivered orders to bill**.
-3. Tick the orders to bill. Add a **Discount** or a **Note on the invoice** if you like.
-4. Tap **Create and send**. It's emailed to the customer with a PDF. Or tap **Save as draft** to check it first.
+2. **Who are you billing?** Only customers with delivered orders not yet billed are listed, with what's waiting. Tap one.
+3. Their orders are all ticked already. Untick any to bill later, check the sentence, and tap **Send the invoice**. It's emailed to the customer with a PDF.
+
+**More detail** has a **Discount**, the **Invoice date**, a **Note on the invoice**, and **Save it to check first, without sending**. A customer with no email yet? Tap **Save the invoice**, then add their email on their page and send it, or share the PDF.
 
 ## When they pay
 
@@ -675,24 +717,25 @@ Owners can tap **Change** to let finance withdraw, or to need another owner's ap
 ![The Payroll page with the button to work out this month's pay](/help/shots/payroll.webp)
 
 1. Open [Payroll](/payroll) and tap **Work out December's pay** (or the month you need).
-2. Check each line: **Pay earned**, **Advances taken back** and **To pay**.
-3. Tap a person to add a **Bonus** or a **Deduction** (with **What for**), or to leave them out this month.
-4. An owner taps **Approve ₦…**.
-5. Tap **Pay everyone through Paystack**. Check who gets paid and the charges, then tap **Send ₦…**. Each person gets one transfer from the wallet.
+2. Fowlex asks **Pay everyone as usual?** and shows each person's pay and the total.
+3. All as usual? Tap **Yes, pay everyone as usual**. Someone's pay is different? Tap **No**, tap the person, and choose **A bonus**, **Take something off** (with what it's for) or **Not paid this month**. Tap **That's everyone, next** when done.
+4. Check the sentence and tap **Approve ₦…**. Only an owner approves pay.
+5. With online payments, Fowlex then shows who gets paid and the charges. Tap **Send ₦…**: each person gets one transfer from the wallet.
 
 Anyone with **No bank account: pay in cash** is paid by hand. Payslips are emailed when paid.
 
 ## Advances
 
-1. Open [People](/people) and tap the person.
-2. Tap **Give an advance**. Enter **How much** and choose how they got it: **Cash**, **Transfer** or **Paystack**.
-3. Choose how many months it's **Paid back over**, then **Save**.
+1. Open [People](/people) and tap the person, then **Give an advance**.
+2. Type **How much**, then choose how they got it: **Cash**, **Transfer**, or **Send it now with Paystack**.
+3. Choose how many months it's paid back over, and from which month's pay.
+4. Check the sentence and tap **Save**. The day and what it's for are under **More detail**.
 
 Payroll takes it back from their pay by itself.
 
 > **Tip:** If the wallet doesn't cover everyone, top it up first. Everyone stays owed until then.`,
     keywords: ["payroll", "salary", "wages", "pay staff", "payslip", "advance", "loan", "money", "transfer", "workers"],
-    pages: ["/payroll", "sheet:pay-run"],
+    pages: ["/payroll", "sheet:pay-run", "sheet:advance"],
     roles: ["owner", "manager", "finance"],
     order: 1,
   },
@@ -704,11 +747,10 @@ Payroll takes it back from their pay by itself.
     body: `[People](/people) is everyone who works on the farm, whether or not they use Fowlex. Payroll pays them from here.
 
 1. Open [People](/people) and tap **Add someone**.
-2. Enter their **Name** and **Job**, like Farm hand.
-3. Under **Paid**, choose **Monthly**, **By the day** or **Per batch**, and enter the pay.
-4. Under **Looks after**, tick the batches they care for.
-5. Add their **Bank account for their pay**, so payroll can pay them by transfer.
-6. Add a **Phone**, **Email** (for payslips) and **Started on**. Tap **Add**.
+2. Type their **name**, then tap their job, like **Farm hand** (or type it).
+3. Type their pay and tap **A month**, **A day** or **A batch**. Paid per batch? Tap the batches they look after.
+4. Type their **phone**, or tap **No phone, next**.
+5. Check the sentence and tap **Add …** with their name. Open **More detail** first to add their **Bank account for their pay** (so payroll can pay them by transfer), **Email** (for payslips) and **Started on**.
 
 ## Attendance
 
@@ -733,7 +775,7 @@ Payroll counts the days ticked. Farm hands who sent the daily log are ticked as 
       "bank",
       "farm hand",
     ],
-    pages: ["/people"],
+    pages: ["/people", "sheet:add-person"],
     roles: ["owner", "manager", "finance"],
     order: 2,
   },

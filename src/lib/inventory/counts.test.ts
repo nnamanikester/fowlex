@@ -129,7 +129,7 @@ describe("a store count", () => {
           TODAY,
         ),
       ),
-    ).toMatchObject({ message: "Enter what one cost." });
+    ).toMatchObject({ message: "Enter what it cost." });
     expect(
       await refusal(
         applyCount(
@@ -181,6 +181,46 @@ describe("a store count", () => {
       status: 409,
       code: "decided",
     });
+  });
+
+  it("takes what the extra all cost (the check's flow asks it so), and books exactly that", async () => {
+    const { owner, staff, shavings, onHand } = await store();
+    const count = await submitCount(staff, { lines: [{ itemId: shavings.id, counted: 7 }] }, TODAY);
+    expect(
+      await refusal(
+        applyCount(
+          owner,
+          count.id,
+          { version: count.version, extras: { [shavings.id]: { extra: "bought", totalKobo: 0, paidBy: "cash" } } },
+          TODAY,
+        ),
+      ),
+    ).toMatchObject({ field: `extras.${shavings.id}`, message: "Enter what it cost." });
+    await applyCount(
+      owner,
+      count.id,
+      { version: count.version, extras: { [shavings.id]: { extra: "bought", totalKobo: 1_000_000, paidBy: "pos" } } },
+      TODAY,
+    );
+    expect(await onHand(shavings.id)).toBe(7);
+    const bought = (await listExpenses(owner.businessId)).find((e) =>
+      e.lines.some((l) => l.itemId === shavings.id && l.quantity === 3),
+    );
+    // 3 bags for ₦10,000 is ₦10,000, not 3 × ₦3,333.33.
+    expect(bought).toMatchObject({ amountKobo: 1_000_000, method: "pos" });
+  });
+
+  it("counts one item by hand with what the extra all cost", async () => {
+    const { owner, feed, onHand } = await store();
+    await recordMovement(
+      owner,
+      { itemId: feed.id, type: "count", counted: 13, extra: "bought", totalKobo: 5_500_000, paidBy: "cash" },
+      TODAY,
+    );
+    expect(await onHand(feed.id)).toBe(13);
+    expect(
+      (await listExpenses(owner.businessId)).find((e) => e.lines.some((l) => l.itemId === feed.id && l.quantity === 3)),
+    ).toMatchObject({ amountKobo: 5_500_000 });
   });
 
   it("throws a count away without changing stock, and refuses a stale or unknown one", async () => {

@@ -13,9 +13,9 @@ const movements = () => mongoose.connection.collection("stockmovements");
 const logDailyOf = async (_id: Types.ObjectId) => (await items().findOne({ _id }))!.logDaily;
 
 describe("migration: counted items", () => {
-  it("is listed after the batch guides", () => {
+  it("is listed after the store guides", () => {
     const ids = MIGRATIONS.map((m) => m.id);
-    expect(ids.indexOf("2027-01-13-counted-items")).toBeGreaterThan(ids.indexOf("2027-01-05-batch-guides"));
+    expect(ids.indexOf("2027-01-13-counted-items")).toBe(ids.indexOf("2027-01-12-store-guides") + 1);
   });
 
   it("sets items by their kind, keeps logged feed logged, and is safe to run twice", async () => {

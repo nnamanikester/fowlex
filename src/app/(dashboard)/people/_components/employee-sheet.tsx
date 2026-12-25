@@ -22,7 +22,10 @@ import { cn } from "@/lib/utils";
 export const payLine = (e: Pick<EmployeeView, "rateKobo" | "payType">) =>
   `${formatNaira(e.rateKobo)} ${PER[e.payType]}`;
 
-/** Adds someone, or edits them: pay, bank account, contact; marks them as left; gives them a login. */
+/**
+ * Changes someone already added, every detail at once: pay, bank account, contact; marks them as
+ * left; gives them a login. Adding someone is the flow (add-person-flow.tsx).
+ */
 export function EmployeeSheet({
   employee,
   batches,
@@ -31,7 +34,7 @@ export function EmployeeSheet({
   onClose,
   onSaved,
 }: {
-  employee: EmployeeView | null;
+  employee: EmployeeView;
   batches: { id: string; code: string }[];
   today: string;
   canInvite: boolean;
@@ -39,30 +42,12 @@ export function EmployeeSheet({
   /** After a save, with the person saved (when there is one). */
   onSaved: (message: string, id?: string) => void;
 }) {
-  const [v, setV] = React.useState<EmployeeInput>(
-    employee
-      ? {
-          ...employee,
-          phone: employee.phone ? formatPhone(employee.phone) : "",
-          nextOfKinPhone: employee.nextOfKinPhone ? formatPhone(employee.nextOfKinPhone) : "",
-        }
-      : {
-          name: "",
-          job: "",
-          phone: "",
-          email: "",
-          address: "",
-          nextOfKinName: "",
-          nextOfKinPhone: "",
-          startDate: today,
-          payType: "monthly",
-          rateKobo: Number.NaN,
-          batchIds: [],
-          notes: "",
-          bank: null,
-        },
-  );
-  const [bankState, setBankState] = React.useState<BankState>(employee?.bank ? "found" : "empty");
+  const [v, setV] = React.useState<EmployeeInput>({
+    ...employee,
+    phone: employee.phone ? formatPhone(employee.phone) : "",
+    nextOfKinPhone: employee.nextOfKinPhone ? formatPhone(employee.nextOfKinPhone) : "",
+  });
+  const [bankState, setBankState] = React.useState<BankState>(employee.bank ? "found" : "empty");
   const [submitted, setSubmitted] = React.useState(false);
   const action = useAction();
   const errors = validateEmployee(v, { today });
@@ -90,11 +75,8 @@ export function EmployeeSheet({
     }
     void call(
       "save",
-      () =>
-        employee
-          ? apiRequest(`/api/employees/${employee.id}`, "PATCH", { ...v, version: employee.version })
-          : apiRequest("/api/employees", "POST", v),
-      employee ? `${v.name.trim()} saved.` : `${v.name.trim()} added.`,
+      () => apiRequest(`/api/employees/${employee.id}`, "PATCH", { ...v, version: employee.version }),
+      `${v.name.trim()} saved.`,
     );
   };
 
@@ -102,53 +84,51 @@ export function EmployeeSheet({
     <Sheet
       open
       onClose={() => !action.busy && onClose()}
-      title={employee ? employee.name : "Add someone"}
-      subtitle={employee ? payLine(employee) : "Someone who works on the farm"}
+      title={`Change ${employee.name}'s details`}
+      subtitle={payLine(employee)}
       footer={
         <div className="space-y-2">
           <ActionFeedback action={action} />
           <Button size="lg" fullWidth loading={action.isPending("save")} disabled={action.busy} onClick={save}>
-            {employee ? "Save changes" : "Add"}
+            Save changes
           </Button>
-          {employee && (
-            <div className="grid grid-cols-2 gap-2">
-              {canInvite && employee.status === "active" && employee.email && !employee.hasLogin && (
-                <Button
-                  changes
-                  variant="ghost"
-                  loading={action.isPending("invite")}
-                  disabled={action.busy}
-                  onClick={() =>
-                    void call(
-                      "invite",
-                      () => apiRequest("/api/users/invites", "POST", { email: employee.email, role: "staff" }),
-                      `Invite sent to ${employee.email}: they can log the farm's days.`,
-                    )
-                  }
-                >
-                  <UserPlus /> Give a Fowlex login
-                </Button>
-              )}
+          <div className="grid grid-cols-2 gap-2">
+            {canInvite && employee.status === "active" && employee.email && !employee.hasLogin && (
               <Button
                 changes
                 variant="ghost"
-                loading={action.isPending("status")}
+                loading={action.isPending("invite")}
                 disabled={action.busy}
                 onClick={() =>
                   void call(
-                    "status",
-                    () =>
-                      apiRequest(`/api/employees/${employee.id}/status`, "POST", {
-                        status: employee.status === "active" ? "left" : "active",
-                      }),
-                    employee.status === "active" ? `${employee.name} marked as left.` : `${employee.name} is back.`,
+                    "invite",
+                    () => apiRequest("/api/users/invites", "POST", { email: employee.email, role: "staff" }),
+                    `Invite sent to ${employee.email}: they can log the farm's days.`,
                   )
                 }
               >
-                <UserCheck /> {employee.status === "active" ? "Left the farm" : "Back at work"}
+                <UserPlus /> Give a Fowlex login
               </Button>
-            </div>
-          )}
+            )}
+            <Button
+              changes
+              variant="ghost"
+              loading={action.isPending("status")}
+              disabled={action.busy}
+              onClick={() =>
+                void call(
+                  "status",
+                  () =>
+                    apiRequest(`/api/employees/${employee.id}/status`, "POST", {
+                      status: employee.status === "active" ? "left" : "active",
+                    }),
+                  employee.status === "active" ? `${employee.name} marked as left.` : `${employee.name} is back.`,
+                )
+              }
+            >
+              <UserCheck /> {employee.status === "active" ? "Left the farm" : "Back at work"}
+            </Button>
+          </div>
         </div>
       }
     >
@@ -239,7 +219,7 @@ export function EmployeeSheet({
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-line p-4">
           <legend className="px-1 text-sm font-semibold text-fg">Bank account for their pay</legend>
           <BankAccountField
-            value={employee?.bank ?? null}
+            value={employee.bank ?? null}
             onChange={(bank) => set("bank", bank)}
             onState={setBankState}
             error={submitted && bankUnfinished ? bankProblem : show("bank")}

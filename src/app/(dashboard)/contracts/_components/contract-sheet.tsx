@@ -14,7 +14,6 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
-import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { apiRequest } from "@/lib/auth/client";
 import {
   type ContractInput,
@@ -29,7 +28,7 @@ import {
   STATUS_LABELS,
   validateContract,
 } from "@/lib/contracts/rules";
-import type { ContractView, TemplateView } from "@/lib/contracts/service";
+import type { ContractView } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { uploadReceipt } from "@/lib/upload-client";
@@ -39,18 +38,13 @@ export const STATUS_TONE = { draft: "neutral", active: "success", expired: "neut
 const LENGTHS = [3, 6, 12];
 const day = (d: string) => formatRange({ from: d, to: d });
 
-type CustomerOption = { id: string; name: string; termsDays: number };
-
 /**
- * Writes or opens a contract. A new one can start from a template (one tap fills the price,
- * minimum, deliveries and terms) and is saved as a draft or made active at once. A running one
- * can be changed or ended early; an ended one is shown as it was agreed.
+ * Opens a contract already written (the full form, for fixing things): a draft is finished, made
+ * active or deleted; a running one is changed or ended early; an ended one is shown as it was
+ * agreed. A new one is the flow (`contract-flow.tsx`).
  */
 export function ContractSheet({
   contract,
-  customers,
-  customerId,
-  templates,
   today,
   canWrite,
   canApprove = false,
@@ -59,35 +53,14 @@ export function ContractSheet({
 }: {
   /** An owner: changes to an agreed contract apply at once instead of waiting for approval. */
   canApprove?: boolean;
-  contract: ContractView | null;
-  customers: CustomerOption[];
-  /** Writing one for this customer: the customer is set. */
-  customerId?: string;
-  templates: TemplateView[];
+  contract: ContractView;
   today: string;
   canWrite: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const first = customers.find((c) => c.id === customerId);
-  const [v, setV] = React.useState<ContractInput>(
-    contract ?? {
-      customerId: customerId ?? "",
-      pricing: "perKg",
-      priceKobo: Number.NaN,
-      minBirds: null,
-      minPer: "week",
-      deliveryEvery: "weekly",
-      termsDays: first?.termsDays ?? 14,
-      startDate: today,
-      endDate: endAfter(today, 12),
-      reviewOn: null,
-      notes: "",
-      document: null,
-    },
-  );
+  const [v, setV] = React.useState<ContractInput>(contract);
   const [files, setFiles] = React.useState<File[]>([]);
-  const [template, setTemplate] = React.useState<{ on: boolean; name: string }>({ on: false, name: "" });
   const [submitted, setSubmitted] = React.useState(false);
   const [confirm, setConfirm] = React.useState<"delete" | "end" | null>(null);
   const [endOn, setEndOn] = React.useState(today);
@@ -97,7 +70,7 @@ export function ContractSheet({
   const show = (f: keyof ContractInput) => action.fieldError(f, submitted ? errors[f] : undefined);
   const set = <K extends keyof ContractInput>(k: K, value: ContractInput[K]) => setV((d) => ({ ...d, [k]: value }));
 
-  const status = contract?.status ?? "draft";
+  const status = contract.status;
   const ended = status === "expired" || status === "terminated";
   const editable = canWrite && !ended;
   const months = LENGTHS.find((m) => endAfter(v.startDate, m) === v.endDate);
@@ -115,12 +88,6 @@ export function ContractSheet({
       async () => {
         const document = files[0] ? await uploadReceipt(files[0]) : v.document;
         const body = { ...v, document };
-        if (!contract)
-          return apiRequest<ContractView>("/api/contracts", "POST", {
-            ...body,
-            activate,
-            ...(template.on && template.name.trim() && { saveAsTemplate: template.name }),
-          });
         const saved = await apiRequest<ContractView>(`/api/contracts/${contract.id}`, "PATCH", {
           ...body,
           reason,
@@ -134,32 +101,25 @@ export function ContractSheet({
           onSaved(
             activate
               ? `${saved.number} is active: ${saved.customerName}'s orders use its price.`
-              : contract
-                ? saved.pendingChange?.status === "pending" && !canApprove
-                  ? `Sent to an owner: ${saved.number} keeps its terms until they approve the change.`
-                  : `${saved.number} saved.`
-                : `${saved.number} saved as a draft.`,
+              : saved.pendingChange?.status === "pending" && !canApprove
+                ? `Sent to an owner: ${saved.number} keeps its terms until they approve the change.`
+                : `${saved.number} saved.`,
           ),
       },
     );
   };
 
-  const customerName = contract?.customerName ?? customers.find((c) => c.id === v.customerId)?.name;
   return (
     <>
       <Sheet
         open
         onClose={() => !action.busy && onClose()}
-        title={contract ? `${contract.number} · ${contract.customerName}` : "Write a contract"}
+        title={`${contract.number} · ${contract.customerName}`}
         subtitle={
-          contract ? (
-            <span className="inline-flex items-center gap-2">
-              <Badge tone={STATUS_TONE[status]}>{STATUS_LABELS[status]}</Badge>
-              {day(contract.startDate)} to {day(contract.terminatedOn ?? contract.endDate)}
-            </span>
-          ) : (
-            "What you agreed with a customer"
-          )
+          <span className="inline-flex items-center gap-2">
+            <Badge tone={STATUS_TONE[status]}>{STATUS_LABELS[status]}</Badge>
+            {day(contract.startDate)} to {day(contract.terminatedOn ?? contract.endDate)}
+          </span>
         }
         footer={
           editable ? (
@@ -197,7 +157,7 @@ export function ContractSheet({
                   {canApprove ? "Save changes" : "Ask an owner to approve"}
                 </Button>
               )}
-              {contract && status === "draft" && (
+              {status === "draft" && (
                 <Button
                   changes
                   variant="ghost"
@@ -209,7 +169,7 @@ export function ContractSheet({
                   <Trash2 /> Delete draft
                 </Button>
               )}
-              {contract && status === "active" && (
+              {status === "active" && (
                 <Button changes variant="ghost" fullWidth disabled={action.busy} onClick={() => setConfirm("end")}>
                   End it early
                 </Button>
@@ -219,7 +179,7 @@ export function ContractSheet({
         }
       >
         <div className="space-y-5">
-          {contract && status === "active" && editable && (
+          {status === "active" && editable && (
             <div className="space-y-3 rounded-xl border border-brand-line bg-brand-subtle px-4 py-3">
               <p className="text-sm text-fg">
                 {canApprove
@@ -244,7 +204,7 @@ export function ContractSheet({
               This contract has ended, so it stays as it was agreed. Write a new one to keep selling on contract.
             </p>
           )}
-          {status === "active" && contract && (
+          {status === "active" && (
             <p className="rounded-xl border border-success-line bg-success-subtle px-3 py-2.5 text-sm text-fg">
               Running: {contract.customerName}&apos;s orders until {day(contract.endDate)} are priced at{" "}
               <strong>
@@ -252,67 +212,6 @@ export function ContractSheet({
               </strong>
               .
             </p>
-          )}
-
-          {!contract && !customerId && (
-            <Field id="customerId" label="Customer" error={show("customerId")}>
-              {(a11y) => (
-                <Select
-                  {...a11y}
-                  value={v.customerId}
-                  onChange={(e) => {
-                    const c = customers.find((x) => x.id === e.target.value);
-                    setV((d) => ({ ...d, customerId: e.target.value, termsDays: c?.termsDays ?? d.termsDays }));
-                  }}
-                >
-                  <option value="">Choose the customer</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
-          {!contract && customerId && customerName && (
-            <p className="text-sm text-fg-muted">
-              For <strong className="text-fg">{customerName}</strong>
-            </p>
-          )}
-
-          {!contract && templates.length > 0 && (
-            <div>
-              <p id="template-label" className="mb-1.5 text-sm font-semibold text-fg">
-                Start from a template
-              </p>
-              <div role="group" aria-labelledby="template-label" className="flex flex-wrap gap-2">
-                {templates.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() =>
-                      setV((d) => ({
-                        ...d,
-                        pricing: t.pricing,
-                        priceKobo: t.priceKobo,
-                        minBirds: t.minBirds,
-                        minPer: t.minPer,
-                        deliveryEvery: t.deliveryEvery,
-                        termsDays: t.termsDays,
-                        endDate: endAfter(d.startDate, t.months),
-                      }))
-                    }
-                    className="focus-ring min-h-10 rounded-lg border border-line px-3 text-left text-sm hover:border-line-strong hover:bg-surface-subtle"
-                  >
-                    <span className="block font-semibold text-fg">{t.name}</span>
-                    <span className="num block text-xs text-fg-muted">
-                      {formatNaira(t.priceKobo)} {PER_UNIT[t.pricing]} · {t.months} months
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
           )}
 
           <fieldset disabled={!editable} className="min-w-0 space-y-5">
@@ -505,75 +404,49 @@ export function ContractSheet({
                 />
               )}
             </Field>
-
-            {!contract && (
-              <div className="space-y-2 rounded-xl border border-dashed border-line-strong p-4">
-                <label className="flex items-center justify-between gap-3 text-sm font-semibold text-fg">
-                  Keep these terms as a template
-                  <ToggleSwitch
-                    ariaLabel="Keep these terms as a template"
-                    checked={template.on}
-                    onChange={(on) => setTemplate((t) => ({ ...t, on }))}
-                  />
-                </label>
-                {template.on && (
-                  <Input
-                    aria-label="Template name"
-                    placeholder="Lounges, weekly, per kg"
-                    maxLength={80}
-                    value={template.name}
-                    onChange={(e) => setTemplate((t) => ({ ...t, name: e.target.value }))}
-                  />
-                )}
-              </div>
-            )}
           </fieldset>
         </div>
       </Sheet>
 
-      {contract && (
-        <ConfirmDialog
-          open={confirm === "delete"}
-          onOpenChange={(open) => !open && setConfirm(null)}
-          title={`Delete ${contract.number}?`}
-          description="It's only a draft, so nothing used it. It stays in the audit log."
-          confirmLabel="Delete draft"
-          onConfirm={async () => {
-            await apiRequest(`/api/contracts/${contract.id}`, "DELETE");
-            onSaved(`${contract.number} deleted.`);
-          }}
-        />
-      )}
-      {contract && (
-        <ConfirmDialog
-          open={confirm === "end"}
-          onOpenChange={(open) => !open && setConfirm(null)}
-          title={`End ${contract.number} early?`}
-          destructive={false}
-          description={
-            <span className="block space-y-3">
-              <span className="block">
-                {contract.customerName}&apos;s orders from then on are priced without it. It stays on record.
-              </span>
-              <label className="block text-left">
-                <span className="text-xs font-semibold text-fg-muted">The last day it applied</span>
-                <Input
-                  type="date"
-                  value={endOn}
-                  min={contract.startDate}
-                  max={today}
-                  onChange={(e) => setEndOn(e.target.value)}
-                />
-              </label>
+      <ConfirmDialog
+        open={confirm === "delete"}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={`Delete ${contract.number}?`}
+        description="It's only a draft, so nothing used it. It stays in the audit log."
+        confirmLabel="Delete draft"
+        onConfirm={async () => {
+          await apiRequest(`/api/contracts/${contract.id}`, "DELETE");
+          onSaved(`${contract.number} deleted.`);
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === "end"}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={`End ${contract.number} early?`}
+        destructive={false}
+        description={
+          <span className="block space-y-3">
+            <span className="block">
+              {contract.customerName}&apos;s orders from then on are priced without it. It stays on record.
             </span>
-          }
-          confirmLabel="End contract"
-          onConfirm={async () => {
-            await apiRequest(`/api/contracts/${contract.id}/end`, "POST", { on: endOn });
-            onSaved(`${contract.number} has ended.`);
-          }}
-        />
-      )}
+            <label className="block text-left">
+              <span className="text-xs font-semibold text-fg-muted">The last day it applied</span>
+              <Input
+                type="date"
+                value={endOn}
+                min={contract.startDate}
+                max={today}
+                onChange={(e) => setEndOn(e.target.value)}
+              />
+            </label>
+          </span>
+        }
+        confirmLabel="End contract"
+        onConfirm={async () => {
+          await apiRequest(`/api/contracts/${contract.id}/end`, "POST", { on: endOn });
+          onSaved(`${contract.number} has ended.`);
+        }}
+      />
     </>
   );
 }

@@ -6,7 +6,7 @@ import { Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
 
 import { InvoiceSheet } from "./invoice-sheet";
-import { NewInvoiceSheet } from "./new-invoice-sheet";
+import { InvoiceFlow } from "./invoice-flow";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -172,7 +172,7 @@ export function InvoicesList({
         <Fab label="New invoice" icon={<Plus />} onClick={() => setOpen("new")} />
       )}
       {open === "new" ? (
-        <NewInvoiceSheet
+        <InvoiceFlow
           customers={customers}
           customerId={start?.customerId ?? customerId}
           orderIds={start?.orderIds}

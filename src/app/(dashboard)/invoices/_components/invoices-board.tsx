@@ -6,7 +6,7 @@ import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-re
 import { toast } from "sonner";
 
 import { InvoiceSheet } from "./invoice-sheet";
-import { NewInvoiceSheet } from "./new-invoice-sheet";
+import { InvoiceFlow } from "./invoice-flow";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { BreakdownBar, TrendChart } from "@/components/charts";
@@ -138,7 +138,7 @@ export function InvoicesBoard({
 
       {canWrite && customers.length > 0 && <Fab label="New invoice" icon={<Plus />} onClick={() => setOpen("new")} />}
       {open === "new" ? (
-        <NewInvoiceSheet
+        <InvoiceFlow
           customers={customers}
           customerId={start?.customerId}
           orderIds={start?.orderIds}
