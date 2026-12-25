@@ -42,9 +42,11 @@ describe("migration: the settings, team, wallet and hatchery guides", () => {
     expect(await run()).toEqual({ refreshed: 0 });
   });
 
-  it("runs after the other Phase 15 guides", () => {
+  it("runs after the batch and selling guides", () => {
     const ids = MIGRATIONS.map((m) => m.id);
-    expect(ids.at(-1)).toBe("2027-01-11-settings-guides");
-    expect(ids.indexOf("2027-01-11-settings-guides")).toBeGreaterThan(ids.indexOf("2027-01-04-selling-guides"));
+    const at = ids.indexOf("2027-01-11-settings-guides");
+    // The batch guides refresh the hatchery guide too: this runs after, so it ends as the seeds have it.
+    expect(at).toBeGreaterThan(ids.indexOf("2027-01-05-batch-guides"));
+    expect(at).toBeGreaterThan(ids.indexOf("2027-01-04-selling-guides"));
   });
 });

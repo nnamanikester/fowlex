@@ -15,9 +15,8 @@ const LATER = "Still to become a flow (Phase 15.x).";
 
 /** Screens that take data in and aren't flows yet, and why. */
 const STILL_FORMS: Record<string, string> = {
-  "app/(dashboard)/batches/_components/batch-sheet.tsx": LATER,
-  "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
-  "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
+  "app/(dashboard)/batches/_components/batch-sheet.tsx":
+    "A batch's full form: editing one, and a breeder flock with cocks behind Chicks go in's “Use the full form”.",
   "app/(dashboard)/batches/[id]/_components/health-sheet.tsx":
     "The full form for fixing a health record already saved, or deleting it. New ones are the flow (health-flow.tsx).",
   "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
@@ -28,8 +27,6 @@ const STILL_FORMS: Record<string, string> = {
     "Spend money's full form, behind the flow's “Use the full form”: several items, delivery, a new item, a bank account typed in, equipment.",
   "app/(dashboard)/forecasts/what-if/_components/what-if.tsx":
     "The what-if planner: sliders that change a plan as they move, not a record. Keeping a plan is one name box beside them.",
-  "app/(dashboard)/hatchery/_components/hatch-sheet.tsx": LATER,
-  "app/(dashboard)/hatchery/_components/settings.tsx": LATER,
   "app/(dashboard)/inventory/_components/counts-to-check.tsx": LATER,
   "app/(dashboard)/inventory/_components/inventory-board.tsx": LATER,
   "app/(dashboard)/inventory/[id]/_components/item-detail.tsx": LATER,
@@ -53,7 +50,7 @@ const STILL_FORMS: Record<string, string> = {
     "Security steps around money leaving: a withdrawal needs the PIN and an emailed code each time, the bank account and the PIN the password and a code, and an owner's approval their own PIN and code. A flow adds nothing to them.",
 };
 /** How many there are now (42 when the list started, in 15.1): it may only go down. */
-const MOST = 27;
+const MOST = 23;
 
 const SRC = join(process.cwd(), "src");
 const ROOTS = [join(SRC, "app", "(dashboard)"), join(SRC, "components")];
@@ -104,6 +101,12 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
         "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/batches/_components/chicks-flow.tsx",
+        "app/(dashboard)/batches/_components/pickup-flow.tsx",
+        "app/(dashboard)/batches/[id]/_components/close-flow.tsx",
+        "app/(dashboard)/hatchery/_components/set-eggs-flow.tsx",
+        "app/(dashboard)/hatchery/_components/candle-flow.tsx",
+        "app/(dashboard)/hatchery/_components/hatch-flow.tsx",
         "app/(dashboard)/sales/_components/sell-now-flow.tsx",
         "app/(dashboard)/sales/_components/order-flow.tsx",
         "app/(dashboard)/invoices/_components/payments-panel.tsx",
