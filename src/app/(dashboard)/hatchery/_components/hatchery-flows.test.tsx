@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CandleFlow, MoveFlow } from "./candle-flow";
 import { HatchFlow } from "./hatch-flow";
 import { SetEggsFlow } from "./set-eggs-flow";
+import { forgetHelpLinks } from "@/components/help/help-link";
 import type { SetChoices, SettingView } from "@/lib/hatchery/settings";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }));
@@ -45,6 +46,18 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      // "How this works" asks which guide explains each sheet: the hatchery guide lists them all.
+      if (url === "/api/help/screens") {
+        const guide = { slug: "hatchery", title: "Run your hatchery", summary: "" };
+        return new Response(
+          JSON.stringify({
+            screens: Object.fromEntries(
+              ["sheet:set-eggs", "sheet:candle", "sheet:move-eggs", "sheet:hatch"].map((k) => [k, guide]),
+            ),
+          }),
+          { status: 200 },
+        );
+      }
       if (init?.body) sent.push({ url, body: JSON.parse(String(init.body)) });
       return new Response(JSON.stringify(reply(url)), { status: 200 });
     }),
@@ -211,6 +224,35 @@ describe("candling and the move", () => {
     tap(/^Save the move/);
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith("S-2026-04: 545 eggs in Hatcher 1."));
     expect(sent[0].body).toEqual({ on: TODAY, lateDead: 10, hatcherId: "h".repeat(24), version: 3 });
+  });
+});
+
+describe("“How this works” on every hatchery flow", () => {
+  it("opens the hatchery guide from set eggs, candling, the move and the hatch", async () => {
+    const choices = {
+      flocks: [{ id: FLOCK, code: "B-2026-01", breed: "", days: [{ date: "2026-12-09", good: 9, left: 9 }] }],
+      incubators: [{ id: INC, name: "A", capacity: 10, room: 10 }],
+      hatchers: [],
+    };
+    for (const flow of [
+      <SetEggsFlow key="s" choices={choices} today={TODAY} start={{}} onClose={vi.fn()} onDone={vi.fn()} />,
+      <CandleFlow key="c" setting={setting()} today={TODAY} onClose={vi.fn()} onDone={vi.fn()} />,
+      <MoveFlow key="m" setting={setting()} hatchers={[]} today={TODAY} onClose={vi.fn()} onDone={vi.fn()} />,
+      <HatchFlow
+        key="h"
+        setting={setting()}
+        houses={[]}
+        canPlace={false}
+        today={TODAY}
+        onClose={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    ]) {
+      forgetHelpLinks();
+      render(flow);
+      expect(await screen.findByRole("button", { name: "How this works" })).toBeTruthy();
+      cleanup();
+    }
   });
 });
 

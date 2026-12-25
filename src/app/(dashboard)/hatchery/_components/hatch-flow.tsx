@@ -16,6 +16,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { Field } from "@/components/auth";
 import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
@@ -169,6 +170,7 @@ export function HatchFlow({
   return (
     <FlowSheet
       title={`Hatch ${setting.number}`}
+      help={<HelpLink screen="sheet:hatch" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
       count={!canPlace || to ? order.length : null}

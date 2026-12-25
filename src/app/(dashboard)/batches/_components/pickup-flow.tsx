@@ -18,6 +18,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { dayWords } from "@/lib/flows/words";
@@ -123,6 +124,7 @@ export function PickUpFlow({
   return (
     <FlowSheet
       title="Chicks picked up"
+      help={<HelpLink screen="sheet:pick-up" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
       count={ORDER.length}

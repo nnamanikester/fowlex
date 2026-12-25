@@ -13,6 +13,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { apiRequest } from "@/lib/auth/client";
 import { type ClearsTo, fertility } from "@/lib/hatchery/rules";
 import type { SettingView } from "@/lib/hatchery/settings";
@@ -79,6 +80,7 @@ export function CandleFlow({
   return (
     <FlowSheet
       title={`Candle ${setting.number}`}
+      help={<HelpLink screen="sheet:candle" />}
       onClose={() => !action.busy && onClose()}
       index={flow.index}
       count={order.length}
@@ -199,6 +201,7 @@ export function MoveFlow({
   return (
     <FlowSheet
       title={`Move ${setting.number} to hatch`}
+      help={<HelpLink screen="sheet:move-eggs" />}
       onClose={() => !action.busy && onClose()}
       index={flow.index}
       count={order.length}

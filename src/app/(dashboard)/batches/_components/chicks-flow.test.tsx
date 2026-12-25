@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChicksFlow } from "./chicks-flow";
+import { forgetHelpLinks } from "@/components/help/help-link";
 import type { BatchView } from "@/lib/batches/service";
 import { setActingFarm } from "@/lib/farms/acting";
 import type { HouseView } from "@/lib/houses/service";
@@ -76,6 +77,7 @@ const hatcheries = [
 
 let sent: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[];
 let reply: () => Response;
+let guides: Record<string, unknown> = {};
 beforeEach(() => {
   sent = [];
   window.localStorage.clear();
@@ -94,7 +96,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.startsWith("/api/help/")) return new Response(JSON.stringify({ screens: {} }), { status: 200 });
+      if (url.startsWith("/api/help/")) return new Response(JSON.stringify({ screens: guides }), { status: 200 });
       sent.push({
         url,
         headers: (init?.headers ?? {}) as Record<string, string>,
@@ -190,6 +192,15 @@ describe("chicks going in, one question at a time", () => {
     expect(sent[0].body).not.toHaveProperty("booking");
     expect(toast.success).toHaveBeenCalledWith("B-2026-09 placed: 1,000 birds in House 2.");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("opens its guide from “How this works”", async () => {
+    guides = { "sheet:chicks-in": { slug: "book-a-batch", title: "Book a new batch of chicks", summary: "" } };
+    forgetHelpLinks();
+    show();
+    expect(await screen.findByRole("button", { name: "How this works" })).toBeTruthy();
+    guides = {};
+    forgetHelpLinks();
   });
 
   it("offers a house with birds in it only when asked for", () => {

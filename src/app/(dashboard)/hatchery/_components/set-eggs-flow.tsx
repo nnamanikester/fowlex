@@ -15,6 +15,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { EmptyState } from "@/components/kit";
 import { apiRequest } from "@/lib/auth/client";
 import { dayWords } from "@/lib/flows/words";
@@ -141,7 +142,13 @@ export function SetEggsFlow({
         : null;
   if (stop)
     return (
-      <FlowSheet title="Set eggs" onClose={onClose} step="stop" order={["stop"]}>
+      <FlowSheet
+        title="Set eggs"
+        help={<HelpLink screen="sheet:set-eggs" />}
+        onClose={onClose}
+        step="stop"
+        order={["stop"]}
+      >
         <EmptyState
           icon={<Egg />}
           title={stop.title}
@@ -163,6 +170,7 @@ export function SetEggsFlow({
   return (
     <FlowSheet
       title="Set eggs"
+      help={<HelpLink screen="sheet:set-eggs" />}
       onClose={() => !action.busy && onClose()}
       index={flow.index}
       count={order.length}

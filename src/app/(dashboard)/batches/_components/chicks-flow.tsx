@@ -270,7 +270,7 @@ export function ChicksFlow({
   };
 
   const title = book ? "Book chicks" : "Chicks go in";
-  const help = book ? <HelpLink screen="sheet:book-batch" /> : undefined;
+  const help = <HelpLink screen={book ? "sheet:book-batch" : "sheet:chicks-in"} />;
 
   if (!houses.length)
     return (

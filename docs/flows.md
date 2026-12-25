@@ -95,6 +95,10 @@ The list only shrinks; one that becomes a flow must come off it.
   where the good chicks go (for someone who can place a batch), then for a new batch what they're for
   and the house. The eggs that didn't hatch are worked out (the eggs still in less the chicks) and the
   breed is the flock's (`setChoices` gives each flock's breed); both are "More detail".
+- Each of these sheets has "How this works" (`sheet:chicks-in`, `sheet:pick-up`, `sheet:close-batch`,
+  `sheet:set-eggs`, `sheet:candle`, `sheet:move-eggs`, `sheet:hatch`, and `sheet:book-batch`), listed
+  by the book-a-batch, follow-a-batch and hatchery guides; migration `2027-01-05-batch-guides`
+  refreshes those guides where staff haven't edited them.
 
 ## Bulk purchases: attaching stock to an expense
 

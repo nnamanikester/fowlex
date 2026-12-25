@@ -6,6 +6,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmSentence, DayStep, FlowBar, FlowSheet, nextAction, Question, useFlow } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { LinkButton } from "@/components/ui/button";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import type { BatchView } from "@/lib/batches/service";
@@ -58,9 +59,10 @@ export function CloseFlow({
   };
 
   const title = `Close ${b.code}`;
+  const help = <HelpLink screen="sheet:close-batch" />;
   if (missing > 0)
     return (
-      <FlowSheet title={title} onClose={onClose} step="missing" order={["missing"]}>
+      <FlowSheet title={title} help={help} onClose={onClose} step="missing" order={["missing"]}>
         <Question
           title={`${birds(missing)} ${missing === 1 ? "isn't" : "aren't"} accounted for`}
           hint={`Every bird placed has to be logged as dead, culled or sold before ${b.code} can close.`}
@@ -94,6 +96,7 @@ export function CloseFlow({
   return (
     <FlowSheet
       title={title}
+      help={help}
       onClose={() => !busy && onClose()}
       index={flow.index}
       count={order.length}

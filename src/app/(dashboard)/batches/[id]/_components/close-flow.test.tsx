@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CloseFlow } from "./close-flow";
+import { forgetHelpLinks } from "@/components/help/help-link";
 import type { BatchView } from "@/lib/batches/service";
 
 const refresh = vi.fn();
@@ -34,7 +35,17 @@ beforeEach(() => {
   sent = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      // "How this works" asks which guide explains the sheet.
+      if (url === "/api/help/screens")
+        return new Response(
+          JSON.stringify({
+            screens: {
+              "sheet:close-batch": { slug: "follow-a-batch", title: "See how a batch is doing", summary: "" },
+            },
+          }),
+          { status: 200 },
+        );
       sent.push(JSON.parse(String(init?.body)));
       return new Response("{}", { status: 200 });
     }),
@@ -65,6 +76,12 @@ describe("closing a batch", () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent[0]).toEqual({ closedOn: "2026-12-09", version: 4 });
     expect(toast.success).toHaveBeenCalledWith("B-2026-05 is closed. House 2 can rest now.");
+  });
+
+  it("opens its guide from “How this works”", async () => {
+    forgetHelpLinks();
+    render(<CloseFlow batch={batch(0)} lastRecord={TODAY} today={TODAY} canLog onClose={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "How this works" })).toBeTruthy();
   });
 
   it("doesn't ask the day when the last record is today's", () => {
