@@ -158,6 +158,9 @@ How it works: `docs/errors-and-uptime.md`, `docs/operations.md`.
 
 - Passkeys' relying party is the request's host, never a fixed domain, and the origin must be
   exactly the request's.
+- Owners and finance (`TWO_STEP_ROLES`) must have two-step sign-in: never let them past the
+  7-day grace without it (`TwoStepGate`, and `requireSession` refuses all but `/api/account` and
+  `/api/auth` once it's due).
 - Account routes (`/api/account/*`) use `requireSelf` and are refused on support visits.
 - Password resets and invite accepts go through two-step; wrong codes count with wrong passwords.
 - A console password is never reset by email.
@@ -173,6 +176,14 @@ How it works: `docs/auth.md`.
 - The proxy refuses a change whose `Origin` isn't its own host.
 
 How it works: `docs/security.md`, `docs/security-review.md`.
+
+## Copy
+
+- Never write Nigeria into copy, on the site or in the app: no "Nigerian farms", "made for here",
+  "Lagos" or the like. Name the country only where it's legal or factual: company registration,
+  currency, phone format, the states list.
+
+How the site's copy reads: `docs/marketing-site.md`.
 
 ## Marketing site
 
