@@ -17,7 +17,8 @@ const LATER = "Still to become a flow (Phase 15.x).";
 const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/batches/_components/batch-sheet.tsx":
     "A batch's full form: editing one, and a breeder flock with cocks behind Chicks go in's “Use the full form”. Still to become a flow (Phase 15.x).",
-  "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
+  "app/(dashboard)/batches/[id]/_components/health-sheet.tsx":
+    "The full form for fixing a health record already saved, or deleting it. New ones are the flow (health-flow.tsx).",
   "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
   "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
   "app/(dashboard)/expenses/_components/expense-sheet.tsx": LATER,
@@ -116,6 +117,7 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/hatchery/_components/set-eggs-flow.tsx",
         "app/(dashboard)/hatchery/_components/candle-flow.tsx",
         "app/(dashboard)/hatchery/_components/hatch-flow.tsx",
+        "app/(dashboard)/batches/[id]/_components/health-flow.tsx",
       ]),
     );
   });

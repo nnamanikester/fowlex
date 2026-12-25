@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Queued, useLogOutbox } from "./outbox";
+import { setOutboxOwner } from "@/lib/offline/outbox";
 
 const item = (n: number): Queued => ({
   requestId: `req-000${n}-abcd`,
@@ -12,7 +13,12 @@ const item = (n: number): Queued => ({
 });
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 
-beforeEach(() => window.localStorage.clear());
+const OWNER = { accountId: "acc-1", businessId: "biz-1", farmId: "farm-1" };
+beforeEach(() => {
+  setOutboxOwner(null);
+  window.localStorage.clear();
+  setOutboxOwner(OWNER);
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe("useLogOutbox", () => {
@@ -37,7 +43,8 @@ describe("useLogOutbox", () => {
   });
 
   it("sends what an earlier visit left, in order", async () => {
-    window.localStorage.setItem("fowlex_log_outbox", JSON.stringify([item(1), item(2)]));
+    const theirs = (q: Queued) => ({ ...q, url: "/api/logs", accountId: "acc-1", businessId: "biz-1" });
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([theirs(item(1)), theirs(item(2))]));
     const fetch = vi.fn(async () => answer(201));
     vi.stubGlobal("fetch", fetch);
     const onSent = vi.fn();
