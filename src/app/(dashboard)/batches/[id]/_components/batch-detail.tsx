@@ -18,10 +18,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { CloseSheet } from "./close-sheet";
+import { CloseFlow } from "./close-flow";
 import { BreakEvenPanel } from "./break-even";
 import { ChicksExpense, CostsTab } from "./costs-tab";
-import { PickUpSheet } from "../../_components/book-chicks";
+import { PickUpFlow } from "../../_components/pickup-flow";
 import { HealthTab, type StockChoice } from "./health-tab";
 import { BatchSheet } from "../../_components/batch-sheet";
 import { PHASE_TONE } from "../../_components/batches-board";
@@ -429,9 +429,9 @@ export function BatchDetail({
         />
       )}
 
-      {pickingUp && <PickUpSheet batch={b} houses={houses} today={today} onClose={() => setPickingUp(false)} />}
+      {pickingUp && <PickUpFlow batch={b} houses={houses} today={today} onClose={() => setPickingUp(false)} />}
       {closing && (
-        <CloseSheet
+        <CloseFlow
           batch={b}
           lastRecord={[b.placedOn, ...logs.map((l) => l.endDate ?? l.date), ...health.map((e) => e.date)]
             .sort()

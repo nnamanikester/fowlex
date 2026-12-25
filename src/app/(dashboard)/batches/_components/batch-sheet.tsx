@@ -74,7 +74,9 @@ const newRequestId = () =>
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
- * Places a new batch or edits one, in a bottom sheet on phones. Warnings the server raises (over
+ * The full form: edits a batch, or places a new one when the Chicks go in flow (`chicks-flow.tsx`)
+ * hands over for what it doesn't ask (a breeder flock with cocks), with its answers in `defaults`.
+ * In a bottom sheet on phones. Warnings the server raises (over
  * capacity, a resting house…) show inside the sheet to confirm. A retried submission carries the
  * same request id, so a double tap or a dropped connection never creates two batches.
  */
@@ -90,7 +92,10 @@ export function BatchSheet({
   batch,
   canManageHouses,
   hatcheries = [],
+  defaults,
 }: {
+  /** A new batch's answers so far, from the Chicks go in flow. */
+  defaults?: Partial<BatchInput>;
   /** Saved suppliers to pick the hatchery from (chick sellers first). */
   hatcheries?: { id: string; name: string; chicks: boolean }[];
   open: boolean;
@@ -171,6 +176,7 @@ export function BatchSheet({
         cocks: 0,
         pricePerCockKobo: 0,
         notes: "",
+        ...defaults,
       };
 
   const submit = async (values: BatchInput, confirm: boolean) => {

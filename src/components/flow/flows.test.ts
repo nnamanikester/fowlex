@@ -15,9 +15,8 @@ const LATER = "Still to become a flow (Phase 15.x).";
 
 /** Screens that take data in and aren't flows yet, and why. */
 const STILL_FORMS: Record<string, string> = {
-  "app/(dashboard)/batches/_components/batch-sheet.tsx": LATER,
-  "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
-  "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
+  "app/(dashboard)/batches/_components/batch-sheet.tsx":
+    "A batch's full form: editing one, and a breeder flock with cocks behind Chicks go in's “Use the full form”. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
   "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
   "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
@@ -28,9 +27,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/expenses/categories/_components/categories-board.tsx": LATER,
   "app/(dashboard)/expenses/check/_components/money-check.tsx": LATER,
   "app/(dashboard)/forecasts/what-if/_components/what-if.tsx": LATER,
-  "app/(dashboard)/hatchery/_components/hatch-sheet.tsx": LATER,
-  "app/(dashboard)/hatchery/_components/incubators.tsx": LATER,
-  "app/(dashboard)/hatchery/_components/settings.tsx": LATER,
+  "app/(dashboard)/hatchery/_components/incubators.tsx":
+    "Adding or changing an incubator: set up once, like a house, so it goes with the farm's settings (Phase 15.9).",
   "app/(dashboard)/inventory/_components/counts-to-check.tsx": LATER,
   "app/(dashboard)/inventory/_components/inventory-board.tsx": LATER,
   "app/(dashboard)/inventory/[id]/_components/item-detail.tsx": LATER,
@@ -112,6 +110,12 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
         "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/batches/_components/chicks-flow.tsx",
+        "app/(dashboard)/batches/_components/pickup-flow.tsx",
+        "app/(dashboard)/batches/[id]/_components/close-flow.tsx",
+        "app/(dashboard)/hatchery/_components/set-eggs-flow.tsx",
+        "app/(dashboard)/hatchery/_components/candle-flow.tsx",
+        "app/(dashboard)/hatchery/_components/hatch-flow.tsx",
       ]),
     );
   });
