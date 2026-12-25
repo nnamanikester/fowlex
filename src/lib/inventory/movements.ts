@@ -103,6 +103,20 @@ const bad = (field: string, message: string) => new HttpError(400, "invalid_move
 export const OPENING_PAYMENTS = ["cash", "transfer", "pos", "later"] as const;
 type OpeningPayment = (typeof OPENING_PAYMENTS)[number];
 
+/**
+ * What stock bought cost, as a purchase line's price: what it all cost (`totalKobo`, as the guided
+ * flows ask it) or what one cost (`unitCostKobo`), at least `least` kobo. Null when neither is given
+ * as whole kobo.
+ */
+export function costOf(input: Record<string, unknown>, quantity: number, least: number) {
+  const ok = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= least;
+  if (input.totalKobo !== undefined && input.totalKobo !== null)
+    return ok(input.totalKobo)
+      ? { totalKobo: input.totalKobo, unitCostKobo: Math.floor(input.totalKobo / quantity + 0.5) }
+      : null;
+  return ok(input.unitCostKobo) ? { unitCostKobo: input.unitCostKobo } : null;
+}
+
 export async function recordMovement(
   actor: CurrentUser,
   input: Record<string, unknown>,
@@ -126,9 +140,8 @@ export async function recordMovement(
   let batchId: Types.ObjectId | null = null;
   if (type === "opening") {
     if (!positive(amount)) throw bad("quantity", "Enter how many are on hand.");
-    const cost = input.unitCostKobo;
-    if (typeof cost !== "number" || !Number.isInteger(cost) || cost < 0)
-      throw bad("unitCostKobo", "Enter what one cost, so its value is known.");
+    const cost = costOf(input, amount, 0);
+    if (!cost) throw bad("unitCostKobo", "Enter what one cost, so its value is known.");
     // Stock on hand was bought with money: it's recorded as the purchase it was, so it shows in
     // spending (paid, or owed to whoever sold it) and the books add up.
     const method = input.paidBy;
@@ -138,7 +151,7 @@ export async function recordMovement(
       actor,
       {
         date,
-        lines: [{ itemId: String(item._id), quantity: amount, unitCostKobo: cost }],
+        lines: [{ itemId: String(item._id), quantity: amount, ...cost }],
         method,
         supplierId: input.supplierId || null,
         notes: notes || "Stock on hand when it was first recorded",
@@ -173,16 +186,15 @@ export async function recordMovement(
       if (input.extra !== "bought" && input.extra !== "miscounted")
         throw bad("extra", "Say where the extra came from: bought, or miscounted before.");
       if (input.extra === "bought") {
-        const cost = input.unitCostKobo;
-        if (typeof cost !== "number" || !Number.isInteger(cost) || cost <= 0)
-          throw bad("unitCostKobo", "Enter what one cost.");
+        const cost = costOf(input, quantity, 1);
+        if (!cost) throw bad("unitCostKobo", "Enter what it cost.");
         if (!OPENING_PAYMENTS.includes(input.paidBy as OpeningPayment))
           throw bad("paidBy", "Choose how it was paid, or that it's still owed.");
         const { expense } = await createExpense(
           actor,
           {
             date,
-            lines: [{ itemId: String(item._id), quantity, unitCostKobo: cost }],
+            lines: [{ itemId: String(item._id), quantity, ...cost }],
             method: input.paidBy,
             notes: notes || `Found in a count of ${formatQuantity(counted, item.unit)}: bought, not recorded then`,
           },

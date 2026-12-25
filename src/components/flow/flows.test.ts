@@ -31,11 +31,10 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/hatchery/_components/hatch-sheet.tsx": LATER,
   "app/(dashboard)/hatchery/_components/incubators.tsx": LATER,
   "app/(dashboard)/hatchery/_components/settings.tsx": LATER,
-  "app/(dashboard)/inventory/_components/counts-to-check.tsx": LATER,
-  "app/(dashboard)/inventory/_components/inventory-board.tsx": LATER,
-  "app/(dashboard)/inventory/[id]/_components/item-detail.tsx": LATER,
-  "app/(dashboard)/inventory/[id]/_components/transfer-sheet.tsx": LATER,
-  "app/(dashboard)/inventory/equipment/_components/equipment-board.tsx": LATER,
+  "app/(dashboard)/inventory/_components/item-sheet.tsx":
+    "Fixing an item already in the store, archiving or deleting it: the full form stays for putting things right. New items are the flow (add-item-flow.tsx).",
+  "app/(dashboard)/inventory/equipment/_components/asset-sheet.tsx":
+    "Fixing equipment already recorded, or deleting it: the full form stays for putting things right. New equipment and sold or scrapped are flows (equipment-flow.tsx, dispose-flow.tsx).",
   "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
   "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
   "app/(dashboard)/invoices/_components/payments-panel.tsx": LATER,
@@ -112,6 +111,13 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
         "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/inventory/_components/add-item-flow.tsx",
+        "app/(dashboard)/inventory/_components/counts-to-check.tsx",
+        "app/(dashboard)/inventory/[id]/_components/count-flow.tsx",
+        "app/(dashboard)/inventory/[id]/_components/use-flow.tsx",
+        "app/(dashboard)/inventory/[id]/_components/move-flow.tsx",
+        "app/(dashboard)/inventory/equipment/_components/equipment-flow.tsx",
+        "app/(dashboard)/inventory/equipment/_components/dispose-flow.tsx",
       ]),
     );
   });

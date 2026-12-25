@@ -31,6 +31,9 @@ export async function addEquipment(
       description: name,
       amountKobo: input.costKobo,
       method: input.paidBy,
+      // Who it was bought from: a saved supplier, or a name.
+      supplierId: typeof input.supplierId === "string" && input.supplierId ? input.supplierId : null,
+      payeeName: typeof input.payeeName === "string" ? input.payeeName.trim() : "",
       notes: typeof input.notes === "string" ? input.notes : "",
       asset: {
         name,

@@ -3,7 +3,8 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ItemSheet } from "./inventory-board";
+import { ItemSheet } from "./item-sheet";
+import type { ItemView } from "@/lib/inventory/items";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -25,17 +26,26 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false;
 };
 
-const drug = {
+const drug: ItemView = {
+  id: "i".repeat(24),
+  version: 3,
   name: "Tylosin",
   category: "medication",
   unit: "bottle",
   unitKg: null,
   reorderLevel: null,
   notes: "",
-} as const;
+  archived: false,
+  low: false,
+  onHand: 2,
+  valueKobo: 0,
+  avgCostKobo: null,
+  shortSince: null,
+};
 
+/** Fixing an item already in the store: the full form, every field at once. */
 describe("a stock item's withdrawal period", () => {
-  it("is asked for drugs and vaccines only, and sent with the item", async () => {
+  it("is asked for drugs and vaccines only, and saved with the item", async () => {
     const sent: unknown[] = [];
     vi.stubGlobal(
       "fetch",
@@ -49,9 +59,10 @@ describe("a stock item's withdrawal period", () => {
     const days = screen.getByLabelText("Days before birds can be sold for meat");
     fireEvent.change(days, { target: { value: "7 days" } });
     expect((days as HTMLInputElement).value).toBe("7");
-    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Tylosin added."));
-    expect(sent[0]).toMatchObject({ name: "Tylosin", withdrawalDays: 7 });
+    expect(screen.getByRole("dialog").textContent).toContain("Change Tylosin");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Tylosin saved."));
+    expect(sent[0]).toMatchObject({ name: "Tylosin", withdrawalDays: 7, version: 3 });
     cleanup();
 
     render(

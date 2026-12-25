@@ -99,23 +99,22 @@ describe("stock on every farm", () => {
     show();
     fireEvent.click(screen.getAllByRole("button", { name: /Add item/ })[0]);
     const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "Which farm's store is it for?" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: /South site/ }));
     fireEvent.change(within(sheet).getByLabelText("Name"), { target: { value: "Litter" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Add item" }));
-    expect(await within(sheet).findByText("Choose which farm this is for.")).toBeTruthy();
-    expect(sent).toHaveLength(0);
-
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Farm" }));
-    fireEvent.click(screen.getByRole("option", { name: /South site/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: "Add item" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ url: "/api/inventory/items", body: { name: "Litter" } });
+    expect(sent[0]).toMatchObject({ url: "/api/inventory/items", body: { name: "Litter", category: "litter" } });
     expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("on one farm, doesn't ask or say whose", () => {
     show(false);
     expect(screen.queryByText(/North site/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /Add item/ })[0]);
-    expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Farm" })).toBeNull();
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "What's it called?" })).toBeTruthy();
   });
 });

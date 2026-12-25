@@ -1,0 +1,312 @@
+"use client";
+
+import * as React from "react";
+import { CircleCheck } from "lucide-react";
+
+import { UNIT_LABELS } from "./item-sheet";
+import { Field } from "@/components/auth";
+import {
+  ChoiceStep,
+  ConfirmSentence,
+  FlowBar,
+  FlowDone,
+  FlowSheet,
+  MoreDetail,
+  nextAction,
+  PickStep,
+  Question,
+  useFlow,
+} from "@/components/flow";
+import { useFarmChoice } from "@/components/farm-choice";
+import { Button, LinkButton } from "@/components/ui/button";
+import { DecimalInput } from "@/components/ui/decimal-input";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { ADD_KINDS, addSentence, countedIn, KIND_DETAIL, kindOf, unitFor } from "@/lib/inventory/flow";
+import type { ItemView } from "@/lib/inventory/items";
+import {
+  type Category,
+  CATEGORY_LABELS,
+  type ItemInput,
+  LIMITS,
+  type Unit,
+  UNITS,
+  unitsOf,
+  validateItem,
+  WITHDRAWAL_CATEGORIES,
+} from "@/lib/inventory/rules";
+
+type Step = "farm" | "name" | "kind" | "confirm";
+
+/**
+ * Adding something to the store, one question a screen (docs/flows.md): its name, what kind it is
+ * (the unit follows the kind: feed in 25 kg bags, vaccines in vials), then the sentence and Save.
+ * While every farm is in view it first asks whose store it goes in. How it's counted, a reorder
+ * level, a drug's withdrawal days and notes are "More detail".
+ */
+export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const whose = useFarmChoice();
+  const [name, setName] = React.useState("");
+  const [kind, setKind] = React.useState<Category | null>(null);
+  // How it's counted follows the kind unless they change it under "More detail".
+  const [counted, setCounted] = React.useState<Pick<ItemInput, "unit" | "unitKg"> | null>(null);
+  const [reorderLevel, setReorderLevel] = React.useState<number | null>(null);
+  const [withdrawalDays, setWithdrawalDays] = React.useState<number | null>(null);
+  const [notes, setNotes] = React.useState("");
+  const [tried, setTried] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [added, setAdded] = React.useState<ItemView | null>(null);
+
+  const order: Step[] = [...(whose.asks ? (["farm"] as const) : []), "name", "kind", "confirm"];
+  const flow = useFlow(order);
+  const go = (step: Step) => {
+    setTried(false);
+    setFailure(null);
+    flow.go(step);
+  };
+  const back = flow.back
+    ? () => {
+        setTried(false);
+        setFailure(null);
+        flow.back!();
+      }
+    : null;
+
+  const unit = counted ?? unitFor(kind ?? "other", name);
+  const item: ItemInput = {
+    name: name.trim().replace(/\s+/g, " "),
+    category: kind ?? "other",
+    ...unit,
+    reorderLevel,
+    withdrawalDays: kind && WITHDRAWAL_CATEGORIES.includes(kind) ? withdrawalDays : null,
+    notes: notes.trim(),
+  };
+  const errors = validateItem(item);
+  const blocker: Partial<Record<Step, string>> = {
+    farm: whose.missing,
+    name: errors.name,
+  };
+  const next = () => {
+    setTried(true);
+    if (blocker[flow.at]) return;
+    // The kind the name says it is is chosen already, one tap to change.
+    if (flow.at === "name" && !kind) setKind(kindOf(item.name));
+    go(order[flow.index + 1]);
+  };
+
+  const save = async () => {
+    const [field] = Object.keys(errors);
+    if (field) {
+      setFailure({ status: 400, code: "invalid", message: errors[field as keyof ItemInput]!, field });
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      const made = await apiRequest<ItemView>(
+        "/api/inventory/items",
+        "POST",
+        item,
+        whose.asks ? { farm: whose.farm } : undefined,
+      );
+      setAdded(made);
+      onAdded();
+    } catch (e) {
+      const problem = asProblem(e);
+      setFailure(problem);
+      // A name the store already has: back to the name, saying so.
+      if (problem.field === "name") flow.go("name");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = "Add an item";
+  if (added)
+    return (
+      <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
+        <FlowDone
+          title="Added"
+          actions={
+            <div className="grid gap-3">
+              <LinkButton size="lg" fullWidth href={`/inventory/${added.id}`}>
+                Say how much there is
+              </LinkButton>
+              <Button size="lg" variant="secondary" fullWidth onClick={onClose}>
+                Done
+              </Button>
+            </div>
+          }
+        >
+          <ConfirmSentence>
+            {added.name} is in the store, with nothing in stock yet. Buy some, or say what&apos;s on the shelf now.
+          </ConfirmSentence>
+        </FlowDone>
+      </FlowSheet>
+    );
+
+  const problem = failure?.message ?? (tried ? blocker[flow.at] : undefined);
+  const primary =
+    flow.at === "confirm"
+      ? { label: "Save", onClick: () => void save(), loading: busy, icon: <CircleCheck /> }
+      : flow.at === "name" || (flow.at === "kind" && kind)
+        ? nextAction(next)
+        : null;
+
+  return (
+    <FlowSheet
+      title={title}
+      onClose={() => !busy && onClose()}
+      index={flow.index}
+      count={order.length}
+      step={flow.at}
+      order={order}
+      bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
+    >
+      {flow.at === "farm" && (
+        <Question title="Which farm's store is it for?">
+          <PickStep
+            label="Search farms"
+            value={whose.farmId || null}
+            options={whose.farms.map((f) => ({ id: f.id, title: f.name }))}
+            onPick={(id) => {
+              whose.setFarmId(id);
+              go("name");
+            }}
+          />
+        </Question>
+      )}
+
+      {flow.at === "name" && (
+        <Question title="What's it called?" hint="The name on the bag or the box, like Starter feed or Amprolium.">
+          <Field id="name" label="Name">
+            {(a11y) => (
+              <Input
+                {...a11y}
+                value={name}
+                maxLength={LIMITS.name}
+                autoComplete="off"
+                placeholder="Starter feed"
+                aria-invalid={(tried && !!blocker.name) || undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  // A new name may say a new kind: asked afresh.
+                  setKind(null);
+                  setCounted(null);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && next()}
+                className="h-14 text-lg sm:text-lg"
+              />
+            )}
+          </Field>
+        </Question>
+      )}
+
+      {flow.at === "kind" && (
+        <Question title={`What kind of thing is ${item.name}?`} hint="So Fowlex knows how it's counted.">
+          <ChoiceStep<Category>
+            value={kind}
+            onChoose={(k) => {
+              setKind(k);
+              setCounted(null);
+              go("confirm");
+            }}
+            options={ADD_KINDS.map((k) => ({
+              value: k,
+              title: CATEGORY_LABELS[k],
+              detail: `${KIND_DETAIL[k]} · ${countedIn(unitFor(k, item.name)).replace(/^c/, "C")}`,
+            }))}
+          />
+        </Question>
+      )}
+
+      {flow.at === "confirm" && (
+        <Question title="Is this right?">
+          <div className="space-y-4">
+            <ConfirmSentence>{addSentence(item)}</ConfirmSentence>
+            <MoreDetail>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="unit" label="Counted in">
+                  {(a11y) => (
+                    <Select
+                      {...a11y}
+                      value={item.unit}
+                      onChange={(e) => {
+                        const next = e.target.value as Unit;
+                        setCounted({ unit: next, unitKg: next === "kg" ? null : item.unitKg });
+                      }}
+                    >
+                      {UNITS.map((u) => (
+                        <option key={u} value={u}>
+                          {UNIT_LABELS[u]}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                {item.unit !== "kg" && (item.category === "feed" || item.unitKg !== null) && (
+                  <Field id="unitKg" label={`Kg in a ${item.unit}`} error={errors.unitKg}>
+                    {(a11y) => (
+                      <DecimalInput
+                        {...a11y}
+                        className="num"
+                        placeholder="25"
+                        value={item.unitKg}
+                        onValueChange={(n) => setCounted({ unit: item.unit, unitKg: n })}
+                      />
+                    )}
+                  </Field>
+                )}
+              </div>
+              <Field
+                id="reorderLevel"
+                label={`Tell me when it's below (${unitsOf(item.unit)})`}
+                hint="Optional: a reminder to buy more"
+                error={errors.reorderLevel}
+              >
+                {(a11y) => (
+                  <DecimalInput
+                    {...a11y}
+                    className="num"
+                    placeholder="10"
+                    value={reorderLevel}
+                    onValueChange={setReorderLevel}
+                  />
+                )}
+              </Field>
+              {kind && WITHDRAWAL_CATEGORIES.includes(kind) && (
+                <Field
+                  id="withdrawalDays"
+                  label="Days before birds can be sold for meat"
+                  hint="From the label. Every dose given then warns until it's over."
+                  error={errors.withdrawalDays}
+                >
+                  {(a11y) => (
+                    <Input
+                      {...a11y}
+                      inputMode="numeric"
+                      className="num"
+                      placeholder="5"
+                      value={withdrawalDays === null ? "" : String(withdrawalDays)}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, "");
+                        setWithdrawalDays(digits === "" ? null : Number(digits));
+                      }}
+                    />
+                  )}
+                </Field>
+              )}
+              <Field id="notes" label="Notes" hint="Optional: the brand, where it's kept">
+                {(a11y) => (
+                  <Input {...a11y} maxLength={LIMITS.notes} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                )}
+              </Field>
+            </MoreDetail>
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
+  );
+}
