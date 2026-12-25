@@ -91,7 +91,7 @@ export function DisposeFlow({
     }
   };
 
-  const title = "Sold or scrapped";
+  const title = "Mark it sold or scrapped";
   if (done)
     return (
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>

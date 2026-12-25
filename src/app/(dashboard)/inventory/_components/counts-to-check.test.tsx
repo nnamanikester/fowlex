@@ -61,7 +61,7 @@ describe("store counts to check", () => {
 
   it("lists who counted and what differs, and puts the stock right asking where each extra came from", async () => {
     const sent = stub();
-    render(<CountsToCheck counts={paged([count])} today="2026-12-24" />);
+    const { rerender } = render(<CountsToCheck counts={paged([count])} today="2026-12-24" />);
     expect(screen.getByText("Tunde counted 4 things on 7 Dec 2026")).toBeTruthy();
     expect(screen.getByText("3 differ from what Fowlex has")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
@@ -106,6 +106,11 @@ describe("store counts to check", () => {
       },
     });
     expect(screen.getByText("The stock is put right from the count.")).toBeTruthy();
+    // The page refreshes without it: what was done still shows until closed.
+    rerender(<CountsToCheck counts={paged([])} today="2026-12-24" />);
+    expect(screen.getByText("The stock is put right from the count.")).toBeTruthy();
+    tap("Done");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("goes back to the thing a refusal is about, and throws a count away", async () => {

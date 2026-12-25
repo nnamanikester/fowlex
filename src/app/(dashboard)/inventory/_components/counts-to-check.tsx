@@ -44,49 +44,52 @@ export function CountsToCheck({
   today?: string;
 }) {
   const [open, setOpen] = React.useState<CountView | null>(null);
-  if (!counts.total) return null;
+  // The count being checked stays open to say it's done, even once it leaves the list.
+  if (!counts.total && !open) return null;
   return (
     <>
-      <Panel
-        title={
-          <span className="flex items-center gap-2">
-            <ClipboardCheck className="size-4 text-info-fg" aria-hidden /> Store counts to check
-          </span>
-        }
-        description="Counted on the shelves: check the differences, then put the stock right."
-        flush
-      >
-        <ul className="divide-y divide-line">
-          {counts.rows.map((c) => {
-            const differ = c.lines.filter((l) => l.difference !== 0).length;
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpen(c)}
-                  className="focus-ring flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-subtle"
-                >
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block font-semibold text-fg">
-                      {c.countedByName || "Someone"} counted {c.lines.length}{" "}
-                      {c.lines.length === 1 ? "thing" : "things"} on {day(c.date)}
+      {counts.total > 0 && (
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <ClipboardCheck className="size-4 text-info-fg" aria-hidden /> Store counts to check
+            </span>
+          }
+          description="Counted on the shelves: check the differences, then put the stock right."
+          flush
+        >
+          <ul className="divide-y divide-line">
+            {counts.rows.map((c) => {
+              const differ = c.lines.filter((l) => l.difference !== 0).length;
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(c)}
+                    className="focus-ring flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-subtle"
+                  >
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="block font-semibold text-fg">
+                        {c.countedByName || "Someone"} counted {c.lines.length}{" "}
+                        {c.lines.length === 1 ? "thing" : "things"} on {day(c.date)}
+                      </span>
+                      <span className="block text-sm text-fg-muted">
+                        {differ
+                          ? `${differ} ${differ === 1 ? "differs" : "differ"} from what Fowlex has`
+                          : "Everything matches"}
+                      </span>
                     </span>
-                    <span className="block text-sm text-fg-muted">
-                      {differ
-                        ? `${differ} ${differ === 1 ? "differs" : "differ"} from what Fowlex has`
-                        : "Everything matches"}
-                    </span>
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="px-5 py-3 empty:hidden">
-          <ListPager page={counts.page} size={counts.size} total={counts.total} param={param} />
-        </div>
-      </Panel>
+                    <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="px-5 py-3 empty:hidden">
+            <ListPager page={counts.page} size={counts.size} total={counts.total} param={param} />
+          </div>
+        </Panel>
+      )}
       {open && <CountReview count={open} today={today} onClose={() => setOpen(null)} />}
     </>
   );
