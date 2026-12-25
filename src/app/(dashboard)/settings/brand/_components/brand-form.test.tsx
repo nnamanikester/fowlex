@@ -92,7 +92,7 @@ describe("the Brand settings", () => {
       "rgb(31, 111, 67)",
     );
     expect(sheet().querySelector("[data-confirm]")!.textContent).toBe(
-      "Your invoices, emails, order page and portal use #1F6F43.",
+      "Your invoices, emails, order page and portal use Forest (#1F6F43).",
     );
     fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Colours saved."));
@@ -117,7 +117,7 @@ describe("the Brand settings", () => {
     fireEvent.change(within(sheet()).getByLabelText("Accent"), { target: { value: "#1F6F43" } });
     fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
     expect(sheet().querySelector("[data-confirm]")!.textContent).toBe(
-      "Your invoices, emails, order page and portal use #E0A526 with #1F6F43 for small touches.",
+      "Your invoices, emails, order page and portal use Gold (#E0A526) with Forest (#1F6F43) for small touches.",
     );
     fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
     await waitFor(() => expect(sent).toEqual([{ primary: "e0a526", accent: "#1F6F43", theme: null }]));
@@ -128,7 +128,7 @@ describe("the Brand settings", () => {
     render(
       <BrandForm initial={{ primary: "#5B2A6E", accent: null, theme: null }} name="Green Acres" logoUrl={null} />,
     );
-    expect(screen.getByText("Your own: #5B2A6E")).toBeTruthy();
+    expect(screen.getByText("Your own: Plum (#5B2A6E)")).toBeTruthy();
     open();
     expect(within(sheet()).getByRole("button", { name: /My own colours/ }).textContent).toContain("Usually this");
     fireEvent.click(within(sheet()).getByRole("button", { name: /Meadow/ }));

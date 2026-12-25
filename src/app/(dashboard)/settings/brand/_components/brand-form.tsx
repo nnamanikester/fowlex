@@ -53,7 +53,11 @@ export function coloursWords(b: BrandSetting) {
   const theme = THEMES.find((t) => t.id === b.theme);
   if (theme) return `the ${theme.name} theme`;
   if (!b.primary) return "Fowlex's own colours";
-  return `${b.primary}${b.accent ? ` with ${b.accent} for small touches` : ""}`;
+  const named = (hex: string) => {
+    const preset = PRESETS.find((p) => p.hex === hex);
+    return preset ? `${preset.name} (${hex})` : hex;
+  };
+  return `${named(b.primary)}${b.accent ? ` with ${named(b.accent)} for small touches` : ""}`;
 }
 
 /**
