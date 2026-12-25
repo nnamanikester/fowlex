@@ -12,6 +12,13 @@ vi.mock("sonner", () => ({ toast }));
 const colourFromLogo = vi.hoisted(() => vi.fn());
 vi.mock("./logo-colour", () => ({ colourFromLogo }));
 
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
+
 const NONE = { primary: null, accent: null, theme: null };
 
 /** A server that keeps what it's sent, tidied the way the real one does, or refuses with `refuse`. */
@@ -19,7 +26,8 @@ function server(refuse?: { status: number; error: { code: string; message: strin
   const sent: unknown[] = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/help/screens") return new Response(JSON.stringify({ screens: {} }));
       const body = JSON.parse(String(init?.body)) as Record<string, string>;
       sent.push(body);
       if (refuse) return new Response(JSON.stringify({ error: refuse.error }), { status: refuse.status });
@@ -34,7 +42,7 @@ function server(refuse?: { status: number; error: { code: string; message: strin
 }
 
 const preview = (name: string, part: string) =>
-  within(screen.getByRole("figure", { name })).getByText((_, el) => el?.getAttribute("data-part") === part);
+  within(screen.getAllByRole("figure", { name })[0]).getByText((_, el) => el?.getAttribute("data-part") === part);
 const bg = (el: HTMLElement) => el.style.background;
 
 beforeEach(() => {
@@ -48,114 +56,127 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const sheet = () => screen.getByRole("dialog");
+const open = () => fireEvent.click(screen.getByRole("button", { name: /Change your colours/ }));
+
 describe("the Brand settings", () => {
-  it("start in Fowlex's colours, and a preset changes the preview and saves", async () => {
-    const sent = server();
+  it("show the colours now, in Fowlex's own to start with", () => {
+    server();
     render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    expect(screen.getByRole("radio", { name: /Fowlex/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Fowlex's own colours")).toBeTruthy();
     // Fowlex's own look: the red band, the charcoal button.
     expect(bg(preview("Invoice", "band"))).toBe("rgb(186, 34, 52)");
     expect(bg(preview("Email", "button"))).toBe("rgb(14, 33, 42)");
-    expect(screen.queryByRole("button", { name: /Suggest from my logo/ })).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Forest #1F6F43" }));
-    expect(screen.getByRole("button", { name: "Forest #1F6F43" }).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1F6F43");
-    expect(bg(preview("Invoice", "band"))).toBe("rgb(31, 111, 67)");
-    expect(bg(preview("Email", "button"))).toBe("rgb(31, 111, 67)");
-    expect(preview("Email", "button").style.color).toBe("rgb(255, 255, 255)");
-    expect(bg(preview("Order page", "header"))).toBe("rgb(31, 111, 67)");
-    expect(screen.getByText(/reads well as text/)).toBeTruthy();
-    expect(screen.getByText("You have unsaved changes.")).toBeTruthy();
+  it("choose their own main colour from a preset, no accent usually, and save it", async () => {
+    const sent = server();
+    render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
+    open();
+    expect(within(sheet()).getByText("Step 1")).toBeTruthy();
+    expect(within(sheet()).getByRole("button", { name: /Fowlex's own/ }).textContent).toContain("Usually this");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /My own colours/ }));
+    expect(within(sheet()).getByText("Step 2 of 4")).toBeTruthy();
+    // Nothing chosen: it says so.
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
+    expect(await within(sheet()).findByText("Choose a colour, or type its code.")).toBeTruthy();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Forest #1F6F43" }));
+    expect((within(sheet()).getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1F6F43");
+    expect(within(sheet()).getByText(/reads well as text/)).toBeTruthy();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
+    expect(within(sheet()).getByRole("button", { name: /No accent/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
+    // The preview, then the sentence.
+    expect(bg(within(sheet()).getAllByText((_, el) => el?.getAttribute("data-part") === "band")[0])).toBe(
+      "rgb(31, 111, 67)",
+    );
+    expect(sheet().querySelector("[data-confirm]")!.textContent).toBe(
+      "Your invoices, emails, order page and portal use Forest (#1F6F43).",
+    );
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Colours saved."));
     expect(sent).toEqual([{ primary: "#1F6F43", accent: "", theme: null }]);
     expect(router.refresh).toHaveBeenCalled();
-    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+    expect(bg(preview("Invoice", "band"))).toBe("rgb(31, 111, 67)");
   });
 
-  it("warn as they type a colour too pale for text, and keep text in a darker shade", async () => {
+  it("warn about a colour too pale for text, and take an accent as typed", async () => {
     const sent = server();
     render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    fireEvent.change(screen.getByLabelText("Main colour"), { target: { value: "e0a526" } });
-    const warning = screen.getByRole("note");
+    open();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /My own colours/ }));
+    fireEvent.change(within(sheet()).getByLabelText("Main colour"), { target: { value: "e0a526" } });
+    const warning = within(sheet()).getByRole("note");
     expect(warning.textContent).toMatch(/light, so it's used for fills and accents only, never for text/);
     expect(warning.textContent).toMatch(/darker shade, #[0-9A-F]{6}/);
-    // Near-black on the gold button; the link in the darker shade, not the gold.
-    expect(preview("Email", "button").style.color).toBe("rgb(14, 33, 42)");
-    expect(preview("Email", "link").style.color).not.toBe("rgb(224, 165, 38)");
-    // The order page's header carries white text, so it takes a deeper gold.
-    expect(bg(preview("Order page", "header"))).not.toBe("rgb(224, 165, 38)");
-
-    fireEvent.change(screen.getByLabelText("Accent (optional)"), { target: { value: "#1F6F43" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({ primary: "e0a526", accent: "#1F6F43", theme: null });
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
+    fireEvent.change(within(sheet()).getByLabelText("Accent"), { target: { value: "#12" } });
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
+    expect(await within(sheet()).findByText("Use a colour code like #1F6F43.")).toBeTruthy();
+    fireEvent.change(within(sheet()).getByLabelText("Accent"), { target: { value: "#1F6F43" } });
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Next/ }));
+    expect(sheet().querySelector("[data-confirm]")!.textContent).toBe(
+      "Your invoices, emails, order page and portal use Gold (#E0A526) with Forest (#1F6F43) for small touches.",
+    );
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
+    await waitFor(() => expect(sent).toEqual([{ primary: "e0a526", accent: "#1F6F43", theme: null }]));
   });
 
-  it("say what's wrong with a code that isn't a colour, and don't send it", () => {
-    const sent = server();
-    render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    fireEvent.change(screen.getByLabelText("Main colour"), { target: { value: "#12" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
-    expect(screen.getByRole("alert").textContent).toBe("Use a colour code like #1F6F43.");
-    expect(sent).toEqual([]);
-    // The preview stays as it was meanwhile.
-    expect(bg(preview("Invoice", "band"))).toBe("rgb(186, 34, 52)");
-  });
-
-  it("choose a ready theme's two colours, and go back to Fowlex's", async () => {
+  it("choose a ready theme in two taps, or go back to Fowlex's", async () => {
     const sent = server();
     render(
       <BrandForm initial={{ primary: "#5B2A6E", accent: null, theme: null }} name="Green Acres" logoUrl={null} />,
     );
-    fireEvent.click(screen.getByRole("radio", { name: /Meadow/ }));
-    expect(screen.getByRole("radio", { name: /Meadow/ }).getAttribute("aria-checked")).toBe("true");
-    expect((screen.getByLabelText("Accent (optional)") as HTMLInputElement).value).toBe("#E0A526");
-    expect(bg(preview("Order page", "cta"))).not.toBe("rgb(186, 34, 52)");
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
+    expect(screen.getByText("Your own: Plum (#5B2A6E)")).toBeTruthy();
+    open();
+    expect(within(sheet()).getByRole("button", { name: /My own colours/ }).textContent).toContain("Usually this");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Meadow/ }));
+    expect(within(sheet()).getByText("Step 2 of 2")).toBeTruthy();
+    expect(sheet().querySelector("[data-confirm]")!.textContent).toBe(
+      "Your invoices, emails, order page and portal use the Meadow theme.",
+    );
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
     await waitFor(() => expect(sent).toEqual([{ primary: "#1F6F43", accent: "#E0A526", theme: "meadow" }]));
+    expect(screen.getByText("The Meadow theme")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: /Fowlex/ }));
-    expect(bg(preview("Invoice", "band"))).toBe("rgb(186, 34, 52)");
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    expect(bg(preview("Invoice", "band"))).toBe("rgb(31, 111, 67)");
+    open();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Fowlex's own/ }));
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
+    await waitFor(() => expect(sent[1]).toEqual({ primary: "", accent: "", theme: null }));
   });
 
-  it("suggest the colour in their logo, or say when there isn't one", async () => {
+  it("take the colour in their logo, or say when there isn't one", async () => {
     server();
     render(<BrandForm initial={NONE} name="Green Acres" logoUrl="https://cdn.example.com/logo.png" />);
+    open();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /My own colours/ }));
     colourFromLogo.mockResolvedValueOnce("#1D3F6E").mockResolvedValueOnce(null);
-    fireEvent.click(screen.getByRole("button", { name: /Suggest from my logo/ }));
-    expect(await screen.findByText("Your logo's main colour is #1D3F6E.")).toBeTruthy();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Take it from my logo/ }));
+    expect(await within(sheet()).findByText("Your logo's main colour is #1D3F6E.")).toBeTruthy();
     expect(colourFromLogo).toHaveBeenCalledWith("https://cdn.example.com/logo.png");
-    expect((screen.getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1D3F6E");
-    fireEvent.click(screen.getByRole("button", { name: /Suggest from my logo/ }));
-    expect(await screen.findByText(/couldn't find a colour in your logo/)).toBeTruthy();
-    expect((screen.getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1D3F6E");
+    expect((within(sheet()).getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1D3F6E");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Take it from my logo/ }));
+    expect(await within(sheet()).findByText(/couldn't find a colour in your logo/)).toBeTruthy();
+    expect((within(sheet()).getByLabelText("Main colour") as HTMLInputElement).value).toBe("#1D3F6E");
   });
 
-  it("show the server's refusal on the field it names, or as a message", async () => {
-    server({ status: 400, error: { code: "invalid_brand", message: "Choose a main colour first.", field: "accent" } });
-    render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Teal #0F766E" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Choose a main colour first.");
-    cleanup();
-
+  it("show the server's refusal on the last step", async () => {
     server({ status: 403, error: { code: "not_in_plan", message: "Your plan doesn't include your own colours." } });
     render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Teal #0F766E" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save colours" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your plan doesn't include your own colours."));
+    open();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /Harbour/ }));
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save colours" }));
+    expect((await within(sheet()).findByRole("alert")).textContent).toBe("Your plan doesn't include your own colours.");
   });
 
   it("take a colour from the system picker beside the code", () => {
     server();
-    const { container } = render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
-    const picker = container.querySelector('input[type="color"]') as HTMLInputElement;
+    render(<BrandForm initial={NONE} name="Green Acres" logoUrl={null} />);
+    open();
+    fireEvent.click(within(sheet()).getByRole("button", { name: /My own colours/ }));
+    const picker = sheet().querySelector('input[type="color"]') as HTMLInputElement;
     fireEvent.change(picker, { target: { value: "#2952a3" } });
-    expect((screen.getByLabelText("Main colour") as HTMLInputElement).value).toBe("#2952A3");
+    expect((within(sheet()).getByLabelText("Main colour") as HTMLInputElement).value).toBe("#2952A3");
   });
 });

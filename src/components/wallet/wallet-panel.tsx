@@ -4,14 +4,20 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CircleCheck, LoaderCircle, Plus } from "lucide-react";
 
-import { Field } from "@/components/auth";
+import {
+  AmountStep,
+  ChoiceStep,
+  ConfirmSentence,
+  FlowBar,
+  FlowSheet,
+  nextAction,
+  Question,
+  useFlow,
+} from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { CopyButton, Panel } from "@/components/kit";
 import { ChargeSummary } from "@/components/payments/charge-summary";
-import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button, LinkButton } from "@/components/ui/button";
-import { MoneyInput } from "@/components/ui/money-input";
-import { Segmented } from "@/components/ui/segmented";
-import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { formatMoney } from "@/lib/money";
 import type { FeePayer } from "@/lib/money/charges";
@@ -117,11 +123,25 @@ export function TopUp({
   );
 }
 
+type Step = "amount" | "how" | "check";
+const ORDER: readonly Step[] = ["amount", "how", "check"];
+/** How this phone topped up last: the next one is usually the same. */
+const HOW = "fowlex.topup.method";
+const lastHow = (): "card" | "transfer" | null => {
+  try {
+    const v = window.localStorage.getItem(HOW);
+    return v === "card" || v === "transfer" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * Topping up: how much, and by card (off to Paystack's checkout) or by transfer (a one-off account
- * to copy into a bank app, then watched until the money lands). As Fowlex's Paystack is set
- * (`feePaidBy`): the business pays Paystack's fee on top and the wallet gets the whole amount, or
- * the fee comes off it.
+ * Topping up, as a short flow (docs/flows.md): how much, how (a bank transfer or a card; the way
+ * this phone used last is the usual), then the sentence with who pays Paystack's fee, as Fowlex's
+ * Paystack is set (`feePaidBy`: the business pays it on top and the wallet gets the whole amount, or
+ * it comes off). A card goes off to Paystack's checkout; a transfer shows a one-off account to copy
+ * into a bank app, with the charges, and is watched until the money lands.
  */
 export function TopUpSheet({
   currency,
@@ -135,10 +155,13 @@ export function TopUpSheet({
   onPaid: () => void;
 }) {
   const [amount, setAmount] = React.useState<number | null>(null);
-  const [method, setMethod] = React.useState<"card" | "transfer">("transfer");
+  const [usual] = React.useState(lastHow);
+  const [method, setMethod] = React.useState<"card" | "transfer" | null>(null);
   const [top, setTop] = React.useState<TopUpView | null>(null);
   const [watching, setWatching] = React.useState<number | null>(null);
   const [gaveUp, setGaveUp] = React.useState(false);
+  const [tried, setTried] = React.useState(false);
+  const flow = useFlow(ORDER);
   const action = useAction();
   const paid = React.useRef(onPaid);
   React.useEffect(() => {
@@ -168,54 +191,53 @@ export function TopUpSheet({
     };
   }, [watching, top]);
 
+  const money = (minor: number) => formatMoney(minor, currency);
   const start = () =>
-    void action.run(() => apiRequest<TopUpView>("/api/wallet/top-up", "POST", { amountKobo: amount, method }), {
-      onSuccess: (t) => {
-        if (t.method === "card" && t.url) window.location.assign(t.url);
-        else setTop(t);
+    void action.run(
+      () =>
+        apiRequest<TopUpView>("/api/wallet/top-up", "POST", { amountKobo: amount, method }).catch((e) => {
+          // A refused amount is said on its own question.
+          if ((e as { field?: string }).field === "amountKobo") flow.go("amount");
+          throw e;
+        }),
+      {
+        onSuccess: (t) => {
+          try {
+            window.localStorage.setItem(HOW, t.method);
+          } catch {
+            // Not kept: asked again next time.
+          }
+          if (t.method === "card" && t.url) window.location.assign(t.url);
+          else setTop(t);
+        },
       },
-    });
+    );
 
-  return (
-    <Sheet
-      open
-      onClose={() => !action.busy && onClose()}
-      title="Top up the wallet"
-      footer={
-        <div className="space-y-2">
-          <ActionFeedback action={action} />
-          {top ? (
-            <Button
-              size="lg"
-              fullWidth
-              loading={watching !== null}
-              onClick={() => {
-                setGaveUp(false);
-                setWatching(Date.now());
-              }}
-            >
-              I&apos;ve sent it
-            </Button>
-          ) : (
-            <Button
-              size="lg"
-              fullWidth
-              loading={action.busy}
-              disabled={!amount}
-              reason="Enter how much."
-              onClick={start}
-            >
-              {method === "card" ? "Pay by card" : "Get the account"}
-            </Button>
-          )}
-        </div>
-      }
-    >
-      {top ? (
+  if (top)
+    return (
+      <FlowSheet
+        title="Top up the wallet"
+        onClose={onClose}
+        step="account"
+        order={["account"]}
+        bar={
+          <Button
+            size="lg"
+            fullWidth
+            loading={watching !== null}
+            onClick={() => {
+              setGaveUp(false);
+              setWatching(Date.now());
+            }}
+          >
+            I&apos;ve sent it
+          </Button>
+        }
+      >
         <section className="space-y-4">
-          <p className="text-sm text-fg-muted">
-            Transfer exactly {formatMoney(top.charges.total, currency)} from your bank app to this account. It works for
-            an hour, for this top-up only.
+          <p className="text-base text-fg-muted">
+            Transfer exactly {money(top.charges.total)} from your bank app to this account. It works for an hour, for
+            this top-up only.
           </p>
           <div className="space-y-3 rounded-xl border border-line bg-surface-subtle p-4">
             <div>
@@ -247,31 +269,91 @@ export function TopUpSheet({
             </p>
           )}
         </section>
-      ) : (
-        <div className="space-y-5">
-          <Field id="topUpAmount" label="Amount" error={action.fieldError("amountKobo")}>
-            {(a11y) => <MoneyInput {...a11y} value={amount} onChange={setAmount} placeholder="50,000.00" />}
-          </Field>
-          <div className="space-y-2">
-            <p className="text-sm font-semibold text-fg">How</p>
-            <Segmented
-              label="How to top up"
-              value={method}
-              onChange={setMethod}
-              options={[
-                { value: "transfer", label: "Bank transfer" },
-                { value: "card", label: "Card" },
-              ]}
-            />
-          </div>
-          <p className="flex items-start gap-2 text-sm text-fg-muted">
-            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />{" "}
-            {feePaidBy === "customer"
-              ? "You pay Paystack's fee on top, and the whole amount goes into the wallet. Fowlex charges nothing for a top-up."
-              : "Paystack's fee comes off what you put in; Fowlex charges nothing for a top-up."}
-          </p>
-        </div>
+      </FlowSheet>
+    );
+
+  const blocker = flow.at === "amount" && !amount ? "Enter how much." : undefined;
+  const next = () => {
+    setTried(true);
+    if (blocker) return;
+    setTried(false);
+    flow.next();
+  };
+  const fee =
+    feePaidBy === "customer"
+      ? `You pay Paystack's fee on top, and the whole ${money(amount ?? 0)} goes into the wallet.`
+      : "Paystack's fee comes off what you put in.";
+  return (
+    <FlowSheet
+      title="Top up the wallet"
+      help={<HelpLink screen="sheet:top-up" />}
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={ORDER.length}
+      step={flow.at}
+      order={ORDER}
+      bar={
+        <FlowBar
+          onBack={flow.back}
+          busy={action.busy}
+          problem={action.failure?.message ?? (tried ? blocker : undefined)}
+          primary={
+            flow.at === "amount"
+              ? nextAction(next)
+              : flow.at === "check"
+                ? {
+                    label: method === "card" ? "Pay by card" : "Get the account",
+                    onClick: start,
+                    loading: action.busy,
+                  }
+                : null
+          }
+        />
+      }
+    >
+      {flow.at === "amount" && (
+        <Question title="How much do you want to put in?" hint="From ₦100 to ₦10,000,000.">
+          <AmountStep
+            id="topUpAmount"
+            label="Amount"
+            value={amount}
+            onChange={(k) => {
+              action.clear();
+              setAmount(k);
+            }}
+            invalid={!!action.fieldError("amountKobo") || (tried && !!blocker)}
+          />
+        </Question>
       )}
-    </Sheet>
+      {flow.at === "how" && (
+        <Question title="How will you pay it in?">
+          <ChoiceStep
+            options={[
+              { value: "transfer", title: "Bank transfer", detail: "From your bank app, to an account we give you" },
+              { value: "card", title: "Card", detail: "On Paystack's page" },
+            ]}
+            value={method}
+            usual={usual ?? "transfer"}
+            onChoose={(m) => {
+              action.clear();
+              setMethod(m);
+              flow.go("check");
+            }}
+          />
+        </Question>
+      )}
+      {flow.at === "check" && (
+        <Question title="Top up?">
+          <div className="space-y-4">
+            <ConfirmSentence>
+              Put {money(amount ?? 0)} into the wallet by {method === "card" ? "card" : "bank transfer"}.
+            </ConfirmSentence>
+            <p className="flex items-start gap-2 text-base text-fg-muted">
+              <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /> {fee} Fowlex charges nothing for a top-up.
+            </p>
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
   );
 }

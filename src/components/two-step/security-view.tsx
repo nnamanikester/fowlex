@@ -9,11 +9,10 @@ import { BackupCodes } from "./backup-codes";
 import { DevicesPanel } from "./devices-panel";
 import { PasswordPrompt } from "./password-prompt";
 import { TwoStepSetup } from "./setup";
-import { FormAlert } from "@/components/auth";
+import { QuestionSheet, TextStep } from "@/components/flow";
 import { Panel } from "@/components/kit/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import type { DeviceView } from "@/lib/auth/devices";
@@ -267,6 +266,7 @@ export function SecurityView({ data }: { data: SecurityData }) {
   );
 }
 
+/** Renaming a passkey: one question, then Save. */
 function RenameDialog({
   pending,
   onClose,
@@ -285,36 +285,38 @@ function RenameDialog({
     setName(pending?.name ?? "");
     setProblem(null);
   }
+  if (!pending) return null;
+  const save = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await authRequest(`/api/account/passkeys/${pending.id}`, "PATCH", { name });
+      onClose();
+      onSaved();
+    } catch (error) {
+      setProblem((error as AuthError).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Modal open={!!pending} onClose={onClose} title="Rename passkey">
-      <form
-        className="space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!pending) return;
-          setBusy(true);
-          try {
-            await authRequest(`/api/account/passkeys/${pending.id}`, "PATCH", { name });
-            onClose();
-            onSaved();
-          } catch (error) {
-            setProblem((error as AuthError).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {problem && <FormAlert title={problem} />}
-        <Input aria-label="Passkey name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={busy} disabled={!name.trim()}>
-            Save
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <QuestionSheet
+      title="Rename the passkey"
+      question="What should this passkey be called?"
+      hint="So you know which device it is."
+      onClose={onClose}
+      busy={busy}
+      problem={problem}
+      save={{ label: "Save", onClick: () => void save(), loading: busy }}
+    >
+      <TextStep
+        id="passkey-name"
+        label="Passkey name"
+        value={name}
+        maxLength={60}
+        onChange={setName}
+        onDone={() => void save()}
+      />
+    </QuestionSheet>
   );
 }
