@@ -8,7 +8,8 @@ import { Archive, Boxes, LoaderCircle, Plus, Search, ShoppingCart, Trash2 } from
 import { toast } from "sonner";
 
 import { type SpendProps, useSpending } from "../../expenses/_components/expenses-board";
-import { recordPurchase, UsedNotBought } from "./used-not-bought";
+import { RecordPurchase } from "./record-purchase";
+import { UsedNotBought } from "./used-not-bought";
 import { Field, useFocusFirstError } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
 import { FarmField, FarmFilter, farmNameOf, useFarmChoice } from "@/components/farm-choice";
@@ -76,6 +77,8 @@ export function InventoryBoard({
     setBuyFarm(forFarm ?? "");
     buying.spend(start);
   };
+  // Used but never bought, being put right: its own flow (record-purchase.tsx).
+  const [recording, setRecording] = React.useState<FarmItem | null>(null);
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<Category | "all">("all");
   const [showArchived, setShowArchived] = React.useState(false);
@@ -143,7 +146,14 @@ export function InventoryBoard({
           )}
           <UsedNotBought
             items={items}
-            onRecord={spending ? (i) => buy((i as FarmItem).farmId, recordPurchase(i)) : undefined}
+            onRecord={
+              spending
+                ? (i) => {
+                    setBuyFarm((i as FarmItem).farmId ?? "");
+                    setRecording(i);
+                  }
+                : undefined
+            }
           />
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-0 flex-1 basis-56">
@@ -288,6 +298,17 @@ export function InventoryBoard({
 
       {canWrite && <Fab label="Add item" icon={<Plus />} onClick={() => setEditing(BLANK)} />}
       {spending && (everyFarm ? <OnFarm farmId={buyFarm || null}>{buying.sheets}</OnFarm> : buying.sheets)}
+      {spending && recording && (
+        <OnFarm farmId={recording.farmId ?? null}>
+          <RecordPurchase
+            item={recording}
+            suppliers={spending.suppliers}
+            today={spending.today}
+            onClose={() => setRecording(null)}
+            onDone={() => router.refresh()}
+          />
+        </OnFarm>
+      )}
 
       {editing && (
         <ItemSheet

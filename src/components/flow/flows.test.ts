@@ -1,0 +1,118 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+/**
+ * Every form in the business app becomes a guided flow (docs/flows.md, Phase 15): one question a
+ * screen, built from src/components/flow. A screen that takes data in (a sheet or a form that sends
+ * it) either is one (it uses the kit) or is named here with why it isn't yet. A new one fails this
+ * test until it's a flow or says why; the list only shrinks, and one that has become a flow must
+ * come off it.
+ */
+
+const LATER = "Still to become a flow (Phase 15.x).";
+
+/** Screens that take data in and aren't flows yet, and why. */
+const STILL_FORMS: Record<string, string> = {
+  "app/(dashboard)/batches/_components/batch-sheet.tsx": LATER,
+  "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
+  "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
+  "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
+  "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
+  "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
+  "app/(dashboard)/expenses/_components/expense-sheet.tsx": LATER,
+  "app/(dashboard)/expenses/_components/repeats-panel.tsx": LATER,
+  "app/(dashboard)/expenses/_components/spend-sheet.tsx":
+    "Spend money's full form, behind the flow's “Use the full form”: several items, delivery, a new item, a bank account typed in, equipment. Still to become a flow (Phase 15.x).",
+  "app/(dashboard)/expenses/categories/_components/categories-board.tsx": LATER,
+  "app/(dashboard)/expenses/check/_components/money-check.tsx": LATER,
+  "app/(dashboard)/forecasts/what-if/_components/what-if.tsx": LATER,
+  "app/(dashboard)/hatchery/_components/hatch-sheet.tsx": LATER,
+  "app/(dashboard)/hatchery/_components/incubators.tsx": LATER,
+  "app/(dashboard)/hatchery/_components/settings.tsx": LATER,
+  "app/(dashboard)/inventory/_components/counts-to-check.tsx": LATER,
+  "app/(dashboard)/inventory/_components/inventory-board.tsx": LATER,
+  "app/(dashboard)/inventory/[id]/_components/item-detail.tsx": LATER,
+  "app/(dashboard)/inventory/[id]/_components/transfer-sheet.tsx": LATER,
+  "app/(dashboard)/inventory/equipment/_components/equipment-board.tsx": LATER,
+  "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
+  "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
+  "app/(dashboard)/invoices/_components/payments-panel.tsx": LATER,
+  "app/(dashboard)/log/_components/log-form.tsx":
+    "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
+  "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
+  "app/(dashboard)/people/_components/employee-sheet.tsx": LATER,
+  "app/(dashboard)/people/[id]/_components/advance-sheet.tsx": LATER,
+  "app/(dashboard)/sales/_components/order-sheet.tsx": LATER,
+  "app/(dashboard)/sales/_components/sell-now-sheet.tsx": LATER,
+  "app/(dashboard)/settings/_components/settings-form.tsx": LATER,
+  "app/(dashboard)/settings/brand/_components/brand-form.tsx": LATER,
+  "app/(dashboard)/settings/farms/_components/farms-manager.tsx": LATER,
+  "app/(dashboard)/settings/houses/_components/houses-manager.tsx": LATER,
+  "app/(dashboard)/settings/users/_components/team-manager.tsx": LATER,
+  "app/(dashboard)/suppliers/_components/supplier-sheet.tsx": LATER,
+  "components/account/my-account.tsx": LATER,
+  "components/help/contact-form.tsx": LATER,
+  "components/help/write-back.tsx": LATER,
+  "components/two-step/security-view.tsx": LATER,
+  "components/two-step/setup.tsx": LATER,
+  "components/wallet/wallet-panel.tsx": LATER,
+  "components/wallet/withdraw-section.tsx": LATER,
+};
+/** How many there were when the list started (15.1): it may only go down. */
+const MOST = 42;
+
+const SRC = join(process.cwd(), "src");
+const ROOTS = [join(SRC, "app", "(dashboard)"), join(SRC, "components")];
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return files(path);
+    return name.endsWith(".tsx") && !name.includes(".test.") ? [path] : [];
+  });
+}
+
+/** A sheet or a form, that sends what's in it. */
+const takesData = (source: string) =>
+  /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|useFormik/.test(source);
+const isFlow = (source: string) => source.includes('from "@/components/flow"');
+
+const screens = ROOTS.flatMap((root) => files(root)).map((path) => ({
+  path: relative(SRC, path),
+  source: readFileSync(path, "utf8"),
+}));
+
+describe("data entry in the business app", () => {
+  it("is a guided flow, or says why not yet", () => {
+    const unlisted = screens
+      .filter((s) => takesData(s.source) && !isFlow(s.source) && !(s.path in STILL_FORMS))
+      .map((s) => s.path);
+    expect(unlisted).toEqual([]);
+  });
+
+  it("lists only forms that are still forms: one that became a flow comes off", () => {
+    const byPath = new Map(screens.map((s) => [s.path, s.source]));
+    const stale = Object.keys(STILL_FORMS).filter((path) => {
+      const source = byPath.get(path);
+      return source === undefined || isFlow(source) || !takesData(source);
+    });
+    expect(stale).toEqual([]);
+  });
+
+  it("only ever lists fewer", () => {
+    expect(Object.keys(STILL_FORMS).length).toBeLessThanOrEqual(MOST);
+  });
+
+  it("has flows built from the kit", () => {
+    const flows = screens.filter((s) => isFlow(s.source)).map((s) => s.path);
+    expect(flows).toEqual(
+      expect.arrayContaining([
+        "app/(dashboard)/inventory/_components/record-purchase.tsx",
+        "app/(dashboard)/expenses/_components/spend-flow.tsx",
+        "app/(dashboard)/log/_components/simple-log.tsx",
+      ]),
+    );
+  });
+});

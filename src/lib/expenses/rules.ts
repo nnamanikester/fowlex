@@ -83,6 +83,13 @@ export type Line = {
   itemId: string;
   quantity: number;
   unitCostKobo: number;
+  /**
+   * What the line cost in all, when it was given whole ("₦3,000 for the lot"), or a bulk line's
+   * share: then `unitCostKobo` is it ÷ quantity, rounded, and the line counts at this exactly.
+   */
+  totalKobo?: number | null;
+  /** Attached to an expense recorded first, with no price of its own: `totalKobo` is its share (bulk.ts). */
+  bulk?: boolean;
   /** A stock item made with the purchase, instead of `itemId`: for buying something new. */
   newItem?: ItemInput;
 };
@@ -113,7 +120,9 @@ export type ExpenseInput = {
 
 export const LIMITS = { text: 200, notes: 500, lines: 30, quantity: 10_000_000, kobo: 100_000_000_000 };
 
-export const lineTotal = (l: Pick<Line, "quantity" | "unitCostKobo">) => Math.round(l.quantity * l.unitCostKobo);
+/** A line's cost: its total when given whole (or shared), else quantity × the price for one. */
+export const lineTotal = (l: Pick<Line, "quantity" | "unitCostKobo" | "totalKobo">) =>
+  l.totalKobo ?? Math.round(l.quantity * l.unitCostKobo);
 /** A purchase's total: its lines and delivery; otherwise the amount entered. */
 export const expenseTotal = (e: Pick<ExpenseInput, "lines" | "deliveryKobo" | "amountKobo">) =>
   e.lines.length ? e.lines.reduce((sum, l) => sum + lineTotal(l), 0) + e.deliveryKobo : e.amountKobo;
@@ -145,6 +154,8 @@ export function validateExpense(v: Partial<Record<keyof ExpenseInput, unknown>>,
         errors[`lines.${i}`] = "Choose the item.";
       else if (typeof l.quantity !== "number" || !(l.quantity > 0) || l.quantity > LIMITS.quantity)
         errors[`lines.${i}`] = "Enter how many.";
+      else if (l.totalKobo !== undefined && l.totalKobo !== null && !money(l.totalKobo))
+        errors[`lines.${i}`] = "Enter what it cost in all.";
       else if (!money(l.unitCostKobo)) errors[`lines.${i}`] = "Enter the price for one.";
     });
   if (!money(v.deliveryKobo)) errors.deliveryKobo = "Enter the delivery cost, or 0.";

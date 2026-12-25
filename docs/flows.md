@@ -1,0 +1,94 @@
+# Guided flows
+
+Every form in the business app is becoming a guided flow: one question a screen, simpler than the
+daily log. This page says how they work and how bulk purchases are shared. Phase 15.
+
+## The rules
+
+- **Ask only what Fowlex can't work out.** Today is the day unless they say otherwise. The only
+  batch growing is the batch. The last supplier, price, way of paying (and, for running costs, the
+  category) is chosen already and marked "Usually this", one tap to change. A question with nothing
+  to choose from isn't asked (no supplier question with no suppliers saved).
+- **One decision a screen, big answers.** Buttons, counters and bag levels; a number pad only for
+  numbers. Money is asked as what it all cost, never a price per unit.
+- **It ends on one plain sentence to confirm**: "Bought 4 sachets of Amprolium from Feed mill for
+  ₦6,000 on 20 Nov, paid in cash." Then Save.
+- **Rare fields sit behind "More detail"** on the confirm step (a batch, a receipt, notes, who was
+  paid when they aren't a saved supplier). What a flow can't do yet opens the full form, filled in
+  with the answers so far.
+- **Back keeps every answer.** Answers live in the flow's state, not in the screen.
+- **Motion is onboarding's**: CSS only, under 350ms, a fade with reduced motion
+  (`src/lib/onboarding/motion.ts`, "Onboarding motion" in `globals.css`).
+
+## The kit (`src/components/flow`)
+
+- `useFlow(order)`: where the flow is, `go`, `back`, the step's place. The order is worked out from
+  the answers each render, so answers add and skip steps.
+- `FlowSheet` (a flow in a sheet: progress, the step sliding in the way it moved, the bar),
+  `FlowProgress`, `FlowStep`, `FlowBar` (Back, the one main button, what stops it going on),
+  `nextAction`, `ConfirmSentence`, `FlowDone` (saved, or kept on the phone with no signal),
+  `MoreDetail`.
+- Steps: `ChoiceStep`, `YesNo`, `CountStep`, `AmountStep` (naira, with the usual amount a tap
+  away), `PickStep` (a person, an item or an expense; searchable from six), `DayStep` (Today,
+  Yesterday, a day that matters such as the day it ran short, or another day), `Usually`, and
+  `Question`, `Choice`, `Count`, `BagLevel` from the simple screens.
+- Words: `naira()` and `dayWords()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec".
+
+`src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
+sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
+The list only shrinks; one that becomes a flow must come off it.
+
+## The flows so far
+
+- **The daily log** (`src/app/(dashboard)/log/_components/simple-log.tsx`): with one batch growing it
+  isn't asked. "Was everything normal?" Yes goes to what's due (eggs for layers, the feed, vaccines
+  due), then the check and Save. Medicine, other things used, a weight and a note are asked when
+  something happened, or from "More detail" on the check. Offline saving is unchanged.
+- **Record the purchase** (the "Used but never bought" warning, `record-purchase.tsx`): first "Did
+  you already record what you spent on this?"
+  - Yes: choose the expense (the farm's own or shared, last 90 days, "₦10,000 · Drugs and vaccines ·
+    20 Dec"), and the item is attached to it with the quantity used and no price (below).
+  - No: how many (the missing amount to start with), what it all cost, from whom (usually the last
+    supplier), paid or still owed, the day (the day it ran short to start with), then the sentence.
+    Saved as a stock purchase through the expense service, the line given as a total
+    (`totalKobo`; the price for one is it ÷ quantity, rounded, and the line counts at the total).
+- **Spend money** (`spend-flow.tsx`): "What was it for?" Stock (the item, how many, what it all
+  cost), a running cost (the category, how much), or equipment (opens the full form: its life and
+  depreciation). Then who was paid, paid or owed (including Pay now with Paystack, to a saved
+  supplier with a checked account, for owners with online payments: saved owed and handed to the
+  pay step), the day, the sentence. "More detail": what exactly, who was paid, the batch or the
+  hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
+  there for several items at once, delivery, a new item, a bank account typed in, and equipment.
+
+## Bulk purchases: attaching stock to an expense
+
+A farm often buys drugs, vaccines and the rest together: "₦10,000 of medication". When the logs
+later use some of it that the store never had, Record the purchase → Yes attaches it to that expense
+(`attachToExpense`, `src/lib/expenses/attach.ts`, `POST /api/expenses/[id]/attach`; the list is
+`GET /api/expenses/attachable`; both need `expense.write`).
+
+- The item becomes a **bulk line** on the expense (`lines[].bulk`), with the quantity and no price.
+  The expense's amount never changes. What its bulk lines share is the amount less any priced lines
+  and the delivery (`bulkPot`); with nothing left it's refused ("nothing_left").
+- **The split** (`shareBulk`, `src/lib/expenses/bulk.ts`): each bulk line's weight is its usual
+  price × the quantity attached, the usual price being its last bought price, else its average cost,
+  from purchases other than this expense. If any of them has no price at all, the amount is shared
+  equally, line by line. Shares are rounded to the kobo, halves up, and what rounding leaves goes to
+  the largest share, so they add up exactly. Each line keeps its share (`totalKobo`) and a price for
+  one (share ÷ quantity, rounded, for showing).
+- **Worked example.** ₦10,000 of drugs. Attach 4 sachets of Amprolium (last bought at ₦1,500): it
+  takes all ₦10,000. Attach 2 bottles of vitamins (last bought at ₦500): weights ₦6,000 and ₦1,000,
+  so ₦8,571.43 and ₦1,428.57. Attach 2 vials of Lasota, never bought: equal shares, ₦3,333.34,
+  ₦3,333.33 and ₦3,333.33. The same item again adds to its line, and everything is shared again.
+- **Stock and costs.** Each bulk line is a purchase movement (`bulk: true`) at its share
+  (`StockMovement.costKobo`, so the stock's value is the share to the kobo), dated the day the item
+  ran short when that's before the expense, so the usage already logged is costed at it. Sharing
+  again updates those movements. Batches get the cost as they used the stock (`costSheets`).
+- **Nothing counts twice.** An expense with lines counts only its delivery as a cost of its own
+  (`COST_OF_EXPENSE`); the rest reaches P&L, batch costs and overhead through the stock used. So the
+  ₦10,000 stops being a shared cost the moment stock is attached, and comes back as the stock's cost.
+- **What can take it**: approved or waiting for approval (a rejected one can't; its stock comes off
+  when it's rejected, as any purchase's), the farm's own or shared (a shared one becomes the farm's),
+  not Fowlex's own (fees, chicks, health, pay, subscription), not equipment, and not paid through
+  Paystack. Every change is audited like any expense's.
+- The expense sheet shows a bulk line as "shared from ₦10,000, about ₦2,500 each".

@@ -18,6 +18,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import { formatRange } from "@/lib/dates";
+import { bulkPot } from "@/lib/expenses/bulk";
 import { lineTotal, PAY_METHOD_LABELS, PAYMENT_STATUS_LABELS, type PaymentStatus } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import type { ExpenseView } from "@/lib/expenses/service";
@@ -309,7 +310,11 @@ export function ExpenseSheet({
                         <li key={i} className="num flex justify-between gap-3 px-4 py-2.5">
                           <span className="text-fg">
                             {item ? `${quantity(l.quantity, item.unit)} ${item.name}` : "An item no longer in stock"}
-                            <span className="block text-xs text-fg-muted">at {formatNaira(l.unitCostKobo)} each</span>
+                            <span className="block text-xs text-fg-muted">
+                              {l.bulk
+                                ? `shared from ${formatNaira(bulkPot(current))}, about ${formatNaira(l.unitCostKobo)} each`
+                                : `at ${formatNaira(l.unitCostKobo)} each`}
+                            </span>
                           </span>
                           <span className="font-semibold text-fg">{formatNaira(lineTotal(l))}</span>
                         </li>

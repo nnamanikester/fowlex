@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ExpenseSheet, PAYMENT_TONE } from "./expense-sheet";
 import { BudgetsPanel } from "./budget-bars";
 import { NO_REPEATS, RepeatsPanel } from "./repeats-panel";
+import { SpendFlow } from "./spend-flow";
 import { type SpendDefaults, SpendSheet } from "./spend-sheet";
 import { PeriodPicker, type View } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
@@ -63,24 +64,38 @@ export function useSpending(
 ) {
   const router = useRouter();
   const [spending, setSpending] = React.useState<SpendDefaults | null>(initial.spend ?? null);
+  // Spending is a guided flow (spend-flow.tsx); equipment, and anything the flow hands over, the full form.
+  const [full, setFull] = React.useState(initial.spend?.category === "equipment");
+  const spend = (defaults: SpendDefaults | null) => {
+    setFull(defaults?.category === "equipment");
+    setSpending(defaults);
+  };
+  const saved = (expense: ExpenseView, { pay }: { pay: boolean }) => {
+    setSpending(null);
+    toast.success(`${expense.number} recorded.`);
+    router.refresh();
+    if (pay) setOpen({ expense, pay: true });
+  };
   const [open, setOpen] = React.useState<{ expense: ExpenseView; pay: boolean } | null>(
     initial.open ? { expense: initial.open, pay: initial.pay ?? false } : null,
   );
   const sheets = (
     <>
-      {spending && (
-        <SpendSheet
-          {...props}
-          defaults={spending}
-          onClose={() => setSpending(null)}
-          onSaved={(expense, { pay }) => {
-            setSpending(null);
-            toast.success(`${expense.number} recorded.`);
-            router.refresh();
-            if (pay) setOpen({ expense, pay: true });
-          }}
-        />
-      )}
+      {spending &&
+        (full ? (
+          <SpendSheet {...props} defaults={spending} onClose={() => setSpending(null)} onSaved={saved} />
+        ) : (
+          <SpendFlow
+            {...props}
+            defaults={spending}
+            onClose={() => setSpending(null)}
+            onSaved={saved}
+            onFull={(defaults) => {
+              setSpending(defaults);
+              setFull(true);
+            }}
+          />
+        ))}
       {open && (
         <ExpenseSheet
           key={open.expense.id}
@@ -98,7 +113,7 @@ export function useSpending(
       )}
     </>
   );
-  return { spend: setSpending, show: (expense: ExpenseView) => setOpen({ expense, pay: false }), sheets };
+  return { spend, show: (expense: ExpenseView) => setOpen({ expense, pay: false }), sheets };
 }
 
 /**

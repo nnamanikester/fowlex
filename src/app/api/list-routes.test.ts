@@ -92,6 +92,7 @@ const NOT_A_LIST: Record<string, string> = {
   "dev/outbox": DEV,
   "dev/paystack/charge": DEV,
   "expense-categories": CHOICES,
+  "expenses/attachable": CHOICES,
   "expenses/csv": FILE,
   "expenses/[id]": ONE,
   "expenses/[id]/pay": ONE,

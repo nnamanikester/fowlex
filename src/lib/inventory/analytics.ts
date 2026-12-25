@@ -51,7 +51,7 @@ export async function inventoryAnalytics(
   const items = (await listItems(farmId)).filter((i) => !i.archived);
   const moves = await StockMovementModel.find(
     { farmId, itemId: { $in: items.map((i) => i.id) } },
-    { itemId: 1, type: 1, date: 1, quantity: 1, unitCostKobo: 1, createdAt: 1 },
+    { itemId: 1, type: 1, date: 1, quantity: 1, unitCostKobo: 1, costKobo: 1, createdAt: 1 },
   ).lean();
   const byItem = new Map(items.map((i) => [i.id, [] as typeof moves]));
   for (const m of moves) byItem.get(String(m.itemId))!.push(m);
@@ -65,6 +65,7 @@ export async function inventoryAnalytics(
           date: m.date,
           quantity: m.quantity,
           unitCostKobo: m.unitCostKobo ?? null,
+          costKobo: m.costKobo ?? null,
           createdAt: m.createdAt.toISOString(),
         })),
       ).rows,

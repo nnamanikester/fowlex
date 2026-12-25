@@ -130,18 +130,28 @@ const next = () => tap(/^Next/);
 const heading = (name: string | RegExp) => screen.getByRole("heading", { name });
 const slider = (name: string) => screen.getByRole("slider", { name });
 
-/** The first question, every time: which batch. */
+/** Which batch, when more than one is growing; with one, it's chosen and not asked. */
 function pick(code = "B-2026-07") {
-  expect(heading("Which batch?")).toBeTruthy();
+  if (!screen.queryByRole("heading", { name: "Which batch?" })) return;
   tap(new RegExp(`^${code}`));
 }
 
 /** No medicine, nothing else used from the store, and no birds weighed. */
 function noExtras() {
-  // No medicine, nothing else used, nobody weighed.
+  // Asked only when something happened (or more was asked for): no medicine, nothing else used,
+  // nobody weighed, no note.
+  if (!screen.queryByRole("heading", { name: "Did the birds get any medicine?" })) return;
   tap("No");
   tap("No");
   tap("No");
+  next();
+}
+
+/** All fine, on the check: adds medicine, something used, a weight or a note to the log. */
+function addMore() {
+  if (!screen.queryByRole("heading", { name: "Is this right?" })) return;
+  tap(/Medicine, something used, a weight or a note/);
+  tap("Add more to this log");
 }
 
 /** Answers the feed step: `opened` new bags, the open bag full at the start and `now` left. */
@@ -164,7 +174,6 @@ describe("the simple log", () => {
     feed(0);
     next();
     noExtras();
-    next();
     expect(card()).toBeNull();
     tap(/Save/);
     expect(await screen.findByRole("heading", { name: "Saved" })).toBeTruthy();
@@ -175,9 +184,10 @@ describe("the simple log", () => {
 
   it("logs a normal day in a few taps, says it back in plain words, then saves", async () => {
     renderSimple();
-    pick();
-    // Picked first, even with one batch.
+    // One batch growing: it's the one, not asked.
+    expect(screen.queryByRole("heading", { name: "Which batch?" })).toBeNull();
     expect(heading("Which days are you logging?")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
     tap(/^Today/);
     expect(heading("Was everything normal today?")).toBeTruthy();
     tap(/^Yes, all fine/);
@@ -185,16 +195,9 @@ describe("the simple log", () => {
     feed(2);
     expect(screen.getByText("Eaten: 3 bags")).toBeTruthy();
     next();
-    // No medicine, nothing else used, nobody weighed.
-    expect(heading("Did the birds get any medicine?")).toBeTruthy();
-    tap("No");
-    expect(heading("Did you use anything else from the store?")).toBeTruthy();
-    tap("No");
-    expect(heading("Did you weigh any birds?")).toBeTruthy();
-    tap("No");
-    expect(heading("Anything else to say?")).toBeTruthy();
-    next();
+    // All fine and nothing else due: no questions about medicine, store, weight or notes.
     expect(heading("Is this right?")).toBeTruthy();
+    expect(screen.getByText("Step 4 of 4")).toBeTruthy();
     expect(screen.getByText("B-2026-07 (House by the gate), today")).toBeTruthy();
     expect(screen.getByText("All fine: nobody sick, nobody died.")).toBeTruthy();
     expect(screen.getByText("3 bags of feed (75 kg).")).toBeTruthy();
@@ -219,6 +222,39 @@ describe("the simple log", () => {
     tap("Log again");
     pick();
     expect(screen.getByText("Today is already logged.")).toBeTruthy();
+  });
+
+  it("saves an all-fine day in two taps once the feed is in, and asks more only when asked", async () => {
+    renderSimple();
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    feed(0);
+    next();
+    // The check, then Save: two taps after the feed.
+    tap(/Medicine, something used, a weight or a note/);
+    tap("Add more to this log");
+    expect(heading("Did the birds get any medicine?")).toBeTruthy();
+    tap("Back");
+    expect(heading("Feed")).toBeTruthy();
+    next();
+    expect(heading("Did the birds get any medicine?")).toBeTruthy();
+    noExtras();
+    expect(heading("Is this right?")).toBeTruthy();
+    // Already asked: nothing more to add.
+    expect(screen.queryByRole("button", { name: /Medicine, something used/ })).toBeNull();
+    tap(/Save/);
+    expect(await screen.findByRole("heading", { name: "Saved" })).toBeTruthy();
+    expect(sent[0]).toMatchObject({ deaths: 0, sick: 0, supplies: [], notes: "", avgWeightGrams: null });
+    // Again: the extras aren't asked unless asked for.
+    tap("Log again");
+    expect(heading("Which days are you logging?")).toBeTruthy();
+  });
+
+  it("asks which batch when more than one is growing", () => {
+    renderSimple({ batches: [batch(), batch({ id: "c".repeat(24), code: "B-2026-08", houseName: "Back house" })] });
+    expect(heading("Which batch?")).toBeTruthy();
+    tap(/^B-2026-08/);
+    expect(screen.getByText("B-2026-08 · Back house")).toBeTruthy();
   });
 
   it("counts the sick and the dead when something happened, and won't go on without what it needs", async () => {
@@ -252,7 +288,6 @@ describe("the simple log", () => {
     fireEvent.keyDown(slider("How much is left in the open bag now?"), { key: "Home" });
     next();
     noExtras();
-    next();
     expect(screen.getByText("1 fell sick, 1 died, 1 culled.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -294,7 +329,6 @@ describe("the simple log", () => {
     feed(5);
     next();
     noExtras();
-    next();
     expect(screen.getByText("B-2026-07 (House by the gate), last week, 30 Nov to 6 Dec")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -325,7 +359,6 @@ describe("the simple log", () => {
     feed(0);
     next();
     noExtras();
-    next();
     expect(screen.getByText("12 trays and 10 eggs collected, 1 cracked.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -353,7 +386,6 @@ describe("the simple log", () => {
     feed(1);
     next();
     noExtras();
-    next();
     tap(/Save/);
     expect(await screen.findByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
     expect(screen.getByText("There's no signal. It sends by itself when there is.")).toBeTruthy();
@@ -377,7 +409,6 @@ describe("the simple log", () => {
     feed(1);
     next();
     noExtras();
-    next();
     tap(/Save/);
     expect(await screen.findByText("This batch already has a log for today.")).toBeTruthy();
     expect(heading("Which days are you logging?")).toBeTruthy();
@@ -403,7 +434,6 @@ describe("the simple log", () => {
     for (const d of due.slice(1)) tap(`${d.vaccine}: not given`);
     next();
     noExtras();
-    next();
     expect(screen.getByText(`${due[0].vaccine}: given, 2 vials.`)).toBeTruthy();
     expect(screen.getByText(`${due[1].vaccine}: not given.`)).toBeTruthy();
     tap(/Save/);
@@ -430,7 +460,6 @@ describe("the simple log", () => {
     for (const d of rest) tap(`${d.vaccine}: not given`);
     next();
     noExtras();
-    next();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0].vaccines).toEqual([{ scheduleKey: nd.key, itemId: lasota.id, quantity: 1 }]);
@@ -451,6 +480,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("Yes");
     expect(screen.queryByLabelText("Lasota")).toBeNull();
@@ -482,6 +512,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("Yes");
     expect(screen.getByLabelText("Full bags used")).toBeTruthy();
@@ -508,6 +539,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("Yes");
     for (let i = 0; i < 8; i++)
@@ -575,6 +607,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("Yes");
     expect(screen.getByLabelText("Which medicine?")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
@@ -589,6 +622,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     const yes = screen.getByRole("button", { name: /^Yes/ });
     expect(yes.getAttribute("aria-disabled")).toBe("true");
@@ -603,6 +637,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("Yes");
     tap("One more sachet");
@@ -617,6 +652,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("No");
     tap("Yes");
@@ -643,6 +679,7 @@ describe("the simple log", () => {
     tap(/^Yes, all fine/);
     feed(1);
     next();
+    addMore();
     tap("No"); // No medicine.
     tap("No");
     tap("Yes");
@@ -670,7 +707,6 @@ describe("the simple log", () => {
     feed(1);
     next();
     noExtras();
-    next();
     expect(screen.getByText("B-2026-07 (House by the gate), the days not logged, 3 Dec to 6 Dec")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -702,7 +738,7 @@ describe("the daily log screen", () => {
   it("opens everyone on the simple log, with no switch to remember", () => {
     for (const role of ["staff", "owner"] as const) {
       wrap(<LogScreens {...props} />, role);
-      expect(heading("Which batch?")).toBeTruthy();
+      expect(heading("Which days are you logging?")).toBeTruthy();
       expect(screen.queryByRole("button", { name: /Use the (simple|detailed) log/ })).toBeNull();
       cleanup();
     }
@@ -713,10 +749,10 @@ describe("the daily log screen", () => {
     tap(/Change a day, or log more detail/);
     expect(screen.getByRole("radio", { name: "A day" })).toBeTruthy();
     tap(/Back to the daily log/);
-    expect(heading("Which batch?")).toBeTruthy();
+    expect(heading("Which days are you logging?")).toBeTruthy();
     cleanup();
     // Not remembered: the next visit opens on the simple log again.
     wrap(<LogScreens {...props} />);
-    expect(heading("Which batch?")).toBeTruthy();
+    expect(heading("Which days are you logging?")).toBeTruthy();
   });
 });
