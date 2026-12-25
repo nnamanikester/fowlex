@@ -70,7 +70,7 @@ describe("the Payroll board", () => {
     expect(screen.getByText("No pay worked out yet")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Work out October's pay/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Work out November's pay/ }));
-    await vi.waitFor(() => expect(nav.push).toHaveBeenCalledWith("/payroll/r9"));
+    await vi.waitFor(() => expect(nav.push).toHaveBeenCalledWith("/payroll/r9?pay=1"));
     expect(asked).toEqual([{ period: "2026-11" }]);
   });
 
