@@ -7,7 +7,9 @@ import { Bird, CalendarPlus, PackageCheck, Plus, Search, Warehouse, ChartColumn 
 import { toast } from "sonner";
 
 import { BatchSheet } from "./batch-sheet";
-import { BookChicksSheet, type Hatchery, PickUpSheet } from "./book-chicks";
+import type { BatchInput } from "@/lib/batches/rules";
+import { ChicksFlow, type Hatchery } from "./chicks-flow";
+import { PickUpFlow } from "./pickup-flow";
 import { FarmFilter, farmNameOf, useShowsFarms } from "@/components/farm-choice";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { OnFarm } from "@/components/on-farm";
@@ -71,6 +73,9 @@ export function BatchesBoard({
   const pickingUp = canWrite ? batches.find((b) => b.id === params.get("pickup")) : undefined;
 
   const go = (query: string) => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  const [full, setFull] = React.useState<Partial<BatchInput> | null>(null);
+  // The latest batch: new chicks start from its kind, hatchery, price, breed and targets.
+  const last = [...batches].sort((a, b) => b.placedOn.localeCompare(a.placedOn))[0] ?? null;
   const setCreating = (open: boolean) => go(open ? "new=1" : "");
 
   // Booked chicks waiting to be picked up, soonest first, above the rest.
@@ -202,20 +207,27 @@ export function BatchesBoard({
       )}
 
       {canWrite && <Fab label="Book chicks" icon={<CalendarPlus />} onClick={() => go("book=1")} />}
-      {booking && (
-        <BookChicksSheet
+      {(booking || creating) && (
+        <ChicksFlow
+          key={booking ? "book" : "place"}
+          mode={booking ? "book" : "place"}
           houses={houses}
           hatcheries={hatcheries}
-          last={[...batches].sort((a, b) => b.placedOn.localeCompare(a.placedOn))[0] ?? null}
+          last={last}
           today={today}
           canPay={canPay}
+          canManageHouses={canManageHouses}
           onClose={() => go("")}
+          onFull={(defaults) => {
+            setFull(defaults);
+            go("");
+          }}
         />
       )}
       {pickingUp && (
         // Picked up into a house on the batch's own farm, and sent to that farm.
         <OnFarm farmId={pickingUp.farmId ?? null}>
-          <PickUpSheet
+          <PickUpFlow
             key={pickingUp.id}
             batch={pickingUp}
             houses={pickingUp.farmId ? houses.filter((h) => h.farmId === pickingUp.farmId) : houses}
@@ -225,16 +237,18 @@ export function BatchesBoard({
         </OnFarm>
       )}
 
+      {/* The full form, for what the flow doesn't ask: a breeder flock with cocks. */}
       <BatchSheet
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={!!full}
+        defaults={full ?? undefined}
+        onClose={() => setFull(null)}
         houses={houses}
         today={today}
         canManageHouses={canManageHouses}
         hatcheries={hatcheries}
         onSaved={(batch) => {
+          setFull(null);
           toast.success(`${batch.code} placed: ${n(batch.placed)} birds in ${batch.houseName}.`);
-          router.replace(pathname, { scroll: false });
           router.refresh();
         }}
       />

@@ -71,7 +71,7 @@ async function Hatchery({ searchParams }: Pick<PageProps<"/hatchery">, "searchPa
           canLog={canLog}
           houses={houses
             .filter((h) => h.status !== "retired")
-            .map((h) => ({ id: h.id, name: h.name, inUse: h.batchCount > 0 }))}
+            .map((h) => ({ id: h.id, name: h.name, inUse: h.batchCount > 0, birds: h.occupied }))}
           canPlace={can(user.role, "batch.write")}
           start={canLog && one(query.set) ? { flockId: one(query.flock), collectedOn: one(query.collected) } : null}
         />

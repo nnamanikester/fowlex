@@ -35,29 +35,33 @@ export const SEED_GUIDES: GuideInput[] = [
     title: "Book a new batch of chicks",
     summary: "Book chicks from the hatchery, then put them in a house when you pick them up.",
     category: "getting-started",
-    body: `A batch is one group of chicks, from booking them to selling the birds. You book chicks first, then mark them picked up when they arrive.
+    body: `A batch is one group of chicks, from booking them to selling the birds. Fowlex asks one question at a time, and starts from your last batch, so a batch like the last one takes a few taps.
 
 1. Open [Batches](/batches) and tap **Book chicks**.
-2. Under **What they're for**, choose **Broilers: meat** or **Layers: eggs**.
-3. Choose the **Hatchery**, or pick **Someone else…** and type its name.
-4. Enter **How many chicks** and the **Price per chick**.
-5. Set **Pick up on** (tap **Tomorrow**, **In 2 days** or **In 3 days**) and choose the house under **Into house**.
-6. Under **Paying for them**, choose **Paid already** (transfer, cash or POS), **Pay now with Paystack** or **Pay later**.
-7. Tap **Book chicks**.
+2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one.
+3. Say how many chicks you're booking. It starts at last time's number: tap **+** or **−**, or type it, then **Next**.
+4. **Same as last time?** Tap **Yes** to buy from the same hatchery at the same price, or **No** to choose another hatchery and type the price for one chick.
+5. Choose when you'll pick them up: **Tomorrow**, **In 2 days**, **In 3 days** or **Another day**.
+6. Say how they're paid for: **Paid by transfer**, **Paid in cash**, **Paid by POS**, **Still owed**, or **Pay now with Paystack** when it's offered.
+7. Read the sentence, and tap **Book chicks**.
 
-![The Book chicks sheet, with the hatchery, number of chicks, price per chick and pick-up day](/help/shots/book-chicks.webp)
+![Book chicks asking “Same as last time?”, with last time's hatchery and price](/help/shots/book-chicks.webp)
+
+What you paid is saved under Expenses as the batch's chicks. Your first batch also asks what the chicks are for (broilers or layers) and the breed.
 
 ## When the chicks arrive
 
 1. On [Batches](/batches), find the booked batch and tap **Chicks picked up**.
-2. Enter **How many came**, **Dead on arrival** and any **Free extras**.
-3. Check the house and the day, then tap **Put … in the house**.
+2. Say how many came. Fewer than you paid for shows as the hatchery owing you the rest.
+3. Choose the day they went in, then tap **Put … in**.
 
-Fewer chicks than you paid for shows as the hatchery owing you the rest.
+Dead on arrival, free extras and a different house are under **More detail** before you save.
 
-> **Tip:** Chicks already on the farm? Tap **Chicks already here** instead of Book chicks.`,
+## Chicks already on the farm
+
+Tap **Chicks already here** instead. It asks the same questions without the pick-up day. Under **More detail** you can change the breed, the targets, the day they arrived, dead on arrival and free extras. A layer flock kept with cocks for hatching uses **Use the full form** there.`,
     keywords: ["chicks", "doc", "day old", "birds", "flock", "batch", "hatchery", "placement", "book", "new batch"],
-    pages: ["sheet:book-batch"],
+    pages: ["sheet:book-batch", "sheet:chicks-in", "sheet:pick-up"],
     roles: ["owner", "manager"],
     order: 2,
     popular: true,
@@ -83,11 +87,17 @@ Fewer chicks than you paid for shows as the hatchery owing you the rest.
 - **Health**: vaccines, drugs and vet visits.
 - **Costs** and **Sales**: what it cost and what it sold for (if your role can see money).
 
-Owners and managers can tap the **…** button on a batch for **Edit batch**, **Start selling** or **Close batch** when the birds are gone.
+Owners and managers can tap the **…** button on a batch for **Edit batch** or **Start selling**.
+
+## Closing a batch
+
+When the birds are all gone, tap **Close batch**. It asks one thing: the day the house was emptied (**Today**, **Yesterday** or **Another day**). Then it says where every bird went, and you tap **Close batch**. The house starts its rest and the batch's logs lock.
+
+If some birds aren't accounted for yet, it says how many and offers **Log the missing birds** first.
 
 > **Tip:** Searching? Type a batch code, house or breed in **Search batches**.`,
     keywords: ["batch", "birds", "flock", "chicks", "mortality", "age", "fcr", "growth", "house", "broilers"],
-    pages: ["/batches"],
+    pages: ["/batches", "sheet:close-batch"],
     roles: [],
     order: 3,
   },
@@ -363,11 +373,13 @@ The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and h
     body: `The [Hatchery](/hatchery) follows a breeder flock's eggs from the incubator to day-old chicks, and works out what each chick cost.
 
 1. Open [Hatchery](/hatchery). Add each incubator first: tap **Add incubator**, give it a **Name** and how many eggs it **Holds (eggs)**, then tap **Add incubator**.
-2. Tap **Set eggs**. Choose the **From breeder flock**, the day they were **Collected on**, **Eggs to set** and the incubator. Tap **Set … eggs**.
-3. On candling day, tap **Candle**. Enter the **Clear eggs** and **Early dead**, and say what happens to the clears.
-4. Three days before hatch, tap **Move to hatcher**.
-5. On hatch day, tap **Hatch**. Enter how many **Hatched**, **Culled** and **Dead in shell**.
-6. Choose where **The good chicks** go: **Into a new batch** in a house, or **Day-old chicks to sell**.
+2. Tap **Set eggs**. Fowlex asks only what it can't tell: the breeder flock and the day the eggs were collected (when there's more than one), how many eggs (all that's left from that day, to start with), and the incubator (one with room). Read the sentence with the hatch day, and tap **Set … eggs**.
+3. On candling day, tap **Candle**. Say how many **Clear eggs**, then how many **Early dead**, then whether the clear eggs go back to the stock to sell or are thrown away. Tap **Save candling**.
+4. Three days before hatch, tap **Move to hatcher**. Say how many **Late dead**, then where they hatch. Tap **Save the move**.
+5. On hatch day, tap **Hatch**. Say how many **Chicks hatched**, then how many you **Culled**.
+6. Choose where the good chicks go: **Into a new batch** (then what they're for and the house) or **Day-old chicks to sell**. Read the sentence, and tap **Put … in**.
+
+The eggs that didn't hatch are worked out for you, and a new batch takes the flock's breed. Both can be changed under **More detail**.
 
 Candling, moving and hatch days also show on the [Daily log](/log) when they're due.
 
@@ -384,7 +396,7 @@ Candling, moving and hatch days also show on the [Daily log](/log) when they're 
       "breeders",
       "fertility",
     ],
-    pages: ["/hatchery"],
+    pages: ["/hatchery", "sheet:set-eggs", "sheet:candle", "sheet:move-eggs", "sheet:hatch"],
     roles: [],
     order: 4,
   },

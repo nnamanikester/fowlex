@@ -71,6 +71,35 @@ The list only shrinks; one that becomes a flow must come off it.
   pay step), the day, the sentence. "More detail": what exactly, who was paid, the batch or the
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
   there for several items at once, delivery, a new item, a bank account typed in, and equipment.
+- **Chicks go in and Book chicks** (`src/app/(dashboard)/batches/_components/chicks-flow.tsx`, one
+  flow for both): the farm while every farm is in view, then which house (only the empty ones; "Show
+  the houses with birds in them" for the rest), how many (the chicks paid for last time to start
+  with), "Same as last time?" (the last batch's hatchery and price, one tap: "Yes: Zartech, ₦850 a
+  chick"), the pick-up day for a booking (Tomorrow, In 2 days, In 3 days, another day), paid or owed
+  (Pay now with Paystack only when it can work), then the sentence. A farm's first batch is asked what
+  the chicks are for, the breed, the hatchery and the price instead. Chicks are priced by the chick,
+  as hatcheries quote them, with the total said beside it. The kind, breed and targets come from the
+  last batch (its targets for that kind); they, the day they arrived, dead on arrival, free extras,
+  their age and notes are "More detail"; a layer flock kept with cocks opens the full form
+  (`batch-sheet.tsx`, also the form for editing a batch). Saving records the chicks' expense with it.
+- **Chicks picked up** (`pickup-flow.tsx`): how many came (the chicks paid for, to start with; fewer
+  is said as what the hatchery owes), the day (Today, Yesterday, the day booked), the sentence. The
+  booked house is kept; changing it, dead on arrival and free extras are "More detail".
+- **Close a batch** (`batches/[id]/_components/close-flow.tsx`): one question, the day the house was
+  emptied (not asked when the last record is today's), then the sentence of where every bird went.
+  Birds not accounted for stop it before any question, with the link to log them.
+- **The hatchery** (`hatchery/_components/`): Set eggs (`set-eggs-flow.tsx`) asks the flock, the day
+  collected and the incubator only when there's more than one to choose, then how many (all that's
+  left of that day to start with). Candle (`candle-flow.tsx`): the clear eggs, the early dead, what
+  happens to the clears (only when there are some). The move to the hatcher: the late dead, then
+  where (only with a hatcher to move to). Hatch (`hatch-flow.tsx`): how many hatched, how many culled,
+  where the good chicks go (for someone who can place a batch), then for a new batch what they're for
+  and the house. The eggs that didn't hatch are worked out (the eggs still in less the chicks) and the
+  breed is the flock's (`setChoices` gives each flock's breed); both are "More detail".
+- Each of these sheets has "How this works" (`sheet:chicks-in`, `sheet:pick-up`, `sheet:close-batch`,
+  `sheet:set-eggs`, `sheet:candle`, `sheet:move-eggs`, `sheet:hatch`, and `sheet:book-batch`), listed
+  by the book-a-batch, follow-a-batch and hatchery guides; migration `2027-01-05-batch-guides`
+  refreshes those guides where staff haven't edited them.
 
 - **Selling** (15.3; `sales/_components/sell-now-flow.tsx`, `order-flow.tsx`, the shared parts in
   `sale-parts.tsx`, and `invoices/_components/payments-panel.tsx`):
