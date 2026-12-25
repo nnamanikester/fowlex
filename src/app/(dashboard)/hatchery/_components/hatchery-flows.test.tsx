@@ -135,8 +135,9 @@ describe("setting eggs", () => {
     expect((screen.getByLabelText("Eggs to set") as HTMLInputElement).value).toBe("200");
     tap(/^Next/);
     expect(heading("Which incubator?")).toBeTruthy();
-    // The one with room for them is the one chosen for them.
-    expect(screen.getByRole("button", { name: /^Incubator B/ }).textContent).toContain("Usually this");
+    // The one with room for them is chosen for them; one without room can't be.
+    expect(screen.getByRole("button", { name: /^Incubator B/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Incubator A/ }).textContent).toContain("No room for 200");
   });
 
   it("says why there's nothing to set", () => {

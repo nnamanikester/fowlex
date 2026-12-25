@@ -108,7 +108,7 @@ export function PickUpFlow({
   const sentence =
     `${n(placed)} chick${placed === 1 ? "" : "s"} go into ${house?.name ?? batch.houseName} ${when}` +
     (dead ? `, ${n(dead)} dead on arrival` : "") +
-    `. ${batch.code} starts at day ${batch.ageAtPlacementDays} ${when}.` +
+    `, and ${batch.code} starts at day ${batch.ageAtPlacementDays}.` +
     (short ? ` ${hatchery} owes you ${n(short)} chick${short === 1 ? "" : "s"}.` : "");
 
   const primary =

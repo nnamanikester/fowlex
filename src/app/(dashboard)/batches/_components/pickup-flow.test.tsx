@@ -74,16 +74,14 @@ describe("chicks picked up, one question at a time", () => {
     tap(/^Today/);
     tap(/^Next/);
     expect(
-      screen.getByText(
-        "980 chicks go into House 2 today. B-2026-09 starts at day 0 today. Zartech owes you 20 chicks.",
-      ),
+      screen.getByText("980 chicks go into House 2 today, and B-2026-09 starts at day 0. Zartech owes you 20 chicks."),
     ).toBeTruthy();
     tap("More detail");
     // A retired house isn't offered.
     expect(screen.queryByRole("button", { name: "Old house" })).toBeNull();
     tap("House 1");
     fireEvent.change(screen.getByLabelText("Dead on arrival"), { target: { value: "3" } });
-    expect(screen.getByText(/^977 chicks go into House 1 today, 3 dead on arrival\./)).toBeTruthy();
+    expect(screen.getByText(/^977 chicks go into House 1 today, 3 dead on arrival, and B-2026-09/)).toBeTruthy();
     tap(/^Put 977 in/);
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent[0]).toEqual({

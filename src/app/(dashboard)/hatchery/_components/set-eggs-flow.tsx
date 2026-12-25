@@ -246,12 +246,12 @@ export function SetEggsFlow({
         <Question title="Which incubator?">
           <ChoiceStep
             value={incubatorId}
-            usual={roomy(eggs)}
             options={incubators.map((i) => ({
               value: i.id,
               title: i.name,
               detail: `Room for ${n(i.room)} of ${n(i.capacity)}`,
-              disabledReason: i.room < 1 ? "Full" : undefined,
+              // Never offered when it can't take them all.
+              disabledReason: i.room < eggs ? `No room for ${n(eggs)}` : undefined,
             }))}
             onChoose={(id) => {
               setIncubatorId(id);

@@ -152,7 +152,7 @@ export function HatchFlow({
     (to === "batch"
       ? `${chicksOf(good)} go into a new batch of ${breed.trim() ? `${breed.trim()} ` : ""}${kind} in ${house?.name ?? "the house"}, starting today.`
       : `${chicksOf(good)} go into stock as day-old chicks to sell.`) +
-    ` That's ${rates.ofSet ?? 0}% of the eggs set${each !== null ? `, about ${naira(each)} a chick` : ""}.`;
+    ` That's ${rates.ofSet ?? 0}% of the eggs set${each ? `, about ${naira(each)} a chick` : ""}.`;
 
   const primary =
     flow.at === "confirm"

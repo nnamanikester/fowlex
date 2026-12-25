@@ -35,7 +35,7 @@ export function HouseStep({
     <div className="space-y-3">
       {!empty.length && (
         <p className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-base text-fg">
-          Every house has birds in it now. Choose one only if they share it.
+          Every house has birds in it now. Choose one only if the new chicks can share it.
         </p>
       )}
       <PickStep
