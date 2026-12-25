@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   bagCount,
   bagLevelLabel,
+  bagPartWords,
+  bagWords,
   bagPart,
   bags,
   bagsUsed,
@@ -127,10 +129,43 @@ describe("log rules", () => {
       "",
       "",
     ]);
-    expect([0, 3 / 16, 0.5, 1].map(bagLevelLabel)).toEqual(["Empty", "3/16 left", "½ left", "Full"]);
     expect([1 + 3 / 16, 2 + 6 / 16, 1 / 16].map((n) => bagCount(n))).toEqual(["1 3/16 bags", "2⅜ bags", "1/16 bag"]);
     // Nothing: said the caller's way.
     expect(bagCount(0, "")).toBe("");
+  });
+
+  it("says bags the way people do: to the nearest quarter, with about when it isn't exact", () => {
+    expect([0, 1, 0.5, 0.25, 0.75, 2, 2.25, 13 + 13 / 16, 1 / 16, 0.5 + 1 / 16].map((n) => bagWords(n))).toEqual([
+      "No feed",
+      "a full bag",
+      "half a bag",
+      "¼ bag",
+      "¾ bag",
+      "2 bags",
+      "2¼ bags",
+      "about 13¾ bags",
+      "a little, under ¼ bag",
+      "about half a bag",
+    ]);
+    expect(bagWords(0, "")).toBe("");
+    expect([0, 1 / 16, 0.25, 0.5, 3 / 16, 9 / 16, 15 / 16, 1].map(bagLevelLabel)).toEqual([
+      "Empty",
+      "Nearly empty",
+      "¼ left",
+      "Half left",
+      "About ¼ left",
+      "About half left",
+      "Nearly full",
+      "Full",
+    ]);
+    expect([0, 1 / 16, 0.25, 0.5, 11 / 16, 15 / 16].map(bagPartWords)).toEqual([
+      "",
+      "a little",
+      "¼",
+      "half",
+      "about ¾",
+      "nearly a full bag",
+    ]);
   });
 
   it("finds where the last log counted by bags left the bag", () => {

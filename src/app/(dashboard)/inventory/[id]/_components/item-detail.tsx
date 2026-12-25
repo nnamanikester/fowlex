@@ -17,7 +17,8 @@ import { toast } from "sonner";
 
 import { TransferSheet } from "./transfer-sheet";
 import { ItemSheet } from "../../_components/inventory-board";
-import { recordPurchase, shortfall } from "../../_components/used-not-bought";
+import { RecordPurchase } from "../../_components/record-purchase";
+import { shortfall } from "../../_components/used-not-bought";
 import { type SpendProps, useSpending } from "../../../expenses/_components/expenses-board";
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Panel, StatCard } from "@/components/kit";
@@ -80,9 +81,11 @@ export function ItemDetail({
     spending ?? { categories: [], suppliers: [], items: [], batches: [], today, canWrite: false, canPay: false },
     // Opened to buy (a link from a list): a short item starts filled in to put it right.
     {
-      spend: buyNow && spending ? (item.onHand < 0 ? recordPurchase(item) : { kind: "stock", itemId: item.id }) : null,
+      spend: buyNow && spending && item.onHand >= 0 ? { kind: "stock", itemId: item.id } : null,
     },
   );
+  // A short item opened to buy (a link from the warning) puts it right in its own flow.
+  const [recording, setRecording] = React.useState(buyNow && !!spending && item.onHand < 0);
   const [editing, setEditing] = React.useState(false);
   const [moving, setMoving] = React.useState(false);
   const [removing, setRemoving] = React.useState<MovementView | null>(null);
@@ -152,7 +155,7 @@ export function ItemDetail({
               : "An owner or manager can record what was bought and what it cost."}
           </p>
           {spending && (
-            <Button size="sm" className="mt-2" onClick={() => buying.spend(recordPurchase(item))}>
+            <Button size="sm" className="mt-2" onClick={() => setRecording(true)}>
               <ShoppingCart /> Record the purchase
             </Button>
           )}
@@ -283,6 +286,15 @@ export function ItemDetail({
         />
       )}
       {spending && buying.sheets}
+      {spending && recording && (
+        <RecordPurchase
+          item={item}
+          suppliers={spending.suppliers}
+          today={today}
+          onClose={() => setRecording(false)}
+          onDone={() => router.refresh()}
+        />
+      )}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}

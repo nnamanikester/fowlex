@@ -127,7 +127,7 @@ describe("the detailed log", () => {
     fireEvent.keyDown(now, { key: "End" });
     // Down a sixteenth at a time to half.
     for (let i = 0; i < 8; i++) fireEvent.keyDown(now, { key: "ArrowDown" });
-    expect(now.getAttribute("aria-valuetext")).toBe("½ left");
+    expect(now.getAttribute("aria-valuetext")).toBe("Half left");
     expect(screen.getByText("Used: 2½ bags, 62.5 kg")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
@@ -150,7 +150,7 @@ describe("the detailed log", () => {
       marks: [{ batchId: batch().id, date: addDays(TODAY, -1), endDate: null, bagLeft: 0.5 }],
     });
     expect(screen.getByRole("radio", { name: "In bags" }).getAttribute("aria-checked")).toBe("true");
-    expect(level("How full was the open bag at the start?").getAttribute("aria-valuetext")).toBe("½ left");
+    expect(level("How full was the open bag at the start?").getAttribute("aria-valuetext")).toBe("Half left");
     expect(screen.getByText("Where the last log left it")).toBeTruthy();
     // Full now, with nothing opened: someone added feed.
     fireEvent.keyDown(level("How full is the open bag now?"), { key: "End" });
@@ -158,7 +158,7 @@ describe("the detailed log", () => {
     expect(await screen.findByText(/^That's more than was in the bag before/)).toBeTruthy();
     expect(sent).toHaveLength(0);
     fireEvent.keyDown(level("How full is the open bag now?"), { key: "Home" });
-    expect(screen.getByText("Used: ½ bag, 12.5 kg")).toBeTruthy();
+    expect(screen.getByText("Used: half a bag, 12.5 kg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ feedBags: 0, bagLeftBefore: 0.5, bagLeft: 0 });

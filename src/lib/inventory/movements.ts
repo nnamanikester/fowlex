@@ -32,6 +32,7 @@ type Doc = {
   date: string;
   quantity: number;
   unitCostKobo?: number | null;
+  costKobo?: number | null;
   batchId?: unknown;
   source?: { kind?: string | null; id?: unknown };
   notes?: string;
@@ -44,6 +45,7 @@ const view = (m: Doc): MovementView => ({
   date: m.date,
   quantity: m.quantity,
   unitCostKobo: m.unitCostKobo ?? null,
+  costKobo: m.costKobo ?? null,
   createdAt: (m.createdAt ?? new Date(0)).toISOString(),
   batchId: m.batchId ? String(m.batchId) : null,
   source:

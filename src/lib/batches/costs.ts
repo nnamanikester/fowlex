@@ -95,6 +95,7 @@ export async function batchCosts(farm: FarmScope, batchId: string, today = lagos
           date: m.date,
           quantity: m.quantity,
           unitCostKobo: m.unitCostKobo ?? null,
+          costKobo: m.costKobo ?? null,
           createdAt: m.createdAt.toISOString(),
           batchId: m.batchId ? String(m.batchId) : null,
         })),

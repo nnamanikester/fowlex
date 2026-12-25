@@ -30,6 +30,7 @@ import { addDays, formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { useFeature } from "@/lib/workspace";
 
 import { PlacementCheck } from "./placement-check";
 
@@ -107,7 +108,8 @@ export function BookChicksSheet({
   const [requestId] = React.useState(newRequestId);
 
   const chosen = hatcheries.find((h) => h.id === hatchery);
-  const payable = canPay && !!chosen?.payable;
+  const online = useFeature("online_payments");
+  const payable = canPay && online && !!chosen?.payable;
   const how: PaidBy = paidBy === "paystack" && !payable ? "transfer" : paidBy;
   const chicks = Number(count);
   const total = chicks > 0 && price !== null ? chicks * price : null;
@@ -359,16 +361,14 @@ export function BookChicksSheet({
               title="Paid already"
               detail="By bank transfer, cash or POS"
             />
-            {canPay && (
+            {/* Offered only when it can work: an owner, online payments, a hatchery with a bank account. */}
+            {payable && (
               <Choice
                 checked={how === "paystack"}
-                disabled={!payable}
                 onSelect={() => setPaidBy("paystack")}
                 icon={<Send />}
                 title="Pay now with Paystack"
-                detail={
-                  payable ? `To ${chosen!.name}'s account. You confirm next.` : "Choose a hatchery with a bank account."
-                }
+                detail={`To ${chosen!.name}'s account. You confirm next.`}
               />
             )}
             <Choice

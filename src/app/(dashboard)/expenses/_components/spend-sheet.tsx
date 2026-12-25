@@ -563,26 +563,22 @@ export function SpendSheet({
         <fieldset className="min-w-0 space-y-2">
           <legend className="mb-1 text-sm font-semibold text-fg">How is it paid?</legend>
           <div role="radiogroup" aria-label="How is it paid?" className="grid gap-2">
-            <Choice
-              checked={choice === "paystack"}
-              disabled={!payable}
-              onSelect={() => setPaid("paystack")}
-              icon={<Send />}
-              title="Pay now with Paystack"
-              detail={
-                payable && supplier?.bank
-                  ? `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`
-                  : payable && bank
-                    ? `To ${bank.accountName}, ${bank.bankName} ${maskAccount(bank.accountNumber)}. You confirm next.`
-                    : payable
-                      ? "To any bank account: enter it below."
-                      : !canPay
-                        ? "Only the owners send money."
-                        : supplier
-                          ? `Add ${supplier.name}'s bank account first.`
-                          : "Choose a supplier with a bank account."
-              }
-            />
+            {/* Offered only when it can work: never a payment the business can't make. */}
+            {payable && (
+              <Choice
+                checked={choice === "paystack"}
+                onSelect={() => setPaid("paystack")}
+                icon={<Send />}
+                title="Pay now with Paystack"
+                detail={
+                  supplier?.bank
+                    ? `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`
+                    : bank
+                      ? `To ${bank.accountName}, ${bank.bankName} ${maskAccount(bank.accountNumber)}. You confirm next.`
+                      : "To any bank account: enter it below."
+                }
+              />
+            )}
             <Choice
               checked={choice === "already"}
               onSelect={() => setPaid("already")}

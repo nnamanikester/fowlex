@@ -68,7 +68,10 @@ describe("used but never bought", () => {
 
   it("links each to its item to buy there, or says who can when this person can't", () => {
     render(<UsedNotBought items={[lasota]} linked />);
-    expect(screen.getByRole("link", { name: /Lasota/ }).getAttribute("href")).toBe(`/inventory/${lasota.id}?buy=1`);
+    const row = screen.getByRole("link", { name: "Record the purchase of Lasota" });
+    expect(row.getAttribute("href")).toBe(`/inventory/${lasota.id}?buy=1`);
+    // It says what tapping does.
+    expect(row.textContent).toContain("Record the purchase");
     cleanup();
     render(<UsedNotBought items={[lasota]} />);
     expect(screen.getByText("An owner or manager can record what was bought and what it cost.")).toBeTruthy();

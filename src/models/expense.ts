@@ -41,6 +41,13 @@ const schema = new Schema(
             itemId: { type: Schema.Types.ObjectId, ref: "InventoryItem", required: true },
             quantity: { type: Number, required: true, min: 0 },
             unitCostKobo: { type: Number, required: true, min: 0 },
+            /** What the line cost in all, when given whole (a total, or a bulk share): the unit cost is it ÷ quantity, rounded. */
+            totalKobo: { type: Number, default: null, min: 0 },
+            /**
+             * Attached to an expense recorded first (src/lib/expenses/attach.ts): no price of its own,
+             * its total a share of what the expense's bulk lines came to, shared by usual prices.
+             */
+            bulk: { type: Boolean, default: false },
           },
           { _id: false },
         ),
