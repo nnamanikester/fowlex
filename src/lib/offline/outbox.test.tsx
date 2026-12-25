@@ -1,14 +1,27 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type Outgoing, flushOutbox, refreshWhenOnline, sendOrKeep, useOutbox, useRequestId } from "./outbox";
+import {
+  type Outgoing,
+  flushOutbox,
+  forgetDropped,
+  OutboxOwnerIs,
+  refreshWhenOnline,
+  sendOrKeep,
+  setOutboxOwner,
+  useOutbox,
+  useRequestId,
+  waitingToSend,
+} from "./outbox";
 
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 const offline = () =>
   vi.fn(async (): Promise<Response> => {
     throw new TypeError("Failed to fetch");
   });
+const ADA = { accountId: "acc-ada", businessId: "biz-1", farmId: "farm-1" };
+const BAYO = { accountId: "acc-bayo", businessId: "biz-2", farmId: "farm-9" };
 const item = (n: number, url = "/api/expenses"): Outgoing => ({
   requestId: `req-000${n}-abcd`,
   url,
@@ -16,11 +29,26 @@ const item = (n: number, url = "/api/expenses"): Outgoing => ({
   label: `Spent ₦${n}`,
   savedAt: "2026-11-30T10:00:00Z",
 });
+/** As kept on the phone: whose it is, and the farm it goes to. */
+const kept = (n: number, url = "/api/expenses", who = ADA): Outgoing => ({
+  ...item(n, url),
+  accountId: who.accountId,
+  businessId: who.businessId,
+  farm: who.farmId,
+});
+const stored = () => JSON.parse(window.localStorage.getItem("fowlex_outbox") ?? "[]") as Outgoing[];
+const sentTo = (fetch: ReturnType<typeof vi.fn>) =>
+  fetch.mock.calls.map((c) => {
+    const [url, init] = c as unknown as [string, RequestInit];
+    return { url, headers: init.headers as Record<string, string>, body: JSON.parse(init.body as string) };
+  });
 const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
 
 beforeEach(() => {
+  setOutboxOwner(null);
   window.localStorage.clear();
   setOnline(true);
+  setOutboxOwner(ADA);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -85,7 +113,7 @@ describe("useOutbox", () => {
       "/api/expenses",
       "/api/inventory/movements",
     ]);
-    expect(onSent).toHaveBeenCalledWith([item(1), item(2, "/api/inventory/movements")]);
+    expect(onSent).toHaveBeenCalledWith([kept(1), kept(2, "/api/inventory/movements")]);
     expect(result.current.sending).toBe(false);
   });
 
@@ -104,31 +132,35 @@ describe("useOutbox", () => {
     });
     await act(() => flushOutbox());
     await waitFor(() => expect(result.current.queued).toEqual([]));
-    expect(result.current.failed).toEqual([{ ...item(1), message: "B-2026-01 is closed." }]);
+    expect(result.current.failed).toEqual([{ ...kept(1), message: "B-2026-01 is closed." }]);
     act(() => result.current.dismiss(item(1).requestId));
     expect(result.current.failed).toEqual([]);
   });
 
-  it("moves logs left in the daily log's old outbox over, failures too", async () => {
+  it("moves logs left in the daily log's old outbox over, then drops them as nobody's", async () => {
     vi.stubGlobal("fetch", offline());
+    setOutboxOwner(null);
     const { requestId, body, label, savedAt } = item(1, "/api/logs");
     const log = { requestId, body, label, savedAt };
     window.localStorage.setItem("fowlex_log_outbox", JSON.stringify([log]));
     window.localStorage.setItem("fowlex_log_outbox_failed", JSON.stringify([{ ...log, message: "Logged already." }]));
     const { result } = renderHook(() => useOutbox());
-    await waitFor(() => expect(result.current.queued).toHaveLength(1));
-    expect(result.current.queued[0].url).toBe("/api/logs");
-    expect(result.current.failed).toMatchObject([{ url: "/api/logs", message: "Logged already." }]);
-    expect(window.localStorage.getItem("fowlex_log_outbox")).toBeNull();
+    await waitFor(() => expect(window.localStorage.getItem("fowlex_log_outbox")).toBeNull());
     expect(window.localStorage.getItem("fowlex_log_outbox_failed")).toBeNull();
+    expect(stored()).toMatchObject([{ url: "/api/logs", label }]);
+    act(() => setOutboxOwner(ADA));
+    expect(result.current.dropped).toMatchObject([{ url: "/api/logs", label }]);
+    expect(result.current.queued).toEqual([]);
+    expect(result.current.failed).toEqual([]);
+    expect(stored()).toEqual([]);
   });
 
-  it("follows another tab's outbox", async () => {
+  it("follows another tab's outbox, showing only the signed-in person's", async () => {
     vi.stubGlobal("fetch", offline());
     const { result } = renderHook(() => useOutbox());
-    window.localStorage.setItem("fowlex_outbox", JSON.stringify([item(3)]));
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([kept(3), kept(4, "/api/expenses", BAYO)]));
     await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "fowlex_outbox" })));
-    expect(result.current.queued).toEqual([item(3)]);
+    expect(result.current.queued).toEqual([kept(3)]);
   });
 
   it("gives each form its own id, and a new one on demand", () => {
@@ -137,6 +169,145 @@ describe("useOutbox", () => {
     expect(first).toMatch(/^[\w-]{8,64}$/);
     act(() => renew());
     expect(result.current[0]).not.toBe(first);
+  });
+});
+
+describe("whose saves these are", () => {
+  it("sends and counts only the signed-in person's: Ada's wait while Bayo is signed in, and go when she's back", async () => {
+    // Ada saves with no signal, then signs out.
+    setOnline(false);
+    const fetch = vi.fn(async () => answer(201));
+    vi.stubGlobal("fetch", fetch);
+    const { result } = renderHook(() => useOutbox());
+    await act(() => sendOrKeep("/api/expenses", { amountKobo: 100 }, { requestId: "req-ada-0001", label: "Diesel" }));
+    expect(stored()).toMatchObject([{ accountId: "acc-ada", businessId: "biz-1", farm: "farm-1" }]);
+    expect(waitingToSend()).toBe(1);
+    act(() => setOutboxOwner(null));
+    expect(result.current.queued).toEqual([]);
+    expect(waitingToSend()).toBe(0);
+
+    // Bayo signs in on the same phone, with a signal: nothing of Ada's is shown, counted or sent.
+    setOnline(true);
+    await act(async () => setOutboxOwner(BAYO));
+    await act(() => flushOutbox());
+    await act(async () => window.dispatchEvent(new Event("online")));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.current.queued).toEqual([]);
+    expect(waitingToSend()).toBe(0);
+    expect(stored()).toHaveLength(1);
+
+    // Ada signs back in: hers goes, saying who saved it and where, under its own request id.
+    act(() => setOutboxOwner(null));
+    await act(async () => setOutboxOwner(ADA));
+    await waitFor(() => expect(stored()).toEqual([]));
+    expect(sentTo(fetch)).toEqual([
+      {
+        url: "/api/expenses",
+        headers: {
+          "Content-Type": "application/json",
+          "x-fowlex-farm": "farm-1",
+          "x-fowlex-saved-by": "acc-ada",
+          "x-fowlex-saved-in": "biz-1",
+        },
+        body: { amountKobo: 100, requestId: "req-ada-0001" },
+      },
+    ]);
+  });
+
+  it("shows and sends only the business open now", async () => {
+    setOnline(false);
+    const fetch = vi.fn(async () => answer(201));
+    vi.stubGlobal("fetch", fetch);
+    const { result } = renderHook(() => useOutbox());
+    act(() => result.current.enqueue(item(1)));
+    // Ada switches to her other business, where every farm is in view.
+    act(() => setOutboxOwner({ accountId: "acc-ada", businessId: "biz-2", farmId: null }));
+    expect(result.current.queued).toEqual([]);
+    act(() => result.current.enqueue(item(2)));
+    expect(result.current.queued).toMatchObject([{ requestId: item(2).requestId, businessId: "biz-2", farm: null }]);
+
+    setOnline(true);
+    await act(() => flushOutbox());
+    expect(sentTo(fetch).map((s) => s.body.requestId)).toEqual([item(2).requestId]);
+    expect(result.current.queued).toEqual([]);
+
+    // Back in the first business: its own save goes.
+    await act(async () => setOutboxOwner(ADA));
+    await waitFor(() =>
+      expect(sentTo(fetch).map((s) => s.body.requestId)).toEqual([item(2).requestId, item(1).requestId]),
+    );
+  });
+
+  it("sends nothing before it knows who's signed in, and stamps what this page saved meanwhile", async () => {
+    setOutboxOwner(null);
+    const fetch = offline();
+    vi.stubGlobal("fetch", fetch);
+    const { result } = renderHook(() => useOutbox());
+    act(() => result.current.enqueue(item(1)));
+    await act(() => flushOutbox());
+    expect(fetch).not.toHaveBeenCalled();
+    expect(stored()[0].accountId).toBeUndefined();
+    expect(result.current.queued).toEqual([]);
+    act(() => setOutboxOwner(ADA));
+    expect(result.current.queued).toEqual([kept(1)]);
+    expect(result.current.dropped).toEqual([]);
+  });
+
+  it("drops saves from before it kept whose they were, and says which, once", async () => {
+    vi.stubGlobal("fetch", offline());
+    setOutboxOwner(null);
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([item(1), kept(2)]));
+    window.localStorage.setItem("fowlex_outbox_failed", JSON.stringify([{ ...item(3), message: "No." }]));
+    const { result } = renderHook(() => useOutbox());
+    act(() => setOutboxOwner(ADA));
+    expect(result.current.dropped).toEqual([item(1)]);
+    expect(result.current.queued).toEqual([kept(2)]);
+    expect(result.current.failed).toEqual([]);
+    expect(stored()).toEqual([kept(2)]);
+    act(() => forgetDropped());
+    expect(result.current.dropped).toEqual([]);
+  });
+
+  it("keeps a save the server says is someone else's, and sends nothing more under that session", async () => {
+    const fetch = vi.fn(async () =>
+      answer(409, { error: { code: "saved_by_someone_else", message: "Someone else's." } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    setOnline(false);
+    const { result } = renderHook(() => useOutbox());
+    act(() => {
+      result.current.enqueue(item(1));
+      result.current.enqueue(item(2));
+    });
+    setOnline(true);
+    await act(() => flushOutbox());
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(result.current.queued).toEqual([kept(1), kept(2)]);
+    expect(result.current.failed).toEqual([]);
+  });
+
+  it("keeps what's waiting when the session is gone", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer(401, { error: { code: "unauthenticated", message: "Sign in first." } })),
+    );
+    setOnline(false);
+    const { result } = renderHook(() => useOutbox());
+    act(() => result.current.enqueue(item(1)));
+    setOnline(true);
+    await act(() => flushOutbox());
+    expect(result.current.queued).toEqual([kept(1)]);
+    expect(result.current.failed).toEqual([]);
+  });
+
+  it("follows the layout's word on who's signed in, while it shows", () => {
+    setOutboxOwner(null);
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([kept(1)]));
+    setOnline(false);
+    const { unmount } = render(<OutboxOwnerIs {...ADA} />);
+    expect(waitingToSend()).toBe(1);
+    unmount();
+    expect(waitingToSend()).toBe(0);
   });
 });
 

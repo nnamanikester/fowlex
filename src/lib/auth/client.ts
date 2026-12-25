@@ -1,6 +1,7 @@
 /** Calls the app's API from the browser. Errors come back as { status, code, message, field? }. */
 import { actingFarm } from "@/lib/farms/acting";
 import { FARM_HEADER } from "@/lib/farms/view";
+import { ACCOUNT_HEADER, BUSINESS_HEADER } from "@/lib/offline/owner";
 import { announceReadOnly } from "@/lib/read-only-event";
 
 export type AuthError = { status: number; code: string; message: string; field?: string; details?: unknown };
@@ -22,18 +23,20 @@ export function fallbackMessage(status: number): string {
 
 /**
  * `farm` names the farm a request is for while every farm is in view; left out, it's the farm of
- * whatever the person last touched (see OnFarm), if anything.
+ * whatever the person last touched (see OnFarm), if anything. `savedBy` is who a save from the
+ * phone's outbox was made by, so the server refuses it under anyone else's session.
  */
 export async function authRequest<T>(
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
-  { farm = actingFarm() }: { farm?: string | null } = {},
+  { farm = actingFarm(), savedBy }: { farm?: string | null; savedBy?: { accountId: string; businessId: string } } = {},
 ): Promise<T> {
   let response: Response;
   const headers: Record<string, string> = {
     ...(body ? { "Content-Type": "application/json" } : {}),
     ...(farm ? { [FARM_HEADER]: farm } : {}),
+    ...(savedBy ? { [ACCOUNT_HEADER]: savedBy.accountId, [BUSINESS_HEADER]: savedBy.businessId } : {}),
   };
   try {
     response = await fetch(path, {
