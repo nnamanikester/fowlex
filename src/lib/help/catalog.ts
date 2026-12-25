@@ -63,6 +63,8 @@ export const HELP_SCREENS = {
   "sheet:pay-run": "Pay run (sheet)",
   "sheet:withdraw": "Withdraw (sheet)",
   "sheet:health": "Vaccines and medicine (sheet)",
+  "sheet:add-person": "Add someone (sheet)",
+  "sheet:advance": "Give an advance (sheet)",
   "sheet:chicks-in": "Chicks go in (sheet)",
   "sheet:pick-up": "Chicks picked up (sheet)",
   "sheet:close-batch": "Close a batch (sheet)",
