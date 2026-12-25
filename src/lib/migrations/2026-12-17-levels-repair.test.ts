@@ -66,6 +66,7 @@ describe("the levels repair", () => {
       "2027-01-05-batch-guides",
       "2027-01-07-people-guides",
       "2027-01-10-customer-guides",
+      "2027-01-12-store-guides",
     ]);
   });
 

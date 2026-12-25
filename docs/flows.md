@@ -67,12 +67,42 @@ The list only shrinks; one that becomes a flow must come off it.
     Saved as a stock purchase through the expense service, the line given as a total
     (`totalKobo`; the price for one is it ÷ quantity, rounded, and the line counts at the total).
 - **Spend money** (`spend-flow.tsx`): "What was it for?" Stock (the item, how many, what it all
-  cost), a running cost (the category, how much), or equipment (opens the full form: its life and
+  cost), a running cost (the category, how much), or equipment (its own flow, below: its life and
   depreciation). Then who was paid, paid or owed (including Pay now with Paystack, to a saved
   supplier with a checked account, for owners with online payments: saved owed and handed to the
   pay step), the day, the sentence. "More detail": what exactly, who was paid, the batch or the
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
-  there for several items at once, delivery, a new item, a bank account typed in, and equipment.
+  there for several items at once, delivery, a new item and a bank account typed in; equipment opens
+  its own flow (below).
+
+- **The store** (15.6, `src/app/(dashboard)/inventory/`, words and order in `src/lib/inventory/flow.ts`
+  and `src/lib/assets/flow.ts`). Amounts are asked the way Phase 14's counts will ask them: bags as
+  the full bags and how full the open one is (`AmountOf`, `stock-steps.tsx`), anything else with a
+  counter. Money is what it all cost (`totalKobo`), never a price for one.
+  - Add an item (`add-item-flow.tsx`): its name, what kind it is (chosen already when the name says,
+    "Starter feed" is feed), and the sentence: "Starter feed goes in the store as feed, counted in
+    25 kg bags." The unit follows the kind (`unitFor`): feed in 25 kg bags, litter and charcoal in
+    bags, drugs in sachets, vaccines in vials, liquids by the litre. While every farm is in view it
+    first asks whose store. How it's counted, a reminder level, a drug's withdrawal days and notes
+    are "More detail". Fixing an item already there is the full form (`item-sheet.tsx`).
+  - Count one item (an item's Count stock): how many are there; fewer than the store showed comes off at
+    once; more asks where it came from (bought: what it all cost, paid or owed, into spending; or
+    miscounted). The store's own figure isn't shown, so the count is what's there. The day and notes
+    are "More detail". The first count of an item with no history (Opening stock) asks what's on the
+    shelf, what it all cost, paid or owed, and the day it was bought.
+  - Record usage: how much, which batch (not asked with one growing; "More detail" can say the whole
+    farm), the sentence. Move to another farm: which farm (not asked with one other), how many (never
+    more than the store has), the sentence. Count, use and moves go through the outbox.
+  - Check a store count someone sent (`counts-to-check.tsx`): what differs, then put the stock right
+    or throw it away; each thing found over what the store showed asks where it came from, and when bought,
+    what it all cost and paid or owed. The store count itself (`/inventory/count`) was already one
+    thing a screen and stays as it is until Phase 14 makes it one screen.
+  - Equipment bought (`equipment-flow.tsx`, from Buy equipment, Add what you already have, and Spend
+    money's Equipment): what it is, what it cost, how long it lasts (the kind's usual life chosen),
+    from whom (with suppliers saved), paid or owed, the day, then the sentence with what it costs a
+    month. A name is asked only for "Other"; otherwise it's "More detail", with who was paid and what
+    it's worth at the end. Sold or scrapped (`dispose-flow.tsx`): which, what it sold for, the day.
+    Fixing a piece is the full form (`asset-sheet.tsx`).
 - **Chicks go in and Book chicks** (`src/app/(dashboard)/batches/_components/chicks-flow.tsx`, one
   flow for both): the farm while every farm is in view, then which house (only the empty ones; "Show
   the houses with birds in them" for the rest), how many (the chicks paid for last time to start

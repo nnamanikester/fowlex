@@ -47,6 +47,26 @@ describe("opening stock is a purchase", () => {
     expect(expense.description).toContain("Layer mash");
   });
 
+  it("takes what it all cost, as the flows ask it: 3 bags for ₦50,000 cost ₦50,000, not 3 × a rounded price", async () => {
+    const { actor, feed } = await farm();
+    await recordMovement(
+      actor,
+      { itemId: feed.id, type: "opening", paidBy: "transfer", quantity: 3, totalKobo: 5_000_000, date: "2026-11-10" },
+      TODAY,
+    );
+    expect((await stockLevels(actor.farmId)).get(feed.id)).toMatchObject({ onHand: 3, valueKobo: 5_000_000 });
+    const [expense] = await listExpenses(actor.businessId);
+    expect(expense).toMatchObject({ amountKobo: 5_000_000, method: "transfer" });
+    expect(expense.lines[0]).toMatchObject({ quantity: 3, totalKobo: 5_000_000, unitCostKobo: 1_666_667 });
+    // A total that isn't whole kobo, or below nothing, is refused by the cost.
+    for (const totalKobo of [-1, 1.5, "lots"])
+      expect(
+        await refusal(
+          recordMovement(actor, { itemId: feed.id, type: "opening", paidBy: "cash", quantity: 1, totalKobo }, TODAY),
+        ),
+      ).toMatchObject({ status: 400, field: "unitCostKobo" });
+  });
+
   it("keeps stock still owed for as owed, and says nothing is recorded without how it was paid", async () => {
     const { actor, feed } = await farm();
     expect(

@@ -72,6 +72,13 @@ export const HELP_SCREENS = {
   "sheet:candle": "Candle eggs (sheet)",
   "sheet:move-eggs": "Move eggs to the hatcher (sheet)",
   "sheet:hatch": "Hatch day (sheet)",
+  "sheet:add-item": "Add an item (sheet)",
+  "sheet:stock-count": "Count one item (sheet)",
+  "sheet:stock-use": "Record what was used (sheet)",
+  "sheet:stock-move": "Move to another farm (sheet)",
+  "sheet:count-check": "Check a store count (sheet)",
+  "sheet:equipment": "Buy equipment (sheet)",
+  "sheet:equipment-sold": "Equipment sold or scrapped (sheet)",
 } as const;
 
 export type HelpScreen = keyof typeof HELP_SCREENS;

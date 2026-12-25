@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { addEquipment } from "./add";
 import { listAssets } from "./service";
 import { listExpenses } from "@/lib/expenses/service";
+import { createSupplier } from "@/lib/suppliers/service";
 import { ExpenseModel } from "@/models/expense";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -50,6 +51,19 @@ describe("adding equipment the farm has", () => {
     // Spread over its life, not counted all at once in a batch: it's capital.
     expect((await ExpenseModel.findOne({ _id: expense.id, farmId: actor.farmId }).lean())!.capital).toBe(true);
     expect((await listAssets(actor.businessId, TODAY))[0].monthlyKobo).toBe(2_500_000);
+  });
+
+  it("says who it was bought from: a saved supplier, or a name", async () => {
+    const actor = await owner();
+    const supplier = await createSupplier(actor, { name: "Agro Tools Ltd", phone: "" });
+    await addEquipment(actor, generator({ supplierId: supplier.id }), TODAY);
+    await addEquipment(actor, generator({ name: "Drinkers", kind: "drinkers", payeeName: "  Mama Bisi " }), TODAY);
+    const expenses = await listExpenses(actor.businessId);
+    expect(expenses.find((e) => e.description === "Generator")).toMatchObject({ supplierId: supplier.id });
+    expect(expenses.find((e) => e.description === "Drinkers")).toMatchObject({
+      supplierId: null,
+      payeeName: "Mama Bisi",
+    });
   });
 
   it("keeps one still owed as owed, and adds it once when sent twice", async () => {
