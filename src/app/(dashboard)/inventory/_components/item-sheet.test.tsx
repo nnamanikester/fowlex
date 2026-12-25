@@ -15,6 +15,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
+Element.prototype.scrollIntoView ??= () => undefined;
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -74,5 +75,87 @@ describe("a stock item's withdrawal period", () => {
       { wrapper },
     );
     expect(screen.queryByLabelText("Days before birds can be sold for meat")).toBeNull();
+  });
+});
+
+describe("fixing a stock item", () => {
+  const feed: ItemView = { ...drug, name: "Starter feed", category: "feed", unit: "bag", unitKg: 25 };
+  let sent: { url: string; method?: string; body: unknown }[];
+  const stub = (status = 200) => {
+    sent = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        sent.push({ url, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : null });
+        return status === 204
+          ? new Response(null, { status })
+          : status >= 400
+            ? new Response(JSON.stringify({ error: { code: "x", message: "Starter feed has stock history." } }), {
+                status,
+              })
+            : new Response("{}", { status });
+      }),
+    );
+  };
+
+  it("changes the kind and how it's counted, with feed's weight a bag", async () => {
+    stub();
+    const onSaved = vi.fn();
+    render(<ItemSheet item={feed} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
+    fireEvent.change(screen.getByLabelText(/Kg per bag/), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText(/Reorder below/), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Brand A" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Counted in" }));
+    fireEvent.click(screen.getByRole("option", { name: "Kilogram" }));
+    expect(screen.queryByLabelText(/Kg per/)).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Kind" }));
+    fireEvent.click(screen.getByRole("option", { name: "Litter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Starter feed saved."));
+    expect(sent[0].body).toMatchObject({
+      category: "litter",
+      unit: "kg",
+      unitKg: null,
+      reorderLevel: 4,
+      notes: "Brand A",
+    });
+  });
+
+  it("says what's wrong by its field before sending", async () => {
+    stub();
+    render(<ItemSheet item={feed} onClose={vi.fn()} onSaved={vi.fn()} />, { wrapper });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Name the item, like Starter feed.")).toBeTruthy();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("archives it, brings it back, and deletes it, showing a refusal", async () => {
+    stub();
+    const onSaved = vi.fn();
+    render(<ItemSheet item={feed} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Archive/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Starter feed archived."));
+    expect(sent[0].body).toMatchObject({ archived: true, version: 3 });
+    cleanup();
+
+    stub();
+    render(<ItemSheet item={{ ...feed, archived: true }} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Unarchive/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Starter feed is back in use."));
+    cleanup();
+
+    stub(409);
+    render(<ItemSheet item={feed} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Archive/ }));
+    expect(await screen.findByText("Starter feed has stock history.")).toBeTruthy();
+    cleanup();
+
+    stub(204);
+    render(<ItemSheet item={feed} onClose={vi.fn()} onSaved={onSaved} />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete item" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Starter feed deleted."));
+    expect(sent[0]).toMatchObject({ method: "DELETE" });
   });
 });

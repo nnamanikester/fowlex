@@ -135,6 +135,8 @@ describe("buying equipment", () => {
   it("names it under More detail, and says who was paid when they aren't saved", async () => {
     show({ suppliers: SUPPLIERS });
     tap(/^Incubator/);
+    tap("Back");
+    tap(/^Incubator/);
     fireEvent.change(screen.getByLabelText("Cost"), { target: { value: "300000" } });
     tap(/Next/);
     tap(/Next/);

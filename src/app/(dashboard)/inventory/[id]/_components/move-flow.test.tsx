@@ -94,6 +94,9 @@ describe("moving stock to another farm", () => {
       { id: "f3", name: "East site" },
     ]);
     tap(/East site/);
+    tap("Back");
+    expect(screen.getByRole("button", { name: /East site/ }).getAttribute("aria-pressed")).toBe("true");
+    tap(/East site/);
     fireEvent.change(screen.getByLabelText("Bags to move"), { target: { value: "2" } });
     tap(/Next/);
     tap("Move it");
