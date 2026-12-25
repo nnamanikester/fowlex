@@ -147,9 +147,17 @@ export function AddIncubatorFlow({
   const save = () => {
     setTried(true);
     if (blocker) return;
-    void action.run(() => apiRequest("/api/incubators", "POST", { ...v, name }), {
-      onSuccess: () => onSaved(`${name} added.`),
-    });
+    void action.run(
+      () =>
+        apiRequest("/api/incubators", "POST", { ...v, name }).catch((e) => {
+          // A name already used is said on the name's own question.
+          if ((e as { field?: string }).field === "name") flow.go("name");
+          throw e;
+        }),
+      {
+        onSuccess: () => onSaved(`${name} added.`),
+      },
+    );
   };
   const asset = equipment.find((e) => e.id === v.assetId);
   const sentence = `Add ${name || "the incubator"}, holding ${count(v.capacity)} eggs: ${INCUBATOR_ROLE_LABELS[v.role]

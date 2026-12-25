@@ -143,6 +143,39 @@ describe("FarmsManager", () => {
     );
   });
 
+  it("takes a name already used back to the name's question, keeping the rest", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/help/screens"
+          ? new Response(JSON.stringify({ screens: {} }))
+          : new Response(
+              JSON.stringify({
+                error: {
+                  code: "duplicate_name",
+                  field: "name",
+                  message: "There's already a farm called North site. Use another name.",
+                },
+              }),
+              { status: 409 },
+            ),
+      ),
+    );
+    render(<FarmsManager farms={[NORTH]} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add farm" })[0]);
+    fireEvent.change(screen.getByLabelText("The farm's name"), { target: { value: "North site" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ogun/ }));
+    fireEvent.change(screen.getByLabelText("Address or landmark"), { target: { value: "Ring road" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add North site" }));
+    expect(await screen.findByText("There's already a farm called North site. Use another name.")).toBeTruthy();
+    expect(screen.getByLabelText("The farm's name")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("The farm's name"), { target: { value: "North annex" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ogun/ }));
+    expect((screen.getByLabelText("Address or landmark") as HTMLTextAreaElement).value).toBe("Ring road");
+  });
+
   it("goes back keeping the answers", () => {
     server([NORTH]);
     render(<FarmsManager farms={[NORTH]} />);

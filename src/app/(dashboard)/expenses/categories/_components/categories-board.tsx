@@ -162,7 +162,11 @@ function CategorySheet({
       () =>
         category
           ? apiRequest(`/api/expense-categories/${category.key}`, "PATCH", body)
-          : apiRequest("/api/expense-categories", "POST", body),
+          : apiRequest("/api/expense-categories", "POST", body).catch((e) => {
+              // A name already used is said on the name's own question.
+              if ((e as { field?: string }).field === "name") flow.go("name");
+              throw e;
+            }),
       {
         onSuccess: () =>
           onSaved(

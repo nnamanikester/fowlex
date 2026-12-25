@@ -112,9 +112,17 @@ export function AddFarmFlow({
     flow.next();
   };
   const save = () =>
-    void action.run(() => apiRequest("/api/farms", "POST", { ...v, name }), {
-      onSuccess: () => onSaved(`${name} added.`),
-    });
+    void action.run(
+      () =>
+        apiRequest("/api/farms", "POST", { ...v, name }).catch((e) => {
+          // A name already used is said on the name's own question.
+          if ((e as { field?: string }).field === "name") flow.go("name");
+          throw e;
+        }),
+      {
+        onSuccess: () => onSaved(`${name} added.`),
+      },
+    );
 
   const sentence = [
     `Add ${name || "the farm"}${v.state ? `, in ${v.state}` : ""}${v.address.trim() ? `, at ${v.address.trim()}` : ""}.`,

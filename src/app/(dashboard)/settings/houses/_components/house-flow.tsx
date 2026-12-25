@@ -167,9 +167,17 @@ export function AddHouseFlow({
   const save = () => {
     setTried(true);
     if (detailError) return;
-    void action.run(() => apiRequest("/api/houses", "POST", { ...v, name }), {
-      onSuccess: () => onSaved(`${name} added.`),
-    });
+    void action.run(
+      () =>
+        apiRequest("/api/houses", "POST", { ...v, name }).catch((e) => {
+          // A name already used is said on the name's own question.
+          if ((e as { field?: string }).field === "name") flow.go("name");
+          throw e;
+        }),
+      {
+        onSuccess: () => onSaved(`${name} added.`),
+      },
+    );
   };
 
   const sentence = `Add ${name || "the house"}, holding ${count(v.capacity)} birds on ${SYSTEM_LABELS[
