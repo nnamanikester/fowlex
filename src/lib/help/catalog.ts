@@ -62,6 +62,13 @@ export const HELP_SCREENS = {
   "sheet:health": "Vaccines and medicine (sheet)",
   "sheet:add-person": "Add someone (sheet)",
   "sheet:advance": "Give an advance (sheet)",
+  "sheet:chicks-in": "Chicks go in (sheet)",
+  "sheet:pick-up": "Chicks picked up (sheet)",
+  "sheet:close-batch": "Close a batch (sheet)",
+  "sheet:set-eggs": "Set eggs (sheet)",
+  "sheet:candle": "Candle eggs (sheet)",
+  "sheet:move-eggs": "Move eggs to the hatcher (sheet)",
+  "sheet:hatch": "Hatch day (sheet)",
 } as const;
 
 export type HelpScreen = keyof typeof HELP_SCREENS;

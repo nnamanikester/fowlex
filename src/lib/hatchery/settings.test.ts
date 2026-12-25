@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { incubationDay, validateSetting } from "./rules";
 import { createIncubator } from "./service";
-import { createSetting, deleteSetting, eggsToSet, getSetting, listSettings } from "./settings";
+import { createSetting, deleteSetting, eggsToSet, getSetting, listSettings, setChoices } from "./settings";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { eggItemId, eggTraysInStock, listMovements, syncOrderEggs } from "@/lib/inventory/movements";
@@ -101,6 +101,23 @@ describe("setting rules", () => {
 });
 
 describe("setting eggs", () => {
+  it("offers the breeder flocks (with their breed, for the batch a hatch makes), their days of eggs and the incubators' room", async () => {
+    const { owner, breeders, setter, hatcher, set } = await farm();
+    await set({ eggs: 400 });
+    const choices = await setChoices(owner.farmId, TODAY);
+    expect(choices.flocks).toEqual([
+      {
+        id: breeders.id,
+        code: breeders.code,
+        breed: "Isa Brown",
+        days: [{ date: "2026-11-25", good: 900, left: 500 }],
+      },
+    ]);
+    expect(choices.incubators).toEqual([{ id: setter.id, name: "Incubator 1", capacity: 1000, room: 600 }]);
+    // A setter-hatcher hatches too.
+    expect(choices.hatchers.map((h) => h.id).sort()).toEqual([hatcher.id, setter.id].sort());
+  });
+
   it("sets 600 eggs: the egg stock falls by 20 trays, and they hatch 21 days on", async () => {
     const { owner, breeders, set } = await farm();
     // The farm sells eggs at ₦3,000 a tray: that's what the eggs set are worth.

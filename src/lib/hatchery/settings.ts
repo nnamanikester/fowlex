@@ -359,7 +359,7 @@ export async function deleteSetting(actor: CurrentUser, id: string) {
 
 export type SetChoices = {
   /** Breeder flocks on the farm, each with its days of good eggs still to set (newest first). */
-  flocks: { id: string; code: string; days: { date: string; good: number; left: number }[] }[];
+  flocks: { id: string; code: string; breed: string; days: { date: string; good: number; left: number }[] }[];
   /** Incubators in use that take eggs to set, with the eggs each has room for today. */
   incubators: { id: string; name: string; capacity: number; room: number }[];
   /** Incubators in use that hatch, for the move on day 18. */
@@ -370,7 +370,7 @@ export type SetChoices = {
 export async function setChoices(farmId: string, today = lagosToday()): Promise<SetChoices> {
   await connectDb();
   const [flocks, incubators, hatchers] = await Promise.all([
-    BatchModel.find({ farmId, type: "layer", breeder: true, status: { $ne: "closed" } }, { code: 1 })
+    BatchModel.find({ farmId, type: "layer", breeder: true, status: { $ne: "closed" } }, { code: 1, breed: 1 })
       .sort({ code: 1 })
       .lean(),
     IncubatorModel.find({ farmId, status: "active", role: { $ne: "hatcher" } })
@@ -400,6 +400,7 @@ export async function setChoices(farmId: string, today = lagosToday()): Promise<
     flocks: flocks.map((f) => ({
       id: String(f._id),
       code: f.code,
+      breed: f.breed ?? "",
       days: logs
         .filter((l) => String(l.batchId) === String(f._id))
         .map((l) => {
