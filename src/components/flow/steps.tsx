@@ -305,3 +305,54 @@ export function DayStep({
     </div>
   );
 }
+
+/** Words typed in, big (a name, a phone number): the one thing a step asks, with its label as the question. */
+export function TextStep({
+  id,
+  label,
+  value,
+  onChange,
+  onDone,
+  invalid,
+  hint,
+  ...input
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Enter on the keyboard: on to the next step. */
+  onDone?: () => void;
+  invalid?: boolean;
+  hint?: string;
+} & Pick<React.ComponentProps<"input">, "placeholder" | "maxLength" | "type" | "inputMode" | "autoComplete">) {
+  return (
+    <div className="space-y-3">
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <Input
+        {...input}
+        id={id}
+        value={value}
+        autoFocus
+        aria-invalid={invalid || undefined}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        enterKeyHint={onDone ? "next" : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onDone) {
+            e.preventDefault();
+            onDone();
+          }
+        }}
+        className="h-16 text-2xl font-semibold sm:text-2xl"
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-base text-fg-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Clock, Phone, Plus, ShoppingBasket, Store, UserPlus, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
-import { CustomerSheet } from "./customer-sheet";
+import { CustomerFlow } from "./customer-flow";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { BarList, BreakdownBar, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
@@ -107,14 +107,13 @@ export function CustomersBoard({
 
       {canWrite && <Fab label="Add a customer" icon={<Plus />} onClick={() => setAdding(true)} />}
       {adding && (
-        <CustomerSheet
-          customer={null}
+        <CustomerFlow
           defaultTermsDays={defaultTermsDays}
           onClose={() => setAdding(false)}
           onSaved={(message, saved) => {
             setAdding(false);
             toast.success(message);
-            if (saved) router.push(`/customers/${saved.id}`);
+            router.push(`/customers/${saved.id}`);
           }}
         />
       )}

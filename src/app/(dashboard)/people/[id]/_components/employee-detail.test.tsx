@@ -83,4 +83,28 @@ describe("one person's page", () => {
     expect(screen.getByText("No advances")).toBeTruthy();
     expect(screen.getByText(/Money given ahead of pay/)).toBeTruthy();
   });
+
+  it("gives an advance one question at a time", () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ screens: {} }), { status: 200 })),
+    );
+    render(
+      <EmployeeDetail
+        employee={MUSA}
+        advances={{ rows: [], total: 0, page: 1, size: 50 }}
+        owing={0}
+        batches={[]}
+        today="2026-11-27"
+        canWrite
+        canInvite={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Give an advance/ }));
+    expect(screen.getByRole("heading", { name: "How much is Musa's advance?" })).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });
