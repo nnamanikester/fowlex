@@ -19,6 +19,7 @@ import {
 } from "@/components/flow";
 import { ListPager } from "@/components/tables/list-params";
 import { Panel } from "@/components/kit";
+import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { formatRange, today as lagosToday } from "@/lib/dates";
@@ -75,7 +76,7 @@ export function CountsToCheck({
                       </span>
                       <span className="block text-sm text-fg-muted">
                         {differ
-                          ? `${differ} ${differ === 1 ? "differs" : "differ"} from what Fowlex has`
+                          ? `${differ} ${differ === 1 ? "differs" : "differ"} from what the store shows`
                           : "Everything matches"}
                       </span>
                     </span>
@@ -98,7 +99,7 @@ export function CountsToCheck({
 /**
  * One count, checked, one question a screen (docs/flows.md): what was counted and what differs,
  * then put the stock right or throw the count away. Whatever is missing comes off stock; each
- * thing found over what Fowlex had asks where it came from, and when it was bought, what it all
+ * thing found over what the store showed asks where it came from, and when it was bought, what it all
  * cost and how it was paid (it goes into spending). Then the sentence and Save.
  */
 function CountReview({ count, today, onClose }: { count: CountView; today: string; onClose: () => void }) {
@@ -229,6 +230,7 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:count-check" />}
       index={flow.index}
       count={path.settled ? order.length : null}
       step={flow.at}
@@ -240,7 +242,7 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
           title={`${who} counted ${count.lines.length} ${count.lines.length === 1 ? "thing" : "things"} on ${day(count.date)}`}
           hint={
             differing.length
-              ? `${differing.length} ${differing.length === 1 ? "differs" : "differ"} from what Fowlex has.`
+              ? `${differing.length} ${differing.length === 1 ? "differs" : "differ"} from what the store shows.`
               : undefined
           }
         >
@@ -254,11 +256,11 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
                 ))}
               </ul>
             ) : (
-              <p className="text-lg text-fg">Everything counted matches what Fowlex has. Nothing to change.</p>
+              <p className="text-lg text-fg">Everything counted matches what the store shows. Nothing to change.</p>
             )}
             {matched > 0 && differing.length > 0 && (
               <p className="text-base text-fg-muted">
-                {matched} {matched === 1 ? "other thing matches" : "other things match"} what Fowlex has.
+                {matched} {matched === 1 ? "other thing matches" : "other things match"} what the store shows.
               </p>
             )}
             <ChoiceStep<"apply" | "discard">
@@ -289,7 +291,7 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
 
       {stepKind === "extra" && line && extra && (
         <Question
-          title={`${words(line, line.difference).replace(/^./, (c) => c.toUpperCase())} more ${line.name} than Fowlex had. Where did ${line.difference === 1 ? "it" : "they"} come from?`}
+          title={`${words(line, line.difference).replace(/^./, (c) => c.toUpperCase())} more ${line.name} than the store showed. Where did ${line.difference === 1 ? "it" : "they"} come from?`}
         >
           <ChoiceStep<"bought" | "miscounted">
             value={extra.extra}
@@ -354,12 +356,12 @@ function Line({ line }: { line: CountLineView }) {
     <div className="space-y-1">
       <p className="font-semibold text-fg">{line.name}</p>
       <p className="text-sm text-fg-muted">
-        Counted {counted(line, line.counted)}; Fowlex had {counted(line, line.expected)}.
+        Counted {counted(line, line.counted)}; the store showed {counted(line, line.expected)}.
       </p>
       <p className={short ? "text-sm font-semibold text-danger-fg" : "text-sm font-semibold text-warning-fg"}>
         {short
           ? `${counted(line, -line.difference)} missing: it comes off stock.`
-          : `${counted(line, line.difference)} more than expected.`}
+          : `${counted(line, line.difference)} more than the store showed.`}
       </p>
     </div>
   );

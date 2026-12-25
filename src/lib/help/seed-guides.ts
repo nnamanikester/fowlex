@@ -275,13 +275,34 @@ You can also tick vaccines and medicine given in the daily log.
 
 1. Open [Inventory](/inventory). **Analytics** shows how long the feed lasts, what to reorder and what stock is worth.
 2. Tap **Stock** to see every item. Items marked **Low** are below your reorder level.
-3. To add something you already keep, tap **Add an item**. Enter its **Name** (like Starter feed), **Kind** and **Counted in** (bags, kg, bottles…).
-4. For feed in bags, fill in **Kg per bag** so daily feed in kg comes off stock.
-5. Set **Reorder below** to be warned when it runs low. Tap **Add item**.
+
+## Add an item
+
+Tap **Add an item**. Fowlex asks one thing at a time:
+
+1. **What's it called?** Type the name on the bag or box, like Starter feed, and tap **Next**.
+2. **What kind of thing is it?** Feed, drugs, vaccines, litter, fuel and so on. When the name says it, the kind is chosen already. How it's counted follows the kind: feed in 25 kg bags, vaccines in vials, diesel by the litre.
+3. Check the sentence and tap **Save**.
+
+Under **More detail** you can change how it's counted, set a reminder for when it runs low, and add a drug's withdrawal days.
+
+![Add an item: what kind of thing it is, each with how it's counted](/help/shots/add-item.webp)
+
+## What's on the shelf, what was used, and moves
+
+Tap an item to open it.
+
+- **Opening stock**: for something new to Fowlex, say how many bags are on the shelf, what they all cost, and whether it's paid. It goes into spending, so the books add up.
+- **Record usage**: how much was used and for which batch. With one batch growing, it isn't asked.
+- **Move to another farm**: which farm and how many. It moves at what it cost, so nothing is added to spending.
 
 ## When you buy more
 
-Tap **Buy stock**. Choose the supplier, the item, how many and the price, then how it was paid. The stock goes up and the cost is recorded as an expense in one step.
+Tap **Buy stock**. Choose the item, how many and what it all cost, who it came from and how it was paid. The stock goes up and the cost is recorded as an expense in one step.
+
+## Equipment
+
+Drinkers, a generator, an incubator: things that last years are under **Equipment**. Tap **Buy equipment** and say what it is, what it cost and how long it lasts (the usual for that kind is chosen already), then who it came from, how it was paid and the day. Fowlex shares its cost over those months. When it's sold or thrown away, tap it, then **Sold or scrapped**.
 
 > **Tip:** Tap an item to see every bag that came in and went out, and which batch used it.`,
     keywords: [
@@ -296,8 +317,20 @@ Tap **Buy stock**. Choose the supplier, the item, how many and the price, then h
       "inventory",
       "drugs",
       "reorder",
+      "equipment",
+      "generator",
+      "move",
+      "transfer",
+      "opening stock",
     ],
-    pages: ["/inventory"],
+    pages: [
+      "/inventory",
+      "sheet:add-item",
+      "sheet:stock-use",
+      "sheet:stock-move",
+      "sheet:equipment",
+      "sheet:equipment-sold",
+    ],
     roles: [],
     order: 1,
     popular: true,
@@ -318,13 +351,17 @@ Tap **Buy stock**. Choose the supplier, the item, how many and the price, then h
 5. Can't reach something? Tap **I can't count it now**.
 6. Check **Is this right?** and tap **Send the count**.
 
+## Count one item
+
+Open an item in [Inventory](/inventory) and tap **Count stock**. Say how many full bags there are and how full the open one is. If there are fewer than the store showed, they come off as used. If there are more, Fowlex asks where they came from: **Bought, and not recorded** (then what they all cost and whether it's paid) or **Miscounted before**.
+
 ## Putting the stock right
 
-An owner or manager then opens [Inventory](/inventory), where the count waits under **Check the count**. They see each difference and tap **Put the stock right**. Extra stock can be marked **Bought, not recorded** (with what it cost) or **Miscounted before**.
+An owner or manager then opens [Inventory](/inventory), where the count waits under **Store counts to check**. Tap it to see what differs, then **Put the stock right** or **Throw this count away**. For anything more than the store showed, say where it came from: **Bought, and not recorded** (with what it all cost and how it was paid) or **Miscounted before**. Check the sentence and save.
 
 > **Tip:** No signal in the store? The count is saved on the phone and sends by itself.`,
     keywords: ["count", "stock take", "stocktake", "bags", "sacks", "feed", "store", "shelves", "check", "missing"],
-    pages: ["/inventory/count"],
+    pages: ["/inventory/count", "sheet:stock-count", "sheet:count-check"],
     roles: ["owner", "manager", "staff"],
     order: 2,
   },

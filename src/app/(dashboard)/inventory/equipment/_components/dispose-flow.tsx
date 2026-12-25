@@ -15,6 +15,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { disposeOrder, disposeSentence, type DisposeStep } from "@/lib/assets/flow";
 import type { AssetView } from "@/lib/assets/service";
@@ -119,6 +120,7 @@ export function DisposeFlow({
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:equipment-sold" />}
       index={flow.index}
       count={path.settled ? order.length : null}
       step={flow.at}

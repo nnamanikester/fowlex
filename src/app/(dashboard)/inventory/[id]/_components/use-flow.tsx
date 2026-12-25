@@ -16,6 +16,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -139,6 +140,7 @@ export function UseFlow({
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:stock-use" />}
       index={flow.index}
       count={order.length}
       step={flow.at}

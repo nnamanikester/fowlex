@@ -121,7 +121,7 @@ export const PAID_WORDS: Record<PaidHow, string> = {
 
 /*
  * Counting one item: how many are there (bags as full bags and how full the open one is). Less
- * than Fowlex had comes off stock; more asks where it came from: bought and never recorded (what it
+ * than the store showed comes off stock; more asks where it came from: bought and never recorded (what it
  * all cost, and paid or owed, so it goes into spending) or miscounted before.
  */
 export type CountStep = "count" | "extra" | "cost" | "paid" | "confirm";
@@ -165,11 +165,11 @@ export function countSentence(
       ? `Counted ${amountWords(a.counted, a.unit)} of ${a.name} ${onDay(a.date, today)}`
       : `Found no ${a.name} in the store ${onDay(a.date, today)}`;
   const diff = amountWords(Math.abs(a.difference), a.unit);
-  if (a.difference === 0) return `${head}, just what Fowlex has. Nothing changes.`;
-  if (a.difference < 0) return `${head}: ${diff} fewer than Fowlex had, so they come off stock as used.`;
+  if (a.difference === 0) return `${head}, just what the store shows. Nothing changes.`;
+  if (a.difference < 0) return `${head}: ${diff} fewer than the store showed, so they come off stock as used.`;
   if (a.extra === "bought")
-    return `${head}: ${diff} more than Fowlex had, bought for ${naira(a.costKobo ?? 0)}, ${a.paid ? PAID_WORDS[a.paid] : ""}. It goes into spending.`;
-  return `${head}: ${diff} more than Fowlex had, miscounted before. The stock is put right with no spending.`;
+    return `${head}: ${diff} more than the store showed, bought for ${naira(a.costKobo ?? 0)}, ${a.paid ? PAID_WORDS[a.paid] : ""}. It goes into spending.`;
+  return `${head}: ${diff} more than the store showed, miscounted before. The stock is put right with no spending.`;
 }
 
 /** Opening stock's sentence: what's on the shelf when the item is first recorded, and what it cost. */
@@ -203,7 +203,7 @@ export function moveSentence(
 
 /*
  * Checking a store count someone sent: put the stock right, or throw it away. Each thing found
- * over what Fowlex had asks where it came from, and when bought, what it all cost and how it was
+ * over what the store showed asks where it came from, and when bought, what it all cost and how it was
  * paid; whatever is missing comes off stock.
  */
 export type ReviewStep = "decide" | `extra:${string}` | `cost:${string}` | `paid:${string}` | "confirm";
@@ -211,7 +211,7 @@ export type Extra = { extra: "bought" | "miscounted" | null; costKobo: number | 
 
 export function reviewOrder(a: {
   decision: "apply" | "discard" | null;
-  /** The items counted over what Fowlex had, in order. */
+  /** The items counted over what the store showed, in order. */
   gains: string[];
   extras: Record<string, Extra>;
 }): { order: ReviewStep[]; settled: boolean } {
@@ -241,7 +241,7 @@ export function reviewSentence(a: {
   const whose = `${a.who || "Someone"}'s count of ${dayWords(a.date, a.today)}`;
   if (a.decision === "discard") return `Throw away ${whose}. Nothing in stock changes.`;
   const differ = a.lines.filter((l) => l.difference !== 0);
-  if (!differ.length) return `${whose} matches what Fowlex has. Nothing in stock changes.`;
+  if (!differ.length) return `${whose} matches what the store shows. Nothing in stock changes.`;
   const parts = differ.map((l) => {
     const by = amountWords(Math.abs(l.difference), l.unit);
     if (l.difference < 0) return `${l.name} down ${by}, used`;

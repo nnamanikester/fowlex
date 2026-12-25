@@ -63,19 +63,19 @@ describe("store counts to check", () => {
     const sent = stub();
     const { rerender } = render(<CountsToCheck counts={paged([count])} today="2026-12-24" />);
     expect(screen.getByText("Tunde counted 4 things on 7 Dec 2026")).toBeTruthy();
-    expect(screen.getByText("3 differ from what Fowlex has")).toBeTruthy();
+    expect(screen.getByText("3 differ from what the store shows")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
 
     expect(screen.getByRole("heading", { name: "Tunde counted 4 things on 7 Dec 2026" })).toBeTruthy();
     expect(screen.getByText("Step 1")).toBeTruthy();
-    expect(screen.getByText("Counted 8⅜ bags; Fowlex had 10 bags.")).toBeTruthy();
+    expect(screen.getByText("Counted 8⅜ bags; the store showed 10 bags.")).toBeTruthy();
     expect(screen.getByText("1⅝ bags missing: it comes off stock.")).toBeTruthy();
-    expect(screen.getByText("2 bags more than expected.")).toBeTruthy();
-    expect(screen.getByText("1 other thing matches what Fowlex has.")).toBeTruthy();
+    expect(screen.getByText("2 bags more than the store showed.")).toBeTruthy();
+    expect(screen.getByText("1 other thing matches what the store shows.")).toBeTruthy();
     tap(/^Put the stock right/);
 
     // The shavings were bought for ₦6,000 in all, still owed; the Virkon was miscounted.
-    expect(screen.getByRole("heading", { name: /^2 bags more Wood shavings than Fowlex had/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^2 bags more Wood shavings than the store showed/ })).toBeTruthy();
     tap(/^Bought, and not recorded/);
     expect(screen.getByRole("heading", { name: "What did the 2 bags of Wood shavings cost in all?" })).toBeTruthy();
     tap(/Next/);
@@ -84,7 +84,7 @@ describe("store counts to check", () => {
     tap(/Next/);
     tap(/^Still owed/);
     expect(
-      screen.getByRole("heading", { name: /^1 sachet more Virkon S than Fowlex had. Where did it come from/ }),
+      screen.getByRole("heading", { name: /^1 sachet more Virkon S than the store showed. Where did it come from/ }),
     ).toBeTruthy();
     tap(/^Miscounted before/);
     expect(screen.getByText("Step 6 of 6")).toBeTruthy();
@@ -150,7 +150,7 @@ describe("store counts to check", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
-    expect(screen.getByText("Counted 2 bags; Fowlex had 0 bags.")).toBeTruthy();
+    expect(screen.getByText("Counted 2 bags; the store showed 0 bags.")).toBeTruthy();
   });
 
   it("pages the counts in the address, keeping the stock view", () => {
@@ -167,9 +167,9 @@ describe("store counts to check", () => {
     render(<CountsToCheck counts={paged([matching])} today="2026-12-24" />);
     expect(screen.getByText("Everything matches")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /counted 1 thing/ }));
-    expect(screen.getByText("Everything counted matches what Fowlex has. Nothing to change.")).toBeTruthy();
+    expect(screen.getByText("Everything counted matches what the store shows. Nothing to change.")).toBeTruthy();
     tap(/^Mark it as checked/);
-    expect(screen.getByText(/count of 7 Dec matches what Fowlex has. Nothing in stock changes\./)).toBeTruthy();
+    expect(screen.getByText(/count of 7 Dec matches what the store shows. Nothing in stock changes\./)).toBeTruthy();
     tap("Mark as checked");
     expect(await screen.findByText("Count checked.")).toBeTruthy();
   });

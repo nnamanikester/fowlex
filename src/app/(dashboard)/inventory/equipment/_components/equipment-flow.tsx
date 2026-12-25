@@ -19,6 +19,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -195,6 +196,7 @@ export function EquipmentFlow({
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:equipment" />}
       index={flow.index}
       count={path.settled ? order.length : null}
       step={flow.at}

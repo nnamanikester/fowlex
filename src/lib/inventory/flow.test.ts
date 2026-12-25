@@ -110,13 +110,13 @@ describe("counting one item", () => {
   it("ends on one sentence for each answer", () => {
     const base = { name: "Starter feed", unit: "bag", costKobo: null, paid: null, extra: null, date: TODAY } as const;
     expect(countSentence({ ...base, counted: 12, difference: 0 }, TODAY)).toBe(
-      "Counted 12 bags of Starter feed today, just what Fowlex has. Nothing changes.",
+      "Counted 12 bags of Starter feed today, just what the store shows. Nothing changes.",
     );
     expect(countSentence({ ...base, counted: 9.5, difference: -2.5 }, TODAY)).toBe(
-      "Counted 9½ bags of Starter feed today: 2½ bags fewer than Fowlex had, so they come off stock as used.",
+      "Counted 9½ bags of Starter feed today: 2½ bags fewer than the store showed, so they come off stock as used.",
     );
     expect(countSentence({ ...base, counted: 0, difference: -3 }, TODAY)).toBe(
-      "Found no Starter feed in the store today: 3 bags fewer than Fowlex had, so they come off stock as used.",
+      "Found no Starter feed in the store today: 3 bags fewer than the store showed, so they come off stock as used.",
     );
     expect(
       countSentence(
@@ -124,10 +124,10 @@ describe("counting one item", () => {
         TODAY,
       ),
     ).toBe(
-      "Counted 14 bags of Starter feed yesterday: 2 bags more than Fowlex had, bought for ₦36,000, paid in cash. It goes into spending.",
+      "Counted 14 bags of Starter feed yesterday: 2 bags more than the store showed, bought for ₦36,000, paid in cash. It goes into spending.",
     );
     expect(countSentence({ ...base, counted: 14, difference: 2, extra: "miscounted" }, TODAY)).toBe(
-      "Counted 14 bags of Starter feed today: 2 bags more than Fowlex had, miscounted before. The stock is put right with no spending.",
+      "Counted 14 bags of Starter feed today: 2 bags more than the store showed, miscounted before. The stock is put right with no spending.",
     );
   });
 
@@ -209,7 +209,7 @@ describe("checking a store count", () => {
       "Throw away Tunde's count of 7 Dec. Nothing in stock changes.",
     );
     expect(reviewSentence({ ...at, who: "", lines: [lines[3]], decision: "apply" })).toBe(
-      "Someone's count of 7 Dec matches what Fowlex has. Nothing in stock changes.",
+      "Someone's count of 7 Dec matches what the store shows. Nothing in stock changes.",
     );
   });
 });

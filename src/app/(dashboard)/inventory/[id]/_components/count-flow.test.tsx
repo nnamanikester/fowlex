@@ -49,7 +49,7 @@ const show = (props: Partial<Parameters<typeof CountFlow>[0]> = {}) => {
 const bags = (n: number) => fireEvent.change(screen.getByLabelText("Full bags"), { target: { value: String(n) } });
 
 describe("counting one item", () => {
-  it("counts in full bags and the open one; fewer than Fowlex had comes off at once", async () => {
+  it("counts in full bags and the open one; fewer than the store showed comes off at once", async () => {
     const { onSaved } = show();
     expect(heading("How many bags of Starter feed are there?")).toBeTruthy();
     // What's expected isn't shown, so the count is what's really there; no total yet.
@@ -68,7 +68,7 @@ describe("counting one item", () => {
     expect(screen.getByText("Step 2 of 2")).toBeTruthy();
     expect(
       screen.getByText(
-        "Counted 9½ bags of Starter feed today: 2½ bags fewer than Fowlex had, so they come off stock as used.",
+        "Counted 9½ bags of Starter feed today: 2½ bags fewer than the store showed, so they come off stock as used.",
       ),
     ).toBeTruthy();
     tap("Save");
@@ -85,7 +85,7 @@ describe("counting one item", () => {
     show();
     bags(14);
     tap(/Next/);
-    expect(heading("That's 2 bags more than Fowlex had. Where did they come from?")).toBeTruthy();
+    expect(heading("That's 2 bags more than the store showed. Where did they come from?")).toBeTruthy();
     expect(screen.getByText("Step 2")).toBeTruthy();
     tap(/^Bought, and not recorded/);
     expect(screen.getByText("Step 3 of 5")).toBeTruthy();
@@ -98,7 +98,7 @@ describe("counting one item", () => {
     tap(/^Still owed/);
     expect(
       screen.getByText(
-        "Counted 14 bags of Starter feed today: 2 bags more than Fowlex had, bought for ₦37,000, still owed. It goes into spending.",
+        "Counted 14 bags of Starter feed today: 2 bags more than the store showed, bought for ₦37,000, still owed. It goes into spending.",
       ),
     ).toBeTruthy();
     tap("Save");
@@ -120,7 +120,7 @@ describe("counting one item", () => {
     fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Behind the door" } });
     expect(
       screen.getByText(
-        "Counted 5 litres of Izal yesterday: 2 litres more than Fowlex had, miscounted before. The stock is put right with no spending.",
+        "Counted 5 litres of Izal yesterday: 2 litres more than the store showed, miscounted before. The stock is put right with no spending.",
       ),
     ).toBeTruthy();
     tap("Save");
@@ -144,7 +144,7 @@ describe("counting one item", () => {
     bags(12);
     tap(/Next/);
     expect(
-      screen.getByText("Counted 12 bags of Starter feed today, just what Fowlex has. Nothing changes."),
+      screen.getByText("Counted 12 bags of Starter feed today, just what the store shows. Nothing changes."),
     ).toBeTruthy();
   });
 

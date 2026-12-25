@@ -18,6 +18,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type AuthError, asProblem } from "@/lib/auth/client";
@@ -38,7 +39,7 @@ type Item = Pick<ItemView, "id" | "name" | "unit" | "onHand" | "avgCostKobo" | "
 
 /**
  * Counting one item, one question a screen (docs/flows.md): how many are there, in bags and how
- * full the open one is. Less than Fowlex had comes off stock as used; more asks where it came
+ * full the open one is. Less than the store showed comes off stock as used; more asks where it came
  * from: bought and never recorded (what it all cost, paid or owed: it goes into spending) or
  * miscounted before. Then the sentence and Save, through the outbox so it keeps with no signal.
  *
@@ -184,6 +185,7 @@ export function CountFlow({
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:stock-count" />}
       index={flow.index}
       count={path.settled ? order.length : null}
       step={flow.at}
@@ -219,7 +221,7 @@ export function CountFlow({
 
       {flow.at === "extra" && (
         <Question
-          title={`That's ${words(difference)} more than Fowlex had. Where did ${difference === 1 ? "it" : "they"} come from?`}
+          title={`That's ${words(difference)} more than the store showed. Where did ${difference === 1 ? "it" : "they"} come from?`}
         >
           <ChoiceStep
             value={extra}

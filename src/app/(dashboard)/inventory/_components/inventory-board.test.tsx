@@ -65,6 +65,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      // The help link asks which guides there are, once a session.
+      if (url.startsWith("/api/help")) return new Response(JSON.stringify({ screens: {} }), { status: 200 });
       sent.push({
         url,
         headers: (init?.headers ?? {}) as Record<string, string>,

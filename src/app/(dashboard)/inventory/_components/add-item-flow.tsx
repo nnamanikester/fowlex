@@ -18,6 +18,7 @@ import {
   useFlow,
 } from "@/components/flow";
 import { useFarmChoice } from "@/components/farm-choice";
+import { HelpLink } from "@/components/help/help-link";
 import { Button, LinkButton } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input } from "@/components/ui/input";
@@ -159,6 +160,7 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
     <FlowSheet
       title={title}
       onClose={() => !busy && onClose()}
+      help={<HelpLink screen="sheet:add-item" />}
       index={flow.index}
       count={order.length}
       step={flow.at}

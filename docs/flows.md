@@ -83,16 +83,16 @@ The list only shrinks; one that becomes a flow must come off it.
     bags, drugs in sachets, vaccines in vials, liquids by the litre. While every farm is in view it
     first asks whose store. How it's counted, a reminder level, a drug's withdrawal days and notes
     are "More detail". Fixing an item already there is the full form (`item-sheet.tsx`).
-  - Count one item (an item's Count stock): how many are there; fewer than Fowlex had comes off at
+  - Count one item (an item's Count stock): how many are there; fewer than the store showed comes off at
     once; more asks where it came from (bought: what it all cost, paid or owed, into spending; or
-    miscounted). What Fowlex expects isn't shown, so the count is what's there. The day and notes
+    miscounted). The store's own figure isn't shown, so the count is what's there. The day and notes
     are "More detail". The first count of an item with no history (Opening stock) asks what's on the
     shelf, what it all cost, paid or owed, and the day it was bought.
   - Record usage: how much, which batch (not asked with one growing; "More detail" can say the whole
     farm), the sentence. Move to another farm: which farm (not asked with one other), how many (never
     more than the store has), the sentence. Count, use and moves go through the outbox.
   - Check a store count someone sent (`counts-to-check.tsx`): what differs, then put the stock right
-    or throw it away; each thing found over what Fowlex had asks where it came from, and when bought,
+    or throw it away; each thing found over what the store showed asks where it came from, and when bought,
     what it all cost and paid or owed. The store count itself (`/inventory/count`) was already one
     thing a screen and stays as it is until Phase 14 makes it one screen.
   - Equipment bought (`equipment-flow.tsx`, from Buy equipment, Add what you already have, and Spend
