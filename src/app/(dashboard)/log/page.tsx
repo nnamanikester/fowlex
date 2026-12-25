@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Daily log" };
 export default function LogPage({ searchParams }: PageProps<"/log">) {
   return (
     <RequirePermission permission="log.write">
-      <PageHeader help="/log" title="Daily log" description="How the birds are, the feed they ate and anything used." />
+      <PageHeader help="/log" title="Daily log" description="How the birds are, and anything given or used." />
       <Suspense fallback={<PageSkeleton />}>
         <Log searchParams={searchParams} />
       </Suspense>
@@ -45,18 +45,21 @@ async function Log({ searchParams }: Pick<PageProps<"/log">, "searchParams">) {
     .filter((l) => l.feedSource === "bags" && l.bagLeft !== null)
     .map((l) => ({ batchId: l.batchId, date: l.date, endDate: l.endDate, bagLeft: l.bagLeft! }));
   const health = (await Promise.all(batches.map((b) => loadHealth(user.farmId, b.id)))).flat();
-  const feeds = (await loadItems(user.farmId))
+  // Each says whether it's logged every day; counted ones aren't asked for (Phase 14).
+  const items = await loadItems(user.farmId);
+  const feeds = items
     .filter((i) => i.category === "feed" && !i.archived)
-    .map(({ id, name, unit, unitKg, onHand }) => ({ id, name, unit, unitKg, onHand }));
-  const stock = (await loadItems(user.farmId))
+    .map(({ id, name, unit, unitKg, onHand, logDaily }) => ({ id, name, unit, unitKg, onHand, logDaily }));
+  const stock = items
     .filter((i) => i.category !== "feed" && i.category !== "chicks" && !i.archived)
-    .map(({ id, name, unit, category, onHand, withdrawalDays }) => ({
+    .map(({ id, name, unit, category, onHand, withdrawalDays, logDaily }) => ({
       id,
       name,
       unit,
       category,
       onHand,
       withdrawalDays,
+      logDaily,
     }));
   // Every log's days, so the simple screen knows which periods are already logged.
   const logged = logs.map(({ batchId, date, endDate }) => ({ batchId, date, endDate }));

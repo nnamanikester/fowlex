@@ -10,6 +10,7 @@ How Fowlex works, part by part. The rules for working on it are in `CLAUDE.md`.
 | [billing.md](billing.md)                           | Subscriptions, prices, trials, renewals, changes, invoices, cancelling       |
 | [wallets.md](wallets.md)                           | Wallets, the ledger, charges, money in and out, withdrawals, treasury        |
 | [help-and-support.md](help-and-support.md)         | The help centre and contacting support                                       |
+| [stock-and-counting.md](stock-and-counting.md)     | What's counted, what's logged and what's given to one batch                  |
 | [engagement.md](engagement.md)                     | Phone notifications, the daily log reminder, the weekly email, Today, habits |
 | [rate-limits.md](rate-limits.md)                   | How tries are counted and refused                                            |
 | [errors-and-uptime.md](errors-and-uptime.md)       | Sentry, scrubbing and the health check                                       |

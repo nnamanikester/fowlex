@@ -6,7 +6,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { today } from "@/lib/dates";
 import { createExpense } from "@/lib/expenses/service";
 import { createItem } from "@/lib/inventory/items";
-import { recordMovement } from "@/lib/inventory/movements";
+import { StockMovementModel } from "@/models/stock-movement";
 import { makeMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
 import { makeFarm } from "@/test/farm";
@@ -43,7 +43,15 @@ async function farmWithVet() {
     role: "owner",
   };
   const drug = await createItem(owner, { name: "Amprolium", category: "medication", unit: "sachet" });
-  await recordMovement(owner, { type: "usage", itemId: drug.id, quantity: 4 });
+  // Given to a batch (through its health record) before the purchase was recorded.
+  await StockMovementModel.create({
+    farmId: f._id,
+    createdBy: user.id,
+    itemId: drug.id,
+    type: "usage",
+    date: today(),
+    quantity: -4,
+  });
   const { expense } = await createExpense(owner, {
     date: today(),
     category: "medication",

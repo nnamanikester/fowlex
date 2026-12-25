@@ -18,6 +18,12 @@ const schema = new Schema(
     /** Drugs and vaccines: days after a dose before birds can go for meat; null when not known. */
     withdrawalDays: { type: Number, default: null, min: 0 },
     notes: { type: String, trim: true, default: "" },
+    /**
+     * Feed, litter, fuel and the other counted kinds: true when the farm logs it every day in the
+     * daily log instead of counting what's left (Phase 14). Always false for drugs, vaccines, eggs,
+     * chicks and equipment (`trackingOf` in the rules).
+     */
+    logDaily: { type: Boolean, default: false },
     /** When the owners were last told it ran low; cleared once it's restocked above its reorder level. */
     lowAlertedAt: { type: Date, default: null },
     /** Hidden from new purchases and logs, kept for history. */

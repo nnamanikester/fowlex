@@ -48,9 +48,11 @@ The list only shrinks; one that becomes a flow must come off it.
 ## The flows so far
 
 - **The daily log** (`src/app/(dashboard)/log/_components/simple-log.tsx`): with one batch growing it
-  isn't asked. "Was everything normal?" Yes goes to what's due (eggs for layers, the feed, vaccines
-  due), then the check and Save. Medicine, other things used, a weight and a note are asked when
-  something happened, or from "More detail" on the check. Offline saving is unchanged.
+  isn't asked. "Was everything normal?" Yes goes to what's due (eggs for layers, the feed when the
+  farm logs one every day, vaccines due), then the check and Save. Medicine, other things the farm
+  logs every day, a weight and a note are asked when something happened, or from "More detail" on
+  the check. What's counted in the store isn't asked ([stock-and-counting.md](stock-and-counting.md)).
+  Offline saving is unchanged.
 - **Record the purchase** (the "Used but never bought" warning, `record-purchase.tsx`): first "Did
   you already record what you spent on this?"
   - Yes: choose the expense (the farm's own or shared, last 90 days, "₦10,000 · Drugs and vaccines ·

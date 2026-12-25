@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { TransferSheet } from "./transfer-sheet";
+import { ItemTracking } from "./item-tracking";
 import { ItemSheet } from "../../_components/inventory-board";
 import { RecordPurchase } from "../../_components/record-purchase";
 import { shortfall } from "../../_components/used-not-bought";
@@ -35,7 +36,7 @@ import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
 import type { MovementView } from "@/lib/inventory/movements";
-import { CATEGORY_LABELS, quantity } from "@/lib/inventory/rules";
+import { CATEGORY_LABELS, quantity, trackingOf } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
@@ -179,9 +180,12 @@ export function ItemDetail({
               <Button changes variant="secondary" onClick={() => setAction("count")}>
                 <ClipboardCheck /> Count stock
               </Button>
-              <Button changes variant="secondary" onClick={() => setAction("usage")}>
-                <MinusCircle /> Record usage
-              </Button>
+              {/* Drugs and vaccines are given through a batch's health record (Phase 14). */}
+              {trackingOf(item) !== "batch" && (
+                <Button changes variant="secondary" onClick={() => setAction("usage")}>
+                  <MinusCircle /> Record usage
+                </Button>
+              )}
               {farms.length > 0 && (
                 <Button changes variant="secondary" onClick={() => setMoving(true)}>
                   <ArrowRightLeft /> Move to another farm
@@ -191,6 +195,8 @@ export function ItemDetail({
           )}
         </div>
       )}
+
+      <ItemTracking item={item} canWrite={canWrite} />
 
       <Panel title="History" flush>
         {movements.length ? (

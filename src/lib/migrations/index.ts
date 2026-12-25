@@ -20,6 +20,8 @@ import { todayGuideMigration } from "./2027-01-02-today-guide";
 import { logGuidesMigration } from "./2027-01-03-log-guides";
 import { sellingGuidesMigration } from "./2027-01-04-selling-guides";
 import { batchGuidesMigration } from "./2027-01-05-batch-guides";
+import { countedItemsMigration } from "./2027-01-13-counted-items";
+import { countedGuidesMigration } from "./2027-01-14-counted-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -49,4 +51,6 @@ export const MIGRATIONS: Migration[] = [
   logGuidesMigration,
   sellingGuidesMigration,
   batchGuidesMigration,
+  countedItemsMigration,
+  countedGuidesMigration,
 ];

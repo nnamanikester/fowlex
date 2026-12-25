@@ -123,6 +123,11 @@ describe("stock by hand", () => {
     ).toMatchObject({
       field: "itemId",
     });
+    // Drugs and vaccines are given through a batch's health record, never used by hand.
+    const drug = await createItem(actor, { name: "Amprolium", category: "medication", unit: "sachet" });
+    expect(
+      await refusal(recordMovement(actor, { itemId: drug.id, type: "usage", quantity: 1, batchId: batch.id }, TODAY)),
+    ).toMatchObject({ status: 400, field: "itemId" });
     await BatchModel.updateOne({ _id: batch.id }, { status: "closed", closedOn: TODAY });
     expect(
       await refusal(recordMovement(actor, { itemId: feed.id, type: "usage", quantity: 1, batchId: batch.id }, TODAY)),
@@ -219,6 +224,17 @@ describe("feed from the daily log", () => {
     const made = (await listItems(actor.farmId)).find((i) => i.id === log.feedItemId);
     expect(made).toMatchObject({ name: "Starter feed", category: "feed", onHand: -0.4, shortSince: TODAY });
     expect(await StockMovementModel.countDocuments({ farmId: actor.farmId })).toBe(1);
+    // A feed the store doesn't list at all is made for the log, and the farm goes on logging it.
+    const { log: grower } = await createLog(
+      actor,
+      { batchId: batch.id, date: "2026-11-25", feedKg: 25, feedType: "Grower" },
+      {},
+      TODAY,
+    );
+    expect((await listItems(actor.farmId)).find((i) => i.id === grower.feedItemId)).toMatchObject({
+      name: "Grower feed",
+      logDaily: true,
+    });
   });
 });
 

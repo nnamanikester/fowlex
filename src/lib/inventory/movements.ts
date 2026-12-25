@@ -3,7 +3,7 @@ import "server-only";
 import type { ClientSession } from "mongoose";
 import { Types } from "mongoose";
 
-import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit } from "./rules";
+import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit, USE_OF } from "./rules";
 import { undoTransfer } from "./transfers";
 import { ledger, type LedgerRow, type Movement, type MovementType, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -149,6 +149,10 @@ export async function recordMovement(
     const bought = await StockMovementModel.findOne({ "source.kind": "purchase", "source.id": expense.id }).lean();
     return view(bought as unknown as Doc);
   } else if (type === "usage") {
+    // Drugs and vaccines are given to one batch through its health record, so the dose and the
+    // days before the birds can go for meat are kept (Phase 14).
+    if (USE_OF[item.category as Category] === "batch")
+      throw bad("itemId", "Drugs and vaccines are given through a batch's health record, so the dose is kept.");
     if (!positive(amount)) throw bad("quantity", "Enter how many were used.");
     quantity = -amount;
     if (input.batchId) {
@@ -303,7 +307,7 @@ export async function syncLogFeed(
 export async function stockItem(
   session: ClientSession | null,
   actor: Pick<CurrentUser, "farmId" | "id">,
-  want: { name: string; category: Category; unit: Unit; unitKg?: number | null },
+  want: { name: string; category: Category; unit: Unit; unitKg?: number | null; logDaily?: boolean },
 ) {
   const find = (name: string) =>
     InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
@@ -327,6 +331,7 @@ export async function stockItem(
           category: want.category,
           unit: want.unit,
           unitKg: want.unitKg ?? null,
+          logDaily: want.logDaily ?? false,
           notes: "Added by a daily log: record its purchase so what it cost counts.",
         },
       ],

@@ -185,7 +185,7 @@ The browser inside WhatsApp, Instagram or Facebook can't add to the home screen.
   {
     slug: "log-the-day",
     title: "Log the day",
-    summary: "One question at a time: deaths, feed, medicine and weight, in about a minute a day.",
+    summary: "One question at a time: deaths, medicine and weight, in about a minute a day.",
     category: "daily-log",
     body: `The daily log asks one question at a time, so anyone on the farm can fill it in.
 
@@ -195,12 +195,13 @@ The browser inside WhatsApp, Instagram or Facebook can't add to the home screen.
 2. **Which batch?** Tap the batch you're logging.
 3. **Which days are you logging?** Tap **Today**, **Yesterday**, **Last week** or **Last month**.
 4. **Was everything normal?** Tap **Yes, all fine**, or **No, something happened** and enter **How many fell sick?** and **How many died?**
-5. **Feed**: show how full the open bag was when you started and how much is left now. Add any new bags opened.
-6. Say whether each vaccine that was due was given, and whether the birds got any medicine.
-7. Say if you used anything else from the store, and if you weighed any birds.
-8. Check **Is this right?** and tap **Save**.
+5. Say whether each vaccine that was due was given, and whether the birds got any medicine.
+6. Say if you weighed any birds, and how much was used of anything your farm logs every day.
+7. Check **Is this right?** and tap **Save**.
 
 Tap **Log another batch** to do the next house.
+
+Feed, wood shavings, charcoal and disinfectant aren't asked for: nobody measures them as they use them. They're counted in the store (say what's left), and what was used is shared across the batches. If your farm would rather log a feed every day, open it in [Inventory](/inventory) and turn on **Log it in the daily log every day**: the log then asks for it, by the bags opened and how full the open bag is.
 
 > **Tip:** No network? Keep going. The log is **Saved on this phone** and sends by itself when the signal is back.`,
     keywords: ["daily log", "record", "deaths", "mortality", "dead birds", "feed", "bags", "today", "sick", "culls"],
@@ -225,8 +226,10 @@ Tap **Log another batch** to do the next house.
 5. For feed, choose **In kg** or **In bags** under **Feed counted in**, pick the **Feed**, and enter how much was used.
 6. Add **Water (litres)** and **Average weight (kg)** if you have them.
 7. Under **Vaccines and medicine**, tick the doses given, or tap **Add a vaccine or medicine given**.
-8. Under **Other things used**, tap **Add something used** for disinfectant, litter or fuel. It comes off stock and is charged to the batch.
+8. Under **Other things used**, tap **Add something used** for anything your farm logs every day. It comes off stock and is charged to the batch.
 9. Tap **Save log for today**.
+
+Feed shows here only when your farm logs it every day (in [Inventory](/inventory), **Log it in the daily log every day**); otherwise it's counted in the store and shared across the batches.
 
 > **Tip:** Feed and drugs you choose come off the store by themselves, so your stock stays right.`,
     keywords: ["detailed log", "full log", "feed", "kg", "bags", "water", "weight", "culls", "week", "record"],
@@ -254,6 +257,8 @@ Tap **Log another batch** to do the next house.
 9. Tap **Save**.
 
 You can also tick vaccines and medicine given in the daily log.
+
+Drugs and vaccines are always recorded on one batch like this, never counted and shared like feed, so the dose and the days before the birds can be sold are kept.
 
 > **Tip:** Set the withdrawal days once on the drug in [Inventory](/inventory), and every dose given warns you by itself.`,
     keywords: [
