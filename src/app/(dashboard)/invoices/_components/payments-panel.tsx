@@ -15,6 +15,7 @@ import {
   Question,
   useFlow,
 } from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { ConfirmDialog } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -228,6 +229,7 @@ export function PaymentFlow({
   return (
     <FlowSheet
       title="Record a payment"
+      help={<HelpLink screen="sheet:payment" />}
       onClose={() => !action.busy && onClose()}
       index={flow.index}
       count={order.length}

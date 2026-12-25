@@ -393,11 +393,11 @@ Candling, moving and hatch days also show on the [Daily log](/log) when they're 
   {
     slug: "sell-now",
     title: "Sell birds on the spot with Sell now",
-    summary: "Someone buying at the farm gate? Sell to anyone in one step: cash, transfer or pay later.",
+    summary: "Someone buying at the farm gate? Sell to anyone in a few taps: cash, transfer or pay later.",
     category: "selling",
     body: `Sell now is for walk-in buyers. No customer details are needed: it asks one question at a time.
 
-![The Sell now sheet with number of birds, price and how they pay](/help/shots/sell-now.webp)
+![Sell now's last step: one sentence saying how many birds were sold, to whom, for how much and how they paid](/help/shots/sell-now.webp)
 
 1. Open [Sales](/sales) and tap **Sell now**.
 2. If you have birds, eggs or chicks to sell, choose **What are they buying?**
@@ -430,7 +430,7 @@ The birds come off the batch and the sale is recorded with its invoice.
     category: "selling",
     body: `An order is what a customer is buying: which batch, how many birds and the day it goes. When it's delivered, the birds come off the batch.
 
-![The New order sheet with customer, delivery day and birds](/help/shots/new-order.webp)
+![A new order's last step: one sentence saying the birds, the batch, the customer, the day it goes and the total](/help/shots/new-order.webp)
 
 1. Open [Sales](/sales) and tap **New order**. It asks one question at a time.
 2. Choose **Who is the order for?**, what they're buying, the batch and how many.
@@ -540,7 +540,7 @@ If you take payments online, tap **Pay by transfer** for an account just for thi
 
 > **Tip:** No email on the customer yet? Add it on their page, then tap **Send**.`,
     keywords: ["invoice", "bill", "receipt", "send", "paid", "payment", "money", "cash", "transfer", "pos"],
-    pages: ["/invoices", "sheet:new-invoice"],
+    pages: ["/invoices", "sheet:new-invoice", "sheet:payment"],
     roles: ["owner", "manager", "finance", "sales"],
     order: 1,
     popular: true,
