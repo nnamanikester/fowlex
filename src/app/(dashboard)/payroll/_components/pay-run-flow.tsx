@@ -236,7 +236,7 @@ export function PayRunFlow({
       )}
 
       {at === "who" && (
-        <Question title="Whose pay is different?" hint="Tap someone to change their pay. Then tap Next.">
+        <Question title="Whose pay is different?" hint="Tap someone to change their pay.">
           <div className="space-y-4">
             {said && (
               <p role="status" className="rounded-xl bg-success-subtle px-4 py-3 text-base text-fg">
@@ -249,7 +249,7 @@ export function PayRunFlow({
               options={run.lines.map((l) => ({
                 id: l.id,
                 title: l.name,
-                detail: [l.excluded ? "Not paid this month" : `${naira(l.netKobo)} to pay`, lineExtras(l) || l.basis]
+                detail: [l.excluded ? "Not paid this month" : `${naira(l.netKobo)} to pay`, l.basis, lineExtras(l)]
                   .filter(Boolean)
                   .join(" · "),
               }))}
@@ -328,7 +328,8 @@ function RunList({ lines, total }: { lines: RunLine[]; total: number }) {
           <li key={l.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
             <span className="min-w-0">
               <span className="block font-semibold text-fg">{l.name}</span>
-              <span className="block text-sm text-fg-muted">{lineExtras(l) || l.basis}</span>
+              <span className="block text-sm text-fg-muted">{l.basis}</span>
+              {lineExtras(l) && <span className="num block text-sm text-fg-muted">{lineExtras(l)}</span>}
             </span>
             <span className="num shrink-0 font-semibold text-fg">{l.excluded ? "Not paid" : naira(l.netKobo)}</span>
           </li>

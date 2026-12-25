@@ -153,7 +153,7 @@ export function ChangePayFlow({
       {flow.at === "what" && (
         <Question
           title={`What's different for ${first} this month?`}
-          hint={`${line.basis}: ${line.excluded ? "not paid this month" : `${naira(line.netKobo)} to pay`}.`}
+          hint={`${line.basis}. ${line.excluded ? "Not paid this month" : `${naira(line.netKobo)} to pay`}.`}
         >
           <ChoiceStep
             options={options}

@@ -81,6 +81,9 @@ export function netWith(line: Line, a: Adjustment) {
   return Math.max(0, line.grossKobo + a.bonusKobo - a.deductionKobo - line.advanceKobo);
 }
 
+/** "Broken feeder" said mid-sentence: "broken feeder". */
+const lowerFirst = (words: string) => words.replace(/^./, (c) => c.toLowerCase());
+
 /** The sentence one person's change ends on. */
 export function changeSentence(line: Line, what: Change, a: Adjustment, period: string) {
   const month = monthOnly(period);
@@ -89,7 +92,7 @@ export function changeSentence(line: Line, what: Change, a: Adjustment, period: 
     case "bonus":
       return `${line.name} gets a ${naira(a.bonusKobo)} bonus: ${left}.`;
     case "deduction":
-      return `${naira(a.deductionKobo)} comes off ${line.name}'s pay for ${a.deductionNote.trim() || "a deduction"}: ${left}.`;
+      return `${naira(a.deductionKobo)} comes off ${line.name}'s pay for ${lowerFirst(a.deductionNote.trim()) || "a deduction"}: ${left}.`;
     case "skip":
       return `${line.name} isn't paid for ${month}.`;
     case "pay":

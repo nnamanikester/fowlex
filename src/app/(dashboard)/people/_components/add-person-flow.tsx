@@ -224,13 +224,13 @@ export function AddPersonFlow({
                 </Pill>
               ))}
             </div>
-            <Field id="job" label="Job">
+            <Field id="job" label="Or type their job">
               {(a11y) => (
                 <Input
                   {...a11y}
                   maxLength={120}
                   value={v.job}
-                  placeholder="Farm hand"
+                  placeholder="Poultry attendant"
                   onChange={(e) => set("job", e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && next()}
                   className="h-14 text-lg sm:text-lg"

@@ -64,7 +64,7 @@ describe("changing one person's pay", () => {
   it("takes something off only with what it's for, and shows how the pay comes out", async () => {
     const calls = show();
     expect(screen.getByRole("heading", { name: "What's different for Musa this month?" })).toBeTruthy();
-    expect(screen.getByText("20 days × ₦4,000.00: ₦70,000 to pay.")).toBeTruthy();
+    expect(screen.getByText("20 days × ₦4,000.00. ₦70,000 to pay.")).toBeTruthy();
     expect(screen.getByText("Step 1")).toBeTruthy();
     tap(/^Take something off/);
     expect(screen.getByText("Step 2 of 3")).toBeTruthy();
@@ -74,7 +74,7 @@ describe("changing one person's pay", () => {
     fireEvent.change(screen.getByLabelText("What for"), { target: { value: "Broken feeder" } });
     tap(/Next/);
     expect(
-      screen.getByText("₦2,500 comes off Musa Ali's pay for Broken feeder: ₦67,500 to pay for December."),
+      screen.getByText("₦2,500 comes off Musa Ali's pay for broken feeder: ₦67,500 to pay for December."),
     ).toBeTruthy();
     expect(screen.getByText("− ₦10,000")).toBeTruthy();
     tap(/^Save/);

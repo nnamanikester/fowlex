@@ -70,7 +70,7 @@ describe("one person's change", () => {
     const a = adjusted(line(), "deduction", 300_000, "  Broken feeder ");
     expect(a.deductionNote).toBe("Broken feeder");
     expect(changeSentence(line(), "deduction", a, "2026-12")).toBe(
-      "₦3,000 comes off Ade's pay for Broken feeder: ₦57,000 to pay for December.",
+      "₦3,000 comes off Ade's pay for broken feeder: ₦57,000 to pay for December.",
     );
   });
 

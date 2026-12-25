@@ -103,7 +103,7 @@ describe("adding someone", () => {
     show();
     type("Name", "Ngozi");
     tap(/Next/);
-    type("Job", "Attendant");
+    type("Or type their job", "Attendant");
     tap(/Next/);
     tap("A batch");
     type("Pay a batch", "50000");
