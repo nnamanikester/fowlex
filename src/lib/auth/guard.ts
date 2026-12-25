@@ -15,6 +15,7 @@ import { currentBusiness, setBusiness, TenantError, withTenantContext } from "@/
 import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
+import { ACCOUNT_HEADER, BUSINESS_HEADER, NOT_THIS_SESSION } from "@/lib/offline/owner";
 import { readOnlyNow } from "@/lib/billing/subscriptions";
 import { tagRequest } from "@/lib/observability/tags";
 
@@ -48,6 +49,7 @@ export function errorResponse(error: HttpError) {
 export async function requireSession(): Promise<CurrentUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "unauthenticated", "Sign in first.");
+  await refuseSomeoneElsesSave(user);
   // Every change for the rest of this request is logged as theirs (as Fowlex's, on a support
   // visit), and held to their business.
   setActor(
@@ -149,6 +151,29 @@ async function refuseWhenReadOnly(user: CurrentUser) {
 }
 
 /** The farm a request says it's for (a record's farm, or the one chosen in a form), if any. */
+/**
+ * A save sent from the phone's outbox names who made it and in which business (the outbox only
+ * sends a person's own, but another tab may have signed someone else in, or switched business,
+ * since): under any other session it's refused, never written, and the phone keeps it for them.
+ */
+async function refuseSomeoneElsesSave(user: CurrentUser) {
+  let account: string | null;
+  let business: string | null;
+  try {
+    const sent = await headers();
+    account = sent.get(ACCOUNT_HEADER);
+    business = sent.get(BUSINESS_HEADER);
+  } catch {
+    return; // Outside a request: nothing was sent from a phone.
+  }
+  if ((account && account !== user.accountId) || (business && business !== user.businessId))
+    throw new HttpError(
+      409,
+      NOT_THIS_SESSION,
+      "This was saved on this phone by someone else, or in another business. It stays on the phone and sends when they're signed in there.",
+    );
+}
+
 async function namedFarm() {
   try {
     return (await headers()).get(FARM_HEADER);

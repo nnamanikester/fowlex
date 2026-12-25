@@ -32,6 +32,7 @@ import { TwoStepGate } from "@/components/two-step/gate";
 import { LATER_COOKIE } from "@/lib/auth/two-step-state";
 import { setupPending } from "@/lib/onboarding/setup";
 import { Providers } from "@/providers";
+import { OutboxOwnerIs } from "@/lib/offline/outbox";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -132,6 +133,12 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       features={entitlements.features}
       paused={entitlements.paused}
     >
+      {/* Saves waiting on this phone: only this person's, in this business, are shown and sent. */}
+      <OutboxOwnerIs
+        accountId={accountId}
+        businessId={businessId}
+        farmId={allFarms || user.noFarm ? null : user.farmId}
+      />
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <ReportHomeScreen known={onHomeScreen} />
