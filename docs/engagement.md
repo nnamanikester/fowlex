@@ -24,6 +24,10 @@ the farm's week, and a summary screen that taps through to everything.
   claimed once per farm and day (`ReminderSent`, `log:<farm>:<day>:<stage>`, kept a week); a late run
   sends only the latest stage due. Read-only businesses are skipped. Vercel's cron runs it hourly at
   5 past (`vercel.json`; more than daily needs Vercel Pro).
+- Weekly count reminder (14.2, `src/lib/notify/count-reminders.ts`, in the same hourly job): on the
+  farm's count day (`Farm.countDay`, 0 Sunday, chosen on the count screen), from its log time, a farm
+  that keeps counted things and made no count in the 7 days to today reminds whoever logs it to count
+  what's left. Once a farm a day (`count:<farm>:<day>`), kind `log` (so the same choice turns it off).
 - How often farms use Fowlex (12.5, `src/lib/admin/metrics.ts`: `businessHabits`, `fowlexHabits`):
   days logged in the last 7 and 28 Lagos days per farm (any log covering the day, worked out from
   `DailyLog`), and days each owner opened Fowlex (`ActivityDay`, `src/models/activity-day.ts`: one

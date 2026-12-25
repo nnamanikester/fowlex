@@ -4,8 +4,9 @@ import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
  * The store counted, item by item, by whoever walked it (often a farm hand): what they counted,
- * and what Fowlex expected then. It waits for an owner or manager to check it; putting it right
- * records a stock count for each thing that differed. `createdBy` is who counted.
+ * and what Fowlex expected then. Less than expected is what was used and is put right at once;
+ * more waits (`waiting`) for an owner or manager to say where it came from. `createdBy` is who
+ * counted.
  */
 const schema = new Schema(
   {
@@ -19,6 +20,11 @@ const schema = new Schema(
             counted: { type: Number, required: true, min: 0 },
             /** What Fowlex had on hand when it was counted. */
             expected: { type: Number, required: true },
+            /**
+             * Already put right in stock (Phase 14): less than expected is the use and applies the
+             * moment it's counted; more waits for an owner or manager to say where it came from.
+             */
+            applied: { type: Boolean, default: false },
           },
           { _id: false },
         ),

@@ -26,7 +26,7 @@ const schema = new Schema({
   source: {
     kind: {
       type: String,
-      enum: ["daily-log", "purchase", "health", "sales-order", "egg-setting", null],
+      enum: ["daily-log", "purchase", "health", "sales-order", "egg-setting", "count", null],
       default: null,
     },
     id: { type: Schema.Types.ObjectId, default: null },

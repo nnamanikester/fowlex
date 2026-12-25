@@ -25,6 +25,7 @@ import { customerGuidesMigration } from "./2027-01-10-customer-guides";
 import { storeGuidesMigration } from "./2027-01-12-store-guides";
 import { countedItemsMigration } from "./2027-01-13-counted-items";
 import { countedGuidesMigration } from "./2027-01-14-counted-guides";
+import { countGuidesMigration } from "./2027-01-15-count-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -59,4 +60,5 @@ export const MIGRATIONS: Migration[] = [
   storeGuidesMigration,
   countedItemsMigration,
   countedGuidesMigration,
+  countGuidesMigration,
 ];
