@@ -9,6 +9,7 @@ import { ExpenseSheet, PAYMENT_TONE } from "./expense-sheet";
 import { BudgetsPanel } from "./budget-bars";
 import { NO_REPEATS, RepeatsPanel } from "./repeats-panel";
 import { SpendFlow } from "./spend-flow";
+import { EquipmentFlow } from "../../inventory/equipment/_components/equipment-flow";
 import { type SpendDefaults, SpendSheet } from "./spend-sheet";
 import { PeriodPicker, type View } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
@@ -26,6 +27,7 @@ import type { RecurringPage } from "@/lib/recurring/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { expenseInsights } from "@/lib/expenses/insights";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
@@ -64,10 +66,11 @@ export function useSpending(
 ) {
   const router = useRouter();
   const [spending, setSpending] = React.useState<SpendDefaults | null>(initial.spend ?? null);
-  // Spending is a guided flow (spend-flow.tsx); equipment, and anything the flow hands over, the full form.
-  const [full, setFull] = React.useState(initial.spend?.category === "equipment");
+  // Spending is a guided flow (spend-flow.tsx), equipment its own (equipment-flow.tsx); anything the
+  // flow hands over, the full form.
+  const [full, setFull] = React.useState(false);
   const spend = (defaults: SpendDefaults | null) => {
-    setFull(defaults?.category === "equipment");
+    setFull(false);
     setSpending(defaults);
   };
   const saved = (expense: ExpenseView, { pay }: { pay: boolean }) => {
@@ -82,7 +85,14 @@ export function useSpending(
   const sheets = (
     <>
       {spending &&
-        (full ? (
+        (spending.category === "equipment" && !full ? (
+          <EquipmentFlow
+            suppliers={props.suppliers}
+            today={props.today}
+            onClose={() => setSpending(null)}
+            onSaved={() => refreshWhenOnline(router)}
+          />
+        ) : full ? (
           <SpendSheet {...props} defaults={spending} onClose={() => setSpending(null)} onSaved={saved} />
         ) : (
           <SpendFlow
@@ -92,7 +102,8 @@ export function useSpending(
             onSaved={saved}
             onFull={(defaults) => {
               setSpending(defaults);
-              setFull(true);
+              // Equipment has its own flow; the rest goes to the full form.
+              setFull(defaults.category !== "equipment");
             }}
           />
         ))}

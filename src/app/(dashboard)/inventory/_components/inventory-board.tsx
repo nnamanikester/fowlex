@@ -3,25 +3,19 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useFormik } from "formik";
-import { Archive, Boxes, LoaderCircle, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { Boxes, LoaderCircle, Plus, Search, ShoppingCart } from "lucide-react";
 
 import { type SpendProps, useSpending } from "../../expenses/_components/expenses-board";
+import { AddItemFlow } from "./add-item-flow";
 import { RecordPurchase } from "./record-purchase";
 import { UsedNotBought } from "./used-not-bought";
-import { Field, useFocusFirstError } from "@/components/auth";
-import { ConfirmDialog, EmptyState, Fab, Panel } from "@/components/kit";
-import { FarmField, FarmFilter, farmNameOf, useFarmChoice } from "@/components/farm-choice";
+import { EmptyState, Fab, Panel } from "@/components/kit";
+import { FarmFilter, farmNameOf } from "@/components/farm-choice";
 import { OnFarm } from "@/components/on-farm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { ActionFeedback } from "@/components/ui/action-feedback";
-import { Sheet } from "@/components/ui/sheet";
-import { DecimalInput } from "@/components/ui/decimal-input";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { Input } from "@/components/ui/input";
+import { apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import type { ItemView } from "@/lib/inventory/items";
 import {
@@ -32,9 +26,6 @@ import {
   type ItemInput,
   nameKey,
   quantity,
-  UNITS,
-  validateItem,
-  WITHDRAWAL_CATEGORIES,
 } from "@/lib/inventory/rules";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -64,7 +55,7 @@ export function InventoryBoard({
   const router = useRouter();
   const { farms, allFarms } = useWorkspace();
   const everyFarm = allFarms && farms.length > 1;
-  const [editing, setEditing] = React.useState<ItemView | ItemInput | null>(null);
+  const [adding, setAdding] = React.useState(false);
   const [farm, setFarm] = React.useState("");
   // The farm a purchase is for: the row's, or the one filtered to.
   const [buyFarm, setBuyFarm] = React.useState("");
@@ -93,9 +84,9 @@ export function InventoryBoard({
   // Every farm in view: a common item opens the sheet, which asks whose it is.
   const suggestions = everyFarm ? [] : COMMON_ITEMS.filter((c) => !have.has(nameKey(c.name)));
 
-  const adding = useAction();
+  const quick = useAction();
   const quickAdd = (item: ItemInput) =>
-    adding.run(() => apiRequest("/api/inventory/items", "POST", item), {
+    quick.run(() => apiRequest("/api/inventory/items", "POST", item), {
       key: item.name,
       success: `${item.name} added.`,
       toastError: true,
@@ -119,7 +110,7 @@ export function InventoryBoard({
                     </Button>
                   )}
                   {canWrite && (
-                    <Button changes size="sm" variant="secondary" onClick={() => setEditing(BLANK)}>
+                    <Button changes size="sm" variant="secondary" onClick={() => setAdding(true)}>
                       <Plus /> Add an item
                     </Button>
                   )}
@@ -182,7 +173,7 @@ export function InventoryBoard({
                 size="sm"
                 variant="secondary"
                 className="hidden lg:inline-flex"
-                onClick={() => setEditing(BLANK)}
+                onClick={() => setAdding(true)}
               >
                 <Plus /> Add item
               </Button>
@@ -279,12 +270,12 @@ export function InventoryBoard({
               <button
                 key={s.name}
                 type="button"
-                disabled={adding.busy}
-                aria-busy={adding.isPending(s.name) || undefined}
+                disabled={quick.busy}
+                aria-busy={quick.isPending(s.name) || undefined}
                 onClick={() => void quickAdd(s)}
                 className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1.5 text-sm text-fg enabled:hover:bg-surface-subtle disabled:cursor-wait disabled:opacity-60"
               >
-                {adding.isPending(s.name) ? (
+                {quick.isPending(s.name) ? (
                   <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
                 ) : (
                   <Plus className="size-3.5" aria-hidden />
@@ -296,7 +287,7 @@ export function InventoryBoard({
         </section>
       )}
 
-      {canWrite && <Fab label="Add item" icon={<Plus />} onClick={() => setEditing(BLANK)} />}
+      {canWrite && <Fab label="Add item" icon={<Plus />} onClick={() => setAdding(true)} />}
       {spending && (everyFarm ? <OnFarm farmId={buyFarm || null}>{buying.sheets}</OnFarm> : buying.sheets)}
       {spending && recording && (
         <OnFarm farmId={recording.farmId ?? null}>
@@ -310,18 +301,7 @@ export function InventoryBoard({
         </OnFarm>
       )}
 
-      {editing && (
-        <ItemSheet
-          key={"id" in editing ? editing.id : "new"}
-          item={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(message) => {
-            setEditing(null);
-            toast.success(message);
-            router.refresh();
-          }}
-        />
-      )}
+      {adding && <AddItemFlow onClose={() => setAdding(false)} onAdded={() => router.refresh()} />}
     </div>
   );
 }
@@ -335,278 +315,3 @@ const EMPTY_SPEND: SpendProps = {
   canWrite: false,
   canPay: false,
 };
-
-const BLANK: ItemInput = {
-  name: "",
-  category: "feed",
-  unit: "bag",
-  unitKg: 25,
-  reorderLevel: null,
-  notes: "",
-};
-
-const UNIT_LABELS: Record<(typeof UNITS)[number], string> = {
-  bag: "Bag",
-  kg: "Kilogram",
-  litre: "Litre",
-  vial: "Vial",
-  bottle: "Bottle",
-  sachet: "Sachet",
-  carton: "Carton",
-  piece: "Piece",
-  bird: "Bird",
-  tray: "Tray of 30 eggs",
-};
-
-export function ItemSheet({
-  item,
-  onClose,
-  onSaved,
-}: {
-  item: ItemView | ItemInput;
-  onClose: () => void;
-  onSaved: (message: string) => void;
-}) {
-  const current = "id" in item ? item : null;
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [deleting, setDeleting] = React.useState(false);
-  // A new item, while every farm is in view: whose store it's kept in.
-  const whose = useFarmChoice();
-  const asks = !current && whose.asks;
-
-  const save = async (values: ItemInput & { archived?: boolean }) => {
-    if (current)
-      await apiRequest(`/api/inventory/items/${current.id}`, "PATCH", { ...values, version: current.version });
-    else await apiRequest("/api/inventory/items", "POST", values, asks ? { farm: whose.farm } : undefined);
-  };
-
-  const form = useFormik<ItemInput>({
-    initialValues: {
-      name: item.name,
-      category: item.category,
-      unit: item.unit,
-      unitKg: item.unitKg,
-      reorderLevel: item.reorderLevel,
-      withdrawalDays: item.withdrawalDays ?? null,
-      notes: item.notes,
-    },
-    validate: (values) => ({
-      ...validateItem(values),
-      ...(asks && whose.missing && { farmId: whose.missing }),
-    }),
-    onSubmit: async (values, helpers) => {
-      setFailure(null);
-      try {
-        await save(values);
-        onSaved(current ? `${values.name.trim()} saved.` : `${values.name.trim()} added.`);
-      } catch (e) {
-        const error = e as AuthError;
-        if (error.field) helpers.setFieldError(error.field, error.message);
-        else setFailure(error);
-      }
-    },
-  });
-  useFocusFirstError(form, ["farmId", "name", "category", "unit", "unitKg", "reorderLevel", "withdrawalDays", "notes"]);
-
-  const errors = form.errors as Record<string, unknown>;
-  const error = (name: keyof ItemInput | "farmId") =>
-    (form.submitCount > 0 || form.touched[name as keyof ItemInput]) && typeof errors[name] === "string"
-      ? (errors[name] as string)
-      : undefined;
-  const numberValue = (v: number | null) => (v === null || !Number.isFinite(v) ? "" : String(v));
-  const v = form.values;
-  const weighed = v.category === "feed" && v.unit !== "kg";
-
-  return (
-    <>
-      <Sheet
-        open
-        onClose={() => !form.isSubmitting && onClose()}
-        title={current ? current.name : "Add an item"}
-        subtitle={current ? CATEGORY_LABELS[current.category] : "Something you keep in stock"}
-        footer={
-          <div className="space-y-2">
-            <ActionFeedback action={{ failure }} />
-            <Button type="submit" form="item-form" fullWidth loading={form.isSubmitting} size="lg">
-              {current ? "Save changes" : "Add item"}
-            </Button>
-            {current && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  changes
-                  variant="ghost"
-                  onClick={async () => {
-                    try {
-                      await save({ ...v, archived: !current.archived });
-                      onSaved(current.archived ? `${current.name} is back in use.` : `${current.name} archived.`);
-                    } catch (e) {
-                      setFailure(e as AuthError);
-                    }
-                  }}
-                >
-                  <Archive /> {current.archived ? "Unarchive" : "Archive"}
-                </Button>
-                <Button changes variant="ghost" className="text-danger-fg" onClick={() => setDeleting(true)}>
-                  <Trash2 /> Delete
-                </Button>
-              </div>
-            )}
-          </div>
-        }
-      >
-        <form id="item-form" noValidate onSubmit={form.handleSubmit} className="space-y-5">
-          {asks && (
-            <FarmField
-              value={whose.farmId}
-              onChange={(id) => {
-                whose.setFarmId(id);
-                form.setFieldError("farmId", undefined);
-              }}
-              error={error("farmId")}
-            />
-          )}
-          <Field id="name" label="Name" error={error("name")}>
-            {(a11y) => (
-              <Input
-                {...a11y}
-                {...form.getFieldProps("name")}
-                placeholder="Starter feed"
-                autoComplete="off"
-                maxLength={60}
-              />
-            )}
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field id="category" label="Kind" error={error("category")}>
-              {(a11y) => (
-                <Select
-                  {...a11y}
-                  {...form.getFieldProps("category")}
-                  onChange={(e) => {
-                    const category = e.target.value as Category;
-                    void form.setValues({
-                      ...v,
-                      category,
-                      // Feed comes in 25 kg bags; anything else needs no weight.
-                      unitKg: category === "feed" ? (v.unitKg ?? 25) : null,
-                    });
-                  }}
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {CATEGORY_LABELS[c]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field id="unit" label="Counted in" error={error("unit")}>
-              {(a11y) => (
-                <Select
-                  {...a11y}
-                  {...form.getFieldProps("unit")}
-                  onChange={(e) =>
-                    void form.setValues({
-                      ...v,
-                      unit: e.target.value as ItemInput["unit"],
-                      unitKg: e.target.value === "kg" ? null : v.unitKg,
-                    })
-                  }
-                >
-                  {UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {UNIT_LABELS[u]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {(weighed || v.unitKg !== null) && v.unit !== "kg" && (
-              <Field
-                id="unitKg"
-                label={`Kg per ${v.unit}`}
-                error={error("unitKg")}
-                hint={weighed ? "So daily feed in kg comes off stock" : "Optional"}
-              >
-                {(a11y) => (
-                  <DecimalInput
-                    {...a11y}
-                    name="unitKg"
-                    className="num"
-                    placeholder="25"
-                    value={v.unitKg}
-                    onBlur={form.handleBlur}
-                    onValueChange={(n) => void form.setFieldValue("unitKg", n)}
-                  />
-                )}
-              </Field>
-            )}
-            <Field
-              id="reorderLevel"
-              label={`Reorder below (${v.unit === "kg" ? "kg" : `${v.unit}s`})`}
-              error={error("reorderLevel")}
-              hint="Optional: alerts you when stock runs low"
-            >
-              {(a11y) => (
-                <DecimalInput
-                  {...a11y}
-                  name="reorderLevel"
-                  className="num"
-                  placeholder="10"
-                  value={v.reorderLevel}
-                  onBlur={form.handleBlur}
-                  onValueChange={(n) => void form.setFieldValue("reorderLevel", n)}
-                />
-              )}
-            </Field>
-          </div>
-          {WITHDRAWAL_CATEGORIES.includes(v.category) && (
-            <Field
-              id="withdrawalDays"
-              label="Days before birds can be sold for meat"
-              error={error("withdrawalDays")}
-              hint="From the label (withdrawal period). Set once: every dose given then warns until it's over."
-            >
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  name="withdrawalDays"
-                  inputMode="numeric"
-                  className="num"
-                  placeholder="5"
-                  value={numberValue(v.withdrawalDays ?? null)}
-                  onBlur={form.handleBlur}
-                  onChange={(e) =>
-                    void form.setFieldValue(
-                      "withdrawalDays",
-                      e.target.value === "" ? null : Number(e.target.value.replace(/\D/g, "")),
-                    )
-                  }
-                />
-              )}
-            </Field>
-          )}
-          <Field id="notes" label="Notes" error={error("notes")} hint="Optional: brand, where it's kept">
-            {(a11y) => <Textarea {...a11y} {...form.getFieldProps("notes")} rows={2} maxLength={500} />}
-          </Field>
-        </form>
-      </Sheet>
-
-      {current && (
-        <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Delete ${current.name}?`}
-          description="It leaves your inventory. An item with stock history can't be deleted; archive it instead."
-          confirmLabel="Delete item"
-          onConfirm={async () => {
-            await apiRequest(`/api/inventory/items/${current.id}`, "DELETE");
-            onSaved(`${current.name} deleted.`);
-          }}
-        />
-      )}
-    </>
-  );
-}

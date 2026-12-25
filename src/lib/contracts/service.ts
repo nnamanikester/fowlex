@@ -680,6 +680,35 @@ const templateView = (t: TemplateDoc): TemplateView => ({
   months: t.months,
 });
 
+/** The terms of the last contract written: what a new one usually starts from. */
+export type UsualTerms = Terms & { number: string; customerId: string; months: number };
+
+/**
+ * What a new contract is usually like (the contract flow's "Usually"): the customer's own newest
+ * contract when they have one (a renewal), else the business's newest. Null with none written.
+ */
+export async function usualTerms(businessId: string, customerId?: string): Promise<UsualTerms | null> {
+  await connectDb();
+  const newest = (filter: Record<string, unknown>) =>
+    ContractModel.findOne({ businessId, ...filter })
+      .sort({ startDate: -1, number: -1 })
+      .lean();
+  const own = customerId && Types.ObjectId.isValid(customerId) ? await newest({ customerId }) : null;
+  const c = (own ?? (await newest({}))) as unknown as Doc | null;
+  if (!c) return null;
+  return {
+    number: c.number,
+    customerId: String(c.customerId),
+    pricing: c.pricing,
+    priceKobo: c.priceKobo,
+    minBirds: c.minBirds ?? null,
+    minPer: c.minPer,
+    deliveryEvery: c.deliveryEvery,
+    termsDays: c.termsDays,
+    months: monthsBetween(c.startDate, c.endDate),
+  };
+}
+
 export async function listTemplates(businessId: string): Promise<TemplateView[]> {
   await connectDb();
   const docs = await ContractTemplateModel.find({ businessId }).collation({ locale: "en" }).sort({ name: 1 }).lean();

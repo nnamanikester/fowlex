@@ -83,6 +83,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      // The help link asks which guides there are, once a session.
+      if (url.startsWith("/api/help")) return new Response(JSON.stringify({ screens: {} }), { status: 200 });
       sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
       return answer();
     }),
@@ -94,48 +96,39 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("moving stock to another farm", () => {
-  it("chooses a farm and how many, sends it, and says where it went (the plan's check)", async () => {
+describe("an item's page", () => {
+  it("moves 5 bags to another farm in four taps: Move, the farm, Next, Move it (the plan's check)", async () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Move to another farm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to another farm" })); // 1
     const sheet = screen.getByRole("dialog");
-    expect(within(sheet).getByText("30 bags in store")).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Move to" }));
-    fireEvent.click(screen.getByRole("option", { name: /East site/ }));
-    fireEvent.change(within(sheet).getByLabelText("How many (bags)"), { target: { value: "10" } });
-    expect(within(sheet).getByText(/About ₦185,000\.00 of stock moves at what it cost/)).toBeTruthy();
-    fireEvent.change(within(sheet).getByLabelText("Notes"), { target: { value: "For the new house" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Move stock" }));
+    expect(within(sheet).getByRole("heading", { name: "Which farm is the Starter feed going to?" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: /East site/ })); // 2
+    expect(within(sheet).getByText("30 bags in store.")).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText("Bags to move"), { target: { value: "5" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ })); // 3
+    expect(
+      within(sheet).getByText(
+        "Move 5 bags of Starter feed to East site today, about ₦92,500 of stock. They go at what they cost; nothing is added to spending.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Move it" })); // 4
 
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("10 bags of Starter feed moved to East site."));
+    expect(await within(sheet).findByText("5 bags of Starter feed moved to East site.")).toBeTruthy();
     expect(sent[0].url).toBe("/api/inventory/transfers");
-    expect(sent[0].body).toMatchObject({
-      itemId: "i1",
-      toFarmId: "f3",
-      quantity: 10,
-      date: "2026-12-10",
-      notes: "For the new house",
-    });
+    expect(sent[0].body).toMatchObject({ itemId: "i1", toFarmId: "f3", quantity: 5, date: "2026-12-10", notes: "" });
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("warns before moving more than is in store, and shows the farm's refusal by its field", async () => {
-    answer = () =>
-      new Response(
-        JSON.stringify({
-          error: { code: "invalid_transfer", message: "Only 30 bags in store to move.", field: "quantity" },
-        }),
-        { status: 400 },
-      );
-    show();
-    fireEvent.click(screen.getByRole("button", { name: "Move to another farm" }));
-    const sheet = screen.getByRole("dialog");
-    fireEvent.change(within(sheet).getByLabelText("How many (bags)"), { target: { value: "31" } });
-    expect(within(sheet).getByRole("status").textContent).toBe("Only 30 bags in store to move.");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Move stock" }));
-    await waitFor(() => expect(within(sheet).getAllByText("Only 30 bags in store to move.").length).toBeGreaterThan(1));
-    expect(sent[0].body).toMatchObject({ toFarmId: "f2", quantity: 31 });
-    expect(toastSuccess).not.toHaveBeenCalled();
+  it("opens the count, the use and the first count from its buttons", () => {
+    show({ movements: [], batches: [{ id: "b1", code: "B-2026-05" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Opening stock" }));
+    expect(screen.getByRole("heading", { name: "How many bags of Starter feed are on the shelf now?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Count stock" }));
+    expect(screen.getByRole("heading", { name: "How many bags of Starter feed are there?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record usage" }));
+    expect(screen.getByRole("heading", { name: "How many bags of Starter feed were used?" })).toBeTruthy();
   });
 
   it("isn't offered on a business with one farm, and the history says where stock went or came from", () => {

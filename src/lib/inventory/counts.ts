@@ -2,7 +2,7 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { OPENING_PAYMENTS, recordMovement, stockLevels } from "./movements";
+import { costOf, OPENING_PAYMENTS, recordMovement, stockLevels } from "./movements";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { isISODate, today as lagosToday } from "@/lib/dates";
@@ -196,8 +196,7 @@ export async function applyCount(
     if (e?.extra !== "bought" && e?.extra !== "miscounted")
       throw bad(`extras.${l.itemId}`, "Say where each extra came from: bought, or miscounted before.");
     if (e.extra === "bought") {
-      if (typeof e.unitCostKobo !== "number" || !Number.isInteger(e.unitCostKobo) || e.unitCostKobo <= 0)
-        throw bad(`extras.${l.itemId}`, "Enter what one cost.");
+      if (!costOf(e, round(l.counted - l.expected), 1)) throw bad(`extras.${l.itemId}`, "Enter what it cost.");
       if (!OPENING_PAYMENTS.includes(e.paidBy as (typeof OPENING_PAYMENTS)[number]))
         throw bad(`extras.${l.itemId}`, "Choose how it was paid, or that it's still owed.");
     }
@@ -218,7 +217,7 @@ export async function applyCount(
         notes: `Store count by ${doc.countedByName || "someone"}`,
         ...(l.counted > l.expected && {
           extra: e.extra,
-          ...(e.extra === "bought" && { unitCostKobo: e.unitCostKobo, paidBy: e.paidBy }),
+          ...(e.extra === "bought" && { unitCostKobo: e.unitCostKobo, totalKobo: e.totalKobo, paidBy: e.paidBy }),
         }),
         // Once per count and item, if it's sent again after a failure part way.
         requestId: `count-${id}-${itemId}`,

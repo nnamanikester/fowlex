@@ -27,7 +27,7 @@ import { apiRequest } from "@/lib/auth/client";
 import type { ContractDashboard } from "@/lib/contracts/dashboard";
 import type { Side } from "@/lib/contracts/fulfilment";
 import { DELIVERY_LABELS, PER_UNIT, STATUS_LABELS } from "@/lib/contracts/rules";
-import type { ChangeTerms, ChangeView, ContractView, TemplateView } from "@/lib/contracts/service";
+import type { ChangeTerms, ChangeView, ContractView } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/sales/rules";
@@ -95,7 +95,6 @@ const TERM_NAMES: Record<keyof ChangeTerms, string> = {
  */
 export function ContractDashboardView({
   data,
-  templates,
   today,
   canWrite,
   canApprove,
@@ -103,7 +102,6 @@ export function ContractDashboardView({
   seesInvoices,
 }: {
   data: ContractDashboard;
-  templates: TemplateView[];
   today: string;
   canWrite: boolean;
   canApprove: boolean;
@@ -326,8 +324,6 @@ export function ContractDashboardView({
       {editing && (
         <ContractSheet
           contract={c}
-          customers={[{ id: customer.id, name: customer.name, termsDays: c.termsDays }]}
-          templates={templates}
           today={today}
           canWrite={canWrite}
           canApprove={canApprove}

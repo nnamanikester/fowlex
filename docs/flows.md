@@ -37,14 +37,15 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
 - Steps: `ChoiceStep`, `YesNo`, `CountStep` (with `quick` counts a tap each), `AmountStep` (naira, with the usual amount a tap
   away), `PickStep` (a person, an item or an expense; searchable from six), `DayStep` (Today,
   Yesterday, a day that matters such as the day it ran short, or another day; `ahead` for a day to
-  come: Today, Tomorrow, or another day from today), `Usually`, and
+  come: Today, Tomorrow, or another day from today), `TextStep` (a name or a phone number, big, Enter
+  going on), `Usually`, and
   `Question`, `Choice`, `Count`, `BagLevel` from the simple screens.
 - One-question cards (`one-question.tsx`) for what's set once and changed rarely: `Answers` (a group of
   answers under a heading) and `AnswerRow` (one answer, a tap to change it; views only while the
   business can't change things), and `QuestionSheet` (one question in a sheet, then Save; Back to
-  where it was opened from). `TextStep` asks for words typed in, big.
+  where it was opened from).
 - Words: `naira()`, `dayWords()` and `unbroken()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec",
-  "INV‑2026‑0006" on one line.
+  and a code such as INV‑2026‑0006 with non-breaking hyphens, so it never splits across lines.
 
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
@@ -70,12 +71,42 @@ The list only shrinks; one that becomes a flow must come off it.
     Saved as a stock purchase through the expense service, the line given as a total
     (`totalKobo`; the price for one is it ÷ quantity, rounded, and the line counts at the total).
 - **Spend money** (`spend-flow.tsx`): "What was it for?" Stock (the item, how many, what it all
-  cost), a running cost (the category, how much), or equipment (opens the full form: its life and
+  cost), a running cost (the category, how much), or equipment (its own flow, below: its life and
   depreciation). Then who was paid, paid or owed (including Pay now with Paystack, to a saved
   supplier with a checked account, for owners with online payments: saved owed and handed to the
   pay step), the day, the sentence. "More detail": what exactly, who was paid, the batch or the
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
-  there for several items at once, delivery, a new item, a bank account typed in, and equipment.
+  there for several items at once, delivery, a new item and a bank account typed in; equipment opens
+  its own flow (below).
+
+- **The store** (15.6, `src/app/(dashboard)/inventory/`, words and order in `src/lib/inventory/flow.ts`
+  and `src/lib/assets/flow.ts`). Amounts are asked the way Phase 14's counts will ask them: bags as
+  the full bags and how full the open one is (`AmountOf`, `stock-steps.tsx`), anything else with a
+  counter. Money is what it all cost (`totalKobo`), never a price for one.
+  - Add an item (`add-item-flow.tsx`): its name, what kind it is (chosen already when the name says,
+    "Starter feed" is feed), and the sentence: "Starter feed goes in the store as feed, counted in
+    25 kg bags." The unit follows the kind (`unitFor`): feed in 25 kg bags, litter and charcoal in
+    bags, drugs in sachets, vaccines in vials, liquids by the litre. While every farm is in view it
+    first asks whose store. How it's counted, a reminder level, a drug's withdrawal days and notes
+    are "More detail". Fixing an item already there is the full form (`item-sheet.tsx`).
+  - Count one item (an item's Count stock): how many are there; fewer than the store showed comes off at
+    once; more asks where it came from (bought: what it all cost, paid or owed, into spending; or
+    miscounted). The store's own figure isn't shown, so the count is what's there. The day and notes
+    are "More detail". The first count of an item with no history (Opening stock) asks what's on the
+    shelf, what it all cost, paid or owed, and the day it was bought.
+  - Record usage: how much, which batch (not asked with one growing; "More detail" can say the whole
+    farm), the sentence. Move to another farm: which farm (not asked with one other), how many (never
+    more than the store has), the sentence. Count, use and moves go through the outbox.
+  - Check a store count someone sent (`counts-to-check.tsx`): what differs, then put the stock right
+    or throw it away; each thing found over what the store showed asks where it came from, and when bought,
+    what it all cost and paid or owed. The store count itself (`/inventory/count`) was already one
+    thing a screen and stays as it is until Phase 14 makes it one screen.
+  - Equipment bought (`equipment-flow.tsx`, from Buy equipment, Add what you already have, and Spend
+    money's Equipment): what it is, what it cost, how long it lasts (the kind's usual life chosen),
+    from whom (with suppliers saved), paid or owed, the day, then the sentence with what it costs a
+    month. A name is asked only for "Other"; otherwise it's "More detail", with who was paid and what
+    it's worth at the end. Sold or scrapped (`dispose-flow.tsx`): which, what it sold for, the day.
+    Fixing a piece is the full form (`asset-sheet.tsx`).
 - **Chicks go in and Book chicks** (`src/app/(dashboard)/batches/_components/chicks-flow.tsx`, one
   flow for both): the farm while every farm is in view, then which house (only the empty ones; "Show
   the houses with birds in them" for the rest), how many (the chicks paid for last time to start
@@ -106,6 +137,33 @@ The list only shrinks; one that becomes a flow must come off it.
   by the book-a-batch, follow-a-batch and hatchery guides; migration `2027-01-05-batch-guides`
   refreshes those guides where staff haven't edited them.
 
+- **People and pay** (15.7; `people/_components/add-person-flow.tsx`,
+  `people/[id]/_components/advance-flow.tsx`, `payroll/_components/pay-run-flow.tsx` and
+  `change-pay-flow.tsx`; the order and words in `src/lib/people/flow.ts` and `src/lib/payroll/flow.ts`):
+  - **Add someone**: their name, their job (a tap for Farm hand, Supervisor, Security, Driver or
+    Cleaner, or typed; may be skipped), their pay (the amount, and a month, a day or a batch, with the
+    batches a per-batch worker looks after on the same screen), their phone (or "No phone, next"),
+    then the sentence ("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
+    "Add Ade". "More detail": the bank account for their pay, email, the day they started (today
+    unless changed), address, next of kin and notes. Changing someone later, marking them as left and
+    giving them a login stay on the person's page (`employee-sheet.tsx`).
+  - **Give an advance** (from the person's page, so who is known): how much, how they got it (Cash
+    or Transfer, the last one marked; "Send it now with Paystack" only with their checked bank
+    account, online payments and the right to pay, which goes on to the wallet's pay step as
+    before), over how many months (1, 2, 3 or 6, each with what comes off a month), from which
+    month's pay (this month's or next), then the sentence. The day and what it's for are "More detail".
+  - **The month's pay**: "Work out December's pay" opens it straight away; on a month not yet
+    approved, "Pay everyone" does. "Pay everyone as usual?" shows each person's pay and the total;
+    Yes goes to the sentence ("Approve December's pay: ₦80,000 to 2 people. ₦10,000 of advances
+    taken back. Bola is paid in cash: no bank account.") and Approve: two taps. No asks whose pay is
+    different, one person at a time (`ChangePayFlow`: a bonus, something taken off with what for,
+    not paid this month, or back to as worked out; saved on the month at once), then "That's
+    everyone, next". With online payments and the right to pay, the last step sends it from the
+    wallet: who gets what, the charges and the wallet (`payRunPreview`), and Send; nothing is sent
+    before. An approved month's "Pay everyone through Paystack" opens that step alone. Tapping a
+    person on a month not yet approved opens their `ChangePayFlow`.
+  - Attendance stays the tap grid it was.
+
 - **Selling** (15.3; `sales/_components/sell-now-flow.tsx`, `order-flow.tsx`, the shared parts in
   `sale-parts.tsx`, and `invoices/_components/payments-panel.tsx`):
   - **Sell now**: what (birds, eggs, day-old chicks, or birds and eggs; asked only when there's more
@@ -130,6 +188,37 @@ The list only shrinks; one that becomes a flow must come off it.
     (Bank transfer, Cash, POS, the last one marked) then Save is two taps; "They paid only part of
     it" asks how much. The day and the bank's reference are "More detail". Paystack payments land by
     themselves and are never offered.
+- **Customers, suppliers, contracts and invoices** (15.8):
+  - **Add a customer** (`customers/_components/customer-flow.tsx`) and **add a supplier**
+    (`suppliers/_components/supplier-flow.tsx`): two screens, the name, then the phone (may be left
+    empty) with the sentence and "Add The Grill Lounge" ("Add The Grill Lounge as a customer, on 0803
+    123 4567. They have 14 days to pay an invoice."). "More detail" for a customer: the kind (the last
+    one chosen on this phone, else Other), email, days to pay (Settings' to start with), the most they
+    may owe, contact person, address, notes. For a supplier: what they supply, their bank account
+    (checked with the bank, to pay them through Paystack), email, contact person, address, notes. A
+    mistake there opens it; the server refusing the name goes back to the name. Changing one already
+    saved, archiving or deleting it stays the full form (`customer-sheet.tsx`, `supplier-sheet.tsx`).
+  - **Bill a customer** (`invoices/_components/invoice-flow.tsx`, the invoices page and a customer's
+    page): whose (only customers with delivered orders on no invoice, each with "2 orders to bill ·
+    ₦150,000", the last billed on this phone marked; from `/api/sales?billable=1`, and with more than
+    a page waiting every customer is offered and the one chosen gets their own), then their orders,
+    every one ticked, with the sentence ("Bill The Grill ₦150,000 for 2 orders, and email it to
+    grill@x.ng.") and Send the invoice: two taps for all of them. With no email for the customer the
+    button is "Save the invoice" (a draft, to send once there's an email or to share as a PDF).
+    "More detail": a discount, the invoice date, a note, and saving a draft to check first. The
+    invoice, its VAT, the pay link and Paystack are as they were: the email carries Pay now only
+    when the business takes payments online (`takesPaymentsOnline`). An invoice already made (send,
+    pay, void, a draft's changes) stays `invoice-sheet.tsx`.
+  - **Write a contract** (`contracts/_components/contract-flow.tsx`): four questions before "More
+    detail". Who (not asked from a customer's page), the price (the last contract's terms chosen,
+    "Usually this", the customer's own last one first, `usualTerms`; each template a tap that fills
+    every term; or per kg or per bird typed), how often they take birds, how long (3, 6 or 12 months
+    from today, or until another day), then the sentence ("The Grill buys at ₦3,200 a kg, delivered
+    every week, for 12 months: 25 Dec to 24 Dec 2027. Each invoice is due in 7 days.") and Make it
+    active; "Not signed yet? Save it as a draft" under it. "More detail": the day it starts (the
+    length kept), the fewest birds a week or month, days to pay each invoice (the customer's to
+    start with), the review date, the signed copy, notes, keeping the terms as a template. A
+    contract already written (finish a draft, change, end or delete it) stays `contract-sheet.tsx`.
 
 - **Health** (`health-flow.tsx` on the batch's Health tab, `src/lib/health/flow.ts`), always for that
   batch:

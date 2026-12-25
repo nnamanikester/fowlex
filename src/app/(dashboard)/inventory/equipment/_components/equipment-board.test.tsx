@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EquipmentBoard } from "./equipment-board";
@@ -8,8 +8,9 @@ import type { AssetPage, AssetView } from "@/lib/assets/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 const replace = vi.fn();
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), replace }),
+  useRouter: () => ({ refresh, replace }),
   usePathname: () => "/inventory/equipment",
   useSearchParams: () => new URLSearchParams("farm=f2"),
 }));
@@ -17,7 +18,16 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   replace.mockReset();
+  vi.unstubAllGlobals();
 });
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
+Element.prototype.scrollIntoView ??= () => undefined;
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <WorkspaceProvider me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }} batches={[]}>
@@ -96,5 +106,103 @@ describe("the equipment list", () => {
     );
     expect(screen.getByText("Worth now")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  });
+});
+
+describe("equipment, for those who record spending", () => {
+  const one: AssetPage = {
+    rows: [piece(1)],
+    total: 1,
+    page: 1,
+    size: 50,
+    totals: { worthKobo: 1, inUse: 1, monthlyKobo: 1 },
+  };
+  const board = () =>
+    render(<EquipmentBoard assets={one} today="2026-12-21" canWrite spending={SPENDING} />, { wrapper });
+
+  it("buys equipment, or adds what the farm has, through the same questions", () => {
+    board();
+    fireEvent.click(screen.getAllByRole("button", { name: /Buy equipment/ })[0]);
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "What did you buy?" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add what you already have/ }));
+    expect(within(screen.getByRole("dialog")).getByText("Add equipment you have")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "What is it?" })).toBeTruthy();
+  });
+
+  it("fixes a piece in the full form, and marks it sold one question at a time", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        sent.push({ url, body: JSON.parse(String(init?.body)) });
+        return new Response(JSON.stringify({ id: "a1" }), { status: 200 });
+      }),
+    );
+    board();
+    fireEvent.click(screen.getByRole("button", { name: /Generator 1/ }));
+    expect(screen.getByText("Change Generator 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sold or scrapped" }));
+    expect(screen.getByRole("heading", { name: "What happened to Generator 1?" })).toBeTruthy();
+    expect(screen.getByText("It's worth ₦325,000 on the books now.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Sold/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByText("Type what it sold for.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Sold for"), { target: { value: "150000" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByRole("heading", { name: "When was it sold?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(
+      screen.getByText("Sold Generator 1 for ₦150,000 today. It stops costing the farm after December."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(sent[0]).toEqual({
+      url: "/api/assets/a1/dispose",
+      body: { status: "sold", disposedOn: "2026-12-21", proceedsKobo: 15_000_000 },
+    });
+  });
+
+  it("saves a fix to a piece's name and life", async () => {
+    const sent: { url: string; method?: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        sent.push({ url, method: init?.method, body: JSON.parse(String(init?.body)) });
+        return new Response(JSON.stringify({ id: "a1" }), { status: 200 });
+      }),
+    );
+    board();
+    fireEvent.click(screen.getByRole("button", { name: /Generator 1/ }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Perkins generator" } });
+    fireEvent.change(screen.getByLabelText("Lasts (months)"), { target: { value: "36" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({
+      url: "/api/assets/a1",
+      method: "PATCH",
+      body: { name: "Perkins generator", usefulLifeMonths: 36, version: 0 },
+    });
+  });
+
+  it("scraps a piece without asking a price, and shows a refusal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "disposed", message: "Generator 1 is already sold." } }), {
+            status: 409,
+          }),
+      ),
+    );
+    board();
+    fireEvent.click(screen.getByRole("button", { name: /Generator 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sold or scrapped" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Scrapped/ }));
+    expect(screen.getByRole("heading", { name: "When did it go?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByText("Generator 1 scrapped today. It stops costing the farm after December.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Generator 1 is already sold.")).toBeTruthy();
   });
 });

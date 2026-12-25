@@ -8,7 +8,6 @@ import { RequireFeature } from "../../_components/require-feature";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { contractDashboard } from "@/lib/contracts/dashboard";
-import { listTemplates } from "@/lib/contracts/service";
 import { requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Contract" };
@@ -30,15 +29,11 @@ async function Contract({ params }: Pick<PageProps<"/contracts/[id]">, "params">
   const user = await requireUser();
   const now = await requestToday();
   const { id } = await params;
-  const [data, templates] = await Promise.all([
-    contractDashboard(user.businessId, id, now),
-    listTemplates(user.businessId),
-  ]);
+  const data = await contractDashboard(user.businessId, id, now);
   if (!data) notFound();
   return (
     <ContractDashboardView
       data={data}
-      templates={templates}
       today={now}
       canWrite={can(user.role, "contract.write")}
       canApprove={can(user.role, "contract.approve")}

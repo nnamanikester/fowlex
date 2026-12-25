@@ -49,6 +49,7 @@ async function Person({ params, searchParams }: Pick<PageProps<"/people/[id]">, 
       today={now}
       canWrite={can(user.role, "people.write")}
       canInvite={can(user.role, "settings.manage")}
+      canPay={can(user.role, "payout.send")}
     />
   );
 }

@@ -6,27 +6,24 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronLeft, ChevronRight, FileDown, RotateCcw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PayRunSheet } from "./pay-run-sheet";
+import { ChangePayFlow } from "./change-pay-flow";
+import { PayRunFlow } from "./pay-run-flow";
 import { STATE_TONE } from "./payroll-board";
 import { ExpenseSheet } from "../../expenses/_components/expense-sheet";
-import { Field, FormAlert } from "@/components/auth";
+import { FormAlert } from "@/components/auth";
 import { Panel, StatCard } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
-import { ActionFeedback } from "@/components/ui/action-feedback";
-import { Sheet } from "@/components/ui/sheet";
-import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import type { CategoryView } from "@/lib/expenses/categories";
 import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
-import { type Adjustment, PAY_STATE_LABELS, validateAdjustment } from "@/lib/payroll/rules";
+import { PAY_STATE_LABELS } from "@/lib/payroll/rules";
 import type { RunLine, RunView } from "@/lib/payroll/service";
 import type { SupplierView } from "@/lib/suppliers/service";
+import { useFeature } from "@/lib/workspace";
 
 const PAID_LABEL: Record<string, string> = {
   unpaid: "To pay",
@@ -45,6 +42,7 @@ export function RunDetail({
   canApprove,
   canPay,
   canMarkPaid,
+  ask = false,
 }: {
   run: RunView;
   payslips: ExpenseView[];
@@ -58,14 +56,17 @@ export function RunDetail({
   canApprove: boolean;
   canPay: boolean;
   canMarkPaid: boolean;
+  /** Just worked out: open "Pay everyone as usual?" straight away. */
+  ask?: boolean;
 }) {
   const router = useRouter();
+  const online = useFeature("online_payments");
   const [busy, setBusy] = React.useState<string | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [adjusting, setAdjusting] = React.useState<RunLine | null>(null);
-  const [paying, setPaying] = React.useState<ExpenseView | null>(null);
-  const [confirming, setConfirming] = React.useState(false);
+  const [payslip, setPayslip] = React.useState<ExpenseView | null>(null);
   const draft = run.status === "draft";
+  const [paying, setPayingRun] = React.useState(ask && draft && canApprove);
   const month = monthName(run.period);
   const toSend = run.lines.filter(
     (l) => l.hasBank && l.expense && ["unpaid", "failed"].includes(l.expense.paymentStatus),
@@ -130,13 +131,13 @@ export function RunDetail({
       <Panel flush>
         <ul className="divide-y divide-line">
           {run.lines.map((l) => {
-            const payslip = payslips.find((e) => e.id === l.expense?.id);
+            const slip = payslips.find((e) => e.id === l.expense?.id);
             const open = draft
               ? canAdjust
                 ? () => setAdjusting(l)
                 : undefined
-              : payslip
-                ? () => setPaying(payslip)
+              : slip
+                ? () => setPayslip(slip)
                 : undefined;
             const body = (
               <>
@@ -215,61 +216,32 @@ export function RunDetail({
             size="lg"
             fullWidth
             className="shadow-pop lg:w-auto lg:shadow-none"
-            loading={busy === "approve"}
             disabled={run.totals.netKobo === 0 && run.totals.advanceKobo === 0}
             reason="Nobody has any pay this month, so there's nothing to approve."
-            onClick={() =>
-              void act(
-                "approve",
-                () => apiRequest(`/api/payroll/${run.id}/approve`, "POST", { version: run.version }),
-                () => `${month} pay approved: ${formatNaira(run.totals.netKobo)} to pay.`,
-              )
-            }
+            onClick={() => setPayingRun(true)}
           >
-            <CheckCircle2 /> Approve {formatNaira(run.totals.netKobo)}
+            <CheckCircle2 /> Pay everyone: {formatNaira(run.totals.netKobo)}
           </Button>
         )}
-        {!draft && canPay && toSend.length > 0 && (
+        {!draft && canPay && online && toSend.length > 0 && (
           <Button
             size="lg"
             fullWidth
             className="shadow-pop lg:w-auto lg:shadow-none"
-            loading={busy === "pay"}
-            onClick={() => setConfirming(true)}
+            onClick={() => setPayingRun(true)}
           >
             <Send /> Pay everyone through Paystack ({formatNaira(toSend.reduce((n, l) => n + l.netKobo, 0))})
           </Button>
         )}
       </div>
-      {confirming && (
-        <PayRunSheet
-          runId={run.id}
-          month={month}
-          onClose={() => setConfirming(false)}
-          onConfirm={() => {
-            setConfirming(false);
-            void act(
-              "pay",
-              () =>
-                apiRequest<{ results: { name: string; status: string; message?: string }[] }>(
-                  `/api/payroll/${run.id}/pay`,
-                  "POST",
-                ),
-              (r) => {
-                const { results } = r as { results: { name: string; status: string; message?: string }[] };
-                const sent = results.filter((x) => x.status === "sent").length;
-                const otp = results.filter((x) => x.status === "otp").length;
-                const failed = results.filter((x) => x.status === "failed");
-                for (const f of failed) toast.error(`${f.name}: ${f.message ?? "Paystack refused it."}`);
-                return [
-                  sent && `${sent === 1 ? "1 payment" : `${sent} payments`} sent.`,
-                  otp && `${otp} waiting for the OTP: tap each to enter it.`,
-                  !sent && !otp && "Nothing was sent.",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-              },
-            );
+      {paying && (
+        <PayRunFlow
+          run={run}
+          canSend={canPay && online}
+          onClose={(changed) => {
+            setPayingRun(false);
+            if (ask) router.replace(`/payroll/${run.id}`, { scroll: false });
+            if (changed) router.refresh();
           }}
         />
       )}
@@ -318,20 +290,21 @@ export function RunDetail({
       </div>
 
       {adjusting && (
-        <AdjustSheet
+        <ChangePayFlow
           key={adjusting.id}
           line={adjusting}
           run={run}
           onClose={() => setAdjusting(null)}
-          onSaved={() => {
+          onSaved={(_saved, sentence) => {
             setAdjusting(null);
+            toast.success(sentence);
             router.refresh();
           }}
         />
       )}
-      {paying && (
+      {payslip && (
         <ExpenseSheet
-          expense={paying}
+          expense={payslip}
           categories={context.categories}
           suppliers={context.suppliers}
           items={context.items}
@@ -339,133 +312,11 @@ export function RunDetail({
           canWrite={canMarkPaid}
           canPay={canPay}
           onClose={() => {
-            setPaying(null);
+            setPayslip(null);
             router.refresh();
           }}
         />
       )}
     </div>
-  );
-}
-
-function AdjustSheet({
-  line,
-  run,
-  onClose,
-  onSaved,
-}: {
-  line: RunLine;
-  run: RunView;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [v, setV] = React.useState<Adjustment>({
-    bonusKobo: line.bonusKobo,
-    deductionKobo: line.deductionKobo,
-    deductionNote: line.deductionNote,
-    excluded: line.excluded,
-  });
-  const [submitted, setSubmitted] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const errors = validateAdjustment(v);
-  const show = (f: keyof Adjustment) => (failure?.field === f ? failure.message : submitted ? errors[f] : undefined);
-  const net = Math.max(0, line.grossKobo + v.bonusKobo - v.deductionKobo - line.advanceKobo);
-
-  const save = async () => {
-    setSubmitted(true);
-    if (Object.keys(errors).length) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await apiRequest(`/api/payroll/${run.id}/lines/${line.employeeId}`, "PATCH", { ...v, version: run.version });
-      toast.success(`${line.name}'s pay saved.`);
-      onSaved();
-    } catch (e) {
-      setFailure(e as AuthError);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Sheet
-      open
-      onClose={() => !busy && onClose()}
-      title={line.name}
-      subtitle={line.basis}
-      footer={
-        <div className="space-y-2">
-          <ActionFeedback action={{ failure }} />
-          <Button size="lg" fullWidth loading={busy} onClick={() => void save()}>
-            Save
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-5">
-        <dl className="num space-y-1.5 rounded-xl bg-surface-subtle p-4 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-fg-muted">Pay earned</dt>
-            <dd>{formatNaira(line.grossKobo)}</dd>
-          </div>
-          {line.advanceKobo > 0 && (
-            <div className="flex justify-between">
-              <dt className="text-fg-muted">Advance taken back</dt>
-              <dd>− {formatNaira(line.advanceKobo)}</dd>
-            </div>
-          )}
-          <div className="flex justify-between border-t border-line pt-1.5 font-semibold">
-            <dt>To pay</dt>
-            <dd>{v.excluded ? "Nothing this month" : formatNaira(net)}</dd>
-          </div>
-        </dl>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-fg">Pay {line.name} this month</span>
-          <ToggleSwitch
-            checked={!v.excluded}
-            onChange={(on) => setV((d) => ({ ...d, excluded: !on }))}
-            ariaLabel={`Pay ${line.name} this month`}
-          />
-        </div>
-        {!v.excluded && (
-          <>
-            <Field id="bonusKobo" label="Bonus" error={show("bonusKobo")} hint="Optional">
-              {(a11y) => (
-                <MoneyInput
-                  {...a11y}
-                  value={v.bonusKobo || null}
-                  onChange={(k) => setV((d) => ({ ...d, bonusKobo: k ?? 0 }))}
-                  placeholder="0.00"
-                />
-              )}
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="deductionKobo" label="Deduction" error={show("deductionKobo")} hint="Optional">
-                {(a11y) => (
-                  <MoneyInput
-                    {...a11y}
-                    value={v.deductionKobo || null}
-                    onChange={(k) => setV((d) => ({ ...d, deductionKobo: k ?? 0 }))}
-                    placeholder="0.00"
-                  />
-                )}
-              </Field>
-              <Field id="deductionNote" label="What for" error={show("deductionNote")}>
-                {(a11y) => (
-                  <Input
-                    {...a11y}
-                    value={v.deductionNote}
-                    maxLength={120}
-                    placeholder="Broken feeder"
-                    onChange={(e) => setV((d) => ({ ...d, deductionNote: e.target.value }))}
-                  />
-                )}
-              </Field>
-            </div>
-          </>
-        )}
-      </div>
-    </Sheet>
   );
 }

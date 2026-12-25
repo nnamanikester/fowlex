@@ -20,12 +20,10 @@ import { useAction } from "@/lib/use-action";
 /** One customer: who they are, how to reach them and their terms. Contracts, orders and invoices join as they're built. */
 export function CustomerDetail({
   customer: c,
-  defaultTermsDays,
   canWrite,
   children,
 }: {
   customer: CustomerView;
-  defaultTermsDays: number;
   canWrite: boolean;
   children?: React.ReactNode;
 }) {
@@ -140,7 +138,6 @@ export function CustomerDetail({
       {editing && (
         <CustomerSheet
           customer={c}
-          defaultTermsDays={defaultTermsDays}
           onClose={() => setEditing(false)}
           onSaved={(message, saved) => {
             setEditing(false);

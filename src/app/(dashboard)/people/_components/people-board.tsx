@@ -10,7 +10,8 @@ import { EmptyState, Fab, Panel } from "@/components/kit";
 import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmployeeSheet, payLine } from "./employee-sheet";
+import { AddPersonFlow } from "./add-person-flow";
+import { payLine } from "./employee-sheet";
 import { formatNaira } from "@/lib/money";
 import { PAY_TYPE_LABELS } from "@/lib/people/rules";
 import type { Paged } from "@/lib/paging";
@@ -29,7 +30,6 @@ export function PeopleBoard({
   batches,
   today,
   canWrite,
-  canInvite,
 }: {
   employees: Paged<EmployeeView>;
   /** How many work here and left, and the monthly salaries: for the whole farm, not the page. */
@@ -40,7 +40,6 @@ export function PeopleBoard({
   batches: { id: string; code: string }[];
   today: string;
   canWrite: boolean;
-  canInvite: boolean;
 }) {
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
@@ -136,11 +135,9 @@ export function PeopleBoard({
       )}
       {canWrite && <Fab label="Add someone" icon={<Plus />} onClick={() => setAdding(true)} />}
       {adding && (
-        <EmployeeSheet
-          employee={null}
+        <AddPersonFlow
           batches={batches}
           today={today}
-          canInvite={canInvite}
           onClose={() => setAdding(false)}
           onSaved={(message, id) => {
             setAdding(false);

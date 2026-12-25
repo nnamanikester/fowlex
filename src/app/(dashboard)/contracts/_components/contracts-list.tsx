@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { FileSignature, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { ContractSheet, STATUS_TONE } from "./contract-sheet";
+import { ContractFlow } from "./contract-flow";
+import { STATUS_TONE } from "./contract-sheet";
 import { EmptyState, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PER_UNIT, STATUS_LABELS } from "@/lib/contracts/rules";
-import type { ContractView, TemplateView } from "@/lib/contracts/service";
+import type { ContractView, TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 
@@ -24,6 +25,7 @@ export function ContractsList({
   customers,
   customerId,
   templates,
+  usual = null,
   today,
   canWrite,
   title = "Contracts",
@@ -34,6 +36,8 @@ export function ContractsList({
   customers: { id: string; name: string; termsDays: number }[];
   customerId?: string;
   templates: TemplateView[];
+  /** The last contract's terms, what a new one usually is. */
+  usual?: UsualTerms | null;
   today: string;
   canWrite: boolean;
   title?: string;
@@ -41,7 +45,7 @@ export function ContractsList({
   showCustomer?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = React.useState<ContractView | "new" | null>(null);
+  const [open, setOpen] = React.useState<"new" | null>(null);
   const write = canWrite ? (
     <Button size="sm" onClick={() => setOpen("new")} disabled={!customers.length} reason="Add a customer first.">
       <Plus /> Write a contract
@@ -88,14 +92,13 @@ export function ContractsList({
           ))}
         </ul>
       )}
-      {open && (
-        <ContractSheet
-          contract={open === "new" ? null : open}
+      {open === "new" && (
+        <ContractFlow
           customers={customers}
           customerId={customerId}
           templates={templates}
+          usual={usual}
           today={today}
-          canWrite={canWrite}
           onClose={() => setOpen(null)}
           onSaved={(message) => {
             setOpen(null);

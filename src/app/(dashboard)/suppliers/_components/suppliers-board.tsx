@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Banknote, Landmark, Phone, Plus, ReceiptText, Truck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
-import { SupplierSheet } from "./supplier-sheet";
+import { SupplierFlow } from "./supplier-flow";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { BarList, StackChart } from "@/components/charts";
 import { EmptyState, Fab, FilterMenu, MetricCard, Panel } from "@/components/kit";
@@ -105,8 +105,7 @@ export function SuppliersBoard({
 
       {canWrite && <Fab label="Add supplier" icon={<Plus />} onClick={() => setAdding(true)} />}
       {adding && (
-        <SupplierSheet
-          supplier={null}
+        <SupplierFlow
           onClose={() => setAdding(false)}
           onSaved={(message) => {
             setAdding(false);

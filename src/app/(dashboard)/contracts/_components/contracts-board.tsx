@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, ChevronRight, FileSignature, Gauge, Plus, Truck } from "lucide-react";
 import { toast } from "sonner";
 
-import { ContractSheet, STATUS_TONE } from "./contract-sheet";
+import { ContractFlow } from "./contract-flow";
+import { STATUS_TONE } from "./contract-sheet";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { BarList, TrendChart } from "@/components/charts";
 import { EmptyState, FilterMenu, MetricCard, Panel } from "@/components/kit";
@@ -21,7 +22,7 @@ import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
 import type { ContractAnalytics, ContractListFilters, ContractRow } from "@/lib/contracts/analytics";
 import type { Paged } from "@/lib/paging";
 import { type ContractStatus, PER_UNIT, RENEWAL_DAYS, STATUS_LABELS } from "@/lib/contracts/rules";
-import type { TemplateView } from "@/lib/contracts/service";
+import type { TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
@@ -46,6 +47,7 @@ export function ContractsBoard({
   query,
   customers,
   templates,
+  usual = null,
   today,
   canWrite,
 }: {
@@ -60,6 +62,8 @@ export function ContractsBoard({
   query: Record<string, string | string[] | undefined>;
   customers: { id: string; name: string; termsDays: number }[];
   templates: TemplateView[];
+  /** The last contract's terms, what a new one usually is. */
+  usual?: UsualTerms | null;
   today: string;
   canWrite: boolean;
 }) {
@@ -101,12 +105,11 @@ export function ContractsBoard({
       )}
 
       {writing && (
-        <ContractSheet
-          contract={null}
+        <ContractFlow
           customers={customers}
           templates={templates}
+          usual={usual}
           today={today}
-          canWrite={canWrite}
           onClose={() => setWriting(false)}
           onSaved={(message) => {
             setWriting(false);

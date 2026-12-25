@@ -50,7 +50,6 @@ const board = (props: Partial<React.ComponentProps<typeof PeopleBoard>> = {}) =>
       batches={[]}
       today="2026-11-27"
       canWrite={false}
-      canInvite={false}
       {...props}
     />,
   );
@@ -102,5 +101,19 @@ describe("the People board", () => {
   it("asks for the first person when there's no one", () => {
     board({ employees: { rows: [], total: 0, page: 1, size: 50 }, summary: { working: 0, left: 0, monthlyKobo: 0 } });
     expect(screen.getByText("No one added yet")).toBeTruthy();
+  });
+
+  it("adds someone one question at a time", () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ screens: {} }), { status: 200 })),
+    );
+    board({ canWrite: true });
+    fireEvent.click(screen.getAllByRole("button", { name: /Add someone/ })[0]);
+    expect(screen.getByRole("heading", { name: "What's their name?" })).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

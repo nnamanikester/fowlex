@@ -91,8 +91,8 @@ const newRequestId = () =>
  * equipment), then only what Fowlex can't work out (the item and how many, or the category; what
  * it cost in all; who was paid; paid or owed; the day), and one sentence to confirm. The batch, a
  * receipt, notes and repeating monthly are under "More detail"; several items at once, delivery,
- * a new item, someone's bank account and equipment open the full form (`onFull`) with the answers
- * so far. Paying now with Paystack saves it owed and hands over to the pay step, as the form does.
+ * a new item and someone's bank account open the full form (`onFull`) with the answers so far, and
+ * equipment opens its own flow (equipment-flow.tsx) the same way. Paying now with Paystack saves it owed and hands over to the pay step, as the form does.
  */
 export function SpendFlow({
   categories,
