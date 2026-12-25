@@ -18,7 +18,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/batches/_components/batch-sheet.tsx": LATER,
   "app/(dashboard)/batches/_components/book-chicks.tsx": LATER,
   "app/(dashboard)/batches/[id]/_components/close-sheet.tsx": LATER,
-  "app/(dashboard)/batches/[id]/_components/health-tab.tsx": LATER,
+  "app/(dashboard)/batches/[id]/_components/health-sheet.tsx":
+    "The full form for fixing a health record already saved, or deleting it. New ones are the flow (health-flow.tsx).",
   "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
   "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
   "app/(dashboard)/expenses/_components/expense-sheet.tsx": LATER,
@@ -37,14 +38,13 @@ const STILL_FORMS: Record<string, string> = {
     "Fixing equipment already recorded, or deleting it: the full form stays for putting things right. New equipment and sold or scrapped are flows (equipment-flow.tsx, dispose-flow.tsx).",
   "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
   "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
-  "app/(dashboard)/invoices/_components/payments-panel.tsx": LATER,
   "app/(dashboard)/log/_components/log-form.tsx":
     "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
   "app/(dashboard)/people/_components/employee-sheet.tsx": LATER,
   "app/(dashboard)/people/[id]/_components/advance-sheet.tsx": LATER,
-  "app/(dashboard)/sales/_components/order-sheet.tsx": LATER,
-  "app/(dashboard)/sales/_components/sell-now-sheet.tsx": LATER,
+  "app/(dashboard)/sales/_components/order-sheet.tsx":
+    "An order once it's booked: change it, deliver it (weighed on the day) or delete it, and a new one with birds from several batches, behind the order flow's “Use the full form”. Still to become a flow (Phase 15.x).",
   "app/(dashboard)/settings/_components/settings-form.tsx": LATER,
   "app/(dashboard)/settings/brand/_components/brand-form.tsx": LATER,
   "app/(dashboard)/settings/farms/_components/farms-manager.tsx": LATER,
@@ -118,6 +118,10 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/[id]/_components/move-flow.tsx",
         "app/(dashboard)/inventory/equipment/_components/equipment-flow.tsx",
         "app/(dashboard)/inventory/equipment/_components/dispose-flow.tsx",
+        "app/(dashboard)/sales/_components/sell-now-flow.tsx",
+        "app/(dashboard)/sales/_components/order-flow.tsx",
+        "app/(dashboard)/invoices/_components/payments-panel.tsx",
+        "app/(dashboard)/batches/[id]/_components/health-flow.tsx",
       ]),
     );
   });

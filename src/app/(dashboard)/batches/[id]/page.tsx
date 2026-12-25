@@ -88,7 +88,14 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
         trayKobo={trayKobo}
         stock={items
           .filter((i) => !i.archived && ["medication", "vaccine", "disinfectant", "other"].includes(i.category))
-          .map(({ id, name, unit, onHand, withdrawalDays }) => ({ id, name, unit, onHand, withdrawalDays }))}
+          .map(({ id, name, unit, category, onHand, withdrawalDays }) => ({
+            id,
+            name,
+            unit,
+            category,
+            onHand,
+            withdrawalDays,
+          }))}
         categories={categories}
         canSpend={can(user.role, "expense.write")}
         sales={

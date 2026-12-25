@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Bird, CalendarClock, ChevronRight, Plus, ShoppingCart, Tag, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 
+import { OrderFlow } from "./order-flow";
 import { type BatchOption, type CustomerOption, OrderSheet } from "./order-sheet";
 import { PeriodPicker, type View, ViewTabs } from "@/components/analytics";
 import { FarmFilter, farmNameOf } from "@/components/farm-choice";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/sales/insights";
 import { ORDER_SORTS, ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_TONE, type OrderStatus } from "@/lib/sales/rules";
 import type { OrderSums, OrderView } from "@/lib/sales/service";
+import type { PriceOption } from "@/lib/shop/prices";
 import type { Paged } from "@/lib/paging";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useWorkspace } from "@/lib/workspace";
@@ -66,6 +68,8 @@ export function SalesBoard({
   batches,
   eggTrays = 0,
   chicksInStock = 0,
+  prices = [],
+  trayPriceKobo = null,
   today,
   canWrite,
   top,
@@ -92,6 +96,9 @@ export function SalesBoard({
   /** Trays of eggs and day-old chicks in stock: an order can be for these alone. */
   eggTrays?: number;
   chicksInStock?: number;
+  /** The farm's prices (the usual one first) and its usual price a tray, for a new order. */
+  prices?: PriceOption[];
+  trayPriceKobo?: number | null;
   today: string;
   canWrite: boolean;
   /** Sell now, above both views. */
@@ -102,7 +109,7 @@ export function SalesBoard({
   // Without analytics in the plan, the list is the page.
   view = useAnalyticsView(view);
   const router = useRouter();
-  const [open, setOpen] = React.useState<OrderView | "new" | null>(opened ?? null);
+  const [open, setOpen] = React.useState<OrderView | "new" | "full" | null>(opened ?? null);
   const reason = !customers.length
     ? "Add a customer first."
     : !batches.length && !eggTrays && !chicksInStock
@@ -158,9 +165,27 @@ export function SalesBoard({
       )}
 
       {canWrite && !reason && <Fab label="New order" icon={<Plus />} onClick={() => setOpen("new")} />}
-      {open && (
+      {open === "new" && (
+        <OrderFlow
+          customers={customers}
+          batches={batches}
+          eggTrays={eggTrays}
+          trayPriceKobo={trayPriceKobo}
+          chicksInStock={chicksInStock}
+          prices={prices}
+          today={today}
+          onClose={() => setOpen(null)}
+          onFull={() => setOpen("full")}
+          onSaved={(message) => {
+            setOpen(null);
+            toast.success(message);
+            refreshWhenOnline(router);
+          }}
+        />
+      )}
+      {open && open !== "new" && (
         <OrderSheet
-          order={open === "new" ? null : open}
+          order={open === "full" ? null : open}
           customers={customers}
           batches={batches}
           chicksInStock={chicksInStock}

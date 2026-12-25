@@ -1,19 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { HandCoins, LoaderCircle, Trash2 } from "lucide-react";
+import { Banknote, CreditCard, HandCoins, Landmark, LoaderCircle, Trash2 } from "lucide-react";
 
 import { Field } from "@/components/auth";
+import {
+  AmountStep,
+  ChoiceStep,
+  ConfirmSentence,
+  FlowBar,
+  FlowSheet,
+  MoreDetail,
+  nextAction,
+  Question,
+  useFlow,
+} from "@/components/flow";
+import { HelpLink } from "@/components/help/help-link";
 import { ConfirmDialog } from "@/components/kit";
-import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
-import { Segmented } from "@/components/ui/segmented";
-import { Sheet } from "@/components/ui/sheet";
 import { ServerPager } from "@/components/tables/server-pager";
 import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
+import { dayWords, naira } from "@/lib/flows/words";
 import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
 import type { Paged } from "@/lib/paging";
@@ -119,8 +128,19 @@ export function PaymentsList({
   );
 }
 
-/** Records money the customer paid: what's left by default, how, when and the reference. */
-export function PaymentSheet({
+type How = Extract<PaymentMethod, "bank-transfer" | "cash" | "pos">;
+type Step = "how" | "amount" | "confirm";
+/** How they paid last, kept on this phone to choose it next time. */
+const HOW = "fowlex.payment.method";
+const HOW_WORDS: Record<How, string> = { "bank-transfer": "by transfer", cash: "in cash", pos: "by POS" };
+
+/**
+ * Records money the customer paid, one question a screen (docs/flows.md, "Selling"): what's owed
+ * is the amount already chosen, so a payment of it all is two taps (how it came, then Save); "They
+ * paid part of it" asks how much. The day it came (today) and the bank's reference are "More
+ * detail". Paystack payments land by themselves, so it's never offered here.
+ */
+export function PaymentFlow({
   invoice,
   today,
   onClose,
@@ -131,93 +151,162 @@ export function PaymentSheet({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const [amount, setAmount] = React.useState<number | null>(invoice.balanceKobo);
-  const [method, setMethod] = React.useState<PaymentMethod>("bank-transfer");
+  const owed = invoice.balanceKobo;
+  const [part, setPart] = React.useState(false);
+  const [amount, setAmount] = React.useState<number | null>(owed);
+  const [usualHow] = React.useState<How | null>(() => {
+    try {
+      const last = window.localStorage.getItem(HOW);
+      return last === "bank-transfer" || last === "cash" || last === "pos" ? last : null;
+    } catch {
+      return null;
+    }
+  });
+  const [method, setMethod] = React.useState<How | null>(usualHow);
   const [date, setDate] = React.useState(today);
   const [reference, setReference] = React.useState("");
+  const [tried, setTried] = React.useState(false);
+  const order: Step[] = part ? ["how", "amount", "confirm"] : ["how", "confirm"];
+  const flow = useFlow(order);
   const action = useAction();
-  const after = invoice.balanceKobo - (amount ?? 0);
-  const reason = !amount
-    ? "Enter how much they paid."
-    : amount > invoice.balanceKobo
-      ? `Only ${formatNaira(invoice.balanceKobo)} is left to pay.`
-      : "";
+
+  const paid = part ? (amount ?? 0) : owed;
+  const after = owed - paid;
+  const blocker = !paid ? "Type how much they paid." : paid > owed ? `Only ${naira(owed)} is left to pay.` : undefined;
+  const go = (step: Step) => {
+    setTried(false);
+    action.clear();
+    flow.go(step);
+  };
+  const back = flow.back
+    ? () => {
+        setTried(false);
+        action.clear();
+        flow.back!();
+      }
+    : null;
+
+  const sentence = `${invoice.number}: ${naira(paid)} paid ${method ? HOW_WORDS[method] : ""}${
+    date === today ? " today" : ` on ${dayWords(date, today)}`
+  }. ${after > 0 ? `${naira(after)} will be left to pay.` : "It's paid in full."}`;
+
+  const save = () =>
+    void action.run(
+      () =>
+        apiRequest<PaymentView>(`/api/invoices/${invoice.id}/payments`, "POST", {
+          amountKobo: paid,
+          method,
+          date,
+          reference: reference.trim(),
+        }),
+      {
+        onSuccess: (p) => {
+          try {
+            window.localStorage.setItem(HOW, method!);
+          } catch {
+            // Not kept: chosen again next time.
+          }
+          onSaved(
+            after === 0
+              ? `${naira(p.amountKobo)} recorded: ${invoice.number} is paid in full.`
+              : `${naira(p.amountKobo)} recorded: ${naira(after)} left on ${invoice.number}.`,
+          );
+        },
+      },
+    );
+
+  const problem = action.failure?.message ?? (tried && flow.at === "amount" ? blocker : undefined);
+  const primary =
+    flow.at === "confirm"
+      ? { label: `Save ${naira(paid)}`, onClick: save, loading: action.busy, icon: <HandCoins /> }
+      : flow.at === "amount"
+        ? nextAction(() => {
+            setTried(true);
+            if (!blocker) go("confirm");
+          })
+        : null;
 
   return (
-    <Sheet
-      open
-      onClose={() => !action.busy && onClose()}
+    <FlowSheet
       title="Record a payment"
-      subtitle={`${invoice.number} · ${formatNaira(invoice.balanceKobo)} left to pay`}
-      footer={
-        <div className="space-y-2">
-          <ActionFeedback action={action} />
-          <Button
-            size="lg"
-            fullWidth
-            loading={action.busy}
-            disabled={!!reason}
-            reason={reason || undefined}
-            onClick={() =>
-              void action.run(
-                () =>
-                  apiRequest<PaymentView>(`/api/invoices/${invoice.id}/payments`, "POST", {
-                    amountKobo: amount,
-                    method,
-                    date,
-                    reference,
-                  }),
-                {
-                  onSuccess: (p) =>
-                    onSaved(
-                      after === 0
-                        ? `${formatNaira(p.amountKobo)} recorded: ${invoice.number} is paid in full.`
-                        : `${formatNaira(p.amountKobo)} recorded: ${formatNaira(after)} left on ${invoice.number}.`,
-                    ),
-                },
-              )
-            }
-          >
-            <HandCoins /> Record {amount ? formatNaira(amount) : "payment"}
-          </Button>
-        </div>
-      }
+      help={<HelpLink screen="sheet:payment" />}
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={order.length}
+      step={flow.at}
+      order={order}
+      bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={action.busy} />}
     >
-      <div className="space-y-5">
-        <Field
-          id="amountKobo"
-          label="Amount paid"
-          error={action.fieldError("amountKobo")}
-          hint={
-            amount && after > 0 ? `${formatNaira(after)} will be left to pay` : amount ? "Pays it in full" : undefined
-          }
+      {flow.at === "how" && (
+        <Question
+          title={part ? "How did they pay?" : `How did the ${naira(owed)} come?`}
+          hint={part ? undefined : `All that's left to pay on ${invoice.number}.`}
         >
-          {(a11y) => <MoneyInput {...a11y} value={amount} onChange={setAmount} />}
-        </Field>
-        <Segmented
-          label="Paid by"
-          className="w-full"
-          value={method}
-          onChange={setMethod}
-          options={[
-            { value: "bank-transfer", label: "Transfer" },
-            { value: "cash", label: "Cash" },
-            { value: "pos", label: "POS" },
-          ]}
-        />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field id="date" label="Paid on" error={action.fieldError("date")}>
-            {(a11y) => (
-              <Input {...a11y} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
-            )}
-          </Field>
-          <Field id="reference" label="Reference" hint="Optional: the bank's or Paystack's">
-            {(a11y) => (
-              <Input {...a11y} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
-            )}
-          </Field>
-        </div>
-      </div>
-    </Sheet>
+          <div className="space-y-4">
+            <ChoiceStep<How>
+              value={method}
+              usual={usualHow}
+              onChoose={(m) => {
+                setMethod(m);
+                go(part ? "amount" : "confirm");
+              }}
+              options={[
+                { value: "bank-transfer", title: "Bank transfer", icon: <Landmark aria-hidden /> },
+                { value: "cash", title: "Cash", icon: <Banknote aria-hidden /> },
+                { value: "pos", title: "POS", icon: <CreditCard aria-hidden /> },
+              ]}
+            />
+            <Button
+              variant="ghost"
+              fullWidth
+              onClick={() => {
+                setPart(!part);
+                setAmount(part ? owed : null);
+              }}
+            >
+              {part ? `They paid all ${naira(owed)}` : "They paid only part of it"}
+            </Button>
+          </div>
+        </Question>
+      )}
+
+      {flow.at === "amount" && (
+        <Question title="How much did they pay?" hint={`${naira(owed)} is left to pay.`}>
+          <AmountStep
+            id="amountKobo"
+            label="Amount paid"
+            value={amount}
+            onChange={setAmount}
+            invalid={tried && !!blocker}
+          />
+        </Question>
+      )}
+
+      {flow.at === "confirm" && (
+        <Question title="Is this right?">
+          <div className="space-y-4">
+            <ConfirmSentence>{sentence}</ConfirmSentence>
+            <MoreDetail>
+              <Field id="date" label="Paid on" error={action.fieldError("date")}>
+                {(a11y) => (
+                  <Input
+                    {...a11y}
+                    type="date"
+                    value={date}
+                    max={today}
+                    onChange={(e) => e.target.value && setDate(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field id="reference" label="Reference" hint="Optional: the bank's">
+                {(a11y) => (
+                  <Input {...a11y} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
+                )}
+              </Field>
+            </MoreDetail>
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
   );
 }

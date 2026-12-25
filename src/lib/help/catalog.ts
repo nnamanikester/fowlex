@@ -55,6 +55,7 @@ export const HELP_SCREENS = {
   "sheet:sell-now": "Sell now (sheet)",
   "sheet:order": "New order (sheet)",
   "sheet:new-invoice": "New invoice (sheet)",
+  "sheet:payment": "Record a payment (sheet)",
   "sheet:expense": "Record an expense (sheet)",
   "sheet:pay-run": "Pay run (sheet)",
   "sheet:withdraw": "Withdraw (sheet)",

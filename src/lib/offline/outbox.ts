@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { actingFarm } from "@/lib/farms/acting";
+import { NOT_THIS_SESSION, type OutboxOwner } from "@/lib/offline/owner";
 
 /**
  * What's waiting on this phone for a signal: anything recorded with no connection (a daily log,
@@ -12,6 +13,11 @@ import { actingFarm } from "@/lib/farms/acting";
  * Send. The request id means a resend never records the same thing twice. A refusal the phone
  * can't fix (say, the day was logged from another phone) is kept as a failure to show, never
  * dropped silently.
+ *
+ * A phone may be shared, so each save carries who made it (the account) and where (the business,
+ * and the farm): the outbox only shows, counts and sends the saves of the person and business
+ * signed in now (`setOutboxOwner`, from the signed-in layout). Anyone else's wait on the phone,
+ * untouched, until they sign in there again. Nothing is sent until the outbox knows who that is.
  */
 export type Outgoing = {
   requestId: string;
@@ -21,8 +27,11 @@ export type Outgoing = {
   /** What it is, in a few words, for the list of what's waiting ("Spent ₦12,000 on diesel"). */
   label: string;
   savedAt: string;
-  /** The farm it was recorded on while every farm was in view, so it's sent there later too. */
+  /** The farm it was recorded on, so it's sent there later too (null: the business's, or every farm in view). */
   farm?: string | null;
+  /** Who saved it, and in which business. Missing only on saves from before the outbox knew. */
+  accountId?: string;
+  businessId?: string;
 };
 export type Stuck = Outgoing & { message: string };
 
@@ -66,15 +75,111 @@ function migrate() {
   if (window.localStorage.getItem(OLD_LOGS_FAILED) !== null) remove(OLD_LOGS_FAILED);
 }
 
-type State = { queued: Outgoing[]; failed: Stuck[]; sending: boolean };
-const EMPTY: State = { queued: [], failed: [], sending: false };
+/** Who is signed in on this page: whose saves are shown and sent. Null until the layout says. */
+let owner: OutboxOwner | null = null;
+/** Saves made on this page before it knew who's signed in: theirs, stamped once it does. */
+const unstamped = new Set<string>();
+
+const isMine = (q: Outgoing) => !!owner && q.accountId === owner.accountId && q.businessId === owner.businessId;
+/** Saved before saves said who made them: nobody can tell whose they are. */
+const unowned = (q: Outgoing) => !q.accountId || !q.businessId;
+
+/**
+ * Saves from before the outbox knew who made them can't be matched to anyone: sending them under
+ * whoever is signed in now could put one person's record into another's business. They're taken
+ * off the phone (refusals too) and listed, once, so they can be recorded again.
+ */
+function dropUnowned(): Outgoing[] {
+  const queued = read<Outgoing>(KEY);
+  const failed = read<Stuck>(FAILED);
+  const dropped = queued.filter(unowned);
+  if (dropped.length)
+    write(
+      KEY,
+      queued.filter((q) => !unowned(q)),
+    );
+  if (failed.some(unowned))
+    write(
+      FAILED,
+      failed.filter((f) => !unowned(f)),
+    );
+  return dropped;
+}
+
+/** Stamps the saves this page made before it knew who's signed in. */
+function stampUnstamped() {
+  if (!owner || !unstamped.size) return;
+  const stamp = <T extends Outgoing>(q: T): T =>
+    unstamped.has(q.requestId) && unowned(q)
+      ? { ...q, accountId: owner!.accountId, businessId: owner!.businessId, farm: q.farm ?? owner!.farmId ?? null }
+      : q;
+  write(KEY, read<Outgoing>(KEY).map(stamp));
+  write(FAILED, read<Stuck>(FAILED).map(stamp));
+  unstamped.clear();
+}
+
+type State = { queued: Outgoing[]; failed: Stuck[]; sending: boolean; dropped: Outgoing[] };
+const EMPTY: State = { queued: [], failed: [], sending: false, dropped: [] };
 let state: State = EMPTY;
 const listeners = new Set<() => void>();
 const sentListeners = new Set<(sent: Outgoing[]) => void>();
 
 function refresh(sending = state.sending) {
   migrate();
-  state = { queued: read<Outgoing>(KEY), failed: read<Stuck>(FAILED), sending };
+  let dropped = state.dropped;
+  if (owner) {
+    stampUnstamped();
+    const now = dropUnowned();
+    if (now.length) dropped = [...dropped, ...now];
+  }
+  state = {
+    queued: read<Outgoing>(KEY).filter(isMine),
+    failed: read<Stuck>(FAILED).filter(isMine),
+    sending,
+    dropped,
+  };
+  for (const l of listeners) l();
+}
+
+/**
+ * Who is signed in now (the signed-in layout says, and says again on switching business): only
+ * their saves in that business are shown and sent from here on. Null on leaving: nothing is.
+ */
+export function setOutboxOwner(next: OutboxOwner | null) {
+  const same =
+    owner?.accountId === next?.accountId && owner?.businessId === next?.businessId && owner?.farmId === next?.farmId;
+  owner = next;
+  if (!next) state = { ...state, dropped: [] };
+  if (same || typeof window === "undefined") return;
+  refresh();
+  if (next) void flushOutbox();
+}
+
+/** Tells the outbox who is signed in on this page, for as long as it's showing. */
+export function useOutboxOwner(next: OutboxOwner) {
+  const { accountId, businessId, farmId = null } = next;
+  React.useEffect(() => {
+    setOutboxOwner({ accountId, businessId, farmId });
+    return () => setOutboxOwner(null);
+  }, [accountId, businessId, farmId]);
+}
+
+/** The signed-in layout's link to the outbox: renders nothing. */
+export function OutboxOwnerIs(props: OutboxOwner) {
+  useOutboxOwner(props);
+  return null;
+}
+
+/** How many of the signed-in person's saves are still waiting on this phone (asked before signing out). */
+export function waitingToSend() {
+  if (typeof window === "undefined" || !owner) return 0;
+  return read<Outgoing>(KEY).filter(isMine).length;
+}
+
+/** The notice about saves that couldn't be matched to anyone has been shown. */
+export function forgetDropped() {
+  if (!state.dropped.length) return;
+  state = { ...state, dropped: [] };
   for (const l of listeners) l();
 }
 
@@ -82,19 +187,30 @@ let busy = false;
 /** Sends what's waiting, oldest first; stops at the first sign the phone is still offline. */
 export async function flushOutbox() {
   if (busy || typeof window === "undefined") return;
-  // No signal: nothing would get through. It goes on the `online` event instead.
-  if (navigator.onLine === false) return refresh();
+  // No signal: nothing would get through. It goes on the `online` event instead. And nobody's
+  // saves go before the outbox knows who is signed in.
+  if (navigator.onLine === false || !owner) return refresh();
   busy = true;
   refresh(true);
   const sent: Outgoing[] = [];
   try {
     for (const item of read<Outgoing>(KEY)) {
+      // Someone else's, or this person's in another business: it waits for them there.
+      if (!owner || !isMine(item)) continue;
       try {
-        await apiRequest(item.url, "POST", { ...item.body, requestId: item.requestId }, { farm: item.farm ?? null });
+        await apiRequest(
+          item.url,
+          "POST",
+          { ...item.body, requestId: item.requestId },
+          { farm: item.farm ?? null, savedBy: { accountId: item.accountId!, businessId: item.businessId! } },
+        );
         sent.push(item);
       } catch (e) {
         const error = e as AuthError;
         if (error.status === 0 || error.status >= 500) break; // Still offline, or the server's down: try later.
+        // Signed out, or another tab signed someone else in (or switched business) since: it's
+        // kept for its own person, never lost, and nothing more goes under this session.
+        if (error.status === 401 || error.code === NOT_THIS_SESSION) break;
         write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message }]);
       }
       write(
@@ -109,16 +225,24 @@ export async function flushOutbox() {
   }
 }
 
-/** Keeps something to send when there's a signal (replacing one with the same request id). */
+/**
+ * Keeps something to send when there's a signal (replacing one with the same request id), as the
+ * signed-in person's, in their business, on the farm it was recorded on.
+ */
 export function enqueue(item: Outgoing) {
-  write(KEY, [...read<Outgoing>(KEY).filter((q) => q.requestId !== item.requestId), item]);
+  // Always whoever is signed in now: a form can't say it's someone else's.
+  const mine: Outgoing = owner
+    ? { ...item, accountId: owner.accountId, businessId: owner.businessId, farm: item.farm ?? owner.farmId ?? null }
+    : { ...item, accountId: undefined, businessId: undefined };
+  if (!owner) unstamped.add(item.requestId);
+  write(KEY, [...read<Outgoing>(KEY).filter((q) => q.requestId !== item.requestId), mine]);
   refresh();
 }
 
 export function dismiss(requestId: string) {
   write(
     FAILED,
-    read<Stuck>(FAILED).filter((f) => f.requestId !== requestId),
+    read<Stuck>(FAILED).filter((f) => !(f.requestId === requestId && isMine(f))),
   );
   refresh();
 }
