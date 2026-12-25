@@ -50,7 +50,7 @@ export const JOBS = {
   },
   wallets: {
     label: "Settle waiting money",
-    schedule: "Daily, 05:15 Lagos",
+    schedule: "Every 10 minutes",
     run: () => settleWallets(),
   },
   reconcile: {
@@ -104,7 +104,7 @@ export const JOBS = {
   },
   "log-reminders": {
     label: "Daily log reminders on phones",
-    schedule: "Hourly (GitHub Actions)",
+    schedule: "Hourly, at 5 past",
     run: async () => ({ reached: await sendLogReminders() }),
   },
   forecast: {
