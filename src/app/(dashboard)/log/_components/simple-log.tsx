@@ -79,6 +79,7 @@ const STEP_OF: Partial<Record<keyof LogInput, Step>> = {
   endDate: "period",
   deaths: "counts",
   sick: "counts",
+  culls: "counts",
   eggs: "eggs",
   feedBags: "feed",
   bagLeftBefore: "feed",
@@ -123,6 +124,7 @@ export function SimpleLog({
   const [normal, setNormal] = React.useState<boolean | null>(null);
   const [deaths, setDeaths] = React.useState(0);
   const [sick, setSick] = React.useState(0);
+  const [culls, setCulls] = React.useState(0);
   const [eggTrays, setEggTrays] = React.useState(0);
   const [eggsLoose, setEggsLoose] = React.useState(0);
   const [cracked, setCracked] = React.useState(0);
@@ -231,7 +233,7 @@ export function SimpleLog({
         reason: !week
           ? `${b.code} hasn't had a full week yet.`
           : covers(b.id, week.from, week.to)
-            ? "Some of last week is already logged. Use the detailed log for the rest."
+            ? "Some of last week is already logged. Log the other days one at a time, or use “Change a day, or log more detail” below."
             : undefined,
       },
       {
@@ -241,7 +243,7 @@ export function SimpleLog({
         reason: !month
           ? `${b.code} hasn't had a full month yet.`
           : covers(b.id, month.from, month.to)
-            ? "Some of last month is already logged. Use the detailed log for the rest."
+            ? "Some of last month is already logged. Log the other days one at a time, or use “Change a day, or log more detail” below."
             : undefined,
       },
     ];
@@ -304,7 +306,7 @@ export function SimpleLog({
     endDate: period?.to ?? null,
     deaths: normal ? 0 : deaths,
     sick: normal ? 0 : sick,
-    culls: 0,
+    culls: normal ? 0 : culls,
     cockDeaths: 0,
     feedSource: "bags" as const,
     feedBags: opened,
@@ -352,7 +354,9 @@ export function SimpleLog({
   // What it says before it's saved, in plain words.
   const summary = [
     `${batch?.code ?? ""} (${batch?.houseName ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
-    normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
+    normal
+      ? "All fine: nobody sick, nobody died."
+      : `${n(sick)} fell sick, ${n(deaths)} died${culls ? `, ${n(culls)} culled` : ""}.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
     used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
     ...due
@@ -413,6 +417,7 @@ export function SimpleLog({
     setNormal(null);
     setDeaths(0);
     setSick(0);
+    setCulls(0);
     setEggTrays(0);
     setEggsLoose(0);
     setCracked(0);
@@ -633,6 +638,14 @@ export function SimpleLog({
               value={deaths}
               onChange={setDeaths}
               invalid={tried && !!errors.deaths}
+            />
+            <Count
+              id="culls"
+              label="How many were culled (taken out sick or weak)?"
+              unit="Cull"
+              value={culls}
+              onChange={setCulls}
+              invalid={tried && !!errors.culls}
             />
           </div>
         </Question>

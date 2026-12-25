@@ -17,6 +17,7 @@ import { messagesMigration } from "./2026-12-30-messages";
 import { featureSwitchesMigration } from "./2026-12-31-feature-switches";
 import { businessHealthMigration } from "./2027-01-01-business-health";
 import { todayGuideMigration } from "./2027-01-02-today-guide";
+import { logGuidesMigration } from "./2027-01-03-log-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -43,4 +44,5 @@ export const MIGRATIONS: Migration[] = [
   featureSwitchesMigration,
   businessHealthMigration,
   todayGuideMigration,
+  logGuidesMigration,
 ];

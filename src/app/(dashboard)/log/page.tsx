@@ -67,7 +67,6 @@ async function Log({ searchParams }: Pick<PageProps<"/log">, "searchParams">) {
       <FarmTabs farms={farms} current={user.farmId} what="daily log" />
       <HatcheryDue events={due} today={on} />
       <LogScreens
-        simpleFirst={user.role === "staff"}
         logged={logged}
         batches={batches}
         recent={recent}

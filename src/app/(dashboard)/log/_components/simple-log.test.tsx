@@ -235,6 +235,8 @@ describe("the simple log", () => {
     next();
     expect(screen.getByRole("alert").textContent).toBe("Only 1 birds are left to fall sick.");
     tap("One less sick bird");
+    tap("One more cull");
+    tap("One less death");
     next();
     // The feed step asks for the bag before going on.
     next();
@@ -251,10 +253,10 @@ describe("the simple log", () => {
     next();
     noExtras();
     next();
-    expect(screen.getByText("1 fell sick, 2 died.")).toBeTruthy();
+    expect(screen.getByText("1 fell sick, 1 died, 1 culled.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
-    expect(sent[0]).toMatchObject({ sick: 1, deaths: 2, feedBags: 0, bagLeftBefore: 0, bagLeft: 0 });
+    expect(sent[0]).toMatchObject({ sick: 1, deaths: 1, culls: 1, feedBags: 0, bagLeftBefore: 0, bagLeft: 0 });
   });
 
   it("goes back a step, keeping the answers", () => {
@@ -694,21 +696,27 @@ describe("the simple log", () => {
   });
 });
 
-describe("the two log screens", () => {
+describe("the daily log screen", () => {
   const props = { batches: [batch()], recent: [], logged: [], today: TODAY };
 
-  it("opens staff on the simple log and remembers a switch to the detailed one", () => {
-    wrap(<LogScreens simpleFirst {...props} />);
-    expect(heading("Which batch?")).toBeTruthy();
-    tap(/Use the detailed log/);
-    expect(screen.getByRole("radio", { name: "A day" })).toBeTruthy();
-    cleanup();
-    wrap(<LogScreens simpleFirst {...props} />);
-    expect(screen.getByRole("button", { name: /Use the simple log/ })).toBeTruthy();
+  it("opens everyone on the simple log, with no switch to remember", () => {
+    for (const role of ["staff", "owner"] as const) {
+      wrap(<LogScreens {...props} />, role);
+      expect(heading("Which batch?")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Use the (simple|detailed) log/ })).toBeNull();
+      cleanup();
+    }
   });
 
-  it("opens everyone else on the detailed log", () => {
-    wrap(<LogScreens simpleFirst={false} {...props} />, "owner");
-    expect(screen.getByRole("button", { name: /Use the simple log/ })).toBeTruthy();
+  it("opens the full form to change a day or add detail, and goes back", () => {
+    wrap(<LogScreens {...props} />);
+    tap(/Change a day, or log more detail/);
+    expect(screen.getByRole("radio", { name: "A day" })).toBeTruthy();
+    tap(/Back to the daily log/);
+    expect(heading("Which batch?")).toBeTruthy();
+    cleanup();
+    // Not remembered: the next visit opens on the simple log again.
+    wrap(<LogScreens {...props} />);
+    expect(heading("Which batch?")).toBeTruthy();
   });
 });
