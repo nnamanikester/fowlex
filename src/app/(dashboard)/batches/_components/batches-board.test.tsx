@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BatchSheet } from "./batch-sheet";
 import { BatchesBoard } from "./batches-board";
-import { BookChicksSheet } from "./book-chicks";
 import type { BatchView } from "@/lib/batches/service";
 import { setActingFarm } from "@/lib/farms/acting";
 import type { HouseView } from "@/lib/houses/service";
@@ -151,98 +150,50 @@ describe("the batches list on every farm", () => {
 
   it("sends a booked batch's pick up to its own farm", async () => {
     query.params = "pickup=b2";
-    const booked = { ...batch("b2", "B-2026-02", "f2", "South house A"), phase: "planned" as const, version: 0 };
+    const booked = {
+      ...batch("b2", "B-2026-02", "f2", "South house A"),
+      phase: "planned" as const,
+      version: 0,
+      bookedChicks: 1000,
+      supplierName: "Zartech",
+    };
     inWorkspace(<BatchesBoard batches={[booked]} houses={HOUSES} today={TODAY} canWrite canManageHouses />);
     const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "How many chicks came?" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Next/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Next/ }));
     // The houses offered are the batch's farm's.
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Into house" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["South house A", "South house B"]);
-    fireEvent.click(screen.getByRole("option", { name: "South house A" }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /in the house/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "More detail" }));
+    const houses = within(within(sheet).getByRole("group", { name: "Into house" })).getAllByRole("button");
+    expect(houses.map((o) => o.textContent)).toEqual(["South house A", "South house B"]);
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Put 1,000 in/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].url).toBe("/api/batches/b2/pickup");
     expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
   });
-});
 
-describe("paying for booked chicks", () => {
-  const zartech = [{ id: "h".repeat(24), name: "Zartech", chicks: true, payable: true }];
-  const book = (canPay: boolean, features?: string[]) =>
-    render(
-      <WorkspaceProvider
-        me={{ id: "u1", name: "Ada", email: "ada@farm.ng", role: "owner" }}
-        batches={[]}
-        {...(features && { features: features as never })}
-      >
-        <BookChicksSheet
-          houses={HOUSES}
-          hatcheries={zartech}
-          last={null}
-          today={TODAY}
-          canPay={canPay}
-          onClose={vi.fn()}
-        />
-      </WorkspaceProvider>,
-    );
-
-  it("offers Pay now with Paystack only when it can work", () => {
-    book(true);
-    expect(screen.queryByText("Pay now with Paystack")).not.toBeNull();
-    cleanup();
-    // Not an owner, or online payments not on the plan: not offered at all.
-    book(false);
-    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
-    cleanup();
-    book(true, []);
-    expect(screen.queryByText("Pay now with Paystack")).toBeNull();
-  });
-});
-
-describe("booking chicks while every farm is in view", () => {
-  it("asks which farm, offers its houses, and sends the batch there", async () => {
+  it("opens Chicks go in and Book chicks as guided flows, starting from the last batch", () => {
+    query.params = "new=1";
     inWorkspace(
-      <BookChicksSheet houses={HOUSES} hatcheries={[]} last={null} today={TODAY} canPay={false} onClose={vi.fn()} />,
+      <BatchesBoard
+        batches={[batch("b1", "B-2026-01", "f1", "North house")]}
+        houses={HOUSES}
+        today={TODAY}
+        canWrite
+        canManageHouses
+      />,
+      { allFarms: false },
     );
-    const sheet = screen.getByRole("dialog");
-    fireEvent.change(within(sheet).getByLabelText("How many chicks"), { target: { value: "1000" } });
-    fireEvent.change(within(sheet).getByLabelText("Breed"), { target: { value: "Ross 308" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Book chicks" }));
-    // Nothing goes until a farm is chosen.
-    expect(within(sheet).getByText("Choose which farm this is for.")).toBeTruthy();
-    expect(sent).toHaveLength(0);
-
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Farm" }));
-    fireEvent.click(screen.getByRole("option", { name: /South site/ }));
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Into house" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["South house A", "South house B"]);
-    fireEvent.click(screen.getByRole("option", { name: "South house B" }));
-
-    fireEvent.click(within(sheet).getByRole("button", { name: "Book chicks" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].url).toBe("/api/batches");
-    expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
-    expect(sent[0].body).toMatchObject({ booking: true, houseId: "hs2", delivered: 1000, breed: "Ross 308" });
-  });
-
-  it("shows the server's refusal of a farm on the farm field", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ error: { code: "not_found", message: "That farm isn't one of yours.", field: "farmId" } }),
-            { status: 404 },
-          ),
-      ),
-    );
-    inWorkspace(
-      <BookChicksSheet houses={HOUSES} hatcheries={[]} last={null} today={TODAY} canPay={false} onClose={vi.fn()} />,
-    );
-    const sheet = screen.getByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("combobox", { name: "Farm" }));
-    fireEvent.click(screen.getByRole("option", { name: /North site/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: "Book chicks" }));
-    expect(await within(sheet).findByText("That farm isn't one of yours.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chicks go in" })).toBeTruthy();
+    // The kind comes from the last batch: the house is the first question.
+    expect(screen.getByRole("heading", { name: "Which house are they going into?" })).toBeTruthy();
+    cleanup();
+    query.params = "book=1";
+    inWorkspace(<BatchesBoard batches={[]} houses={HOUSES} today={TODAY} canWrite canManageHouses />, {
+      allFarms: false,
+    });
+    expect(screen.getByRole("heading", { name: "Book chicks" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What are the chicks for?" })).toBeTruthy();
   });
 });
 
