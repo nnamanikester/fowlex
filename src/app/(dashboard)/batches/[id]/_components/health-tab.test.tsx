@@ -28,31 +28,64 @@ const batch = {
   phase: "active",
 } as BatchView;
 
-describe("a health record", () => {
-  it("takes a drug's withdrawal period from its item when it comes from stock", () => {
-    render(
-      <HealthTab
-        batch={batch}
-        plan={[]}
-        events={[]}
-        today="2026-12-07"
-        canLog
-        canWrite
-        stock={[
-          { id: "a".repeat(24), name: "Tylosin", unit: "bottle", onHand: 4, withdrawalDays: 7 },
-          { id: "c".repeat(24), name: "Vitamin C", unit: "sachet", onHand: 9, withdrawalDays: null },
-        ]}
-      />,
-    );
+const dose = {
+  key: "ibd-1",
+  day: 14,
+  vaccine: "Gumboro (IBD)",
+  disease: "Gumboro",
+  route: "Drinking water",
+  state: "due" as const,
+  dueOn: "2026-12-07",
+  givenOn: null,
+};
+const event = {
+  id: "e".repeat(24),
+  version: 0,
+  batchId: batch.id,
+  date: "2026-12-05",
+  kind: "medication" as const,
+  product: "Tylosin",
+  scheduleKey: null,
+  route: "Drinking water",
+  dose: "",
+  givenBy: "",
+  costKobo: 0,
+  itemId: "a".repeat(24),
+  quantity: 1,
+  withdrawalDays: 7,
+  notes: "",
+};
+const stock = [
+  { id: "a".repeat(24), name: "Tylosin", unit: "bottle", category: "medication", onHand: 4, withdrawalDays: 7 },
+  { id: "c".repeat(24), name: "Vitamin C", unit: "sachet", category: "medication", onHand: 9, withdrawalDays: null },
+];
+const show = () =>
+  render(<HealthTab batch={batch} plan={[dose]} events={[event]} today="2026-12-07" canLog canWrite stock={stock} />);
+
+describe("the health tab", () => {
+  it("asks about a due dose as a guided flow", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Record Gumboro (IBD)" }));
+    expect(
+      screen.getByRole("heading", { name: "Gumboro (IBD) vaccine for B\u20112026\u201107 is due today. Given?" }),
+    ).toBeTruthy();
+  });
+
+  it("Add starts the flow with what was given", () => {
+    show();
     fireEvent.click(screen.getByRole("button", { name: /Add/ }));
-    fireEvent.click(screen.getByRole("radio", { name: "From your stock" }));
-    const withdrawal = () => (screen.getByLabelText("Withdrawal (days)") as HTMLInputElement).value;
-    fireEvent.click(screen.getByRole("combobox", { name: "Item" }));
-    fireEvent.click(screen.getByRole("option", { name: /Tylosin/ }));
-    expect(withdrawal()).toBe("7");
-    // One with no period on its item leaves what was there.
+    expect(screen.getByRole("heading", { name: "What was given to B\u20112026\u201107?" })).toBeTruthy();
+  });
+
+  it("says when a drug's birds can go for meat, and opens a saved record in the full form to fix it", () => {
+    show();
+    expect(screen.getByText("No sale until after 12 Dec 2026")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Tylosin/ }));
+    expect(screen.getByRole("heading", { name: "Fix a health record" })).toBeTruthy();
+    expect((screen.getByLabelText("Withdrawal (days)") as HTMLInputElement).value).toBe("7");
+    // Another item from the store brings its own withdrawal period; one with none leaves what was there.
     fireEvent.click(screen.getByRole("combobox", { name: "Item" }));
     fireEvent.click(screen.getByRole("option", { name: /Vitamin C/ }));
-    expect(withdrawal()).toBe("7");
+    expect((screen.getByLabelText("Withdrawal (days)") as HTMLInputElement).value).toBe("7");
   });
 });
