@@ -12,7 +12,7 @@ import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { readRange } from "@/lib/analytics/period";
 import { contractAnalytics, contractList, readContractFilters } from "@/lib/contracts/analytics";
-import { countContracts, listTemplates, pageTemplates } from "@/lib/contracts/service";
+import { countContracts, listTemplates, pageTemplates, usualTerms } from "@/lib/contracts/service";
 import { pageOfQuery, sortParam } from "@/lib/paging";
 import { CONTRACT_SORTS } from "@/lib/contracts/sorts";
 import { hasFeature } from "@/lib/plans/guard";
@@ -49,7 +49,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   const view = (await hasFeature(user.businessId, "analytics")) ? readView(query.view) : "list";
   const filters = readContractFilters(query);
   // The analysis, or a page of the list and a page of the templates: what the view shows.
-  const [analytics, list, count, customers, templates, kept] = await Promise.all([
+  const [analytics, list, count, customers, templates, kept, usual] = await Promise.all([
     view === "analytics" ? contractAnalytics(user.businessId, period, now) : null,
     view === "list"
       ? contractList(user.businessId, {
@@ -63,6 +63,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
     listCustomers(user.businessId),
     listTemplates(user.businessId),
     view === "list" ? pageTemplates(user.businessId, pageOfQuery(query, { key: "templates", size: 20 })) : null,
+    usualTerms(user.businessId),
   ]);
   const canWrite = can(user.role, "contract.write");
   return (
@@ -77,6 +78,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
         query={query}
         customers={customers.filter((c) => c.status === "active" && !c.walkIn)}
         templates={templates}
+        usual={usual}
         today={now}
         canWrite={canWrite}
       />

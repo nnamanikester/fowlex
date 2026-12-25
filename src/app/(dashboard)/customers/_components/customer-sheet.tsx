@@ -22,38 +22,27 @@ import {
 import type { CustomerView } from "@/lib/customers/service";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { useAction } from "@/lib/use-action";
+import { TermsDays } from "./terms-days";
 
-/** Common payment terms, one tap each; any other number can be typed. */
-const TERMS = [0, 7, 14, 30];
-
-/** Adds a customer, or edits one: who they are, how to reach them, how long they have to pay. */
+/**
+ * Changes a customer already saved (the full form, for fixing things), archives or deletes one:
+ * who they are, how to reach them, how long they have to pay. A new one is the flow
+ * (`customer-flow.tsx`).
+ */
 export function CustomerSheet({
   customer,
-  defaultTermsDays,
   onClose,
   onSaved,
 }: {
-  customer: CustomerView | null;
-  defaultTermsDays: number;
+  customer: CustomerView;
   onClose: () => void;
   /** After a save, with the customer saved (none after a delete). */
   onSaved: (message: string, customer?: CustomerView) => void;
 }) {
-  const [v, setV] = React.useState<CustomerInput>(
-    customer
-      ? { ...customer, phone: customer.phone ? formatPhone(customer.phone) : "" }
-      : {
-          name: "",
-          type: "restaurant",
-          contactName: "",
-          phone: "",
-          email: "",
-          address: "",
-          creditLimitKobo: null,
-          termsDays: defaultTermsDays,
-          notes: "",
-        },
-  );
+  const [v, setV] = React.useState<CustomerInput>({
+    ...customer,
+    phone: customer.phone ? formatPhone(customer.phone) : "",
+  });
   const [submitted, setSubmitted] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const action = useAction();
@@ -70,13 +59,10 @@ export function CustomerSheet({
       return;
     }
     void action.run(
-      () =>
-        customer
-          ? apiRequest<CustomerView>(`/api/customers/${customer.id}`, "PATCH", { ...v, version: customer.version })
-          : apiRequest<CustomerView>("/api/customers", "POST", v),
+      () => apiRequest<CustomerView>(`/api/customers/${customer.id}`, "PATCH", { ...v, version: customer.version }),
       {
         key: "save",
-        onSuccess: (saved) => onSaved(customer ? `${saved.name} saved.` : `${saved.name} added.`, saved),
+        onSuccess: (saved) => onSaved(`${saved.name} saved.`, saved),
       },
     );
   };
@@ -86,15 +72,15 @@ export function CustomerSheet({
       <Sheet
         open
         onClose={() => !action.busy && onClose()}
-        title={customer ? customer.name : "Add a customer"}
-        subtitle={customer ? "Edit customer" : "Someone you sell birds to"}
+        title={`Change ${customer.name}`}
+        subtitle="Edit customer"
         footer={
           <div className="space-y-2">
             <ActionFeedback action={action} />
             <Button size="lg" fullWidth loading={action.isPending("save")} disabled={action.busy} onClick={save}>
-              {customer ? "Save changes" : "Add customer"}
+              Save changes
             </Button>
-            {customer && !customer.walkIn && (
+            {!customer.walkIn && (
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   changes
@@ -170,37 +156,13 @@ export function CustomerSheet({
 
           <fieldset className="min-w-0 space-y-3 rounded-xl border border-line p-4">
             <legend className="px-1 text-sm font-semibold text-fg">Paying</legend>
-            <div>
-              <p id="terms-label" className="mb-1.5 text-sm font-semibold text-fg">
-                Days they have to pay
-              </p>
-              <div role="group" aria-labelledby="terms-label" className="flex flex-wrap items-center gap-2">
-                {TERMS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={v.termsDays === d}
-                    onClick={() => set("termsDays", d)}
-                    className="focus-ring min-h-10 rounded-lg border border-line px-3 text-sm font-semibold text-fg aria-pressed:border-brand aria-pressed:bg-brand-subtle"
-                  >
-                    {d === 0 ? "On delivery" : `${d} days`}
-                  </button>
-                ))}
-                <Input
-                  id="termsDays"
-                  aria-label="Days to pay"
-                  aria-invalid={show("termsDays") ? true : undefined}
-                  inputMode="numeric"
-                  className="num w-24"
-                  value={String(v.termsDays)}
-                  onChange={(e) => {
-                    const n = Number(e.target.value.replace(/\D/g, "").slice(0, 3));
-                    set("termsDays", Number.isFinite(n) ? n : 0);
-                  }}
-                />
-              </div>
-              {show("termsDays") && <p className="mt-1 text-[13px] font-medium text-danger-fg">{show("termsDays")}</p>}
-            </div>
+            <TermsDays
+              id="termsDays"
+              label="Days they have to pay"
+              value={v.termsDays}
+              onChange={(d) => set("termsDays", d)}
+              error={show("termsDays")}
+            />
             <Field
               id="creditLimitKobo"
               label="Most they may owe"
@@ -272,19 +234,17 @@ export function CustomerSheet({
           </Field>
         </div>
       </Sheet>
-      {customer && (
-        <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Delete ${customer.name}?`}
-          description="Only for a customer added by mistake. It stays in the audit log. To stop selling to them, archive them instead."
-          confirmLabel="Delete customer"
-          onConfirm={async () => {
-            await apiRequest(`/api/customers/${customer.id}`, "DELETE");
-            onSaved(`${customer.name} deleted.`);
-          }}
-        />
-      )}
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${customer.name}?`}
+        description="Only for a customer added by mistake. It stays in the audit log. To stop selling to them, archive them instead."
+        confirmLabel="Delete customer"
+        onConfirm={async () => {
+          await apiRequest(`/api/customers/${customer.id}`, "DELETE");
+          onSaved(`${customer.name} deleted.`);
+        }}
+      />
     </>
   );
 }

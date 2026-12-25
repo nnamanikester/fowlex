@@ -37,9 +37,11 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
 - Steps: `ChoiceStep`, `YesNo`, `CountStep` (with `quick` counts a tap each), `AmountStep` (naira, with the usual amount a tap
   away), `PickStep` (a person, an item or an expense; searchable from six), `DayStep` (Today,
   Yesterday, a day that matters such as the day it ran short, or another day; `ahead` for a day to
-  come: Today, Tomorrow, or another day from today), `Usually`, and
+  come: Today, Tomorrow, or another day from today), `TextStep` (a name or a phone number, big, Enter
+  going on), `Usually`, and
   `Question`, `Choice`, `Count`, `BagLevel` from the simple screens.
-- Words: `naira()` and `dayWords()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec".
+- Words: `naira()`, `dayWords()` and `unbroken()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec",
+  and a code such as INV‑2026‑0006 with non-breaking hyphens, so it never splits across lines.
 
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
@@ -152,6 +154,37 @@ The list only shrinks; one that becomes a flow must come off it.
     (Bank transfer, Cash, POS, the last one marked) then Save is two taps; "They paid only part of
     it" asks how much. The day and the bank's reference are "More detail". Paystack payments land by
     themselves and are never offered.
+- **Customers, suppliers, contracts and invoices** (15.8):
+  - **Add a customer** (`customers/_components/customer-flow.tsx`) and **add a supplier**
+    (`suppliers/_components/supplier-flow.tsx`): two screens, the name, then the phone (may be left
+    empty) with the sentence and "Add The Grill Lounge" ("Add The Grill Lounge as a customer, on 0803
+    123 4567. They have 14 days to pay an invoice."). "More detail" for a customer: the kind (the last
+    one chosen on this phone, else Other), email, days to pay (Settings' to start with), the most they
+    may owe, contact person, address, notes. For a supplier: what they supply, their bank account
+    (checked with the bank, to pay them through Paystack), email, contact person, address, notes. A
+    mistake there opens it; the server refusing the name goes back to the name. Changing one already
+    saved, archiving or deleting it stays the full form (`customer-sheet.tsx`, `supplier-sheet.tsx`).
+  - **Bill a customer** (`invoices/_components/invoice-flow.tsx`, the invoices page and a customer's
+    page): whose (only customers with delivered orders on no invoice, each with "2 orders to bill ·
+    ₦150,000", the last billed on this phone marked; from `/api/sales?billable=1`, and with more than
+    a page waiting every customer is offered and the one chosen gets their own), then their orders,
+    every one ticked, with the sentence ("Bill The Grill ₦150,000 for 2 orders, and email it to
+    grill@x.ng.") and Send the invoice: two taps for all of them. With no email for the customer the
+    button is "Save the invoice" (a draft, to send once there's an email or to share as a PDF).
+    "More detail": a discount, the invoice date, a note, and saving a draft to check first. The
+    invoice, its VAT, the pay link and Paystack are as they were: the email carries Pay now only
+    when the business takes payments online (`takesPaymentsOnline`). An invoice already made (send,
+    pay, void, a draft's changes) stays `invoice-sheet.tsx`.
+  - **Write a contract** (`contracts/_components/contract-flow.tsx`): four questions before "More
+    detail". Who (not asked from a customer's page), the price (the last contract's terms chosen,
+    "Usually this", the customer's own last one first, `usualTerms`; each template a tap that fills
+    every term; or per kg or per bird typed), how often they take birds, how long (3, 6 or 12 months
+    from today, or until another day), then the sentence ("The Grill buys at ₦3,200 a kg, delivered
+    every week, for 12 months: 25 Dec to 24 Dec 2027. Each invoice is due in 7 days.") and Make it
+    active; "Not signed yet? Save it as a draft" under it. "More detail": the day it starts (the
+    length kept), the fewest birds a week or month, days to pay each invoice (the customer's to
+    start with), the review date, the signed copy, notes, keeping the terms as a template. A
+    contract already written (finish a draft, change, end or delete it) stays `contract-sheet.tsx`.
 
 - **Health** (`health-flow.tsx` on the batch's Health tab, `src/lib/health/flow.ts`), always for that
   batch:
