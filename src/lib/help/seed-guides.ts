@@ -174,14 +174,14 @@ The browser inside WhatsApp, Instagram or Facebook can't add to the home screen.
   // ——— Daily log ———
   {
     slug: "log-the-day",
-    title: "Log the day with the simple log",
+    title: "Log the day",
     summary: "One question at a time: deaths, feed, medicine and weight, in about a minute a day.",
     category: "daily-log",
-    body: `The simple log asks one question at a time, so anyone on the farm can fill it in. Farm hands see it first.
+    body: `The daily log asks one question at a time, so anyone on the farm can fill it in.
 
 ![The simple daily log asking which batch you are logging](/help/shots/simple-log.webp)
 
-1. Open [Daily log](/log). If you see the detailed form, tap **Use the simple log**.
+1. Open [Daily log](/log).
 2. **Which batch?** Tap the batch you're logging.
 3. **Which days are you logging?** Tap **Today**, **Yesterday**, **Last week** or **Last month**.
 4. **Was everything normal?** Tap **Yes, all fine**, or **No, something happened** and enter **How many fell sick?** and **How many died?**
@@ -201,14 +201,14 @@ Tap **Log another batch** to do the next house.
   },
   {
     slug: "detailed-daily-log",
-    title: "Use the detailed daily log",
+    title: "Change a day, or log more detail",
     summary: "Every number on one form: deaths, culls, feed in kg or bags, water, weight, drugs and stock used.",
     category: "daily-log",
-    body: `The detailed log puts everything on one form. Owners and managers see it first. It suits anyone logging several numbers at once, or a whole week.
+    body: `The full form puts everything on one page: for changing a day already logged, or for what the daily log doesn't ask (water, egg sizes, a breeder flock's cocks, feed in kg).
 
 ![The detailed daily log form with deaths, feed and water](/help/shots/detailed-log.webp)
 
-1. Open [Daily log](/log). If you see one question at a time, tap **Use the detailed log**.
+1. Open [Daily log](/log) and tap **Change a day, or log more detail** under the questions.
 2. Choose the **Batch**.
 3. Under **How long is this log for?**, choose **A day**, **A week** or **A month**. For a day, pick **Today**, **Yesterday** or **Other**.
 4. Enter **Deaths**, **Fell sick** and **Culls**.
