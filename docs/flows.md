@@ -71,6 +71,25 @@ The list only shrinks; one that becomes a flow must come off it.
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
   there for several items at once, delivery, a new item, a bank account typed in, and equipment.
 
+- **Health** (`health-flow.tsx` on the batch's Health tab, `src/lib/health/flow.ts`), always for that
+  batch:
+  - A due dose (the programme's Record): "Gumboro (IBD) vaccine for B-2026-05 is due today. Given?"
+    Yes, today goes straight to the sentence, so it's two taps. The method comes from the programme,
+    the vaccine from the store (1 vial unless they say) when it has one that names it (`vaccineFor`), and
+    who gave it is whoever gave the batch's last dose. Another day asks the day (the day it was due
+    to start with); Not yet closes. What it cost (when it wasn't in the store), the vials used, the
+    method, who and notes are "More detail".
+  - Add: "What was given?" A vaccine (which dose, or another vaccine), medicine, or the vet.
+  - Medicine: which one from the store (or its name when it isn't there, then what it cost and paid
+    or owed), how much, and the days birds can't go for meat, asked only when the item doesn't say.
+    The sentence says the day meat can go ("No birds sold for meat for 5 days: they can go for
+    meat from 21 Dec."). From the store it comes off stock and the batch carries its cost; bought for
+    it, it's the batch's expense.
+  - The vet: what they charged (empty for nothing), paid or owed, and what they found; the cost is
+    booked under Expenses for the batch. The vet's name is "More detail".
+  - Saved through the outbox, so it's kept on the phone with no signal. A record already saved opens
+    the full form (`health-sheet.tsx`) to fix or delete it.
+
 ## Bulk purchases: attaching stock to an expense
 
 A farm often buys drugs, vaccines and the rest together: "₦10,000 of medication". When the logs
