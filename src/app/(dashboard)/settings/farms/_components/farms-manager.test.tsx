@@ -44,6 +44,8 @@ function server(farms: FarmView[]) {
   const sent: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    // Which guide explains a screen: asked once, by "How this works".
+    if (url === "/api/help/screens") return new Response(JSON.stringify({ screens: {} }));
     sent.push({ url, method: init?.method ?? "GET", body });
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
     if (url === "/api/farms") {
@@ -98,25 +100,40 @@ describe("FarmsManager", () => {
     expect(screen.queryByRole("button", { name: "Houses on Old site" })).toBeNull();
   });
 
-  it("adds a farm, and lists it once the page comes back", async () => {
+  it("adds a farm in three questions, the state already chosen, and lists it once the page comes back", async () => {
     const farms = [NORTH];
     const sent = server(farms);
     const { rerender } = render(<FarmsManager farms={farms} />);
     fireEvent.click(screen.getAllByRole("button", { name: "Add farm" })[0]);
-    // A name is needed before anything is sent.
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add farm" }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "Add a farm" })).toBeTruthy();
+    expect(within(sheet).getByText("Step 1 of 3")).toBeTruthy();
+    // A name is needed before it goes on.
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
     expect(await screen.findByText("Give the farm a name, like South site.")).toBeTruthy();
-    expect(sent).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "South site" } });
-    fireEvent.change(screen.getByLabelText(/State/), { target: { value: "Oyo" } });
-    fireEvent.change(screen.getByLabelText(/Address/), { target: { value: "Ring road" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add farm" }));
+    fireEvent.change(screen.getByLabelText("The farm's name"), { target: { value: "  South   site " } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    // The state the other farms are in is the usual one.
+    expect(screen.getByRole("heading", { name: "Which state is South site in?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ogun/ }).textContent).toContain("Usually this");
+    fireEvent.change(screen.getByPlaceholderText("Search the states"), { target: { value: "oyo" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Oyo/ }));
+
+    expect(screen.getByRole("heading", { name: "Where is it?" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Address or landmark"), { target: { value: "Ring road" } });
+    expect(sheet.querySelector("[data-confirm]")!.textContent).toBe(
+      "Add South site, in Oyo, at Ring road. Its day is logged by 7am.",
+    );
+    // The log time is "More detail".
+    fireEvent.click(screen.getByRole("button", { name: "More detail" }));
+    fireEvent.click(screen.getByRole("radio", { name: "8:30am" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Add South site" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("South site added."));
     expect(sent[0]).toEqual({
       url: "/api/farms",
       method: "POST",
-      body: { name: "South site", state: "Oyo", address: "Ring road", logTime: "07:00" },
+      body: { name: "South site", state: "Oyo", address: "Ring road", logTime: "08:30" },
     });
     expect(router.refresh).toHaveBeenCalled();
 
@@ -126,11 +143,21 @@ describe("FarmsManager", () => {
     );
   });
 
+  it("goes back keeping the answers", () => {
+    server([NORTH]);
+    render(<FarmsManager farms={[NORTH]} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add farm" })[0]);
+    fireEvent.change(screen.getByLabelText("The farm's name"), { target: { value: "South site" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect((screen.getByLabelText("The farm's name") as HTMLInputElement).value).toBe("South site");
+  });
+
   it("says why a farm with birds on it can't be closed", async () => {
     server([NORTH]);
     render(<FarmsManager farms={[NORTH]} />);
     fireEvent.click(screen.getByRole("button", { name: "North site. Edit" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close farm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close this farm" }));
     const confirm = await screen.findByRole("heading", { name: "Close North site?" });
     fireEvent.click(within(confirm.closest("dialog")!).getByRole("button", { name: "Close farm" }));
     expect(
@@ -144,26 +171,50 @@ describe("FarmsManager", () => {
     const sent = server([NORTH, empty, OLD]);
     render(<FarmsManager farms={[NORTH, empty, OLD]} />);
     fireEvent.click(screen.getByRole("button", { name: "South site. Edit" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close farm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close this farm" }));
     const confirm = await screen.findByRole("heading", { name: "Close South site?" });
     fireEvent.click(within(confirm.closest("dialog")!).getByRole("button", { name: "Close farm" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("South site closed."));
 
     fireEvent.click(screen.getByRole("button", { name: "Old site, closed. Edit" }));
     expect(screen.getByText(/This farm is closed/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Old site again" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Old site is open again."));
     expect(sent.map((s) => s.url)).toEqual(["/api/farms/f2/close", "/api/farms/f3/reopen"]);
   });
 
-  it("renames a farm", async () => {
+  it("shows a farm's answers, and changes one with one question", async () => {
     const sent = server([NORTH]);
     render(<FarmsManager farms={[NORTH]} />);
     fireEvent.click(screen.getByRole("button", { name: "North site. Edit" }));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "North farm" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const answers = screen.getByRole("dialog");
+    expect(within(answers).getByRole("button", { name: /Daily log by\s*7am/ })).toBeTruthy();
+    fireEvent.click(within(answers).getByRole("button", { name: /^Name\s*North site/ }));
+    expect(screen.getByRole("heading", { name: "Rename the farm" })).toBeTruthy();
+    // Back goes to the answers, nothing sent.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Name\s*North site/ }));
+    fireEvent.change(screen.getByLabelText("The farm's name"), { target: { value: "North farm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("North farm saved."));
-    expect(sent[0]).toMatchObject({ url: "/api/farms/f1", method: "PATCH", body: { name: "North farm" } });
+    expect(sent).toEqual([
+      {
+        url: "/api/farms/f1",
+        method: "PATCH",
+        body: { name: "North farm", state: "Ogun", address: "Km 4, Abeokuta road", logTime: "07:00" },
+      },
+    ]);
+  });
+
+  it("changes the state with a tap", async () => {
+    const sent = server([NORTH]);
+    render(<FarmsManager farms={[NORTH]} />);
+    fireEvent.click(screen.getByRole("button", { name: "North site. Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: /^State\s*Ogun/ }));
+    fireEvent.change(screen.getByPlaceholderText("Search the states"), { target: { value: "lagos" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Lagos/ }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("North site saved."));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { state: "Lagos" } });
   });
 
   it("opens a farm's houses by moving to that farm", async () => {

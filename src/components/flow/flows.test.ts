@@ -22,15 +22,13 @@ const STILL_FORMS: Record<string, string> = {
     "The full form for fixing a health record already saved, or deleting it. New ones are the flow (health-flow.tsx).",
   "app/(dashboard)/contracts/_components/contract-sheet.tsx": LATER,
   "app/(dashboard)/customers/_components/customer-sheet.tsx": LATER,
-  "app/(dashboard)/expenses/_components/expense-sheet.tsx": LATER,
-  "app/(dashboard)/expenses/_components/repeats-panel.tsx": LATER,
+  "app/(dashboard)/expenses/_components/expense-sheet.tsx":
+    "An expense already recorded: fixing its details, approving it, and paying it through Paystack with its transfers and their codes. New spending is the flow (spend-flow.tsx).",
   "app/(dashboard)/expenses/_components/spend-sheet.tsx":
-    "Spend money's full form, behind the flow's “Use the full form”: several items, delivery, a new item, a bank account typed in, equipment. Still to become a flow (Phase 15.x).",
-  "app/(dashboard)/expenses/categories/_components/categories-board.tsx": LATER,
-  "app/(dashboard)/expenses/check/_components/money-check.tsx": LATER,
-  "app/(dashboard)/forecasts/what-if/_components/what-if.tsx": LATER,
+    "Spend money's full form, behind the flow's “Use the full form”: several items, delivery, a new item, a bank account typed in, equipment.",
+  "app/(dashboard)/forecasts/what-if/_components/what-if.tsx":
+    "The what-if planner: sliders that change a plan as they move, not a record. Keeping a plan is one name box beside them.",
   "app/(dashboard)/hatchery/_components/hatch-sheet.tsx": LATER,
-  "app/(dashboard)/hatchery/_components/incubators.tsx": LATER,
   "app/(dashboard)/hatchery/_components/settings.tsx": LATER,
   "app/(dashboard)/inventory/_components/counts-to-check.tsx": LATER,
   "app/(dashboard)/inventory/_components/inventory-board.tsx": LATER,
@@ -40,28 +38,22 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/invoices/_components/invoice-sheet.tsx": LATER,
   "app/(dashboard)/invoices/_components/new-invoice-sheet.tsx": LATER,
   "app/(dashboard)/log/_components/log-form.tsx":
-    "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
+    "The daily log's full form, a link away to change a day or log more detail.",
   "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
   "app/(dashboard)/people/_components/employee-sheet.tsx": LATER,
   "app/(dashboard)/people/[id]/_components/advance-sheet.tsx": LATER,
   "app/(dashboard)/sales/_components/order-sheet.tsx":
-    "An order once it's booked: change it, deliver it (weighed on the day) or delete it, and a new one with birds from several batches, behind the order flow's “Use the full form”. Still to become a flow (Phase 15.x).",
-  "app/(dashboard)/settings/_components/settings-form.tsx": LATER,
-  "app/(dashboard)/settings/brand/_components/brand-form.tsx": LATER,
-  "app/(dashboard)/settings/farms/_components/farms-manager.tsx": LATER,
-  "app/(dashboard)/settings/houses/_components/houses-manager.tsx": LATER,
-  "app/(dashboard)/settings/users/_components/team-manager.tsx": LATER,
+    "An order once it's booked: change it, deliver it (weighed on the day) or delete it, and a new one with birds from several batches, behind the order flow's “Use the full form”.",
   "app/(dashboard)/suppliers/_components/supplier-sheet.tsx": LATER,
-  "components/account/my-account.tsx": LATER,
-  "components/help/contact-form.tsx": LATER,
-  "components/help/write-back.tsx": LATER,
-  "components/two-step/security-view.tsx": LATER,
-  "components/two-step/setup.tsx": LATER,
-  "components/wallet/wallet-panel.tsx": LATER,
-  "components/wallet/withdraw-section.tsx": LATER,
+  "components/help/write-back.tsx":
+    "Writing back under a conversation with Fowlex: one box and Send, like a chat. It's one question already.",
+  "components/two-step/setup.tsx":
+    "A security step: proving a device with the browser's passkey prompt, or an authenticator app with its code. A flow adds nothing to it.",
+  "components/wallet/withdraw-section.tsx":
+    "Security steps around money leaving: a withdrawal needs the PIN and an emailed code each time, the bank account and the PIN the password and a code, and an owner's approval their own PIN and code. A flow adds nothing to them.",
 };
-/** How many there were when the list started (15.1): it may only go down. */
-const MOST = 42;
+/** How many there are now (42 when the list started, in 15.1): it may only go down. */
+const MOST = 27;
 
 const SRC = join(process.cwd(), "src");
 const ROOTS = [join(SRC, "app", "(dashboard)"), join(SRC, "components")];
@@ -116,6 +108,19 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/sales/_components/order-flow.tsx",
         "app/(dashboard)/invoices/_components/payments-panel.tsx",
         "app/(dashboard)/batches/[id]/_components/health-flow.tsx",
+        "app/(dashboard)/settings/_components/business-settings.tsx",
+        "app/(dashboard)/settings/brand/_components/brand-form.tsx",
+        "app/(dashboard)/settings/farms/_components/farm-flow.tsx",
+        "app/(dashboard)/settings/houses/_components/house-flow.tsx",
+        "app/(dashboard)/settings/users/_components/invite-flow.tsx",
+        "app/(dashboard)/hatchery/_components/incubator-flow.tsx",
+        "app/(dashboard)/expenses/categories/_components/categories-board.tsx",
+        "app/(dashboard)/expenses/check/_components/money-check.tsx",
+        "app/(dashboard)/expenses/_components/repeats-panel.tsx",
+        "components/account/my-account.tsx",
+        "components/help/contact-form.tsx",
+        "components/two-step/security-view.tsx",
+        "components/wallet/wallet-panel.tsx",
       ]),
     );
   });

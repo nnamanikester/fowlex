@@ -2,23 +2,44 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronLeft, Mail, MessageCircle, Paperclip, Send } from "lucide-react";
+import { ChevronLeft, Mail, MessageCircle, Send } from "lucide-react";
 
 import { useBusinessName, useSupportContacts } from "./help-menu";
-import { Field, FormAlert } from "@/components/auth";
-import { DrawnTick, Stagger } from "@/components/onboarding/motion";
-import { Button, LinkButton } from "@/components/ui/button";
+import {
+  ChoiceStep,
+  ConfirmSentence,
+  FlowBar,
+  FlowProgress,
+  FlowStep,
+  MoreDetail,
+  Question,
+  useFlow,
+} from "@/components/flow";
+import { DrawnTick } from "@/components/onboarding/motion";
+import { LinkButton } from "@/components/ui/button";
 import { FileDrop } from "@/components/ui/file-drop";
 import { Textarea } from "@/components/ui/input";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import { mailtoHref, whatsappHref } from "@/lib/help/contact-links";
 import { shrinkImage } from "@/lib/upload-client";
 import { useWorkspace } from "@/lib/workspace";
-import { cn } from "@/lib/utils";
 import { SUPPORT_TOPIC_KEYS, SUPPORT_TOPICS, type SupportTopic } from "@/lib/help/support-topics";
 
+const ORDER = ["topic", "message"] as const;
+
+/** The topic in the sentence: "Send Fowlex a message about something that isn't working." */
+const TOPIC_WORDS: Record<SupportTopic, string> = {
+  question: "a question about using Fowlex",
+  problem: "something that isn't working",
+  money: "money, payments or the wallet",
+  billing: "your Fowlex plan or bill",
+  idea: "an idea to make Fowlex better",
+  other: "something else",
+};
+
 /**
- * "Send us a message": what it's about (plain choices), the message, and a screenshot if it helps.
+ * "Send us a message", as a short flow (docs/flows.md): what it's about (plain choices, a tap), then
+ * the message with the sentence to confirm, a screenshot under "Add a screenshot" if it helps.
  * Who they are, the business, its plan and the page they came from go with it on their own, so
  * nobody has to explain. WhatsApp and email sit above it when Fowlex has set them.
  */
@@ -32,11 +53,12 @@ export function ContactForm({ from }: { from: string }) {
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
   const [sent, setSent] = React.useState<string | null>(null);
+  const [shotOpen, setShotOpen] = React.useState(false);
+  const flow = useFlow(ORDER);
   const error = (field: string) => (problem?.field === field ? problem.message : null);
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!topic) return setProblem({ message: "Choose what it's about.", field: "topic" });
+  const send = async () => {
+    if (!topic) return flow.go("topic");
     setBusy(true);
     setProblem(null);
     try {
@@ -63,7 +85,9 @@ export function ContactForm({ from }: { from: string }) {
       });
       setSent(thread.number);
     } catch (err) {
-      setProblem(asProblem(err));
+      const failure = asProblem(err);
+      setProblem(failure);
+      if (failure.field === "screenshot") setShotOpen(true);
     } finally {
       setBusy(false);
     }
@@ -140,78 +164,85 @@ export function ContactForm({ from }: { from: string }) {
         </div>
       )}
 
-      <form
-        noValidate
-        onSubmit={send}
-        className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6"
-        aria-label="Send us a message"
+      <section
+        aria-labelledby="send-us-a-message"
+        className="ob-scope space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6"
       >
-        <h2 className="text-lg font-bold text-fg-heading">Send us a message</h2>
-        {problem && !problem.field && <FormAlert title={problem.message} />}
-        <fieldset className="space-y-2" aria-describedby={error("topic") ? "topic-error" : undefined}>
-          <legend className="mb-2 text-sm font-semibold text-fg">What&apos;s it about?</legend>
-          <Stagger from={0} className="grid gap-2 sm:grid-cols-2">
-            {SUPPORT_TOPIC_KEYS.map((key) => (
-              <label
-                key={key}
-                className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-colors",
-                  topic === key
-                    ? "border-brand bg-brand-subtle text-brand-fg"
-                    : "border-line-strong bg-surface text-fg hover:bg-surface-subtle",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="topic"
-                  value={key}
-                  checked={topic === key}
-                  onChange={() => setTopic(key)}
-                  className="size-4 accent-[rgb(var(--brand))]"
+        <h2 id="send-us-a-message" className="text-lg font-bold text-fg-heading">
+          Send us a message
+        </h2>
+        <FlowProgress index={flow.index} count={ORDER.length} />
+        <FlowStep id={flow.at} order={ORDER}>
+          {flow.at === "topic" ? (
+            <Question title="What's it about?">
+              <ChoiceStep
+                options={SUPPORT_TOPIC_KEYS.map((key) => ({ value: key, title: SUPPORT_TOPICS[key] }))}
+                value={topic}
+                onChoose={(key) => {
+                  setTopic(key);
+                  setProblem(null);
+                  flow.go("message");
+                }}
+              />
+            </Question>
+          ) : (
+            <Question title="What happened?" hint="What were you trying to do, and what happened?">
+              <div className="space-y-5">
+                <label htmlFor="support-message" className="sr-only">
+                  Your message
+                </label>
+                <Textarea
+                  id="support-message"
+                  rows={6}
+                  autoFocus
+                  aria-invalid={error("message") ? true : undefined}
+                  value={message}
+                  onChange={(e) => {
+                    setProblem(null);
+                    setMessage(e.target.value);
+                  }}
+                  className="text-lg sm:text-lg"
                 />
-                {SUPPORT_TOPICS[key]}
-              </label>
-            ))}
-          </Stagger>
-          {error("topic") && (
-            <p id="topic-error" className="text-sm text-danger-fg">
-              {error("topic")}
-            </p>
+                {topic && (
+                  <ConfirmSentence>
+                    Send Fowlex a message about {TOPIC_WORDS[topic]}. We answer by email to {me.email}.
+                  </ConfirmSentence>
+                )}
+                <MoreDetail label="Add a screenshot" open={shotOpen} onOpenChange={setShotOpen}>
+                  <FileDrop
+                    files={files}
+                    onChange={(f) => setFiles(f.slice(-1))}
+                    label="Add a screenshot"
+                    hint="A picture, up to 5 MB"
+                    accept="image/*"
+                    maxSizeMB={5}
+                    multiple={false}
+                  />
+                </MoreDetail>
+                <p className="text-sm text-fg-subtle">
+                  We&apos;ll see who you are, your business, its plan{from ? " and the page you were on" : ""}, so you
+                  don&apos;t have to explain.
+                </p>
+              </div>
+            </Question>
           )}
-        </fieldset>
-        <Field
-          id="support-message"
-          label="Your message"
-          hint="What were you trying to do, and what happened?"
-          error={error("message")}
-        >
-          {(a11y) => <Textarea {...a11y} rows={6} value={message} onChange={(e) => setMessage(e.target.value)} />}
-        </Field>
-        <div className="space-y-1.5">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-            <Paperclip className="size-4 text-fg-subtle" aria-hidden />A screenshot{" "}
-            <span className="font-normal text-fg-subtle">(if it helps)</span>
-          </p>
-          <FileDrop
-            files={files}
-            onChange={(f) => setFiles(f.slice(-1))}
-            label="Add a screenshot"
-            hint="A picture, up to 5 MB"
-            accept="image/*"
-            maxSizeMB={5}
-            multiple={false}
-          />
-          {error("screenshot") && <p className="text-sm text-danger-fg">{error("screenshot")}</p>}
-        </div>
-        <p className="text-xs text-fg-subtle">
-          We&apos;ll see who you are, your business, its plan{from ? " and the page you were on" : ""}, so you
-          don&apos;t have to explain.
-        </p>
-        <Button type="submit" fullWidth loading={busy}>
-          <Send className="size-4" aria-hidden />
-          Send message
-        </Button>
-      </form>
+        </FlowStep>
+        <FlowBar
+          onBack={flow.back}
+          busy={busy}
+          problem={problem?.message}
+          primary={
+            flow.at === "message"
+              ? {
+                  label: "Send message",
+                  icon: <Send className="size-4" aria-hidden />,
+                  onClick: () => void send(),
+                  loading: busy,
+                }
+              : null
+          }
+        />
+      </section>
     </div>
   );
 }

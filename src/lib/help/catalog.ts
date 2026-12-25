@@ -60,6 +60,10 @@ export const HELP_SCREENS = {
   "sheet:pay-run": "Pay run (sheet)",
   "sheet:withdraw": "Withdraw (sheet)",
   "sheet:health": "Vaccines and medicine (sheet)",
+  "sheet:farm": "Add a farm (sheet)",
+  "sheet:house": "Add a house (sheet)",
+  "sheet:invite": "Invite someone (sheet)",
+  "sheet:top-up": "Top up the wallet (sheet)",
 } as const;
 
 export type HelpScreen = keyof typeof HELP_SCREENS;
