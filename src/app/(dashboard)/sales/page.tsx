@@ -112,6 +112,8 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
       batches={sellable(batches)}
       eggTrays={Math.max(0, Math.floor(trays))}
       chicksInStock={Math.max(0, chicks)}
+      prices={shop.prices}
+      trayPriceKobo={trayPrice}
       today={now}
       canWrite={canSell}
       top={
@@ -126,6 +128,11 @@ async function Sales({ searchParams }: Pick<PageProps<"/sales">, "searchParams">
             }))}
             prices={shop.prices}
             eggs={{ trays: Math.max(0, Math.floor(trays)), trayPriceKobo: trayPrice }}
+            chicks={Math.max(0, chicks)}
+            customers={customers
+              .filter((c) => c.status === "active" && !c.walkIn)
+              .map((c) => ({ id: c.id, name: c.name }))}
+            today={now}
             simulated={paystackMode() === "simulated"}
           />
         ) : undefined

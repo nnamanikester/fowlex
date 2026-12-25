@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Types } from "mongoose";
+
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { type CollectionView, collectByTransfer } from "@/lib/collections/service";
@@ -7,12 +9,14 @@ import { PRICINGS, type Pricing } from "@/lib/contracts/rules";
 import { walkInCustomer } from "@/lib/customers/service";
 import { today as lagosToday } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
-import { eggTraysInStock } from "@/lib/inventory/movements";
+import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
+import { invoiceTotals } from "@/lib/invoices/rules";
 import { getInvoice, type InvoiceView } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
 import { createOrder, deliverOrder, requestIdOf } from "@/lib/sales/service";
 import { findOrAddCustomer, sellable } from "@/lib/shop/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
+import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { SalesOrderModel } from "@/models/sales-order";
 
@@ -26,11 +30,13 @@ export type QuickSale = {
 };
 
 /**
- * Sells birds, trays of eggs or both over the counter in one go, to anyone: no customer needs
- * adding first. The birds come off the batches (the one chosen, or the oldest) and the trays off
- * the egg stock; the order is delivered and an invoice made and handed over at once; then it's
+ * Sells birds, trays of eggs, day-old chicks or birds and eggs over the counter in one go, to
+ * anyone: no customer needs adding first. The birds come off the batches (the one chosen, or the
+ * oldest), the trays off the egg stock and the chicks off the hatchery's; the order is delivered and
+ * an invoice made and handed over at once (with any delivery charge, discount and note); then it's
  * paid in cash, given a bank account to transfer to (paid by itself when the money lands), or left
- * to pay later. A phone or email finds or adds the customer; with neither, it's a walk-in.
+ * to pay later. A saved customer (`customerId`) is sold to by name; else a phone or email finds or
+ * adds one; with none of these, it's a walk-in.
  */
 export async function quickSale(
   actor: CurrentUser,
@@ -50,7 +56,10 @@ export async function quickSale(
   if (!count(birds)) throw new HttpError(400, "invalid_sale", "Enter how many birds.", "birds");
   const trays = input.trays ?? 0;
   if (!count(trays)) throw new HttpError(400, "invalid_sale", "Enter how many trays, as a whole number.", "trays");
-  if (!birds && !trays) throw new HttpError(400, "invalid_sale", "Enter how many birds or trays.", "birds");
+  const chicks = input.chicks ?? 0;
+  if (!count(chicks)) throw new HttpError(400, "invalid_sale", "Enter how many chicks, as a whole number.", "chicks");
+  if (!birds && !trays && !chicks)
+    throw new HttpError(400, "invalid_sale", "Enter how many birds, trays or chicks.", "birds");
   const pricing = (input.pricing ?? "perBird") as Pricing;
   if (birds && !PRICINGS.includes(pricing))
     throw new HttpError(400, "invalid_sale", "Choose per kg or per bird.", "pricing");
@@ -60,6 +69,17 @@ export async function quickSale(
   const trayPrice = input.trayPriceKobo;
   if (trays && (typeof trayPrice !== "number" || !Number.isInteger(trayPrice) || trayPrice < 1))
     throw new HttpError(400, "invalid_sale", "Enter the price a tray.", "trayPriceKobo");
+  const chickPrice = input.chickPriceKobo;
+  if (chicks && (typeof chickPrice !== "number" || !Number.isInteger(chickPrice) || chickPrice < 1))
+    throw new HttpError(400, "invalid_sale", "Enter the price a chick.", "chickPriceKobo");
+  const money = (v: unknown, field: string, words: string) => {
+    const kobo = v ?? 0;
+    if (typeof kobo !== "number" || !Number.isInteger(kobo) || kobo < 0 || kobo > 100_000_000_000)
+      throw new HttpError(400, "invalid_sale", words, field);
+    return kobo;
+  };
+  const deliveryKobo = money(input.deliveryKobo, "deliveryKobo", "Enter the delivery charge, or leave it empty.");
+  const discountKobo = money(input.discountKobo, "discountKobo", "Enter the discount, or leave it empty.");
   const grams = input.weightGrams ?? 0;
   if (typeof grams !== "number" || !Number.isInteger(grams) || grams < 0)
     throw new HttpError(400, "invalid_sale", "Enter their weight in kg.", "weightGrams");
@@ -67,6 +87,7 @@ export async function quickSale(
   if (!PAID_BY.includes(paidBy)) throw new HttpError(400, "invalid_sale", "Choose how they pay.", "paidBy");
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const name = text(input.name, 80);
+  const note = text(input.notes, 500);
   const email = text(input.email, 200).toLowerCase();
   const phoneText = text(input.phone, 30);
   const phone = phoneText ? normalisePhone(phoneText) : null;
@@ -96,6 +117,26 @@ export async function quickSale(
         : "There are no eggs in stock to sell.",
       "trays",
     );
+  const hatched = chicks ? await chicksInStock(actor.farmId) : 0;
+  if (chicks > hatched)
+    throw new HttpError(
+      409,
+      "not_enough_chicks",
+      hatched > 0
+        ? `There are ${hatched.toLocaleString("en-NG")} day-old chicks in stock.`
+        : "There are no day-old chicks in stock to sell.",
+      "chicks",
+    );
+  // A saved customer, chosen by name: theirs while they're on the list.
+  const chosen =
+    typeof input.customerId === "string" && input.customerId
+      ? await CustomerModel.findOne(
+          { _id: Types.ObjectId.isValid(input.customerId) ? input.customerId : null, businessId: actor.businessId },
+          { status: 1 },
+        ).lean()
+      : null;
+  if (input.customerId && (!chosen || chosen.status !== "active"))
+    throw new HttpError(404, "not_found", "That customer isn't on the list any more.", "customerId");
   let left = birds;
   const take: { batchId: string; birds: number }[] = [];
   for (const b of batches) {
@@ -105,8 +146,9 @@ export async function quickSale(
     left -= n;
   }
 
-  const customer =
-    phone || email
+  const customer = chosen
+    ? chosen
+    : phone || email
       ? await findOrAddCustomer(actor.businessId, {
           name: name || "Customer",
           phone: phone ?? "",
@@ -136,8 +178,9 @@ export async function quickSale(
     deliveryDate: today,
     lines,
     eggLines: trays ? [{ trays, priceKobo: trayPrice as number }] : [],
-    deliveryKobo: 0,
-    notes: name && !phone && !email ? `Sold to ${name}` : "Sold over the counter",
+    chickLines: chicks ? [{ chicks, priceKobo: chickPrice as number }] : [],
+    deliveryKobo,
+    notes: note || (name && !phone && !email && !chosen ? `Sold to ${name}` : "Sold over the counter"),
     confirm: true,
     requestId: rid ?? undefined,
   });
@@ -146,20 +189,29 @@ export async function quickSale(
     {
       $set: {
         contact:
-          name || phone || email
+          !chosen && (name || phone || email)
             ? { name, phone: phone ?? "", email, business: "", delivery: false, address: "" }
             : null,
       },
     },
   );
   const delivered = await deliverOrder(actor, order.id, { confirm: true }, order.version, today);
-  // The order made its invoice; delivering it brought it up to date.
-  const made = (await getInvoice(actor.businessId, delivered.invoiceId!, today))!;
-  // Handed over in person: it's issued, whether or not there's an email to send it to.
+  // The order made its invoice; delivering it brought it up to date. A discount comes off it
+  // (never more than it), and handed over in person, it's issued, whether or not there's an email.
+  const draft = (await InvoiceModel.findOne({ _id: delivered.invoiceId, businessId: actor.businessId }).lean())!;
+  const off = Math.min(discountKobo, draft.subtotalKobo);
   await InvoiceModel.updateOne(
-    { _id: made.id, state: "draft" },
-    { $set: { state: "sent", sentAt: new Date(), sentTo: "" } },
+    { _id: draft._id, state: "draft" },
+    {
+      $set: {
+        state: "sent",
+        sentAt: new Date(),
+        sentTo: "",
+        ...(off > 0 && invoiceTotals(draft.lines, off, draft.vatRateBps ?? null)),
+      },
+    },
   );
+  const made = (await getInvoice(actor.businessId, String(draft._id), today))!;
 
   let collection: CollectionView | null = null;
   if (paidBy === "cash")
