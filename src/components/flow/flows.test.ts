@@ -41,9 +41,8 @@ const STILL_FORMS: Record<string, string> = {
   "app/(dashboard)/invoices/_components/payments-panel.tsx": LATER,
   "app/(dashboard)/log/_components/log-form.tsx":
     "The daily log's full form, a link away to change a day or log more detail. Still to become a flow (Phase 15.x).",
-  "app/(dashboard)/payroll/_components/run-detail.tsx": LATER,
-  "app/(dashboard)/people/_components/employee-sheet.tsx": LATER,
-  "app/(dashboard)/people/[id]/_components/advance-sheet.tsx": LATER,
+  "app/(dashboard)/people/_components/employee-sheet.tsx":
+    "Changing someone already added: every detail at once, marking them as left, giving them a Fowlex login. Adding someone is the flow (add-person-flow.tsx).",
   "app/(dashboard)/sales/_components/order-sheet.tsx": LATER,
   "app/(dashboard)/sales/_components/sell-now-sheet.tsx": LATER,
   "app/(dashboard)/settings/_components/settings-form.tsx": LATER,
@@ -112,6 +111,10 @@ describe("data entry in the business app", () => {
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
         "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/people/_components/add-person-flow.tsx",
+        "app/(dashboard)/people/[id]/_components/advance-flow.tsx",
+        "app/(dashboard)/payroll/_components/pay-run-flow.tsx",
+        "app/(dashboard)/payroll/_components/change-pay-flow.tsx",
       ]),
     );
   });

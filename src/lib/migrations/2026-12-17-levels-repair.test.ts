@@ -62,6 +62,7 @@ describe("the levels repair", () => {
       "2027-01-01-business-health",
       "2027-01-02-today-guide",
       "2027-01-03-log-guides",
+      "2027-01-07-people-guides",
     ]);
   });
 

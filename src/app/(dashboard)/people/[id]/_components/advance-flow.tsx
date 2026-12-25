@@ -1,0 +1,307 @@
+"use client";
+
+import * as React from "react";
+import { Banknote, CircleCheck, Landmark, Send } from "lucide-react";
+
+import {
+  AmountStep,
+  ChoiceStep,
+  ConfirmSentence,
+  FlowBar,
+  FlowSheet,
+  MoreDetail,
+  nextAction,
+  type Option,
+  Question,
+  useFlow,
+} from "@/components/flow";
+import { Field } from "@/components/auth";
+import { HelpLink } from "@/components/help/help-link";
+import { Input } from "@/components/ui/input";
+import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { naira } from "@/lib/flows/words";
+import {
+  type AdvanceInput,
+  type AdvancePayment,
+  monthName,
+  nextPeriod,
+  validateAdvance,
+} from "@/lib/people/advance-rules";
+import type { AdvanceView } from "@/lib/people/advances";
+import { ADVANCE_STEPS, type AdvanceStep, advanceSentence, backWords, SPREADS, spreadWords } from "@/lib/people/flow";
+import type { EmployeeView } from "@/lib/people/service";
+import { maskAccount } from "@/lib/suppliers/rules";
+
+/** How the last advance was handed over, kept on this phone to choose it next time. */
+const METHOD_KEY = "fowlex.advance.method";
+const read = () => {
+  try {
+    return window.localStorage.getItem(METHOD_KEY);
+  } catch {
+    return null;
+  }
+};
+const keep = (value: string) => {
+  try {
+    window.localStorage.setItem(METHOD_KEY, value);
+  } catch {
+    // Private browsing: it's only a convenience.
+  }
+};
+
+/** Which field each question answers; the others (the day, what for) are "More detail". */
+const ASKED: Partial<Record<keyof AdvanceInput, AdvanceStep>> = {
+  amountKobo: "amount",
+  months: "months",
+  firstPeriod: "from",
+};
+
+/**
+ * Money given ahead of pay, one question a screen (docs/flows.md): how much, how they got it,
+ * over how many months it comes back, and from which month's pay; then the sentence. Who is the
+ * person whose page it's on. The day (today unless changed) and what it was for are "More
+ * detail". Sending it through Paystack (offered only with a checked bank account, online payments
+ * and the right to pay) saves it and goes on to the wallet's pay step, as before.
+ */
+export function AdvanceFlow({
+  employee,
+  today,
+  canSend,
+  onClose,
+  onSaved,
+}: {
+  employee: EmployeeView;
+  today: string;
+  /** Paystack from the wallet can be offered (online payments, and allowed to pay). */
+  canSend: boolean;
+  onClose: () => void;
+  onSaved: (advance: AdvanceView) => void;
+}) {
+  const thisMonth = today.slice(0, 7);
+  const first = employee.name.split(" ")[0];
+  const [v, setV] = React.useState<AdvanceInput>({
+    employeeId: employee.id,
+    date: today,
+    amountKobo: Number.NaN,
+    months: 1,
+    firstPeriod: thisMonth,
+    reason: "",
+  });
+  const set = <K extends keyof AdvanceInput>(k: K, value: AdvanceInput[K]) => setV((d) => ({ ...d, [k]: value }));
+  const sendable = canSend && !!employee.bank;
+  const [usual] = React.useState(() => {
+    const kept = read();
+    return kept === "cash" || kept === "transfer" ? (kept as AdvancePayment) : null;
+  });
+  const [paidBy, setPaidBy] = React.useState<AdvancePayment | null>(usual);
+  const [monthsChosen, setMonthsChosen] = React.useState(false);
+  const [fromChosen, setFromChosen] = React.useState(false);
+  const [detail, setDetail] = React.useState(false);
+  const [tried, setTried] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [failure, setFailure] = React.useState<AuthError | null>(null);
+
+  const flow = useFlow(ADVANCE_STEPS);
+  const go = (step: AdvanceStep) => {
+    setTried(false);
+    setFailure(null);
+    flow.go(step);
+  };
+  const back = flow.back
+    ? () => {
+        setTried(false);
+        setFailure(null);
+        flow.back!();
+      }
+    : null;
+
+  const errors = validateAdvance(v, { today });
+  const amount = Number.isFinite(v.amountKobo) ? v.amountKobo : 0;
+  const next = () => {
+    setTried(true);
+    if (flow.at === "amount" && errors.amountKobo) return;
+    go(ADVANCE_STEPS[flow.index + 1]);
+  };
+
+  const save = async () => {
+    setTried(true);
+    setFailure(null);
+    if (!paidBy) return go("how");
+    const wrong = (Object.keys(errors) as (keyof AdvanceInput)[]).find((f) => !ASKED[f]);
+    if (wrong) return setDetail(true);
+    const asked = (Object.keys(errors) as (keyof AdvanceInput)[]).map((f) => ASKED[f]).find(Boolean);
+    if (asked) return go(asked);
+    setBusy(true);
+    try {
+      const advance = await apiRequest<AdvanceView>("/api/advances", "POST", { ...v, reason: v.reason.trim(), paidBy });
+      if (paidBy !== "paystack") keep(paidBy);
+      onSaved(advance);
+    } catch (e) {
+      const problem = asProblem(e);
+      const step =
+        problem.field === "paidBy" ? "how" : problem.field ? ASKED[problem.field as keyof AdvanceInput] : undefined;
+      if (step) go(step);
+      else if (problem.field) setDetail(true);
+      setFailure(problem);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ways: Option<AdvancePayment>[] = [
+    ...(sendable && employee.bank
+      ? [
+          {
+            value: "paystack" as const,
+            title: "Send it now with Paystack",
+            detail: `From the wallet to ${employee.bank.accountName}, ${employee.bank.bankName} ${maskAccount(employee.bank.accountNumber)}. You confirm next.`,
+            icon: <Send aria-hidden />,
+          },
+        ]
+      : []),
+    { value: "cash", title: "Cash", detail: "Already handed over", icon: <Banknote aria-hidden /> },
+    {
+      value: "transfer",
+      title: "Transfer",
+      detail: "Already sent from your own bank app",
+      icon: <Landmark aria-hidden />,
+    },
+  ];
+
+  const later = nextPeriod(thisMonth);
+  const show = (f: keyof AdvanceInput) => (failure?.field === f ? failure.message : tried ? errors[f] : undefined);
+  const problem =
+    failure?.message ??
+    (tried
+      ? flow.at === "amount"
+        ? errors.amountKobo
+        : flow.at === "confirm"
+          ? Object.entries(errors).find(([f]) => !ASKED[f as keyof AdvanceInput])?.[1]
+          : undefined
+      : undefined);
+  const primary =
+    flow.at === "confirm"
+      ? {
+          label: paidBy === "paystack" ? `Next: send ${naira(amount)}` : "Save",
+          onClick: () => void save(),
+          loading: busy,
+          icon: paidBy === "paystack" ? <Send /> : <CircleCheck />,
+        }
+      : flow.at === "amount" ||
+          (flow.at === "how" && paidBy) ||
+          (flow.at === "months" && monthsChosen) ||
+          (flow.at === "from" && fromChosen)
+        ? nextAction(next)
+        : null;
+
+  return (
+    <FlowSheet
+      title="Give an advance"
+      help={<HelpLink screen="sheet:advance" />}
+      onClose={() => !busy && onClose()}
+      index={flow.index}
+      count={ADVANCE_STEPS.length}
+      step={flow.at}
+      order={ADVANCE_STEPS}
+      bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
+    >
+      {flow.at === "amount" && (
+        <Question title={`How much is ${first}'s advance?`} hint="It comes back out of their pay.">
+          <AmountStep
+            id="amountKobo"
+            label="How much"
+            value={amount || null}
+            onChange={(k) => set("amountKobo", k ?? Number.NaN)}
+            invalid={tried && !!errors.amountKobo}
+          />
+        </Question>
+      )}
+
+      {flow.at === "how" && (
+        <Question title={`How did ${first} get it?`}>
+          <ChoiceStep
+            options={ways}
+            value={paidBy}
+            usual={usual}
+            onChoose={(m) => {
+              setPaidBy(m);
+              go("months");
+            }}
+          />
+        </Question>
+      )}
+
+      {flow.at === "months" && (
+        <Question title="Paid back over how many months?">
+          <ChoiceStep
+            options={SPREADS.map((m) => ({
+              value: String(m),
+              title: m === 1 ? "1 month" : `${m} months`,
+              detail: amount ? backWords(amount, m) : undefined,
+            }))}
+            value={monthsChosen ? String(v.months) : null}
+            onChoose={(m) => {
+              set("months", Number(m));
+              setMonthsChosen(true);
+              go("from");
+            }}
+          />
+        </Question>
+      )}
+
+      {flow.at === "from" && (
+        <Question title="From which month's pay?">
+          <ChoiceStep
+            options={[thisMonth, later].map((p) => ({
+              value: p,
+              title: `${monthName(p).split(" ")[0]}'s pay`,
+              detail: v.months === 1 ? undefined : spreadWords(p, v.months).replace(/^each month's pay, /, "From "),
+            }))}
+            value={fromChosen ? v.firstPeriod : null}
+            onChoose={(p) => {
+              set("firstPeriod", p);
+              setFromChosen(true);
+              go("confirm");
+            }}
+          />
+        </Question>
+      )}
+
+      {flow.at === "confirm" && paidBy && (
+        <Question title="Is this right?">
+          <div className="space-y-4">
+            <ConfirmSentence>
+              {advanceSentence({ ...v, name: employee.name, amountKobo: amount, paidBy, today })}
+            </ConfirmSentence>
+            <MoreDetail label="More detail: the day, what it's for" open={detail} onOpenChange={setDetail}>
+              {paidBy !== "paystack" && (
+                <Field id="date" label="Given on" error={show("date")}>
+                  {(a11y) => (
+                    <Input
+                      {...a11y}
+                      type="date"
+                      value={v.date}
+                      max={today}
+                      onChange={(e) => set("date", e.target.value)}
+                    />
+                  )}
+                </Field>
+              )}
+              <Field id="reason" label="What it's for" error={show("reason")} hint="Optional">
+                {(a11y) => (
+                  <Input
+                    {...a11y}
+                    value={v.reason}
+                    maxLength={200}
+                    placeholder="School fees"
+                    onChange={(e) => set("reason", e.target.value)}
+                  />
+                )}
+              </Field>
+            </MoreDetail>
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
+  );
+}

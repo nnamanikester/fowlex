@@ -13,21 +13,22 @@ import { getRun } from "@/lib/payroll/service";
 
 export const metadata: Metadata = { title: "Pay" };
 
-export default function RunPage({ params }: PageProps<"/payroll/[id]">) {
+export default function RunPage({ params, searchParams }: PageProps<"/payroll/[id]">) {
   return (
     <RequirePermission permission="payroll.read">
       <RequireFeature feature="payroll">
         <Suspense fallback={<PageSkeleton />}>
-          <Run params={params} />
+          <Run params={params} searchParams={searchParams} />
         </Suspense>
       </RequireFeature>
     </RequirePermission>
   );
 }
 
-async function Run({ params }: Pick<PageProps<"/payroll/[id]">, "params">) {
+async function Run({ params, searchParams }: Pick<PageProps<"/payroll/[id]">, "params" | "searchParams">) {
   const user = await requireUser();
   const { id } = await params;
+  const { pay } = await searchParams;
   const run = await getRun(user.businessId, id);
   if (!run) notFound();
   const showMoney = can(user.role, "expense.read");
@@ -51,6 +52,7 @@ async function Run({ params }: Pick<PageProps<"/payroll/[id]">, "params">) {
       canApprove={can(user.role, "payroll.run")}
       canPay={can(user.role, "payout.send")}
       canMarkPaid={can(user.role, "expense.write")}
+      ask={pay === "1"}
     />
   );
 }

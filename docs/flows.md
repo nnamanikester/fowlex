@@ -71,6 +71,33 @@ The list only shrinks; one that becomes a flow must come off it.
   hatchery, a receipt photo, notes, repeats monthly. The full form (`spend-sheet.tsx`) is still
   there for several items at once, delivery, a new item, a bank account typed in, and equipment.
 
+- **People and pay** (15.7; `people/_components/add-person-flow.tsx`,
+  `people/[id]/_components/advance-flow.tsx`, `payroll/_components/pay-run-flow.tsx` and
+  `change-pay-flow.tsx`; the order and words in `src/lib/people/flow.ts` and `src/lib/payroll/flow.ts`):
+  - **Add someone**: their name, their job (a tap for Farm hand, Supervisor, Security, Driver or
+    Cleaner, or typed; may be skipped), their pay (the amount, and a month, a day or a batch, with the
+    batches a per-batch worker looks after on the same screen), their phone (or "No phone, next"),
+    then the sentence ("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
+    "Add Ade". "More detail": the bank account for their pay, email, the day they started (today
+    unless changed), address, next of kin and notes. Changing someone later, marking them as left and
+    giving them a login stay on the person's page (`employee-sheet.tsx`).
+  - **Give an advance** (from the person's page, so who is known): how much, how they got it (Cash
+    or Transfer, the last one marked; "Send it now with Paystack" only with their checked bank
+    account, online payments and the right to pay, which goes on to the wallet's pay step as
+    before), over how many months (1, 2, 3 or 6, each with what comes off a month), from which
+    month's pay (this month's or next), then the sentence. The day and what it's for are "More detail".
+  - **The month's pay**: "Work out December's pay" opens it straight away; on a month not yet
+    approved, "Pay everyone" does. "Pay everyone as usual?" shows each person's pay and the total;
+    Yes goes to the sentence ("Approve December's pay: ₦80,000 to 2 people. ₦10,000 of advances
+    taken back. Bola is paid in cash: no bank account.") and Approve: two taps. No asks whose pay is
+    different, one person at a time (`ChangePayFlow`: a bonus, something taken off with what for,
+    not paid this month, or back to as worked out; saved on the month at once), then "That's
+    everyone, next". With online payments and the right to pay, the last step sends it from the
+    wallet: who gets what, the charges and the wallet (`payRunPreview`), and Send; nothing is sent
+    before. An approved month's "Pay everyone through Paystack" opens that step alone. Tapping a
+    person on a month not yet approved opens their `ChangePayFlow`.
+  - Attendance stays the tap grid it was.
+
 ## Bulk purchases: attaching stock to an expense
 
 A farm often buys drugs, vaccines and the rest together: "₦10,000 of medication". When the logs
