@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PaymentsList } from "./payments-panel";
+import { PaymentFlow, PaymentsList } from "./payments-panel";
 import type { InvoiceView } from "@/lib/invoices/service";
 import type { PaymentView } from "@/lib/payments/service";
 
@@ -72,5 +72,66 @@ describe("an invoice's payments", () => {
     render(<PaymentsList invoice={INVOICE} canPay={false} onChanged={vi.fn()} />);
     expect((await screen.findByRole("alert")).textContent).toContain("Payments didn't load.");
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  });
+});
+
+describe("recording a payment, one question at a time", () => {
+  const OWING = { id: "i2", number: "INV-2026-0012", balanceKobo: 3_400_000 } as InvoiceView;
+  let sent: Record<string, unknown>[] = [];
+  function payServer() {
+    sent = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sent.push(body);
+        return new Response(JSON.stringify({ id: "p1", ...body }), { status: 201 });
+      }),
+    );
+  }
+  const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("records the full balance in two taps: how it came, then Save; never Paystack", async () => {
+    payServer();
+    window.localStorage.clear();
+    const onSaved = vi.fn();
+    render(<PaymentFlow invoice={OWING} today="2026-12-07" onClose={vi.fn()} onSaved={onSaved} />);
+    expect(screen.getByRole("heading", { name: "How did the ₦34,000 come?" })).toBeTruthy();
+    // Paystack payments land by themselves: never offered here.
+    expect(screen.queryByRole("button", { name: /Paystack/ })).toBeNull();
+    tap(/^Bank transfer/);
+    expect(screen.getByText("INV-2026-0012: ₦34,000 paid by transfer today. It's paid in full.")).toBeTruthy();
+    tap(/^Save ₦34,000/);
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith("₦34,000 recorded: INV-2026-0012 is paid in full."));
+    // What the old form sent for the same payment.
+    expect(sent).toEqual([{ amountKobo: 3_400_000, method: "bank-transfer", date: "2026-12-07", reference: "" }]);
+    // Next time a transfer is the usual way.
+    cleanup();
+    render(<PaymentFlow invoice={OWING} today="2026-12-07" onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^Bank transfer/ }).textContent).toContain("Usually this");
+  });
+
+  it("records part of it, with the day and the reference under More detail", async () => {
+    payServer();
+    const onSaved = vi.fn();
+    render(<PaymentFlow invoice={OWING} today="2026-12-07" onClose={vi.fn()} onSaved={onSaved} />);
+    tap("They paid only part of it");
+    expect(screen.getByRole("heading", { name: "How did they pay?" })).toBeTruthy();
+    tap(/^Cash/);
+    expect(screen.getByRole("heading", { name: "How much did they pay?" })).toBeTruthy();
+    tap(/^Next/);
+    expect(screen.getByRole("alert").textContent).toBe("Type how much they paid.");
+    fireEvent.change(screen.getByLabelText("Amount paid"), { target: { value: "40000" } });
+    tap(/^Next/);
+    expect(screen.getByRole("alert").textContent).toBe("Only ₦34,000 is left to pay.");
+    fireEvent.change(screen.getByLabelText("Amount paid"), { target: { value: "10000" } });
+    tap(/^Next/);
+    tap(/More detail/);
+    fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-12-05" } });
+    fireEvent.change(screen.getByLabelText(/^Reference/), { target: { value: "R-77" } });
+    expect(screen.getByText("INV-2026-0012: ₦10,000 paid in cash on 5 Dec. ₦24,000 will be left to pay.")).toBeTruthy();
+    tap(/^Save ₦10,000/);
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith("₦10,000 recorded: ₦24,000 left on INV-2026-0012."));
+    expect(sent[0]).toEqual({ amountKobo: 1_000_000, method: "cash", date: "2026-12-05", reference: "R-77" });
   });
 });
