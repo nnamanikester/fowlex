@@ -31,7 +31,6 @@ import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { expenseInsights } from "@/lib/expenses/insights";
 import { delta } from "@/lib/analytics/change";
 import { type PeriodRange } from "@/lib/analytics/period";
-import { Figure } from "../../reports/_components/reports-board";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
@@ -254,8 +253,7 @@ function Analytics({
         <MetricCard
           label="Spent"
           icon={<Receipt />}
-          value={<Figure kobo={i.spentKobo} />}
-          valueText={formatNaira(i.spentKobo)}
+          value={formatNaira(i.spentKobo)}
           delta={delta(i.spentKobo, i.previousKobo)}
           invert
           comparedTo={vs}
@@ -267,8 +265,7 @@ function Analytics({
         <MetricCard
           label="Owed"
           icon={<Wallet />}
-          value={<Figure kobo={i.owedKobo} />}
-          valueText={formatNaira(i.owedKobo)}
+          value={formatNaira(i.owedKobo)}
           hint={`${n(i.owedCount)} not paid yet${i.sendingKobo ? `, ${formatNaira(i.sendingKobo)} on its way` : ""}`}
           href="/expenses?view=list"
           action="Open the expense list"
@@ -276,8 +273,7 @@ function Analytics({
         <MetricCard
           label="At this pace"
           icon={<TrendingUp />}
-          value={<Figure kobo={i.monthProjectedKobo} />}
-          valueText={formatNaira(i.monthProjectedKobo)}
+          value={formatNaira(i.monthProjectedKobo)}
           delta={delta(i.monthProjectedKobo, i.lastMonthKobo)}
           invert
           comparedTo="vs last month"
@@ -288,8 +284,7 @@ function Analytics({
         <MetricCard
           label="Awaiting approval"
           icon={<Clock />}
-          value={<Figure kobo={i.waitingKobo} />}
-          valueText={formatNaira(i.waitingKobo)}
+          value={formatNaira(i.waitingKobo)}
           hint={i.waitingCount ? `${n(i.waitingCount)} not in the totals until approved` : "Nothing waiting"}
           href="/expenses?view=list"
           action="Open the expense list"

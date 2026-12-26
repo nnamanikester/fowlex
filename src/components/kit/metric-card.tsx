@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from "lucide-react";
 
 import { Sparkline } from "./sparkline";
+import { FIGURE_TYPE, figureStyle } from "./stat-card";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,9 +80,11 @@ export function MetricCard({
       </div>
       <p
         className={cn(
-          "mt-3 truncate text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums text-fg-heading",
-          dense && "max-sm:mt-1.5 max-sm:text-xl",
+          "mt-3 font-extrabold leading-tight tracking-tight tabular-nums text-fg-heading",
+          FIGURE_TYPE.metric,
+          dense && cn("max-sm:mt-1.5", FIGURE_TYPE.dense),
         )}
+        style={figureStyle(value)}
       >
         {value}
       </p>
@@ -114,7 +117,8 @@ export function MetricCard({
   );
   // As tall as the tallest card in its row, so a row reads as one.
   const frame = cn(
-    "relative flex h-full min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card",
+    // A size container: its figure shrinks to fit it (FIGURE_TYPE).
+    "relative flex h-full min-w-0 flex-col rounded-xl border bg-surface p-5 shadow-card [container-type:inline-size]",
     dense && "max-sm:p-3.5",
   );
   if (!href) return <div className={cn(frame, "border-line")}>{body}</div>;

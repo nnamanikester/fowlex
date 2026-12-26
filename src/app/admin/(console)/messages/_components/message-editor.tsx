@@ -296,7 +296,8 @@ export function MessageEditor({ id }: { id: string | null }) {
       {problem && !problem.field && <FormAlert title={problem.message} />}
       {ended && <FormAlert title="It has ended, so it can't change. Duplicate it to send it again." />}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      {/* One column that can shrink on a phone: the 390px phone preview mustn't widen the page. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <fieldset disabled={ended} className="min-w-0 space-y-6">
           <Section title="What it says">
             <Segmented
@@ -427,6 +428,8 @@ export function MessageEditor({ id }: { id: string | null }) {
           <Section title="Who it's for">
             <Segmented
               label="Businesses"
+              // Four choices are wider than a phone's card: they scroll inside it rather than past it.
+              className="max-w-full overflow-x-auto"
               value={draft.audience.kind}
               onChange={(kind) => set("audience", { ...draft.audience, kind })}
               options={[
@@ -529,7 +532,7 @@ export function MessageEditor({ id }: { id: string | null }) {
           </Section>
         </fieldset>
 
-        <div className="xl:sticky xl:top-20 xl:self-start">
+        <div className="min-w-0 xl:sticky xl:top-20 xl:self-start">
           <MessagePreview message={{ ...draft, slides: draft.slides }} email={draft.email} />
         </div>
       </div>

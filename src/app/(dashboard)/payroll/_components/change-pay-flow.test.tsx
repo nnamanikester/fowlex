@@ -61,6 +61,16 @@ function show(line: RunLine = LINE) {
 }
 
 describe("changing one person's pay", () => {
+  it("says what comes off in lower case mid-sentence, and keeps its capital where it starts a line", () => {
+    show({ ...LINE, deductionKobo: 250_000, deductionNote: "Broken feeder" });
+    // The choice's detail is one sentence: the reason sits in the middle of it.
+    expect(screen.getByText("₦2,500 for broken feeder now")).toBeTruthy();
+    tap(/Change what comes off/);
+    tap(/Next|Continue/);
+    // On its own line, as a label, it starts with its capital.
+    expect(screen.getByText("Broken feeder", { selector: "dt" })).toBeTruthy();
+  });
+
   it("takes something off only with what it's for, and shows how the pay comes out", async () => {
     const calls = show();
     expect(screen.getByRole("heading", { name: "What's different for Musa this month?" })).toBeTruthy();

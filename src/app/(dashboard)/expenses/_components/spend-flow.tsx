@@ -41,7 +41,8 @@ import { type AuthError, asProblem } from "@/lib/auth/client";
 import { type CategoryView, SYSTEM_CATEGORIES } from "@/lib/expenses/categories";
 import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
-import { dayWords, naira } from "@/lib/flows/words";
+import { dayWords } from "@/lib/flows/words";
+import { formatNaira } from "@/lib/money";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
 import { sendOrKeep } from "@/lib/offline/outbox";
@@ -228,10 +229,11 @@ export function SpendFlow({
   const categoryName = choosable.find((c) => c.key === category)?.name ?? "";
   const what = item ? `${amountOf(count, item.unit as Unit)} of ${item.name}` : "";
   const to = supplier?.name ?? payee.trim();
+  const cost = formatNaira(costKobo ?? 0);
   const sentence =
     kind === "stock"
-      ? `Bought ${what}${to ? ` from ${to}` : ""} for ${naira(costKobo ?? 0)} on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`
-      : `Spent ${naira(costKobo ?? 0)} on ${(description.trim() || categoryName).replace(/^./, (c) => c.toLowerCase())}${to ? `, paid to ${to}` : ""}, on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`;
+      ? `Bought ${what}${to ? ` from ${to}` : ""} for ${cost} on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`
+      : `Spent ${cost} on ${(description.trim() || categoryName).replace(/^./, (c) => c.toLowerCase())}${to ? `, paid to ${to}` : ""}, on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`;
 
   const blocker: Partial<Record<Step, string>> = {
     count: count > 0 ? undefined : "Say how many were bought.",
@@ -281,7 +283,7 @@ export function SpendFlow({
       };
       const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, {
         requestId,
-        label: `Spent ${naira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
+        label: `Spent ${formatNaira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
       });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
       if (kind === "running" && category) keep(CATEGORY_KEY, category);
@@ -315,7 +317,7 @@ export function SpendFlow({
   const primary =
     flow.at === "confirm"
       ? {
-          label: paid === "paystack" ? `Next: pay ${naira(costKobo ?? 0)}` : paid === "later" ? "Save as owed" : "Save",
+          label: paid === "paystack" ? `Next: pay ${cost}` : paid === "later" ? "Save as owed" : "Save",
           onClick: () => void save(),
           loading: busy,
           icon: paid === "paystack" ? <Send /> : <CircleCheck />,
@@ -382,7 +384,7 @@ export function SpendFlow({
               ...active.map((i) => ({
                 id: i.id,
                 title: i.name,
-                detail: i.lastBought ? `Last ${naira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
+                detail: i.lastBought ? `Last ${formatNaira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
               })),
               { id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" },
             ]}
