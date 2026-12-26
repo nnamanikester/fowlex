@@ -195,7 +195,7 @@ The list only shrinks; one that becomes a flow must come off it.
   - **Add someone**: their name, their job (a tap for Farm hand, Supervisor, Security, Driver or
     Cleaner, or typed; may be skipped), their pay (the amount, and a month, a day or a batch, with the
     batches a per-batch worker looks after on the same screen), their phone (or "No phone, next"),
-    then the sentence ("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
+    then the sentence ("Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
     "Add Ade". "More detail": the bank account for their pay, email, the day they started (today
     unless changed), address, next of kin and notes. Changing someone later, marking them as left and
     giving them a login stay on the person's page (`employee-sheet.tsx`).

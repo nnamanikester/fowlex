@@ -200,7 +200,7 @@ describe("an advance for someone new", () => {
     fireEvent.change(screen.getByLabelText(/pay/i), { target: { value: "50000" } });
     tap(/^Next/);
     // No phone question here: straight to the sentence.
-    expect(screen.getByText(/^Add Musa Ali, a security, on ₦50,000 a month\./)).toBeTruthy();
+    expect(screen.getByText(/^Add Musa Ali as security, on ₦50,000 a month\./)).toBeTruthy();
     tap("Add Musa");
 
     await waitFor(() => expect(heading("How much is Musa's advance?")).toBeTruthy());

@@ -17,13 +17,14 @@ export type AdvanceStep = (typeof ADVANCE_STEPS)[number];
 /** Paid back over these many months, a tap each. */
 export const SPREADS = [1, 2, 3, 6] as const;
 
-const article = (job: string) => (/^[aeiou]/i.test(job) ? "an" : "a");
-
-/** "Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567." */
+/**
+ * "Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567." The job follows "as", so it
+ * reads right for any job, usual or typed ("as security", not "a security").
+ */
 export function addSentence(a: { name: string; job: string; payType: PayType; rateKobo: number; phone: string }) {
   const job = a.job.trim();
   return [
-    `Add ${a.name.trim()}${job ? `, ${article(job)} ${job.toLowerCase()},` : ""} on ${naira(a.rateKobo)} ${PER[a.payType]}.`,
+    `Add ${a.name.trim()}${job ? ` as ${job.toLowerCase()},` : ""} on ${naira(a.rateKobo)} ${PER[a.payType]}.`,
     a.phone.trim() && `Phone ${a.phone.trim()}.`,
   ]
     .filter(Boolean)
