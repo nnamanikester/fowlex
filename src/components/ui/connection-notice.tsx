@@ -4,17 +4,21 @@ import * as React from "react";
 import { toast } from "sonner";
 
 const ID = "connection";
+/** What happens to what's added with no signal, and what waits for one. */
+export const OFFLINE_WORDS =
+  "What you add is kept on this phone and sent when the signal is back. Payments, codes and bank accounts wait for a signal.";
 
 /**
- * Says when the internet drops, and stays until it's back, so a save that can't go through is
- * never a surprise. Coming back online says so and clears it.
+ * Says when the signal drops, and stays until it's back: what's added meanwhile is kept on the
+ * phone and sent then (the outbox); only money, codes and bank accounts wait. Coming back online
+ * says so and clears it.
  */
 export function ConnectionNotice() {
   React.useEffect(() => {
     const offline = () =>
       toast.warning("You're offline", {
         id: ID,
-        description: "What you do now won't save until the internet is back.",
+        description: OFFLINE_WORDS,
         duration: Infinity,
       });
     const online = () => toast.success("Back online", { id: ID, description: undefined, duration: 3000 });

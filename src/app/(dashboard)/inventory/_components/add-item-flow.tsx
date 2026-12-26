@@ -23,10 +23,12 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
 import { ADD_KINDS, addSentence, countedIn, KIND_DETAIL, kindOf, unitFor } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
-import type { Prefill } from "@/components/flow/frame";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   type Category,
   CATEGORIES,
@@ -72,7 +74,7 @@ export function AddItemFlow({
   onClose: () => void;
   onAdded?: () => void;
   /** The new item, instead of the saved screen: whatever asked for it carries on with it. */
-  onSaved?: (item: ItemView, message: string) => void;
+  onSaved?: (item: ItemView & Queued, message: string) => void;
 }) {
   const whose = useFarmChoice();
   const [name, setName] = React.useState(() => (typeof prefill.name === "string" ? prefill.name : ""));
@@ -91,7 +93,10 @@ export function AddItemFlow({
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [added, setAdded] = React.useState<ItemView | null>(null);
+  const [added, setAdded] = React.useState<(ItemView & Queued) | null>(null);
+  // One id and one request for this item: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
 
   // Feed has the daily log's own question; other counted kinds are counted or logged, as chosen.
   const counts = !!kind && USE_OF[kind] === "counted" && kind !== "feed";
@@ -148,13 +153,41 @@ export function AddItemFlow({
     setBusy(true);
     setFailure(null);
     try {
-      const made = await apiRequest<ItemView>(
+      // With no signal it's kept on the phone under the id made here, so whatever asked for it can
+      // use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<ItemView>(
         "/api/inventory/items",
-        "POST",
-        item,
-        whose.asks ? { farm: whose.farm } : undefined,
+        { ...item, id },
+        {
+          requestId,
+          label: `New item: ${item.name}`,
+          adds: { kind: "item", name: item.name },
+          ...(whose.asks && { farm: whose.farm ?? null }),
+        },
       );
-      if (onSaved) return onSaved(made, `${made.name} added to the store.`);
+      const made: ItemView & Queued = sent.queued
+        ? {
+            ...item,
+            id,
+            version: 0,
+            archived: false,
+            logDaily: !!item.logDaily,
+            onHand: 0,
+            valueKobo: 0,
+            avgCostKobo: null,
+            shortSince: null,
+            low: false,
+            lastBought: null,
+            queued: requestId,
+          }
+        : sent.result;
+      if (onSaved)
+        return onSaved(
+          made,
+          sent.queued
+            ? `${made.name} is saved on this phone. It's sent when the signal is back.`
+            : `${made.name} added to the store.`,
+        );
       setAdded(made);
       onAdded?.();
     } catch (e) {
@@ -176,11 +209,14 @@ export function AddItemFlow({
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           title="Added"
+          offline={!!added.queued}
           actions={
             <div className="grid gap-3">
-              <LinkButton size="lg" fullWidth href={`/inventory/${added.id}`}>
-                Say how much there is
-              </LinkButton>
+              {!added.queued && (
+                <LinkButton size="lg" fullWidth href={`/inventory/${added.id}`}>
+                  Say how much there is
+                </LinkButton>
+              )}
               <Button size="lg" variant="secondary" fullWidth onClick={onClose}>
                 Done
               </Button>

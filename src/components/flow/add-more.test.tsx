@@ -214,7 +214,7 @@ describe("an advance for someone new", () => {
     tap(/^1 month/);
     fireEvent.click(screen.getAllByRole("button", { name: /'s pay/ })[0]);
     tap("Save");
-    await waitFor(() => expect(sent[1]).toMatchObject({ url: "/api/advances", body: { employeeId: "e".repeat(24) } }));
+    await waitFor(() => expect(sent[1]).toMatchObject({ url: "/api/advances", body: { employeeId: sent[0].body.id } }));
   });
 
   it("gives one to someone already there", () => {

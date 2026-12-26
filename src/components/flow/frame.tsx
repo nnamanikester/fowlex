@@ -32,9 +32,9 @@ export type Queued = { queued?: string };
 export type AddRecords = {
   customer: CustomerView & Queued;
   supplier: SupplierView & Queued;
-  item: ItemView;
-  house: HouseView;
-  person: EmployeeView;
+  item: ItemView & Queued;
+  house: HouseView & Queued;
+  person: EmployeeView & Queued;
   batch: BatchView;
   expense: ExpenseView;
   invoice: InvoiceView;

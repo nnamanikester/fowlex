@@ -38,11 +38,12 @@ export type Outgoing = {
    */
   after?: Needs[];
   /** It adds a customer or a supplier (by its name): what's waiting on it can use another instead. */
-  adds?: { kind: "customer" | "supplier"; name: string };
+  adds?: { kind: "customer" | "supplier" | "item" | "house" | "person"; name: string };
 };
 /** A save this one waits for, and the field of this one's body holding that save's id. */
 export type Needs = { requestId: string; field: string };
-export type Stuck = Outgoing & { message: string };
+/** Refused by the server: its words, and its code (what an add's reason is worded from). */
+export type Stuck = Outgoing & { message: string; code?: string };
 
 const KEY = "fowlex_outbox";
 const FAILED = "fowlex_outbox_failed";
@@ -233,7 +234,7 @@ export async function flushOutbox() {
         // Signed out, or another tab signed someone else in (or switched business) since: it's
         // kept for its own person, never lost, and nothing more goes under this session.
         if (error.status === 401 || error.code === NOT_THIS_SESSION) break;
-        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message }]);
+        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message, code: error.code }]);
       }
       write(
         KEY,
@@ -266,6 +267,17 @@ export function enqueue(item: Outgoing) {
   refresh();
 }
 
+/** The body with one field set, the field named by its path ("customerId", or "lines.0.itemId"). */
+export function withAt(body: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path.split(".");
+  const copy: Record<string, unknown> | unknown[] = Array.isArray(body) ? [...body] : { ...body };
+  const here = (copy as Record<string, unknown>)[head];
+  (copy as Record<string, unknown>)[head] = rest.length
+    ? withAt((here ?? {}) as Record<string, unknown>, rest.join("."), value)
+    : value;
+  return copy as Record<string, unknown>;
+}
+
 /** The request id of a record added with no signal and still on the phone (a `Queued` record), if it is. */
 export const queuedOf = (record: unknown) => (record as { queued?: string } | null | undefined)?.queued || undefined;
 
@@ -282,6 +294,7 @@ export function retry(requestId: string, body: Record<string, unknown>) {
   if (!stuck) return;
   const item: Outgoing = { ...stuck };
   delete (item as Partial<Stuck>).message;
+  delete (item as Partial<Stuck>).code;
   write(
     FAILED,
     read<Stuck>(FAILED).filter((f) => f.requestId !== requestId),
@@ -302,7 +315,7 @@ export function sendWithInstead(requestId: string, id: string) {
       const need = q.after?.find((d) => d.requestId === requestId);
       if (!need) return q;
       const after = q.after!.filter((d) => d.requestId !== requestId);
-      return { ...q, body: { ...q.body, [need.field]: id }, after: after.length ? after : undefined };
+      return { ...q, body: withAt(q.body, need.field, id), after: after.length ? after : undefined };
     }),
   );
   write(
@@ -381,12 +394,15 @@ export async function sendOrKeep<T>(
     label,
     after = [],
     adds,
+    farm,
   }: {
     requestId: string;
     label: string;
     /** Saves this one needs in first (a customer added offline in the same flow), each by its field. */
     after?: (Needs | null | undefined | false | "")[];
     adds?: Outgoing["adds"];
+    /** The farm it's for while every farm is in view (left out: the farm in hand). */
+    farm?: string | null;
   },
 ): Promise<Sent<T>> {
   // What it needs that's still on this phone: it waits behind them, even with a signal.
@@ -398,7 +414,7 @@ export async function sendOrKeep<T>(
       body,
       label,
       savedAt: new Date().toISOString(),
-      farm: actingFarm(),
+      farm: farm === undefined ? actingFarm() : farm,
       ...(needs.length && { after: needs }),
       ...(adds && { adds }),
     });
@@ -408,7 +424,10 @@ export async function sendOrKeep<T>(
   if (typeof navigator !== "undefined" && navigator.onLine === false) return keep();
   if (needs.length) return keep();
   try {
-    return { queued: false, result: await apiRequest<T>(url, "POST", { ...body, requestId }) };
+    return {
+      queued: false,
+      result: await apiRequest<T>(url, "POST", { ...body, requestId }, farm === undefined ? undefined : { farm }),
+    };
   } catch (e) {
     if ((e as AuthError).status === 0) return keep();
     throw e;

@@ -130,7 +130,7 @@ describe("a customer added offline, used offline", () => {
     fireEvent.click(await screen.findByRole("button", { name: "1 not sent" }));
     expect(
       screen.getByText(
-        "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The contract for Mama Ngozi is waiting.",
+        "Mama Ngozi wasn't saved: there's already a customer called Mama Ngozi. The contract for Mama Ngozi is waiting.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("1 thing waits on this phone until what's below is put right.")).toBeTruthy();

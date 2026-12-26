@@ -226,13 +226,13 @@ export function SpendFlow({
   const save = async () => {
     if (!paid || !costKobo || !kind) return;
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    if (offline && paid === "paystack") {
-      setFailure({
-        status: 0,
-        code: "offline",
-        message: "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.",
-      });
-      return;
+    // Money moves only with a signal, for what's on Fowlex: an item added on this phone goes first.
+    const waitingItem = kind === "stock" && queuedOf(item);
+    if (paid === "paystack" && (offline || waitingItem)) {
+      const message = waitingItem
+        ? `${item!.name} is still on this phone. Save it as owed now, and pay once it's sent.`
+        : "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.";
+      return setFailure({ status: 0, code: "offline", message });
     }
     setBusy(true);
     setFailure(null);
@@ -262,7 +262,10 @@ export function SpendFlow({
         requestId,
         label: `Spent ${naira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
         // A supplier added here with no signal goes first; this waits for them.
-        after: [queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" }],
+        after: [
+          queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" },
+          waitingItem && { requestId: waitingItem, field: "lines.0.itemId" },
+        ],
       });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
       if (kind === "running" && category) keep(CATEGORY_KEY, category);

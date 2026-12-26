@@ -114,26 +114,29 @@ fetched again so the new record shows.
 
 ## Added offline, used offline (19.4)
 
-A customer or supplier added with no signal is kept on the phone, and whatever uses it is kept
-after it; both land in order when the signal is back.
+A customer, supplier, item, house or person added with no signal is kept on the phone, and whatever
+uses it is kept after it; both land in order when the signal is back.
 
 - **Ids made on the phone.** The add flow makes the record's id on the device (`newObjectId`,
   `src/lib/offline/object-id.ts`) and sends it as `id`. The server takes it as the `_id` when it's a
   valid ObjectId nobody has (`clientId`, `src/lib/offline/client-id.ts`): sent again, it's the same
   record; a bad id is 400 `invalid_id`; one another record has (another business's too) is 409
-  `id_taken`, and the tenant guard never shows that record. Customers, suppliers and contracts take
-  one; items, houses and people still need a signal to be added.
+  `id_taken`, and the tenant guard never shows that record. Customers, suppliers, items, houses,
+  people, contracts and advances take one (19.4b for items, houses, people and advances).
 - **In order.** The add saves through the outbox (`sendOrKeep`, with `adds`); the record handed back
   carries `queued` (its request id). What uses it (a contract, an order, a sale, spending, a
-  purchase, equipment) saves with `after: [{ requestId, field }]`: kept on the phone while the add is
+  purchase, equipment, spending on a new item, chicks into a new house, an advance for someone
+  new) saves with `after: [{ requestId, field }]` (a path for a field inside a list: `lines.0.itemId`): kept on the phone while the add is
   there, even with a signal, and sent after it. The outbox sends oldest first and skips anything
   whose `after` is still on the phone (waiting, or refused).
 - **Refused.** An add the server refuses (a name already taken) stays under **Not sent**, saying
-  plainly why and what's waiting: "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The
-  contract for Mama Ngozi is waiting." **Change the name** sends it again with the same id, ahead of
+  plainly why and what's waiting: "Mama Ngozi wasn't saved: there's already a customer called Mama
+  Ngozi. The contract for Mama Ngozi is waiting." The reason is worded from the refusal's code
+  (`refusalReason`, `src/components/shell/stuck-add.tsx`), never the server's own sentence. **Change the name** sends it again with the same id, ahead of
   what waits (`retry`); **Use the customer already there** puts that one's id into what waits and
   sends it (`sendWithInstead`).
-- **Money stays online.** Paystack, codes and PINs still need a signal: a sale to a buyer added
+- **Money stays online.** Paystack, codes, PINs and a person's bank account (checked with the
+  bank) still need a signal: a sale to a buyer added
   offline can't be paid by transfer until they're in, and a supplier added offline has no checked
   bank account to pay. A contract's signed copy needs a signal to go up.
 
