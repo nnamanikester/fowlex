@@ -15,7 +15,7 @@
  * missing, the feed total is too low and the numbers look far better than they are.
  */
 import { ageOn, daysBetween } from "./rules";
-import { addDays } from "@/lib/dates";
+import { addDays, formatRange } from "@/lib/dates";
 
 export const FEED_COVERAGE = 0.8;
 
@@ -51,6 +51,50 @@ export function spreadLogs<T extends Log>(logs: T[]): Log[] {
       avgWeightGrams: i === days - 1 ? l.avgWeightGrams : null,
     }));
   });
+}
+
+/** A day of feed a batch ate that no log says: its share of a count, or (`about`) its birds' likely intake. */
+export type FeedEntry = { date: string; kg: number; about: boolean };
+
+/** The feed a batch's counts say (Phase 14.4, src/lib/inventory/batch-feed.ts). */
+export type CountedFeed = {
+  /** The farm counts its feed (a feed item isn't logged every day). */
+  counts: boolean;
+  /** The last day feed was counted on the farm; null before the first count. */
+  lastCount: string | null;
+  /** Feed shared to the batch from counts, kg. */
+  sharedKg: number;
+  /** Since the last count, what its birds likely ate (their intake for their age), kg: "about". */
+  aboutKg: number;
+  entries: FeedEntry[];
+};
+
+/**
+ * A batch's logs with the feed its counts say, a day at a time, so feed per bird, FCR and the
+ * growth chart read logged and counted feed alike.
+ */
+export function withCountedFeed(logs: Log[], cf: CountedFeed | null | undefined): Log[] {
+  if (!cf?.entries.length) return logs;
+  return [
+    ...logs,
+    ...cf.entries.map((e) => ({ date: e.date, deaths: 0, culls: 0, sold: 0, feedKg: e.kg, avgWeightGrams: null })),
+  ];
+}
+
+const dayWords = (d: string) => formatRange({ from: d, to: d });
+/**
+ * Where a batch's feed figures come from, said plainly: "Feed from counts, last on 22 Dec 2026, and
+ * about 120 kg since from what birds of their age eat, until the next count." Null when the farm
+ * logs its feed.
+ */
+export function feedWords(feed: CountedFeed | null | undefined) {
+  if (!feed || (!feed.counts && !feed.sharedKg)) return null;
+  const about = feed.aboutKg > 0;
+  const since = `about ${Math.round(feed.aboutKg).toLocaleString("en-NG")} kg ${feed.lastCount ? "since" : "so far"} from what birds of their age eat`;
+  const text = feed.lastCount
+    ? `Feed from counts, last on ${dayWords(feed.lastCount)}${about ? `, and ${since}, until the next count` : ""}.`
+    : `No feed counted yet: ${since}, until the store is counted.`;
+  return { text, about };
 }
 
 export type Kpis = {

@@ -72,6 +72,7 @@ describe("the levels repair", () => {
       "2027-01-14-counted-guides",
       "2027-01-15-count-guides",
       "2027-01-16-share-guides",
+      "2027-01-17-batch-feed-guides",
     ]);
   });
 

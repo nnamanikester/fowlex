@@ -35,11 +35,20 @@ async function lastCounted(farmId: string, itemId: Types.ObjectId, countId: Type
   return first?.date ?? null;
 }
 
-/** The farm's open batches with birds over these days, each with its birds alive day by day. */
-async function batchesOver(farmId: string, days: string[]): Promise<ShareBatch[]> {
+/**
+ * The farm's open batches with birds by the last of these days (or just `only`), each with its
+ * birds alive day by day.
+ */
+export async function batchesOver(farmId: string, days: string[], only?: string[]): Promise<ShareBatch[]> {
   const last = days.at(-1)!;
   const batches = await BatchModel.find(
-    { farmId, status: { $ne: "closed" }, pickedUp: { $ne: false }, placedOn: { $lte: last } },
+    {
+      farmId,
+      status: { $ne: "closed" },
+      pickedUp: { $ne: false },
+      placedOn: { $lte: last },
+      ...(only && { _id: { $in: only.filter((id) => Types.ObjectId.isValid(id)) } }),
+    },
     { type: 1, placedOn: 1, ageAtPlacementDays: 1, delivered: 1, deadOnArrival: 1 },
   ).lean();
   if (!batches.length) return [];

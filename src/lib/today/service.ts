@@ -80,7 +80,8 @@ export async function today(user: CurrentUser, day: string): Promise<Today> {
   const layers = batches.some((b) => b.type === "layer");
 
   const usedTodayKg = ownDay.reduce((n, l) => n + (l.feedKg ?? 0), 0);
-  const feedKg = stock.reduce((n, s) => n + s.feedKg, 0);
+  // What's likely left: counted feed less what's been used since its count (Phase 14.4).
+  const feedKg = stock.reduce((n, s) => n + s.leftKg, 0);
   const dailyKg = stock.reduce((n, s) => n + s.dailyKg, 0);
 
   const needs: Need[] = [];

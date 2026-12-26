@@ -128,7 +128,8 @@ export async function weekReport(businessId: string, farmIds: string[], today: s
     ahead.push(
       `${s.code} ready to sell ${s.daysLeft <= 0 ? "now" : `in ${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"}`}`,
     );
-  const feedKg = stock.reduce((n, s) => n + s.feedKg, 0);
+  // What's likely left: counted feed less what's been used since its count (Phase 14.4).
+  const feedKg = stock.reduce((n, s) => n + s.leftKg, 0);
   const dailyKg = stock.reduce((n, s) => n + s.dailyKg, 0);
   const feedDays = dailyKg > 0 ? Math.floor(feedKg / dailyKg) : null;
   if (feedDays !== null && feedDays < 14)

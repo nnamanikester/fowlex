@@ -82,10 +82,10 @@ Tap **Chicks already here** instead. It asks the same questions without the pick
 
 ## The tabs on a batch
 
-- **Overview**: growth against the standard and how close it is to its target.
+- **Overview**: growth against the standard, feed per bird and FCR, and how close it is to its target. When your farm counts its feed, the feed comes from the store counts ("Feed from counts, last on 22 Dec"); since the last count it's **about** what birds of that age eat, until the next count.
 - **Daily logs**: every day logged.
 - **Health**: vaccines, drugs and vet visits.
-- **Costs** and **Sales**: what it cost and what it sold for (if your role can see money).
+- **Costs** and **Sales**: what it cost and what it sold for (if your role can see money). Feed and shavings shared from the counts say so under **Stock used**.
 
 Owners and managers can tap the **…** button on a batch for **Edit batch** or **Start selling**.
 

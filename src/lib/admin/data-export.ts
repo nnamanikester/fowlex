@@ -105,10 +105,30 @@ function cell(value: unknown, money: boolean): CsvValue {
   return ISO_TIME.test(s) ? lagosTime(s) : s;
 }
 
+/**
+ * How a stock movement came about, in words, first in its row (Phase 14.4): an accountant tells feed
+ * logged by hand from feed shared from a count.
+ */
+export function movementHow(m: Doc) {
+  const source = (m.source as Doc | null | undefined)?.kind;
+  if (source === "count") return m.batchId ? "Shared from a count" : "Store count";
+  if (source === "daily-log") return m.type === "laid" ? "Laid (daily log)" : "Logged (daily log)";
+  if (source === "health") return "Health record";
+  if (source === "purchase") return "Bought";
+  if (source === "sales-order") return "Sold";
+  if (source === "egg-setting") return "Set in the hatchery";
+  if (m.type === "adjustment") return "Counted on its page";
+  if (m.type === "usage") return "Used, by hand";
+  return "By hand";
+}
+/** Columns worked out for a kind of record, put first. */
+const DERIVED: Record<string, (d: Doc) => Doc> = { stockmovements: (d) => ({ how: movementHow(d), ...d }) };
+
 /** One spreadsheet of records: a column for every field any of them has, in the order first met. */
 export function csvOf(docs: unknown[], collection = "") {
   const money = MONEY_FIELDS[collection] ?? [];
-  const rows = docs.map((d) => flatten(d as Doc));
+  const derive = DERIVED[collection] ?? ((d: Doc) => d);
+  const rows = docs.map((d) => flatten(derive(d as Doc)));
   const keys: string[] = [];
   for (const r of rows) for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
   return toCsv(
