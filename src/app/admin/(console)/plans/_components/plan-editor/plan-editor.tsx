@@ -11,90 +11,27 @@ import { done } from "@/components/kit/notify";
 import { PageHeader } from "@/components/kit/page-header";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
-import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { asProblem, type AuthError, authRequest } from "@/lib/auth/client";
-import { FEATURE_KEYS, FEATURES, type FeatureKey } from "@/lib/plans/features";
+import { FEATURE_KEYS, FEATURES } from "@/lib/plans/features";
 import type { PlanView } from "@/lib/plans/service";
 import { cn } from "@/lib/utils";
 import { counted } from "@/lib/words";
-import { useCrumb } from "../../../_components/crumb";
+import { useCrumb } from "../../../../_components/crumb";
+import { naira } from "../plan-words";
+import { farmCases, PricePreview } from "../price-preview";
+import { diffVersions } from "../version-diff";
 
-import { naira } from "./plan-words";
-import { farmCases, PricePreview } from "./price-preview";
-import { diffVersions } from "./version-diff";
-
-type Vat = { vatOn: boolean; vatRate: number };
-type Move = "now" | "renewal" | "never";
-export type Preview = {
-  newVersion: boolean;
-  changesTerms: boolean;
-  monthlyChangeKobo: number;
-  businesses: {
-    id: string;
-    name: string;
-    version: number;
-    status: string;
-    interval: string | null;
-    farms: number | null;
-    hasDeal: boolean;
-    nowKobo: number | null;
-    afterKobo: number | null;
-  }[];
-};
-
-const countText = (n: number | null) => (n == null ? "" : String(n));
-const count = (text: string) => (text.trim() === "" ? null : Number(text));
-const SECTIONS = [
-  { id: "basics", label: "Basics" },
-  { id: "pricing", label: "Pricing" },
-  { id: "limits", label: "Farms and limits" },
-  { id: "features", label: "Features" },
-  { id: "trial", label: "Trial" },
-  { id: "visibility", label: "Visibility" },
-];
-
-/** The form's values, as text where people type numbers. */
-function formOf(p: PlanView | null) {
-  return {
-    name: p?.name ?? "",
-    description: p?.description ?? "",
-    monthly: (p?.monthlyKobo ?? null) as number | null,
-    yearly: (p?.yearlyKobo ?? null) as number | null,
-    farms: countText(p ? p.farmsIncluded : 1),
-    extraFarm: (p?.extraFarmKobo ?? null) as number | null,
-    team: countText(p?.limits.team ?? null),
-    houses: countText(p?.limits.houses ?? null),
-    batches: countText(p?.limits.active_batches ?? null),
-    features: (p?.features ?? []) as FeatureKey[],
-    trialOn: p?.trial.on ?? false,
-    trialDays: String(p?.trial.days || 14),
-    card: p?.trial.cardNeeded ?? false,
-    public: p?.public ?? true,
-    isDefault: p?.isDefault ?? false,
-  };
-}
-type Form = ReturnType<typeof formOf>;
-
-function bodyOf(f: Form, p: PlanView | null) {
-  return {
-    name: f.name,
-    description: f.description,
-    monthlyKobo: f.monthly ?? 0,
-    yearlyKobo: f.yearly ?? 0,
-    farmsIncluded: count(f.farms),
-    extraFarmKobo: f.extraFarm,
-    limits: { team: count(f.team), houses: count(f.houses), active_batches: count(f.batches) },
-    features: f.features,
-    trial: { on: f.trialOn, days: f.trialOn ? Number(f.trialDays) : 0, cardNeeded: f.trialOn && f.card },
-    public: f.public,
-    sortOrder: p?.sortOrder ?? 99,
-    isDefault: f.isDefault,
-  };
-}
+import { ChangesPanel } from "./changes-panel";
+import { FeaturesPanel } from "./features-panel";
+import { type Form, type Move, type Preview, type Vat, bodyOf, formOf } from "./helpers";
+import { MoveTable } from "./move-table";
+import { SaveBar } from "./save-bar";
+import { SectionNav } from "./section-nav";
+import { VisibilityPanel } from "./visibility-panel";
 
 /**
  * The plan editor (the plans redo): a page of sections (basics, pricing with a live preview worked
@@ -235,20 +172,7 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
       />
       {problem && !problem.field && <FormAlert title={problem.message} />}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[180px_minmax(0,1fr)_360px]">
-        <nav aria-label="Sections" className="hidden 2xl:block">
-          <ul className="sticky top-24 space-y-1 text-sm">
-            {SECTIONS.map((s) => (
-              <li key={s.id}>
-                <a
-                  href={`#${s.id}`}
-                  className="block rounded-md px-3 py-1.5 text-fg-muted hover:bg-surface-subtle hover:text-fg"
-                >
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <SectionNav />
         <form
           noValidate
           className="min-w-0 space-y-6"
@@ -334,45 +258,7 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
             </Panel>
           </section>
           <section id="features">
-            <Panel
-              label="Features"
-              title="Features"
-              description={`${counted(FEATURE_KEYS.filter((k) => FEATURES[k].core || form.features.includes(k)).length, "feature")} of ${FEATURE_KEYS.length}. Core ones are in every plan.`}
-            >
-              <fieldset>
-                <legend className="sr-only">Features</legend>
-                <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                  {FEATURE_KEYS.map((k) => (
-                    <label
-                      key={k}
-                      className={cn(
-                        "flex items-start gap-2.5 rounded-md px-2 py-1.5 text-sm",
-                        !FEATURES[k].core && "hover:bg-surface-subtle",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 accent-[rgb(var(--brand))]"
-                        checked={FEATURES[k].core || form.features.includes(k)}
-                        disabled={FEATURES[k].core}
-                        onChange={(e) =>
-                          set(
-                            "features",
-                            e.target.checked ? [...form.features, k] : form.features.filter((x) => x !== k),
-                          )
-                        }
-                      />
-                      <span>
-                        <span className="block text-fg">{FEATURES[k].label}</span>
-                        <span className="block text-xs text-fg-muted">
-                          {FEATURES[k].core ? "Every plan" : FEATURES[k].description}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </Panel>
+            <FeaturesPanel form={form} set={set} />
           </section>
           <section id="trial">
             <Panel label="Trial" title="Trial">
@@ -402,34 +288,7 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
             </Panel>
           </section>
           <section id="visibility">
-            <Panel label="Visibility" title="Visibility">
-              <div className="space-y-4 text-sm">
-                <label className="flex items-center justify-between gap-3">
-                  <span>
-                    <span className="block text-fg">Offered at sign-up and on the billing page</span>
-                    <span className="block text-xs text-fg-muted">
-                      Hidden plans are given by Fowlex, like Enterprise.
-                    </span>
-                  </span>
-                  <ToggleSwitch
-                    checked={form.public}
-                    onChange={(v) => set("public", v)}
-                    ariaLabel="Offered at sign-up"
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3">
-                  <span>
-                    <span className="block text-fg">The default plan</span>
-                    <span className="block text-xs text-fg-muted">New businesses get it when nobody chooses one.</span>
-                  </span>
-                  <ToggleSwitch
-                    checked={form.isDefault}
-                    onChange={(v) => set("isDefault", v)}
-                    ariaLabel="The default plan"
-                  />
-                </label>
-              </div>
-            </Panel>
+            <VisibilityPanel form={form} set={set} />
           </section>
         </form>
         <aside className="space-y-6 xl:sticky xl:top-24 xl:self-start">
@@ -451,62 +310,17 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
               </p>
             )}
           </Panel>
-          {changes && (
-            <Panel label="What's changed" title="What's changed">
-              {!dirty ? (
-                <p className="text-sm text-fg-muted">Nothing yet.</p>
-              ) : (
-                <ul className="space-y-1.5 text-sm">
-                  {changes.fields.map((c) => (
-                    <li key={c.label}>
-                      <span className="text-fg-muted">{c.label}:</span>{" "}
-                      <span className="line-through decoration-danger/40">{c.from}</span> →{" "}
-                      <span className="font-semibold text-fg">{c.to}</span>
-                    </li>
-                  ))}
-                  {changes.added.map((k) => (
-                    <li key={k} className="text-success-fg">
-                      + {FEATURES[k].label}
-                    </li>
-                  ))}
-                  {changes.removed.map((k) => (
-                    <li key={k} className="text-danger-fg">
-                      − {FEATURES[k].label}
-                    </li>
-                  ))}
-                  {!changes.fields.length && !changes.added.length && !changes.removed.length && (
-                    <li className="text-fg-muted">Visibility or default</li>
-                  )}
-                </ul>
-              )}
-            </Panel>
-          )}
+          {changes && <ChangesPanel changes={changes} dirty={dirty} />}
         </aside>
       </div>
 
-      <div
-        // Only once there's something to save: it slides up from the bottom, and goes again.
-        inert={!dirty}
-        aria-hidden={!dirty}
-        className={cn(
-          "sticky bottom-3 z-20 rounded-xl border border-line bg-surface/95 shadow-pop backdrop-blur transition duration-200",
-          dirty ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0",
-        )}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <p className="text-sm text-fg-muted" aria-live="polite">
-            {plan ? "Unsaved changes." : "Ready to add when you are."}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => router.push(planKey ? `/plans/${planKey}` : "/plans")}>
-              Cancel
-            </Button>
-            <Button onClick={() => void save()} loading={checking}>
-              {plan ? "Save" : "Add the plan"}
-            </Button>
-          </div>
-        </div>
-      </div>
+      <SaveBar
+        dirty={dirty}
+        editing={!!plan}
+        checking={checking}
+        onCancel={() => router.push(planKey ? `/plans/${planKey}` : "/plans")}
+        onSave={() => void save()}
+      />
 
       {plan ? (
         <ConfirmSheet
@@ -556,53 +370,7 @@ export function PlanEditor({ planKey }: { planKey: string | null }) {
                   { value: "never", label: "Never" },
                 ]}
               />
-              <div className="max-h-72 overflow-y-auto rounded-xl border border-line">
-                <table className="w-full text-sm">
-                  <caption className="sr-only">Who this affects</caption>
-                  <thead className="sticky top-0 bg-surface-subtle text-xs text-fg-muted">
-                    <tr>
-                      <th scope="col" className="px-3 py-2 text-left font-semibold">
-                        Business
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">
-                        Pays now
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">
-                        On the new terms
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.businesses.map((b) => (
-                      <tr key={b.id} className="border-t border-line">
-                        <th scope="row" className="px-3 py-2 text-left font-normal">
-                          <span className="block text-fg">{b.name}</span>
-                          <span className="block text-xs text-fg-muted">
-                            v{b.version}
-                            {b.interval
-                              ? ` · ${b.interval} · ${counted(b.farms ?? 1, "farm")}`
-                              : " · no subscription yet"}
-                            {b.hasDeal ? " · deal" : ""}
-                          </span>
-                        </th>
-                        <td className="num px-3 py-2 text-right text-fg-muted">
-                          {b.nowKobo == null ? "–" : naira(b.nowKobo)}
-                        </td>
-                        <td
-                          className={cn(
-                            "num px-3 py-2 text-right font-semibold",
-                            b.afterKobo != null && b.nowKobo != null && b.afterKobo > b.nowKobo
-                              ? "text-warning-fg"
-                              : "text-fg",
-                          )}
-                        >
-                          {b.afterKobo == null ? "–" : naira(b.afterKobo)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <MoveTable preview={preview} />
             </div>
           )}
         </ConfirmSheet>
