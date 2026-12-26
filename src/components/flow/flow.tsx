@@ -189,7 +189,7 @@ function FrameSheet({ title, onClose, index, count, step, order, bar, help, chil
     setReturned(true);
   }, []);
   const inner = React.useMemo(
-    () => (def ? { title: `Add a ${def.noun}`, back: leave, slot } : null),
+    () => (def ? { title: `Adding a ${def.noun}`, back: leave, slot } : null),
     [def, leave, slot],
   );
   const Add = def?.Flow as React.ComponentType<AddFlowProps> | undefined;
@@ -238,7 +238,7 @@ function NestedFrame({ index, count, step, order, bar, children }: FlowSheetProp
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <p className="text-sm font-semibold uppercase tracking-wide text-brand-fg">{nested.title}</p>
+        <p className="text-sm font-semibold text-fg-muted">{nested.title}</p>
         {index !== undefined && count !== undefined && <FlowProgress index={index} count={count} />}
       </div>
       <FlowStep id={step} order={order}>

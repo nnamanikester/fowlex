@@ -77,7 +77,7 @@ describe("adding a customer inside the flow that needs one", () => {
     // Nested in the same sheet: its own questions, under the contract's title.
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(heading("Write a contract")).toBeTruthy();
-    expect(screen.getByText("Add a customer")).toBeTruthy();
+    expect(screen.getByText("Adding a customer")).toBeTruthy();
     expect(heading("What's the customer's name?")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("The customer's name"), { target: { value: "Mama Ngozi" } });
     tap(/^Next/);

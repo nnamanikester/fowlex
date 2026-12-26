@@ -57,7 +57,7 @@ A flow that picks a customer or a supplier can add one without leaving it.
   or to a role that can't save one.
 - **It runs inside the same sheet**, as nested steps, never a second sheet on top. `FlowSheet` is the
   frame: the flow that asked stays mounted underneath, hidden, so its answers and the words typed in
-  its search are there when the add is done or left. The add's own progress shows under "Add a
+  its search are there when the add is done or left. The add's own progress shows under "Adding a
   customer", its bar takes the footer, and Back from its first question returns to the pick.
 - **It asks only what's needed.** A name typed in the search isn't asked again: adding "Mama Ngozi"
   is one screen, her phone and the sentence.
