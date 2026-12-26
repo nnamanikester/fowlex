@@ -284,7 +284,7 @@ Drugs and vaccines are always recorded on one batch like this, never counted and
     title: "Keep track of feed and stock",
     summary: "See what's in the store, how long the feed lasts and what to reorder, and add what you buy.",
     category: "stock",
-    body: `[Inventory](/inventory) is your store: feed, drugs, vaccines, litter and fuel. Daily logs take feed and drugs off by themselves.
+    body: `[Inventory](/inventory) is your store: feed, drugs, vaccines, litter and fuel. Feed, shavings and charcoal are counted: say what's left once a week in [Count the store](/inventory/count), and what was used comes off by itself. Drugs and vaccines come off when they're given to a batch.
 
 ![The Inventory stock list with feed bags and what's low](/help/shots/inventory.webp)
 
@@ -353,18 +353,21 @@ Drinkers, a generator, an incubator: things that last years are under **Equipmen
   {
     slug: "count-the-store",
     title: "Count the store",
-    summary: "Count what's really on the shelves, one thing at a time, so the stock in Fowlex is right.",
+    summary:
+      "Say what's left of the feed, shavings and charcoal, in bags, on one screen. What was used comes off by itself.",
     category: "stock",
-    body: `Now and then, count what's really in the store. Fowlex asks about one thing at a time.
+    body: `Nobody measures feed or charcoal as they use it. Once a week, say what's left, and what was used comes off the store by itself.
 
 ![Count the store, asking how many bags of feed are on the shelf](/help/shots/store-count.webp)
 
 1. Open [Inventory](/inventory) and tap **Count the store**, or go to [Count the store](/inventory/count).
-2. Tap **Start counting**.
-3. For feed in bags, enter the **Full bags**, then show how full the open bag is (or **No open bag**).
-4. For anything else, enter how many there are.
-5. Can't reach something? Tap **I can't count it now**.
-6. Check **Is this right?** and tap **Send the count**.
+2. Every counted thing is on one screen: feed, wood shavings, charcoal, disinfectant. For each, tap **+** for the full bags, then **+¼**, **+½** or **+¾** for the open bag. Nothing there? Tap **None left**.
+3. Skip anything you can't count now: it stays **Not counted**.
+4. Check the sentence ("Starter feed: 3 bags left. Charcoal: 1½ bags left.") and tap **Save the count**.
+
+Less than the store showed is what was used: it comes off at once, nobody has to check it. More than the store showed waits for an owner or manager to say where it came from.
+
+A phone reminder asks for the count once a week, on Sunday unless an owner or manager chooses another day at the bottom of the count. It only comes when nobody counted that week.
 
 ## Count one item
 
@@ -372,10 +375,25 @@ Open an item in [Inventory](/inventory) and tap **Count stock**. Say how many fu
 
 ## Putting the stock right
 
-An owner or manager then opens [Inventory](/inventory), where the count waits under **Store counts to check**. Tap it to see what differs, then **Put the stock right** or **Throw this count away**. For anything more than the store showed, say where it came from: **Bought, and not recorded** (with what it all cost and how it was paid) or **Miscounted before**. Check the sentence and save.
+When a count found more than the store showed, an owner or manager opens [Inventory](/inventory), where it waits under **Store counts to check**. Tap it to see what differs, then **Put the stock right** or **Throw this count away** (what it already took off goes back). For anything more than the store showed, say where it came from: **Bought, and not recorded** (with what it all cost and how it was paid) or **Miscounted before**. Check the sentence and save.
 
 > **Tip:** No signal in the store? The count is saved on the phone and sends by itself.`,
-    keywords: ["count", "stock take", "stocktake", "bags", "sacks", "feed", "store", "shelves", "check", "missing"],
+    keywords: [
+      "count",
+      "stock take",
+      "stocktake",
+      "bags",
+      "sacks",
+      "feed",
+      "store",
+      "shelves",
+      "check",
+      "missing",
+      "left",
+      "charcoal",
+      "shavings",
+      "reminder",
+    ],
     pages: ["/inventory/count", "sheet:stock-count", "sheet:count-check"],
     roles: ["owner", "manager", "staff"],
     order: 2,

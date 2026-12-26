@@ -101,8 +101,9 @@ The list only shrinks; one that becomes a flow must come off it.
     more than the store has), the sentence. Count, use and moves go through the outbox.
   - Check a store count someone sent (`counts-to-check.tsx`): what differs, then put the stock right
     or throw it away; each thing found over what the store showed asks where it came from, and when bought,
-    what it all cost and paid or owed. The store count itself (`/inventory/count`) was already one
-    thing a screen and stays as it is until Phase 14 makes it one screen.
+    what it all cost and paid or owed. The store count itself (`/inventory/count`) is one screen of
+    what's left since Phase 14.2 ([stock-and-counting.md](stock-and-counting.md)): a named exception
+    to one question a screen, so a weekly count takes under a minute.
   - Equipment bought (`equipment-flow.tsx`, from Buy equipment, Add what you already have, and Spend
     money's Equipment): what it is, what it cost, how long it lasts (the kind's usual life chosen),
     from whom (with suppliers saved), paid or owed, the day, then the sentence with what it costs a

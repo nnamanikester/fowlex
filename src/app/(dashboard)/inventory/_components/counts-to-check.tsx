@@ -61,7 +61,8 @@ export function CountsToCheck({
         >
           <ul className="divide-y divide-line">
             {counts.rows.map((c) => {
-              const differ = c.lines.filter((l) => l.difference !== 0).length;
+              // What was short came off when it was counted: only what's left to check is said.
+              const differ = c.lines.filter((l) => l.difference !== 0 && !l.applied).length;
               return (
                 <li key={c.id}>
                   <button
@@ -104,9 +105,11 @@ export function CountsToCheck({
  */
 function CountReview({ count, today, onClose }: { count: CountView; today: string; onClose: () => void }) {
   const router = useRouter();
-  const differing = count.lines.filter((l) => l.difference !== 0);
+  // What was short already came off stock when it was counted (Phase 14): only the rest is checked.
+  const differing = count.lines.filter((l) => l.difference !== 0 && !l.applied);
+  const taken = count.lines.filter((l) => l.applied && l.difference < 0);
   const gains = differing.filter((l) => l.difference > 0);
-  const matched = count.lines.length - differing.length;
+  const matched = count.lines.length - differing.length - taken.length;
   const [decision, setDecision] = React.useState<"apply" | "discard" | null>(null);
   const [usualMethod] = React.useState(lastMethod);
   const [extras, setExtras] = React.useState<Record<string, Extra>>(() =>
@@ -139,7 +142,17 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
   const setExtra = (id: string, change: Partial<Extra>) => setExtras((e) => ({ ...e, [id]: { ...e[id], ...change } }));
   const words = (l: CountLineView, x: number) => amountWords(x, l.unit);
   const who = count.countedByName || "Someone";
-  const sentence = decision && reviewSentence({ who, date: count.date, today, decision, lines: count.lines, extras });
+  const sentence =
+    decision &&
+    reviewSentence({
+      who,
+      date: count.date,
+      today,
+      decision,
+      lines: count.lines.filter((l) => !l.applied),
+      extras,
+      taken: taken.length > 0,
+    });
 
   const blocker = (): string | undefined => {
     if (stepKind === "cost" && !extra?.costKobo) return "Type what it all cost.";
@@ -258,6 +271,12 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
             ) : (
               <p className="text-lg text-fg">Everything counted matches what the store shows. Nothing to change.</p>
             )}
+            {taken.length > 0 && (
+              <p className="text-base text-fg-muted">
+                Already taken off stock as used:{" "}
+                {taken.map((l) => `${l.name}, ${counted(l, -l.difference)}`).join("; ")}.
+              </p>
+            )}
             {matched > 0 && differing.length > 0 && (
               <p className="text-base text-fg-muted">
                 {matched} {matched === 1 ? "other thing matches" : "other things match"} what the store shows.
@@ -280,7 +299,9 @@ function CountReview({ count, today, onClose }: { count: CountView; today: strin
                 {
                   value: "discard",
                   title: "Throw this count away",
-                  detail: "Miscounted, or counted twice: nothing changes",
+                  detail: taken.length
+                    ? "Miscounted, or counted twice: what it took off goes back"
+                    : "Miscounted, or counted twice: nothing changes",
                   icon: <Trash2 aria-hidden />,
                 },
               ]}

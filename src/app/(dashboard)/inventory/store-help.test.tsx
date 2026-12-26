@@ -62,7 +62,7 @@ const COUNT = {
   date: "2026-12-07",
   countedByName: "Tunde",
   status: "waiting" as const,
-  lines: [{ itemId: "i1", name: "Starter feed", unit: "bag", counted: 3, expected: 4, difference: -1 }],
+  lines: [{ itemId: "i1", name: "Starter feed", unit: "bag", counted: 3, expected: 4, difference: -1, applied: false }],
 };
 
 /** Every store flow opens its guide from "How this works", without leaving it. */

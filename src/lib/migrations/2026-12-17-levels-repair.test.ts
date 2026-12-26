@@ -70,6 +70,7 @@ describe("the levels repair", () => {
       "2027-01-12-store-guides",
       "2027-01-13-counted-items",
       "2027-01-14-counted-guides",
+      "2027-01-15-count-guides",
     ]);
   });
 

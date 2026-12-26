@@ -34,10 +34,34 @@ const count: CountView = {
   countedByName: "Tunde",
   status: "waiting",
   lines: [
-    { itemId: "a".repeat(24), name: "Starter feed", unit: "bag", counted: 8.375, expected: 10, difference: -1.625 },
-    { itemId: "b".repeat(24), name: "Wood shavings", unit: "bag", counted: 6, expected: 4, difference: 2 },
-    { itemId: "d".repeat(24), name: "Virkon S", unit: "sachet", counted: 7, expected: 6, difference: 1 },
-    { itemId: "e".repeat(24), name: "Diesel", unit: "litre", counted: 20, expected: 20, difference: 0 },
+    {
+      itemId: "a".repeat(24),
+      name: "Starter feed",
+      unit: "bag",
+      counted: 8.375,
+      expected: 10,
+      difference: -1.625,
+      applied: false,
+    },
+    {
+      itemId: "b".repeat(24),
+      name: "Wood shavings",
+      unit: "bag",
+      counted: 6,
+      expected: 4,
+      difference: 2,
+      applied: false,
+    },
+    {
+      itemId: "d".repeat(24),
+      name: "Virkon S",
+      unit: "sachet",
+      counted: 7,
+      expected: 6,
+      difference: 1,
+      applied: false,
+    },
+    { itemId: "e".repeat(24), name: "Diesel", unit: "litre", counted: 20, expected: 20, difference: 0, applied: false },
   ],
 };
 
@@ -57,6 +81,25 @@ describe("store counts to check", () => {
   it("says nothing with none waiting", () => {
     const { container } = render(<CountsToCheck counts={paged([])} />);
     expect(container.textContent).toBe("");
+  });
+
+  it("says what a count already took off as used, and checks only what's over", async () => {
+    const sent = stub();
+    const taken: CountView = {
+      ...count,
+      lines: count.lines.map((l) => (l.difference <= 0 ? { ...l, applied: true } : l)),
+    };
+    render(<CountsToCheck counts={paged([taken])} today="2026-12-24" />);
+    expect(screen.getByText("2 differ from what the store shows")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Tunde counted/ }));
+    expect(screen.getByText("Already taken off stock as used: Starter feed, 1⅝ bags.")).toBeTruthy();
+    expect(screen.queryByText("1⅝ bags missing: it comes off stock.")).toBeNull();
+    // Thrown away, what it took off goes back.
+    tap(/^Throw this count away/);
+    expect(screen.getByText("Throw away Tunde's count of 7 Dec. What it took off stock goes back.")).toBeTruthy();
+    tap(/Throw it away|Save|Throw/);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].url).toBe(`/api/inventory/counts/${count.id}/discard`);
   });
 
   it("lists who counted and what differs, and puts the stock right asking where each extra came from", async () => {
@@ -143,7 +186,15 @@ describe("store counts to check", () => {
           {
             ...count,
             lines: [
-              { itemId: "f".repeat(24), name: "Wood shavings", unit: "bag", counted: 2, expected: 0, difference: 2 },
+              {
+                itemId: "f".repeat(24),
+                name: "Wood shavings",
+                unit: "bag",
+                counted: 2,
+                expected: 0,
+                difference: 2,
+                applied: false,
+              },
             ],
           },
         ])}

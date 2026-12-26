@@ -22,6 +22,7 @@ import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
 import { POST as emailPayslip } from "./payroll/[id]/payslips/email/route";
 import { GET as payslips } from "./payroll/[id]/payslips/route";
+import { PATCH as setCountDay } from "./inventory/count-day/route";
 import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
 import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
 import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
@@ -227,7 +228,7 @@ describe("GET /api/cron/log-reminders", () => {
     const run = await logRemindersCron(
       new Request(`${BASE}/api/cron/log-reminders`, { headers: { authorization: "Bearer s3cret" } }),
     );
-    expect(await run.json()).toEqual({ reached: 0 });
+    expect(await run.json()).toEqual({ reached: 0, counts: 0 });
     vi.unstubAllEnvs();
   });
 });
@@ -636,7 +637,8 @@ describe("store count routes", () => {
       )
     ).json();
     session.user = { ...manager, role: "staff" };
-    const sent = await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }));
+    // More than the store shows (nothing): it waits for an owner or manager.
+    const sent = await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 2 }] }));
     expect(sent.status).toBe(201);
     const count = await sent.json();
     expect(
@@ -657,16 +659,23 @@ describe("store count routes", () => {
     expect((await (await listCounts(req("GET", "/api/inventory/counts?page=2&size=1"))).json()).rows).toEqual([]);
     expect((await listCounts(req("GET", "/api/inventory/counts?size=500"))).status).toBe(400);
     const applied = await applyCount(
-      req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }),
+      req("POST", `/api/inventory/counts/${count.id}/apply`, {
+        version: count.version,
+        extras: { [item.id]: { extra: "miscounted" } },
+      }),
       ctx(count.id),
     );
     expect((await applied.json()).status).toBe("applied");
     const other = await (
-      await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }))
+      await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 5 }] }))
     ).json();
     expect(
-      (await discardCount(req("POST", `/api/inventory/counts/${other.id}/discard`, { version: 0 }), ctx(other.id)))
-        .status,
+      (
+        await discardCount(
+          req("POST", `/api/inventory/counts/${other.id}/discard`, { version: other.version }),
+          ctx(other.id),
+        )
+      ).status,
     ).toBe(204);
     expect(
       (
@@ -684,6 +693,21 @@ describe("store count routes", () => {
         )
       ).status,
     ).toBe(409);
+  });
+});
+
+describe("count day route", () => {
+  it("owners and managers choose the day the weekly count reminder comes; farm hands can't", async () => {
+    const manager = await signInAs("manager");
+    expect(await (await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 3 }))).json()).toEqual({
+      countDay: 3,
+    });
+    expect((await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 9 }))).status).toBe(400);
+    expect(
+      (await setCountDay(new Request(`${BASE}/api/inventory/count-day`, { method: "PATCH", body: "{oops" }))).status,
+    ).toBe(400);
+    session.user = { ...manager, role: "staff" };
+    expect((await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 1 }))).status).toBe(403);
   });
 });
 

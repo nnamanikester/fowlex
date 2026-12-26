@@ -237,9 +237,14 @@ export function reviewSentence(a: {
   decision: "apply" | "discard";
   lines: ReviewLine[];
   extras: Record<string, Extra>;
+  /** It already took what was short off stock (Phase 14): throwing it away puts that back. */
+  taken?: boolean;
 }) {
   const whose = `${a.who || "Someone"}'s count of ${dayWords(a.date, a.today)}`;
-  if (a.decision === "discard") return `Throw away ${whose}. Nothing in stock changes.`;
+  if (a.decision === "discard")
+    return a.taken
+      ? `Throw away ${whose}. What it took off stock goes back.`
+      : `Throw away ${whose}. Nothing in stock changes.`;
   const differ = a.lines.filter((l) => l.difference !== 0);
   if (!differ.length) return `${whose} matches what the store shows. Nothing in stock changes.`;
   const parts = differ.map((l) => {

@@ -19,7 +19,7 @@ import { StockMovementModel } from "@/models/stock-movement";
 
 export type MovementView = Movement & {
   batchId: string | null;
-  source: { kind: "daily-log" | "purchase" | "health" | "sales-order"; id: string } | null;
+  source: { kind: "daily-log" | "purchase" | "health" | "sales-order" | "count"; id: string } | null;
   notes: string;
   /** Moved to (out) or from (in) another farm of the business, and that farm's name. */
   transfer: { farmId: string; farm: string } | null;
@@ -50,7 +50,10 @@ const view = (m: Doc): MovementView => ({
   batchId: m.batchId ? String(m.batchId) : null,
   source:
     m.source?.kind && m.source.id
-      ? { kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order", id: String(m.source.id) }
+      ? {
+          kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order" | "count",
+          id: String(m.source.id),
+        }
       : null,
   notes: m.notes ?? "",
   transfer: m.transfer?.farmId ? { farmId: String(m.transfer.farmId), farm: "" } : null,
@@ -121,6 +124,8 @@ export async function recordMovement(
   actor: CurrentUser,
   input: Record<string, unknown>,
   today = lagosToday(),
+  /** A count's own difference (Phase 14): the store count it came from, so throwing it away takes it back. */
+  from: { countId: string } | null = null,
 ): Promise<MovementView | null> {
   await connectDb();
   // Sent again (a phone back online): the record it made the first time.
@@ -222,6 +227,7 @@ export async function recordMovement(
     batchId,
     notes: notes || (type === "count" ? `Counted ${formatQuantity(input.counted as number, item.unit)}` : ""),
     clientRequestId: rid,
+    ...(from && { source: { kind: "count", id: new Types.ObjectId(from.countId) } }),
   });
   return view(doc.toObject() as unknown as Doc);
 }
@@ -243,7 +249,9 @@ export async function deleteMovement(actor: CurrentUser, id: string) {
           ? "This came from a health record. Change it there."
           : doc.source.kind === "sales-order"
             ? "This came from a sales order. Change the order instead."
-            : "This came from a purchase. Change the purchase instead.",
+            : doc.source.kind === "count"
+              ? "This came from a store count. Throw the count away instead."
+              : "This came from a purchase. Change the purchase instead.",
     );
   await doc.softDelete();
 }

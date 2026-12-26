@@ -14,6 +14,7 @@ import { sendMonthlySummaries } from "@/lib/finance/monthly-email";
 import { takeAllSnapshots } from "@/lib/forecast/snapshots";
 import { sendHatcheryReminders } from "@/lib/hatchery/reminders";
 import { sendLowStockAlerts } from "@/lib/inventory/alerts";
+import { sendCountReminders } from "@/lib/notify/count-reminders";
 import { sendLogReminders } from "@/lib/notify/log-reminders";
 import { sendWeeklySummaries } from "@/lib/notify/weekly";
 import { runWaitingExports } from "@/lib/exports/service";
@@ -103,9 +104,10 @@ export const JOBS = {
     run: async (origin: string) => ({ sent: await sendHatcheryReminders(origin) }),
   },
   "log-reminders": {
-    label: "Daily log reminders on phones",
+    label: "Daily log and weekly count reminders on phones",
     schedule: "Hourly, at 5 past",
-    run: async () => ({ reached: await sendLogReminders() }),
+    // And on the farm's count day, the weekly store count (Phase 14).
+    run: async () => ({ reached: await sendLogReminders(), counts: await sendCountReminders() }),
   },
   forecast: {
     label: "Forecast snapshots",

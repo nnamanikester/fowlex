@@ -34,5 +34,27 @@ Each kind of stock item has one rule (`USE_OF` in `src/lib/inventory/rules.ts`):
   switches it. It only sets items without `logDaily`, so it's safe to run again. Migration
   `2027-01-14-counted-guides` refreshes the daily log and health guides (unless staff edited them).
 
-Until the counts share what was used (14.2 to 14.4), a counted item's use reaches batches only
-through what's logged by hand; the store count already takes the difference off stock.
+## The count: what's left, in bags (14.2)
+
+- **One screen** (`/inventory/count`, `store-count.tsx`, `log.write`): every counted item (the
+  counted kinds, logged every day or not), each with whole units on − and +, and for bags **+¼**,
+  **+½**, **+¾** of the open bag, or **None left**. Anything not touched is **Not counted** and left
+  out. `countSentence` says it back ("Starter feed: 3 bags left. Charcoal: 1½ bags left.") above
+  **Save the count**. It goes through the outbox (`sendOrKeep`), so with no signal it waits on the
+  phone. Drugs and vaccines are counted on their own page (Count stock); eggs and chicks aren't.
+- **Less than expected applies at once** (`submitCount` → `takeShortfalls`): each short line becomes
+  an `adjustment` movement marked `source: { kind: "count", id }` (so deleting it alone is refused),
+  and the line `applied`. Only the difference found applies: what moved between counting and saving
+  still counts. A count with nothing over is `applied` there and then, by whoever counted.
+- **More than expected waits** (`waiting`) for an owner or manager under Store counts to check, who
+  says where it came from (bought, or miscounted before) as before; `applyCount` only puts right the
+  lines not yet applied. Counts from before 14.2 (no line applied) are checked the old way.
+- **Throwing a count away** (`discardCount`) soft-deletes the movements it made, so stock is as if
+  it was never counted. A count already put right with something over can't be (that's a purchase
+  now).
+- **The weekly reminder**: `Farm.countDay` (0 Sunday, the default), chosen by owners and managers at
+  the foot of the count (`PATCH /api/inventory/count-day`, `inventory.write`); see
+  [engagement.md](engagement.md).
+
+Until the counts share what was used (14.3), a counted item's use comes off the store from the count
+but isn't yet charged to batches.
