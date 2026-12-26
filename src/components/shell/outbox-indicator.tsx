@@ -37,6 +37,17 @@ const droppedDetail = (dropped: Outgoing[]) =>
   } yours: ${dropped.map((d) => d.label).join("; ")}.`;
 
 /**
+ * "1 thing is saved on this phone and will send on its own when the signal is back.", "2 things are
+ * … on their own …", or "… and being sent." with a signal.
+ */
+export function sendingWords(count: number, online: boolean) {
+  const one = count === 1;
+  return `${one ? "1 thing is" : `${count} things are`} saved on this phone and ${
+    online ? "being sent" : `will send on ${one ? "its" : "their"} own when the signal is back`
+  }.`;
+}
+
+/**
  * In the header: no signal, and what's waiting on this phone to be sent (it goes by itself when
  * the signal is back, or on Send now), and anything the farm's server refused. Hidden when
  * there's a signal and nothing waiting.
@@ -111,11 +122,7 @@ export function OutboxIndicator() {
       <div className="space-y-3 text-sm">
         <p className="text-fg-muted">
           {!online ? "No signal right now. " : ""}
-          {moving
-            ? `${moving === 1 ? "1 thing is" : `${moving} things are`} saved on this phone and ${
-                online ? "being sent" : "will send by itself when the signal is back"
-              }. `
-            : ""}
+          {moving ? `${sendingWords(moving, online)} ` : ""}
           {held
             ? `${held === 1 ? "1 thing waits" : `${held} things wait`} on this phone until what's below is put right.`
             : !waiting && !failed.length
