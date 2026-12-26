@@ -72,7 +72,7 @@ export function ContractsBoard({
   const router = useRouter();
   const [writing, setWriting] = React.useState(false);
   const write = canWrite ? (
-    <Button size="sm" onClick={() => setWriting(true)} disabled={!customers.length} reason="Add a customer first.">
+    <Button size="sm" onClick={() => setWriting(true)}>
       <Plus /> Write a contract
     </Button>
   ) : undefined;

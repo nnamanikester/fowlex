@@ -30,6 +30,7 @@ import {
   PickStep,
   Question,
   useFlow,
+  useAdded,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
@@ -121,7 +122,8 @@ export function SpendFlow({
   onFull: (defaults: SpendDefaults) => void;
 }) {
   const active = items.filter((i) => !i.archived);
-  const open = suppliers.filter((s) => !s.archived);
+  // A supplier added from "Who was paid?" is chosen at once.
+  const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const choosable = categories.filter(
     (c) => !c.archived && !SYSTEM_CATEGORIES.includes(c.key) && c.key !== "equipment",
   );
@@ -465,6 +467,14 @@ export function SpendFlow({
             onPick={(id) => {
               setSupplierId(id);
               go("paid");
+            }}
+            add={{
+              kind: "supplier",
+              onAdded: (s) => {
+                keepAdded(s);
+                setSupplierId(s.id);
+                go("paid");
+              },
             }}
           />
         </Question>

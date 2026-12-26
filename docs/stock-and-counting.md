@@ -103,3 +103,26 @@ takes every share back. Closed batches are never charged after they close.
   counts (`sharedQuantity`); the business export's stock movements start with a **How** column
   (`movementHow`: "Logged (daily log)", "Shared from a count", "Store count", "Used, by hand"…).
 - Migration `2027-01-17-batch-feed-guides` refreshes the batch guide.
+
+## The store check: more gone than birds could use (14.5)
+
+- After a count's use is shared (`takeShortfalls`), `raiseStoreCheck` (`src/lib/inventory/store-check.ts`)
+  compares it with what the birds could use over the same days: feed with their intake
+  (`shareWeights("intake")`, in the item's bags); charcoal with brooding (any chicks under 21 days).
+  Feed over the intake by more than the farm's margin (`Farm.checkMargin`, 30% unless an owner chose
+  another at the foot of the count, `PATCH /api/inventory/check-margin`), or charcoal with no chicks
+  brooding, makes a `StoreCheck` (`open`; once per count and item) with what was used, what the birds
+  could use and the extra. Items logged every day, and the rest (shavings, disinfectant…), aren't
+  checked.
+- It's said plainly (`checkWords`: "About 4 bags more feed went than the birds could eat this week.
+  Check the store."), pushed to the farm's owners (kind `log`), and raised on an owner's Today under
+  Needs you (`store-check`).
+- The owner decides on Inventory → Stock (`store-checks.tsx`, a flow: share it anyway, or record the
+  extra as lost with what happened, then the sentence), `POST /api/inventory/store-checks/[id]`
+  (`decideStoreCheck`, owners only). **Shared**: the shares stand. **Lost**: the batches' shares are
+  cut to what the birds could use (`splitExactly` over the shares, so they still add up), and the
+  extra leaves the store as the count's own `adjustment` with `notes: "Lost: …"` (no batch), so it's
+  never a batch's feed. Throwing the count away takes its check with it.
+- A lost line is stock gone, not an expense: the profit and loss reads batch costs, so it isn't in it
+  (as with any stock count's difference).
+- Migration `2027-01-18-store-check-guides` refreshes the store count guide.

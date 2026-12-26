@@ -33,6 +33,7 @@ import { LATER_COOKIE } from "@/lib/auth/two-step-state";
 import { setupPending } from "@/lib/onboarding/setup";
 import { Providers } from "@/providers";
 import { OutboxOwnerIs } from "@/lib/offline/outbox";
+import { FlowHost } from "@/components/flow/host";
 
 /**
  * Every signed-in page sits in the shell. The session is read at request time, so it streams in
@@ -142,16 +143,22 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <ReportHomeScreen known={onHomeScreen} />
-      {/* No farm in particular, until something on the page says whose it is. */}
-      <OnFarm farmId={null}>
-        {/* A business that didn't pay: the plans on each page, then views only. */}
-        <ReadOnlyGate offer={offer} canPay={can(role, "settings.manage")} waiting={!!askTwoStep}>
-          <DashboardShell banner={banner} nudge={<InstallBanner />}>
-            <Notices />
-            {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}
-          </DashboardShell>
-        </ReadOnlyGate>
-      </OnFarm>
+      {/* Add a customer or a supplier from any flow that picks one, or any screen (useFlows). */}
+      <FlowHost
+        allowed={(["customer.write", "supplier.write"] as const).filter((p) => can(role, p))}
+        termsDays={settings.paymentTermsDays}
+      >
+        {/* No farm in particular, until something on the page says whose it is. */}
+        <OnFarm farmId={null}>
+          {/* A business that didn't pay: the plans on each page, then views only. */}
+          <ReadOnlyGate offer={offer} canPay={can(role, "settings.manage")} waiting={!!askTwoStep}>
+            <DashboardShell banner={banner} nudge={<InstallBanner />}>
+              <Notices />
+              {askTwoStep ? <TwoStepGate state={askTwoStep.state} until={askTwoStep.until} /> : children}
+            </DashboardShell>
+          </ReadOnlyGate>
+        </OnFarm>
+      </FlowHost>
     </WorkspaceProvider>
   );
 }

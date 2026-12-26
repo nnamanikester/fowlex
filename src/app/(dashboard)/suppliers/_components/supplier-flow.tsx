@@ -14,6 +14,7 @@ import {
   TextStep,
   useFlow,
 } from "@/components/flow";
+import type { Prefill } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
@@ -32,7 +33,6 @@ import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
 
 type Step = "name" | "phone";
-const ORDER: readonly Step[] = ["name", "phone"];
 
 /** "day-old chicks, feed and transport". */
 export const suppliesWords = (supplies: SupplierInput["supplies"]) => {
@@ -49,27 +49,33 @@ export const suppliesWords = (supplies: SupplierInput["supplies"]) => {
  * when it's needed. Changing a supplier already saved is the full form (`supplier-sheet.tsx`).
  */
 export function SupplierFlow({
+  prefill = {},
   onClose,
   onSaved,
 }: {
+  /** Added from a pick step: the name typed there (not asked again), and what they supply when the step knows. */
+  prefill?: Prefill;
   onClose: () => void;
   onSaved: (message: string, supplier: SupplierView) => void;
 }) {
-  const [v, setV] = React.useState<SupplierInput>({
-    name: "",
-    supplies: [],
+  const [v, setV] = React.useState<SupplierInput>(() => ({
+    name: typeof prefill.name === "string" ? prefill.name : "",
+    supplies: Array.isArray(prefill.supplies) ? (prefill.supplies as SupplierInput["supplies"]) : [],
     contactName: "",
     phone: "",
     email: "",
     address: "",
     notes: "",
     bank: null,
-  });
+  }));
   const [bankState, setBankState] = React.useState<BankState>("empty");
   const [more, setMore] = React.useState(false);
   const [tried, setTried] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // A name given (typed in a pick step) isn't asked again; Back goes to where it was typed.
+  const [askName, setAskName] = React.useState(() => !!validateSupplier(v).name);
+  const ORDER: readonly Step[] = askName ? ["name", "phone"] : ["phone"];
   const flow = useFlow(ORDER);
   const set = <K extends keyof SupplierInput>(k: K, value: SupplierInput[K]) => {
     setFailure(null);
@@ -113,9 +119,16 @@ export function SupplierFlow({
       onSaved(`${saved.name} added.`, saved);
     } catch (e) {
       const problem = asProblem(e);
-      setFailure(problem);
-      if (problem.field === "name") flow.go("name");
-      else if (problem.field && problem.field !== "phone") setMore(true);
+      // No signal: a new supplier is saved on Fowlex at once, so whatever asked for it can use it.
+      setFailure(
+        problem.code === "network"
+          ? { ...problem, message: "Adding a supplier needs a signal. Try again when you're back online." }
+          : problem,
+      );
+      if (problem.field === "name") {
+        setAskName(true);
+        flow.go("name");
+      } else if (problem.field && problem.field !== "phone") setMore(true);
     } finally {
       setBusy(false);
     }
