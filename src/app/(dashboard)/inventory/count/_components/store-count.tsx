@@ -106,8 +106,8 @@ export function StoreCount({
           {done.queued
             ? "There's no signal. It sends by itself when there is."
             : done.over.length
-              ? `What was used is off the store. There's more ${done.over.join(" and ")} than the store showed: ${canCheck ? "say where it came from" : "a manager will say where it came from"}.`
-              : "What was used is off the store."}
+              ? `What was used is off the store, shared across the batches. There's more ${done.over.join(" and ")} than the store showed: ${canCheck ? "say where it came from" : "a manager will say where it came from"}.`
+              : "What was used is off the store, shared across the batches that had birds."}
         </p>
         {done.over.length > 0 && canCheck ? (
           <LinkButton size="lg" fullWidth href="/inventory?view=stock">

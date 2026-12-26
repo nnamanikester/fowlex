@@ -9,6 +9,7 @@ import { isISODate, today as lagosToday } from "@/lib/dates";
 import { connectDb, withTransaction } from "@/lib/db";
 import { type PageAsk, type Paged, PAGE_SIZE, pagedOf, skipOf } from "@/lib/paging";
 import { isCountDay } from "./count-left";
+import { countShares } from "./sharing";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockCountModel } from "@/models/stock-count";
@@ -147,17 +148,41 @@ async function takeShortfalls(actor: CurrentUser, doc: InstanceType<typeof Stock
   const levels = await stockLevels(actor.farmId);
   for (const line of doc.lines) {
     if (line.applied || line.counted > line.expected) continue;
-    if (line.counted < line.expected)
+    const itemId = String(line.itemId);
+    // Only the difference found applies, whatever moved since it was counted.
+    const used = round(line.expected - line.counted);
+    // Shared across the batches that had birds (Phase 14.3): a usage line on each, at the store's
+    // cost, marked with this count. What can't be shared (no birds, a logged or batch-only item)
+    // is the count's own difference, as before.
+    const shares = used > 0 ? await countShares(actor, { itemId, day: doc.date, used, countId: id }) : [];
+    if (shares.length && !(await StockMovementModel.exists({ farmId: actor.farmId, itemId, "source.id": doc._id })))
+      await withTransaction(async (session) => {
+        await StockMovementModel.create(
+          shares.map((s) => ({
+            farmId: actor.farmId,
+            createdBy: actor.id,
+            itemId: line.itemId,
+            type: "usage",
+            date: doc.date,
+            quantity: -s.quantity,
+            unitCostKobo: null,
+            batchId: new Types.ObjectId(s.batchId),
+            source: { kind: "count", id: doc._id },
+            notes: `Shared from ${doc.countedByName || "someone"}'s count`,
+          })),
+          { session, ordered: true },
+        );
+      });
+    else if (used > 0)
       await recordMovement(
         actor,
         {
-          itemId: String(line.itemId),
+          itemId,
           type: "count",
           date: doc.date,
-          // Only the difference found applies, whatever moved since it was counted.
-          counted: Math.max(0, round(line.counted + ((levels.get(String(line.itemId))?.onHand ?? 0) - line.expected))),
+          counted: Math.max(0, round(line.counted + ((levels.get(itemId)?.onHand ?? 0) - line.expected))),
           notes: `Store count by ${doc.countedByName || "someone"}`,
-          requestId: `count-${id}-${String(line.itemId)}`,
+          requestId: `count-${id}-${itemId}`,
         },
         today,
         { countId: id },
