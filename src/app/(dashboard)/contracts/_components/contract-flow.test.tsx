@@ -127,6 +127,9 @@ describe("writing a contract, one question at a time", () => {
           notes: "",
           document: null,
           activate: true,
+          // Made on the phone, so a resend (or an add with no signal) is the same one.
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          requestId: expect.any(String),
         },
       },
     ]);
@@ -203,6 +206,8 @@ describe("writing a contract, one question at a time", () => {
       document: null,
       activate: false,
       saveAsTemplate: "Grill style",
+      id: expect.stringMatching(/^[0-9a-f]{24}$/),
+      requestId: expect.any(String),
     });
   });
 

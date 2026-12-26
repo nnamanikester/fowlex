@@ -1,0 +1,119 @@
+"use client";
+
+import * as React from "react";
+import { X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { apiRequest, asProblem } from "@/lib/auth/client";
+import type { Outgoing, Stuck } from "@/lib/offline/outbox";
+import type { Paged } from "@/lib/paging";
+
+/** "The contract for Mama Ngozi is waiting.", "The contract for Mama Ngozi and Order for … are waiting." */
+export function waitingWords(waiting: Outgoing[]) {
+  if (!waiting.length) return "";
+  const names = waiting.map((w) => w.label);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `${list} ${names.length === 1 ? "is" : "are"} waiting.`;
+}
+
+/** "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The contract for Mama Ngozi is waiting." */
+export function stuckWords(stuck: Stuck, waiting: Outgoing[]) {
+  const what = stuck.adds?.name ?? stuck.label;
+  return [`${what} wasn't saved: ${stuck.message}`, waitingWords(waiting)].filter(Boolean).join(" ");
+}
+
+/**
+ * A customer or supplier added with no signal that the server refused (a name already taken, say),
+ * with what's waiting for it. It's put right here: send it again under another name, or use the one
+ * already on Fowlex; either way what waits for it then goes (docs/flows.md, "Added offline, used offline").
+ */
+export function StuckAdd({
+  stuck,
+  waiting,
+  onRetry,
+  onUseInstead,
+  onDismiss,
+}: {
+  stuck: Stuck;
+  waiting: Outgoing[];
+  onRetry: (body: Record<string, unknown>) => void;
+  onUseInstead: (id: string) => void;
+  onDismiss: () => void;
+}) {
+  const kind = stuck.adds!.kind;
+  const [naming, setNaming] = React.useState(false);
+  const [name, setName] = React.useState(stuck.adds!.name);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  /** The one of that name already on Fowlex, used by what was waiting. */
+  const takeExisting = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const page = await apiRequest<Paged<{ id: string; name: string }>>(
+        `/api/${kind}s?q=${encodeURIComponent(stuck.adds!.name)}&status=active`,
+        "GET",
+      );
+      const same = page.rows.find((r) => r.name.trim().toLowerCase() === stuck.adds!.name.trim().toLowerCase());
+      if (same) onUseInstead(same.id);
+      else setProblem(`There's no ${kind} called ${stuck.adds!.name} now. Change the name instead.`);
+    } catch (e) {
+      setProblem(asProblem(e).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="space-y-2 rounded-lg bg-danger-subtle px-2.5 py-2">
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-fg">{stuckWords(stuck, waiting)}</p>
+        {!waiting.length && (
+          <button
+            type="button"
+            aria-label={`Dismiss ${stuck.label}`}
+            onClick={onDismiss}
+            className="focus-ring grid size-7 shrink-0 place-items-center rounded-md text-fg-subtle hover:bg-surface"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        )}
+      </div>
+      {problem && <p className="text-danger-fg">{problem}</p>}
+      {naming ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) onRetry({ ...stuck.body, name: name.trim() });
+          }}
+        >
+          <label className="sr-only" htmlFor={`rename-${stuck.requestId}`}>
+            The {kind}&apos;s name
+          </label>
+          <Input
+            id={`rename-${stuck.requestId}`}
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            className="h-9 min-w-0 flex-1"
+          />
+          <Button size="sm" type="submit" disabled={!name.trim()}>
+            Send
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" changes={false} onClick={() => setNaming(true)}>
+            Change the name
+          </Button>
+          <Button size="sm" variant="secondary" loading={busy} onClick={() => void takeExisting()}>
+            Use the {kind} already there
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}

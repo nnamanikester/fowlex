@@ -44,7 +44,7 @@ import type { ExpenseView } from "@/lib/expenses/service";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
 import { maskAccount } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { uploadReceipt } from "@/lib/upload-client";
@@ -261,6 +261,8 @@ export function SpendFlow({
       const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, {
         requestId,
         label: `Spent ${naira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
+        // A supplier added here with no signal goes first; this waits for them.
+        after: [queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" }],
       });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
       if (kind === "running" && category) keep(CATEGORY_KEY, category);

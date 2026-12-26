@@ -35,6 +35,7 @@ import { ContractChangeModel } from "@/models/contract-change";
 import { CustomerModel } from "@/models/customer";
 import { UserModel } from "@/models/user";
 import { everyBusiness } from "@/lib/tenancy/jobs";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type ContractView = ContractInput & {
   id: string;
@@ -320,6 +321,10 @@ async function assertNoOverlap(
  */
 export async function createContract(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
   await connectDb();
+  // Saved on the phone with no signal (its id made there): sent again, the contract already written.
+  const _id = clientId(input);
+  const earlier = _id ? await ContractModel.findOne({ _id, businessId: actor.businessId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc, await customerNames(actor.businessId), today);
   const values = clean(input);
   await assertCustomer(actor.businessId, values.customerId);
   const activate = input.activate === true;
@@ -327,11 +332,14 @@ export async function createContract(actor: CurrentUser, input: Record<string, u
   const year = values.startDate.slice(0, 4);
   const seq = await nextSequence(actor.businessId, `contract:${year}`);
   const doc = await ContractModel.create({
+    ...(_id && { _id }),
     ...values,
     number: `CON-${year}-${String(seq).padStart(4, "0")}`,
     status: activate ? "active" : "draft",
     businessId: actor.businessId,
     createdBy: actor.id,
+  }).catch((error: unknown) => {
+    throw isIdClash(error) ? idTaken() : error;
   });
   if (typeof input.saveAsTemplate === "string" && input.saveAsTemplate.trim())
     await createTemplate(actor, {

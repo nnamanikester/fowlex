@@ -64,9 +64,7 @@ A flow that picks a customer or a supplier can add one without leaving it.
 - **Done, the new record is chosen** and the flow goes on at its next question (`useAdded` keeps it
   in the flow's list until the page's own list comes back); the page is refreshed so every list
   shows it.
-- **No signal:** a new customer or supplier is saved on Fowlex straight away (the flow that asked
-  needs its id), so with no signal the add says so plainly and the flow waits. Keeping a new one on
-  the phone is 19.4.
+- **No signal:** see "Added offline, used offline" below.
 - **The flow host** (`src/components/flow/host.tsx`, in the dashboard shell) holds the add flows by
   kind (`ADD_FLOWS`: customer and supplier so far) and the permission that saves each.
   `useFlows().open(kind, { prefill, onDone })` opens one on its own from any screen and hands the new
@@ -113,6 +111,31 @@ fetched again so the new record shows.
 - An expense paid now through Paystack goes on to its pay step before closing (`useSpending`'s
   `onRecorded`); the full form and equipment, when the flow hands over, open in the same place.
 - Outside the shell's host (tests, a page that isn't in it) each button opens its flow as before.
+
+## Added offline, used offline (19.4)
+
+A customer or supplier added with no signal is kept on the phone, and whatever uses it is kept
+after it; both land in order when the signal is back.
+
+- **Ids made on the phone.** The add flow makes the record's id on the device (`newObjectId`,
+  `src/lib/offline/object-id.ts`) and sends it as `id`. The server takes it as the `_id` when it's a
+  valid ObjectId nobody has (`clientId`, `src/lib/offline/client-id.ts`): sent again, it's the same
+  record; a bad id is 400 `invalid_id`; one another record has (another business's too) is 409
+  `id_taken`, and the tenant guard never shows that record. Customers, suppliers and contracts take
+  one; items, houses and people still need a signal to be added.
+- **In order.** The add saves through the outbox (`sendOrKeep`, with `adds`); the record handed back
+  carries `queued` (its request id). What uses it (a contract, an order, a sale, spending, a
+  purchase, equipment) saves with `after: [{ requestId, field }]`: kept on the phone while the add is
+  there, even with a signal, and sent after it. The outbox sends oldest first and skips anything
+  whose `after` is still on the phone (waiting, or refused).
+- **Refused.** An add the server refuses (a name already taken) stays under **Not sent**, saying
+  plainly why and what's waiting: "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The
+  contract for Mama Ngozi is waiting." **Change the name** sends it again with the same id, ahead of
+  what waits (`retry`); **Use the customer already there** puts that one's id into what waits and
+  sends it (`sendWithInstead`).
+- **Money stays online.** Paystack, codes and PINs still need a signal: a sale to a buyer added
+  offline can't be paid by transfer until they're in, and a supplier added offline has no checked
+  bank account to pay. A contract's signed copy needs a signal to go up.
 
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.

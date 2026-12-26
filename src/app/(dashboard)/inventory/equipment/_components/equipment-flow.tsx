@@ -29,7 +29,7 @@ import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetKind, DEFAULT_LIFE, LIMITS } 
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { naira } from "@/lib/flows/words";
 import { PAID_WORDS, type PaidHow } from "@/lib/inventory/flow";
-import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 /** Not a saved supplier. */
 const NOT_SAVED = "none";
@@ -152,7 +152,12 @@ export function EquipmentFlow({
           payeeName: supplier ? "" : payee.trim(),
           notes: notes.trim(),
         },
-        { requestId, label: `Bought ${named} for ${naira(costKobo)}` },
+        {
+          requestId,
+          label: `Bought ${named} for ${naira(costKobo)}`,
+          // A supplier added here with no signal goes first; this waits for them.
+          after: [queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" }],
+        },
       );
       keepMethod(paid);
       setDone({ sentence, offline: sent.queued });

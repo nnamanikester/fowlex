@@ -321,6 +321,6 @@ describe("spending money, one question at a time", () => {
     expect(screen.getByText("Spent ₦2,500 on transport, paid to Kola Transport, on 7 Dec, paid in cash.")).toBeTruthy();
     tap(/^Save/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(sent[1]).toMatchObject({ supplierId: "x".repeat(24) });
+    expect(sent[1]).toMatchObject({ supplierId: sent[0].id });
   });
 });
