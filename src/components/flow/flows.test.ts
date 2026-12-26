@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -67,10 +67,19 @@ const takesData = (source: string) =>
   /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|useFormik/.test(source);
 const isFlow = (source: string) => source.includes('from "@/components/flow"');
 
-const screens = ROOTS.flatMap((root) => files(root)).map((path) => ({
-  path: relative(SRC, path),
-  source: readFileSync(path, "utf8"),
-}));
+/**
+ * A screen split into a folder of one component a file (`batch-sheet/batch-sheet.tsx` and its parts,
+ * with an index) is still one screen: its files count together, under the screen's own path.
+ */
+const screenOf = (path: string) => {
+  const dir = dirname(path);
+  const split = existsSync(join(dir, "index.ts")) && existsSync(join(dir, `${basename(dir)}.tsx`));
+  return relative(SRC, split ? `${dir}.tsx` : path);
+};
+const sources = new Map<string, string>();
+for (const path of ROOTS.flatMap((root) => files(root)))
+  sources.set(screenOf(path), (sources.get(screenOf(path)) ?? "") + readFileSync(path, "utf8"));
+const screens = [...sources].map(([path, source]) => ({ path, source }));
 
 describe("data entry in the business app", () => {
   it("is a guided flow, or says why not yet", () => {
