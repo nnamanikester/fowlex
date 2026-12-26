@@ -75,7 +75,7 @@ is shared by `countShares` (`src/lib/inventory/sharing.ts`, the pure rules in `s
   remainders, so the shares add up to what was used.
 
 Each share is a `usage` movement on its batch (`batchId`), at the store's own cost (the ledger's
-average), `source: { kind: "count", id }`, so batch costs, the cost sheet and profit include it.
+average), `source: { kind: "count", id }` and `sharedFrom` (the first day it covers), so batch costs, the cost sheet and profit include it.
 Nothing is shared for an item logged every day (its logs say which batch), a drug or vaccine, or
 when no batch had birds: the count's own `adjustment` stays, as in 14.2. Throwing the count away
 takes every share back. Closed batches are never charged after they close.
