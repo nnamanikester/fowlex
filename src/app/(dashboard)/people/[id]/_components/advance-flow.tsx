@@ -20,7 +20,10 @@ import {
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import type { Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { naira } from "@/lib/flows/words";
 import {
   type AdvanceInput,
@@ -87,10 +90,14 @@ export function AdvanceFlow({
   /** Paystack from the wallet can be offered (online payments, and allowed to pay). */
   canSend: boolean;
   onClose: () => void;
-  onSaved: (advance: AdvanceView) => void;
+  /** The advance, or with no signal the one kept on the phone (`queued`). */
+  onSaved: (advance: AdvanceView & Queued) => void;
 }) {
   const thisMonth = today.slice(0, 7);
   // Someone added from "Who is it for?" is chosen at once.
+  // One id and one request for this advance: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [all, keepPerson] = useAdded(people);
   const [personId, setPersonId] = React.useState<string | null>(fixed?.id ?? null);
   const employee = fixed ?? all.find((p) => p.id === personId) ?? NOBODY;
@@ -148,11 +155,35 @@ export function AdvanceFlow({
     if (wrong) return setDetail(true);
     const asked = (Object.keys(errors) as (keyof AdvanceInput)[]).map((f) => ASKED[f]).find(Boolean);
     if (asked) return go(asked);
+    // Money moves only with a signal, to someone on Fowlex: Paystack waits for both.
+    const waitingFor = queuedOf(employee);
+    if (paidBy === "paystack" && (waitingFor || navigator.onLine === false)) {
+      setFailure({
+        status: 0,
+        code: "waiting",
+        message: "Sending it with Paystack needs a signal. Record it as cash or a transfer now.",
+      });
+      return go("how");
+    }
     setBusy(true);
     try {
-      const advance = await apiRequest<AdvanceView>("/api/advances", "POST", { ...v, reason: v.reason.trim(), paidBy });
+      // With no signal, or for someone added here who's still on the phone, it's kept after them
+      // and sent when they're in (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<AdvanceView>(
+        "/api/advances",
+        { ...v, id, reason: v.reason.trim(), paidBy },
+        {
+          requestId,
+          label: `Advance of ${naira(amount)} to ${employee.name}`,
+          after: [waitingFor && { requestId: waitingFor, field: "employeeId" }],
+        },
+      );
       if (paidBy !== "paystack") keep(paidBy);
-      onSaved(advance);
+      onSaved(
+        sent.queued
+          ? ({ ...v, id, amountKobo: amount, expense: null, queued: requestId } as unknown as AdvanceView & Queued)
+          : sent.result,
+      );
     } catch (e) {
       const problem = asProblem(e);
       const step =

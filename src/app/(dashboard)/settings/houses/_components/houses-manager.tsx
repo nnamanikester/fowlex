@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
 import { type HouseInput, STATUS_LABELS, SYSTEM_LABELS, VENTILATION_LABELS } from "@/lib/houses/rules";
 import type { HouseView } from "@/lib/houses/service";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const STATUS_TONE: Record<HouseInput["status"], BadgeTone> = {
   active: "success",
@@ -32,7 +33,7 @@ export function HousesManager({ houses, density }: { houses: HouseView[]; densit
     setEditing(null);
     setDeleting(false);
     toast.success(message);
-    router.refresh();
+    refreshWhenOnline(router);
   };
 
   return (

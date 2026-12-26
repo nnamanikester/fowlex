@@ -78,6 +78,7 @@ describe("the levels repair", () => {
       "2027-01-20-add-more-guides",
       "2027-01-21-open-anywhere-guides",
       "2027-01-22-offline-adds-guides",
+      "2027-01-23-offline-more-guides",
     ]);
   });
 
