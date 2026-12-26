@@ -96,6 +96,24 @@ A flow that picks a customer or a supplier can add one without leaving it.
     already in a house), items in health (a drug not stocked is "Not in the store"), and people in a
     pay run (its lines are worked out from who works here when it's made).
 
+## Open any flow from anywhere (19.3)
+
+Recording an expense, writing an invoice and writing a contract open over the page you're on
+(`useFlows().open`), start from what that place knows, and leave you there when done, the page
+fetched again so the new record shows.
+
+- Registered in `ADD_FLOWS`: `expense` (`expense.write`), `invoice` (`invoice.write`), `contract`
+  (`contract.write`). Each loads what its own page would have given it from `/api/flows/[kind]`
+  (`src/lib/flows/options.ts`) and shows a quiet loading sheet meanwhile.
+- Where: a customer's page (**Write an invoice**, **Write a contract**: the customer chosen); a
+  batch's Costs (**Record an expense**: `defaults.batchId`, so More detail shows the batch); Today's
+  "Needs you" (stock running low opens Spend money for stock, the item chosen when there's one and
+  one farm: `Need.open`, `NeedRow`); and the command menu (**Record an expense**, with the batch in
+  view; **Write an invoice**; **Write a contract**), each only for a role that may.
+- An expense paid now through Paystack goes on to its pay step before closing (`useSpending`'s
+  `onRecorded`); the full form and equipment, when the flow hands over, open in the same place.
+- Outside the shell's host (tests, a page that isn't in it) each button opens its flow as before.
+
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
 The list only shrinks; one that becomes a flow must come off it.

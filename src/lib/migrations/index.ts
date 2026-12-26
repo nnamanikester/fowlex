@@ -32,6 +32,7 @@ import { batchFeedGuidesMigration } from "./2027-01-17-batch-feed-guides";
 import { storeCheckGuidesMigration } from "./2027-01-18-store-check-guides";
 import { addInPickersGuidesMigration } from "./2027-01-19-add-in-pickers-guides";
 import { addMoreGuidesMigration } from "./2027-01-20-add-more-guides";
+import { openAnywhereGuidesMigration } from "./2027-01-21-open-anywhere-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -73,4 +74,5 @@ export const MIGRATIONS: Migration[] = [
   storeCheckGuidesMigration,
   addInPickersGuidesMigration,
   addMoreGuidesMigration,
+  openAnywhereGuidesMigration,
 ];

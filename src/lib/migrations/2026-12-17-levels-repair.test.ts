@@ -76,6 +76,7 @@ describe("the levels repair", () => {
       "2027-01-18-store-check-guides",
       "2027-01-19-add-in-pickers-guides",
       "2027-01-20-add-more-guides",
+      "2027-01-21-open-anywhere-guides",
     ]);
   });
 

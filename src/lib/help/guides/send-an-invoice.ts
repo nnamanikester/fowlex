@@ -15,6 +15,8 @@ export const sendAnInvoice: GuideInput = {
 2. **Who are you billing?** Only customers with delivered orders not yet billed are listed, with what's waiting. Tap one.
 3. Their orders are all ticked already. Untick any to bill later, check the sentence, and tap **Send the invoice**. It's emailed to the customer with a PDF.
 
+From a customer's page, tap **Write an invoice**: they're chosen already, and you're back on their page with the invoice listed. You can also search for **Write an invoice** from any page.
+
 **More detail** has a **Discount**, the **Invoice date**, a **Note on the invoice**, and **Save it to check first, without sending**. A customer with no email yet? Tap **Save the invoice**, then add their email on their page and send it, or share the PDF.
 
 ## When they pay

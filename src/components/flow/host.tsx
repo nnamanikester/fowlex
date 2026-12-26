@@ -15,6 +15,10 @@ import {
 } from "./frame";
 import { FlowSheet } from "./flow";
 import { ChicksFlow } from "@/app/(dashboard)/batches/_components/chicks-flow";
+import { ContractFlow } from "@/app/(dashboard)/contracts/_components/contract-flow";
+import { type SpendProps, useSpending } from "@/app/(dashboard)/expenses/_components/expenses-board";
+import type { SpendDefaults } from "@/app/(dashboard)/expenses/_components/spend-sheet";
+import { InvoiceFlow } from "@/app/(dashboard)/invoices/_components/invoice-flow";
 import { CustomerFlow } from "@/app/(dashboard)/customers/_components/customer-flow";
 import { AddItemFlow } from "@/app/(dashboard)/inventory/_components/add-item-flow";
 import { AddPersonFlow } from "@/app/(dashboard)/people/_components/add-person-flow";
@@ -24,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { ChicksOptions } from "@/lib/batches/chicks-options";
 import { today } from "@/lib/dates";
+import type { ContractOptions, ExpenseOptions, InvoiceOptions } from "@/lib/flows/options";
 
 export { useFlowHost, useFlows } from "./frame";
 
@@ -84,42 +89,50 @@ function AddPerson({ prefill, onClose, onDone }: AddFlowProps<"person">) {
   );
 }
 
-/** A batch: what "Book chicks" asks (or "Chicks go in", `prefill.mode: "place"`), from the farm's houses and hatcheries. */
-function AddBatch({ prefill, onClose, onDone }: AddFlowProps<"batch">) {
-  const [options, setOptions] = React.useState<ChicksOptions | string | null>(null);
-  const [day] = React.useState(today);
+/** What a flow loads before its first question: the options, or the words to say why they didn't come. */
+function useOptions<T>(url: string) {
+  const [options, setOptions] = React.useState<T | string | null>(null);
   React.useEffect(() => {
     let live = true;
-    apiRequest<ChicksOptions>("/api/batches/chicks", "GET").then(
+    apiRequest<T>(url, "GET").then(
       (o) => live && setOptions(o),
       (e) => live && setOptions(asProblem(e).message),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [url]);
+  return options;
+}
+
+/** The flow's sheet while its options load, or saying why they didn't. */
+function Waiting({ title, problem, onClose }: { title: string; problem: string | null; onClose: () => void }) {
+  return (
+    <FlowSheet title={title} onClose={onClose} step="wait" order={["wait"]}>
+      {problem ? (
+        <p role="alert" className="text-base text-danger-fg">
+          {problem}
+        </p>
+      ) : (
+        <div className="space-y-3" aria-label="Loading">
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      )}
+    </FlowSheet>
+  );
+}
+
+const loaded = <T,>(o: T | string | null): o is T => !!o && typeof o !== "string";
+
+/** A batch: what "Book chicks" asks (or "Chicks go in", `prefill.mode: "place"`), from the farm's houses and hatcheries. */
+function AddBatch({ prefill, onClose, onDone }: AddFlowProps<"batch">) {
+  const options = useOptions<ChicksOptions>("/api/batches/chicks");
+  const [day] = React.useState(today);
   const mode = prefill.mode === "place" ? "place" : "book";
-  if (!options || typeof options === "string")
-    return (
-      <FlowSheet
-        title={mode === "book" ? "Book chicks" : "Chicks go in"}
-        onClose={onClose}
-        step="wait"
-        order={["wait"]}
-      >
-        {options ? (
-          <p role="alert" className="text-base text-danger-fg">
-            {options}
-          </p>
-        ) : (
-          <div className="space-y-3" aria-label="Loading">
-            <Skeleton className="h-9 w-3/4" />
-            <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-20 w-full" />
-          </div>
-        )}
-      </FlowSheet>
-    );
+  if (!loaded(options))
+    return <Waiting title={mode === "book" ? "Book chicks" : "Chicks go in"} problem={options} onClose={onClose} />;
   return (
     <ChicksFlow
       mode={mode}
@@ -136,9 +149,86 @@ function AddBatch({ prefill, onClose, onDone }: AddFlowProps<"batch">) {
 }
 
 /**
+ * Spend money, from anywhere: `prefill.defaults` is what the place knows (the batch on its page, the
+ * item running low). Paid now through Paystack, it goes on to the pay step before closing.
+ */
+function AddExpense({ prefill, onClose, onDone }: AddFlowProps<"expense">) {
+  const options = useOptions<ExpenseOptions>("/api/flows/expense");
+  const [day] = React.useState(today);
+  if (!loaded(options)) return <Waiting title="Spend money" problem={options} onClose={onClose} />;
+  return (
+    <Spending
+      props={{ ...options, today: day }}
+      defaults={(prefill.defaults as SpendDefaults | undefined) ?? {}}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  );
+}
+
+function Spending({
+  props,
+  defaults,
+  onClose,
+  onDone,
+}: {
+  props: SpendProps;
+  defaults: SpendDefaults;
+  onClose: () => void;
+  onDone: AddFlowProps<"expense">["onDone"];
+}) {
+  const { sheets, active } = useSpending(props, { spend: defaults }, onDone);
+  // Closed (or paid and closed): back to where it was opened.
+  React.useEffect(() => {
+    if (!active) onClose();
+  }, [active, onClose]);
+  return sheets;
+}
+
+/** Billing a customer, from anywhere: `prefill.customerId` (their page) isn't asked. */
+function AddInvoice({ prefill, onClose, onDone }: AddFlowProps<"invoice">) {
+  const options = useOptions<InvoiceOptions>("/api/flows/invoice");
+  const [day] = React.useState(today);
+  if (!loaded(options)) return <Waiting title="Bill a customer" problem={options} onClose={onClose} />;
+  return (
+    <InvoiceFlow
+      customers={options.customers}
+      customerId={typeof prefill.customerId === "string" ? prefill.customerId : undefined}
+      orderIds={Array.isArray(prefill.orderIds) ? (prefill.orderIds as string[]) : undefined}
+      vatRateBps={options.vatRateBps}
+      today={day}
+      onClose={onClose}
+      onSaved={(message, invoice) => onDone(invoice, message)}
+    />
+  );
+}
+
+/** Writing a contract, from anywhere: `prefill.customerId` (their page) isn't asked. */
+function AddContract({ prefill, onClose, onDone }: AddFlowProps<"contract">) {
+  const customerId = typeof prefill.customerId === "string" ? prefill.customerId : undefined;
+  const options = useOptions<ContractOptions>(
+    `/api/flows/contract${customerId ? `?customerId=${encodeURIComponent(customerId)}` : ""}`,
+  );
+  const [day] = React.useState(today);
+  if (!loaded(options)) return <Waiting title="Write a contract" problem={options} onClose={onClose} />;
+  return (
+    <ContractFlow
+      customers={options.customers}
+      customerId={customerId}
+      templates={options.templates}
+      usual={options.usual}
+      today={day}
+      onClose={onClose}
+      onSaved={(message, contract) => onDone(contract, message)}
+    />
+  );
+}
+
+/**
  * Every add flow, by kind (docs/flows.md, "Add it where you need it"). A new kind (an item, a batch,
- * an expense, an invoice, a contract) is its record in `AddRecords` (frame.tsx),
- * its flow taking `AddFlowProps` here, and the permission that saves one.
+ * a vaccination, an order) is its record in `AddRecords` (frame.tsx), its flow taking
+ * `AddFlowProps` here, and the permission that saves one. A flow that needs its page's lists loads
+ * them first (`useOptions`, `/api/flows/[kind]`).
  */
 export const ADD_FLOWS: { [K in AddKind]: AddFlowDef<K> & { permission: string } } = {
   customer: { noun: "customer", Flow: AddCustomer, permission: "customer.write" },
@@ -147,6 +237,9 @@ export const ADD_FLOWS: { [K in AddKind]: AddFlowDef<K> & { permission: string }
   house: { noun: "house", Flow: AddHouse, permission: "settings.manage" },
   person: { noun: "person", Flow: AddPerson, permission: "people.write" },
   batch: { noun: "batch", Flow: AddBatch, permission: "batch.write" },
+  expense: { noun: "expense", Flow: AddExpense, permission: "expense.write" },
+  invoice: { noun: "invoice", Flow: AddInvoice, permission: "invoice.write" },
+  contract: { noun: "contract", Flow: AddContract, permission: "contract.write" },
 };
 
 type Opened = { kind: AddKind; prefill: Prefill; onDone?: (record: AddRecords[AddKind]) => void };

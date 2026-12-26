@@ -143,7 +143,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <ReportHomeScreen known={onHomeScreen} />
-      {/* Add what a flow picks (a customer, a supplier, an item, a house, a person, a batch) where it's picked, or from any screen (useFlows). */}
+      {/* Add what a flow picks where it's picked, and open an expense, invoice or contract from any screen (useFlows). */}
       <FlowHost
         allowed={(
           [
@@ -153,6 +153,9 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
             "settings.manage",
             "people.write",
             "batch.write",
+            "expense.write",
+            "invoice.write",
+            "contract.write",
           ] as const
         ).filter((p) => can(role, p))}
         termsDays={settings.paymentTermsDays}
