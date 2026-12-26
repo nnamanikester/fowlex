@@ -21,21 +21,9 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/expenses/_components/expense-sheet.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/expenses-board.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/spend-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/log/_components/log-form.tsx": "waiting for its split",
-  "src/app/(dashboard)/log/_components/simple-log.tsx": "waiting for its split",
   "src/app/(dashboard)/sales/_components/order-sheet.tsx": "waiting for its split",
   "src/app/(dashboard)/sales/_components/sell-now-flow.tsx": "waiting for its split",
-  "src/app/(dashboard)/settings/_components/business-settings.tsx": "waiting for its split",
-  "src/app/auth/signup/_components/signup-flow.tsx": "waiting for its split",
-  "src/app/setup/_components/setup-flow.tsx": "waiting for its split",
-  "src/lib/auth/jwt.ts": "waiting for its split",
-  "src/lib/batches/rules.ts": "waiting for its split",
-  "src/lib/batches/service.ts": "waiting for its split",
-  "src/lib/hatchery/rules.ts": "waiting for its split",
-  "src/lib/hatchery/settings.ts": "waiting for its split",
-  "src/lib/logs/rules.ts": "waiting for its split",
-  "src/lib/logs/service.ts": "waiting for its split",
-  "src/lib/onboarding/rules.ts": "waiting for its split",
+  "src/lib/onboarding/rules.ts": "a catalog",
 };
 
 const root = join(__dirname, "..");
