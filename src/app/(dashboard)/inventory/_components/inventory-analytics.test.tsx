@@ -48,7 +48,9 @@ describe("the store's feed figures", () => {
   it("say the days left are about, from the last count, and when each feed was counted", () => {
     render(<InventoryAnalyticsView data={data()} period={periodRange("month", TODAY)} money={false} />);
     expect(screen.getByText("About, at 50 kg a day, from the count on 26 Nov")).toBeTruthy();
-    expect(screen.getByText(/50 kg a day, counted 26 Nov/)).toBeTruthy();
+    expect(screen.getByText(/about 450 kg left · 50 kg a day, counted 26 Nov/)).toBeTruthy();
+    expect(screen.getByText("About 450 kg")).toBeTruthy();
+    expect(screen.getByText("650 kg at the count on 26 Nov")).toBeTruthy();
   });
 
   it("before any count, say it's about the birds' intake; logged feed keeps the week's pace", () => {

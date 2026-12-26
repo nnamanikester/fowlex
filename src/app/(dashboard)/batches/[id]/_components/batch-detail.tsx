@@ -638,12 +638,12 @@ function Performance({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
           <Kpi label="Livability" value={fmt(k.livability, "%")} hint={`Mortality ${fmt(k.mortality, "%")}`} />
           <Kpi
-            label={fromCounts?.about ? "Feed per bird, about" : "Feed per bird"}
+            label={fromCounts?.about && k.feedPerBirdKg !== null ? "Feed per bird, about" : "Feed per bird"}
             value={fmt(k.feedPerBirdKg, " kg")}
             hint={`${fmt(k.feedKg)} kg in all`}
           />
           <Kpi
-            label={fromCounts?.about ? "FCR, about" : "FCR"}
+            label={fromCounts?.about && k.fcr !== null ? "FCR, about" : "FCR"}
             value={fmt(k.fcr)}
             hint={k.fcr === null ? needsFeed : "kg feed per kg gained"}
           />

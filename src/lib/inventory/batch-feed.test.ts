@@ -112,6 +112,10 @@ describe("feed from the counts", () => {
     expect(later.feeds[0]).toMatchObject({ lastCount: TODAY, leftKg: 450, about: true });
     // The week's use shows a day at a time, not all on the count's day.
     expect(later.usage.filter((u) => u.kg > 0).map((u) => u.kg)).toEqual([50, 50, 50, 50, 50, 50, 50]);
+    // Counted again the same day, one bag fewer: still the week's use, not a day's.
+    await submitCount(owner, { lines: [{ itemId: feed.id, counted: 25 }] }, TODAY);
+    const recount = await inventoryAnalytics(owner.farmId, periodRange("month", TODAY), TODAY);
+    expect(recount.dailyKg).toBe(53.6);
   });
 
   it("before the first count with nothing used by hand, the days left are about the birds' intake", async () => {

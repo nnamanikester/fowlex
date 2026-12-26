@@ -58,8 +58,12 @@ export function InventoryAnalyticsView({
         <MetricCard
           label="Feed in stock"
           icon={<Wheat />}
-          value={`${n(data.feedKg)} kg`}
-          hint={`${n(data.feeds.length)} feed${data.feeds.length === 1 ? "" : "s"}`}
+          value={data.about && data.lastCount ? `About ${n(data.leftKg)} kg` : `${n(data.feedKg)} kg`}
+          hint={
+            data.about && data.lastCount
+              ? `${n(data.feedKg)} kg at the count on ${dayLabel(data.lastCount)}`
+              : `${n(data.feeds.length)} feed${data.feeds.length === 1 ? "" : "s"}`
+          }
           spark={data.usage.map((u) => u.kg)}
           href="/inventory?view=stock"
           action="Open the stock"
@@ -115,7 +119,7 @@ export function InventoryAnalyticsView({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-fg">{f.name}</span>
                       <span className="block text-xs text-fg-muted">
-                        {n(f.onHand)} {f.unit}s, {n(f.kg)} kg ·{" "}
+                        {f.about ? `about ${n(f.leftKg)} kg left` : `${n(f.onHand)} ${f.unit}s, ${n(f.kg)} kg`} ·{" "}
                         {f.dailyKg
                           ? `${n(f.dailyKg)} kg a day${f.lastCount ? `, counted ${dayLabel(f.lastCount)}` : ""}`
                           : f.lastCount

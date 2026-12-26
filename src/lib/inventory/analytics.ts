@@ -130,11 +130,24 @@ export async function inventoryAnalytics(
       .sort();
     const last = counts.at(-1) ?? null;
     if (!last) return null;
+    // The use the counts found over the last fortnight to the last count (two counts on one day,
+    // a recount, don't make one day's use look like a week's), from the first day they cover.
+    const window = addDays(last, -13);
     const lines = byItem
       .get(f.id)!
-      .filter((m) => m.date === last && m.quantity < 0 && (m.source?.kind === "count" || m.type === "adjustment"));
+      .filter(
+        (m) =>
+          m.date >= window &&
+          m.date <= last &&
+          m.quantity < 0 &&
+          (m.source?.kind === "count" || m.type === "adjustment"),
+      );
+    const covered = lines
+      .map((m) => m.sharedFrom)
+      .filter((d): d is string => !!d)
+      .sort()[0];
     const from =
-      lines.map((m) => m.sharedFrom).find((d): d is string => !!d) ??
+      covered ??
       addDays(
         counts.filter((d) => d < last).at(-1) ??
           byItem
