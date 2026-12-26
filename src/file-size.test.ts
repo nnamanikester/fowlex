@@ -21,8 +21,6 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/expenses/_components/expense-sheet.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/expenses-board.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/spend-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/log/_components/log-form.tsx": "waiting for its split",
-  "src/app/(dashboard)/log/_components/simple-log.tsx": "waiting for its split",
   "src/app/(dashboard)/sales/_components/order-sheet.tsx": "waiting for its split",
   "src/app/(dashboard)/sales/_components/sell-now-flow.tsx": "waiting for its split",
   "src/app/(dashboard)/settings/_components/business-settings.tsx": "waiting for its split",
