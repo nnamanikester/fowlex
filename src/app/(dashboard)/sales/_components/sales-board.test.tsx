@@ -247,3 +247,36 @@ describe("the Sales page's list", () => {
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
   });
 });
+
+describe("the Sales page's lists", () => {
+  it("gives every item a key of its own: no React key warning in either view or an open order", () => {
+    const err = vi.spyOn(console, "error");
+    const period = periodRange("12m", TODAY);
+    const lines = [
+      { batchId: "b1", birds: 10, pricing: "perBird", priceKobo: 700_000, weightGrams: 0 },
+      { batchId: "b1", birds: 5, pricing: "perKg", priceKobo: 300_000, weightGrams: 9_000 },
+    ];
+    const sold = order("SO-9", "Mama Chi", ["f1"], {
+      lines,
+      eggLines: [{ trays: 2, priceKobo: 300_000 }],
+      chickLines: [{ chicks: 3, priceKobo: 50_000 }],
+      batchCodes: { b1: "B-1" },
+      totalKobo: 9_000_000,
+    } as never);
+    board({
+      view: "analytics",
+      query: {},
+      period,
+      insights: salesInsights([sold] as never, [], period),
+      coming: [
+        { batchId: "b1", code: "B-1", saleOn: "2026-12-10", daysLeft: 8, birds: 10, salesKobo: 100 },
+        { batchId: "b2", code: "B-2", saleOn: "2026-12-12", daysLeft: 10, birds: 10, salesKobo: null },
+      ],
+      opened: sold,
+    });
+    cleanup();
+    board({ orders: { rows: [...ORDERS, sold], total: 4, page: 1, size: 50 } });
+    const keyWarnings = err.mock.calls.filter((c) => /unique "key"|same key/.test(c.map(String).join(" ")));
+    expect(keyWarnings).toEqual([]);
+  });
+});

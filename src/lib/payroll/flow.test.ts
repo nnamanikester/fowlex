@@ -5,6 +5,7 @@ import {
   changeOrder,
   changeSentence,
   lineExtras,
+  lowerFirst,
   listWords,
   monthOnly,
   netWith,
@@ -126,8 +127,16 @@ describe("the pay run's words", () => {
   it("says a line's extras short", () => {
     expect(
       lineExtras(line({ bonusKobo: 500_000, advanceKobo: 100_000, deductionKobo: 50_000, deductionNote: "Loan" })),
-    ).toBe("+ ₦5,000 bonus · − ₦1,000 advance · − ₦500 Loan");
+    ).toBe("+ ₦5,000 bonus · − ₦1,000 advance · − ₦500 loan");
     expect(lineExtras(line())).toBe("");
+  });
+
+  it("lowers a reason only where it's said mid-sentence, leaving words in capitals alone", () => {
+    expect(lowerFirst("Broken feeder")).toBe("broken feeder");
+    expect(lowerFirst("NEPA bill")).toBe("NEPA bill");
+    expect(lowerFirst("A broken drinker")).toBe("a broken drinker");
+    expect(lowerFirst("")).toBe("");
+    expect(lineExtras(line({ deductionKobo: 250_000, deductionNote: "Broken feeder" }))).toBe("− ₦2,500 broken feeder");
   });
 
   it("lists names and what sending said", () => {
