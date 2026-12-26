@@ -8,7 +8,7 @@ export const bookABatch: GuideInput = {
   body: `A batch is one group of chicks, from booking them to selling the birds. Fowlex asks one question at a time, and starts from your last batch, so a batch like the last one takes a few taps.
 
 1. Open [Batches](/batches) and tap **Book chicks**.
-2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one.
+2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one. A new house? Tap **Add a new house** at the end: its name and how many birds it holds, and the booking carries on.
 3. Say how many chicks you're booking. It starts at last time's number: tap **+** or **−**, or type it, then **Next**.
 4. **Same as last time?** Tap **Yes** to buy from the same hatchery at the same price, or **No** to choose another hatchery and type the price for one chick.
 5. Choose when you'll pick them up: **Tomorrow**, **In 2 days**, **In 3 days** or **Another day**.
@@ -29,7 +29,7 @@ Dead on arrival, free extras and a different house are under **More detail** bef
 
 ## Chicks already on the farm
 
-Tap **Chicks already here** instead. It asks the same questions without the pick-up day. Under **More detail** you can change the breed, the targets, the day they arrived, dead on arrival and free extras. A layer flock kept with cocks for hatching uses **Use the full form** there.`,
+Tap **Chicks already here** instead (or **Chicks go in** on the [Daily log](/log) when there are no birds to log yet). It asks the same questions without the pick-up day. Under **More detail** you can change the breed, the targets, the day they arrived, dead on arrival and free extras. A layer flock kept with cocks for hatching uses **Use the full form** there.`,
   keywords: ["chicks", "doc", "day old", "birds", "flock", "batch", "hatchery", "placement", "book", "new batch"],
   pages: ["sheet:book-batch", "sheet:chicks-in", "sheet:pick-up"],
   roles: ["owner", "manager"],

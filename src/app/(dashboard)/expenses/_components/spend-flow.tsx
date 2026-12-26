@@ -32,6 +32,7 @@ import {
   useFlow,
   useAdded,
 } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,6 @@ import { FileDrop } from "@/components/ui/file-drop";
 import { Input, Textarea } from "@/components/ui/input";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { type CategoryView, SYSTEM_CATEGORIES } from "@/lib/expenses/categories";
-import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { ItemView } from "@/lib/inventory/items";
@@ -50,42 +50,19 @@ import type { SupplierView } from "@/lib/suppliers/service";
 import { uploadReceipt } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 import { useFeature } from "@/lib/workspace";
-
-type Kind = "stock" | "running" | "equipment";
-type Step = "for" | "item" | "count" | "cost" | "category" | "amount" | "supplier" | "paid" | "day" | "confirm";
-type Paid = Extract<PayMethod, "paystack" | "cash" | "transfer" | "pos" | "later">;
-
-const NOT_SAVED = "none";
-const NEW_ITEM = "new";
-/** The way and the category last chosen, kept on this phone to choose them next time. */
-const METHOD_KEY = "fowlex.spend.method";
-const CATEGORY_KEY = "fowlex.spend.category";
-const WORDS: Record<Paid, string> = {
-  paystack: "paid now through Paystack",
-  cash: "paid in cash",
-  transfer: "paid by transfer",
-  pos: "paid by POS",
-  later: "still owed",
-};
-
-const read = (key: string) => {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const keep = (key: string, value: string) => {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Private browsing: it's only a convenience.
-  }
-};
-const newRequestId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+import {
+  CATEGORY_KEY,
+  keep,
+  type Kind,
+  METHOD_KEY,
+  NEW_ITEM,
+  newRequestId,
+  NOT_SAVED,
+  type Paid,
+  read,
+  type Step,
+  WORDS,
+} from "./spend-words";
 
 /**
  * Spend money, one question a screen (docs/flows.md): what it was for (stock, a running cost or
@@ -121,7 +98,9 @@ export function SpendFlow({
   /** The full form, filled in with what's been answered. */
   onFull: (defaults: SpendDefaults) => void;
 }) {
-  const active = items.filter((i) => !i.archived);
+  // An item added from "What did you buy?" is chosen at once.
+  const [active, keepItem] = useAdded(React.useMemo(() => items.filter((i) => !i.archived), [items]));
+  const flows = useFlows();
   // A supplier added from "Who was paid?" is chosen at once.
   const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const choosable = categories.filter(
@@ -384,7 +363,10 @@ export function SpendFlow({
                 title: i.name,
                 detail: i.lastBought ? `Last ${naira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
               })),
-              { id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" },
+              // Where an item can't be added here, the full form can.
+              ...(flows.can("item")
+                ? []
+                : [{ id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" }]),
             ]}
             onPick={(id) => {
               if (id === NEW_ITEM) return full({ itemId: undefined, quantity: undefined });
@@ -393,6 +375,14 @@ export function SpendFlow({
               // From whoever sold it last, to start with.
               if (usualSupplier(chosen)) setSupplierId(usualSupplier(chosen)!);
               go("count");
+            }}
+            add={{
+              kind: "item",
+              onAdded: (i) => {
+                keepItem(i);
+                setItemId(i.id);
+                go("count");
+              },
             }}
           />
         </Question>

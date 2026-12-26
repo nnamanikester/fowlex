@@ -143,10 +143,20 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
       <BrandStyle palette={paletteFor(settings, entitlements)} />
       <OfflineReady paths={navFor(role).flatMap((g) => g.items.map((i) => i.href))} />
       <ReportHomeScreen known={onHomeScreen} />
-      {/* Add a customer or a supplier from any flow that picks one, or any screen (useFlows). */}
+      {/* Add what a flow picks (a customer, a supplier, an item, a house, a person, a batch) where it's picked, or from any screen (useFlows). */}
       <FlowHost
-        allowed={(["customer.write", "supplier.write"] as const).filter((p) => can(role, p))}
+        allowed={(
+          [
+            "customer.write",
+            "supplier.write",
+            "inventory.write",
+            "settings.manage",
+            "people.write",
+            "batch.write",
+          ] as const
+        ).filter((p) => can(role, p))}
         termsDays={settings.paymentTermsDays}
+        density={settings.stockingDensity}
       >
         {/* No farm in particular, until something on the page says whose it is. */}
         <OnFarm farmId={null}>

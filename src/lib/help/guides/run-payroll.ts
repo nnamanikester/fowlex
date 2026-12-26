@@ -19,7 +19,7 @@ Anyone with **No bank account: pay in cash** is paid by hand. Payslips are email
 
 ## Advances
 
-1. Open [People](/people) and tap the person, then **Give an advance**.
+1. Open [People](/people) and tap the person, then **Give an advance**. Or tap **Give an advance** on People and choose who; someone not added yet is **Add a new person** at the end (their name, job and pay).
 2. Type **How much**, then choose how they got it: **Cash**, **Transfer**, or **Send it now with Paystack**.
 3. Choose how many months it's paid back over, and from which month's pay.
 4. Check the sentence and tap **Save**. The day and what it's for are under **More detail**.

@@ -10,6 +10,7 @@ import { Field } from "@/components/auth";
 import { InstallBanner } from "@/components/install/install-banner";
 import { NotifyNudge } from "@/components/notify/notify-nudge";
 import { Choice, Count, FlowProgress, FlowStep, MoreDetail, Question } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { EmptyState, Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { BagLevel } from "@/components/ui/bag-level";
@@ -159,6 +160,7 @@ export function SimpleLog({
   const [requestId, setRequestId] = React.useState(newRequestId);
   // Logs saved here since the page loaded, so the next one knows them at once.
   const [savedHere, setSavedHere] = React.useState<LogView[]>([]);
+  const flows = useFlows();
   const outbox = useLogOutbox({
     onSent: (count) => {
       toast.success(count === 1 ? "The log saved on this phone has been sent." : `${count} saved logs have been sent.`);
@@ -173,6 +175,15 @@ export function SimpleLog({
           icon={<CircleCheck />}
           title="No birds to log"
           description="Logs are kept for batches that are growing or selling. Once chicks are placed, they show here."
+          // Chicks that came today go in from here (adding a house on the way when there's none), and
+          // the log carries on with them.
+          action={
+            flows.can("batch") ? (
+              <Button size="sm" onClick={() => flows.open("batch", { prefill: { mode: "place" } })}>
+                <House /> Chicks go in
+              </Button>
+            ) : undefined
+          }
         />
       </Panel>
     );

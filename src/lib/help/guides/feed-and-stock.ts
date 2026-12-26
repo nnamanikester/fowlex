@@ -18,7 +18,10 @@ Tap **Add an item**. Fowlex asks one thing at a time:
 
 1. **What's it called?** Type the name on the bag or box, like Starter feed, and tap **Next**.
 2. **What kind of thing is it?** Feed, drugs, vaccines, litter, fuel and so on. When the name says it, the kind is chosen already. How it's counted follows the kind: feed in 25 kg bags, vaccines in vials, diesel by the litre.
-3. Check the sentence and tap **Save**.
+3. For litter, fuel, disinfectant and the like: **How do you keep track of it?** **Count what's left** now and then, or **Log it every day** in the daily log.
+4. Check the sentence and tap **Save**.
+
+Buying something that isn't in the store yet? In **Spend money**, tap **Add a new item** at the end of **What did you buy?**: you add it there and carry on with the purchase.
 
 Under **More detail** you can change how it's counted, set a reminder for when it runs low, and add a drug's withdrawal days.
 
