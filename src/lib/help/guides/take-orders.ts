@@ -10,7 +10,7 @@ export const takeOrders: GuideInput = {
 ![A new order's last step: one sentence saying the birds, the batch, the customer, the day it goes and the total](/help/shots/new-order.webp)
 
 1. Open [Sales](/sales) and tap **New order**. It asks one question at a time.
-2. Choose **Who is the order for?**, what they're buying, the batch and how many.
+2. Choose **Who is the order for?**, what they're buying, the batch and how many. Not on the list? Type their name in the search, or tap **Add a new customer** at the end: you add them without leaving the order, and it carries on for them.
 3. Choose **When does it go?**: **Today**, **Tomorrow** or another day.
 4. The price comes from their contract or your price list; you're only asked when there's a choice. Check the sentence (it says what they already owe against their limit) and tap **Book the order**.
 5. **More detail** has a delivery charge and notes. Birds from several batches? Tap **Use the full form**.

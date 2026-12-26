@@ -19,6 +19,7 @@ import {
   Question,
   useFlow,
   YesNo,
+  useAdded,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,8 @@ export function RecordPurchase({
   onDone: () => void;
 }) {
   const missing = Math.max(0, Math.round(-item.onHand * 1000) / 1000);
-  const open = suppliers.filter((s) => !s.archived);
+  // A supplier added from "Who did you buy it from?" is chosen at once.
+  const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const usualSupplier =
     item.lastBought?.supplierId && open.some((s) => s.id === item.lastBought!.supplierId)
       ? item.lastBought.supplierId
@@ -420,6 +422,14 @@ export function RecordPurchase({
             onPick={(id) => {
               setSupplierId(id);
               go("paid");
+            }}
+            add={{
+              kind: "supplier",
+              onAdded: (s) => {
+                keepAdded(s);
+                setSupplierId(s.id);
+                go("paid");
+              },
             }}
           />
         </Question>
