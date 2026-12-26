@@ -2,7 +2,7 @@ import { type InferSchemaType, model, models, Schema, type Model } from "mongoos
 
 /**
  * A message email opened (its pixel loaded): once per message and person (`token`, a hash of who it
- * was sent to, so no address is kept), counted on the message (src/lib/messages/service.ts).
+ * was sent to, so no address is kept), counted on the message (src/lib/messages/service).
  */
 const schema = new Schema(
   {

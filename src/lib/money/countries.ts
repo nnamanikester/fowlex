@@ -27,7 +27,7 @@ export type TransferFeeBand = { upToMinor: number | null; feeMinor: number };
  * What a business may take out of its wallet, by default: at least `minMinor`, at most
  * `maxPerWithdrawalMinor` at once and `maxPerDayMinor` in 24 hours; above `reviewAboveMinor`
  * Fowlex reviews it first, and more than `maxPerHour` in an hour pause for review. Fowlex's console
- * may change each per country (src/lib/wallets/withdrawals.ts `withdrawalRules`).
+ * may change each per country (src/lib/wallets/withdrawals `withdrawalRules`).
  */
 export type WithdrawalLimits = {
   minMinor: number;

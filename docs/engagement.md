@@ -28,7 +28,7 @@ the farm's week, and a summary screen that taps through to everything.
   farm's count day (`Farm.countDay`, 0 Sunday, chosen on the count screen), from its log time, a farm
   that keeps counted things and made no count in the 7 days to today reminds whoever logs it to count
   what's left. Once a farm a day (`count:<farm>:<day>`), kind `log` (so the same choice turns it off).
-- How often farms use Fowlex (12.5, `src/lib/admin/metrics.ts`: `businessHabits`, `fowlexHabits`):
+- How often farms use Fowlex (12.5, `src/lib/admin/metrics`: `businessHabits`, `fowlexHabits`):
   days logged in the last 7 and 28 Lagos days per farm (any log covering the day, worked out from
   `DailyLog`), and days each owner opened Fowlex (`ActivityDay`, `src/models/activity-day.ts`: one
   row per business, account and Lagos day, upserted by `noteOpened` in `src/lib/usage/opened.ts` from
