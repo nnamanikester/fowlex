@@ -367,6 +367,16 @@ Drinkers, a generator, an incubator: things that last years are under **Equipmen
 
 Less than the store showed is what was used: it comes off at once, nobody has to check it. More than the store showed waits for an owner or manager to say where it came from.
 
+## Who used it
+
+Fowlex shares what was used across the batches that had birds since the last count, so each batch's costs and profit include it:
+
+- **Feed** by what each batch's birds eat for their age and number: a week-5 batch takes far more than week-1 chicks.
+- **Charcoal** to the batches still brooding (their first three weeks).
+- **Shavings, disinfectant and the rest** by the birds in each batch and the days they were there.
+
+A feed you log every day isn't shared: your logs already say which batch ate it. Throw a count away and its shares go with it.
+
 A phone reminder asks for the count once a week, on Sunday unless an owner or manager chooses another day at the bottom of the count. It only comes when nobody counted that week.
 
 ## Count one item

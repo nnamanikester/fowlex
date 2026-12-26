@@ -56,5 +56,28 @@ Each kind of stock item has one rule (`USE_OF` in `src/lib/inventory/rules.ts`):
   the foot of the count (`PATCH /api/inventory/count-day`, `inventory.write`); see
   [engagement.md](engagement.md).
 
-Until the counts share what was used (14.3), a counted item's use comes off the store from the count
-but isn't yet charged to batches.
+## Sharing the use across batches (14.3)
+
+From each count (`takeShortfalls`), what was used of an item (what the store showed less what was
+counted: the last count, plus what came in, less what was logged or used by hand, less what's left)
+is shared by `countShares` (`src/lib/inventory/sharing.ts`, the pure rules in `share-rules.ts`):
+
+- **The days**: from the day after the item's last count (its last `adjustment` or count line, else
+  its first movement) to the count's day (`daysCovered`).
+- **The batches**: the farm's open batches with birds then (not closed, picked up), each with its
+  birds alive day by day: placed, less deaths, culls and birds taken from logs (a week's log spread
+  over its days), less birds delivered on orders.
+- **The rule** (`ruleOf`): feed by intake (`intakeGrams`: a broiler's from Ross 308's cumulative
+  feed by age, the breed the growth curve uses; a layer's by age), so a week-5 batch takes far more
+  than week-1 chicks; charcoal (and firewood) to the batches still brooding (under 21 days), else by
+  bird-days; litter, disinfectant, packaging, diesel and the rest by bird-days.
+- **Exactly**: `splitExactly` shares to the thousandth and gives the thousandths left to the largest
+  remainders, so the shares add up to what was used.
+
+Each share is a `usage` movement on its batch (`batchId`), at the store's own cost (the ledger's
+average), `source: { kind: "count", id }` and `sharedFrom` (the first day it covers), so batch costs, the cost sheet and profit include it.
+Nothing is shared for an item logged every day (its logs say which batch), a drug or vaccine, or
+when no batch had birds: the count's own `adjustment` stays, as in 14.2. Throwing the count away
+takes every share back. Closed batches are never charged after they close.
+
+Feed per bird, feed conversion and days of feed left still read the logs until 14.4.

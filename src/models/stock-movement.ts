@@ -22,6 +22,8 @@ const schema = new Schema({
   bulk: { type: Boolean, default: false },
   /** The batch the units went to, for usage charged to a batch. */
   batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+  /** A count's share (Phase 14.3): the first day of the use it shares, the count's day the last. */
+  sharedFrom: { type: String, default: null },
   /** The record that made this movement: a daily log's feed, a purchase line. */
   source: {
     kind: {

@@ -61,7 +61,7 @@ describe("counting what's left", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Save the count/ }));
     expect(await screen.findByRole("heading", { name: "Count saved" })).toBeTruthy();
-    expect(screen.getByText("What was used is off the store.")).toBeTruthy();
+    expect(screen.getByText("What was used is off the store, shared across the batches that had birds.")).toBeTruthy();
     expect(sent[0]).toMatchObject({
       url: "/api/inventory/counts",
       method: "POST",
