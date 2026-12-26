@@ -68,18 +68,32 @@ const takesData = (source: string) =>
 const isFlow = (source: string) => source.includes('from "@/components/flow"');
 
 /**
- * A screen split into a folder of one component a file (`batch-sheet/batch-sheet.tsx` and its parts,
- * with an index) is still one screen: its files count together, under the screen's own path.
+ * A screen split into a folder, one component a file with an index (Phase 16), is still one screen,
+ * under its old name: `…/_components/order-sheet/` is `…/_components/order-sheet.tsx`, its source
+ * every file in it (its hooks too).
  */
-const screenOf = (path: string) => {
+function folderScreen(path: string): string | null {
   const dir = dirname(path);
-  const split = existsSync(join(dir, "index.ts")) && existsSync(join(dir, `${basename(dir)}.tsx`));
-  return relative(SRC, split ? `${dir}.tsx` : path);
-};
-const sources = new Map<string, string>();
-for (const path of ROOTS.flatMap((root) => files(root)))
-  sources.set(screenOf(path), (sources.get(screenOf(path)) ?? "") + readFileSync(path, "utf8"));
-const screens = [...sources].map(([path, source]) => ({ path, source }));
+  const rel = relative(SRC, dir).split("/");
+  const split = basename(dirname(dir)) === "_components" || (rel[0] === "components" && rel.length === 3);
+  return split && existsSync(join(dir, "index.ts")) ? dir : null;
+}
+const folderSource = (dir: string) =>
+  readdirSync(dir)
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
+    .map((name) => readFileSync(join(dir, name), "utf8"))
+    .join("\n");
+
+const screens = [
+  ...new Map(
+    ROOTS.flatMap((root) => files(root)).map((path) => {
+      const folder = folderScreen(path);
+      return folder
+        ? [`${relative(SRC, folder)}.tsx`, { path: `${relative(SRC, folder)}.tsx`, source: folderSource(folder) }]
+        : [relative(SRC, path), { path: relative(SRC, path), source: readFileSync(path, "utf8") }];
+    }),
+  ).values(),
+];
 
 describe("data entry in the business app", () => {
   it("is a guided flow, or says why not yet", () => {
