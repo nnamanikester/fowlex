@@ -3,16 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Repeat } from "lucide-react";
-import { toast } from "sonner";
 
-import { Field } from "@/components/auth";
+import { AmountStep, AnswerRow, Answers, CountStep, FlowSheet, QuestionSheet } from "@/components/flow";
 import { Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
-import { ActionFeedback } from "@/components/ui/action-feedback";
-import { Sheet } from "@/components/ui/sheet";
 import { ServerPager } from "@/components/tables/server-pager";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
@@ -21,6 +16,7 @@ import { formatNaira } from "@/lib/money";
 import type { RecurringPage, RecurringView } from "@/lib/recurring/service";
 import { ordinal, REPEATS_A_PAGE } from "@/lib/recurring/rules";
 import { cn } from "@/lib/utils";
+import { useAction } from "@/lib/use-action";
 import { useFeature } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
@@ -122,52 +118,102 @@ export function RepeatsPanel({
   );
 }
 
+/**
+ * A monthly repeat as its answers (docs/flows.md): how much each month and on which day, each a
+ * question to change, and stopping it (or starting it again).
+ */
 function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () => void }) {
   const router = useRouter();
+  const [asking, setAsking] = React.useState<"amount" | "day" | null>(null);
   const [amount, setAmount] = React.useState<number | null>(repeat.amountKobo);
-  const [dayOfMonth, setDayOfMonth] = React.useState(String(repeat.dayOfMonth));
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const save = async (change: Record<string, unknown>, message: string) => {
-    setBusy(true);
-    setFailure(null);
-    try {
-      await apiRequest(`/api/recurring/${repeat.id}`, "PATCH", change);
-      toast.success(message);
-      router.refresh();
-      onClose();
-    } catch (e) {
-      setFailure(e as AuthError);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [dayOfMonth, setDayOfMonth] = React.useState(repeat.dayOfMonth);
+  const action = useAction();
+  const save = (change: Record<string, unknown>, message: string) =>
+    void action.run(() => apiRequest(`/api/recurring/${repeat.id}`, "PATCH", change), {
+      success: message,
+      onSuccess: () => {
+        router.refresh();
+        onClose();
+      },
+    });
+  const note = "Changes apply from the next one.";
+
+  if (asking)
+    return (
+      <QuestionSheet
+        title={asking === "amount" ? "Change the amount" : "Change the day"}
+        question={
+          asking === "amount"
+            ? `How much is ${repeat.description} each month?`
+            : `Which day of the month is ${repeat.description} made?`
+        }
+        hint={asking === "amount" ? note : `The last day in shorter months. ${note}`}
+        onClose={onClose}
+        onBack={() => {
+          setAmount(repeat.amountKobo);
+          setDayOfMonth(repeat.dayOfMonth);
+          action.clear();
+          setAsking(null);
+        }}
+        busy={action.busy}
+        problem={action.failure?.message}
+        save={{
+          label: "Save",
+          loading: action.busy,
+          onClick: () => save({ amountKobo: amount, dayOfMonth }, `${repeat.description} saved.`),
+        }}
+      >
+        {asking === "amount" ? (
+          <AmountStep
+            id="amountKobo"
+            label="Each month"
+            value={amount}
+            onChange={(k) => {
+              action.clear();
+              setAmount(k);
+            }}
+            invalid={action.failure?.field === "amountKobo"}
+          />
+        ) : (
+          <CountStep
+            id="dayOfMonth"
+            label="On day"
+            unit="day"
+            min={1}
+            max={31}
+            quick={[1, 15, 28]}
+            value={dayOfMonth}
+            onChange={(n) => {
+              action.clear();
+              setDayOfMonth(n);
+            }}
+            invalid={action.failure?.field === "dayOfMonth"}
+          />
+        )}
+      </QuestionSheet>
+    );
+
   return (
-    <Sheet
-      open
-      onClose={() => !busy && onClose()}
+    <FlowSheet
       title={repeat.description}
-      subtitle="Repeats every month"
-      footer={
+      onClose={() => !action.busy && onClose()}
+      step="answers"
+      order={["answers"]}
+      bar={
         <div className="space-y-2">
-          <ActionFeedback action={{ failure }} />
-          <Button
-            size="lg"
-            fullWidth
-            loading={busy}
-            onClick={() =>
-              void save({ amountKobo: amount, dayOfMonth: Number(dayOfMonth) }, `${repeat.description} saved.`)
-            }
-          >
-            Save changes
-          </Button>
+          {action.failure && (
+            <p role="alert" className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-fg">
+              {action.failure.message}
+            </p>
+          )}
           <Button
             changes
-            variant="ghost"
+            variant="secondary"
+            size="lg"
             fullWidth
-            disabled={busy}
+            loading={action.busy}
             onClick={() =>
-              void save(
+              save(
                 { active: !repeat.active },
                 repeat.active ? `${repeat.description} stopped.` : `${repeat.description} repeats again.`,
               )
@@ -178,38 +224,15 @@ function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () =
         </div>
       }
     >
-      <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3">
-          <Field
-            id="amountKobo"
-            label="Each month"
-            error={failure?.field === "amountKobo" ? failure.message : undefined}
-          >
-            {(a11y) => <MoneyInput {...a11y} value={amount} onChange={setAmount} />}
-          </Field>
-          <Field
-            id="dayOfMonth"
-            label="On day"
-            error={failure?.field === "dayOfMonth" ? failure.message : undefined}
-            hint="The last day in shorter months"
-          >
-            {(a11y) => (
-              <Input
-                {...a11y}
-                inputMode="numeric"
-                className="num"
-                maxLength={2}
-                value={dayOfMonth}
-                onChange={(e) => setDayOfMonth(e.target.value.replace(/\D/g, ""))}
-              />
-            )}
-          </Field>
-        </div>
+      <div className="space-y-4">
+        <Answers>
+          <AnswerRow label="Each month" value={formatNaira(repeat.amountKobo)} onChange={() => setAsking("amount")} />
+          <AnswerRow label="On day" value={`The ${ordinal(repeat.dayOfMonth)}`} onChange={() => setAsking("day")} />
+        </Answers>
         <p className="text-sm text-fg-muted">
           Each month&apos;s is made on its day, waiting for an owner to approve it, and owed until it&apos;s paid.
-          Changes apply from the next one.
         </p>
       </div>
-    </Sheet>
+    </FlowSheet>
   );
 }

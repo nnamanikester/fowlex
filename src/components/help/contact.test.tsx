@@ -128,13 +128,21 @@ describe("sending Fowlex a message", () => {
     expect(await screen.findByRole("link", { name: /Chat on WhatsApp/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Email us/ }).getAttribute("href")).toContain("mailto:support@fowlex.com");
 
-    // A topic first.
-    fireEvent.click(screen.getByRole("button", { name: /Send message/ }));
-    expect(await screen.findByText("Choose what it's about.")).toBeTruthy();
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
-
-    fireEvent.click(screen.getByLabelText("Something isn't working"));
+    // A topic first, a tap that goes on.
+    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Send message/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Something isn't working" }));
     fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "The feed I bought doesn't show." } });
+    expect(document.querySelector("[data-confirm]")!.textContent).toBe(
+      "Send Fowlex a message about something that isn't working. We answer by email to ada@farm.ng.",
+    );
+    // Back keeps the message.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: /Something isn't working/ }));
+    expect((screen.getByLabelText("Your message") as HTMLTextAreaElement).value).toBe(
+      "The feed I bought doesn't show.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a screenshot" }));
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input, {
       target: { files: [new File([new Uint8Array([1])], "shot.png", { type: "image/png" })] },
@@ -167,7 +175,7 @@ describe("sending Fowlex a message", () => {
         : undefined!,
     );
     inBusiness(<ContactForm from="" />);
-    fireEvent.click(screen.getByLabelText("Something else"));
+    fireEvent.click(screen.getByRole("button", { name: "Something else" }));
     fireEvent.click(screen.getByRole("button", { name: /Send message/ }));
     expect(await screen.findByText("Tell us a little more, so we can help.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
@@ -179,7 +187,8 @@ describe("sending Fowlex a message", () => {
         : undefined!,
     );
     inBusiness(<ContactForm from="" />);
-    fireEvent.click(screen.getByLabelText("Something else"));
+    fireEvent.click(screen.getByRole("button", { name: "Something else" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a screenshot" }));
     fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, {
       target: { files: [new File([new Uint8Array([1])], "shot.png", { type: "image/png" })] },
     });

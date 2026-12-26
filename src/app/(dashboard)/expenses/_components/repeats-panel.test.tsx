@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NO_REPEATS, RepeatsPanel } from "./repeats-panel";
@@ -8,6 +8,14 @@ import type { RecurringPage, RecurringView } from "@/lib/recurring/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
 
 afterEach(() => {
   cleanup();
@@ -104,5 +112,30 @@ describe("monthly repeats on the expenses page", () => {
       </WorkspaceProvider>,
     );
     expect(locked.textContent).toBe("");
+  });
+
+  it("changes a repeat's day with one question, or stops it", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        sent.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+        return new Response("{}");
+      }),
+    );
+    render(<RepeatsPanel recurring={{ ...pageOf(1, [repeat(1)]), total: 1 }} categories={[]} canWrite />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /Repeat 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^On day\s*The 1st/ }));
+    expect(screen.getByRole("heading", { name: "Which day of the month is Repeat 1 made?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "15" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ url: "/api/recurring/r1", body: { amountKobo: 100_000, dayOfMonth: 15 } }]),
+    );
+    expect(toast.success.mock.calls[0][0]).toBe("Repeat 1 saved.");
+
+    fireEvent.click(screen.getByRole("button", { name: /Repeat 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop repeating" }));
+    await waitFor(() => expect(sent[1]).toEqual({ url: "/api/recurring/r1", body: { active: false } }));
   });
 });

@@ -432,7 +432,7 @@ The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and h
     category: "stock",
     body: `The [Hatchery](/hatchery) follows a breeder flock's eggs from the incubator to day-old chicks, and works out what each chick cost.
 
-1. Open [Hatchery](/hatchery). Add each incubator first: tap **Add incubator**, give it a **Name** and how many eggs it **Holds (eggs)**, then tap **Add incubator**.
+1. Open [Hatchery](/hatchery). Add each incubator first: tap **Add incubator**, tap its name (like **Incubator 1**), say how many eggs it holds and what it does, then tap **Add**.
 2. Tap **Set eggs**. Fowlex asks only what it can't tell: the breeder flock and the day the eggs were collected (when there's more than one), how many eggs (all that's left from that day, to start with), and the incubator (one with room). Read the sentence with the hatch day, and tap **Set … eggs**.
 3. On candling day, tap **Candle**. Say how many **Clear eggs**, then how many **Early dead**, then whether the clear eggs go back to the stock to sell or are thrown away. Tap **Save candling**.
 4. Three days before hatch, tap **Move to hatcher**. Say how many **Late dead**, then where they hatch. Tap **Save the move**.
@@ -673,7 +673,7 @@ The customer's page shows **Invited to the portal**, then **Uses the portal** on
 3. **In this month** is after charges; **Out this month** is with charges.
 4. **Transactions** lists every movement with its charges and the balance after it. Choose **Days**, **Kind** or **In or out** to narrow it.
 
-To add money, tap **Top up**, enter the **Amount** and choose card or **Bank transfer**.
+To add money, tap **Top up**: say how much, then **Bank transfer** or **Card**. Read the sentence, then tap **Get the account** (copy it into your bank app and tap **I've sent it**) or **Pay by card**.
 
 > **Tip:** Before anyone pays, Fowlex shows the split: the amount, Paystack's fee, any Fowlex charge, and what you get.`,
     keywords: [
@@ -688,7 +688,7 @@ To add money, tap **Top up**, enter the **Amount** and choose card or **Bank tra
       "charges",
       "pos",
     ],
-    pages: ["/wallet"],
+    pages: ["/wallet", "sheet:top-up"],
     roles: ["owner", "finance"],
     order: 1,
   },
@@ -931,30 +931,30 @@ A smaller plan starts at your next renewal. A bigger one starts now, and you pay
     title: "Invite your team and choose their roles",
     summary: "Bring in managers, finance, sales and farm hands. Each sees only what their work needs.",
     category: "team",
-    body: `Each person signs in with their own email and password. Their role decides what they see and do.
+    body: `Each person signs in with their own email and password. What they do decides what they see.
 
 ![The Users page in Settings with the team and the Invite someone button](/help/shots/team.webp)
 
 1. Go to [Settings](/settings) and tap **Users**.
-2. Tap **Invite someone**.
-3. Type their **Email**.
-4. Choose their **Role** (see below).
-5. Under **Farms**, choose **All farms** or **Chosen farms**.
-6. Tap **Send invite**. The link works once, for seven days.
+2. Tap **Invite someone**. Fowlex asks one question at a time.
+3. **What's their email?** Type it and tap **Next**.
+4. **What do they do?** Tap **Farm hand**, **Manager**, **Sales**, **Accounts** or **Partner** (see below). What most of your team does is marked **Usually this**.
+5. **Which farms do they work on?** Only asked when you have more than one farm: **Every farm**, or **Only some farms** and tick them.
+6. Read the sentence, like "Invite musa@example.com as a farm hand, on every farm.", and tap **Send the invite**. The link works once, for seven days.
 
-## What each role can do
+## What each one can do
 
-- **Owner**: everything, including payouts, approvals, payroll runs and settings.
+- **Partner** (an owner): everything, including payouts, approvals, payroll runs and settings.
 - **Manager**: runs the farm day to day: batches, stock, sales, expenses and payroll drafts.
-- **Finance**: keeps the books and sees everything about money.
+- **Accounts**: keeps the books and sees everything about money.
 - **Sales**: customers, contracts, sales and invoices.
-- **Staff**: logs the daily numbers and sees batches and stock. No money.
+- **Farm hand**: logs the daily numbers and sees batches and stock. No money.
 
 To change someone later, tap the **…** next to them for **Make manager** (or another role), **Change farms** or **Turn off account**. Invites not yet used show under **Waiting to join**, where you can **Resend invite**.
 
 > **Tip:** Farm hands without email can still be added to [People](/people) for payroll and attendance.`,
     keywords: ["team", "invite", "users", "staff", "manager", "roles", "access", "permissions", "workers", "login"],
-    pages: ["/settings/users"],
+    pages: ["/settings/users", "sheet:invite"],
     roles: ["owner"],
     order: 1,
     popular: true,
@@ -968,17 +968,20 @@ To change someone later, tap the **…** next to them for **Make manager** (or a
     category: "settings",
     body: `[Settings](/settings) holds the details that appear across Fowlex: on invoices, receipts, payslips and reports. Only owners can change them.
 
-1. Open [Settings](/settings). You land on **General**.
-2. Under **Business**, check the **Business name** (the registered name on invoices) and **App name**, plus **Address**, **Phone** and **Email**.
-3. Under **Invoices**, set the **Number prefix**, **Payment terms (days)**, whether to **Charge VAT on invoices**, and payment reminders.
-4. Add your **Bank**, **Account number** and **Account name**, so customers know where to pay.
-5. Under **Approvals and pricing**, set the **Expense approval limit** and **Default price per kg**.
-6. Tap **Save changes**.
+1. Open [Settings](/settings). You land on **General**: your answers in small groups (**Business**, **Invoices**, **Approvals and pricing**, **Houses and biosecurity**).
+2. Tap the one to change, like **Days customers have to pay** or **VAT**. Fowlex asks just that question.
+3. Answer it and tap **Save**. Nothing else changes.
+4. **Bank account customers pay into** asks three short questions: the bank, the account number, and whose name is on it (your business's, unless you say).
+
+## Add a farm or a house
+
+- **Farms** → **Add farm**: its name, the state it's in (where your other farms are, to start with), and where it is. Read the sentence and tap **Add**.
+- **Houses** → **Add house**: its name (tap the next number, like **House 3**), how many birds it holds, and how they're kept. Ventilation, the floor area and notes are under **More detail**.
+- Tap a farm or a house to see its answers; tap one to change it.
 
 ## Other settings
 
-- **Farms** and **Houses**: add a farm or a house, with how many birds it holds.
-- **Brand**: your colours and logo on invoices and your order page.
+- **Brand**: tap **Change your colours**, then choose Fowlex's own, a ready theme or your own colours, and see how they look before you save.
 - **Payments**: how customers pay you.
 - **Users** and **Billing**: your team and your Fowlex plan.
 
@@ -995,7 +998,7 @@ To change someone later, tap the **…** next to them for **Make manager** (or a
       "brand",
       "details",
     ],
-    pages: ["/settings"],
+    pages: ["/settings", "sheet:farm", "sheet:house"],
     roles: ["owner"],
     order: 1,
   },

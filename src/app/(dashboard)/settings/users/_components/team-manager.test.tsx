@@ -67,6 +67,7 @@ function stub() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/help/screens") return new Response(JSON.stringify({ screens: {} }));
       sent.push({ url, method: init?.method, body: JSON.parse(String(init?.body ?? "{}")) });
       return new Response(JSON.stringify({ id: "i1" }), { status: 201 });
     }),
@@ -83,13 +84,35 @@ describe("the team page", () => {
     expect(screen.getByText("North site, South site")).toBeTruthy();
   });
 
-  it("invites someone to every farm by default", async () => {
+  it("invites someone in four questions: email, what they do, the farms, then the sentence", async () => {
     const sent = stub();
     render(<TeamManager team={team()} />);
     fireEvent.click(screen.getByRole("button", { name: /Invite someone/ }));
-    fireEvent.change(within(dialog()).getByLabelText("Email"), { target: { value: "tunde@fowlex.com" } });
-    expect((within(dialog()).getByRole("radio", { name: /All farms/ }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Send invite" }));
+    const sheet = dialog();
+    expect(within(sheet).getByText("Step 1 of 4")).toBeTruthy();
+    // An email that can't be one is said before anything is sent.
+    fireEvent.change(within(sheet).getByLabelText("Their email"), { target: { value: "tunde" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    expect(await within(sheet).findByText("That email doesn't look right. Check it and try again.")).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText("Their email"), { target: { value: " tunde@fowlex.com " } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+
+    // What they do, in plain words; what most of the team does is the usual.
+    expect(within(sheet).getByRole("heading", { name: "What do they do?" })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: /Manager/ }).textContent).toContain("Usually this");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Farm hand/ }));
+
+    // Every farm is the usual answer.
+    expect(
+      within(sheet)
+        .getByRole("button", { name: /Every farm/ })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    expect(sheet.querySelector("[data-confirm]")!.textContent).toBe(
+      "Invite tunde@fowlex.com as a farm hand, on every farm. The link in their email works once, for seven days.",
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Send the invite" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       url: "/api/users/invites",
@@ -101,29 +124,54 @@ describe("the team page", () => {
     const sent = stub();
     render(<TeamManager team={team()} />);
     fireEvent.click(screen.getByRole("button", { name: /Invite someone/ }));
-    fireEvent.change(within(dialog()).getByLabelText("Email"), { target: { value: "kemi@fowlex.com" } });
-    fireEvent.click(within(dialog()).getByRole("radio", { name: /Manager/ }));
-    fireEvent.click(within(dialog()).getByRole("radio", { name: /Chosen farms/ }));
-    const send = within(dialog()).getByRole("button", { name: "Send invite" });
-    // Nothing ticked yet: it says why instead of sending.
-    fireEvent.click(send);
+    fireEvent.change(within(dialog()).getByLabelText("Their email"), { target: { value: "kemi@fowlex.com" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Sales/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Only some farms/ }));
+    // Nothing ticked yet: it says why instead of going on.
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Next/ }));
     expect(await within(dialog()).findByText("Tick at least one farm.")).toBeTruthy();
-    expect(sent).toHaveLength(0);
 
-    fireEvent.click(within(dialog()).getByRole("checkbox", { name: /East site/ }));
-    fireEvent.click(within(dialog()).getByRole("checkbox", { name: /North site/ }));
-    fireEvent.click(within(dialog()).getByRole("checkbox", { name: /East site/ }));
-    fireEvent.click(within(dialog()).getByRole("checkbox", { name: /South site/ }));
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Send invite" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /East site/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /North site/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /East site/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /South site/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Next/ }));
+    expect(dialog().querySelector("[data-confirm]")!.textContent).toContain(
+      "Invite kemi@fowlex.com to sell for you, on North site and South site.",
+    );
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Send the invite" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body).toEqual({ email: "kemi@fowlex.com", role: "manager", allFarms: false, farmIds: ["f1", "f2"] });
+    expect(sent[0].body).toEqual({ email: "kemi@fowlex.com", role: "sales", allFarms: false, farmIds: ["f1", "f2"] });
   });
 
   it("doesn't ask about farms when the business has one", () => {
     render(<TeamManager team={team(FARMS.slice(0, 1))} />);
     fireEvent.click(screen.getByRole("button", { name: /Invite someone/ }));
-    expect(within(dialog()).queryByRole("radio", { name: /All farms/ })).toBeNull();
+    expect(within(dialog()).getByText("Step 1 of 3")).toBeTruthy();
     expect(screen.queryByText("North site, South site")).toBeNull();
+  });
+
+  it("takes the server's word on the email back to its question", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/help/screens"
+          ? new Response(JSON.stringify({ screens: {} }))
+          : new Response(
+              JSON.stringify({ error: { code: "exists", field: "email", message: "Musa is on the team already." } }),
+              { status: 409 },
+            ),
+      ),
+    );
+    render(<TeamManager team={team(FARMS.slice(0, 1))} />);
+    fireEvent.click(screen.getByRole("button", { name: /Invite someone/ }));
+    fireEvent.change(within(dialog()).getByLabelText("Their email"), { target: { value: "musa@fowlex.com" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Manager/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Send the invite" }));
+    expect(await within(dialog()).findByText("Musa is on the team already.")).toBeTruthy();
+    expect(within(dialog()).getByLabelText("Their email")).toBeTruthy();
   });
 
   it("changes a member's farms, starting from the ones they have", async () => {
@@ -132,10 +180,11 @@ describe("the team page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Manage Musa" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Change farms/ }));
     const farms = within(dialog());
-    expect((farms.getByRole("checkbox", { name: /North site/ }) as HTMLInputElement).checked).toBe(true);
-    expect((farms.getByRole("checkbox", { name: /East site/ }) as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(farms.getByRole("checkbox", { name: /South site/ }));
-    fireEvent.click(farms.getByRole("button", { name: "Save farms" }));
+    expect(farms.getByRole("heading", { name: "Which farms does Musa work on?" })).toBeTruthy();
+    expect(farms.getByRole("button", { name: /North site/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(farms.getByRole("button", { name: /East site/ }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(farms.getByRole("button", { name: /South site/ }));
+    fireEvent.click(farms.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       url: "/api/users/u2",
@@ -150,8 +199,8 @@ describe("the team page", () => {
     render(<TeamManager team={team()} />);
     fireEvent.click(screen.getByRole("button", { name: "Manage Musa" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Change farms/ }));
-    fireEvent.click(within(dialog()).getByRole("radio", { name: /All farms/ }));
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Save farms" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: /Every farm/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toEqual({ allFarms: true, farmIds: [] });
   });

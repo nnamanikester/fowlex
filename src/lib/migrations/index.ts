@@ -22,6 +22,7 @@ import { sellingGuidesMigration } from "./2027-01-04-selling-guides";
 import { batchGuidesMigration } from "./2027-01-05-batch-guides";
 import { peopleGuidesMigration } from "./2027-01-07-people-guides";
 import { customerGuidesMigration } from "./2027-01-10-customer-guides";
+import { settingsGuidesMigration } from "./2027-01-11-settings-guides";
 import { storeGuidesMigration } from "./2027-01-12-store-guides";
 import { countedItemsMigration } from "./2027-01-13-counted-items";
 import { countedGuidesMigration } from "./2027-01-14-counted-guides";
@@ -57,6 +58,7 @@ export const MIGRATIONS: Migration[] = [
   batchGuidesMigration,
   peopleGuidesMigration,
   customerGuidesMigration,
+  settingsGuidesMigration,
   storeGuidesMigration,
   countedItemsMigration,
   countedGuidesMigration,
