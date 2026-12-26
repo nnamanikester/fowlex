@@ -29,6 +29,7 @@ vi.mock("@/lib/logs/service", () => ({
 }));
 
 const TODAY = "2026-12-07"; // A Monday.
+Element.prototype.scrollIntoView ??= () => undefined;
 
 function batch(over: Partial<BatchView> = {}): BatchView {
   return {
@@ -211,6 +212,42 @@ describe("the detailed log", () => {
     await waitFor(() => expect(screen.getByText(/is already logged for/)).toBeTruthy());
     expect(asked).toContain(`/api/logs?batchId=${"b".repeat(24)}&date=${past}`);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("leaves out feed and supplies counted in the store, and offers only what the farm logs every day", async () => {
+    const feed = (id: string, name: string, logDaily: boolean) => ({
+      id: id.repeat(24),
+      name,
+      unit: "bag",
+      unitKg: 25,
+      onHand: 20,
+      logDaily,
+    });
+    const stock = [
+      { id: "3".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 },
+      { id: "4".repeat(24), name: "Diesel", unit: "litre", category: "fuel", onHand: 40, logDaily: true },
+      { id: "5".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 9 },
+    ];
+    renderLog({ feeds: [feed("1", "Starter feed", false)], stock });
+    // Every feed counted: no feed to fill in, and the day saves without it.
+    expect(screen.queryByLabelText("Feed used (kg)")).toBeNull();
+    expect(screen.getByText(/Feed is counted in the store/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add something used" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Thing used 1" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose from stock", "Diesel"]);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Thing used 1" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove thing used 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save log for today" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ feedKg: 0, feedItemId: null, supplies: [] });
+    cleanup();
+
+    // One feed logged every day: it's the only one offered.
+    renderLog({ feeds: [feed("1", "Starter feed", false), feed("2", "Finisher feed", true)], stock: [] });
+    fireEvent.click(screen.getByRole("combobox", { name: "Feed" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringContaining("Finisher feed")]);
+    // Nothing else logged: it says where those things are counted.
+    expect(screen.getByText(/counted in the store, so they aren't logged here/)).toBeTruthy();
   });
 
   it("offers only finished weeks, from last week", () => {

@@ -8,7 +8,7 @@ import { SuppliesUsed } from "./log-form";
 afterEach(cleanup);
 
 const stock = [
-  { id: "a".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 },
+  { id: "a".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 10, logDaily: true },
   { id: "b".repeat(24), name: "Virkon", unit: "sachet", category: "disinfectant", onHand: 4 },
 ];
 

@@ -22,6 +22,7 @@ import { scheduleFor, vaccineFor } from "@/lib/health/rules";
 import { createHealthEvent } from "@/lib/health/service";
 import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, sortAsk, type SortAsk } from "@/lib/paging";
 import { dropLogFeed, stockItem, syncLogFeed } from "@/lib/inventory/movements";
+import { type Category, USE_OF } from "@/lib/inventory/rules";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { BatchModel } from "@/models/batch";
 import { DailyLogModel } from "@/models/daily-log";
@@ -513,7 +514,11 @@ export async function updateLog(
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);
   if (clash) throw alreadyLogged(log, String(clash._id));
-  await withFeed(actor, log);
+  await withFeed(
+    actor,
+    log,
+    (doc.supplies ?? []).map((s) => String(s.itemId)),
+  );
   doc.set({ ...log, batchId: batch._id });
   try {
     await withTransaction(async (session) => {
@@ -545,16 +550,26 @@ export async function deleteLog(actor: CurrentUser, id: string) {
  * Checks the chosen feed is a feed item on the farm and names the log's feed after it, and works
  * out the kg from bags when feed was counted that way.
  */
-async function withFeed(actor: CurrentUser, log: LogInput) {
+async function withFeed(actor: CurrentUser, log: LogInput, before: string[] = []) {
   const farmId = actor.farmId;
   // Everything else used must be on the farm's stock list, and not feed (that has its own field).
+  // Drugs and vaccines go on the batch's health record; one already on a log from before stays, so
+  // the log can still be changed.
   if (log.supplies.length) {
     const ids = log.supplies.map((s) => s.itemId);
-    const items = await InventoryItemModel.find(
-      { farmId, _id: { $in: ids }, category: { $in: SUPPLY_CATEGORIES } },
-      { _id: 1 },
-    ).lean();
-    if (items.length !== new Set(ids).size)
+    const items = await InventoryItemModel.find({ farmId, _id: { $in: ids } }, { _id: 1, category: 1 }).lean();
+    const given = items.find((i) => USE_OF[i.category as Category] === "batch" && !before.includes(String(i._id)));
+    if (given)
+      throw new HttpError(
+        400,
+        "invalid_log",
+        "Drugs and vaccines go on the batch's health record, so the dose and the days before sale are kept.",
+        "supplies",
+      );
+    const usable = items.filter(
+      (i) => (SUPPLY_CATEGORIES as readonly string[]).includes(i.category) || before.includes(String(i._id)),
+    );
+    if (usable.length !== new Set(ids).size)
       throw new HttpError(400, "invalid_log", "Choose things from your stock (feed goes in its own box).", "supplies");
   }
   const item = log.feedItemId
@@ -575,6 +590,8 @@ async function withFeed(actor: CurrentUser, log: LogInput) {
       category: "feed",
       unit: "bag",
       unitKg: BAG_KG,
+      // Made by a log: the farm logs this feed every day, until it chooses to count it instead.
+      logDaily: true,
     });
     log.feedItemId = String(made._id);
     log.feedType = made.name.slice(0, 40);

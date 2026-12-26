@@ -6,8 +6,9 @@ import { createExpense, deleteExpense, getExpense, rejectExpense, updateExpense 
 import { costSheets } from "@/lib/finance/batch-costs";
 import { monthPnl } from "@/lib/finance/pnl";
 import { wholeBusiness } from "@/lib/finance/scope";
+import { createHealthEvent } from "@/lib/health/service";
 import { createItem, listItems } from "@/lib/inventory/items";
-import { recordMovement, stockLevels } from "@/lib/inventory/movements";
+import { stockLevels } from "@/lib/inventory/movements";
 import { readSettings, updateSettings } from "@/lib/settings/service";
 import { createFarm } from "@/lib/businesses/service";
 import { ExpenseModel } from "@/models/expense";
@@ -59,8 +60,21 @@ async function shortDrugs() {
     {},
     TODAY,
   );
+  // Drugs and vaccines are given through the batch's health record.
   const give = (itemId: string, quantity: number, date: string) =>
-    recordMovement(owner, { type: "usage", itemId, quantity, batchId: batch.id, date }, TODAY);
+    createHealthEvent(
+      owner,
+      {
+        batchId: batch.id,
+        date,
+        kind: itemId === lasota.id ? "vaccination" : "medication",
+        product: "Given",
+        itemId,
+        quantity,
+      },
+      {},
+      TODAY,
+    );
   await give(drug.id, 6, "2026-11-20");
   await give(lasota.id, 2, "2026-11-21");
   await give(vitamins.id, 3, "2026-11-22");

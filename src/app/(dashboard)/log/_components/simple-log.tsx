@@ -21,7 +21,7 @@ import type { BatchView } from "@/lib/batches/service";
 import { addDays, formatRange } from "@/lib/dates";
 import { needsAttention, vaccinationPlan, vaccineFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
-import { quantity, type Unit } from "@/lib/inventory/rules";
+import { askedInLog, type Category, quantity, type Unit } from "@/lib/inventory/rules";
 import { useLogOutbox } from "@/lib/logs/outbox";
 import {
   BAG_KG,
@@ -266,8 +266,13 @@ export function SimpleLog({
     : [];
   // Vaccines are asked about from the schedule and drugs on their own (they keep birds from sale
   // for a while): the rest of the store is "anything else used".
-  const usable = stock.filter((i) => i.category !== "vaccine" && i.category !== "medication");
+  // Feed, litter, fuel and the rest are counted in the store and shared across the batches (Phase
+  // 14): the log asks only for what the farm logs every day, and small equipment as before.
+  const usable = stock.filter((i) => askedInLog({ category: i.category as Category, logDaily: i.logDaily }));
   const medicines = stock.filter((i) => i.category === "medication");
+  // Feed too: asked when a feed is logged every day, or when the store keeps none (so it isn't counted).
+  const logFeeds = feeds.filter((f) => f.logDaily);
+  const asksFeed = !feeds.length || logFeeds.length > 0;
   // All fine: only what's due (eggs, feed, vaccines), then the check; the rest when something happened.
   const extras = normal === false || more;
   const steps: Step[] = [
@@ -276,9 +281,9 @@ export function SimpleLog({
     "normal",
     ...(normal === false ? (["counts"] as const) : []),
     ...(layer ? (["eggs"] as const) : []),
-    "feed",
+    ...(asksFeed ? (["feed"] as const) : []),
     ...(due.length ? (["vaccines"] as const) : []),
-    ...(extras ? (["medicine", "used", "weight", "notes"] as const) : []),
+    ...(extras ? (["medicine", ...(usable.length ? (["used"] as const) : []), "weight", "notes"] as const) : []),
     "check",
   ];
   const index = steps.indexOf(at);
@@ -295,7 +300,7 @@ export function SimpleLog({
   const age = batch ? ageOn(batch, period?.from ?? today) : 0;
   const feed = (() => {
     const type = suggestedFeed(age);
-    return feeds.find((f) => f.name.toLowerCase().includes(type.toLowerCase())) ?? feeds[0] ?? null;
+    return logFeeds.find((f) => f.name.toLowerCase().includes(type.toLowerCase())) ?? logFeeds[0] ?? null;
   })();
   const bagKg = feed?.unit === "bag" && feed.unitKg ? feed.unitKg : BAG_KG;
   const used = start !== null && level !== null ? bagsUsed({ before: start, opened, after: level }) : null;
@@ -310,10 +315,10 @@ export function SimpleLog({
     sick: normal ? 0 : sick,
     culls: normal ? 0 : culls,
     cockDeaths: 0,
-    feedSource: "bags" as const,
-    feedBags: opened,
-    bagLeftBefore: start,
-    bagLeft: level,
+    // Feed counted in the store isn't logged: none here, and it's shared from the counts.
+    ...(asksFeed
+      ? { feedSource: "bags" as const, feedBags: opened, bagLeftBefore: start, bagLeft: level }
+      : { feedSource: "kg" as const, feedBags: null, bagLeftBefore: null, bagLeft: null }),
     feedKg: 0,
     feedItemId: feed?.id ?? null,
     feedType: feed?.name ?? suggestedFeed(age),
@@ -388,8 +393,9 @@ export function SimpleLog({
     normal: normal === null ? "Say whether everything was normal first." : undefined,
     counts: errors.sick ?? errors.deaths,
     eggs: errors.eggs,
-    feed:
-      start === null
+    feed: !asksFeed
+      ? undefined
+      : start === null
         ? "Show how full the bag was at the start first."
         : level === null
           ? "Show how full the bag is now first."
@@ -604,7 +610,8 @@ export function SimpleLog({
                 tone="success"
                 onSelect={() => {
                   setNormal(true);
-                  go(layer ? "eggs" : "feed");
+                  // The next question all fine: eggs, the feed if it's logged, the vaccines due, else the check.
+                  go(layer ? "eggs" : asksFeed ? "feed" : due.length ? "vaccines" : "check");
                 }}
                 title="Yes, all fine"
                 icon={<CircleCheck aria-hidden />}
@@ -778,7 +785,7 @@ export function SimpleLog({
                   selected={medAny === false}
                   onSelect={() => {
                     setMedAny(false);
-                    go("used");
+                    go(usable.length ? "used" : "weight");
                   }}
                   title="No"
                 />
@@ -818,7 +825,7 @@ export function SimpleLog({
                     setMedQty({});
                     setMedPart({});
                     setMedOther("");
-                    go("used");
+                    go(usable.length ? "used" : "weight");
                   }}
                 >
                   They didn&apos;t get any
@@ -829,7 +836,10 @@ export function SimpleLog({
         )}
 
         {at === "used" && (
-          <Question title="Did you use anything else from the store?" hint="Disinfectant, wood shavings, fuel…">
+          <Question
+            title="Did you use anything else from the store?"
+            hint={`What you log every day: ${usable.map((i) => i.name).join(", ")}.`}
+          >
             {usedAny !== true ? (
               <div className="grid gap-3">
                 <Choice

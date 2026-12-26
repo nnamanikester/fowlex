@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { CountFlow } from "./count-flow";
+import { ItemTracking } from "./item-tracking";
 import { MoveFlow } from "./move-flow";
 import { UseFlow } from "./use-flow";
 import { ItemSheet } from "../../_components/item-sheet";
@@ -30,7 +31,7 @@ import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
 import type { MovementView } from "@/lib/inventory/movements";
-import { CATEGORY_LABELS, quantity } from "@/lib/inventory/rules";
+import { CATEGORY_LABELS, quantity, trackingOf } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
@@ -173,9 +174,12 @@ export function ItemDetail({
               <Button changes variant="secondary" onClick={() => setAction("count")}>
                 <ClipboardCheck /> Count stock
               </Button>
-              <Button changes variant="secondary" onClick={() => setAction("usage")}>
-                <MinusCircle /> Record usage
-              </Button>
+              {/* Drugs and vaccines are given through a batch's health record (Phase 14). */}
+              {trackingOf(item) !== "batch" && (
+                <Button changes variant="secondary" onClick={() => setAction("usage")}>
+                  <MinusCircle /> Record usage
+                </Button>
+              )}
               {farms.length > 0 && (
                 <Button changes variant="secondary" onClick={() => setMoving(true)}>
                   <ArrowRightLeft /> Move to another farm
@@ -185,6 +189,8 @@ export function ItemDetail({
           )}
         </div>
       )}
+
+      <ItemTracking item={item} canWrite={canWrite} />
 
       <Panel title="History" flush>
         {movements.length ? (

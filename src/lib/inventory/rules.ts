@@ -30,6 +30,56 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   other: "Other",
 };
 
+/**
+ * How a kind of item is used up (Phase 14). Nobody measures feed, shavings or charcoal as they use
+ * them; they know what they bought and what's left:
+ * - `counted`: feed, litter, fuel, disinfectant, packaging and other. The farm says what's left and
+ *   Fowlex shares what was used across the batches that had birds. A farm that would rather log one
+ *   every day can (`logDaily`), and a count then only corrects the difference.
+ * - `batch`: drugs and vaccines, always for one batch, through its health record (the dose, the
+ *   batch, the withdrawal days). Nothing about them is shared or guessed.
+ * - `kept`: eggs and chicks (counted as they're laid, hatched and sold) and small equipment (not
+ *   used up), as they always were.
+ */
+export const USES = ["counted", "batch", "kept"] as const;
+export type Use = (typeof USES)[number];
+export const USE_OF: Record<Category, Use> = {
+  feed: "counted",
+  litter: "counted",
+  fuel: "counted",
+  disinfectant: "counted",
+  packaging: "counted",
+  other: "counted",
+  medication: "batch",
+  vaccine: "batch",
+  eggs: "kept",
+  chicks: "kept",
+  equipment: "kept",
+};
+/** Kinds whose use is counted and shared across batches, unless an item is logged every day. */
+export const COUNTED_CATEGORIES = CATEGORIES.filter((c) => USE_OF[c] === "counted");
+
+/**
+ * How one item's use is recorded: `count` (what's left is counted, the use shared), `log` (a
+ * counted kind the farm logs every day instead), `batch` (a drug or vaccine, through the health
+ * record) or `kept` (eggs, chicks, equipment, as they are).
+ */
+export type Tracking = "count" | "log" | "batch" | "kept";
+export function trackingOf(item: { category: Category; logDaily?: boolean | null }): Tracking {
+  const use = USE_OF[item.category];
+  return use === "counted" ? (item.logDaily ? "log" : "count") : use;
+}
+/** What the daily log asks about besides feed: items logged every day, and small equipment as before. */
+export const askedInLog = (item: { category: Category; logDaily?: boolean | null }) =>
+  item.category !== "feed" && (trackingOf(item) === "log" || item.category === "equipment");
+/** Plain words for how an item is used up, for its page. */
+export const TRACKING_WORDS: Record<Tracking, string> = {
+  count: "Counted: say what's left when you count the store, and Fowlex shares what was used across the batches.",
+  log: "Logged every day in the daily log.",
+  batch: "Given to one batch at a time, through its health record.",
+  kept: "Counted as it comes in and goes out.",
+};
+
 /** How an item is counted. */
 export const UNITS = ["bag", "kg", "litre", "vial", "bottle", "sachet", "carton", "piece", "bird", "tray"] as const;
 export type Unit = (typeof UNITS)[number];
@@ -48,6 +98,11 @@ export type ItemInput = {
    * whoever gives it never has to. Null when not known; only for drugs and vaccines.
    */
   withdrawalDays?: number | null;
+  /**
+   * A counted kind (feed, litter, fuel…) the farm logs every day instead of counting what's left.
+   * False for anything else; leave it out on an edit to keep what it was.
+   */
+  logDaily?: boolean;
 };
 
 /** Kinds of item that can carry a withdrawal period. */
@@ -104,6 +159,14 @@ export function validateItem(v: Partial<Record<keyof ItemInput, unknown>>) {
       errors.withdrawalDays = "Only drugs and vaccines have a withdrawal period.";
     else if (typeof w !== "number" || !Number.isInteger(w) || w < 0 || w > 90)
       errors.withdrawalDays = "Enter the days from the label, 0 to 90, or leave it empty.";
+  }
+  if (v.logDaily !== undefined) {
+    if (typeof v.logDaily !== "boolean") errors.logDaily = "Choose whether it's counted or logged every day.";
+    else if (v.logDaily && USE_OF[v.category as Category] !== "counted")
+      errors.logDaily =
+        USE_OF[v.category as Category] === "batch"
+          ? "Drugs and vaccines are given through a batch's health record, not the daily log."
+          : "Only feed, litter, fuel, disinfectant, packaging and other things can be logged every day.";
   }
   if (typeof v.notes !== "string") errors.notes = "Enter text.";
   else if (v.notes.length > LIMITS.notes) errors.notes = `Keep it under ${LIMITS.notes} characters.`;

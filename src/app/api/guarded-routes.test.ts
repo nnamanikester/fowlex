@@ -25,6 +25,7 @@ import { GET as payslips } from "./payroll/[id]/payslips/route";
 import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
 import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
 import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
+import { PATCH as setLogDaily } from "./inventory/items/[id]/log-daily/route";
 import { DELETE as deleteItem, PATCH as updateItem } from "./inventory/items/[id]/route";
 import { GET as listItems, POST as createItem } from "./inventory/items/route";
 import { POST as disposeAsset } from "./assets/[id]/dispose/route";
@@ -711,9 +712,29 @@ describe("inventory item routes", () => {
       ).status,
     ).toBe(400);
 
+    // Counted by default; logged every day when the farm chooses.
+    expect(item.logDaily).toBe(false);
+    const logged = await setLogDaily(
+      req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: true }),
+      ctx(item.id),
+    );
+    expect(await logged.json()).toMatchObject({ logDaily: true });
+    expect(
+      (
+        await setLogDaily(
+          new Request(`${BASE}/api/inventory/items/${item.id}/log-daily`, { method: "PATCH", body: "{oops" }),
+          ctx(item.id),
+        )
+      ).status,
+    ).toBe(400);
+
     session.user = { ...manager, role: "staff" };
     expect((await listItems()).status).toBe(200);
     expect((await createItem(req("POST", "/api/inventory/items", body))).status).toBe(403);
+    expect(
+      (await setLogDaily(req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: false }), ctx(item.id)))
+        .status,
+    ).toBe(403);
     session.user = manager;
     expect((await deleteItem(req("DELETE", `/api/inventory/items/${item.id}`), ctx(item.id))).status).toBe(204);
   });

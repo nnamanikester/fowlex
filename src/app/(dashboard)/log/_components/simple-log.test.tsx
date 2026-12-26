@@ -87,6 +87,16 @@ const allGiven = (b: BatchView) =>
 /** Logged up to yesterday, so no days are missing. */
 const upToYesterday = (b: BatchView) => [{ batchId: b.id, date: addDays(TODAY, -1), endDate: null }];
 
+/** Something the farm logs every day, so the log asks what else was used. */
+const LOGGED = {
+  id: "9".repeat(24),
+  name: "Virkon S",
+  unit: "sachet",
+  category: "disinfectant",
+  onHand: 10,
+  logDaily: true,
+};
+
 function renderSimple(props: Partial<React.ComponentProps<typeof SimpleLog>> = {}) {
   const batches = props.batches ?? [batch()];
   return wrap(
@@ -96,6 +106,7 @@ function renderSimple(props: Partial<React.ComponentProps<typeof SimpleLog>> = {
       marks={[]}
       feeds={[]}
       health={batches.flatMap(allGiven)}
+      stock={[LOGGED]}
       today={TODAY}
       {...props}
     />,
@@ -268,6 +279,46 @@ describe("the simple log", () => {
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(sent[0]).toMatchObject({ feedBags: 13, bagLeftBefore: 1, bagLeft: 3 / 16 });
+  });
+
+  it("doesn't ask for feed that's counted in the store, and asks for one the farm logs every day", async () => {
+    const feedItem = (id: string, name: string, logDaily: boolean) => ({
+      id: id.repeat(24),
+      name,
+      unit: "bag",
+      unitKg: 25,
+      onHand: 20,
+      logDaily,
+    });
+    // Counted (the default): an all-fine day is two taps, with no feed in it.
+    renderSimple({ feeds: [feedItem("1", "Starter feed", false)] });
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    expect(heading("Is this right?")).toBeTruthy();
+    expect(screen.queryByText(/of feed/)).toBeNull();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(sent[0]).toMatchObject({
+      feedSource: "kg",
+      feedKg: 0,
+      feedBags: null,
+      bagLeftBefore: null,
+      bagLeft: null,
+      feedItemId: null,
+    });
+    cleanup();
+
+    // Switched to "log it": asked again, from that feed only.
+    renderSimple({ feeds: [feedItem("1", "Starter feed", false), feedItem("2", "Finisher feed", true)] });
+    tap(/^Today/);
+    tap(/^Yes, all fine/);
+    expect(heading("Feed")).toBeTruthy();
+    expect(screen.getByText("Finisher feed, 25 kg a bag")).toBeTruthy();
+    feed(1);
+    next();
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(sent[1]).toMatchObject({ feedSource: "bags", feedBags: 1, feedItemId: "2".repeat(24) });
   });
 
   it("asks which batch when more than one is growing", () => {
@@ -487,8 +538,10 @@ describe("the simple log", () => {
 
   it("takes what else was used from the store, in each thing's own unit", async () => {
     const stock = [
-      { id: "a".repeat(24), name: "Virkon S", unit: "sachet", category: "disinfectant", onHand: 10 },
-      { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 },
+      { id: "a".repeat(24), name: "Virkon S", unit: "sachet", category: "disinfectant", onHand: 10, logDaily: true },
+      { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4, logDaily: true },
+      // Counted in the store, not logged: not asked about.
+      { id: "c".repeat(24), name: "Charcoal", unit: "bag", category: "fuel", onHand: 6 },
       // Drugs are asked about on their own, not here.
       { id: "b".repeat(24), name: "Amprolium", unit: "sachet", category: "medication", onHand: 10 },
       // Vaccines are asked about from the schedule, not here.
@@ -505,6 +558,7 @@ describe("the simple log", () => {
     tap("Yes");
     expect(screen.queryByLabelText("Lasota")).toBeNull();
     expect(screen.queryByLabelText("Amprolium")).toBeNull();
+    expect(screen.queryByText("Charcoal")).toBeNull();
     expect(screen.getByText("10 sachets in the store")).toBeTruthy();
     // Yes, then nothing tapped: say so.
     next();
@@ -525,7 +579,14 @@ describe("the simple log", () => {
   });
 
   it("asks how much of another bag was used, for things kept in bags", async () => {
-    const shavings = { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 };
+    const shavings = {
+      id: "d".repeat(24),
+      name: "Wood shavings",
+      unit: "bag",
+      category: "litter",
+      onHand: 4,
+      logDaily: true,
+    };
     renderSimple({ stock: [shavings] });
     pick();
     tap(/^Today/);
@@ -552,7 +613,14 @@ describe("the simple log", () => {
   });
 
   it("takes part of a bag alone, with no full bag", async () => {
-    const shavings = { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 };
+    const shavings = {
+      id: "d".repeat(24),
+      name: "Wood shavings",
+      unit: "bag",
+      category: "litter",
+      onHand: 4,
+      logDaily: true,
+    };
     renderSimple({ stock: [shavings] });
     pick();
     tap(/^Today/);
@@ -580,7 +648,7 @@ describe("the simple log", () => {
       withdrawalDays: 5,
     };
     const vitamins = { id: "c".repeat(24), name: "Multivitamin", unit: "bag", category: "medication", onHand: 2 };
-    renderSimple({ stock: [amprolium, vitamins] });
+    renderSimple({ stock: [amprolium, vitamins, LOGGED] });
     pick();
     tap(/^Today/);
     tap(/^No, something happened/);
@@ -632,11 +700,18 @@ describe("the simple log", () => {
     expect(screen.getByLabelText("Which medicine?")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
     tap("They didn't get any");
-    expect(heading("Did you use anything else from the store?")).toBeTruthy();
+    // Nothing in the store is logged every day: what was used is counted there, not asked.
+    expect(heading("Did you weigh any birds?")).toBeTruthy();
   });
 
-  it("changes its mind about using something, and can't say Yes with an empty store", () => {
-    renderSimple({ stock: [] });
+  it("changes its mind about using something, and doesn't ask when everything is counted", () => {
+    // Shavings and charcoal counted in the store: the log doesn't ask what else was used.
+    renderSimple({
+      stock: [
+        { id: "d".repeat(24), name: "Wood shavings", unit: "bag", category: "litter", onHand: 4 },
+        { id: "c".repeat(24), name: "Charcoal", unit: "bag", category: "fuel", onHand: 6, logDaily: false },
+      ],
+    });
     pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);
@@ -644,14 +719,10 @@ describe("the simple log", () => {
     next();
     addMore();
     tap("No"); // No medicine.
-    const yes = screen.getByRole("button", { name: /^Yes/ });
-    expect(yes.getAttribute("aria-disabled")).toBe("true");
-    expect(yes.textContent).toContain("Nothing is in the store to use.");
+    expect(heading("Did you weigh any birds?")).toBeTruthy();
     cleanup();
 
-    renderSimple({
-      stock: [{ id: "a".repeat(24), name: "Virkon S", unit: "sachet", category: "disinfectant", onHand: 10 }],
-    });
+    renderSimple({ stock: [LOGGED] });
     pick();
     tap(/^Today/);
     tap(/^Yes, all fine/);

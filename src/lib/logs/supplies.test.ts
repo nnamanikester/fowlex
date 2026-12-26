@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 
 import { validateLog } from "./rules";
@@ -11,6 +12,7 @@ import { createItem, listItems } from "@/lib/inventory/items";
 import { listMovements, recordMovement, stockLevels } from "@/lib/inventory/movements";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
+import { DailyLogModel } from "@/models/daily-log";
 
 setupTestDb();
 
@@ -51,15 +53,16 @@ async function farm() {
   };
   const drug = await stocked("Amprolium", "medication", "sachet", 20);
   const disinfectant = await stocked("Virkon S", "disinfectant", "litre", 10);
+  const shavings = await stocked("Wood shavings", "litter", "bag", 20);
   const vaccine = await stocked("Gumboro vaccine", "vaccine", "vial", 5);
   const feed = await stocked("Starter feed", "feed", "bag", 40);
   const onHand = async (id: string) => (await stockLevels(owner.farmId)).get(id)?.onHand;
-  return { owner, batch, drug, disinfectant, vaccine, feed, onHand };
+  return { owner, batch, drug, disinfectant, shavings, vaccine, feed, onHand };
 }
 
 describe("a log records what was used, like feed", () => {
-  it("takes drugs and disinfectant off stock, and gives them back when the log changes or goes", async () => {
-    const { owner, batch, drug, disinfectant, onHand } = await farm();
+  it("takes litter and disinfectant off stock, and gives them back when the log changes or goes", async () => {
+    const { owner, batch, shavings, disinfectant, onHand } = await farm();
     const { log } = await createLog(
       owner,
       {
@@ -67,7 +70,7 @@ describe("a log records what was used, like feed", () => {
         date: TODAY,
         deaths: 1,
         supplies: [
-          { itemId: drug.id, quantity: 3 },
+          { itemId: shavings.id, quantity: 3 },
           { itemId: disinfectant.id, quantity: 1.5 },
         ],
       },
@@ -75,28 +78,79 @@ describe("a log records what was used, like feed", () => {
       TODAY,
     );
     expect(log.supplies).toEqual([
-      { itemId: drug.id, quantity: 3 },
+      { itemId: shavings.id, quantity: 3 },
       { itemId: disinfectant.id, quantity: 1.5 },
     ]);
-    expect([await onHand(drug.id), await onHand(disinfectant.id)]).toEqual([17, 8.5]);
+    expect([await onHand(shavings.id), await onHand(disinfectant.id)]).toEqual([17, 8.5]);
 
-    // Changed: one more sachet, no disinfectant after all.
+    // Changed: one more bag, no disinfectant after all.
     const changed = await updateLog(
       owner,
       log.id,
-      { batchId: batch.id, date: TODAY, deaths: 1, supplies: [{ itemId: drug.id, quantity: 4 }] },
+      { batchId: batch.id, date: TODAY, deaths: 1, supplies: [{ itemId: shavings.id, quantity: 4 }] },
       log.version,
       TODAY,
     );
-    expect(changed.supplies).toEqual([{ itemId: drug.id, quantity: 4 }]);
-    expect([await onHand(drug.id), await onHand(disinfectant.id)]).toEqual([16, 10]);
+    expect(changed.supplies).toEqual([{ itemId: shavings.id, quantity: 4 }]);
+    expect([await onHand(shavings.id), await onHand(disinfectant.id)]).toEqual([16, 10]);
 
     await deleteLog(owner, log.id);
-    expect(await onHand(drug.id)).toBe(20);
+    expect(await onHand(shavings.id)).toBe(20);
+  });
+
+  it("gives drugs and vaccines only through the health record, and keeps one on a log from before", async () => {
+    const { owner, batch, drug, vaccine, shavings, onHand } = await farm();
+    const log = (supplies: unknown) =>
+      refusal(createLog(owner, { batchId: batch.id, date: TODAY, supplies }, {}, TODAY));
+    for (const item of [drug, vaccine])
+      expect(await log([{ itemId: item.id, quantity: 1 }])).toEqual({
+        status: 400,
+        code: "invalid_log",
+        field: "supplies",
+      });
+    // A log from before the rule took a drug: it can still be changed, keeping it.
+    const { log: old } = await createLog(
+      owner,
+      { batchId: batch.id, date: TODAY, supplies: [{ itemId: shavings.id, quantity: 1 }] },
+      {},
+      TODAY,
+    );
+    await DailyLogModel.collection.updateOne(
+      { _id: new Types.ObjectId(old.id) },
+      { $set: { supplies: [{ itemId: new Types.ObjectId(drug.id), quantity: 2 }] } },
+    );
+    const kept = await updateLog(
+      owner,
+      old.id,
+      { batchId: batch.id, date: TODAY, deaths: 1, supplies: [{ itemId: drug.id, quantity: 2 }] },
+      old.version,
+      TODAY,
+    );
+    expect(kept.supplies).toEqual([{ itemId: drug.id, quantity: 2 }]);
+    expect(await onHand(drug.id)).toBe(18);
+    // A vaccine it never had is still refused.
+    expect(
+      await refusal(
+        updateLog(
+          owner,
+          old.id,
+          {
+            batchId: batch.id,
+            date: TODAY,
+            supplies: [
+              { itemId: drug.id, quantity: 2 },
+              { itemId: vaccine.id, quantity: 1 },
+            ],
+          },
+          kept.version,
+          TODAY,
+        ),
+      ),
+    ).toMatchObject({ field: "supplies" });
   });
 
   it("refuses feed or anything not in stock as a supply, a thing twice, and an empty amount", async () => {
-    const { owner, batch, drug, feed } = await farm();
+    const { owner, batch, shavings: drug, feed } = await farm();
     const log = (supplies: unknown) =>
       refusal(createLog(owner, { batchId: batch.id, date: TODAY, supplies }, {}, TODAY));
     expect(await log([{ itemId: feed.id, quantity: 1 }])).toMatchObject({ field: "supplies" });
