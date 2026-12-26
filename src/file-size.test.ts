@@ -18,7 +18,6 @@ const REASONS = ["a catalog", "generated", "waiting for its split"] as const;
 const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/batches/[id]/_components/health-flow.tsx": "waiting for its split",
   "src/app/(dashboard)/batches/_components/batch-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/contracts/[id]/_components/contract-dashboard.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/expense-sheet.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/expenses-board.tsx": "waiting for its split",
   "src/app/(dashboard)/expenses/_components/spend-sheet.tsx": "waiting for its split",
@@ -38,7 +37,6 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/admin/(console)/treasury/_components/treasury-board.tsx": "waiting for its split",
   "src/app/admin/_components/admin-shell.tsx": "waiting for its split",
   "src/app/auth/signup/_components/signup-flow.tsx": "waiting for its split",
-  "src/app/order/[slug]/_components/order-page.tsx": "waiting for its split",
   "src/app/setup/_components/setup-flow.tsx": "waiting for its split",
   "src/components/tables/data-table.tsx": "waiting for its split",
   "src/components/wallet/withdraw-section.tsx": "waiting for its split",
