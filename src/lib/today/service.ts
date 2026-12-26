@@ -9,6 +9,7 @@ import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { farmIdsOf } from "@/lib/farms/service";
 import { inventoryAnalytics } from "@/lib/inventory/analytics";
+import { openStoreChecks } from "@/lib/inventory/store-check";
 import { invoiceAnalytics } from "@/lib/invoices/analytics";
 import { loadBatches, loadItems } from "@/lib/page-data";
 import { orderSums } from "@/lib/sales/service";
@@ -99,6 +100,19 @@ export async function today(user: CurrentUser, day: string): Promise<Today> {
         key: "vaccines",
         text: `${plural(doses.length, "vaccine", "vaccines")} ${doses.some((a) => a.kind === "vaccine-overdue") ? "due or overdue" : "due"}`,
         href: doses.length === 1 ? doses[0].href : "/batches",
+      });
+  }
+  // More feed gone than the birds could eat (Phase 14.5): the owner checks the store.
+  if (user.role === "owner") {
+    const checks = (await Promise.all(farmIds.map((f) => openStoreChecks(String(f))))).flat();
+    if (checks.length)
+      needs.push({
+        key: "store-check",
+        text:
+          checks.length === 1
+            ? checks[0].text
+            : `${plural(checks.length, "store check", "store checks")}: more went than the birds could use`,
+        href: "/inventory?view=stock",
       });
   }
   const low = itemLists.flat().filter((i) => i.low && i.onHand >= 0);
