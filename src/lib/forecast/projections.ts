@@ -2,13 +2,14 @@ import "server-only";
 
 import { Types } from "mongoose";
 
-import { batchKpis } from "@/lib/batches/kpis";
+import { batchKpis, withCountedFeed } from "@/lib/batches/kpis";
 import { listBatches, type BatchView } from "@/lib/batches/service";
 import { addDays } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { monthBounds, monthOverhead } from "@/lib/finance/overhead";
 import { batchesPnl } from "@/lib/finance/pnl";
 import { farmsOf, type FarmScope, type Scope } from "@/lib/finance/scope";
+import { countedFeed } from "@/lib/inventory/batch-feed";
 import { listLogs } from "@/lib/logs/service";
 import { farmPrices } from "@/lib/shop/service";
 import { pickPrice, type Projection, projectBatch, type ProjectionPrice } from "./batch-projection";
@@ -109,11 +110,25 @@ export async function batchProjections(scope: Scope, today: string): Promise<Pro
     growing.length ? batchesPnl(scope, "accrual", today, { only: growing.map((b) => b.id) }) : Promise.resolve([]),
     Promise.all(growing.map((b) => listLogs(b.farmId, b.id))),
   ]);
+  // What the counts say each ate, when a farm counts its feed (Phase 14.4).
+  const counted = new Map(
+    (
+      await Promise.all(
+        [...new Set(growing.map((b) => b.farmId))].map(async (farmId) => [
+          ...(await countedFeed(
+            farmId,
+            growing.filter((b) => b.farmId === farmId).map((b) => b.id),
+            today,
+          )),
+        ]),
+      )
+    ).flat(),
+  );
   const live = growing.reduce((n, b) => n + b.liveBirds, 0);
   const batches = growing.map((b, i) => {
     // Every batch has a row: batchesPnl covers them all.
     const p = pnls.find((r) => r.batchId === b.id)!;
-    const k = batchKpis(b, logs[i]);
+    const k = batchKpis(b, withCountedFeed(logs[i], counted.get(b.id)));
     return {
       batchId: b.id,
       code: b.code,

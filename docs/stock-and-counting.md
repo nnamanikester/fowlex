@@ -80,4 +80,26 @@ Nothing is shared for an item logged every day (its logs say which batch), a dru
 when no batch had birds: the count's own `adjustment` stays, as in 14.2. Throwing the count away
 takes every share back. Closed batches are never charged after they close.
 
-Feed per bird, feed conversion and days of feed left still read the logs until 14.4.
+## What it changes on the screens (14.4)
+
+- **A batch's feed** (`countedFeed`, `src/lib/inventory/batch-feed.ts`): its count shares of feed (kg
+  by each item's bag size), each spread over the days it covers (`sharedFrom` to the count's day),
+  and since the farm's last feed count (or since its counted feed came in, before any count) "about"
+  what its birds ate (alive × `intakeGrams` for their age), replaced when the next count comes.
+  `withCountedFeed` adds them to the logs, a day at a time, so feed per bird, FCR, EPEF and the
+  growth chart read logged and counted feed alike: the batch page's Performance, the batches
+  compared, and the projections to sale. `feedWords` says where it comes from ("Feed from counts,
+  last on 22 Dec 2026, and about 120 kg since from what birds of their age eat, until the next
+  count."), and the figures read "about" while part of them is. Nothing changes for a farm that logs
+  all its feed.
+- **Days of feed left** (`inventoryAnalytics`): a counted feed is used at the rate between its last
+  two counts (its last count's use over the days it covers); since then about that much more is
+  gone, so `leftKg` (what's likely left) and `daysLeft` are "about". A feed logged every day, or not
+  counted yet, keeps the last seven days' rate; with feed counted, never counted, and nothing used by
+  hand, the rate is the farm's birds' intake today. Today and the weekly email use `leftKg`, so their
+  days of feed are right too. The usage chart spreads each count over its days. Low-stock alerts
+  still go by what's in stock (`onHand`), which a count puts right.
+- **Reports and exports**: a batch's Costs tab says how much of each item's use was shared from
+  counts (`sharedQuantity`); the business export's stock movements start with a **How** column
+  (`movementHow`: "Logged (daily log)", "Shared from a count", "Store count", "Used, by hand"…).
+- Migration `2027-01-17-batch-feed-guides` refreshes the batch guide.
