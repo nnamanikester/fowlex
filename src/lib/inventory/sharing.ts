@@ -17,7 +17,7 @@ import { StockMovementModel } from "@/models/stock-movement";
  * The day of the item's last count before this one: its last adjustment (a count, from the store
  * count or its own page), else its first movement, so the use is spread over the days since.
  */
-async function lastCounted(farmId: string, itemId: Types.ObjectId, countId: Types.ObjectId, day: string) {
+export async function lastCounted(farmId: string, itemId: Types.ObjectId, countId: Types.ObjectId, day: string) {
   const counted = await StockMovementModel.findOne(
     {
       farmId,

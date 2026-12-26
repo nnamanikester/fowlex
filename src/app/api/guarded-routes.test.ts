@@ -22,7 +22,9 @@ import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
 import { POST as emailPayslip } from "./payroll/[id]/payslips/email/route";
 import { GET as payslips } from "./payroll/[id]/payslips/route";
+import { PATCH as setCheckMargin } from "./inventory/check-margin/route";
 import { PATCH as setCountDay } from "./inventory/count-day/route";
+import { POST as decideStoreCheck } from "./inventory/store-checks/[id]/route";
 import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
 import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
 import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
@@ -708,6 +710,39 @@ describe("count day route", () => {
     ).toBe(400);
     session.user = { ...manager, role: "staff" };
     expect((await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 1 }))).status).toBe(403);
+  });
+});
+
+describe("store check routes", () => {
+  it("an owner sets the margin and decides a check; a manager can't", async () => {
+    const owner = await signInAs("owner");
+    expect(await (await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 50 }))).json()).toEqual({
+      checkMargin: 50,
+    });
+    expect((await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 0 }))).status).toBe(400);
+    const id = "c".repeat(24);
+    expect(
+      (
+        await decideStoreCheck(
+          req("POST", `/api/inventory/store-checks/${id}`, { decision: "share", version: 0 }),
+          ctx(id),
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await decideStoreCheck(
+          new Request(`${BASE}/api/inventory/store-checks/${id}`, { method: "POST", body: "{oops" }),
+          ctx(id),
+        )
+      ).status,
+    ).toBe(404);
+    session.user = { ...owner, role: "manager" };
+    expect((await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 20 }))).status).toBe(403);
+    session.user = { ...owner, role: "staff" };
+    expect(
+      (await decideStoreCheck(req("POST", `/api/inventory/store-checks/${id}`, { decision: "share" }), ctx(id))).status,
+    ).toBe(403);
   });
 });
 
