@@ -189,7 +189,7 @@ function FrameSheet({ title, onClose, index, count, step, order, bar, help, chil
     setReturned(true);
   }, []);
   const inner = React.useMemo(
-    () => (def ? { title: `Adding a ${def.noun}`, back: leave, slot } : null),
+    () => (def ? { title: `Adding ${/^[aeiou]/.test(def.noun) ? "an" : "a"} ${def.noun}`, back: leave, slot } : null),
     [def, leave, slot],
   );
   const Add = def?.Flow as React.ComponentType<AddFlowProps> | undefined;
@@ -206,18 +206,21 @@ function FrameSheet({ title, onClose, index, count, step, order, bar, help, chil
         <div className="ob-scope">
           {Add && nested && inner && (
             <NestedContext.Provider value={inner}>
-              <div className={enterClass("forward", reduced)}>
-                <Add
-                  prefill={nested.prefill}
-                  onClose={leave}
-                  onDone={(record) => {
-                    setNested(null);
-                    setReturned(false);
-                    host?.added(nested.kind);
-                    nested.onDone(record);
-                  }}
-                />
-              </div>
+              {/* One add at a time: an add's own picks don't offer to add again (that would lose it). */}
+              <FlowFrameContext.Provider value={null}>
+                <div className={enterClass("forward", reduced)}>
+                  <Add
+                    prefill={nested.prefill}
+                    onClose={leave}
+                    onDone={(record) => {
+                      setNested(null);
+                      setReturned(false);
+                      host?.added(nested.kind);
+                      nested.onDone(record);
+                    }}
+                  />
+                </div>
+              </FlowFrameContext.Provider>
             </NestedContext.Provider>
           )}
           <div hidden={!!def} className={cn("space-y-6", returned && enterClass("back", reduced))}>

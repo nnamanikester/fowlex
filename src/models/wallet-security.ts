@@ -3,7 +3,7 @@ import { type InferSchemaType, model, models, Schema, type Model, type Types } f
 import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
- * How a business's wallet is guarded (src/lib/wallets/security.ts), one per business:
+ * How a business's wallet is guarded (src/lib/wallets/security), one per business:
  *
  * - `bank`: the one account money can be withdrawn to, checked with the bank (its name is the
  *   bank's) and with a Paystack transfer recipient. Adding or changing it takes an owner's password

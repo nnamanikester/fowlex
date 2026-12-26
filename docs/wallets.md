@@ -190,7 +190,7 @@ Manual payments (a business without `online_payments`, the default for a plan wi
 
 ## Withdrawals
 
-Withdrawals (`src/lib/wallets/withdrawals.ts`, `src/lib/wallets/security.ts`; the wallet page's
+Withdrawals (`src/lib/wallets/withdrawals`, `src/lib/wallets/security`; the wallet page's
 `WithdrawSection`, `src/components/wallet/withdraw-section.tsx`; the console's `/withdrawals`):
 
 - Who: owners (`wallet.withdraw`), and finance only when an owner turns on "Finance may withdraw"

@@ -66,7 +66,7 @@ describe("adding an item to the store", () => {
   it("adds a new feed item in three taps: its name, Feed, Save (the plan's check)", async () => {
     const { onAdded } = show();
     expect(heading("What's it called?")).toBeTruthy();
-    expect(screen.getByText("Step 1 of 3")).toBeTruthy();
+    expect(screen.getByText("Step 1")).toBeTruthy();
     name("Broiler starter");
     tap(/Next/); // 1
     expect(heading("What kind of thing is Broiler starter?")).toBeTruthy();
@@ -162,9 +162,16 @@ describe("adding an item to the store", () => {
     name("Wood shavings");
     tap(/Next/);
     tap(/Next/); // Litter, from the name.
-    expect(screen.getByText("Wood shavings goes in the store as litter, counted in bags.")).toBeTruthy();
+    expect(heading("How do you keep track of Wood shavings?")).toBeTruthy();
+    tap(/^Log it every day/);
+    expect(
+      screen.getByText(
+        "Wood shavings goes in the store as litter, counted in bags. The daily log asks how much was used.",
+      ),
+    ).toBeTruthy();
     tap("Save");
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
+    expect(sent[0].body).toMatchObject({ category: "litter", logDaily: true });
   });
 });

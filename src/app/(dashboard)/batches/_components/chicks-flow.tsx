@@ -24,53 +24,23 @@ import {
   Question,
   useFlow,
   YesNo,
+  useAdded,
 } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { useFarmChoice } from "@/components/farm-choice";
 import { HelpLink } from "@/components/help/help-link";
 import { EmptyState } from "@/components/kit";
 import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import {
-  BATCH_TYPE_LABELS,
-  type BatchInput,
-  type BatchType,
-  BREEDS,
-  DEFAULTS,
-  LAYER_BREEDS,
-  LAYER_DEFAULTS,
-} from "@/lib/batches/rules";
+import { BATCH_TYPE_LABELS, type BatchInput, type BatchType, BREEDS, LAYER_BREEDS } from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { HouseView } from "@/lib/houses/service";
 import { useFeature } from "@/lib/workspace";
+import { type Hatchery, METHOD_KEY, type Mode, OTHER, type Paid, type Step, targetsOf, WORDS } from "./chicks-words";
 
-export type Hatchery = { id: string; name: string; chicks: boolean; payable?: boolean };
-type Mode = "place" | "book";
-type Paid = "paystack" | "transfer" | "cash" | "pos" | "later";
-type Step =
-  "farm" | "type" | "house" | "count" | "breed" | "same" | "hatchery" | "price" | "pickup" | "paid" | "confirm";
-
-const OTHER = "other";
-/** How the chicks were last paid for, kept on this phone to choose it next time. */
-const METHOD_KEY = "fowlex.chicks.method";
-const WORDS: Record<Paid, string> = {
-  paystack: "paid now through Paystack",
-  transfer: "paid by transfer",
-  cash: "paid in cash",
-  pos: "paid by POS",
-  later: "still owed",
-};
-/** A batch's targets: the last batch of that kind's, else the usual. */
-const targetsOf = (type: BatchType, last: BatchView | null) => {
-  const like = last?.type === type ? last : null;
-  return {
-    targetSellAgeDays: like?.targetSellAgeDays ?? DEFAULTS.targetSellAgeDays,
-    targetWeightGrams: like?.targetWeightGrams ?? DEFAULTS.targetWeightGrams,
-    pointOfLayAgeDays: like?.pointOfLayAgeDays ?? LAYER_DEFAULTS.pointOfLayAgeDays,
-    layWeeks: like?.layWeeks ?? LAYER_DEFAULTS.layWeeks,
-  };
-};
+export type { Hatchery } from "./chicks-words";
 
 /**
  * Chicks going in (`place`: chicks already on the farm) or booked to pick up later (`book`), one
@@ -83,7 +53,7 @@ const targetsOf = (type: BatchType, last: BatchView | null) => {
  */
 export function ChicksFlow({
   mode,
-  houses,
+  houses: given,
   hatcheries,
   last,
   today,
@@ -91,6 +61,7 @@ export function ChicksFlow({
   canManageHouses,
   onClose,
   onFull,
+  onSaved,
 }: {
   mode: Mode;
   /** The houses; each says its farm while every farm is in view. */
@@ -104,10 +75,16 @@ export function ChicksFlow({
   onClose: () => void;
   /** The full form, filled in with the answers so far (a breeder flock with cocks). */
   onFull?: (defaults: Partial<BatchInput>) => void;
+  /** The new batch, for whatever opened this (the flow host): it says so and refreshes instead. */
+  onSaved?: (batch: BatchView, message: string) => void;
 }) {
   const router = useRouter();
   const book = mode === "book";
   const choice = useFarmChoice();
+  // A house added from "Which house?" is chosen at once; with none, the question adds the first.
+  const [houses, keepHouse] = useAdded(given);
+  const flows = useFlows();
+  const addsHouses = canManageHouses && flows.can("house");
   const online = useFeature("online_payments");
   const usable = houses.filter((h) => h.status !== "retired" && (!choice.asks || h.farmId === choice.farmId));
 
@@ -251,11 +228,11 @@ export function ChicksFlow({
     try {
       const saved = await apiRequest<BatchView>("/api/batches", "POST", body(confirm), { farm: choice.farm });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
-      toast.success(
-        book
-          ? `${saved.code} booked: ${n(count)} chicks to pick up ${weekday(pickupOn!)}.`
-          : `${saved.code} placed: ${n(saved.placed)} birds in ${saved.houseName}.`,
-      );
+      const message = book
+        ? `${saved.code} booked: ${n(count)} chicks to pick up ${weekday(pickupOn!)}.`
+        : `${saved.code} placed: ${n(saved.placed)} birds in ${saved.houseName}.`;
+      if (onSaved && paid !== "paystack") return onSaved(saved, message);
+      toast.success(message);
       router.refresh();
       onClose();
       // Paying now through Paystack: straight on to it.
@@ -272,7 +249,7 @@ export function ChicksFlow({
   const title = book ? "Book chicks" : "Chicks go in";
   const help = <HelpLink screen={book ? "sheet:book-batch" : "sheet:chicks-in"} />;
 
-  if (!houses.length)
+  if (!houses.length && !addsHouses)
     return (
       <FlowSheet title={title} help={help} onClose={onClose} step="none" order={["none"]}>
         <EmptyState
@@ -386,13 +363,22 @@ export function ChicksFlow({
 
       {flow.at === "house" && (
         <Question title={book ? "Which house will they go into?" : "Which house are they going into?"}>
-          {usable.length ? (
+          {usable.length || addsHouses ? (
             <HouseStep
               value={houseId}
               houses={usable.map((h) => ({ id: h.id, name: h.name, birds: h.occupied, capacity: h.capacity }))}
               onPick={(id) => {
                 setHouseId(id);
                 go("count");
+              }}
+              add={{
+                kind: "house",
+                ...(choice.asks && choice.farm && { prefill: { farm: choice.farm } }),
+                onAdded: (h) => {
+                  keepHouse({ ...h, ...(choice.asks && { farmId: choice.farmId }) });
+                  setHouseId(h.id);
+                  go("count");
+                },
               }}
             />
           ) : (

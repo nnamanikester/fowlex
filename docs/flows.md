@@ -76,6 +76,43 @@ A flow that picks a customer or a supplier can add one without leaving it.
   first answer; "Who is buying?" is now asked whenever a customer can be added), and suppliers in
   Spend money, Record the purchase and Equipment bought. Billing a customer isn't: it lists only
   customers with delivered orders to bill, which a new one can't have.
+- **Items, houses, people and batches (19.2).** Each asks the fewest questions:
+  - an item (`inventory.write`): its name, its kind (the unit follows), and for kinds the store
+    counts (not feed, which the log asks about on its own) whether it's counted or logged every day
+    (`logDaily`). In Spend money's "What did you buy?" it replaces the full form's "Something not in
+    the store yet", which stays for a role that can't add items.
+  - a house (`settings.manage`): its name and how many birds it holds (`AddHouseFlow quick`; how
+    they're kept is the farm's usual). In "Which house?" of Chicks go in and Book chicks, which with
+    no houses now adds the first instead of stopping.
+  - a person (`people.write`): their name, job and pay (the pay is what an advance comes back out
+    of, so it can't wait); the phone is left for their page. In Give an advance, now also on People,
+    where it first asks who.
+  - a batch (`batch.write`): Book chicks, or Chicks go in with `prefill: { mode: "place" }`, loaded
+    from `/api/batches/chicks` (`chicksOptions`). The daily log with no birds offers Chicks go in.
+  - One add at a time: an add's own picks don't offer to add again (a house inside a batch added
+    inside something else would lose the batch). A batch opened on its own from the host can add
+    its house.
+  - Not wired, on purpose: a batch in the log, health, usage and sale pickers (those need birds
+    already in a house), items in health (a drug not stocked is "Not in the store"), and people in a
+    pay run (its lines are worked out from who works here when it's made).
+
+## Open any flow from anywhere (19.3)
+
+Recording an expense, writing an invoice and writing a contract open over the page you're on
+(`useFlows().open`), start from what that place knows, and leave you there when done, the page
+fetched again so the new record shows.
+
+- Registered in `ADD_FLOWS`: `expense` (`expense.write`), `invoice` (`invoice.write`), `contract`
+  (`contract.write`). Each loads what its own page would have given it from `/api/flows/[kind]`
+  (`src/lib/flows/options.ts`) and shows a quiet loading sheet meanwhile.
+- Where: a customer's page (**Write an invoice**, **Write a contract**: the customer chosen); a
+  batch's Costs (**Record an expense**: `defaults.batchId`, so More detail shows the batch); Today's
+  "Needs you" (stock running low opens Spend money for stock, the item chosen when there's one and
+  one farm: `Need.open`, `NeedRow`); and the command menu (**Record an expense**, with the batch in
+  view; **Write an invoice**; **Write a contract**), each only for a role that may.
+- An expense paid now through Paystack goes on to its pay step before closing (`useSpending`'s
+  `onRecorded`); the full form and equipment, when the flow hands over, open in the same place.
+- Outside the shell's host (tests, a page that isn't in it) each button opens its flow as before.
 
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
@@ -176,7 +213,7 @@ The list only shrinks; one that becomes a flow must come off it.
   - **Add someone**: their name, their job (a tap for Farm hand, Supervisor, Security, Driver or
     Cleaner, or typed; may be skipped), their pay (the amount, and a month, a day or a batch, with the
     batches a per-batch worker looks after on the same screen), their phone (or "No phone, next"),
-    then the sentence ("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
+    then the sentence ("Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
     "Add Ade". "More detail": the bank account for their pay, email, the day they started (today
     unless changed), address, next of kin and notes. Changing someone later, marking them as left and
     giving them a login stay on the person's page (`employee-sheet.tsx`).

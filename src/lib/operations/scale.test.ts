@@ -58,26 +58,22 @@ async function seedBusinesses(count: number) {
 }
 
 describe("jobs with many businesses", () => {
-  it(
-    "with 500 businesses, the low-stock job finishes within the limit, and one business's failure doesn't stop the rest",
-    async () => {
-      const { farms, businesses } = await seedBusinesses(500);
-      broken.farmId = farms[137];
-      const started = Date.now();
-      const outcome = await runJobOutcome("low-stock", { budgetMs: 45_000 });
-      const seconds = (Date.now() - started) / 1000;
-      expect(seconds).toBeLessThan(45);
-      expect(outcome).toMatchObject({ more: false, failures: 1, businesses: 499 });
+  it("with 500 businesses, the low-stock job finishes within the limit, and one business's failure doesn't stop the rest", async () => {
+    const { farms, businesses } = await seedBusinesses(500);
+    broken.farmId = farms[137];
+    const started = Date.now();
+    const outcome = await runJobOutcome("low-stock", { budgetMs: 45_000 });
+    const seconds = (Date.now() - started) / 1000;
+    expect(seconds).toBeLessThan(45);
+    expect(outcome).toMatchObject({ more: false, failures: 1, businesses: 499 });
 
-      const run = (await JobRunModel.findOne({ job: "low-stock" }).lean())!;
-      expect(run).toMatchObject({ ok: false, more: false, businesses: 499 });
-      expect(run.failures).toEqual([{ businessId: businesses[137], error: "This farm's stock can't be read" }]);
-      expect(run.error).toContain(businesses[137]);
-      // Finished: no cursor left behind.
-      expect(await JobCursorModel.countDocuments()).toBe(0);
-    },
-    120_000,
-  );
+    const run = (await JobRunModel.findOne({ job: "low-stock" }).lean())!;
+    expect(run).toMatchObject({ ok: false, more: false, businesses: 499 });
+    expect(run.failures).toEqual([{ businessId: businesses[137], error: "This farm's stock can't be read" }]);
+    expect(run.error).toContain(businesses[137]);
+    // Finished: no cursor left behind.
+    expect(await JobCursorModel.countDocuments()).toBe(0);
+  }, 120_000);
 
   it("stops before its time is up, keeps its place, and the next run carries on without doing any business twice", async () => {
     const { businesses } = await seedBusinesses(120);
@@ -133,7 +129,9 @@ describe("jobs with many businesses", () => {
 describe("a job that walks its own list", () => {
   it("notes a business it failed for in the run", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { state } = await asJobRun("billing", 60_000, async () => noteJobFailure("b1", new Error("card refused"), "billing"));
+    const { state } = await asJobRun("billing", 60_000, async () =>
+      noteJobFailure("b1", new Error("card refused"), "billing"),
+    );
     expect(state.failures).toEqual([{ businessId: "b1", error: "card refused" }]);
     noteJobFailure("b2", "plain");
   });
@@ -162,9 +160,7 @@ describe("a cron route that ran out of time", () => {
         }),
       );
       expect(waitUntil).not.toHaveBeenCalled();
-      expect(
-        (await route(new Request("https://app.fowlex.com/api/cron/low-stock"))).status,
-      ).toBe(401);
+      expect((await route(new Request("https://app.fowlex.com/api/cron/low-stock"))).status).toBe(401);
     } finally {
       delete process.env.JOB_BUDGET_SECONDS;
     }
