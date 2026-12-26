@@ -1,5 +1,5 @@
 /**
- * What the dashboard's screen needs from its numbers, safe in the browser (src/lib/admin/metrics.ts
+ * What the dashboard's screen needs from its numbers, safe in the browser (src/lib/admin/metrics
  * works them out on the server).
  */
 import type { MetricKey, VisibleMetrics } from "./metrics";

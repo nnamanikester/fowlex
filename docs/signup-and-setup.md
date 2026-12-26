@@ -36,7 +36,7 @@ per account) so it resumes on any device. The marketing site links to `/auth/sig
   `paymentsOverview`, `src/lib/payments/online.ts`). `takesPaymentsOnline(businessId)` (the plan has
   `online_payments` and the choice isn't `manual`) decides what customers see: Pay now and the pay
   link, or the farm's bank account (invoice email, reminders, pay page, portal). Online asks for the
-  withdrawal bank account and PIN through `setFirstBank`/`setFirstPin` (`src/lib/wallets/security.ts`):
+  withdrawal bank account and PIN through `setFirstBank`/`setFirstPin` (`src/lib/wallets/security`):
   only during setup, with the email confirmed, and only when none is set; changing them later takes
   the password and a code as before. Manual asks for the farm's own account (Settings' bank fields).
 - Your team (6.5, optional): invites by email with a role in plain words (`TEAM_CHOICES`: farm
