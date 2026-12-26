@@ -26,30 +26,63 @@ import { Select } from "@/components/ui/select";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { ADD_KINDS, addSentence, countedIn, KIND_DETAIL, kindOf, unitFor } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
+import type { Prefill } from "@/components/flow/frame";
 import {
   type Category,
+  CATEGORIES,
   CATEGORY_LABELS,
   type ItemInput,
   LIMITS,
   type Unit,
   UNITS,
   unitsOf,
+  USE_OF,
   validateItem,
   WITHDRAWAL_CATEGORIES,
 } from "@/lib/inventory/rules";
 
-type Step = "farm" | "name" | "kind" | "confirm";
+/** An item with nothing but a name: to check the name alone. */
+const EMPTY: ItemInput = {
+  name: "",
+  category: "other",
+  unit: "bag",
+  unitKg: null,
+  reorderLevel: null,
+  withdrawalDays: null,
+  notes: "",
+};
+
+type Step = "farm" | "name" | "kind" | "track" | "confirm";
 
 /**
  * Adding something to the store, one question a screen (docs/flows.md): its name, what kind it is
- * (the unit follows the kind: feed in 25 kg bags, vaccines in vials), then the sentence and Save.
+ * (the unit follows the kind: feed in 25 kg bags, vaccines in vials), whether what's used is counted
+ * in the store or logged every day (kinds the store counts only), then the sentence and Save.
  * While every farm is in view it first asks whose store it goes in. How it's counted, a reorder
  * level, a drug's withdrawal days and notes are "More detail".
  */
-export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+export function AddItemFlow({
+  prefill = {},
+  onClose,
+  onAdded,
+  onSaved,
+}: {
+  /** Added from a pick step: the name typed there (not asked again), and the kind when the step knows it. */
+  prefill?: Prefill;
+  onClose: () => void;
+  onAdded?: () => void;
+  /** The new item, instead of the saved screen: whatever asked for it carries on with it. */
+  onSaved?: (item: ItemView, message: string) => void;
+}) {
   const whose = useFarmChoice();
-  const [name, setName] = React.useState("");
-  const [kind, setKind] = React.useState<Category | null>(null);
+  const [name, setName] = React.useState(() => (typeof prefill.name === "string" ? prefill.name : ""));
+  const given = CATEGORIES.includes(prefill.category as Category) ? (prefill.category as Category) : null;
+  const [kind, setKind] = React.useState<Category | null>(() => given ?? (name.trim() ? kindOf(name) : null));
+  // Counted in the store now and then, or logged every day (kinds the store counts only).
+  const [logDaily, setLogDaily] = React.useState<boolean | null>(null);
+  // What's known already (typed in a pick step, or the kind it asked for) isn't asked again.
+  const [askName, setAskName] = React.useState(() => !name.trim() || !!validateItem({ ...EMPTY, name }).name);
+  const [askKind] = React.useState(() => !given);
   // How it's counted follows the kind unless they change it under "More detail".
   const [counted, setCounted] = React.useState<Pick<ItemInput, "unit" | "unitKg"> | null>(null);
   const [reorderLevel, setReorderLevel] = React.useState<number | null>(null);
@@ -60,7 +93,15 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [added, setAdded] = React.useState<ItemView | null>(null);
 
-  const order: Step[] = [...(whose.asks ? (["farm"] as const) : []), "name", "kind", "confirm"];
+  // Feed has the daily log's own question; other counted kinds are counted or logged, as chosen.
+  const counts = !!kind && USE_OF[kind] === "counted" && kind !== "feed";
+  const order: Step[] = [
+    ...(whose.asks ? (["farm"] as const) : []),
+    ...(askName ? (["name"] as const) : []),
+    ...(askKind ? (["kind"] as const) : []),
+    ...(counts ? (["track"] as const) : []),
+    "confirm",
+  ];
   const flow = useFlow(order);
   const go = (step: Step) => {
     setTried(false);
@@ -83,6 +124,7 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
     reorderLevel,
     withdrawalDays: kind && WITHDRAWAL_CATEGORIES.includes(kind) ? withdrawalDays : null,
     notes: notes.trim(),
+    ...(counts && { logDaily: logDaily ?? false }),
   };
   const errors = validateItem(item);
   const blocker: Partial<Record<Step, string>> = {
@@ -112,13 +154,17 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
         item,
         whose.asks ? { farm: whose.farm } : undefined,
       );
+      if (onSaved) return onSaved(made, `${made.name} added to the store.`);
       setAdded(made);
-      onAdded();
+      onAdded?.();
     } catch (e) {
       const problem = asProblem(e);
       setFailure(problem);
       // A name the store already has: back to the name, saying so.
-      if (problem.field === "name") flow.go("name");
+      if (problem.field === "name") {
+        setAskName(true);
+        flow.go("name");
+      }
     } finally {
       setBusy(false);
     }
@@ -152,7 +198,7 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
   const primary =
     flow.at === "confirm"
       ? { label: "Save", onClick: () => void save(), loading: busy, icon: <CircleCheck /> }
-      : flow.at === "name" || (flow.at === "kind" && kind)
+      : flow.at === "name" || (flow.at === "kind" && kind) || (flow.at === "track" && logDaily !== null)
         ? nextAction(next)
         : null;
 
@@ -162,7 +208,8 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
       onClose={() => !busy && onClose()}
       help={<HelpLink screen="sheet:add-item" />}
       index={flow.index}
-      count={order.length}
+      // Until the kind is known, whether "counted or logged" is asked isn't: no total promised.
+      count={kind ? order.length : null}
       step={flow.at}
       order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
@@ -213,7 +260,7 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
             onChoose={(k) => {
               setKind(k);
               setCounted(null);
-              go("confirm");
+              go(USE_OF[k] === "counted" && k !== "feed" ? "track" : "confirm");
             }}
             options={ADD_KINDS.map((k) => ({
               value: k,
@@ -224,10 +271,34 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
         </Question>
       )}
 
+      {flow.at === "track" && (
+        <Question title={`How do you keep track of ${item.name}?`} hint="You can change it later on its page.">
+          <ChoiceStep<"count" | "log">
+            value={logDaily === null ? null : logDaily ? "log" : "count"}
+            usual="count"
+            onChoose={(t) => {
+              setLogDaily(t === "log");
+              go("confirm");
+            }}
+            options={[
+              {
+                value: "count",
+                title: "Count what's left",
+                detail: "Count the store now and then; what's gone is shared across the batches",
+              },
+              { value: "log", title: "Log it every day", detail: "The daily log asks how much was used" },
+            ]}
+          />
+        </Question>
+      )}
+
       {flow.at === "confirm" && (
         <Question title="Is this right?">
           <div className="space-y-4">
-            <ConfirmSentence>{addSentence(item)}</ConfirmSentence>
+            <ConfirmSentence>
+              {addSentence(item)}
+              {item.logDaily ? " The daily log asks how much was used." : ""}
+            </ConfirmSentence>
             <MoreDetail>
               <div className="grid grid-cols-2 gap-3">
                 <Field id="unit" label="Counted in">

@@ -61,7 +61,13 @@ describe("adding someone", () => {
     expect(screen.getByText("Step 5 of 5")).toBeTruthy();
     expect(screen.getByText("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.")).toBeTruthy();
     tap(/Add Ade/);
-    await vi.waitFor(() => expect(calls.onSaved).toHaveBeenCalledWith("Ade Bello added.", "e".repeat(24)));
+    await vi.waitFor(() =>
+      expect(calls.onSaved).toHaveBeenCalledWith(
+        "Ade Bello added.",
+        "e".repeat(24),
+        expect.objectContaining({ id: "e".repeat(24) }),
+      ),
+    );
     expect(sent[0]).toMatchObject({
       name: "Ade Bello",
       job: "Farm hand",

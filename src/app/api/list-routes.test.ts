@@ -68,6 +68,7 @@ const NOT_A_LIST: Record<string, string> = {
   "auth/visit": OWN,
   banks: CHOICES,
   "banks/resolve": ONE,
+  "batches/chicks": "What adding a batch starts from: the houses and hatcheries, as the Batches page loads them.",
   billing: SUMMARY,
   "billing/invoices/[id]/pdf": FILE,
   "collections/[id]": ONE,

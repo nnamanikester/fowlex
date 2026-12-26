@@ -32,6 +32,7 @@ import {
   useFlow,
   useAdded,
 } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
@@ -121,7 +122,9 @@ export function SpendFlow({
   /** The full form, filled in with what's been answered. */
   onFull: (defaults: SpendDefaults) => void;
 }) {
-  const active = items.filter((i) => !i.archived);
+  // An item added from "What did you buy?" is chosen at once.
+  const [active, keepItem] = useAdded(React.useMemo(() => items.filter((i) => !i.archived), [items]));
+  const flows = useFlows();
   // A supplier added from "Who was paid?" is chosen at once.
   const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const choosable = categories.filter(
@@ -384,7 +387,10 @@ export function SpendFlow({
                 title: i.name,
                 detail: i.lastBought ? `Last ${naira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
               })),
-              { id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" },
+              // Where an item can't be added here, the full form can.
+              ...(flows.can("item")
+                ? []
+                : [{ id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" }]),
             ]}
             onPick={(id) => {
               if (id === NEW_ITEM) return full({ itemId: undefined, quantity: undefined });
@@ -393,6 +399,14 @@ export function SpendFlow({
               // From whoever sold it last, to start with.
               if (usualSupplier(chosen)) setSupplierId(usualSupplier(chosen)!);
               go("count");
+            }}
+            add={{
+              kind: "item",
+              onAdded: (i) => {
+                keepItem(i);
+                setItemId(i.id);
+                go("count");
+              },
             }}
           />
         </Question>

@@ -2,7 +2,11 @@
 
 import * as React from "react";
 
+import type { BatchView } from "@/lib/batches/service";
 import type { CustomerView } from "@/lib/customers/service";
+import type { HouseView } from "@/lib/houses/service";
+import type { ItemView } from "@/lib/inventory/items";
+import type { EmployeeView } from "@/lib/people/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 
 /*
@@ -19,6 +23,10 @@ import type { SupplierView } from "@/lib/suppliers/service";
 export type AddRecords = {
   customer: CustomerView;
   supplier: SupplierView;
+  item: ItemView;
+  house: HouseView;
+  person: EmployeeView;
+  batch: BatchView;
 };
 export type AddKind = keyof AddRecords;
 

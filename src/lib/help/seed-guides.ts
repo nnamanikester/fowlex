@@ -38,7 +38,7 @@ export const SEED_GUIDES: GuideInput[] = [
     body: `A batch is one group of chicks, from booking them to selling the birds. Fowlex asks one question at a time, and starts from your last batch, so a batch like the last one takes a few taps.
 
 1. Open [Batches](/batches) and tap **Book chicks**.
-2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one.
+2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one. A new house? Tap **Add a new house** at the end: its name and how many birds it holds, and the booking carries on.
 3. Say how many chicks you're booking. It starts at last time's number: tap **+** or **−**, or type it, then **Next**.
 4. **Same as last time?** Tap **Yes** to buy from the same hatchery at the same price, or **No** to choose another hatchery and type the price for one chick.
 5. Choose when you'll pick them up: **Tomorrow**, **In 2 days**, **In 3 days** or **Another day**.
@@ -59,7 +59,7 @@ Dead on arrival, free extras and a different house are under **More detail** bef
 
 ## Chicks already on the farm
 
-Tap **Chicks already here** instead. It asks the same questions without the pick-up day. Under **More detail** you can change the breed, the targets, the day they arrived, dead on arrival and free extras. A layer flock kept with cocks for hatching uses **Use the full form** there.`,
+Tap **Chicks already here** instead (or **Chicks go in** on the [Daily log](/log) when there are no birds to log yet). It asks the same questions without the pick-up day. Under **More detail** you can change the breed, the targets, the day they arrived, dead on arrival and free extras. A layer flock kept with cocks for hatching uses **Use the full form** there.`,
     keywords: ["chicks", "doc", "day old", "birds", "flock", "batch", "hatchery", "placement", "book", "new batch"],
     pages: ["sheet:book-batch", "sheet:chicks-in", "sheet:pick-up"],
     roles: ["owner", "manager"],
@@ -297,7 +297,10 @@ Tap **Add an item**. Fowlex asks one thing at a time:
 
 1. **What's it called?** Type the name on the bag or box, like Starter feed, and tap **Next**.
 2. **What kind of thing is it?** Feed, drugs, vaccines, litter, fuel and so on. When the name says it, the kind is chosen already. How it's counted follows the kind: feed in 25 kg bags, vaccines in vials, diesel by the litre.
-3. Check the sentence and tap **Save**.
+3. For litter, fuel, disinfectant and the like: **How do you keep track of it?** **Count what's left** now and then, or **Log it every day** in the daily log.
+4. Check the sentence and tap **Save**.
+
+Buying something that isn't in the store yet? In **Spend money**, tap **Add a new item** at the end of **What did you buy?**: you add it there and carry on with the purchase.
 
 Under **More detail** you can change how it's counted, set a reminder for when it runs low, and add a drug's withdrawal days.
 
@@ -762,7 +765,7 @@ Anyone with **No bank account: pay in cash** is paid by hand. Payslips are email
 
 ## Advances
 
-1. Open [People](/people) and tap the person, then **Give an advance**.
+1. Open [People](/people) and tap the person, then **Give an advance**. Or tap **Give an advance** on People and choose who; someone not added yet is **Add a new person** at the end (their name, job and pay).
 2. Type **How much**, then choose how they got it: **Cash**, **Transfer**, or **Send it now with Paystack**.
 3. Choose how many months it's paid back over, and from which month's pay.
 4. Check the sentence and tap **Save**. The day and what it's for are under **More detail**.
