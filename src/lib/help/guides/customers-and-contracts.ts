@@ -28,6 +28,8 @@ On their page, the **Statement** shows what they owed, were billed and paid. Tap
 5. **For how long?**: 3, 6 or 12 months from today, or **Until another day**.
 6. Check the sentence and tap **Make it active**. Not signed yet? Tap **Save it as a draft**.
 
+On a customer's page, **Write a contract** opens right there, for them, and you're back on their page with it listed. You can also search for **Write a contract** from any page.
+
 **More detail**, under the sentence, has the day it starts, the fewest birds they take, the days to pay each invoice, when prices can be reviewed, the signed copy, notes, and keeping the terms as a template.
 
 While it runs, the customer's orders use its price.

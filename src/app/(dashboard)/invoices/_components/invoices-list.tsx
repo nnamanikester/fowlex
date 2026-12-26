@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { InvoiceSheet } from "./invoice-sheet";
 import { InvoiceFlow } from "./invoice-flow";
+import { useFlows } from "@/components/flow/frame";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,9 +86,12 @@ export function InvoicesList({
   const others = { page: params.get("page") ?? undefined };
   const shown = invoices.rows;
   const owed = owedKobo;
+  // Through the flow host (it comes back here, the new invoice listed), or on its own outside it.
+  const flows = useFlows();
+  const write = () => (flows.can("invoice") ? flows.open("invoice", { prefill: { customerId } }) : setOpen("new"));
   const add = canWrite ? (
-    <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={() => setOpen("new")}>
-      <Plus /> New invoice
+    <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={write}>
+      <Plus /> Write an invoice
     </Button>
   ) : undefined;
   const done = (message: string) => {
@@ -168,9 +172,7 @@ export function InvoicesList({
           </div>
         )}
       </Panel>
-      {fab && canWrite && customers.length > 0 && (
-        <Fab label="New invoice" icon={<Plus />} onClick={() => setOpen("new")} />
-      )}
+      {fab && canWrite && customers.length > 0 && <Fab label="Write an invoice" icon={<Plus />} onClick={write} />}
       {open === "new" ? (
         <InvoiceFlow
           customers={customers}

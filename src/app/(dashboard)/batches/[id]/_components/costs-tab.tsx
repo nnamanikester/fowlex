@@ -7,6 +7,7 @@ import { Plus, Receipt } from "lucide-react";
 import { toast } from "sonner";
 
 import { BreakdownBar } from "@/components/charts";
+import { useFlows } from "@/components/flow/frame";
 import { EmptyState, Panel, StatCard } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
@@ -38,11 +39,20 @@ export function CostsTab({
   categories: CategoryView[];
   canSpend: boolean;
 }) {
-  const spend = canSpend && batch.phase !== "closed" && (
-    <LinkButton href={`/expenses?spend=1&batch=${batch.id}`} size="sm">
-      <Plus /> Spend for this batch
-    </LinkButton>
-  );
+  // Spend money for this batch, here (back on this page, the cost added), or on Expenses outside the shell.
+  const flows = useFlows();
+  const spend =
+    canSpend &&
+    batch.phase !== "closed" &&
+    (flows.can("expense") ? (
+      <Button size="sm" onClick={() => flows.open("expense", { prefill: { defaults: { batchId: batch.id } } })}>
+        <Plus /> Record an expense
+      </Button>
+    ) : (
+      <LinkButton href={`/expenses?spend=1&batch=${batch.id}`} size="sm">
+        <Plus /> Spend for this batch
+      </LinkButton>
+    ));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

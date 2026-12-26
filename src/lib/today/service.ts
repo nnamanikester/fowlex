@@ -15,8 +15,16 @@ import { loadBatches, loadItems } from "@/lib/page-data";
 import { orderSums } from "@/lib/sales/service";
 import { DailyLogModel } from "@/models/daily-log";
 
-/** Something that needs someone today, and where to do it. */
-export type Need = { key: string; text: string; href: string };
+/**
+ * Something that needs someone today, and where to do it: a screen (`href`), or a flow opened right
+ * here (`open`, through the flow host) when the person may and it's the thing to do.
+ */
+export type Need = {
+  key: string;
+  text: string;
+  href: string;
+  open?: { kind: "expense" | "invoice" | "contract"; prefill: Record<string, unknown> };
+};
 
 /**
  * The farm at a glance (12.3): each part one number, taken from what its own screen shows, and only
@@ -121,6 +129,15 @@ export async function today(user: CurrentUser, day: string): Promise<Today> {
       key: "stock",
       text: `${low.length === 1 ? low[0].name : plural(low.length, "item", "items")} running low`,
       href: "/inventory",
+      // Buy more, from here: the item chosen already when there's one (and one farm's store).
+      ...(can(user.role, "expense.write") && {
+        open: {
+          kind: "expense" as const,
+          prefill: {
+            defaults: { kind: "stock", ...(low.length === 1 && farmIds.length === 1 && { itemId: low[0].id }) },
+          },
+        },
+      }),
     });
   if (invoices?.overdue)
     needs.push({

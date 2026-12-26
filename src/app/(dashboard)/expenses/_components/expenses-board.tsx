@@ -63,6 +63,8 @@ export type SpendProps = {
 export function useSpending(
   props: SpendProps,
   initial: { spend?: SpendDefaults | null; open?: ExpenseView | null; pay?: boolean } = {},
+  /** Opened from elsewhere (the flow host): a saved expense goes back to it, unless it's paid next. */
+  onRecorded?: (expense: ExpenseView, message: string) => void,
 ) {
   const router = useRouter();
   const [spending, setSpending] = React.useState<SpendDefaults | null>(initial.spend ?? null);
@@ -75,6 +77,7 @@ export function useSpending(
   };
   const saved = (expense: ExpenseView, { pay }: { pay: boolean }) => {
     setSpending(null);
+    if (onRecorded && !pay) return onRecorded(expense, `${expense.number} recorded.`);
     toast.success(`${expense.number} recorded.`);
     router.refresh();
     if (pay) setOpen({ expense, pay: true });
@@ -124,7 +127,13 @@ export function useSpending(
       )}
     </>
   );
-  return { spend, show: (expense: ExpenseView) => setOpen({ expense, pay: false }), sheets };
+  return {
+    spend,
+    show: (expense: ExpenseView) => setOpen({ expense, pay: false }),
+    sheets,
+    /** Something is open: spending, or an expense (its pay step). */
+    active: !!spending || !!open,
+  };
 }
 
 /**

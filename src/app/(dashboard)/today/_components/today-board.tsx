@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bird, ChevronRight, CircleCheck, ClipboardPen, Egg, HandCoins, ShoppingCart, Wheat } from "lucide-react";
 
+import { NeedRow } from "./need-row";
 import { Panel } from "@/components/kit";
 import { formatNaira } from "@/lib/money";
 import type { Today } from "@/lib/today/service";
@@ -55,14 +56,7 @@ export function TodayBoard({ data }: { data: Today }) {
           <ul className="divide-y divide-line" aria-label="Needs you">
             {needs.map((need) => (
               <li key={need.key}>
-                <Link
-                  href={need.href}
-                  className="focus-ring flex items-center gap-3 px-5 py-3 font-medium text-fg hover:bg-surface-subtle"
-                >
-                  <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden />
-                  <span className="min-w-0 flex-1">{need.text}</span>
-                  <ChevronRight className="size-4 text-fg-subtle" aria-hidden />
-                </Link>
+                <NeedRow need={need} />
               </li>
             ))}
           </ul>
