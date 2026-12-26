@@ -27,6 +27,12 @@ Fowlex shares what was used across the batches that had birds since the last cou
 
 A feed you log every day isn't shared: your logs already say which batch ate it. Throw a count away and its shares go with it.
 
+## When more went than the birds could eat
+
+Sharing never hides feed that walked away. When a count says more feed went than the birds could eat (by more than 30% over what birds of their age eat), or charcoal went with no chicks brooding, Fowlex tells the owners and shows it on [Today](/today): "About 4 bags more feed went than the birds could eat this week. Check the store."
+
+The owner opens it under **Check the store** in [Inventory](/inventory?view=stock) and chooses **Share it to the batches anyway**, or **Record the extra as lost** and says what happened. Lost, the batches keep only what their birds could eat. Owners choose how far over is too far at the foot of the count.
+
 A phone reminder asks for the count once a week, on Sunday unless an owner or manager chooses another day at the bottom of the count. It only comes when nobody counted that week.
 
 ## Count one item
