@@ -47,7 +47,7 @@ export function ContractsList({
   const router = useRouter();
   const [open, setOpen] = React.useState<"new" | null>(null);
   const write = canWrite ? (
-    <Button size="sm" onClick={() => setOpen("new")} disabled={!customers.length} reason="Add a customer first.">
+    <Button size="sm" onClick={() => setOpen("new")}>
       <Plus /> Write a contract
     </Button>
   ) : undefined;

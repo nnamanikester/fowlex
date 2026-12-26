@@ -47,6 +47,36 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
 - Words: `naira()`, `dayWords()` and `unbroken()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec",
   and a code such as INV‑2026‑0006 with non-breaking hyphens, so it never splits across lines.
 
+## Add it where you need it (19.1)
+
+A flow that picks a customer or a supplier can add one without leaving it.
+
+- **"Add" is the last answer of the pick** (`PickStep`'s `add={{ kind: "customer", onAdded }}`): "Add
+  “Mama Ngozi” as a new customer" with a name typed in the search, "Add a new customer" without (and
+  the only answer when none are saved). It isn't offered when what's typed is already on the list,
+  or to a role that can't save one.
+- **It runs inside the same sheet**, as nested steps, never a second sheet on top. `FlowSheet` is the
+  frame: the flow that asked stays mounted underneath, hidden, so its answers and the words typed in
+  its search are there when the add is done or left. The add's own progress shows under "Add a
+  customer", its bar takes the footer, and Back from its first question returns to the pick.
+- **It asks only what's needed.** A name typed in the search isn't asked again: adding "Mama Ngozi"
+  is one screen, her phone and the sentence.
+- **Done, the new record is chosen** and the flow goes on at its next question (`useAdded` keeps it
+  in the flow's list until the page's own list comes back); the page is refreshed so every list
+  shows it.
+- **No signal:** a new customer or supplier is saved on Fowlex straight away (the flow that asked
+  needs its id), so with no signal the add says so plainly and the flow waits. Keeping a new one on
+  the phone is 19.4.
+- **The flow host** (`src/components/flow/host.tsx`, in the dashboard shell) holds the add flows by
+  kind (`ADD_FLOWS`: customer and supplier so far) and the permission that saves each.
+  `useFlows().open(kind, { prefill, onDone })` opens one on its own from any screen and hands the new
+  record back. A new kind is its record in `AddRecords` (`frame.tsx`), its flow taking
+  `AddFlowProps`, and its entry in `ADD_FLOWS`.
+- Wired so far: customers in Write a contract, New order and Sell now (someone walking in stays the
+  first answer; "Who is buying?" is now asked whenever a customer can be added), and suppliers in
+  Spend money, Record the purchase and Equipment bought. Billing a customer isn't: it lists only
+  customers with delivered orders to bill, which a new one can't have.
+
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
 The list only shrinks; one that becomes a flow must come off it.

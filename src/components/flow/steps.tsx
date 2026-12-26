@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, Search } from "lucide-react";
+import { CalendarDays, Plus, Search } from "lucide-react";
 
 import { Stagger } from "@/components/onboarding/motion";
 import { Choice, Count } from "@/components/simple-flow";
@@ -10,6 +10,8 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { addDays, formatRange } from "@/lib/dates";
 import { naira } from "@/lib/flows/words";
 import { cn } from "@/lib/utils";
+
+import { type AddKind, type AddRecords, FlowFrameContext, type Prefill, useFlowHost } from "./frame";
 
 export { Choice, Count, Question } from "@/components/simple-flow";
 export { BagLevel } from "@/components/ui/bag-level";
@@ -176,8 +178,23 @@ export type PickOption = {
   words?: string;
 };
 
-/** One from a list (a person, an item, an expense), searchable when the list is long. */
-export function PickStep({
+/** "Add" as the last answer of a pick: the kind it adds, and what to do with the new record. */
+export type PickAdd<K extends AddKind = AddKind> = {
+  kind: K;
+  /** What the add flow starts with besides the name typed ("supplies: chicks"). */
+  prefill?: Prefill;
+  /** The new record, saved: choose it and go on. */
+  onAdded: (record: AddRecords[K]) => void;
+};
+
+/**
+ * One from a list (a person, an item, an expense), searchable when the list is long. With `add`,
+ * the last answer adds a new one ("Add “Mama Ngozi” as a new customer"): the kind's add flow runs
+ * inside this flow's frame, the name typed to start with, and the new record comes back to `onAdded`.
+ * It's offered unless what's typed is already on the list, and only where the dashboard's flow host
+ * offers that kind (a role that can't save one doesn't see it).
+ */
+export function PickStep<K extends AddKind = AddKind>({
   options,
   value,
   onPick,
@@ -185,6 +202,7 @@ export function PickStep({
   usual,
   searchFrom = 6,
   empty,
+  add,
 }: {
   options: PickOption[];
   value: string | null;
@@ -196,12 +214,19 @@ export function PickStep({
   searchFrom?: number;
   /** Said when nothing is there to pick. */
   empty?: React.ReactNode;
+  /** A new one can be added from here (`{ kind: "customer", onAdded }`). */
+  add?: PickAdd<K>;
 }) {
   const [query, setQuery] = React.useState("");
+  const host = useFlowHost();
+  const frame = React.useContext(FlowFrameContext);
+  const adds = add && frame ? host?.flows[add.kind] : undefined;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = options.filter((o) =>
     words.every((w) => `${o.title} ${o.detail ?? ""} ${o.words ?? ""}`.toLowerCase().includes(w)),
   );
+  const typed = query.trim().replace(/\s+/g, " ");
+  const onList = !!typed && options.some((o) => o.title.toLowerCase() === typed.toLowerCase());
   return (
     <div className="space-y-3">
       {options.length >= searchFrom && (
@@ -234,6 +259,21 @@ export function PickStep({
             detail={o.id === usual ? [o.detail, "Usually this"].filter(Boolean).join(" · ") : o.detail}
           />
         ))}
+        {add && adds && !onList && (
+          <Choice
+            selected={false}
+            onSelect={() =>
+              frame!.nest({
+                kind: add.kind,
+                prefill: { ...add.prefill, ...(typed && { name: typed }) },
+                onDone: (record) => add.onAdded(record as AddRecords[K]),
+              })
+            }
+            title={typed ? `Add “${typed}” as a new ${adds.noun}` : `Add a new ${adds.noun}`}
+            detail={options.length ? undefined : `No ${adds.noun}s saved yet`}
+            icon={<Plus aria-hidden />}
+          />
+        )}
       </div>
     </div>
   );

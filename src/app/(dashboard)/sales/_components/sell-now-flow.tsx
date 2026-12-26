@@ -16,8 +16,10 @@ import {
   type Option,
   PickStep,
   Question,
+  useAdded,
   useFlow,
 } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { TransferAccount } from "@/components/payments/transfer-account";
@@ -58,6 +60,8 @@ const WORDS: Record<PaidBy, string> = {
   later: "to be paid later",
 };
 
+const NO_CUSTOMERS: { id: string; name: string }[] = [];
+
 /**
  * Sell now, one question a screen (docs/flows.md, "Selling"): what (birds, eggs or chicks, asked
  * only when there's more than one to sell), how many (quick counts), to whom (usually the last, or
@@ -72,7 +76,7 @@ export function SellNowFlow({
   prices = [],
   eggs = NO_EGGS,
   chicks: chicksInStock = 0,
-  customers = [],
+  customers: given = NO_CUSTOMERS,
   today,
   simulated,
   onClose,
@@ -92,6 +96,11 @@ export function SellNowFlow({
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  // A customer added from "Who is buying?" is chosen at once; with none saved, the question is still
+  // asked where one can be added (someone walking in is chosen to start with).
+  const [customers, keepAdded] = useAdded(given);
+  const flows = useFlows();
+  const asksWho = customers.length > 0 || flows.can("customer");
   const free = batches.reduce((n, b) => n + b.free, 0);
   const kinds: Goods[] = [
     ...(free > 0 ? (["birds"] as const) : []),
@@ -170,7 +179,7 @@ export function SellNowFlow({
           ...(sellBirds ? (["birds"] as const) : []),
           ...(sellEggs ? (["eggs"] as const) : []),
           ...(sellChicks ? (["chicks"] as const) : []),
-          ...(customers.length ? (["who"] as const) : []),
+          ...(asksWho ? (["who"] as const) : []),
           ...(ask ? (["price"] as const) : []),
           ...(sellBirds && (c?.pricing ?? pricing) === "perKg" ? (["weight"] as const) : []),
           "paid",
@@ -608,6 +617,16 @@ export function SellNowFlow({
               setWho(id);
               if (id === WALK_IN) advance(null);
               else void lookUp(id).then(advance);
+            }}
+            add={{
+              kind: "customer",
+              onAdded: (c) => {
+                keepAdded({ id: c.id, name: c.name });
+                setWho(c.id);
+                // New: no contract to price by.
+                setContracts((all) => ({ ...all, [c.id]: null }));
+                advance(null);
+              },
             }}
           />
         </Question>

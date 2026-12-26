@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CloudOff } from "lucide-react";
 
 import { DirectionContext, useDirection, useReducedMotion } from "@/components/onboarding/motion";
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { enterClass } from "@/lib/onboarding/motion";
 import { cn } from "@/lib/utils";
+
+import { type AddFlowProps, FlowFrameContext, type Nested, NestedContext, useFlowHost } from "./frame";
 
 /*
  * Guided flows (docs/flows.md): every form in the business app becomes one question a screen,
@@ -103,6 +106,9 @@ export function FlowBar({
   problem?: React.ReactNode;
   busy?: boolean;
 }) {
+  // An add flow inside another: Back from its first question returns to the question that asked.
+  const nested = React.useContext(NestedContext);
+  onBack ??= nested?.back ?? null;
   return (
     <div className="space-y-2">
       {problem && (
@@ -144,18 +150,18 @@ export const nextAction = (onClick: () => void): FlowAction => ({
 /**
  * A flow in a sheet (beside the page from md, from the bottom on a phone): its name at the top, the
  * progress, the step, and the bar at the bottom.
+ *
+ * It's also a frame: a pick step's "Add" (`PickStep`'s `add`) runs that kind's add flow inside it as
+ * nested steps, not a second sheet on top. The flow that asked stays mounted underneath, hidden, so
+ * every answer it had (and the words typed in its search) are there when the add is done or Back
+ * leaves it. An add flow running inside a frame draws only its steps (`NestedFrame`).
  */
-export function FlowSheet({
-  title,
-  onClose,
-  index,
-  count,
-  step,
-  order,
-  bar,
-  help,
-  children,
-}: {
+export function FlowSheet(props: FlowSheetProps) {
+  const nested = React.useContext(NestedContext);
+  return nested ? <NestedFrame {...props} /> : <FrameSheet {...props} />;
+}
+
+type FlowSheetProps = {
   title: string;
   onClose: () => void;
   /** Where it is, for the progress; omitted on the saved screen. `count` null until the path is chosen. */
@@ -167,16 +173,79 @@ export function FlowSheet({
   bar?: React.ReactNode;
   help?: React.ReactNode;
   children: React.ReactNode;
-}) {
+};
+
+function FrameSheet({ title, onClose, index, count, step, order, bar, help, children }: FlowSheetProps) {
+  const host = useFlowHost();
+  const reduced = useReducedMotion();
+  const [nested, setNested] = React.useState<Nested | null>(null);
+  // Back from an add: the question that asked slides in again from the left.
+  const [returned, setReturned] = React.useState(false);
+  const [slot, setSlot] = React.useState<HTMLDivElement | null>(null);
+  const def = nested ? host?.flows[nested.kind] : undefined;
+  const frame = React.useMemo(() => ({ nest: (n: Nested) => setNested(n) }), []);
+  const leave = React.useCallback(() => {
+    setNested(null);
+    setReturned(true);
+  }, []);
+  const inner = React.useMemo(
+    () => (def ? { title: `Add a ${def.noun}`, back: leave, slot } : null),
+    [def, leave, slot],
+  );
+  const Add = def?.Flow as React.ComponentType<AddFlowProps> | undefined;
+
   return (
-    <Sheet open onClose={onClose} title={title} help={help} footer={bar}>
-      <div className="ob-scope space-y-6">
+    <FlowFrameContext.Provider value={frame}>
+      <Sheet
+        open
+        onClose={onClose}
+        title={title}
+        help={def ? undefined : help}
+        footer={def ? <div ref={setSlot} /> : bar}
+      >
+        <div className="ob-scope">
+          {Add && nested && inner && (
+            <NestedContext.Provider value={inner}>
+              <div className={enterClass("forward", reduced)}>
+                <Add
+                  prefill={nested.prefill}
+                  onClose={leave}
+                  onDone={(record) => {
+                    setNested(null);
+                    setReturned(false);
+                    host?.added(nested.kind);
+                    nested.onDone(record);
+                  }}
+                />
+              </div>
+            </NestedContext.Provider>
+          )}
+          <div hidden={!!def} className={cn("space-y-6", returned && enterClass("back", reduced))}>
+            {index !== undefined && count !== undefined && <FlowProgress index={index} count={count} />}
+            <FlowStep id={step} order={order}>
+              {children}
+            </FlowStep>
+          </div>
+        </div>
+      </Sheet>
+    </FlowFrameContext.Provider>
+  );
+}
+
+/** An add flow inside another flow's frame: what it adds, its own progress and step; its bar in the frame's footer. */
+function NestedFrame({ index, count, step, order, bar, children }: FlowSheetProps) {
+  const nested = React.useContext(NestedContext)!;
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <p className="text-sm font-semibold uppercase tracking-wide text-brand-fg">{nested.title}</p>
         {index !== undefined && count !== undefined && <FlowProgress index={index} count={count} />}
-        <FlowStep id={step} order={order}>
-          {children}
-        </FlowStep>
       </div>
-    </Sheet>
+      <FlowStep id={step} order={order}>
+        {children}
+      </FlowStep>
+      {nested.slot && bar ? createPortal(bar, nested.slot) : null}
+    </div>
   );
 }
 
@@ -258,4 +327,15 @@ export function MoreDetail({
       )}
     </div>
   );
+}
+
+/**
+ * A list from the page, and what was added to it in this flow (a pick step's "Add"): the new record
+ * can be chosen at once, before the page's own list is fetched again.
+ */
+export function useAdded<T extends { id: string }>(list: readonly T[]): [T[], (record: T) => void] {
+  const [added, setAdded] = React.useState<T[]>([]);
+  const all = React.useMemo(() => [...list, ...added.filter((a) => !list.some((l) => l.id === a.id))], [list, added]);
+  const keep = React.useCallback((record: T) => setAdded((a) => [...a, record]), []);
+  return [all, keep];
 }

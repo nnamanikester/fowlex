@@ -17,6 +17,7 @@ import {
   nextAction,
   PickStep,
   Question,
+  useAdded,
   useFlow,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
@@ -48,7 +49,7 @@ const QUICK_CHICKS = [50, 100, 200, 500];
  * full form. With no signal it's kept on the phone and booked when the signal is back.
  */
 export function OrderFlow({
-  customers,
+  customers: given,
   customerId,
   batches,
   eggTrays = 0,
@@ -77,6 +78,8 @@ export function OrderFlow({
   /** The full form, for birds from several batches. */
   onFull: () => void;
 }) {
+  // A customer added from the first question is chosen at once.
+  const [customers, keepAdded] = useAdded(given);
   const kinds: Goods[] = [
     ...(batches.length ? (["birds"] as const) : []),
     // Eggs are offered where the farm has them, or has sold them before.
@@ -333,6 +336,14 @@ export function OrderFlow({
             onPick={(id) => {
               setWho(id);
               advance();
+            }}
+            add={{
+              kind: "customer",
+              onAdded: (c) => {
+                keepAdded({ id: c.id, name: c.name });
+                setWho(c.id);
+                advance();
+              },
             }}
           />
         </Question>
