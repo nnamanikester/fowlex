@@ -217,6 +217,19 @@ describe("the Messages desk (the messages redo)", () => {
 });
 
 describe("the message editor (7.11)", () => {
+  it("fits a phone: its columns shrink to the screen, so the 390px preview never widens the page", () => {
+    api();
+    render(<MessageEditor id={null} />);
+    // The form and the preview share one grid: a single shrinkable column below xl, never a
+    // column as wide as its widest child.
+    const layout = screen.getByLabelText("Title").closest("fieldset")!.parentElement!;
+    expect(layout.className).toMatch(/(^| )grid-cols-1( |$)/);
+    const preview = screen.getByRole("region", { name: "Preview" }).parentElement!;
+    expect(preview.parentElement).toBe(layout);
+    expect(preview.className).toMatch(/(^| )min-w-0( |$)/);
+    // Who it's for: four choices stay inside their card.
+    expect(screen.getByRole("radiogroup", { name: "Businesses" }).className).toContain("max-w-full");
+  });
   it("writes a What's new: uploads pictures, adds, moves and removes slides, aims it, counts it, previews it, and saves a draft", async () => {
     const calls = api();
     render(<MessageEditor id={null} />);

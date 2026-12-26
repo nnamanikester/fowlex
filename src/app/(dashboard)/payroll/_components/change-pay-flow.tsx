@@ -19,7 +19,7 @@ import { HelpLink } from "@/components/help/help-link";
 import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { naira } from "@/lib/flows/words";
-import { adjusted, type Change, changeOrder, changeSentence, monthOnly, netWith } from "@/lib/payroll/flow";
+import { adjusted, type Change, changeOrder, changeSentence, lowerFirst, monthOnly, netWith } from "@/lib/payroll/flow";
 import type { RunLine, RunView } from "@/lib/payroll/service";
 
 /**
@@ -107,7 +107,7 @@ export function ChangePayFlow({
       value: "deduction",
       title: line.deductionKobo ? "Change what comes off" : "Take something off",
       detail: line.deductionKobo
-        ? `${naira(line.deductionKobo)} for ${line.deductionNote} now`
+        ? `${naira(line.deductionKobo)} for ${lowerFirst(line.deductionNote)} now`
         : "A breakage or a loan: it shows on the payslip",
       icon: <MinusCircle aria-hidden />,
     },
