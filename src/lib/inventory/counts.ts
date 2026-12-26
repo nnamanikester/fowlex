@@ -10,10 +10,12 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { type PageAsk, type Paged, PAGE_SIZE, pagedOf, skipOf } from "@/lib/paging";
 import { isCountDay } from "./count-left";
 import { countShares } from "./sharing";
+import { raiseStoreCheck } from "./store-check";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockCountModel } from "@/models/stock-count";
 import { StockMovementModel } from "@/models/stock-movement";
+import { StoreCheckModel } from "@/models/store-check";
 
 /** A line of a count as it's checked: what was counted, what Fowlex expected then, and the difference. */
 export type CountLineView = {
@@ -174,6 +176,8 @@ async function takeShortfalls(actor: CurrentUser, doc: InstanceType<typeof Stock
           { session, ordered: true },
         );
       });
+    // More gone than the birds could use: an owner checks the store (Phase 14.5).
+    if (shares.length) await raiseStoreCheck(actor, { countId: id, itemId, day: doc.date, used });
     else if (used > 0)
       await recordMovement(
         actor,
@@ -322,6 +326,11 @@ export async function discardCount(actor: CurrentUser, id: string, input: { vers
     for (const m of taken) {
       m.$session(session);
       await m.softDelete();
+    }
+    // Its store checks go with it.
+    for (const c of await StoreCheckModel.find({ farmId: actor.farmId, countId: doc._id }).session(session)) {
+      c.$session(session);
+      await c.softDelete();
     }
     doc.$session(session);
     doc.set({ status: "discarded", decidedByName: actor.name, decidedAt: new Date() });
