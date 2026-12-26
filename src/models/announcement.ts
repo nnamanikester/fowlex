@@ -29,7 +29,7 @@ const slide = new Schema(
 );
 
 /**
- * A message from Fowlex to businesses (src/lib/messages/service.ts):
+ * A message from Fowlex to businesses (src/lib/messages/service):
  * - **What's new** (`news`): slides, each with a picture, a title and a line or two, shown once in
  *   a sheet the person swipes through (src/components/messages/whats-new.tsx);
  * - a **notice**: a calm banner with an optional picture and a link
