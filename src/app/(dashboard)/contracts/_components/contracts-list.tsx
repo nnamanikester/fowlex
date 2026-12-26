@@ -16,6 +16,7 @@ import { PER_UNIT, STATUS_LABELS } from "@/lib/contracts/rules";
 import type { ContractView, TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 /**
  * A list of contracts that opens each in its sheet, with "Write a contract". Used on the
@@ -107,7 +108,7 @@ export function ContractsList({
           onSaved={(message) => {
             setOpen(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

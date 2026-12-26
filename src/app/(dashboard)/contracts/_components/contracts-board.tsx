@@ -26,6 +26,7 @@ import type { TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -114,7 +115,7 @@ export function ContractsBoard({
           onSaved={(message) => {
             setWriting(false);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

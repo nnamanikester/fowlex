@@ -16,6 +16,7 @@ import { hashToken, newToken } from "@/lib/auth/tokens";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { portalInvite } from "@/lib/emails/templates";
 import { INVITE_DAYS } from "@/lib/users/service";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type CustomerView = CustomerInput & {
   id: string;
@@ -222,12 +223,29 @@ async function assertUnique(businessId: string, name: string, except?: unknown) 
   if (twin) throw new HttpError(409, "duplicate", `${twin.name} is already a customer.`, "name");
 }
 
+/**
+ * Adds a customer. `id`, made on the phone for one added with no signal, becomes its `_id`: sent
+ * again, it's the customer already added (`src/lib/offline/client-id.ts`).
+ */
 export async function createCustomer(actor: CurrentUser, input: Record<string, unknown>) {
   await connectDb();
+  const _id = clientId(input);
+  const earlier = _id ? await CustomerModel.findOne({ _id, businessId: actor.businessId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc);
   const values = await clean(actor.businessId, input);
   await assertUnique(actor.businessId, values.name);
-  const doc = await CustomerModel.create({ ...values, businessId: actor.businessId, createdBy: actor.id });
-  return view(doc.toObject() as unknown as Doc);
+  try {
+    const doc = await CustomerModel.create({
+      ...(_id && { _id }),
+      ...values,
+      businessId: actor.businessId,
+      createdBy: actor.id,
+    });
+    return view(doc.toObject() as unknown as Doc);
+  } catch (error) {
+    if (isIdClash(error)) throw idTaken();
+    throw error;
+  }
 }
 
 async function load(actor: CurrentUser, id: string) {

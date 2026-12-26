@@ -34,7 +34,9 @@ On a customer's page, **Write a contract** opens right there, for them, and you'
 
 While it runs, the customer's orders use its price.
 
-> **Tip:** Changes to an active contract go to an owner to approve first.`,
+> **Tip:** Changes to an active contract go to an owner to approve first.
+
+**No signal?** A customer you add while writing a contract, an order or a sale is kept on the phone with it, and both send by themselves when the signal is back, the customer first. If that name is already a customer, the **Not sent** button at the top says so: change the name, or use the customer already there, and the contract follows.`,
   keywords: [
     "customers",
     "clients",

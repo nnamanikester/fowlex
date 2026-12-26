@@ -23,9 +23,15 @@ import type { SupplierView } from "@/lib/suppliers/service";
  */
 
 /** What each add flow makes: the record the flow that asked gets back. */
+/**
+ * Added with no signal: kept on the phone under this request id until it's sent. Whatever uses it
+ * is kept too, after it (`sendOrKeep`'s `after`), so they land in order.
+ */
+export type Queued = { queued?: string };
+
 export type AddRecords = {
-  customer: CustomerView;
-  supplier: SupplierView;
+  customer: CustomerView & Queued;
+  supplier: SupplierView & Queued;
   item: ItemView;
   house: HouseView;
   person: EmployeeView;

@@ -67,6 +67,9 @@ describe("adding a supplier, one question at a time", () => {
           address: "",
           notes: "",
           bank: null,
+          // Made on the phone, so a resend (or an add with no signal) is the same one.
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          requestId: expect.any(String),
         },
       },
     ]);

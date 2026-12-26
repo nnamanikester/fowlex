@@ -36,7 +36,8 @@ import { cn } from "@/lib/utils";
 import { decimalText } from "@/lib/numbers";
 
 export type BatchOption = { id: string; code: string; liveBirds: number; birdGrams?: number };
-export type CustomerOption = { id: string; name: string };
+/** `queued`: added with no signal in the flow, still on the phone. */
+export type CustomerOption = { id: string; name: string; queued?: string };
 type Row = { key: number; batchId: string; birds: string; kg: string };
 /** Eggs on the order: trays and the price a tray. */
 type EggRow = { key: number; trays: string; priceKobo: number | null };

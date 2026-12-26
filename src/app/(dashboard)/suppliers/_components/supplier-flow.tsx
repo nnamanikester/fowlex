@@ -14,11 +14,13 @@ import {
   TextStep,
   useFlow,
 } from "@/components/flow";
-import type { Prefill } from "@/components/flow/frame";
+import type { Prefill, Queued } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   formatPhone,
   maskAccount,
@@ -56,7 +58,8 @@ export function SupplierFlow({
   /** Added from a pick step: the name typed there (not asked again), and what they supply when the step knows. */
   prefill?: Prefill;
   onClose: () => void;
-  onSaved: (message: string, supplier: SupplierView) => void;
+  /** The supplier, or with no signal the one kept on the phone (`queued`: its request id). */
+  onSaved: (message: string, supplier: SupplierView & Queued) => void;
 }) {
   const [v, setV] = React.useState<SupplierInput>(() => ({
     name: typeof prefill.name === "string" ? prefill.name : "",
@@ -70,6 +73,9 @@ export function SupplierFlow({
   }));
   const [bankState, setBankState] = React.useState<BankState>("empty");
   const [more, setMore] = React.useState(false);
+  // One id and one request for this supplier: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [tried, setTried] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -115,16 +121,27 @@ export function SupplierFlow({
     setBusy(true);
     setFailure(null);
     try {
-      const saved = await apiRequest<SupplierView>("/api/suppliers", "POST", { ...v, name });
-      onSaved(`${saved.name} added.`, saved);
+      // With no signal it's kept on the phone under the id made here, so whatever asked for it can
+      // use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<SupplierView>(
+        "/api/suppliers",
+        { ...v, name, id },
+        { requestId, label: `New supplier: ${name}`, adds: { kind: "supplier", name } },
+      );
+      if (sent.queued)
+        onSaved(`${name} is saved on this phone. It's sent when the signal is back.`, {
+          ...v,
+          name,
+          id,
+          phone: normalisePhone(v.phone) ?? "",
+          archived: false,
+          bank: null,
+          queued: requestId,
+        } as unknown as SupplierView & Queued);
+      else onSaved(`${sent.result.name} added.`, sent.result);
     } catch (e) {
       const problem = asProblem(e);
-      // No signal: a new supplier is saved on Fowlex at once, so whatever asked for it can use it.
-      setFailure(
-        problem.code === "network"
-          ? { ...problem, message: "Adding a supplier needs a signal. Try again when you're back online." }
-          : problem,
-      );
+      setFailure(problem);
       if (problem.field === "name") {
         setAskName(true);
         flow.go("name");

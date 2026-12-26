@@ -3,7 +3,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OutboxIndicator } from "./outbox-indicator";
+import { OutboxIndicator, sendingWords } from "./outbox-indicator";
 import { type Outgoing, setOutboxOwner } from "@/lib/offline/outbox";
 
 vi.mock("next/navigation", () => ({
@@ -39,6 +39,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
   toast.success.mockReset();
   toast.warning.mockReset();
+});
+
+describe("what's waiting, in words", () => {
+  it("agrees with how many: its own for one, their own for more", () => {
+    expect(sendingWords(1, false)).toBe(
+      "1 thing is saved on this phone and will send on its own when the signal is back.",
+    );
+    expect(sendingWords(2, false)).toBe(
+      "2 things are saved on this phone and will send on their own when the signal is back.",
+    );
+    expect(sendingWords(1, true)).toBe("1 thing is saved on this phone and being sent.");
+    expect(sendingWords(3, true)).toBe("3 things are saved on this phone and being sent.");
+  });
+
+  it("says it in the panel with no signal", async () => {
+    setOutboxOwner(ADA);
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([save(1, "Spent ₦1", ADA), save(2, "Spent ₦2", ADA)]));
+    render(<OutboxIndicator />);
+    fireEvent.click(await screen.findByRole("button", { name: "No signal: 2 waiting to send" }));
+    expect(
+      screen.getByText(/2 things are saved on this phone and will send on their own when the signal is back\./),
+    ).toBeTruthy();
+  });
 });
 
 describe("the header's outbox", () => {

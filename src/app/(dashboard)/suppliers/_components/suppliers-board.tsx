@@ -21,6 +21,7 @@ import type { SupplierAnalytics, SupplierListFilters, SupplierListPage, Supplier
 import { formatPhone, maskAccount, SUPPLIES, SUPPLY_LABELS, type Supply } from "@/lib/suppliers/rules";
 import { SUPPLIER_SORTS } from "@/lib/suppliers/sorts";
 import { Figure } from "../../reports/_components/reports-board";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -110,7 +111,7 @@ export function SuppliersBoard({
           onSaved={(message) => {
             setAdding(false);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}
