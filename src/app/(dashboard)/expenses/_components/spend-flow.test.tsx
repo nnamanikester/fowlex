@@ -105,13 +105,13 @@ describe("spending money, one question at a time", () => {
     expect(screen.queryByRole("button", { name: /^Pay now with Paystack/ })).toBeNull();
     tap(/^Paid in cash/);
     tap(/^Next/);
-    expect(screen.getByText("Spent ₦1,500 on transport, paid to Okada rider, on 7 Dec, paid in cash.")).toBeTruthy();
+    expect(screen.getByText("Spent ₦1,500.00 on transport, paid to Okada rider, on 7 Dec, paid in cash.")).toBeTruthy();
     // The rare things, under More detail: the batch.
     tap(/More detail/);
     tap("B-2026-07");
     fireEvent.change(screen.getByLabelText(/^What exactly/), { target: { value: "Feed to the farm" } });
     expect(
-      screen.getByText("Spent ₦1,500 on feed to the farm, paid to Okada rider, on 7 Dec, paid in cash."),
+      screen.getByText("Spent ₦1,500.00 on feed to the farm, paid to Okada rider, on 7 Dec, paid in cash."),
     ).toBeTruthy();
     tap(/^Save$/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -147,9 +147,11 @@ describe("spending money, one question at a time", () => {
     tap(/^Pay now with Paystack/);
     tap(/^Next/);
     expect(
-      screen.getByText("Bought 2 bags of Starter feed from Feed mill for ₦36,000 on 7 Dec, paid now through Paystack."),
+      screen.getByText(
+        "Bought 2 bags of Starter feed from Feed mill for ₦36,000.00 on 7 Dec, paid now through Paystack.",
+      ),
     ).toBeTruthy();
-    tap(/^Next: pay ₦36,000/);
+    tap(/^Next: pay ₦36,000.00/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(sent[0]).toMatchObject({
       lines: [{ itemId: FEED, quantity: 2, totalKobo: 3_600_000 }],
@@ -275,7 +277,7 @@ describe("spending money, one question at a time", () => {
     tap(/^Next/);
     tap(/More detail/);
     fireEvent.change(screen.getByLabelText(/^Who was paid/), { target: { value: "Landlord" } });
-    expect(screen.getByText("Spent ₦70,000 on rent, paid to Landlord, on 6 Dec, still owed.")).toBeTruthy();
+    expect(screen.getByText("Spent ₦70,000.00 on rent, paid to Landlord, on 6 Dec, still owed.")).toBeTruthy();
     vi.stubGlobal("navigator", { ...navigator, onLine: false });
     tap(/^Save as owed/);
     expect(await screen.findByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
@@ -318,7 +320,9 @@ describe("spending money, one question at a time", () => {
     expect(refresh).toHaveBeenCalled();
     tap(/^Paid in cash/);
     tap(/^Next/);
-    expect(screen.getByText("Spent ₦2,500 on transport, paid to Kola Transport, on 7 Dec, paid in cash.")).toBeTruthy();
+    expect(
+      screen.getByText("Spent ₦2,500.00 on transport, paid to Kola Transport, on 7 Dec, paid in cash."),
+    ).toBeTruthy();
     tap(/^Save/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(sent[1]).toMatchObject({ supplierId: "x".repeat(24) });

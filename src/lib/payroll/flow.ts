@@ -81,8 +81,11 @@ export function netWith(line: Line, a: Adjustment) {
   return Math.max(0, line.grossKobo + a.bonusKobo - a.deductionKobo - line.advanceKobo);
 }
 
-/** "Broken feeder" said mid-sentence: "broken feeder". */
-const lowerFirst = (words: string) => words.replace(/^./, (c) => c.toLowerCase());
+/**
+ * "Broken feeder" said mid-sentence: "broken feeder". A word in capitals stays as it is
+ * ("NEPA bill", "PHCN"): only a capital followed by a small letter is lowered.
+ */
+export const lowerFirst = (words: string) => words.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
 
 /** The sentence one person's change ends on. */
 export function changeSentence(line: Line, what: Change, a: Adjustment, period: string) {
@@ -107,7 +110,7 @@ export const lineExtras = (l: Line) =>
   [
     l.bonusKobo > 0 && `+ ${naira(l.bonusKobo)} bonus`,
     l.advanceKobo > 0 && `− ${naira(l.advanceKobo)} advance`,
-    l.deductionKobo > 0 && `− ${naira(l.deductionKobo)} ${l.deductionNote}`,
+    l.deductionKobo > 0 && `− ${naira(l.deductionKobo)} ${lowerFirst(l.deductionNote)}`,
   ]
     .filter(Boolean)
     .join(" · ");

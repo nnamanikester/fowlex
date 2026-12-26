@@ -96,6 +96,13 @@ function show(props: Partial<React.ComponentProps<typeof RunDetail>> = {}, featu
 }
 
 describe("a month's pay page", () => {
+  it("says what was taken off in lower case mid-line: − ₦2,500 broken feeder", () => {
+    const docked = { ...LINE, bonusKobo: 500_000, deductionKobo: 250_000, deductionNote: "Broken feeder" };
+    show({ run: { ...RUN, lines: [docked], totals: totals([docked]) } });
+    expect(screen.getByText("+ ₦5,000.00 bonus · − ₦2,500.00 broken feeder")).toBeTruthy();
+    expect(screen.queryByText(/Broken feeder/)).toBeNull();
+  });
+
   it("asks 'Pay everyone as usual?' from its main button, and straight away when just worked out", () => {
     show();
     expect(screen.queryByRole("heading", { name: "Pay everyone as usual?" })).toBeNull();

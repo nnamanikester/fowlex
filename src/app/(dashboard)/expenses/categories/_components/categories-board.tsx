@@ -22,7 +22,6 @@ import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
-import { naira } from "@/lib/flows/words";
 import { useAction } from "@/lib/use-action";
 import { type CategoryView, SYSTEM_CATEGORIES, validateCategory } from "@/lib/expenses/categories";
 import { BudgetBar } from "../../_components/budget-bars";
@@ -266,7 +265,7 @@ function CategorySheet({
             <AnswerRow label="Name" value={category.name} onChange={() => setAsking("name")} />
             <AnswerRow
               label="Monthly budget"
-              value={category.monthlyBudgetKobo === null ? "" : naira(category.monthlyBudgetKobo)}
+              value={category.monthlyBudgetKobo === null ? "" : formatNaira(category.monthlyBudgetKobo)}
               empty="No budget"
               onChange={() => setAsking("budget")}
             />
@@ -323,7 +322,7 @@ function CategorySheet({
             {budgetStep}
             <ConfirmSentence>
               Add {tidy} as a kind of spending,{" "}
-              {budget ? `with a budget of ${naira(budget)} a month.` : "with no budget."}
+              {budget ? `with a budget of ${formatNaira(budget)} a month.` : "with no budget."}
             </ConfirmSentence>
           </div>
         </Question>

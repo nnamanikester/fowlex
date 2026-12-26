@@ -67,7 +67,7 @@ describe("the expense categories", () => {
     );
     fireEvent.change(within(sheet).getByLabelText("A month"), { target: { value: "20000" } });
     expect(sheet.querySelector("[data-confirm]")!.textContent).toBe(
-      "Add Internet as a kind of spending, with a budget of ₦20,000 a month.",
+      "Add Internet as a kind of spending, with a budget of ₦20,000.00 a month.",
     );
     fireEvent.click(within(sheet).getByRole("button", { name: "Add Internet" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Internet added."));
@@ -82,7 +82,7 @@ describe("the expense categories", () => {
     const sent = server();
     render(board());
     fireEvent.click(screen.getByRole("button", { name: /^Security/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Monthly budget\s*₦50,000/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Monthly budget\s*₦50,000.00/ }));
     fireEvent.change(screen.getByLabelText("A month"), { target: { value: "60000" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Security saved."));
