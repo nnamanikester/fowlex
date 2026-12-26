@@ -43,22 +43,14 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/setup/_components/setup-flow.tsx": "waiting for its split",
   "src/components/tables/data-table.tsx": "waiting for its split",
   "src/components/wallet/withdraw-section.tsx": "waiting for its split",
-  "src/lib/admin/metrics.ts": "waiting for its split",
   "src/lib/auth/jwt.ts": "waiting for its split",
   "src/lib/batches/rules.ts": "waiting for its split",
   "src/lib/batches/service.ts": "waiting for its split",
-  "src/lib/contracts/service.ts": "waiting for its split",
-  "src/lib/expenses/service.ts": "waiting for its split",
   "src/lib/hatchery/rules.ts": "waiting for its split",
   "src/lib/hatchery/settings.ts": "waiting for its split",
-  "src/lib/invoices/service.ts": "waiting for its split",
   "src/lib/logs/rules.ts": "waiting for its split",
   "src/lib/logs/service.ts": "waiting for its split",
-  "src/lib/messages/service.ts": "waiting for its split",
   "src/lib/onboarding/rules.ts": "waiting for its split",
-  "src/lib/sales/service.ts": "waiting for its split",
-  "src/lib/wallets/security.ts": "waiting for its split",
-  "src/lib/wallets/withdrawals.ts": "waiting for its split",
 };
 
 const root = join(__dirname, "..");
