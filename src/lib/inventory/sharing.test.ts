@@ -9,6 +9,7 @@ import { createHouse } from "@/lib/houses/service";
 import { createLog } from "@/lib/logs/service";
 import { actor, seatActors } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { StockMovementModel } from "@/models/stock-movement";
 
 setupTestDb();
 
@@ -117,6 +118,9 @@ describe("sharing what a count found used", () => {
     const all = await listMovements(owner.farmId, shavings.id);
     const second = all.filter((m) => m.source?.kind === "count" && m.date === TODAY);
     const of = (id: string) => -second.find((m) => m.batchId === id)!.quantity;
+    // Each share says the first day it covers.
+    const raw = await StockMovementModel.find({ farmId: owner.farmId, itemId: shavings.id, date: TODAY }).lean();
+    expect(raw.map((m) => m.sharedFrom)).toEqual(["2026-11-24", "2026-11-24"]);
     // 24 Nov to 26 Nov: B-old 1,000 then 500 and 500 (2,000 bird-days), B-young 3,000.
     expect(of(old.id)).toBe(0.6);
     expect(of(young.id)).toBe(0.9);

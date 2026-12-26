@@ -168,6 +168,7 @@ async function takeShortfalls(actor: CurrentUser, doc: InstanceType<typeof Stock
             unitCostKobo: null,
             batchId: new Types.ObjectId(s.batchId),
             source: { kind: "count", id: doc._id },
+            sharedFrom: s.from,
             notes: `Shared from ${doc.countedByName || "someone"}'s count`,
           })),
           { session, ordered: true },
