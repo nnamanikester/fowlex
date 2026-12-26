@@ -12,7 +12,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Stepper } from "@/components/ui/stepper";
 import { apiRequest, asProblem, type AuthError } from "@/lib/auth/client";
-import { COUNT_DAYS, countSentence, PARTS, partWords } from "@/lib/inventory/count-left";
+import { CHECK_MARGINS, COUNT_DAYS, countSentence, PARTS, partWords } from "@/lib/inventory/count-left";
 import { quantity, type Unit } from "@/lib/inventory/rules";
 import { bagCount } from "@/lib/logs/rules";
 import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
@@ -40,7 +40,10 @@ export function StoreCount({
   today,
   canCheck,
   countDay = 0,
+  checkMargin = null,
 }: {
+  /** An owner's store check margin (Phase 14.5), percent; null for anyone else. */
+  checkMargin?: number | null;
   items: CountItem[];
   today: string;
   canCheck: boolean;
@@ -150,6 +153,37 @@ export function StoreCount({
             }
           }}
         />
+      )}
+
+      {checkMargin !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
+          <label htmlFor="check-margin" className="text-sm text-fg-muted">
+            Ask me to check the store when more feed goes than the birds eat, by over
+          </label>
+          <Select
+            id="check-margin"
+            className="w-28"
+            value={String(checkMargin)}
+            onChange={async (e) => {
+              const margin = Number(e.target.value);
+              try {
+                await apiRequest("/api/inventory/check-margin", "PATCH", { margin });
+                toast.success(`Fowlex asks you to check the store above ${margin}% over.`);
+                router.refresh();
+              } catch (err) {
+                toast.error(asProblem(err).message);
+              }
+            }}
+          >
+            {[...new Set([...CHECK_MARGINS, checkMargin])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={String(m)}>
+                  {m}%
+                </option>
+              ))}
+          </Select>
+        </div>
       )}
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">
