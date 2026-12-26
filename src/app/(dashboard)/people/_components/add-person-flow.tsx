@@ -21,6 +21,8 @@ import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { ADD_STEPS, type AddStep, addSentence, USUAL_JOBS } from "@/lib/people/flow";
 import { type EmployeeInput, PAY_TYPES, type PayType, PER, validateEmployee } from "@/lib/people/rules";
 import { type BankAccount, formatPhone, normalisePhone } from "@/lib/suppliers/rules";
+import type { Prefill } from "@/components/flow/frame";
+import type { EmployeeView } from "@/lib/people/service";
 import { cn } from "@/lib/utils";
 
 const PAID: Record<PayType, string> = { monthly: "A month", daily: "A day", "per-batch": "A batch" };
@@ -60,16 +62,22 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 export function AddPersonFlow({
   batches,
   today,
+  prefill = {},
+  quick = false,
   onClose,
   onSaved,
 }: {
   batches: { id: string; code: string }[];
   today: string;
+  /** Added from a pick step: the name typed there, not asked again. */
+  prefill?: Prefill;
+  /** Added in the middle of something else: their name, job and pay; the phone is "More detail". */
+  quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string, id?: string) => void;
+  onSaved: (message: string, id?: string, person?: EmployeeView) => void;
 }) {
   const [v, setV] = React.useState<EmployeeInput>({
-    name: "",
+    name: typeof prefill.name === "string" ? prefill.name : "",
     job: "",
     phone: "",
     email: "",
@@ -92,7 +100,10 @@ export function AddPersonFlow({
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
 
-  const flow = useFlow(ADD_STEPS);
+  // A name typed in a pick step isn't asked again; Back goes to where it was typed.
+  const [askName, setAskName] = React.useState(() => !v.name.trim());
+  const order = ADD_STEPS.filter((s) => (s !== "name" || askName) && (s !== "phone" || !quick));
+  const flow = useFlow(order);
   const go = (step: AddStep) => {
     setTried(false);
     setFailure(null);
@@ -119,7 +130,7 @@ export function AddPersonFlow({
   const next = () => {
     setTried(true);
     if (blocker[flow.at]) return;
-    go(ADD_STEPS[flow.index + 1]);
+    go(order[flow.index + 1]);
   };
 
   const save = async () => {
@@ -132,13 +143,15 @@ export function AddPersonFlow({
     }
     setBusy(true);
     try {
-      const saved = await apiRequest<{ id?: string }>("/api/employees", "POST", v);
-      onSaved(`${name} added.`, saved?.id);
+      const saved = await apiRequest<EmployeeView>("/api/employees", "POST", v);
+      onSaved(`${name} added.`, saved?.id, saved);
     } catch (e) {
       const problem = asProblem(e);
       // A field asked on its own screen goes back there; the others open "More detail".
       const step = problem.field ? ASKED[problem.field as keyof EmployeeInput] : undefined;
-      if (step) go(step);
+      if (step === "name") setAskName(true);
+      if (step === "phone" && quick) setDetail(true);
+      else if (step) go(step);
       else if (problem.field) setDetail(true);
       setFailure(problem);
     } finally {
@@ -181,9 +194,9 @@ export function AddPersonFlow({
       help={<HelpLink screen="sheet:add-person" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
-      count={ADD_STEPS.length}
+      count={order.length}
       step={flow.at}
-      order={ADD_STEPS}
+      order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
     >
       {flow.at === "name" && (

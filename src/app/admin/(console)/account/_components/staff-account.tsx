@@ -110,7 +110,12 @@ export function PasswordPanel() {
           error={failure?.field === "next" ? failure.message : undefined}
         >
           {(a11y) => (
-            <PasswordInput {...a11y} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+            <PasswordInput
+              {...a11y}
+              autoComplete="new-password"
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+            />
           )}
         </Field>
         <Button type="submit" loading={busy} disabled={!current || next.length < PASSWORD_MIN}>

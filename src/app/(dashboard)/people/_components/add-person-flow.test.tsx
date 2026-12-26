@@ -59,9 +59,15 @@ describe("adding someone", () => {
     type("Phone", "08031234567");
     tap(/Next/);
     expect(screen.getByText("Step 5 of 5")).toBeTruthy();
-    expect(screen.getByText("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.")).toBeTruthy();
+    expect(screen.getByText("Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567.")).toBeTruthy();
     tap(/Add Ade/);
-    await vi.waitFor(() => expect(calls.onSaved).toHaveBeenCalledWith("Ade Bello added.", "e".repeat(24)));
+    await vi.waitFor(() =>
+      expect(calls.onSaved).toHaveBeenCalledWith(
+        "Ade Bello added.",
+        "e".repeat(24),
+        expect.objectContaining({ id: "e".repeat(24) }),
+      ),
+    );
     expect(sent[0]).toMatchObject({
       name: "Ade Bello",
       job: "Farm hand",
@@ -110,7 +116,7 @@ describe("adding someone", () => {
     tap("B-2026-07");
     tap(/Next/);
     tap(/No phone, next/);
-    expect(screen.getByText("Add Ngozi, an attendant, on ₦50,000 a batch.")).toBeTruthy();
+    expect(screen.getByText("Add Ngozi as attendant, on ₦50,000 a batch.")).toBeTruthy();
     tap(/Add Ngozi/);
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ payType: "per-batch", batchIds: [BATCH], job: "Attendant" });

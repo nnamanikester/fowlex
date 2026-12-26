@@ -39,6 +39,7 @@ import {
 } from "@/lib/houses/rules";
 import type { HouseView } from "@/lib/houses/service";
 import { useAction } from "@/lib/use-action";
+import type { Prefill } from "@/components/flow/frame";
 
 const count = (n: number) => n.toLocaleString("en-NG");
 
@@ -115,29 +116,36 @@ function FloorArea({ value, onChange }: { value: number | null; onChange: (n: nu
 }
 
 type Step = "name" | "capacity" | "system";
-const ORDER: readonly Step[] = ["name", "capacity", "system"];
 
 /**
  * Adds a house in three questions (docs/flows.md, "Settings and account"): its name (the next
  * number free, a tap), how many birds it holds, and how they're kept (usually as the farm's other
  * houses), with the sentence to confirm. Ventilation, the floor area and notes are "More detail".
+ * Added from a pick step (`quick`), it asks only the name (not at all when typed there) and how
+ * many birds it holds; how they're kept is the farm's usual, changed on the house later.
  */
 export function AddHouseFlow({
   houses,
   density,
+  prefill = {},
+  quick = false,
   onClose,
   onSaved,
 }: {
   houses: HouseView[];
   density: number;
+  /** The name typed in a pick step, and the farm it's for while every farm is in view. */
+  prefill?: Prefill;
+  /** Only the name and the size: added in the middle of something else. */
+  quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, house: HouseView) => void;
 }) {
   const usualSystem = mostOf(houses, "system");
   const usualCapacity = houses.at(-1)?.capacity ?? null;
   const suggestedName = nextHouseName(houses);
   const [v, setV] = React.useState<HouseInput>({
-    name: "",
+    name: typeof prefill.name === "string" ? prefill.name : "",
     capacity: usualCapacity ?? 0,
     floorAreaSqm: null,
     system: usualSystem ?? "deep-litter",
@@ -147,7 +155,14 @@ export function AddHouseFlow({
   });
   const [chose, setChose] = React.useState(false);
   const [tried, setTried] = React.useState(false);
+  const [askName, setAskName] = React.useState(() => !!validateHouse(v).name);
+  const ORDER: readonly Step[] = [
+    ...(askName ? (["name"] as const) : []),
+    "capacity",
+    ...(quick ? [] : (["system"] as const)),
+  ];
   const flow = useFlow(ORDER);
+  const last = ORDER.at(-1);
   const action = useAction();
   const set = <K extends keyof HouseInput>(k: K, value: HouseInput[K]) => {
     action.clear();
@@ -166,16 +181,24 @@ export function AddHouseFlow({
   };
   const save = () => {
     setTried(true);
-    if (detailError) return;
+    if (detailError || (quick && errors.capacity)) return;
     void action.run(
       () =>
-        apiRequest("/api/houses", "POST", { ...v, name }).catch((e) => {
+        apiRequest<HouseView>(
+          "/api/houses",
+          "POST",
+          { ...v, name },
+          typeof prefill.farm === "string" ? { farm: prefill.farm } : undefined,
+        ).catch((e) => {
           // A name already used is said on the name's own question.
-          if ((e as { field?: string }).field === "name") flow.go("name");
+          if ((e as { field?: string }).field === "name") {
+            setAskName(true);
+            flow.go("name");
+          }
           throw e;
         }),
       {
-        onSuccess: () => onSaved(`${name} added.`),
+        onSuccess: (house) => onSaved(`${name} added.`, house),
       },
     );
   };
@@ -184,7 +207,7 @@ export function AddHouseFlow({
     v.system
   ].toLowerCase()}, ${v.ventilation === "closed" ? "closed with fans" : "open-sided"}.`;
 
-  const confirming = flow.at === "system" && chose;
+  const confirming = (flow.at === "system" && chose) || (quick && flow.at === "capacity");
   const problem = action.failure?.message ?? (tried ? (blocker ?? detailError) : undefined);
   return (
     <FlowSheet
@@ -201,7 +224,7 @@ export function AddHouseFlow({
           busy={action.busy}
           problem={problem}
           primary={
-            flow.at !== "system"
+            !confirming && flow.at !== last
               ? nextAction(next)
               : confirming
                 ? { label: `Add ${name}`, onClick: save, loading: action.busy, icon: <Plus /> }
@@ -241,16 +264,21 @@ export function AddHouseFlow({
       )}
       {flow.at === "capacity" && (
         <Question title={`How many birds does ${name} hold?`} hint="A guess is fine. You can change it later.">
-          <CountStep
-            id="capacity"
-            label="Birds it holds"
-            unit="birds"
-            value={v.capacity}
-            onChange={(n) => set("capacity", n)}
-            min={0}
-            quick={[...new Set([...(usualCapacity ? [usualCapacity] : []), 500, 1000, 2000, 5000])]}
-            invalid={tried && !!errors.capacity}
-          />
+          <div className="space-y-5">
+            <CountStep
+              id="capacity"
+              label="Birds it holds"
+              unit="birds"
+              value={v.capacity}
+              onChange={(n) => set("capacity", n)}
+              min={0}
+              quick={[...new Set([...(usualCapacity ? [usualCapacity] : []), 500, 1000, 2000, 5000])]}
+              invalid={tried && !!errors.capacity}
+            />
+            {quick && (
+              <ConfirmSentence>{`Add ${name || "the house"}, holding ${count(v.capacity)} birds.`}</ConfirmSentence>
+            )}
+          </div>
         </Question>
       )}
       {flow.at === "system" && (

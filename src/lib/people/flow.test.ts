@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADD_STEPS, ADVANCE_STEPS, addSentence, advanceSentence, backWords, spreadWords } from "./flow";
+import { ADD_STEPS, ADVANCE_STEPS, addSentence, advanceSentence, backWords, spreadWords, USUAL_JOBS } from "./flow";
 
 describe("adding someone", () => {
   it("asks four questions, then the sentence", () => {
@@ -16,13 +16,21 @@ describe("adding someone", () => {
         rateKobo: 6_000_000,
         phone: "0803 123 4567",
       }),
-    ).toBe("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.");
+    ).toBe("Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567.");
     expect(addSentence({ name: "Musa", job: "", payType: "daily", rateKobo: 400_000, phone: "" })).toBe(
       "Add Musa on ₦4,000 a day.",
     );
     expect(
       addSentence({ name: "Ngozi", job: "Attendant", payType: "per-batch", rateKobo: 5_000_000, phone: " " }),
-    ).toBe("Add Ngozi, an attendant, on ₦50,000 a batch.");
+    ).toBe("Add Ngozi as attendant, on ₦50,000 a batch.");
+  });
+});
+
+describe("every usual job, in the sentence", () => {
+  it.each(USUAL_JOBS)("reads right as %s", (job) => {
+    expect(addSentence({ name: "Musa Ali", job, payType: "monthly", rateKobo: 5_000_000, phone: "" })).toBe(
+      `Add Musa Ali as ${job.toLowerCase()}, on ₦50,000 a month.`,
+    );
   });
 });
 

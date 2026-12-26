@@ -106,9 +106,14 @@ describe("stock on every farm", () => {
     fireEvent.change(within(sheet).getByLabelText("Name"), { target: { value: "Litter" } });
     fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    // Counted in the store, or logged every day.
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Count what's left/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ url: "/api/inventory/items", body: { name: "Litter", category: "litter" } });
+    expect(sent[0]).toMatchObject({
+      url: "/api/inventory/items",
+      body: { name: "Litter", category: "litter", logDaily: false },
+    });
     expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
     expect(refresh).toHaveBeenCalled();
   });
