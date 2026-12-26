@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SpendFlow } from "./spend-flow";
 import { SpendSheet } from "./spend-sheet";
+import { FlowHost } from "@/components/flow/host";
 import { DEFAULT_CATEGORIES } from "@/lib/expenses/categories";
 import type { ItemView } from "@/lib/inventory/items";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/upload-client", () => ({
   uploadReceipt: vi.fn(async (file: File) => ({ url: "/api/uploads/r1", name: file.name })),
 }));
@@ -277,5 +280,47 @@ describe("spending money, one question at a time", () => {
     tap(/^Save as owed/);
     expect(await screen.findByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
     expect(sent).toHaveLength(0);
+  });
+
+  it("adds a supplier from “Who was paid?” and pays them, without leaving the flow", async () => {
+    const { onSaved } = { onSaved: vi.fn() };
+    render(
+      <FlowHost allowed={["supplier.write"]} termsDays={14}>
+        <SpendFlow
+          categories={DEFAULT_CATEGORIES}
+          suppliers={[mill, rider]}
+          items={[feed]}
+          batches={[]}
+          today={TODAY}
+          canPay={false}
+          onSaved={onSaved}
+          onFull={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </FlowHost>,
+    );
+    tap(/^A running cost/);
+    tap(/^Transport/);
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "2500" } });
+    tap(/^Next/);
+    expect(heading("Who was paid?")).toBeTruthy();
+    tap(/^Add a new supplier/);
+    expect(heading("What's the supplier's name?")).toBeTruthy();
+    // Back from the first question of the add: the question that asked, every answer kept.
+    tap("Back");
+    expect(heading("Who was paid?")).toBeTruthy();
+    tap(/^Add a new supplier/);
+    fireEvent.change(screen.getByLabelText("The supplier's name"), { target: { value: "Kola Transport" } });
+    tap(/^Next/);
+    tap("Add Kola Transport");
+    expect(await screen.findByRole("heading", { name: "Is it paid?" })).toBeTruthy();
+    expect(sent[0]).toMatchObject({ name: "Kola Transport" });
+    expect(refresh).toHaveBeenCalled();
+    tap(/^Paid in cash/);
+    tap(/^Next/);
+    expect(screen.getByText("Spent ₦2,500 on transport, paid to Kola Transport, on 7 Dec, paid in cash.")).toBeTruthy();
+    tap(/^Save/);
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent[1]).toMatchObject({ supplierId: "x".repeat(24) });
   });
 });

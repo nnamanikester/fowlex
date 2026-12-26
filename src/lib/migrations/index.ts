@@ -30,6 +30,7 @@ import { countGuidesMigration } from "./2027-01-15-count-guides";
 import { shareGuidesMigration } from "./2027-01-16-share-guides";
 import { batchFeedGuidesMigration } from "./2027-01-17-batch-feed-guides";
 import { storeCheckGuidesMigration } from "./2027-01-18-store-check-guides";
+import { addInPickersGuidesMigration } from "./2027-01-19-add-in-pickers-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -69,4 +70,5 @@ export const MIGRATIONS: Migration[] = [
   shareGuidesMigration,
   batchFeedGuidesMigration,
   storeCheckGuidesMigration,
+  addInPickersGuidesMigration,
 ];

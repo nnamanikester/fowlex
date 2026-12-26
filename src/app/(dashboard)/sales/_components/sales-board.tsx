@@ -110,11 +110,9 @@ export function SalesBoard({
   view = useAnalyticsView(view);
   const router = useRouter();
   const [open, setOpen] = React.useState<OrderView | "new" | "full" | null>(opened ?? null);
-  const reason = !customers.length
-    ? "Add a customer first."
-    : !batches.length && !eggTrays && !chicksInStock
-      ? "There's nothing to sell: no birds, eggs or day-old chicks."
-      : "";
+  // With no customers saved, the order's first question adds one.
+  const reason =
+    !batches.length && !eggTrays && !chicksInStock ? "There's nothing to sell: no birds, eggs or day-old chicks." : "";
   const add = canWrite ? (
     <Button size="sm" disabled={!!reason} reason={reason} onClick={() => setOpen("new")}>
       <Plus /> New order

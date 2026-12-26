@@ -12,7 +12,7 @@ export const sellNow: GuideInput = {
 1. Open [Sales](/sales) and tap **Sell now**.
 2. If you have birds, eggs or chicks to sell, choose **What are they buying?**
 3. Choose **How many** (or tap a quick amount), then **Next**.
-4. Choose **Who is buying?**: **Someone walking in**, or one of your customers. The one you sold to last is marked **Usually this**.
+4. Choose **Who is buying?**: **Someone walking in**, or one of your customers. The one you sold to last is marked **Usually this**. A regular buyer who isn't saved yet? Tap **Add a new customer** at the end of the list: Fowlex asks their name and phone, then carries on with the sale.
 5. The price comes from their contract or your price list. You're only asked when there's a choice to make. Priced by the kg? Type their weight if you weighed them.
 6. Choose how they pay (see below), check the sentence, and tap **Save**.
 
