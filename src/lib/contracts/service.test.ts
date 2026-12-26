@@ -14,6 +14,7 @@ import {
   monthsBetween,
   sendEndingWarnings,
   updateContract,
+  usualTerms,
 } from "./service";
 import { createCustomer } from "@/lib/customers/service";
 import { outbox } from "@/lib/email";
@@ -176,6 +177,46 @@ describe("contracts", () => {
     await updateContract(owner, c.id, { ...terms, endDate: "2026-12-28" }, fresh.version, TODAY);
     expect(await sendEndingWarnings("x", "2026-12-27")).toBe(1);
     expect(outbox().at(-1)?.subject).toBe("The Grill's contract ends tomorrow");
+  });
+});
+
+describe("the usual terms", () => {
+  it("are the customer's own newest contract, else the business's, else none", async () => {
+    const { owner, grill, terms } = await farm();
+    expect(await usualTerms(owner.businessId, grill.id)).toBeNull();
+    const mama = await createCustomer(owner, { name: "Mama Chi", type: "individual", termsDays: 0 });
+    await createContract(owner, terms, TODAY);
+    await createContract(
+      owner,
+      {
+        ...terms,
+        customerId: mama.id,
+        pricing: "perBird",
+        priceKobo: 850_000,
+        deliveryEvery: "monthly",
+        startDate: "2026-11-20",
+        endDate: "2027-05-19",
+      },
+      TODAY,
+    );
+    // The Grill's own, though Mama Chi's is newer: a renewal starts from what they had.
+    expect(await usualTerms(owner.businessId, grill.id)).toMatchObject({
+      number: "CON-2026-0001",
+      customerId: grill.id,
+      pricing: "perKg",
+      priceKobo: 320_000,
+      deliveryEvery: "weekly",
+      minBirds: 200,
+      termsDays: 14,
+      months: 12,
+    });
+    // Anyone else: the business's newest.
+    expect(await usualTerms(owner.businessId)).toMatchObject({
+      number: "CON-2026-0002",
+      pricing: "perBird",
+      months: 6,
+    });
+    expect(await usualTerms(owner.businessId, "nope")).toMatchObject({ number: "CON-2026-0002" });
   });
 });
 

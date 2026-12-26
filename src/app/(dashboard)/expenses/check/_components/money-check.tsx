@@ -6,16 +6,24 @@ import { useRouter } from "next/navigation";
 import { CircleCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import { Field } from "@/components/auth";
+import {
+  AmountStep,
+  ChoiceStep,
+  ConfirmSentence,
+  DayStep,
+  FlowBar,
+  FlowSheet,
+  nextAction,
+  PickStep,
+  Question,
+  TextStep,
+  useFlow,
+} from "@/components/flow";
 import { EmptyState, Panel, StatCard } from "@/components/kit";
-import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
-import { Segmented } from "@/components/ui/segmented";
-import { Select } from "@/components/ui/select";
-import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { dayWords } from "@/lib/flows/words";
+import { useAction } from "@/lib/use-action";
 import { formatNaira } from "@/lib/money";
 import {
   CHECKABLE,
@@ -151,6 +159,26 @@ export function MoneyCheck({ gaps, today, categories }: { gaps: Gap[]; today: st
   );
 }
 
+type FixStep = "cost" | "cock" | "for" | "details" | "paid" | "day" | "check";
+
+/** The questions a fix asks, worked out from the gap: what's known already isn't asked. */
+export function fixSteps(gap: Gap): FixStep[] {
+  const fix = FIX_OF[gap.kind];
+  const askCost = fix === "purchase" && !(gap.kind === "opening" && gap.unitCostKobo);
+  return [
+    ...(askCost ? (["cost"] as const) : []),
+    ...(fix === "cocks" ? (["cock"] as const) : []),
+    ...(fix === "paystack" ? (["for", "details"] as const) : (["paid"] as const)),
+    ...(gap.kind === "short" ? (["day"] as const) : []),
+    "check",
+  ];
+}
+
+/**
+ * Putting one right, one question a screen (docs/flows.md): what one cost (when it isn't known),
+ * how it was paid (or, for money Paystack took, what it was for), the day it was bought (for stock
+ * that ran short), then the sentence and "Record in spending".
+ */
 function FixSheet({
   gap,
   today,
@@ -165,18 +193,18 @@ function FixSheet({
   onDone: () => void;
 }) {
   const fix = FIX_OF[gap.kind];
-  // Opening stock knows what one cost; the rest are asked.
-  const askCost = fix === "purchase" && !(gap.kind === "opening" && gap.unitCostKobo);
+  const order = fixSteps(gap);
+  const flow = useFlow(order);
   const [unitCostKobo, setUnitCostKobo] = React.useState<number | null>(gap.unitCostKobo ?? null);
   const [pricePerCockKobo, setPricePerCockKobo] = React.useState<number | null>(null);
-  const [paidBy, setPaidBy] = React.useState<PaidWay>("cash");
+  const [paidBy, setPaidBy] = React.useState<PaidWay | null>(null);
   const [date, setDate] = React.useState(today);
-  const [category, setCategory] = React.useState(
-    gap.title.toLowerCase().includes("fee") || gap.detail.startsWith("Taken") ? "bank-charges" : "",
-  );
+  const usualCategory =
+    gap.title.toLowerCase().includes("fee") || gap.detail.startsWith("Taken") ? "bank-charges" : null;
+  const [category, setCategory] = React.useState(usualCategory ?? "");
   const [description, setDescription] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [tried, setTried] = React.useState(false);
+  const action = useAction();
 
   const total =
     fix === "purchase" && gap.quantity && unitCostKobo
@@ -185,111 +213,164 @@ function FixSheet({
         ? gap.quantity * pricePerCockKobo
         : gap.amountKobo;
 
-  const save = async () => {
-    setFailure(null);
-    setBusy(true);
-    try {
-      await apiRequest("/api/money-check/fix", "POST", {
-        key: gap.key,
-        paidBy,
-        ...(askCost && { unitCostKobo }),
-        ...(gap.kind === "short" && { date }),
-        ...(fix === "cocks" && { pricePerCockKobo }),
-        ...(fix === "paystack" && { category, description }),
-      });
-      onDone();
-    } catch (e) {
-      setFailure(e as AuthError);
-    } finally {
-      setBusy(false);
-    }
+  const blocker =
+    flow.at === "cost" && !unitCostKobo
+      ? "Enter what one cost."
+      : flow.at === "cock" && !pricePerCockKobo
+        ? "Enter what one cock cost."
+        : undefined;
+  const next = () => {
+    setTried(true);
+    if (blocker) return;
+    setTried(false);
+    flow.next();
   };
-  const error = (field: string) => (failure?.field === field ? failure.message : undefined);
+  const STEP_OF: Record<string, FixStep> = {
+    unitCostKobo: "cost",
+    pricePerCockKobo: "cock",
+    category: "for",
+    description: "details",
+    paidBy: "paid",
+    date: "day",
+  };
+  const save = () =>
+    void action.run(
+      () =>
+        apiRequest("/api/money-check/fix", "POST", {
+          key: gap.key,
+          paidBy: paidBy ?? "cash",
+          ...(order.includes("cost") && { unitCostKobo }),
+          ...(gap.kind === "short" && { date }),
+          ...(fix === "cocks" && { pricePerCockKobo }),
+          ...(fix === "paystack" && { category, description }),
+        }).catch((e) => {
+          // A refused answer is said on its own question.
+          const step = STEP_OF[(e as AuthError).field ?? ""];
+          if (step && order.includes(step)) flow.go(step);
+          throw e;
+        }),
+      { onSuccess: onDone },
+    );
+
+  const sentence = [
+    `Record ${total !== null ? formatNaira(total) : "it"} in spending for ${gap.title}`,
+    fix === "paystack"
+      ? `, as ${categories.find((c) => c.key === category)?.name.toLowerCase() ?? "spending"}`
+      : paidBy === "later"
+        ? ", still owed"
+        : paidBy
+          ? `, paid by ${PAID_WAY_LABELS[paidBy].toLowerCase()}`
+          : "",
+    gap.kind === "short" ? `, bought ${dayWords(date, today)}` : "",
+    ".",
+  ].join("");
 
   return (
-    <Sheet
-      open
-      onClose={() => !busy && onClose()}
+    <FlowSheet
       title="Put it right"
-      subtitle={gap.title}
-      footer={
-        <div className="space-y-2">
-          {total !== null && (
-            <p className="num flex items-baseline justify-between text-sm" aria-live="polite">
-              <span className="text-fg-muted">Goes into spending</span>
-              <span className="text-lg font-semibold text-fg">{formatNaira(total)}</span>
-            </p>
-          )}
-          <ActionFeedback action={{ failure }} />
-          <Button size="lg" fullWidth loading={busy} onClick={() => void save()}>
-            Record in spending
-          </Button>
-        </div>
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={order.length}
+      step={flow.at}
+      order={order}
+      bar={
+        <FlowBar
+          onBack={flow.back}
+          busy={action.busy}
+          problem={action.failure?.message ?? (tried ? blocker : undefined)}
+          primary={
+            flow.at === "check"
+              ? { label: "Record in spending", onClick: save, loading: action.busy }
+              : flow.at === "paid" || flow.at === "for"
+                ? null
+                : nextAction(next)
+          }
+        />
       }
     >
-      <div className="space-y-5">
-        <p className="text-sm text-fg-muted">{gap.detail}</p>
-        {askCost && (
-          <Field
+      {flow.at === "cost" && (
+        <Question title={`What did one ${gap.unit ?? "of them"} cost?`} hint={gap.detail}>
+          <AmountStep
             id="unitCostKobo"
             label={`Cost per ${gap.unit ?? "one"}`}
-            hint="What you paid"
-            error={error("unitCostKobo")}
-          >
-            {(a11y) => <MoneyInput {...a11y} value={unitCostKobo} onChange={setUnitCostKobo} />}
-          </Field>
-        )}
-        {gap.kind === "short" && (
-          <Field id="date" label="Bought on" hint="Your best guess">
-            {(a11y) => (
-              <Input {...a11y} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
-            )}
-          </Field>
-        )}
-        {fix === "cocks" && (
-          <Field id="pricePerCockKobo" label="Price per cock" error={error("pricePerCockKobo")}>
-            {(a11y) => <MoneyInput {...a11y} value={pricePerCockKobo} onChange={setPricePerCockKobo} />}
-          </Field>
-        )}
-        {fix === "paystack" ? (
-          <>
-            <Field id="category" label="What it was for" error={error("category")}>
-              {(a11y) => (
-                <Select {...a11y} value={category} onChange={(e) => setCategory(e.target.value)}>
-                  <option value="">Choose</option>
-                  {categories.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field id="description" label="Details" error={error("description")}>
-              {(a11y) => (
-                <Input
-                  {...a11y}
-                  value={description}
-                  maxLength={200}
-                  placeholder="Paid the vet"
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              )}
-            </Field>
-          </>
-        ) : (
-          <div className="space-y-1.5">
-            <Segmented
-              label="How it was paid"
-              className="w-full"
-              value={paidBy}
-              onChange={setPaidBy}
-              options={PAID_WAYS.map((w) => ({ value: w, label: PAID_WAY_LABELS[w] }))}
-            />
-            {failure?.field === "paidBy" && <p className="text-sm text-danger-fg">{failure.message}</p>}
-          </div>
-        )}
-      </div>
-    </Sheet>
+            value={unitCostKobo}
+            onChange={(k) => {
+              action.clear();
+              setUnitCostKobo(k);
+            }}
+            invalid={tried && !!blocker}
+          />
+        </Question>
+      )}
+      {flow.at === "cock" && (
+        <Question title="What did one cock cost?" hint={gap.detail}>
+          <AmountStep
+            id="pricePerCockKobo"
+            label="Price per cock"
+            value={pricePerCockKobo}
+            onChange={(k) => {
+              action.clear();
+              setPricePerCockKobo(k);
+            }}
+            invalid={tried && !!blocker}
+          />
+        </Question>
+      )}
+      {flow.at === "for" && (
+        <Question title="What was it for?" hint={gap.detail}>
+          <PickStep
+            label="Search the categories"
+            options={categories.map((c) => ({ id: c.key, title: c.name }))}
+            value={category || null}
+            usual={usualCategory}
+            onPick={(key) => {
+              action.clear();
+              setCategory(key);
+              flow.next();
+            }}
+          />
+        </Question>
+      )}
+      {flow.at === "details" && (
+        <Question title="Anything to say about it?" hint="Who was paid, or what for. You can leave it empty.">
+          <TextStep
+            id="description"
+            label="Details"
+            value={description}
+            maxLength={200}
+            placeholder="Paid the vet"
+            onChange={(v) => {
+              action.clear();
+              setDescription(v);
+            }}
+            onDone={next}
+          />
+        </Question>
+      )}
+      {flow.at === "paid" && (
+        <Question title="How was it paid?" hint={order[0] === "paid" ? gap.detail : undefined}>
+          <ChoiceStep
+            options={PAID_WAYS.map((w) => ({ value: w, title: PAID_WAY_LABELS[w] }))}
+            value={paidBy}
+            usual="cash"
+            onChoose={(w) => {
+              action.clear();
+              setPaidBy(w);
+              flow.next();
+            }}
+          />
+        </Question>
+      )}
+      {flow.at === "day" && (
+        <Question title="When was it bought?" hint="Your best guess.">
+          <DayStep value={date} today={today} onChange={setDate} />
+        </Question>
+      )}
+      {flow.at === "check" && (
+        <Question title="Record it?">
+          <ConfirmSentence>{sentence}</ConfirmSentence>
+        </Question>
+      )}
+    </FlowSheet>
   );
 }

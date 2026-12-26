@@ -50,6 +50,11 @@ export type Movement = {
   quantity: number;
   /** For units coming in: what one cost, in kobo. Ignored for units going out. */
   unitCostKobo: number | null;
+  /**
+   * For units coming in: what they cost in all, when that was given whole (a total, or a share of
+   * a bulk purchase) and isn't exactly quantity × unit cost. Null works it out from the unit cost.
+   */
+  costKobo?: number | null;
   /** Orders movements made on the same day. */
   createdAt: string;
 };
@@ -90,7 +95,7 @@ export function ledger<M extends Movement>(movements: M[]): { rows: LedgerRow<M>
     if (m.quantity >= 0) {
       // In at its own cost; a count that finds more, with no cost given, comes in at the average.
       const unit = m.unitCostKobo ?? avg ?? 0;
-      moved = Math.round(m.quantity * unit);
+      moved = m.unitCostKobo !== null && m.costKobo != null ? m.costKobo : Math.round(m.quantity * unit);
     } else {
       moved = -Math.round(-m.quantity * (avg ?? 0));
     }

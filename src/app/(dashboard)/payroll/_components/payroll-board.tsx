@@ -47,7 +47,7 @@ export function PayrollBoard({
     setFailure(null);
     try {
       const run = await apiRequest<RunView>("/api/payroll", "POST", { period });
-      router.push(`/payroll/${run.id}`);
+      router.push(`/payroll/${run.id}?pay=1`);
     } catch (e) {
       setFailure(e as AuthError);
       setBusy(null);

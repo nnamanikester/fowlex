@@ -30,7 +30,15 @@ export type BatchCosts = {
     capital: boolean;
   }[];
   /** Stock it used (feed from logs, drugs), by item, at the average cost when used. */
-  stock: { itemId: string; name: string; unit: string; quantity: number; costKobo: number }[];
+  stock: {
+    itemId: string;
+    name: string;
+    unit: string;
+    quantity: number;
+    /** Of the quantity, what counts shared to it (Phase 14.3), not logged or used by hand. */
+    sharedQuantity: number;
+    costKobo: number;
+  }[];
   expensesKobo: number;
   stockKobo: number;
   totalKobo: number;
@@ -95,8 +103,10 @@ export async function batchCosts(farm: FarmScope, batchId: string, today = lagos
           date: m.date,
           quantity: m.quantity,
           unitCostKobo: m.unitCostKobo ?? null,
+          costKobo: m.costKobo ?? null,
           createdAt: m.createdAt.toISOString(),
           batchId: m.batchId ? String(m.batchId) : null,
+          shared: m.source?.kind === "count",
         })),
     ).rows.filter((r) => r.batchId === batchId && r.quantity < 0);
     return {
@@ -104,6 +114,7 @@ export async function batchCosts(farm: FarmScope, batchId: string, today = lagos
       name: item.name,
       unit: item.unit,
       quantity: Math.round(-rows.reduce((n, r) => n + r.quantity, 0) * 1000) / 1000,
+      sharedQuantity: Math.round(rows.filter((r) => r.shared).reduce((n, r) => n - r.quantity, 0) * 1000) / 1000,
       costKobo: -rows.reduce((n, r) => n + r.valueKobo, 0),
     };
   });

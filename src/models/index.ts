@@ -1,4 +1,5 @@
 import { AccountModel } from "./account";
+import { ActivityDayModel } from "./activity-day";
 import { AdminAuditModel } from "./admin-audit";
 import { AdvanceModel } from "./advance";
 import { AssetModel } from "./asset";
@@ -48,6 +49,8 @@ import { RateLimitModel } from "./rate-limit";
 import { PasskeyModel } from "./passkey";
 import { WebAuthnChallengeModel } from "./webauthn-challenge";
 import { DeviceSessionModel } from "./device-session";
+import { PushDeviceModel } from "./push-device";
+import { ReminderSentModel } from "./reminder-sent";
 import { PasswordResetModel } from "./password-reset";
 import { PaymentModel } from "./payment";
 import { PlanModel } from "./plan";
@@ -113,6 +116,7 @@ export const ALL_MODELS = [
   FarmModel,
   FeatureOverrideModel,
   FeatureUseModel,
+  ActivityDayModel,
   ForecastSnapshotModel,
   HealthEventModel,
   HelpArticleModel,
@@ -137,6 +141,8 @@ export const ALL_MODELS = [
   PasskeyModel,
   WebAuthnChallengeModel,
   DeviceSessionModel,
+  PushDeviceModel,
+  ReminderSentModel,
   OnboardingModel,
   PasswordResetModel,
   PaymentModel,

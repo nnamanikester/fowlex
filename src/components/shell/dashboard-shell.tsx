@@ -10,6 +10,7 @@ import { HelpMenu } from "@/components/help/help-menu";
 import { isActive, navFor, pageFor } from "./nav";
 import { ActivityBell } from "./activity-bell";
 import { OutboxIndicator } from "./outbox-indicator";
+import { SignOutCheck } from "./use-sign-out";
 import { ShellContext, useModKey } from "./shell-context";
 import { badgeLabel, NavBadge, Sidebar } from "./sidebar";
 import { useStored } from "@/lib/use-stored";
@@ -154,6 +155,7 @@ export function DashboardShell({
 
         <TabBar onMore={() => setDrawer(true)} />
         <CommandPalette open={palette} onClose={() => setPalette(false)} />
+        <SignOutCheck />
       </div>
     </ShellContext.Provider>
   );

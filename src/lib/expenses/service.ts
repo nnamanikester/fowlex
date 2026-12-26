@@ -83,7 +83,7 @@ type Doc = {
   payeeBank?: { bankCode: string; bankName?: string; accountNumber: string; accountName: string } | null;
   batchId?: unknown;
   hatchery?: boolean;
-  lines?: { itemId: unknown; quantity: number; unitCostKobo: number }[];
+  lines?: { itemId: unknown; quantity: number; unitCostKobo: number; totalKobo?: number | null; bulk?: boolean }[];
   deliveryKobo?: number;
   amountKobo: number;
   method: ExpenseInput["method"];
@@ -117,7 +117,13 @@ const view = (e: Doc): ExpenseView => ({
   batchId: e.batchId ? String(e.batchId) : null,
   farmId: e.farmId ? String(e.farmId) : null,
   hatchery: e.hatchery ?? false,
-  lines: (e.lines ?? []).map((l) => ({ itemId: String(l.itemId), quantity: l.quantity, unitCostKobo: l.unitCostKobo })),
+  lines: (e.lines ?? []).map((l) => ({
+    itemId: String(l.itemId),
+    quantity: l.quantity,
+    unitCostKobo: l.unitCostKobo,
+    totalKobo: l.totalKobo ?? null,
+    bulk: l.bulk ?? false,
+  })),
   deliveryKobo: e.deliveryKobo ?? 0,
   amountKobo: e.amountKobo,
   method: e.method,
@@ -385,14 +391,28 @@ export async function supplierBalances(businessId: string) {
   );
 }
 
-function clean(input: Record<string, unknown>, today: string) {
+/** "₦1,000 for 3": the price for one, to the kobo (halves up), from a line given whole. */
+const unitOf = (totalKobo: number, quantity: number) => Math.floor(totalKobo / quantity + 0.5);
+
+function clean(input: Record<string, unknown>, today: string, { keepBulk = false } = {}) {
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : (v ?? ""));
   const id = (v: unknown) => (v === "" || v === undefined ? null : v);
   const lines = Array.isArray(input.lines)
     ? input.lines.map((l: Record<string, unknown>) => ({
         itemId: l?.newItem ? "" : l?.itemId,
         quantity: l?.quantity,
-        unitCostKobo: l?.unitCostKobo,
+        // Given whole ("₦3,000 for the lot"): the line counts at that, the price for one worked out.
+        ...(l?.totalKobo !== undefined && l?.totalKobo !== null
+          ? {
+              totalKobo: l.totalKobo,
+              unitCostKobo:
+                typeof l.totalKobo === "number" && typeof l.quantity === "number" && l.quantity > 0
+                  ? unitOf(l.totalKobo, l.quantity)
+                  : l.unitCostKobo,
+            }
+          : { unitCostKobo: l?.unitCostKobo }),
+        // Only a saved expense's own bulk lines stay bulk: nobody sends one in.
+        ...(keepBulk && l?.bulk === true && { bulk: true }),
         ...(l?.newItem && typeof l.newItem === "object"
           ? { newItem: { reorderLevel: null, notes: "", ...(l.newItem as object) } }
           : {}),
@@ -632,6 +652,7 @@ export async function createExpense(
             date: values.date,
             quantity: l.quantity,
             unitCostKobo: l.unitCostKobo,
+            costKobo: l.totalKobo ?? null,
             batchId: values.batchId,
             source: { kind: "purchase", id: expense._id },
           })),
@@ -675,6 +696,7 @@ export async function updateExpense(actor: CurrentUser, id: string, input: Recor
   const values = clean(
     { ...current, ...pick(input, ["notes", "receipt", "batchId", "hatchery", "payeeName"]), date: current.date },
     "9999-12-31",
+    { keepBulk: true },
   );
   const moved =
     values.batchId !== current.batchId

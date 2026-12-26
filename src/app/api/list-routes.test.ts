@@ -22,6 +22,7 @@ const HEALTH = "The health check uptime monitors call: ok or not.";
 /** GETs that answer no list that grows, and why. */
 const NOT_A_LIST: Record<string, string> = {
   account: OWN,
+  "account/notifications": OWN,
   "account/photo": FILE,
   "account/security": OWN,
   "activity/unread": SUMMARY,
@@ -75,6 +76,7 @@ const NOT_A_LIST: Record<string, string> = {
   "cron/contracts": JOB,
   "cron/forecast": JOB,
   "cron/hatchery": JOB,
+  "cron/log-reminders": JOB,
   "cron/low-stock": JOB,
   "cron/monthly": JOB,
   "cron/reconcile": JOB,
@@ -82,6 +84,7 @@ const NOT_A_LIST: Record<string, string> = {
   "cron/reminders": JOB,
   "cron/treasury": JOB,
   "cron/wallets": JOB,
+  "cron/weekly": JOB,
   "customers/[id]": ONE,
   "customers/[id]/statement": "One customer's statement over the days asked.",
   "customers/[id]/statement/pdf": FILE,
@@ -89,6 +92,7 @@ const NOT_A_LIST: Record<string, string> = {
   "dev/outbox": DEV,
   "dev/paystack/charge": DEV,
   "expense-categories": CHOICES,
+  "expenses/attachable": CHOICES,
   "expenses/csv": FILE,
   "expenses/[id]": ONE,
   "expenses/[id]/pay": ONE,

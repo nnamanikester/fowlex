@@ -6,6 +6,7 @@ import { Building2, CircleDollarSign, Lock, NotebookPen, Receipt, Users, Wallet 
 
 import { type BillingData, BillingSection } from "./billing-section";
 import { DeletionSection } from "./deletion-section";
+import { HabitsSection } from "./habits-section";
 import { type FeaturesData, FeaturesSection } from "./features-section";
 import { StandingSection } from "./standing-section";
 import { SubscriptionAdmin } from "./subscription-admin";
@@ -402,6 +403,7 @@ function OverviewTab({
           </span>
         </div>
       )}
+      {profile?.habits && <HabitsSection habits={profile.habits} />}
       <Panel
         label="Lately"
         title="Lately"

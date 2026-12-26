@@ -63,12 +63,12 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
       await Promise.all(
         farms.map(async (f) => (
           <OnFarm key={f.id} farmId={f.id}>
-            <CountsToCheck counts={await countsOf(f.id, `counts-${f.id}`)} param={`counts-${f.id}`} />
+            <CountsToCheck counts={await countsOf(f.id, `counts-${f.id}`)} param={`counts-${f.id}`} today={now} />
           </OnFarm>
         )),
       )
     ) : (
-      <CountsToCheck counts={await countsOf(user.farmId, "counts")} />
+      <CountsToCheck counts={await countsOf(user.farmId, "counts")} today={now} />
     );
   const tabs = (current: "analytics" | "stock") => (
     <div className="mb-4 space-y-4">

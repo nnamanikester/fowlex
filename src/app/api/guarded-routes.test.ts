@@ -22,9 +22,11 @@ import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
 import { POST as emailPayslip } from "./payroll/[id]/payslips/email/route";
 import { GET as payslips } from "./payroll/[id]/payslips/route";
+import { PATCH as setCountDay } from "./inventory/count-day/route";
 import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
 import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
 import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
+import { PATCH as setLogDaily } from "./inventory/items/[id]/log-daily/route";
 import { DELETE as deleteItem, PATCH as updateItem } from "./inventory/items/[id]/route";
 import { GET as listItems, POST as createItem } from "./inventory/items/route";
 import { POST as disposeAsset } from "./assets/[id]/dispose/route";
@@ -78,7 +80,9 @@ import { GET as listContracts, POST as createContract } from "./contracts/route"
 import { GET as contractsCron } from "./cron/contracts/route";
 import { GET as forecastCron } from "./cron/forecast/route";
 import { GET as monthlyCron } from "./cron/monthly/route";
+import { GET as weeklyCron } from "./cron/weekly/route";
 import { GET as remindersCron } from "./cron/reminders/route";
+import { GET as logRemindersCron } from "./cron/log-reminders/route";
 import { POST as cancelOrder } from "./sales/[id]/cancel/route";
 import { POST as deliverOrder } from "./sales/[id]/deliver/route";
 import { PATCH as updateOrder } from "./sales/[id]/route";
@@ -200,11 +204,12 @@ describe("GET /api/reports/summary", () => {
   });
 });
 
-describe("GET /api/cron/reminders and /api/cron/monthly", () => {
+describe("GET /api/cron/reminders, /api/cron/monthly and /api/cron/weekly", () => {
   it("are for the cron alone; with nothing due, nothing is sent", async () => {
     for (const [cron, path] of [
       [remindersCron, "reminders"],
       [monthlyCron, "monthly"],
+      [weeklyCron, "weekly"],
     ] as const) {
       expect((await cron(new Request(`${BASE}/api/cron/${path}`))).status).toBe(401);
       vi.stubEnv("CRON_SECRET", "s3cret");
@@ -213,6 +218,18 @@ describe("GET /api/cron/reminders and /api/cron/monthly", () => {
       expect(await run.json()).toMatchObject(path === "reminders" ? { sent: 0, messages: 0 } : { sent: 0 });
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("GET /api/cron/log-reminders", () => {
+  it("is for the scheduler alone; with no farm waiting on a log, no phone is reached", async () => {
+    expect((await logRemindersCron(new Request(`${BASE}/api/cron/log-reminders`))).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    const run = await logRemindersCron(
+      new Request(`${BASE}/api/cron/log-reminders`, { headers: { authorization: "Bearer s3cret" } }),
+    );
+    expect(await run.json()).toEqual({ reached: 0, counts: 0 });
+    vi.unstubAllEnvs();
   });
 });
 
@@ -620,7 +637,8 @@ describe("store count routes", () => {
       )
     ).json();
     session.user = { ...manager, role: "staff" };
-    const sent = await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }));
+    // More than the store shows (nothing): it waits for an owner or manager.
+    const sent = await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 2 }] }));
     expect(sent.status).toBe(201);
     const count = await sent.json();
     expect(
@@ -641,16 +659,23 @@ describe("store count routes", () => {
     expect((await (await listCounts(req("GET", "/api/inventory/counts?page=2&size=1"))).json()).rows).toEqual([]);
     expect((await listCounts(req("GET", "/api/inventory/counts?size=500"))).status).toBe(400);
     const applied = await applyCount(
-      req("POST", `/api/inventory/counts/${count.id}/apply`, { version: 0 }),
+      req("POST", `/api/inventory/counts/${count.id}/apply`, {
+        version: count.version,
+        extras: { [item.id]: { extra: "miscounted" } },
+      }),
       ctx(count.id),
     );
     expect((await applied.json()).status).toBe("applied");
     const other = await (
-      await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 0 }] }))
+      await submitCount(req("POST", "/api/inventory/counts", { lines: [{ itemId: item.id, counted: 5 }] }))
     ).json();
     expect(
-      (await discardCount(req("POST", `/api/inventory/counts/${other.id}/discard`, { version: 0 }), ctx(other.id)))
-        .status,
+      (
+        await discardCount(
+          req("POST", `/api/inventory/counts/${other.id}/discard`, { version: other.version }),
+          ctx(other.id),
+        )
+      ).status,
     ).toBe(204);
     expect(
       (
@@ -668,6 +693,21 @@ describe("store count routes", () => {
         )
       ).status,
     ).toBe(409);
+  });
+});
+
+describe("count day route", () => {
+  it("owners and managers choose the day the weekly count reminder comes; farm hands can't", async () => {
+    const manager = await signInAs("manager");
+    expect(await (await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 3 }))).json()).toEqual({
+      countDay: 3,
+    });
+    expect((await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 9 }))).status).toBe(400);
+    expect(
+      (await setCountDay(new Request(`${BASE}/api/inventory/count-day`, { method: "PATCH", body: "{oops" }))).status,
+    ).toBe(400);
+    session.user = { ...manager, role: "staff" };
+    expect((await setCountDay(req("PATCH", "/api/inventory/count-day", { day: 1 }))).status).toBe(403);
   });
 });
 
@@ -696,9 +736,29 @@ describe("inventory item routes", () => {
       ).status,
     ).toBe(400);
 
+    // Counted by default; logged every day when the farm chooses.
+    expect(item.logDaily).toBe(false);
+    const logged = await setLogDaily(
+      req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: true }),
+      ctx(item.id),
+    );
+    expect(await logged.json()).toMatchObject({ logDaily: true });
+    expect(
+      (
+        await setLogDaily(
+          new Request(`${BASE}/api/inventory/items/${item.id}/log-daily`, { method: "PATCH", body: "{oops" }),
+          ctx(item.id),
+        )
+      ).status,
+    ).toBe(400);
+
     session.user = { ...manager, role: "staff" };
     expect((await listItems()).status).toBe(200);
     expect((await createItem(req("POST", "/api/inventory/items", body))).status).toBe(403);
+    expect(
+      (await setLogDaily(req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: false }), ctx(item.id)))
+        .status,
+    ).toBe(403);
     session.user = manager;
     expect((await deleteItem(req("DELETE", `/api/inventory/items/${item.id}`), ctx(item.id))).status).toBe(204);
   });

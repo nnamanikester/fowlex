@@ -199,7 +199,7 @@ describe("what a batch has cost", () => {
     );
     const costs = await batchCosts(owner, placed.id, TODAY);
     expect(costs.stock).toEqual([
-      { itemId: feed.id, name: "Starter feed", unit: "bag", quantity: 2, costKobo: 3_600_000 },
+      { itemId: feed.id, name: "Starter feed", unit: "bag", quantity: 2, sharedQuantity: 0, costKobo: 3_600_000 },
     ]);
     expect(costs.expenses).toHaveLength(4);
     expect(costs.expensesKobo).toBe(980 * 85_000 + 1_000_000);

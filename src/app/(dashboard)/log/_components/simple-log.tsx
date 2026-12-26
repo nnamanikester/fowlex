@@ -8,26 +8,26 @@ import { toast } from "sonner";
 import { type FeedStock, type SupplyStock } from "./log-form";
 import { Field } from "@/components/auth";
 import { InstallBanner } from "@/components/install/install-banner";
-import { Choice, Count, Question } from "@/components/simple-flow";
+import { NotifyNudge } from "@/components/notify/notify-nudge";
+import { Choice, Count, FlowProgress, FlowStep, MoreDetail, Question } from "@/components/flow";
 import { EmptyState, Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { BagLevel } from "@/components/ui/bag-level";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
-import { Stepper } from "@/components/ui/stepper";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
 import { addDays, formatRange } from "@/lib/dates";
 import { needsAttention, vaccinationPlan, vaccineFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
-import { quantity, type Unit } from "@/lib/inventory/rules";
+import { askedInLog, type Category, quantity, type Unit } from "@/lib/inventory/rules";
 import { useLogOutbox } from "@/lib/logs/outbox";
 import {
   BAG_KG,
   type BagMark,
-  bagCount,
-  bagPart,
+  bagPartWords,
+  bagWords,
   bagsUsed,
   type Eggs,
   kgFromBags,
@@ -78,6 +78,7 @@ const STEP_OF: Partial<Record<keyof LogInput, Step>> = {
   endDate: "period",
   deaths: "counts",
   sick: "counts",
+  culls: "counts",
   eggs: "eggs",
   feedBags: "feed",
   bagLeftBefore: "feed",
@@ -122,6 +123,7 @@ export function SimpleLog({
   const [normal, setNormal] = React.useState<boolean | null>(null);
   const [deaths, setDeaths] = React.useState(0);
   const [sick, setSick] = React.useState(0);
+  const [culls, setCulls] = React.useState(0);
   const [eggTrays, setEggTrays] = React.useState(0);
   const [eggsLoose, setEggsLoose] = React.useState(0);
   const [cracked, setCracked] = React.useState(0);
@@ -144,8 +146,12 @@ export function SimpleLog({
   const [usedPart, setUsedPart] = React.useState<Record<string, number>>({});
   const [weighed, setWeighed] = React.useState<boolean | null>(null);
   const [weightKg, setWeightKg] = React.useState("");
-  // Always asked first, so nobody logs the wrong batch: the one chosen in the sidebar is ticked.
-  const [at, setAt] = React.useState<Step>("batch");
+  // Asked first, so nobody logs the wrong batch (the one chosen in the sidebar is ticked); with one
+  // batch growing, it's that one.
+  const firstStep: Step = batches.length > 1 ? "batch" : "period";
+  const [at, setAt] = React.useState<Step>(firstStep);
+  // Medicine, other things used, a weight and a note: asked when something happened, or when asked for.
+  const [more, setMore] = React.useState(false);
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
@@ -230,7 +236,7 @@ export function SimpleLog({
         reason: !week
           ? `${b.code} hasn't had a full week yet.`
           : covers(b.id, week.from, week.to)
-            ? "Some of last week is already logged. Use the detailed log for the rest."
+            ? "Some of last week is already logged. Log the other days one at a time, or use “Change a day, or log more detail” below."
             : undefined,
       },
       {
@@ -240,7 +246,7 @@ export function SimpleLog({
         reason: !month
           ? `${b.code} hasn't had a full month yet.`
           : covers(b.id, month.from, month.to)
-            ? "Some of last month is already logged. Use the detailed log for the rest."
+            ? "Some of last month is already logged. Log the other days one at a time, or use “Change a day, or log more detail” below."
             : undefined,
       },
     ];
@@ -260,20 +266,24 @@ export function SimpleLog({
     : [];
   // Vaccines are asked about from the schedule and drugs on their own (they keep birds from sale
   // for a while): the rest of the store is "anything else used".
-  const usable = stock.filter((i) => i.category !== "vaccine" && i.category !== "medication");
+  // Feed, litter, fuel and the rest are counted in the store and shared across the batches (Phase
+  // 14): the log asks only for what the farm logs every day, and small equipment as before.
+  const usable = stock.filter((i) => askedInLog({ category: i.category as Category, logDaily: i.logDaily }));
   const medicines = stock.filter((i) => i.category === "medication");
+  // Feed too: asked when a feed is logged every day, or when the store keeps none (so it isn't counted).
+  const logFeeds = feeds.filter((f) => f.logDaily);
+  const asksFeed = !feeds.length || logFeeds.length > 0;
+  // All fine: only what's due (eggs, feed, vaccines), then the check; the rest when something happened.
+  const extras = normal === false || more;
   const steps: Step[] = [
-    "batch",
+    ...(batches.length > 1 ? (["batch"] as const) : []),
     "period",
     "normal",
     ...(normal === false ? (["counts"] as const) : []),
     ...(layer ? (["eggs"] as const) : []),
-    "feed",
+    ...(asksFeed ? (["feed"] as const) : []),
     ...(due.length ? (["vaccines"] as const) : []),
-    "medicine",
-    "used",
-    "weight",
-    "notes",
+    ...(extras ? (["medicine", ...(usable.length ? (["used"] as const) : []), "weight", "notes"] as const) : []),
     "check",
   ];
   const index = steps.indexOf(at);
@@ -290,7 +300,7 @@ export function SimpleLog({
   const age = batch ? ageOn(batch, period?.from ?? today) : 0;
   const feed = (() => {
     const type = suggestedFeed(age);
-    return feeds.find((f) => f.name.toLowerCase().includes(type.toLowerCase())) ?? feeds[0] ?? null;
+    return logFeeds.find((f) => f.name.toLowerCase().includes(type.toLowerCase())) ?? logFeeds[0] ?? null;
   })();
   const bagKg = feed?.unit === "bag" && feed.unitKg ? feed.unitKg : BAG_KG;
   const used = start !== null && level !== null ? bagsUsed({ before: start, opened, after: level }) : null;
@@ -303,12 +313,12 @@ export function SimpleLog({
     endDate: period?.to ?? null,
     deaths: normal ? 0 : deaths,
     sick: normal ? 0 : sick,
-    culls: 0,
+    culls: normal ? 0 : culls,
     cockDeaths: 0,
-    feedSource: "bags" as const,
-    feedBags: opened,
-    bagLeftBefore: start,
-    bagLeft: level,
+    // Feed counted in the store isn't logged: none here, and it's shared from the counts.
+    ...(asksFeed
+      ? { feedSource: "bags" as const, feedBags: opened, bagLeftBefore: start, bagLeft: level }
+      : { feedSource: "kg" as const, feedBags: null, bagLeftBefore: null, bagLeft: null }),
     feedKg: 0,
     feedItemId: feed?.id ?? null,
     feedType: feed?.name ?? suggestedFeed(age),
@@ -351,9 +361,13 @@ export function SimpleLog({
   // What it says before it's saved, in plain words.
   const summary = [
     `${batch?.code ?? ""} (${batch?.houseName ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
-    normal ? "All fine: nobody sick, nobody died." : `${n(sick)} fell sick, ${n(deaths)} died.`,
+    normal
+      ? "All fine: nobody sick, nobody died."
+      : `${n(sick)} fell sick, ${n(deaths)} died${culls ? `, ${n(culls)} culled` : ""}.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
-    used !== null && used >= 0 ? `${bagCount(used)} of feed (${n(kgFromBags(used, bagKg))} kg).` : "",
+    used !== null && used >= 0
+      ? `${bagWords(used).replace(/^./, (c) => c.toUpperCase())} of feed (${n(kgFromBags(used, bagKg))} kg).`
+      : "",
     ...due
       .filter((d) => d.key in given)
       .map((d) =>
@@ -379,8 +393,9 @@ export function SimpleLog({
     normal: normal === null ? "Say whether everything was normal first." : undefined,
     counts: errors.sick ?? errors.deaths,
     eggs: errors.eggs,
-    feed:
-      start === null
+    feed: !asksFeed
+      ? undefined
+      : start === null
         ? "Show how full the bag was at the start first."
         : level === null
           ? "Show how full the bag is now first."
@@ -412,6 +427,7 @@ export function SimpleLog({
     setNormal(null);
     setDeaths(0);
     setSick(0);
+    setCulls(0);
     setEggTrays(0);
     setEggsLoose(0);
     setCracked(0);
@@ -433,7 +449,8 @@ export function SimpleLog({
     setFailure(null);
     setDone(null);
     setRequestId(newRequestId());
-    setAt("batch");
+    setMore(false);
+    setAt(firstStep);
   };
 
   const save = async () => {
@@ -504,7 +521,8 @@ export function SimpleLog({
         <Button size="lg" fullWidth onClick={reset}>
           {batches.length > 1 ? "Log another batch" : "Log again"}
         </Button>
-        {/* The calm moment to suggest the home screen: the day's log is in. */}
+        {/* The calm moment to suggest the home screen and reminders: the day's log is in. */}
+        {!done.offline && <NotifyNudge />}
         <InstallBanner placement="after-log" />
       </div>
     );
@@ -536,390 +554,417 @@ export function SimpleLog({
         </p>
       )}
 
-      <p className="text-sm font-semibold text-fg-muted" aria-live="polite">
-        Step {index + 1} of {steps.length}
-      </p>
+      <FlowProgress index={index} count={normal === null ? null : steps.length} />
 
-      {at === "batch" && (
-        <Question title="Which batch?">
-          <div className="grid gap-3">
-            {batches.map((b) => (
+      <FlowStep id={at} order={steps}>
+        {at === "batch" && (
+          <Question title="Which batch?">
+            <div className="grid gap-3">
+              {batches.map((b) => (
+                <Choice
+                  key={b.id}
+                  selected={b.id === batchId}
+                  onSelect={() => {
+                    setBatchId(b.id);
+                    setPeriod(null);
+                    setStartLevel(null);
+                    setLevel(null);
+                    go("period");
+                  }}
+                  title={b.code}
+                  detail={`${b.houseName} · Day ${ageOn(b, today)} · ${n(b.liveBirds)} birds`}
+                  icon={<House aria-hidden />}
+                />
+              ))}
+            </div>
+          </Question>
+        )}
+
+        {at === "period" && batch && (
+          <Question title="Which days are you logging?" hint={`${batch.code} · ${batch.houseName}`}>
+            <div className="grid gap-3">
+              {periods(batch).map((p) => (
+                <Choice
+                  key={p.label}
+                  selected={!!p.period && period?.key === p.period.key}
+                  disabledReason={p.reason}
+                  onSelect={() => {
+                    setPeriod(p.period);
+                    setStartLevel(null);
+                    setLevel(null);
+                    go("normal");
+                  }}
+                  title={p.label}
+                  detail={p.detail}
+                />
+              ))}
+            </div>
+          </Question>
+        )}
+
+        {at === "normal" && (
+          <Question title={`Was everything normal ${when}?`} hint="No birds sick, none died.">
+            <div className="grid gap-3">
               <Choice
-                key={b.id}
-                selected={b.id === batchId}
+                selected={normal === true}
+                tone="success"
                 onSelect={() => {
-                  setBatchId(b.id);
-                  setPeriod(null);
-                  setStartLevel(null);
-                  setLevel(null);
-                  go("period");
+                  setNormal(true);
+                  // The next question all fine: eggs, the feed if it's logged, the vaccines due, else the check.
+                  go(layer ? "eggs" : asksFeed ? "feed" : due.length ? "vaccines" : "check");
                 }}
-                title={b.code}
-                detail={`${b.houseName} · Day ${ageOn(b, today)} · ${n(b.liveBirds)} birds`}
-                icon={<House aria-hidden />}
+                title="Yes, all fine"
+                icon={<CircleCheck aria-hidden />}
               />
-            ))}
-          </div>
-        </Question>
-      )}
-
-      {at === "period" && batch && (
-        <Question title="Which days are you logging?" hint={`${batch.code} · ${batch.houseName}`}>
-          <div className="grid gap-3">
-            {periods(batch).map((p) => (
               <Choice
-                key={p.label}
-                selected={!!p.period && period?.key === p.period.key}
-                disabledReason={p.reason}
+                selected={normal === false}
+                tone="warning"
                 onSelect={() => {
-                  setPeriod(p.period);
-                  setStartLevel(null);
-                  setLevel(null);
-                  go("normal");
+                  setNormal(false);
+                  go("counts");
                 }}
-                title={p.label}
-                detail={p.detail}
+                title="No, something happened"
+                detail="Some birds fell sick or died"
+                icon={<CircleAlert aria-hidden />}
               />
-            ))}
-          </div>
-        </Question>
-      )}
+            </div>
+          </Question>
+        )}
 
-      {at === "normal" && (
-        <Question title={`Was everything normal ${when}?`} hint="No birds sick, none died.">
-          <div className="grid gap-3">
-            <Choice
-              selected={normal === true}
-              tone="success"
-              onSelect={() => {
-                setNormal(true);
-                go(layer ? "eggs" : "feed");
-              }}
-              title="Yes, all fine"
-              icon={<CircleCheck aria-hidden />}
-            />
-            <Choice
-              selected={normal === false}
-              tone="warning"
-              onSelect={() => {
-                setNormal(false);
-                go("counts");
-              }}
-              title="No, something happened"
-              detail="Some birds fell sick or died"
-              icon={<CircleAlert aria-hidden />}
-            />
-          </div>
-        </Question>
-      )}
+        {at === "counts" && (
+          <Question title="What happened?">
+            <div className="space-y-6">
+              <Count
+                id="sick"
+                label="How many fell sick?"
+                unit="Sick bird"
+                value={sick}
+                onChange={setSick}
+                invalid={tried && !!errors.sick}
+              />
+              <Count
+                id="deaths"
+                label="How many died?"
+                unit="Death"
+                value={deaths}
+                onChange={setDeaths}
+                invalid={tried && !!errors.deaths}
+              />
+              <Count
+                id="culls"
+                label="How many were culled (taken out sick or weak)?"
+                unit="Cull"
+                value={culls}
+                onChange={setCulls}
+                invalid={tried && !!errors.culls}
+              />
+            </div>
+          </Question>
+        )}
 
-      {at === "counts" && (
-        <Question title="What happened?">
-          <div className="space-y-6">
-            <Count
-              id="sick"
-              label="How many fell sick?"
-              unit="Sick bird"
-              value={sick}
-              onChange={setSick}
-              invalid={tried && !!errors.sick}
-            />
-            <Count
-              id="deaths"
-              label="How many died?"
-              unit="Death"
-              value={deaths}
-              onChange={setDeaths}
-              invalid={tried && !!errors.deaths}
-            />
-          </div>
-        </Question>
-      )}
+        {at === "eggs" && (
+          <Question title="How many eggs were collected?" hint={`A tray holds ${TRAY}.`}>
+            <div className="space-y-6">
+              <Count id="eggTrays" label="Full trays" unit="Tray" value={eggTrays} onChange={setEggTrays} />
+              <Count
+                id="eggsLoose"
+                label="Loose eggs"
+                unit="Loose egg"
+                value={eggsLoose}
+                max={TRAY - 1}
+                onChange={setEggsLoose}
+              />
+              <Count
+                id="cracked"
+                label="Cracked eggs"
+                unit="Cracked egg"
+                value={cracked}
+                onChange={setCracked}
+                invalid={tried && !!errors.eggs}
+              />
+              <p className="text-lg font-semibold text-fg" aria-live="polite">
+                {trays(eggTrays * TRAY + eggsLoose)} collected
+              </p>
+            </div>
+          </Question>
+        )}
 
-      {at === "eggs" && (
-        <Question title="How many eggs were collected?" hint={`A tray holds ${TRAY}.`}>
-          <div className="space-y-6">
-            <Count id="eggTrays" label="Full trays" unit="Tray" value={eggTrays} onChange={setEggTrays} />
-            <Count
-              id="eggsLoose"
-              label="Loose eggs"
-              unit="Loose egg"
-              value={eggsLoose}
-              max={TRAY - 1}
-              onChange={setEggsLoose}
-            />
-            <Count
-              id="cracked"
-              label="Cracked eggs"
-              unit="Cracked egg"
-              value={cracked}
-              onChange={setCracked}
-              invalid={tried && !!errors.eggs}
-            />
-            <p className="text-lg font-semibold text-fg" aria-live="polite">
-              {trays(eggTrays * TRAY + eggsLoose)} collected
-            </p>
-          </div>
-        </Question>
-      )}
-
-      {at === "feed" && (
-        <Question title="Feed" hint={feed ? `${feed.name}, ${bagKg} kg a bag` : `${bagKg} kg a bag`}>
-          <div className="space-y-8">
-            <Count id="feedBags" label={`New bags opened ${when}`} unit="Bag" value={opened} onChange={setOpened} />
-            {before === null && (
-              <Field id="bagLeftBefore" label="How full was the open bag when you started?">
+        {at === "feed" && (
+          <Question title="Feed" hint={feed ? `${feed.name}, ${bagKg} kg a bag` : `${bagKg} kg a bag`}>
+            <div className="space-y-8">
+              <Count id="feedBags" label={`New bags opened ${when}`} unit="Bag" value={opened} onChange={setOpened} />
+              {before === null && (
+                <Field id="bagLeftBefore" label="How full was the open bag when you started?">
+                  {(a11y) => (
+                    <BagLevel
+                      id={a11y.id}
+                      label="How full was the open bag when you started?"
+                      value={startLevel}
+                      onChange={setStartLevel}
+                      invalid={tried && startLevel === null}
+                      describedBy={a11y["aria-describedby"]}
+                    />
+                  )}
+                </Field>
+              )}
+              <Field id="bagLeft" label="How much is left in the open bag now?">
                 {(a11y) => (
                   <BagLevel
                     id={a11y.id}
-                    label="How full was the open bag when you started?"
-                    value={startLevel}
-                    onChange={setStartLevel}
-                    invalid={tried && startLevel === null}
+                    label="How much is left in the open bag now?"
+                    value={level}
+                    onChange={setLevel}
+                    invalid={tried && (level === null || !!errors.bagLeft)}
                     describedBy={a11y["aria-describedby"]}
                   />
                 )}
               </Field>
-            )}
-            <Field id="bagLeft" label="How much is left in the open bag now?">
-              {(a11y) => (
-                <BagLevel
-                  id={a11y.id}
-                  label="How much is left in the open bag now?"
-                  value={level}
-                  onChange={setLevel}
-                  invalid={tried && (level === null || !!errors.bagLeft)}
-                  describedBy={a11y["aria-describedby"]}
-                />
+              {used !== null && used >= 0 && (
+                <p className="text-center text-lg font-semibold text-fg" aria-live="polite">
+                  Eaten: {bagWords(used)}
+                </p>
               )}
-            </Field>
-            {used !== null && used >= 0 && (
-              <p className="text-center text-lg font-semibold text-fg" aria-live="polite">
-                Eaten: {bagCount(used)}
-              </p>
-            )}
-          </div>
-        </Question>
-      )}
-
-      {at === "vaccines" && (
-        <Question title="Vaccines that were due" hint="Say whether each was given.">
-          <div className="space-y-6">
-            {due.map((d) => (
-              <fieldset key={d.key} className="min-w-0 space-y-3">
-                <legend className="text-lg font-semibold text-fg">
-                  {d.vaccine}, due {day(d.dueOn)}. Was it given?
-                </legend>
-                <div className="grid grid-cols-2 gap-3">
-                  <Choice
-                    selected={given[d.key] === true}
-                    tone="success"
-                    onSelect={() => setGiven((g) => ({ ...g, [d.key]: true }))}
-                    title="Yes"
-                    label={`${d.vaccine}: given`}
-                  />
-                  <Choice
-                    selected={given[d.key] === false}
-                    onSelect={() => setGiven((g) => ({ ...g, [d.key]: false }))}
-                    title="No"
-                    label={`${d.vaccine}: not given`}
-                  />
-                </div>
-                {given[d.key] && (
-                  <Count
-                    id={`vials-${d.key}`}
-                    label={`How many ${unitOf(d)}s of ${d.vaccine}?`}
-                    unit={unitOf(d)}
-                    hint={(() => {
-                      const item = vaccineFor(stock, d);
-                      return item ? `${quantity(item.onHand, item.unit as Unit)} in the store` : "None in the store";
-                    })()}
-                    value={vials[d.key] ?? 1}
-                    onChange={(v) => setVials((x) => ({ ...x, [d.key]: Math.max(1, v) }))}
-                  />
-                )}
-              </fieldset>
-            ))}
-          </div>
-        </Question>
-      )}
-
-      {at === "medicine" && (
-        <Question
-          title="Did the birds get any medicine?"
-          hint={
-            !normal && sick > 0
-              ? `${n(sick)} fell sick. Drugs or vitamins, in the water, the feed or by hand.`
-              : "Drugs or vitamins, in the water, the feed or by hand."
-          }
-        >
-          {medAny !== true ? (
-            <div className="grid gap-3">
-              <Choice
-                selected={medAny === false}
-                onSelect={() => {
-                  setMedAny(false);
-                  go("used");
-                }}
-                title="No"
-              />
-              <Choice selected={false} onSelect={() => setMedAny(true)} title="Yes" />
             </div>
-          ) : (
+          </Question>
+        )}
+
+        {at === "vaccines" && (
+          <Question title="Vaccines that were due" hint="Say whether each was given.">
             <div className="space-y-6">
-              <StoreCounts items={medicines} qty={medQty} onQty={setMedQty} part={medPart} onPart={setMedPart} />
-              <Field
-                id="medOther"
-                label={medicines.length ? "Something not in the store?" : "Which medicine?"}
-                hint="Its name, as on the packet"
-              >
+              {due.map((d) => (
+                <fieldset key={d.key} className="min-w-0 space-y-3">
+                  <legend className="text-lg font-semibold text-fg">
+                    {d.vaccine}, due {day(d.dueOn)}. Was it given?
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Choice
+                      selected={given[d.key] === true}
+                      tone="success"
+                      onSelect={() => setGiven((g) => ({ ...g, [d.key]: true }))}
+                      title="Yes"
+                      label={`${d.vaccine}: given`}
+                    />
+                    <Choice
+                      selected={given[d.key] === false}
+                      onSelect={() => setGiven((g) => ({ ...g, [d.key]: false }))}
+                      title="No"
+                      label={`${d.vaccine}: not given`}
+                    />
+                  </div>
+                  {given[d.key] && (
+                    <Count
+                      id={`vials-${d.key}`}
+                      label={`How many ${unitOf(d)}s of ${d.vaccine}?`}
+                      unit={unitOf(d)}
+                      hint={(() => {
+                        const item = vaccineFor(stock, d);
+                        return item ? `${quantity(item.onHand, item.unit as Unit)} in the store` : "None in the store";
+                      })()}
+                      value={vials[d.key] ?? 1}
+                      onChange={(v) => setVials((x) => ({ ...x, [d.key]: Math.max(1, v) }))}
+                    />
+                  )}
+                </fieldset>
+              ))}
+            </div>
+          </Question>
+        )}
+
+        {at === "medicine" && (
+          <Question
+            title="Did the birds get any medicine?"
+            hint={
+              !normal && sick > 0
+                ? `${n(sick)} fell sick. Drugs or vitamins, in the water, the feed or by hand.`
+                : "Drugs or vitamins, in the water, the feed or by hand."
+            }
+          >
+            {medAny !== true ? (
+              <div className="grid gap-3">
+                <Choice
+                  selected={medAny === false}
+                  onSelect={() => {
+                    setMedAny(false);
+                    go(usable.length ? "used" : "weight");
+                  }}
+                  title="No"
+                />
+                <Choice selected={false} onSelect={() => setMedAny(true)} title="Yes" />
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <StoreCounts items={medicines} qty={medQty} onQty={setMedQty} part={medPart} onPart={setMedPart} />
+                <Field
+                  id="medOther"
+                  label={medicines.length ? "Something not in the store?" : "Which medicine?"}
+                  hint="Its name, as on the packet"
+                >
+                  {(a11y) => (
+                    <Input
+                      {...a11y}
+                      className="text-lg"
+                      maxLength={120}
+                      value={medOther}
+                      onChange={(e) => setMedOther(e.target.value)}
+                    />
+                  )}
+                </Field>
+                {meatFrom && (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-base"
+                  >
+                    No birds sold for meat until after {day(meatFrom)}.
+                  </p>
+                )}
+                <Button
+                  variant="ghost"
+                  fullWidth
+                  onClick={() => {
+                    setMedAny(false);
+                    setMedQty({});
+                    setMedPart({});
+                    setMedOther("");
+                    go(usable.length ? "used" : "weight");
+                  }}
+                >
+                  They didn&apos;t get any
+                </Button>
+              </div>
+            )}
+          </Question>
+        )}
+
+        {at === "used" && (
+          <Question
+            title="Did you use anything else from the store?"
+            hint={`What you log every day: ${usable.map((i) => i.name).join(", ")}.`}
+          >
+            {usedAny !== true ? (
+              <div className="grid gap-3">
+                <Choice
+                  selected={usedAny === false}
+                  onSelect={() => {
+                    setUsedAny(false);
+                    go("weight");
+                  }}
+                  title="No"
+                />
+                <Choice
+                  selected={false}
+                  onSelect={() => setUsedAny(true)}
+                  title="Yes"
+                  disabledReason={usable.length ? undefined : "Nothing is in the store to use."}
+                />
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <StoreCounts items={usable} qty={usedQty} onQty={setUsedQty} part={usedPart} onPart={setUsedPart} />
+                <Button
+                  variant="ghost"
+                  fullWidth
+                  onClick={() => {
+                    setUsedAny(false);
+                    setUsedQty({});
+                    setUsedPart({});
+                    go("weight");
+                  }}
+                >
+                  I didn&apos;t use anything
+                </Button>
+              </div>
+            )}
+          </Question>
+        )}
+
+        {at === "weight" && (
+          <Question title="Did you weigh any birds?" hint="Only if you weighed some. Most days, say No.">
+            {weighed !== true ? (
+              <div className="grid gap-3">
+                <Choice
+                  selected={weighed === false}
+                  onSelect={() => {
+                    setWeighed(false);
+                    go("notes");
+                  }}
+                  title="No"
+                />
+                <Choice selected={false} onSelect={() => setWeighed(true)} title="Yes" />
+              </div>
+            ) : (
+              <Field id="avgWeight" label="Their average weight in kg" hint="Weigh 10 or more, add up and divide.">
                 {(a11y) => (
                   <Input
                     {...a11y}
-                    className="text-lg"
-                    maxLength={120}
-                    value={medOther}
-                    onChange={(e) => setMedOther(e.target.value)}
+                    inputMode="decimal"
+                    aria-invalid={(tried && !!blocker.weight) || undefined}
+                    className="num h-16 text-center text-3xl font-semibold"
+                    placeholder="1.8"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(decimalText(e.target.value))}
                   />
                 )}
               </Field>
-              {meatFrom && (
-                <p
-                  role="status"
-                  className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-base"
-                >
-                  No birds sold for meat until after {day(meatFrom)}.
-                </p>
-              )}
+            )}
+            {weighed === true && (
               <Button
                 variant="ghost"
                 fullWidth
+                className="mt-4"
                 onClick={() => {
-                  setMedAny(false);
-                  setMedQty({});
-                  setMedPart({});
-                  setMedOther("");
-                  go("used");
-                }}
-              >
-                They didn&apos;t get any
-              </Button>
-            </div>
-          )}
-        </Question>
-      )}
-
-      {at === "used" && (
-        <Question title="Did you use anything else from the store?" hint="Disinfectant, wood shavings, fuel…">
-          {usedAny !== true ? (
-            <div className="grid gap-3">
-              <Choice
-                selected={usedAny === false}
-                onSelect={() => {
-                  setUsedAny(false);
-                  go("weight");
-                }}
-                title="No"
-              />
-              <Choice
-                selected={false}
-                onSelect={() => setUsedAny(true)}
-                title="Yes"
-                disabledReason={usable.length ? undefined : "Nothing is in the store to use."}
-              />
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <StoreCounts items={usable} qty={usedQty} onQty={setUsedQty} part={usedPart} onPart={setUsedPart} />
-              <Button
-                variant="ghost"
-                fullWidth
-                onClick={() => {
-                  setUsedAny(false);
-                  setUsedQty({});
-                  setUsedPart({});
-                  go("weight");
-                }}
-              >
-                I didn&apos;t use anything
-              </Button>
-            </div>
-          )}
-        </Question>
-      )}
-
-      {at === "weight" && (
-        <Question title="Did you weigh any birds?" hint="Only if you weighed some. Most days, say No.">
-          {weighed !== true ? (
-            <div className="grid gap-3">
-              <Choice
-                selected={weighed === false}
-                onSelect={() => {
                   setWeighed(false);
+                  setWeightKg("");
                   go("notes");
                 }}
-                title="No"
-              />
-              <Choice selected={false} onSelect={() => setWeighed(true)} title="Yes" />
-            </div>
-          ) : (
-            <Field id="avgWeight" label="Their average weight in kg" hint="Weigh 10 or more, add up and divide.">
+              >
+                I didn&apos;t weigh any
+              </Button>
+            )}
+          </Question>
+        )}
+
+        {at === "notes" && (
+          <Question title="Anything else to say?" hint="You can leave this empty.">
+            <Field id="notes" label="Note">
               {(a11y) => (
-                <Input
+                <Textarea
                   {...a11y}
-                  inputMode="decimal"
-                  aria-invalid={(tried && !!blocker.weight) || undefined}
-                  className="num h-16 text-center text-3xl font-semibold"
-                  placeholder="1.8"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(decimalText(e.target.value))}
+                  rows={4}
+                  maxLength={500}
+                  className="text-lg"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
                 />
               )}
             </Field>
-          )}
-          {weighed === true && (
-            <Button
-              variant="ghost"
-              fullWidth
-              className="mt-4"
-              onClick={() => {
-                setWeighed(false);
-                setWeightKg("");
-                go("notes");
-              }}
-            >
-              I didn&apos;t weigh any
-            </Button>
-          )}
-        </Question>
-      )}
+          </Question>
+        )}
 
-      {at === "notes" && (
-        <Question title="Anything else to say?" hint="You can leave this empty.">
-          <Field id="notes" label="Note">
-            {(a11y) => (
-              <Textarea
-                {...a11y}
-                rows={4}
-                maxLength={500}
-                className="text-lg"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
+        {at === "check" && (
+          <Question title="Is this right?">
+            <ul className="space-y-2 rounded-2xl border border-line bg-surface p-5 text-lg text-fg" data-confirm>
+              {summary.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {!extras && (
+              <MoreDetail label="Medicine, something used, a weight or a note?">
+                <p className="text-base text-fg-muted">Add them to this log before it&apos;s saved.</p>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => {
+                    setMore(true);
+                    go("medicine");
+                  }}
+                >
+                  Add more to this log
+                </Button>
+              </MoreDetail>
             )}
-          </Field>
-        </Question>
-      )}
-
-      {at === "check" && (
-        <Question title="Is this right?">
-          <ul className="space-y-2 rounded-2xl border border-line bg-surface p-5 text-lg text-fg">
-            {summary.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </Question>
-      )}
+          </Question>
+        )}
+      </FlowStep>
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">
         {tried && blocker[at] ? (
@@ -994,7 +1039,7 @@ function StoreCounts({
                   label={`How much of another bag of ${item.name} was used?`}
                   value={part[item.id] ?? 0}
                   onChange={(p) => onPart((u) => ({ ...u, [item.id]: p }))}
-                  describe={(p) => (p ? `${bagPart(p)} of a bag used` : "None of another bag")}
+                  describe={(p) => (p ? `${bagPartWords(p)} of a bag used` : "None of another bag")}
                   describedBy={a11y["aria-describedby"]}
                 />
               )}
@@ -1023,4 +1068,4 @@ const taken = (items: SupplyStock[], qty: Record<string, number>, part: Record<s
     .filter((t) => t.quantity > 0);
 /** "2 sachets Amprolium", "1 3/16 bags Wood shavings". */
 const amountOf = (item: SupplyStock, q: number) =>
-  `${item.unit === "bag" ? bagCount(q, "") : quantity(q, item.unit as Unit)} ${item.name}`;
+  `${item.unit === "bag" ? bagWords(q, "") : quantity(q, item.unit as Unit)} ${item.name}`;

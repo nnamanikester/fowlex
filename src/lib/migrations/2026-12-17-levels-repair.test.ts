@@ -60,6 +60,19 @@ describe("the levels repair", () => {
       "2026-12-30-messages",
       "2026-12-31-feature-switches",
       "2027-01-01-business-health",
+      "2027-01-02-today-guide",
+      "2027-01-03-log-guides",
+      "2027-01-04-selling-guides",
+      "2027-01-05-batch-guides",
+      "2027-01-07-people-guides",
+      "2027-01-10-customer-guides",
+      "2027-01-11-settings-guides",
+      "2027-01-12-store-guides",
+      "2027-01-13-counted-items",
+      "2027-01-14-counted-guides",
+      "2027-01-15-count-guides",
+      "2027-01-16-share-guides",
+      "2027-01-17-batch-feed-guides",
     ]);
   });
 

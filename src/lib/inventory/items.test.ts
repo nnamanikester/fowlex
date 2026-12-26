@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createItem, deleteItem, listItems, updateItem } from "./items";
+import { createItem, deleteItem, listItems, setLogDaily, updateItem } from "./items";
+import { trackingOf } from "./rules";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { actor as person, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
@@ -81,5 +82,71 @@ describe("inventory items", () => {
     await expect(updateItem(a, item.id, starter, 0)).rejects.toThrow("disk full");
     vi.spyOn(InventoryItemModel, "create").mockRejectedValueOnce(new Error("disk full"));
     await expect(createItem(a, { ...starter, name: "Other" })).rejects.toThrow("disk full");
+  });
+
+  it("counts feed, litter and charcoal by default; logs one every day when asked; drugs only through a batch", async () => {
+    const a = await actor();
+    const feed = await createItem(a, starter);
+    const shavings = await createItem(a, { name: "Wood shavings", category: "litter", unit: "bag" });
+    const charcoal = await createItem(a, { name: "Charcoal", category: "fuel", unit: "bag" });
+    const drug = await createItem(a, { name: "Amprolium", category: "medication", unit: "sachet" });
+    const vaccine = await createItem(a, { name: "Lasota", category: "vaccine", unit: "vial" });
+    const eggs = await createItem(a, { name: "Eggs", category: "eggs", unit: "tray" });
+    expect([feed, shavings, charcoal, drug, vaccine, eggs].map(trackingOf)).toEqual([
+      "count",
+      "count",
+      "count",
+      "batch",
+      "batch",
+      "kept",
+    ]);
+    expect(feed.logDaily).toBe(false);
+
+    // Logged every day instead: an edit that doesn't say keeps it.
+    const logged = await setLogDaily(a, feed.id, true);
+    expect(trackingOf(logged)).toBe("log");
+    const edited = await updateItem(a, feed.id, { ...starter, reorderLevel: 4 }, logged.version);
+    expect(edited.logDaily).toBe(true);
+    // Back to counted.
+    expect((await setLogDaily(a, feed.id, false)).logDaily).toBe(false);
+    // Made with it on.
+    expect((await createItem(a, { name: "Diesel", category: "fuel", unit: "litre", logDaily: true })).logDaily).toBe(
+      true,
+    );
+
+    // A drug or vaccine is never logged; eggs neither.
+    for (const item of [drug, vaccine, eggs])
+      expect(await refusal(setLogDaily(a, item.id, true))).toEqual({
+        status: 400,
+        code: "invalid_item",
+        field: "logDaily",
+      });
+    expect(await refusal(setLogDaily(a, feed.id, "yes"))).toMatchObject({ field: "logDaily" });
+    expect(await refusal(setLogDaily(a, String(oid()), true))).toMatchObject({ code: "not_found" });
+
+    // A kind changed to one that isn't counted stops being logged.
+    const relabelled = await setLogDaily(a, shavings.id, true);
+    const drugNow = await updateItem(
+      a,
+      shavings.id,
+      { name: "Wood shavings", category: "medication", unit: "bag" },
+      relabelled.version,
+    );
+    expect(drugNow.logDaily).toBe(false);
+    expect(trackingOf(drugNow)).toBe("batch");
+    // Sent for a drug when it's made, it's dropped.
+    expect(
+      (await createItem(a, { name: "Tylosin", category: "medication", unit: "bottle", logDaily: true })).logDaily,
+    ).toBe(false);
+  });
+
+  it("refuses a switch that loses a race", async () => {
+    const a = await actor();
+    const item = await createItem(a, starter);
+    const lost = Object.assign(new Error("No matching document"), { name: "VersionError" });
+    const save = vi.spyOn(InventoryItemModel.prototype, "save").mockRejectedValueOnce(lost);
+    expect(await refusal(setLogDaily(a, item.id, true))).toMatchObject({ code: "stale" });
+    save.mockRejectedValueOnce(new Error("disk full"));
+    await expect(setLogDaily(a, item.id, true)).rejects.toThrow("disk full");
   });
 });

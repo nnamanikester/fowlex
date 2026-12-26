@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { countedFeed } from "@/lib/inventory/batch-feed";
+
 import { BatchDetail } from "./_components/batch-detail";
 import { OrdersList } from "../../sales/_components/orders-list";
 import { sellable } from "../../sales/_components/sellable";
@@ -68,6 +70,8 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
         : Promise.resolve(null),
     ]);
   if (!batch) notFound();
+  // The feed its counts say, when the farm counts its feed (Phase 14.4).
+  const feed = batch.type === "layer" ? null : ((await countedFeed(user.farmId, [id], now)).get(id) ?? null);
   // A laying flock's eggs are priced at what the farm sells a tray for.
   const trayKobo =
     batch.type === "layer" && can(user.role, "finance.read") ? await eggTrayPrice(user.businessId, now) : null;
@@ -86,9 +90,17 @@ async function Batch({ params, searchParams }: PageProps<"/batches/[id]">) {
         costs={costs}
         projection={projection}
         trayKobo={trayKobo}
+        feed={feed}
         stock={items
           .filter((i) => !i.archived && ["medication", "vaccine", "disinfectant", "other"].includes(i.category))
-          .map(({ id, name, unit, onHand, withdrawalDays }) => ({ id, name, unit, onHand, withdrawalDays }))}
+          .map(({ id, name, unit, category, onHand, withdrawalDays }) => ({
+            id,
+            name,
+            unit,
+            category,
+            onHand,
+            withdrawalDays,
+          }))}
         categories={categories}
         canSpend={can(user.role, "expense.write")}
         sales={

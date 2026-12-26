@@ -66,7 +66,8 @@ async function farm() {
       date: "2026-11-10",
       feedKg: 100,
       feedItemId: feed.id,
-      supplies: [{ itemId: vaccine.id, quantity: 2 }],
+      // Given through the health record, off stock and charged to the batch.
+      vaccines: [{ product: "Gumboro", kind: "vaccination", itemId: vaccine.id, quantity: 2 }],
     },
     {},
     TODAY,

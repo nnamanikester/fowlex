@@ -18,10 +18,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { CloseSheet } from "./close-sheet";
+import { CloseFlow } from "./close-flow";
 import { BreakEvenPanel } from "./break-even";
 import { ChicksExpense, CostsTab } from "./costs-tab";
-import { PickUpSheet } from "../../_components/book-chicks";
+import { PickUpFlow } from "../../_components/pickup-flow";
 import { HealthTab, type StockChoice } from "./health-tab";
 import { BatchSheet } from "../../_components/batch-sheet";
 import { PHASE_TONE } from "../../_components/batches-board";
@@ -33,7 +33,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
-import { batchKpis, growthRows, vsStandard } from "@/lib/batches/kpis";
+import { batchKpis, type CountedFeed, feedWords, growthRows, vsStandard, withCountedFeed } from "@/lib/batches/kpis";
 import {
   ageOn,
   endOfLayOn,
@@ -93,7 +93,10 @@ export function BatchDetail({
   sales,
   projection = null,
   trayKobo = null,
+  feed = null,
 }: {
+  /** The feed its counts say (Phase 14.4): shares of counts, and "about" since the last one. */
+  feed?: CountedFeed | null;
   /** Where it's heading to its sale (for those who see the money, while it's growing). */
   projection?: BatchProjection | null;
   /** What a tray of eggs sells for, for a laying flock's forecast; null when not known or not shown. */
@@ -311,7 +314,7 @@ export function BatchDetail({
           {!layer && costs && b.phase !== "planned" && (
             <BreakEvenPanel batch={b} costs={costs} costsHref={`/batches/${b.id}?tab=costs`} />
           )}
-          {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} today={today} />}
+          {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} feed={feed} today={today} />}
           {!layer && projection && <HeadingToSale p={projection} />}
           {layer && b.phase !== "planned" && <Laying batch={b} logs={logs} today={today} trayKobo={trayKobo} />}
 
@@ -429,9 +432,9 @@ export function BatchDetail({
         />
       )}
 
-      {pickingUp && <PickUpSheet batch={b} houses={houses} today={today} onClose={() => setPickingUp(false)} />}
+      {pickingUp && <PickUpFlow batch={b} houses={houses} today={today} onClose={() => setPickingUp(false)} />}
       {closing && (
-        <CloseSheet
+        <CloseFlow
           batch={b}
           lastRecord={[b.placedOn, ...logs.map((l) => l.endDate ?? l.date), ...health.map((e) => e.date)]
             .sort()
@@ -600,10 +603,23 @@ function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView;
 }
 
 /** How the flock is doing: the standard broiler numbers, and growth against the breed standard. */
-function Performance({ batch, logs, today }: { batch: BatchView; logs: LogView[]; today: string }) {
+function Performance({
+  batch,
+  logs: logged,
+  feed,
+  today,
+}: {
+  batch: BatchView;
+  logs: LogView[];
+  feed: CountedFeed | null;
+  today: string;
+}) {
+  // Logged feed and what the counts say alike (Phase 14.4).
+  const logs = withCountedFeed(logged, feed);
   const k = batchKpis(batch, logs);
   const gap = vsStandard(k.weighed);
   const rows = growthRows(batch, logs, today);
+  const fromCounts = feedWords(feed);
   const fmt = (v: number | null, suffix = "") => (v === null ? "–" : `${v.toLocaleString("en-NG")}${suffix}`);
   const needsWeight = k.weighed ? `At day ${k.weighed.age}` : "Weigh birds to see this";
   const needsFeed = k.feedGaps ? `Feed missing for ${k.feedGaps} day${k.feedGaps === 1 ? "" : "s"}` : needsWeight;
@@ -621,12 +637,21 @@ function Performance({ batch, logs, today }: { batch: BatchView; logs: LogView[]
       <div className="space-y-5">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
           <Kpi label="Livability" value={fmt(k.livability, "%")} hint={`Mortality ${fmt(k.mortality, "%")}`} />
-          <Kpi label="Feed per bird" value={fmt(k.feedPerBirdKg, " kg")} hint={`${fmt(k.feedKg)} kg in all`} />
-          <Kpi label="FCR" value={fmt(k.fcr)} hint={k.fcr === null ? needsFeed : "kg feed per kg gained"} />
+          <Kpi
+            label={fromCounts?.about && k.feedPerBirdKg !== null ? "Feed per bird, about" : "Feed per bird"}
+            value={fmt(k.feedPerBirdKg, " kg")}
+            hint={`${fmt(k.feedKg)} kg in all`}
+          />
+          <Kpi
+            label={fromCounts?.about && k.fcr !== null ? "FCR, about" : "FCR"}
+            value={fmt(k.fcr)}
+            hint={k.fcr === null ? needsFeed : "kg feed per kg gained"}
+          />
           <Kpi label="Daily gain" value={fmt(k.adg, " g")} hint={needsWeight} />
           <Kpi label="EPEF" value={fmt(k.epef)} hint={k.epef === null ? needsFeed : "Above 400 is very good"} />
           <Kpi label="Days logged" value={fmt(batch.totals.days)} hint={`Day ${batch.ageDays} of age`} />
         </dl>
+        {fromCounts && <p className="text-sm text-fg-muted">{fromCounts.text}</p>}
         <TrendChart
           title={`Average weight (kg) of this ${batch.breed} batch against the Ross 308 standard`}
           unit="count"

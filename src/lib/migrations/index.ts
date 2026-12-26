@@ -16,6 +16,19 @@ import { supportDeskMigration } from "./2026-12-29-support-desk";
 import { messagesMigration } from "./2026-12-30-messages";
 import { featureSwitchesMigration } from "./2026-12-31-feature-switches";
 import { businessHealthMigration } from "./2027-01-01-business-health";
+import { todayGuideMigration } from "./2027-01-02-today-guide";
+import { logGuidesMigration } from "./2027-01-03-log-guides";
+import { sellingGuidesMigration } from "./2027-01-04-selling-guides";
+import { batchGuidesMigration } from "./2027-01-05-batch-guides";
+import { peopleGuidesMigration } from "./2027-01-07-people-guides";
+import { customerGuidesMigration } from "./2027-01-10-customer-guides";
+import { settingsGuidesMigration } from "./2027-01-11-settings-guides";
+import { storeGuidesMigration } from "./2027-01-12-store-guides";
+import { countedItemsMigration } from "./2027-01-13-counted-items";
+import { countedGuidesMigration } from "./2027-01-14-counted-guides";
+import { countGuidesMigration } from "./2027-01-15-count-guides";
+import { shareGuidesMigration } from "./2027-01-16-share-guides";
+import { batchFeedGuidesMigration } from "./2027-01-17-batch-feed-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -41,4 +54,17 @@ export const MIGRATIONS: Migration[] = [
   messagesMigration,
   featureSwitchesMigration,
   businessHealthMigration,
+  todayGuideMigration,
+  logGuidesMigration,
+  sellingGuidesMigration,
+  batchGuidesMigration,
+  peopleGuidesMigration,
+  customerGuidesMigration,
+  settingsGuidesMigration,
+  storeGuidesMigration,
+  countedItemsMigration,
+  countedGuidesMigration,
+  countGuidesMigration,
+  shareGuidesMigration,
+  batchFeedGuidesMigration,
 ];

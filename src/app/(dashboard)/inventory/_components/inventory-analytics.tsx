@@ -43,15 +43,27 @@ export function InventoryAnalyticsView({
           label="Feed left"
           icon={<Timer />}
           value={data.daysLeft === null ? "–" : `${n(data.daysLeft)} days`}
-          hint={data.daysLeft === null ? "No feed used this week" : `At ${n(data.dailyKg)} kg a day, the last 7 days`}
+          hint={
+            data.daysLeft === null
+              ? "No feed used this week"
+              : data.lastCount
+                ? `About, at ${n(data.dailyKg)} kg a day, from the count on ${dayLabel(data.lastCount)}`
+                : data.about
+                  ? `About, at ${n(data.dailyKg)} kg a day for the birds' age, until the store is counted`
+                  : `At ${n(data.dailyKg)} kg a day, the last 7 days`
+          }
           href="/inventory?view=stock"
           action="Open the stock"
         />
         <MetricCard
           label="Feed in stock"
           icon={<Wheat />}
-          value={`${n(data.feedKg)} kg`}
-          hint={`${n(data.feeds.length)} feed${data.feeds.length === 1 ? "" : "s"}`}
+          value={data.about && data.lastCount ? `About ${n(data.leftKg)} kg` : `${n(data.feedKg)} kg`}
+          hint={
+            data.about && data.lastCount
+              ? `${n(data.feedKg)} kg at the count on ${dayLabel(data.lastCount)}`
+              : `${n(data.feeds.length)} feed${data.feeds.length === 1 ? "" : "s"}`
+          }
           spark={data.usage.map((u) => u.kg)}
           href="/inventory?view=stock"
           action="Open the stock"
@@ -80,7 +92,10 @@ export function InventoryAnalyticsView({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Feed used a day" description="Kilograms of feed logged each day, the last 30 days.">
+        <Panel
+          title="Feed used a day"
+          description="Kilograms of feed used each day, the last 30 days: logged, and each count spread over the days it covers."
+        >
           <StackChart
             title="Feed used a day, last 30 days"
             unit="count"
@@ -90,7 +105,7 @@ export function InventoryAnalyticsView({
         </Panel>
         <Panel
           title="How long each feed lasts"
-          description="What's in stock, at what each was used a day over the last week."
+          description="What's left, at what each was used a day: between its counts, or over the last week when it's logged."
           flush
         >
           {data.feeds.length ? (
@@ -104,8 +119,12 @@ export function InventoryAnalyticsView({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-fg">{f.name}</span>
                       <span className="block text-xs text-fg-muted">
-                        {n(f.onHand)} {f.unit}s, {n(f.kg)} kg ·{" "}
-                        {f.dailyKg ? `${n(f.dailyKg)} kg a day` : "not used this week"}
+                        {f.about ? `about ${n(f.leftKg)} kg left` : `${n(f.onHand)} ${f.unit}s, ${n(f.kg)} kg`} ·{" "}
+                        {f.dailyKg
+                          ? `${n(f.dailyKg)} kg a day${f.lastCount ? `, counted ${dayLabel(f.lastCount)}` : ""}`
+                          : f.lastCount
+                            ? `counted ${dayLabel(f.lastCount)}`
+                            : "not used this week"}
                       </span>
                     </span>
                     <Badge tone={daysTone(f.daysLeft)}>

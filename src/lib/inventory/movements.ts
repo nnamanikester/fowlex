@@ -3,7 +3,7 @@ import "server-only";
 import type { ClientSession } from "mongoose";
 import { Types } from "mongoose";
 
-import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit } from "./rules";
+import { type Category, CATEGORY_LABELS, quantity as formatQuantity, nameKey, type Unit, USE_OF } from "./rules";
 import { undoTransfer } from "./transfers";
 import { ledger, type LedgerRow, type Movement, type MovementType, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -19,7 +19,7 @@ import { StockMovementModel } from "@/models/stock-movement";
 
 export type MovementView = Movement & {
   batchId: string | null;
-  source: { kind: "daily-log" | "purchase" | "health" | "sales-order"; id: string } | null;
+  source: { kind: "daily-log" | "purchase" | "health" | "sales-order" | "count"; id: string } | null;
   notes: string;
   /** Moved to (out) or from (in) another farm of the business, and that farm's name. */
   transfer: { farmId: string; farm: string } | null;
@@ -32,6 +32,7 @@ type Doc = {
   date: string;
   quantity: number;
   unitCostKobo?: number | null;
+  costKobo?: number | null;
   batchId?: unknown;
   source?: { kind?: string | null; id?: unknown };
   notes?: string;
@@ -44,11 +45,15 @@ const view = (m: Doc): MovementView => ({
   date: m.date,
   quantity: m.quantity,
   unitCostKobo: m.unitCostKobo ?? null,
+  costKobo: m.costKobo ?? null,
   createdAt: (m.createdAt ?? new Date(0)).toISOString(),
   batchId: m.batchId ? String(m.batchId) : null,
   source:
     m.source?.kind && m.source.id
-      ? { kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order", id: String(m.source.id) }
+      ? {
+          kind: m.source.kind as "daily-log" | "purchase" | "health" | "sales-order" | "count",
+          id: String(m.source.id),
+        }
       : null,
   notes: m.notes ?? "",
   transfer: m.transfer?.farmId ? { farmId: String(m.transfer.farmId), farm: "" } : null,
@@ -101,10 +106,26 @@ const bad = (field: string, message: string) => new HttpError(400, "invalid_move
 export const OPENING_PAYMENTS = ["cash", "transfer", "pos", "later"] as const;
 type OpeningPayment = (typeof OPENING_PAYMENTS)[number];
 
+/**
+ * What stock bought cost, as a purchase line's price: what it all cost (`totalKobo`, as the guided
+ * flows ask it) or what one cost (`unitCostKobo`), at least `least` kobo. Null when neither is given
+ * as whole kobo.
+ */
+export function costOf(input: Record<string, unknown>, quantity: number, least: number) {
+  const ok = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= least;
+  if (input.totalKobo !== undefined && input.totalKobo !== null)
+    return ok(input.totalKobo)
+      ? { totalKobo: input.totalKobo, unitCostKobo: Math.floor(input.totalKobo / quantity + 0.5) }
+      : null;
+  return ok(input.unitCostKobo) ? { unitCostKobo: input.unitCostKobo } : null;
+}
+
 export async function recordMovement(
   actor: CurrentUser,
   input: Record<string, unknown>,
   today = lagosToday(),
+  /** A count's own difference (Phase 14): the store count it came from, so throwing it away takes it back. */
+  from: { countId: string } | null = null,
 ): Promise<MovementView | null> {
   await connectDb();
   // Sent again (a phone back online): the record it made the first time.
@@ -124,9 +145,8 @@ export async function recordMovement(
   let batchId: Types.ObjectId | null = null;
   if (type === "opening") {
     if (!positive(amount)) throw bad("quantity", "Enter how many are on hand.");
-    const cost = input.unitCostKobo;
-    if (typeof cost !== "number" || !Number.isInteger(cost) || cost < 0)
-      throw bad("unitCostKobo", "Enter what one cost, so its value is known.");
+    const cost = costOf(input, amount, 0);
+    if (!cost) throw bad("unitCostKobo", "Enter what one cost, so its value is known.");
     // Stock on hand was bought with money: it's recorded as the purchase it was, so it shows in
     // spending (paid, or owed to whoever sold it) and the books add up.
     const method = input.paidBy;
@@ -136,7 +156,7 @@ export async function recordMovement(
       actor,
       {
         date,
-        lines: [{ itemId: String(item._id), quantity: amount, unitCostKobo: cost }],
+        lines: [{ itemId: String(item._id), quantity: amount, ...cost }],
         method,
         supplierId: input.supplierId || null,
         notes: notes || "Stock on hand when it was first recorded",
@@ -147,6 +167,10 @@ export async function recordMovement(
     const bought = await StockMovementModel.findOne({ "source.kind": "purchase", "source.id": expense.id }).lean();
     return view(bought as unknown as Doc);
   } else if (type === "usage") {
+    // Drugs and vaccines are given to one batch through its health record, so the dose and the
+    // days before the birds can go for meat are kept (Phase 14).
+    if (USE_OF[item.category as Category] === "batch")
+      throw bad("itemId", "Drugs and vaccines are given through a batch's health record, so the dose is kept.");
     if (!positive(amount)) throw bad("quantity", "Enter how many were used.");
     quantity = -amount;
     if (input.batchId) {
@@ -171,16 +195,15 @@ export async function recordMovement(
       if (input.extra !== "bought" && input.extra !== "miscounted")
         throw bad("extra", "Say where the extra came from: bought, or miscounted before.");
       if (input.extra === "bought") {
-        const cost = input.unitCostKobo;
-        if (typeof cost !== "number" || !Number.isInteger(cost) || cost <= 0)
-          throw bad("unitCostKobo", "Enter what one cost.");
+        const cost = costOf(input, quantity, 1);
+        if (!cost) throw bad("unitCostKobo", "Enter what it cost.");
         if (!OPENING_PAYMENTS.includes(input.paidBy as OpeningPayment))
           throw bad("paidBy", "Choose how it was paid, or that it's still owed.");
         const { expense } = await createExpense(
           actor,
           {
             date,
-            lines: [{ itemId: String(item._id), quantity, unitCostKobo: cost }],
+            lines: [{ itemId: String(item._id), quantity, ...cost }],
             method: input.paidBy,
             notes: notes || `Found in a count of ${formatQuantity(counted, item.unit)}: bought, not recorded then`,
           },
@@ -204,6 +227,7 @@ export async function recordMovement(
     batchId,
     notes: notes || (type === "count" ? `Counted ${formatQuantity(input.counted as number, item.unit)}` : ""),
     clientRequestId: rid,
+    ...(from && { source: { kind: "count", id: new Types.ObjectId(from.countId) } }),
   });
   return view(doc.toObject() as unknown as Doc);
 }
@@ -225,7 +249,9 @@ export async function deleteMovement(actor: CurrentUser, id: string) {
           ? "This came from a health record. Change it there."
           : doc.source.kind === "sales-order"
             ? "This came from a sales order. Change the order instead."
-            : "This came from a purchase. Change the purchase instead.",
+            : doc.source.kind === "count"
+              ? "This came from a store count. Throw the count away instead."
+              : "This came from a purchase. Change the purchase instead.",
     );
   await doc.softDelete();
 }
@@ -301,7 +327,7 @@ export async function syncLogFeed(
 export async function stockItem(
   session: ClientSession | null,
   actor: Pick<CurrentUser, "farmId" | "id">,
-  want: { name: string; category: Category; unit: Unit; unitKg?: number | null },
+  want: { name: string; category: Category; unit: Unit; unitKg?: number | null; logDaily?: boolean },
 ) {
   const find = (name: string) =>
     InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
@@ -325,6 +351,7 @@ export async function stockItem(
           category: want.category,
           unit: want.unit,
           unitKg: want.unitKg ?? null,
+          logDaily: want.logDaily ?? false,
           notes: "Added by a daily log: record its purchase so what it cost counts.",
         },
       ],

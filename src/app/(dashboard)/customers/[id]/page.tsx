@@ -12,7 +12,7 @@ import { PageSkeleton, RequirePermission } from "../../_components/require-permi
 import { requireUser } from "@/lib/auth/current-user";
 import { paystackMode } from "@/lib/paystack/client";
 import { can } from "@/lib/auth/permissions";
-import { listContracts, listTemplates } from "@/lib/contracts/service";
+import { listContracts, listTemplates, usualTerms } from "@/lib/contracts/service";
 import { getCustomer } from "@/lib/customers/service";
 import { listBatches } from "@/lib/batches/service";
 import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
@@ -52,24 +52,23 @@ async function Customer({ params, searchParams }: Pick<PageProps<"/customers/[id
   const seesContracts = can(user.role, "contract.read");
   const seesSales = can(user.role, "sales.read");
   const seesInvoices = can(user.role, "invoice.read");
-  const [customer, settings, contracts, templates, orders, batches, invoices, trays, chicks] = await Promise.all([
-    getCustomer(user.businessId, id),
-    readSettings(user.businessId),
-    seesContracts ? listContracts(user.businessId, { customerId: id, today: now }) : [],
-    seesContracts ? listTemplates(user.businessId) : [],
-    seesSales ? listOrders(user.businessId, { customerId: id }) : [],
-    seesSales ? listBatches(user.farmId, now) : [],
-    seesInvoices ? customerInvoices(user.businessId, id, pageParam(query[INVOICES_LIST_PAGE]), now) : null,
-    seesSales ? eggTraysInStock(user.farmId) : 0,
-    seesSales ? chicksInStock(user.farmId) : 0,
-  ]);
+  const [customer, settings, contracts, templates, usual, orders, batches, invoices, trays, chicks] = await Promise.all(
+    [
+      getCustomer(user.businessId, id),
+      readSettings(user.businessId),
+      seesContracts ? listContracts(user.businessId, { customerId: id, today: now }) : [],
+      seesContracts ? listTemplates(user.businessId) : [],
+      seesContracts ? usualTerms(user.businessId, id) : null,
+      seesSales ? listOrders(user.businessId, { customerId: id }) : [],
+      seesSales ? listBatches(user.farmId, now) : [],
+      seesInvoices ? customerInvoices(user.businessId, id, pageParam(query[INVOICES_LIST_PAGE]), now) : null,
+      seesSales ? eggTraysInStock(user.farmId) : 0,
+      seesSales ? chicksInStock(user.farmId) : 0,
+    ],
+  );
   if (!customer) notFound();
   return (
-    <CustomerDetail
-      customer={customer}
-      defaultTermsDays={settings.paymentTermsDays}
-      canWrite={can(user.role, "customer.write")}
-    >
+    <CustomerDetail customer={customer} canWrite={can(user.role, "customer.write")}>
       {invoices && (
         <InvoicesList
           {...invoices}
@@ -104,6 +103,7 @@ async function Customer({ params, searchParams }: Pick<PageProps<"/customers/[id
           customers={customer.status === "active" ? [customer] : []}
           customerId={customer.id}
           templates={templates}
+          usual={usual}
           today={now}
           canWrite={can(user.role, "contract.write")}
           showCustomer={false}

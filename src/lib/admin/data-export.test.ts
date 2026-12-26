@@ -1,11 +1,55 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { csvOf, exportZip, fileNameOf, heading, lagosTime } from "./data-export";
+import { csvOf, exportZip, fileNameOf, heading, lagosTime, movementHow } from "./data-export";
 
 const lines = (csv: string) => csv.replace(/^﻿/, "").trim().split("\r\n");
 
 describe("a business's export, as owners open it (plan step 7.9)", () => {
+  it("marks each stock movement logged, shared from a count, or otherwise, first in its row", () => {
+    const rows = lines(
+      csvOf(
+        [
+          { type: "usage", quantity: -2, source: { kind: "daily-log", id: "l1" }, batchId: "b1" },
+          {
+            type: "usage",
+            quantity: -3.5,
+            source: { kind: "count", id: "c1" },
+            batchId: "b1",
+            sharedFrom: "2026-11-20",
+          },
+        ],
+        "stockmovements",
+      ),
+    );
+    expect(rows[0].startsWith('"How","Type","Quantity"')).toBe(true);
+    expect(rows[1].startsWith('"Logged (daily log)","usage",-2')).toBe(true);
+    expect(rows[2].startsWith('"Shared from a count","usage",-3.5')).toBe(true);
+    expect(
+      [
+        { type: "adjustment", source: { kind: "count" } },
+        { type: "laid", source: { kind: "daily-log" } },
+        { type: "usage", source: { kind: "health" } },
+        { type: "purchase", source: { kind: "purchase" } },
+        { type: "usage", source: { kind: "sales-order" } },
+        { type: "usage", source: { kind: "egg-setting" } },
+        { type: "adjustment" },
+        { type: "usage", source: null },
+        { type: "opening" },
+      ].map(movementHow),
+    ).toEqual([
+      "Store count",
+      "Laid (daily log)",
+      "Health record",
+      "Bought",
+      "Sold",
+      "Set in the hatchery",
+      "Counted on its page",
+      "Used, by hand",
+      "By hand",
+    ]);
+  });
+
   it("writes plain headings", () => {
     expect(heading("amountKobo")).toBe("Amount (₦)");
     expect(heading("_id")).toBe("ID");

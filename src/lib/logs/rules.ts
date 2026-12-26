@@ -26,8 +26,50 @@ export function bagPart(part: number) {
   const sixteenths = Math.round(part * 16) % 16;
   return sixteenths ? (GLYPHS[sixteenths] ?? `${sixteenths}/16`) : "";
 }
-/** How full the open bag is, in words: "Empty", "⅜ left", "3/16 left", "Full". */
-export const bagLevelLabel = (level: number) => (level <= 0 ? "Empty" : level >= 1 ? "Full" : `${bagPart(level)} left`);
+/*
+ * Bags as people say them: to the nearest quarter, never sixteenths ("about 13¾ bags", "half a
+ * bag", "a full bag"), with "about" when it isn't exactly that. Only the words round: the number
+ * stored stays as precise as the bag levels make it.
+ */
+const QUARTERS = ["", "¼", "½", "¾"];
+const quarterOf = (n: number) => Math.round(n * 4);
+const exactQuarter = (n: number) => Math.abs(n * 4 - quarterOf(n)) < 1e-9;
+const about = (n: number, words: string) => (exactQuarter(n) ? words : `about ${words}`);
+/** A part of a bag (under one) in words: "¼", "half", "about ¾", "a little"; empty for none. */
+export function bagPartWords(part: number) {
+  if (part <= 0) return "";
+  const q = quarterOf(part);
+  if (q === 0) return "a little";
+  if (q >= 4) return "nearly a full bag";
+  return about(part, q === 2 ? "half" : QUARTERS[q]);
+}
+/** How many bags, in words: "a full bag", "half a bag", "¼ bag", "about 13¾ bags"; `none` for nothing. */
+export function bagWords(n: number, none = "No feed") {
+  if (n <= 0) return none;
+  const q = quarterOf(n);
+  if (q === 0) return "a little, under ¼ bag";
+  const whole = Math.floor(q / 4);
+  const part = QUARTERS[q % 4];
+  const words =
+    q === 4
+      ? "a full bag"
+      : !whole
+        ? q === 2
+          ? "half a bag"
+          : `${part} bag`
+        : `${whole}${part} bag${q > 4 ? "s" : ""}`;
+  return about(n, words);
+}
+/** How full the open bag is, in words: "Empty", "About ¼ left", "Half left", "Nearly full", "Full". */
+export function bagLevelLabel(level: number) {
+  if (level <= 0) return "Empty";
+  if (level >= 1) return "Full";
+  const q = quarterOf(level);
+  if (q === 0) return "Nearly empty";
+  if (q === 4) return "Nearly full";
+  const part = q === 2 ? "half" : QUARTERS[q];
+  return exactQuarter(level) ? `${part.replace(/^h/, "H")} left` : `About ${part} left`;
+}
 const isLevel = (v: unknown): v is number =>
   typeof v === "number" && v >= 0 && v <= 1 && Number.isInteger(Math.round(v * 16 * 1e6) / 1e6);
 
@@ -122,17 +164,12 @@ export function trays(eggs: number) {
 /** A stock item used, in its own unit (3 sachets, 2 litres, 4 bags). */
 export type Supply = { itemId: string; quantity: number };
 export const MAX_SUPPLIES = 20;
-/** What a log can take from stock besides feed: everything but feed and chicks. */
-export const SUPPLY_CATEGORIES = [
-  "medication",
-  "vaccine",
-  "litter",
-  "disinfectant",
-  "fuel",
-  "packaging",
-  "equipment",
-  "other",
-] as const;
+/**
+ * What a log can take from stock besides feed: the counted kinds and small equipment. Drugs and
+ * vaccines are given to a batch through its health record (Phase 14), so the dose and the days
+ * before the birds can go for meat are kept; eggs and chicks come and go on their own.
+ */
+export const SUPPLY_CATEGORIES = ["litter", "disinfectant", "fuel", "packaging", "equipment", "other"] as const;
 
 /** How long a log covers: one day, or a week or a month logged together. */
 export const SPANS = ["day", "week", "month"] as const;

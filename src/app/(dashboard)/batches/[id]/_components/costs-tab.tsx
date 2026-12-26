@@ -96,7 +96,13 @@ export function CostsTab({
               <li key={s.itemId} className="flex items-center justify-between gap-3 px-5 py-3">
                 <Link href={`/inventory/${s.itemId}`} className="focus-ring min-w-0 rounded-md">
                   <span className="block truncate font-semibold text-fg">{s.name}</span>
-                  <span className="block text-xs text-fg-muted">{quantity(s.quantity, s.unit as never)}</span>
+                  <span className="block text-xs text-fg-muted">
+                    {quantity(s.quantity, s.unit as never)}
+                    {s.sharedQuantity > 0 &&
+                      (s.sharedQuantity === s.quantity
+                        ? ", shared from counts"
+                        : `, ${quantity(s.sharedQuantity, s.unit as never)} of it shared from counts`)}
+                  </span>
                 </Link>
                 <span className="num shrink-0 font-semibold text-fg">{formatNaira(s.costKobo)}</span>
               </li>
@@ -104,7 +110,7 @@ export function CostsTab({
           </ul>
         ) : (
           <p className="px-5 py-4 text-sm text-fg-muted">
-            Feed logged from stock in the daily log, and drugs used from stock, show here.
+            Feed and shavings shared from the store counts, anything logged from stock, and drugs given show here.
           </p>
         )}
       </Panel>

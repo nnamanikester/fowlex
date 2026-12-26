@@ -1,85 +1,91 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowLeft, ArrowRight, CircleCheck, CloudOff, ClipboardList } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CircleCheck, ClipboardList, CloudOff } from "lucide-react";
+import { toast } from "sonner";
 
-import { Field } from "@/components/auth";
+import { ConfirmSentence } from "@/components/flow";
 import { EmptyState, Panel } from "@/components/kit";
-import { Count, Question } from "@/components/simple-flow";
 import { ActionFeedback } from "@/components/ui/action-feedback";
-import { BagLevel } from "@/components/ui/bag-level";
 import { Button, LinkButton } from "@/components/ui/button";
-import { asProblem, type AuthError } from "@/lib/auth/client";
+import { Select } from "@/components/ui/select";
+import { Stepper } from "@/components/ui/stepper";
+import { apiRequest, asProblem, type AuthError } from "@/lib/auth/client";
+import { COUNT_DAYS, countSentence, PARTS, partWords } from "@/lib/inventory/count-left";
 import { quantity, type Unit } from "@/lib/inventory/rules";
-import { bagCount, bagPart } from "@/lib/logs/rules";
+import { bagCount } from "@/lib/logs/rules";
 import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { cn } from "@/lib/utils";
 
 /** A thing in the store to count. */
 export type CountItem = { id: string; name: string; unit: string };
-type Answer = { whole: number; part: number } | "skip";
+/** What's left of one thing: whole units and, for bags, part of another. Null until it's counted. */
+type Left = { whole: number; part: number };
 
 /** "12⅜ bags", "6 sachets": how a count reads. */
 export const counted = (item: Pick<CountItem, "unit">, n: number) =>
   item.unit === "bag" ? bagCount(n, "0 bags") : quantity(n, item.unit as Unit);
 
 /**
- * Counting the store, one thing a screen: how many of each are there, in big counters (bags as
- * full bags and how full the open one is, judged on the bag), anything that can't be counted now
- * skipped. What Fowlex expects isn't shown, so the count is what's really there. Then the count in
- * plain words, and it's sent to be checked: nothing changes in stock until an owner or manager
- * does. With no signal it waits on the phone.
+ * The count (Phase 14): one screen with every counted thing (feed, shavings, charcoal…), each said
+ * in the units people think in: bags and half and quarter bags, or pieces and litres. "Feed: 3 bags
+ * left. Charcoal: 1½." Anything not counted is left out. One sentence says it back, and Save sends
+ * it: what's less than the store showed is what was used and comes off at once; more waits for an
+ * owner or manager to say where it came from. With no signal it waits on the phone. Owners and
+ * managers choose the day a phone reminder asks for it each week.
  */
-export function StoreCount({ items, today, canCheck }: { items: CountItem[]; today: string; canCheck: boolean }) {
-  const [at, setAt] = React.useState(-1);
-  const [answers, setAnswers] = React.useState<Record<string, Answer>>({});
+export function StoreCount({
+  items,
+  today,
+  canCheck,
+  countDay = 0,
+}: {
+  items: CountItem[];
+  today: string;
+  canCheck: boolean;
+  /** The weekday the reminder asks for the count, 0 Sunday. */
+  countDay?: number;
+}) {
+  const router = useRouter();
+  const [left, setLeft] = React.useState<Record<string, Left>>({});
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [done, setDone] = React.useState<{ queued: boolean } | null>(null);
-  const [requestId] = useRequestId();
+  const [done, setDone] = React.useState<{ queued: boolean; over: string[] } | null>(null);
+  const [requestId, renew] = useRequestId();
 
   if (!items.length)
     return (
       <Panel>
         <EmptyState
           icon={<ClipboardList />}
-          title="Nothing in the store to count"
-          description="Once things are added to the store, they can be counted here."
+          title="Nothing to count yet"
+          description="Feed, wood shavings, charcoal and the like are counted here once they're in the store."
         />
       </Panel>
     );
 
-  const go = (i: number) => {
-    setFailure(null);
-    setAt(i);
-    window.scrollTo?.({ top: 0 });
-  };
-  const item = items[at];
-  const answer = item ? answers[item.id] : undefined;
-  const value = answer && answer !== "skip" ? answer : { whole: 0, part: 0 };
-  const set = (change: Partial<{ whole: number; part: number }>) =>
-    setAnswers((a) => ({ ...a, [item.id]: { ...value, ...change } }));
-  const total = (a: Answer) => (a === "skip" ? 0 : a.whole + a.part);
-  const lines = items.flatMap((i) => {
-    const a = answers[i.id];
-    return a && a !== "skip" ? [{ itemId: i.id, counted: total(a) }] : [];
-  });
-  const checking = at === items.length;
+  const set = (id: string, change: Partial<Left>) =>
+    setLeft((l) => ({ ...l, [id]: { ...(l[id] ?? { whole: 0, part: 0 }), ...change } }));
+  const lines = items.flatMap((i) => (left[i.id] ? [{ item: i, counted: left[i.id].whole + left[i.id].part }] : []));
+  const sentence = countSentence(lines.map((l) => ({ name: l.item.name, unit: l.item.unit, left: l.counted })));
 
   const send = async () => {
     if (!lines.length) {
-      setFailure({ status: 400, code: "invalid", message: "Count at least one thing before sending." });
+      setFailure({ status: 400, code: "invalid", message: "Count at least one thing before saving." });
       return;
     }
     setBusy(true);
     setFailure(null);
     try {
-      const sent = await sendOrKeep(
+      const sent = await sendOrKeep<{ lines: { name: string; difference: number; applied: boolean }[] }>(
         "/api/inventory/counts",
-        { date: today, lines },
+        { date: today, lines: lines.map((l) => ({ itemId: l.item.id, counted: l.counted })) },
         { requestId, label: "Store count" },
       );
-      setDone({ queued: sent.queued });
+      const over = sent.queued ? [] : (sent.result?.lines ?? []).filter((l) => !l.applied).map((l) => l.name);
+      setDone({ queued: sent.queued, over });
+      renew();
     } catch (e) {
       setFailure(asProblem(e));
     } finally {
@@ -94,128 +100,171 @@ export function StoreCount({ items, today, canCheck }: { items: CountItem[]; tod
           {done.queued ? <CloudOff className="size-10" aria-hidden /> : <CircleCheck className="size-10" aria-hidden />}
         </span>
         <h2 className="font-display text-2xl font-bold text-fg-heading">
-          {done.queued ? "Saved on this phone" : "Count sent"}
+          {done.queued ? "Saved on this phone" : "Count saved"}
         </h2>
         <p className="text-lg text-fg-muted">
           {done.queued
             ? "There's no signal. It sends by itself when there is."
-            : canCheck
-              ? "Check the differences on Inventory to put the stock right."
-              : "A manager will check it and put the stock right."}
+            : done.over.length
+              ? `What was used is off the store, shared across the batches. There's more ${done.over.join(" and ")} than the store showed: ${canCheck ? "say where it came from" : "a manager will say where it came from"}.`
+              : "What was used is off the store, shared across the batches that had birds."}
         </p>
-        <LinkButton size="lg" fullWidth href={canCheck ? "/inventory?view=stock" : "/log"}>
-          {canCheck ? "Check it now" : "Done"}
-        </LinkButton>
+        {done.over.length > 0 && canCheck ? (
+          <LinkButton size="lg" fullWidth href="/inventory?view=stock">
+            Say where it came from
+          </LinkButton>
+        ) : (
+          <LinkButton size="lg" fullWidth href={canCheck ? "/inventory" : "/log"}>
+            Done
+          </LinkButton>
+        )}
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-md space-y-6 pb-4">
-      {at >= 0 && (
-        <p className="text-sm font-semibold text-fg-muted" aria-live="polite">
-          {checking ? "Check" : `Thing ${at + 1} of ${items.length}`}
-        </p>
-      )}
-
-      {at === -1 && (
-        <Question
-          title="Count the store"
-          hint={`${items.length} ${items.length === 1 ? "thing" : "things"} to count, one at a time. Count what's really there.`}
-        >
-          <Button size="lg" fullWidth onClick={() => go(0)}>
-            Start counting <ArrowRight />
-          </Button>
-        </Question>
-      )}
-
-      {item && (
-        <Question
-          title={item.unit === "bag" ? `How many bags of ${item.name}?` : `How many ${item.unit}s of ${item.name}?`}
-          hint={item.unit === "bag" ? "Count the full bags, then show how full the open one is." : undefined}
-        >
-          <div className="space-y-8">
-            <Count
-              id={`count-${item.id}`}
-              label={item.unit === "bag" ? "Full bags" : `${item.unit[0].toUpperCase()}${item.unit.slice(1)}s`}
-              unit={item.unit}
-              value={value.whole}
-              onChange={(whole) => set({ whole })}
+    <div className="mx-auto max-w-xl space-y-5 pb-4">
+      <p className="text-base text-fg-muted">Say what&apos;s left of each. Skip anything you can&apos;t count now.</p>
+      <ul className="space-y-3">
+        {items.map((item) => (
+          <li key={item.id}>
+            <CountRow
+              item={item}
+              left={left[item.id] ?? null}
+              onChange={(change) => set(item.id, change)}
+              onClear={() => setLeft((l) => Object.fromEntries(Object.entries(l).filter(([id]) => id !== item.id)))}
             />
-            {item.unit === "bag" && (
-              <Field id={`open-${item.id}`} label="And the open bag?">
-                {(a11y) => (
-                  <BagLevel
-                    id={a11y.id}
-                    label={`How full is the open bag of ${item.name}?`}
-                    value={value.part}
-                    onChange={(part) => set({ part })}
-                    describe={(p) => (p ? `${bagPart(p)} of a bag` : "No open bag")}
-                    describedBy={a11y["aria-describedby"]}
-                  />
-                )}
-              </Field>
-            )}
-            <Button
-              variant="ghost"
-              fullWidth
-              onClick={() => {
-                setAnswers((a) => ({ ...a, [item.id]: "skip" }));
-                go(at + 1);
-              }}
+          </li>
+        ))}
+      </ul>
+
+      {canCheck && (
+        <CountDay
+          day={countDay}
+          onChange={async (day) => {
+            try {
+              await apiRequest("/api/inventory/count-day", "PATCH", { day });
+              toast.success(`The weekly reminder comes on ${COUNT_DAYS[day]}s now.`);
+              router.refresh();
+            } catch (e) {
+              toast.error(asProblem(e).message);
+            }
+          }}
+        />
+      )}
+
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">
+        {sentence && <ConfirmSentence>{sentence}</ConfirmSentence>}
+        <ActionFeedback action={{ failure }} />
+        <Button size="lg" fullWidth changes loading={busy} onClick={() => void send()}>
+          <CircleCheck /> Save the count
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** One thing: whole units with − and +, and for bags the part of another bag, a tap each. */
+function CountRow({
+  item,
+  left,
+  onChange,
+  onClear,
+}: {
+  item: CountItem;
+  left: Left | null;
+  onChange: (change: Partial<Left>) => void;
+  onClear: () => void;
+}) {
+  const bags = item.unit === "bag";
+  const total = left ? left.whole + left.part : null;
+  return (
+    <fieldset
+      className={cn(
+        "min-w-0 space-y-3 rounded-2xl border bg-surface p-4 transition-colors",
+        left ? "border-brand/40" : "border-line",
+      )}
+    >
+      <legend className="sr-only">{item.name}</legend>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-lg font-semibold text-fg" aria-hidden>
+          {item.name}
+        </span>
+        <span className="flex shrink-0 items-baseline gap-3">
+          <span className={cn("num text-base", left ? "font-semibold text-fg" : "text-fg-subtle")}>
+            {total === null ? "Not counted" : `${counted(item, total)} left`}
+          </span>
+          {left && (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label={`Clear the count of ${item.name}`}
+              className="focus-ring rounded text-sm font-semibold text-fg-muted underline-offset-4 hover:underline"
             >
-              I can&apos;t count it now
-            </Button>
-          </div>
-        </Question>
-      )}
-
-      {checking && (
-        <Question title="Is this right?">
-          <ul className="space-y-2 rounded-2xl border border-line bg-surface p-5 text-lg text-fg">
-            {items.map((i) => (
-              <li key={i.id} className="flex justify-between gap-3">
-                <span>{i.name}</span>
-                <span className="num shrink-0 font-semibold">
-                  {answers[i.id] && answers[i.id] !== "skip" ? counted(i, total(answers[i.id])) : "Not counted"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Question>
-      )}
-
-      {at >= 0 && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">
-          <ActionFeedback action={{ failure }} />
-          <div className="flex gap-3">
-            <Button size="lg" variant="secondary" onClick={() => go(at - 1)} disabled={busy} aria-label="Back">
-              <ArrowLeft />
-            </Button>
-            {checking ? (
-              <Button size="lg" fullWidth loading={busy} onClick={() => void send()}>
-                <CircleCheck /> Send the count
-              </Button>
-            ) : (
-              <Button
-                size="lg"
-                fullWidth
-                onClick={() => {
-                  // Moving on counts what's shown, even 0 (nothing there).
-                  setAnswers((a) => ({ ...a, [item.id]: answer && answer !== "skip" ? answer : value }));
-                  go(at + 1);
-                }}
-              >
-                Next <ArrowRight />
-              </Button>
-            )}
-          </div>
-          {!checking && (
-            <Link href="/inventory" className="block text-center text-sm font-semibold text-fg-muted">
-              Stop counting
-            </Link>
+              Clear
+            </button>
           )}
-        </div>
-      )}
+        </span>
+      </div>
+      <Stepper
+        id={`left-${item.id}`}
+        label={bags ? `Bag of ${item.name}` : `${item.unit} of ${item.name}`}
+        value={left ? left.whole : Number.NaN}
+        onChange={(whole) => onChange({ whole: Number.isFinite(whole) ? whole : 0 })}
+      />
+      <div
+        role="group"
+        aria-label={bags ? `And part of a bag of ${item.name}` : `${item.name}: none left`}
+        className="flex flex-wrap gap-2"
+      >
+        {/* Part of the open bag, a tap each; the same again takes it off. */}
+        {bags &&
+          PARTS.filter((p) => p > 0).map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={!!left && left.part === p}
+              onClick={() => onChange({ part: left?.part === p ? 0 : p })}
+              className={chip(!!left && left.part === p)}
+            >
+              +{partWords(p)}
+            </button>
+          ))}
+        <button
+          type="button"
+          aria-pressed={total === 0}
+          onClick={() => onChange({ whole: 0, part: 0 })}
+          className={chip(total === 0)}
+        >
+          None left
+        </button>
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {total === null ? `${item.name} not counted` : `${item.name}: ${counted(item, total)} left`}
+      </p>
+    </fieldset>
+  );
+}
+
+const chip = (on: boolean) =>
+  cn(
+    "focus-ring num min-h-11 rounded-xl border px-3 text-base font-semibold transition-colors",
+    on ? "border-brand bg-brand-subtle text-brand-fg" : "border-line-strong bg-surface text-fg hover:border-fg-subtle",
+  );
+
+/** The day the weekly reminder asks for the count, for owners and managers. */
+function CountDay({ day, onChange }: { day: number; onChange: (day: number) => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
+      <label htmlFor="count-day" className="text-sm text-fg-muted">
+        A phone reminder asks for the count every
+      </label>
+      <Select id="count-day" className="w-40" value={String(day)} onChange={(e) => onChange(Number(e.target.value))}>
+        {COUNT_DAYS.map((d, i) => (
+          <option key={d} value={String(i)}>
+            {d}
+          </option>
+        ))}
+      </Select>
     </div>
   );
 }

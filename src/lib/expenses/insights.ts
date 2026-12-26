@@ -21,7 +21,7 @@ export type ExpenseInsights = {
   count: number;
   /** Each category's approved spending in the period, biggest first. */
   categories: { key: string; name: string; kobo: number }[];
-  /** Spending each month by category: the five biggest, the rest together as "other". */
+  /** Spending each month by category: the five biggest, the rest together under `REST`. */
   months: ({ month: string } & Record<string, number>)[];
   series: { key: string; label: string }[];
   /** Spending charged to a batch, and shared across the farm (no batch), each month. */
@@ -48,6 +48,12 @@ const daysIn = (month: string) => {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
+
+/**
+ * The key "everything else" is charted under. Never a category's (those start with a letter), so it
+ * can't collide with the built-in "other" category when that is one of the five biggest.
+ */
+export const REST = "_rest";
 
 /**
  * What the farm spends, for the Expenses page: approved spending only (waiting and rejected don't
@@ -90,12 +96,12 @@ export function expenseInsights<E extends Expense>(
       const row: { month: string } & Record<string, number> = { month: m } as never;
       const of = now.filter((e) => e.date.startsWith(m));
       for (const t of top) row[t.key] = sum(of.filter((e) => e.category === t.key));
-      if (others) row.other = sum(of.filter((e) => !top.some((t) => t.key === e.category)));
+      if (others) row[REST] = sum(of.filter((e) => !top.some((t) => t.key === e.category)));
       return row;
     }),
     series: [
       ...top.map((t) => ({ key: t.key, label: t.name })),
-      ...(others ? [{ key: "other", label: "Everything else" }] : []),
+      ...(others ? [{ key: REST, label: "Everything else" }] : []),
     ],
     split: period.months.map((m) => {
       const of = now.filter((e) => e.date.startsWith(m));

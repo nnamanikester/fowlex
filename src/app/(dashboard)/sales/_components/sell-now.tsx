@@ -5,33 +5,41 @@ import { useRouter } from "next/navigation";
 import { Banknote } from "lucide-react";
 import { toast } from "sonner";
 
-import { type EggsOnHand, NO_EGGS, SellNowSheet } from "./sell-now-sheet";
+import { type EggsOnHand, NO_EGGS, SellNowFlow } from "./sell-now-flow";
 import { Fab } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import type { PriceOption } from "@/lib/shop/prices";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 
-/** The Sales page's first action: sell to whoever's in front of you, in one sheet. */
+/** The Sales page's first action: sell to whoever's in front of you, one question at a time. */
 export function SellNow({
   batches,
   prices,
   eggs = NO_EGGS,
+  chicks = 0,
+  customers = [],
+  today,
   simulated,
 }: {
-  batches: { id: string; code: string; free: number; birdGrams?: number }[];
+  batches: React.ComponentProps<typeof SellNowFlow>["batches"];
   prices: PriceOption[];
   /** Trays of eggs in stock, and the farm's usual price a tray (null before any egg sale). */
   eggs?: EggsOnHand;
+  /** Day-old chicks in stock. */
+  chicks?: number;
+  customers?: { id: string; name: string }[];
+  today: string;
   simulated: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const free = batches.reduce((n, b) => n + b.free, 0);
-  const none = !free && !eggs.trays;
+  const none = !free && !eggs.trays && !chicks;
   const n = (x: number) => x.toLocaleString("en-NG");
   const onHand = [
     free ? `${n(free)} birds free` : "",
     eggs.trays ? `${n(eggs.trays)} tray${eggs.trays === 1 ? "" : "s"} of eggs` : "",
+    chicks ? `${n(chicks)} day-old chick${chicks === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
   return (
     <>
@@ -42,22 +50,25 @@ export function SellNow({
         <div className="min-w-0 flex-1 space-y-0.5">
           <h2 className="text-lg font-bold text-fg-heading">Someone buying now?</h2>
           <p className="text-sm text-fg-muted">
-            Sell to anyone in one step, no details needed: cash, transfer or pay later.{" "}
+            Sell to anyone in a few taps, no details needed: cash, transfer or pay later.{" "}
             <span className="num font-semibold text-fg">
-              {none ? "Nothing free to sell." : `${onHand.join(" and ")}.`}
+              {none ? "Nothing free to sell." : `${onHand.join(", ").replace(/, ([^,]*)$/, " and $1")}.`}
             </span>
           </p>
         </div>
-        <Button disabled={none} reason="There are no birds or eggs free to sell." onClick={() => setOpen(true)}>
+        <Button disabled={none} reason="There are no birds, eggs or chicks free to sell." onClick={() => setOpen(true)}>
           <Banknote /> Sell now
         </Button>
       </section>
       {!none && <Fab label="Sell now" icon={<Banknote />} onClick={() => setOpen(true)} />}
       {open && (
-        <SellNowSheet
+        <SellNowFlow
           batches={batches}
           prices={prices}
           eggs={eggs}
+          chicks={chicks}
+          customers={customers}
+          today={today}
           simulated={simulated}
           onClose={() => {
             setOpen(false);

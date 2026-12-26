@@ -62,6 +62,18 @@ const schema = new Schema(
     photo: { type: Buffer, select: false, default: null },
     photoType: { type: String, default: null },
     photoAt: { type: Date, default: null },
+    /**
+     * Their phone notifications (src/lib/notify, My account): which they want, and the quiet hours
+     * nothing is sent in ("HH:MM", read in the business's own time). Daily log reminders are on until
+     * they turn them off; nothing is sent until a phone has allowed notifications (PushDevice).
+     */
+    notify: {
+      log: { type: Boolean, default: true },
+      quietFrom: { type: String, default: "21:00" },
+      quietTo: { type: String, default: "06:00" },
+      /** The Monday email with the farm's week (12.4): null follows the role (owners yes, managers no). */
+      weekly: { type: Boolean, default: null },
+    },
   },
   { timestamps: true },
 );

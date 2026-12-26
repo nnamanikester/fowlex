@@ -53,6 +53,7 @@ function server(answers: ((path: string) => unknown)[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/help/screens") return new Response(JSON.stringify({ screens: {} }));
       sent.push({ path, method: init?.method ?? "GET", body: JSON.parse(String(init?.body ?? "{}")) });
       const answer = (answers.shift() ?? (() => TOP))(path);
       return new Response(JSON.stringify(answer), { status: 200 });
@@ -88,10 +89,18 @@ describe("the wallet on Finance, and topping it up", () => {
     render(<TopUp currency="NGN" />);
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
-    expect(
-      within(sheet).getByText(/You pay Paystack's fee on top, and the whole amount goes into the wallet/),
-    ).toBeTruthy();
+    expect(within(sheet).getByText("Step 1 of 3")).toBeTruthy();
+    // How much first: nothing typed, it says so.
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    expect(await within(sheet).findByText("Enter how much.")).toBeTruthy();
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "20000" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    expect(within(sheet).getByRole("button", { name: /Bank transfer/ }).textContent).toContain("Usually this");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Bank transfer/ }));
+    expect(sheet.querySelector("[data-confirm]")!.textContent).toBe("Put ₦20,000.00 into the wallet by bank transfer.");
+    expect(
+      within(sheet).getByText(/You pay Paystack's fee on top, and the whole ₦20,000.00 goes into the wallet/),
+    ).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Get the account" }));
     await waitFor(() => expect(within(sheet).getByText("9900000001")).toBeTruthy());
     expect(within(sheet).getByText(/Transfer exactly ₦20,406.10 from your bank app/)).toBeTruthy();
@@ -109,8 +118,10 @@ describe("the wallet on Finance, and topping it up", () => {
     render(<TopUp currency="NGN" feePaidBy="business" />);
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
-    expect(within(sheet).getByText(/Paystack's fee comes off what you put in/)).toBeTruthy();
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "20000" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Bank transfer/ }));
+    expect(within(sheet).getByText(/Paystack's fee comes off what you put in/)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Get the account" }));
     await waitFor(() => expect(within(sheet).getByText("9900000001")).toBeTruthy());
     expect(sent[0]).toMatchObject({
@@ -135,10 +146,40 @@ describe("the wallet on Finance, and topping it up", () => {
     fireEvent.click(screen.getByRole("button", { name: "Top up" }));
     const sheet = screen.getByRole("dialog");
     fireEvent.change(within(sheet).getByLabelText("Amount"), { target: { value: "5000" } });
-    fireEvent.click(within(sheet).getByRole("radio", { name: "Card" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Next/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Card/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Pay by card" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.paystack.com/x"));
     expect(sent[0].body).toEqual({ amountKobo: 500_000, method: "card" });
+    // The next top-up on this phone starts from the card.
+    cleanup();
+    render(<TopUp currency="NGN" />);
+    fireEvent.click(screen.getByRole("button", { name: "Top up" }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5000" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByRole("button", { name: /^Card/ }).textContent).toContain("Usually this");
+    window.localStorage.clear();
+  });
+
+  it("takes a refused amount back to its question", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ error: { code: "invalid", field: "amountKobo", message: "Top up at least ₦100." } }),
+            { status: 400 },
+          ),
+      ),
+    );
+    render(<TopUp currency="NGN" />);
+    fireEvent.click(screen.getByRole("button", { name: "Top up" }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bank transfer/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Get the account" }));
+    expect(await screen.findByText("Top up at least ₦100.")).toBeTruthy();
+    expect(screen.getByLabelText("Amount")).toBeTruthy();
   });
 
   it("back from the card checkout, says whether it's in", async () => {

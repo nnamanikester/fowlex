@@ -18,7 +18,7 @@ import {
   walkInCustomer,
 } from "@/lib/customers/service";
 import { createHouse } from "@/lib/houses/service";
-import { eggTraysInStock } from "@/lib/inventory/movements";
+import { chickItemId, chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { getInvoice, voidInvoice } from "@/lib/invoices/service";
 import { createLog } from "@/lib/logs/service";
 import { listPayments, recordPayment } from "@/lib/payments/service";
@@ -26,6 +26,8 @@ import { payCharge, resetSimulator } from "@/lib/paystack/simulator";
 import { paystack } from "@/lib/paystack/client";
 import { handleWebhook } from "@/lib/paystack/webhook";
 import { CollectionModel } from "@/models/collection";
+import { SalesOrderModel } from "@/models/sales-order";
+import { StockMovementModel } from "@/models/stock-movement";
 import { actor, seatActors } from "@/test/actors";
 import { oid, setupTestDb } from "@/test/db";
 
@@ -303,5 +305,68 @@ describe("selling to anyone, in one go", () => {
       ).message,
     ).toBe("Duplicate Transaction Reference");
     expect((await paystack("/transaction/verify/nobody")).httpStatus).toBe(404);
+  });
+});
+
+describe("selling now, from the guided flow (15.3)", () => {
+  it("sells to a saved customer by name, with a delivery charge, a discount and a note", async () => {
+    const { owner, sale } = await farm();
+    const known = await createCustomer(owner, { name: "Mama Ngozi", phone: "08031234567", type: "individual" });
+    const { invoice } = await quickSale(
+      owner,
+      sale({ birds: 4, customerId: known.id, deliveryKobo: 200_000, discountKobo: 100_000, notes: "Big ones" }),
+      TODAY,
+    );
+    // 4 × ₦7,000 + ₦2,000 delivery − ₦1,000 off, paid in cash in full.
+    expect(invoice).toMatchObject({
+      customerName: "Mama Ngozi",
+      discountKobo: 100_000,
+      totalKobo: 2_900_000,
+      paidKobo: 2_900_000,
+      status: "paid",
+    });
+    // Sold by name: nobody else added, and no walk-in made.
+    expect((await listCustomers(owner.businessId)).map((c) => c.name)).toEqual(["Mama Ngozi"]);
+    const order = await SalesOrderModel.findOne({ businessId: owner.businessId }).lean();
+    expect(order).toMatchObject({ notes: "Big ones", deliveryKobo: 200_000, contact: null });
+  });
+
+  it("refuses a customer who isn't on the list, and a discount or charge that isn't money", async () => {
+    const { owner, sale } = await farm();
+    const paused = await createCustomer(owner, { name: "Gone", phone: "08031234568", type: "individual" });
+    await setCustomerStatus(owner, paused.id, "archived");
+    expect(await refusal(quickSale(owner, sale({ customerId: paused.id }), TODAY))).toMatchObject({
+      status: 404,
+      field: "customerId",
+    });
+    expect(await refusal(quickSale(owner, sale({ customerId: "nope" }), TODAY))).toMatchObject({ status: 404 });
+    expect(await refusal(quickSale(owner, sale({ discountKobo: -1 }), TODAY))).toMatchObject({ field: "discountKobo" });
+    expect(await refusal(quickSale(owner, sale({ deliveryKobo: 1.5 }), TODAY))).toMatchObject({
+      field: "deliveryKobo",
+    });
+    // A discount over the sale takes it to nothing, never below.
+    const { invoice } = await quickSale(owner, sale({ birds: 1, discountKobo: 9_000_000, paidBy: "later" }), TODAY);
+    expect(invoice).toMatchObject({ discountKobo: 700_000, totalKobo: 0 });
+  });
+
+  it("sells day-old chicks off the hatchery's stock, never more than there are", async () => {
+    const { owner } = await farm();
+    expect(
+      await refusal(quickSale(owner, { chicks: 10, chickPriceKobo: 60_000, paidBy: "cash" }, TODAY)),
+    ).toMatchObject({ status: 409, code: "not_enough_chicks" });
+    const itemId = await chickItemId(null, owner);
+    await StockMovementModel.create({ farmId: owner.farmId, itemId, type: "opening", date: TODAY, quantity: 300 });
+    expect(await refusal(quickSale(owner, { chicks: 10, paidBy: "cash" }, TODAY))).toMatchObject({
+      field: "chickPriceKobo",
+    });
+    expect(await refusal(quickSale(owner, { chicks: 1.5, chickPriceKobo: 1, paidBy: "cash" }, TODAY))).toMatchObject({
+      field: "chicks",
+    });
+    expect(
+      await refusal(quickSale(owner, { chicks: 301, chickPriceKobo: 60_000, paidBy: "cash" }, TODAY)),
+    ).toMatchObject({ code: "not_enough_chicks" });
+    const { invoice } = await quickSale(owner, { chicks: 100, chickPriceKobo: 60_000, paidBy: "cash" }, TODAY);
+    expect(invoice).toMatchObject({ totalKobo: 6_000_000, status: "paid" });
+    expect(await chicksInStock(owner.farmId)).toBe(200);
   });
 });

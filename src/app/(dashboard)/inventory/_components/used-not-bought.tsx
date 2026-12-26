@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronRight, ShoppingCart, TriangleAlert } from "lucide-react";
+import { ShoppingCart, TriangleAlert } from "lucide-react";
 
 import { Panel } from "@/components/kit";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity } from "@/lib/inventory/rules";
@@ -53,12 +53,16 @@ export function UsedNotBought({
         {short.map((i) =>
           linked ? (
             <li key={i.id}>
+              {/* The whole row opens the purchase, and says so: a button-looking action on it. */}
               <Link
                 href={`/inventory/${i.id}?buy=1`}
-                className="focus-ring flex items-center gap-3 px-5 py-3 hover:bg-surface-subtle"
+                aria-label={`Record the purchase of ${i.name}`}
+                className="focus-ring group flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-surface-subtle"
               >
                 <Line item={i} />
-                <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+                <span aria-hidden className={buttonClasses({ size: "sm", className: "group-hover:opacity-90" })}>
+                  <ShoppingCart /> Record the purchase
+                </span>
               </Link>
             </li>
           ) : (

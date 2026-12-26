@@ -24,6 +24,7 @@ import { HouseModel } from "@/models/house";
 import { SupportRequestModel } from "@/models/support-request";
 import { UserModel } from "@/models/user";
 import { AccountModel } from "@/models/account";
+import { businessHabits } from "./metrics";
 import { twoStepOn } from "./two-step-reset";
 import { WalletSecurityModel } from "@/models/wallet-security";
 
@@ -31,7 +32,7 @@ import { WalletSecurityModel } from "@/models/wallet-security";
  * Everything the console shows about one business (plan step 7.3), beyond its billing (which
  * src/lib/billing/console.ts gives): its farms and houses, people and roles, usage against its
  * plan's limits, wallet and its latest lines, withdrawal settings and any freeze, support messages,
- * Fowlex's private notes and its invoices; and a timeline of everything that happened to it.
+ * Fowlex's private notes and its invoices, how often its farms are logged and its owners open Fowlex; and a timeline of everything that happened to it.
  */
 
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -80,13 +81,15 @@ export async function businessProfile(id: string) {
       workOutEntitlements(businessId),
       businessWallet(businessId),
     ]);
-    const [lines, twoStep, withPhotos] = await Promise.all([
+    const [lines, twoStep, withPhotos, habits] = await Promise.all([
       transactionsOf(wallet._id, 20),
       twoStepOn(people.map((p) => p.accountId)),
       AccountModel.find(
         { _id: { $in: people.map((p) => p.accountId) }, photoAt: { $ne: null } },
         { photoAt: 1 },
       ).lean(),
+      // How often its farms are logged and its owners open Fowlex (12.5).
+      businessHabits(businessId),
     ]);
     const photos = new Map(withPhotos.map((a) => [String(a._id), a.photoAt as Date]));
     const housesOf = new Map<string, number>();
@@ -135,6 +138,7 @@ export async function businessProfile(id: string) {
         houses: housesOf.get(String(f._id)) ?? 0,
       })),
       usage,
+      habits,
       plan: entitlements.plan ? { name: entitlements.plan.name, version: entitlements.plan.version } : null,
       wallet: {
         currency: wallet.currency,

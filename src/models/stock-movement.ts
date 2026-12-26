@@ -13,13 +13,22 @@ const schema = new Schema({
   date: { type: String, required: true },
   quantity: { type: Number, required: true },
   unitCostKobo: { type: Number, default: null, min: 0 },
+  /**
+   * What the units cost in all, when that was given whole (a purchase's total, or a share of a bulk
+   * purchase) rather than quantity × unit cost: stock's value then comes right to the kobo.
+   */
+  costKobo: { type: Number, default: null, min: 0 },
+  /** A purchase's bulk line (src/lib/expenses/attach.ts): its cost is a share, re-shared as more is attached. */
+  bulk: { type: Boolean, default: false },
   /** The batch the units went to, for usage charged to a batch. */
   batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+  /** A count's share (Phase 14.3): the first day of the use it shares, the count's day the last. */
+  sharedFrom: { type: String, default: null },
   /** The record that made this movement: a daily log's feed, a purchase line. */
   source: {
     kind: {
       type: String,
-      enum: ["daily-log", "purchase", "health", "sales-order", "egg-setting", null],
+      enum: ["daily-log", "purchase", "health", "sales-order", "egg-setting", "count", null],
       default: null,
     },
     id: { type: Schema.Types.ObjectId, default: null },

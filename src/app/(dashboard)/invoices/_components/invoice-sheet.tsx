@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Ban, FileDown, HandCoins, Landmark, Send, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PaymentSheet, PaymentsList } from "./payments-panel";
+import { PaymentFlow, PaymentsList } from "./payments-panel";
 
 import { Field } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
@@ -300,7 +300,7 @@ export function InvoiceSheet({
           </div>
         </Sheet>
       )}
-      {paying && <PaymentSheet invoice={i} today={today} onClose={() => setPaying(false)} onSaved={onSaved} />}
+      {paying && <PaymentFlow invoice={i} today={today} onClose={() => setPaying(false)} onSaved={onSaved} />}
       <ConfirmDialog
         open={voiding}
         onOpenChange={setVoiding}

@@ -98,6 +98,7 @@ export async function costSheets(
             date: m.date,
             quantity: m.quantity,
             unitCostKobo: m.unitCostKobo ?? null,
+            costKobo: m.costKobo ?? null,
             createdAt: m.createdAt.toISOString(),
             batchId: m.batchId ? String(m.batchId) : null,
           })),

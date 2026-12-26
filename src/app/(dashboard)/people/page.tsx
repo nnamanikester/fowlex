@@ -53,7 +53,6 @@ async function People({ searchParams }: Pick<PageProps<"/people">, "searchParams
       batches={batches.filter((b) => b.phase !== "closed").map((b) => ({ id: b.id, code: b.code }))}
       today={now}
       canWrite={can(user.role, "people.write")}
-      canInvite={can(user.role, "settings.manage")}
     />
   );
 }

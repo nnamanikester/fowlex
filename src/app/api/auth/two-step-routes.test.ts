@@ -127,7 +127,7 @@ describe("two-step sign-in with an authenticator app", () => {
     expect(wrong.status).toBe(401);
     const right = keep(await twoStep(post("/api/auth/two-step", { code: codeFor(secret, 1) })));
     expect(right.status).toBe(200);
-    expect(await right.json()).toMatchObject({ role: "owner", home: "/" });
+    expect(await right.json()).toMatchObject({ role: "owner", home: "/today" });
     expect(jar.has(TWO_STEP_COOKIE)).toBe(false);
     const session = await verifySession(jar.get(SESSION_COOKIE));
     expect(session?.sessionId).toBeTruthy();
@@ -214,7 +214,7 @@ describe("passkeys", () => {
       ),
     );
     expect(done.status).toBe(200);
-    expect(await done.json()).toMatchObject({ role: "owner", home: "/" });
+    expect(await done.json()).toMatchObject({ role: "owner", home: "/today" });
     const user = await getSessionUser();
     expect(user?.accountId).toBe(accountId);
     expect(user?.twoStep).toBeUndefined();

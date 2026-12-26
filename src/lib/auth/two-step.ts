@@ -75,7 +75,6 @@ export async function hasTwoStep(accountId: string | Types.ObjectId) {
   return strong(await methodsOf(accountId));
 }
 
-
 /** "Not now": starts the grace period the first time (it never moves after). Says when it ends. */
 export async function snoozeTwoStep(accountId: string, now = new Date()) {
   await connectDb();

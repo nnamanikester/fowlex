@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, FileDown, HandCoins, Landmark, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { AdvanceSheet } from "./advance-sheet";
+import { AdvanceFlow } from "./advance-flow";
 import { EmployeeSheet, payLine } from "../../_components/employee-sheet";
 import { EmptyState, Panel } from "@/components/kit";
 import { ListPager } from "@/components/tables/list-params";
@@ -22,6 +22,7 @@ import type { Payslip } from "@/lib/payroll/payslips";
 import { PAY_TYPE_LABELS } from "@/lib/people/rules";
 import type { EmployeeView } from "@/lib/people/service";
 import { formatPhone, maskAccount } from "@/lib/suppliers/rules";
+import { useFeature } from "@/lib/workspace";
 
 const formatDate = (d: string) => formatRange({ from: d, to: d });
 
@@ -35,6 +36,7 @@ export function EmployeeDetail({
   today,
   canWrite,
   canInvite,
+  canPay = false,
 }: {
   employee: EmployeeView;
   /** A page of their advances, newest first. */
@@ -46,8 +48,11 @@ export function EmployeeDetail({
   today: string;
   canWrite: boolean;
   canInvite: boolean;
+  /** May send money through Paystack (an advance from the wallet). */
+  canPay?: boolean;
 }) {
   const router = useRouter();
+  const online = useFeature("online_payments");
   const [open, setOpen] = React.useState<"edit" | "advance" | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState<string | null>(null);
@@ -271,9 +276,10 @@ export function EmployeeDetail({
         />
       )}
       {open === "advance" && (
-        <AdvanceSheet
+        <AdvanceFlow
           employee={e}
           today={today}
+          canSend={canPay && online}
           onClose={() => setOpen(null)}
           onSaved={(advance) => {
             if (advance.expense?.method === "paystack") {
