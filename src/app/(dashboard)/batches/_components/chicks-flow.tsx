@@ -33,46 +33,14 @@ import { HelpLink } from "@/components/help/help-link";
 import { EmptyState } from "@/components/kit";
 import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import {
-  BATCH_TYPE_LABELS,
-  type BatchInput,
-  type BatchType,
-  BREEDS,
-  DEFAULTS,
-  LAYER_BREEDS,
-  LAYER_DEFAULTS,
-} from "@/lib/batches/rules";
+import { BATCH_TYPE_LABELS, type BatchInput, type BatchType, BREEDS, LAYER_BREEDS } from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { HouseView } from "@/lib/houses/service";
 import { useFeature } from "@/lib/workspace";
+import { type Hatchery, METHOD_KEY, type Mode, OTHER, type Paid, type Step, targetsOf, WORDS } from "./chicks-words";
 
-export type Hatchery = { id: string; name: string; chicks: boolean; payable?: boolean };
-type Mode = "place" | "book";
-type Paid = "paystack" | "transfer" | "cash" | "pos" | "later";
-type Step =
-  "farm" | "type" | "house" | "count" | "breed" | "same" | "hatchery" | "price" | "pickup" | "paid" | "confirm";
-
-const OTHER = "other";
-/** How the chicks were last paid for, kept on this phone to choose it next time. */
-const METHOD_KEY = "fowlex.chicks.method";
-const WORDS: Record<Paid, string> = {
-  paystack: "paid now through Paystack",
-  transfer: "paid by transfer",
-  cash: "paid in cash",
-  pos: "paid by POS",
-  later: "still owed",
-};
-/** A batch's targets: the last batch of that kind's, else the usual. */
-const targetsOf = (type: BatchType, last: BatchView | null) => {
-  const like = last?.type === type ? last : null;
-  return {
-    targetSellAgeDays: like?.targetSellAgeDays ?? DEFAULTS.targetSellAgeDays,
-    targetWeightGrams: like?.targetWeightGrams ?? DEFAULTS.targetWeightGrams,
-    pointOfLayAgeDays: like?.pointOfLayAgeDays ?? LAYER_DEFAULTS.pointOfLayAgeDays,
-    layWeeks: like?.layWeeks ?? LAYER_DEFAULTS.layWeeks,
-  };
-};
+export type { Hatchery } from "./chicks-words";
 
 /**
  * Chicks going in (`place`: chicks already on the farm) or booked to pick up later (`book`), one
