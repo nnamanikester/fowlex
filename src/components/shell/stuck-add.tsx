@@ -33,10 +33,41 @@ export function waitingWords(waiting: Outgoing[]) {
   return `${list} ${names.length === 1 ? "is" : "are"} waiting.`;
 }
 
-/** "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The contract for Mama Ngozi is waiting." */
+type Kind = NonNullable<Stuck["adds"]>["kind"];
+
+/**
+ * Why an add was refused, in a few words that follow a colon (lower-first, no instruction: the
+ * buttons are the instruction), from the refusal's code, never the server's own sentence.
+ */
+export function refusalReason(kind: Kind, name: string, code?: string) {
+  const one = `${/^[aeiou]/.test(NOUN[kind]) ? "an" : "a"} ${NOUN[kind]}`;
+  switch (code) {
+    case "duplicate":
+    case "duplicate_name":
+      return `there's already ${one} called ${name}`;
+    case "id_taken":
+    case "invalid_id":
+      return "the id this phone gave it can't be used";
+    case "limit_reached":
+      return `the plan has no room for another ${NOUN[kind]}`;
+    case "forbidden":
+      return `your role can't add ${one}`;
+    case "read_only":
+      return "the business can only look for now, not add";
+    case "feature_locked":
+    case "feature_paused":
+      return `adding ${one} isn't open on the plan now`;
+    default:
+      return "something in it needs changing";
+  }
+}
+
+/** "Mama Ngozi wasn't saved: there's already a customer called Mama Ngozi. The contract for Mama Ngozi is waiting." */
 export function stuckWords(stuck: Stuck, waiting: Outgoing[]) {
-  const what = stuck.adds?.name ?? stuck.label;
-  return [`${what} wasn't saved: ${stuck.message}`, waitingWords(waiting)].filter(Boolean).join(" ");
+  const why = stuck.adds
+    ? `${stuck.adds.name} wasn't saved: ${refusalReason(stuck.adds.kind, stuck.adds.name, stuck.code)}.`
+    : `${stuck.label} wasn't saved: ${stuck.message}`;
+  return [why, waitingWords(waiting)].filter(Boolean).join(" ");
 }
 
 /**

@@ -42,7 +42,8 @@ export type Outgoing = {
 };
 /** A save this one waits for, and the field of this one's body holding that save's id. */
 export type Needs = { requestId: string; field: string };
-export type Stuck = Outgoing & { message: string };
+/** Refused by the server: its words, and its code (what an add's reason is worded from). */
+export type Stuck = Outgoing & { message: string; code?: string };
 
 const KEY = "fowlex_outbox";
 const FAILED = "fowlex_outbox_failed";
@@ -233,7 +234,7 @@ export async function flushOutbox() {
         // Signed out, or another tab signed someone else in (or switched business) since: it's
         // kept for its own person, never lost, and nothing more goes under this session.
         if (error.status === 401 || error.code === NOT_THIS_SESSION) break;
-        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message }]);
+        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message, code: error.code }]);
       }
       write(
         KEY,
@@ -293,6 +294,7 @@ export function retry(requestId: string, body: Record<string, unknown>) {
   if (!stuck) return;
   const item: Outgoing = { ...stuck };
   delete (item as Partial<Stuck>).message;
+  delete (item as Partial<Stuck>).code;
   write(
     FAILED,
     read<Stuck>(FAILED).filter((f) => f.requestId !== requestId),

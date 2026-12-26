@@ -130,8 +130,9 @@ uses it is kept after it; both land in order when the signal is back.
   there, even with a signal, and sent after it. The outbox sends oldest first and skips anything
   whose `after` is still on the phone (waiting, or refused).
 - **Refused.** An add the server refuses (a name already taken) stays under **Not sent**, saying
-  plainly why and what's waiting: "Mama Ngozi wasn't saved: Mama Ngozi is already a customer. The
-  contract for Mama Ngozi is waiting." **Change the name** sends it again with the same id, ahead of
+  plainly why and what's waiting: "Mama Ngozi wasn't saved: there's already a customer called Mama
+  Ngozi. The contract for Mama Ngozi is waiting." The reason is worded from the refusal's code
+  (`refusalReason`, `src/components/shell/stuck-add.tsx`), never the server's own sentence. **Change the name** sends it again with the same id, ahead of
   what waits (`retry`); **Use the customer already there** puts that one's id into what waits and
   sends it (`sendWithInstead`).
 - **Money stays online.** Paystack, codes, PINs and a person's bank account (checked with the

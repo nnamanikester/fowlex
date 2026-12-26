@@ -52,7 +52,13 @@ beforeEach(() => {
       sent.push({ url, body });
       if (url === "/api/houses" && houses === "taken")
         return Response.json(
-          { error: { code: "duplicate_name", message: "There's already a house called Pen A.", field: "name" } },
+          {
+            error: {
+              code: "duplicate_name",
+              message: "There's already a house called Pen A. Use another name.",
+              field: "name",
+            },
+          },
           { status: 409 },
         );
       return Response.json({ ...body, code: "B-2026-02", placed: 500, houseName: "Pen A" }, { status: 201 });
@@ -195,7 +201,7 @@ describe("a house added offline, used offline", () => {
     fireEvent.click(await screen.findByRole("button", { name: "1 not sent" }));
     expect(
       screen.getByText(
-        "Pen A wasn't saved: There's already a house called Pen A. Putting 500 chicks in Pen A is waiting.",
+        "Pen A wasn't saved: there's already a house called Pen A. Putting 500 chicks in Pen A is waiting.",
       ),
     ).toBeTruthy();
     tap("Use the house already there");
