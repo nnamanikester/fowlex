@@ -5,15 +5,25 @@ import { useRouter } from "next/navigation";
 import { Archive, Plus, Tags } from "lucide-react";
 import { toast } from "sonner";
 
-import { Field } from "@/components/auth";
+import {
+  AmountStep,
+  AnswerRow,
+  Answers,
+  ConfirmSentence,
+  FlowBar,
+  FlowSheet,
+  nextAction,
+  Question,
+  QuestionSheet,
+  TextStep,
+  useFlow,
+} from "@/components/flow";
 import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
-import { ActionFeedback } from "@/components/ui/action-feedback";
-import { Sheet } from "@/components/ui/sheet";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { apiRequest } from "@/lib/auth/client";
+import { naira } from "@/lib/flows/words";
+import { useAction } from "@/lib/use-action";
 import { type CategoryView, SYSTEM_CATEGORIES, validateCategory } from "@/lib/expenses/categories";
 import { BudgetBar } from "../../_components/budget-bars";
 import { budgetRows } from "@/lib/expenses/budget";
@@ -121,6 +131,11 @@ export function CategoriesBoard({
   );
 }
 
+/**
+ * A new category in two questions (docs/flows.md): its name, then a monthly budget (none usually),
+ * with the sentence to confirm. One already made reads as its answers, each a question to change,
+ * and can be archived (or used again).
+ */
 function CategorySheet({
   category,
   onClose,
@@ -132,84 +147,189 @@ function CategorySheet({
 }) {
   const [name, setName] = React.useState(category?.name ?? "");
   const [budget, setBudget] = React.useState<number | null>(category?.monthlyBudgetKobo ?? null);
-  const [submitted, setSubmitted] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [asking, setAsking] = React.useState<"name" | "budget" | null>(null);
+  const [tried, setTried] = React.useState(false);
+  const flow = useFlow(ORDER);
+  const action = useAction();
   const errors = validateCategory({ name, monthlyBudgetKobo: budget });
-  const show = (f: "name" | "monthlyBudgetKobo") =>
-    failure?.field === f ? failure.message : submitted ? errors[f] : undefined;
+  const tidy = name.trim();
 
-  const save = async (archived = category?.archived ?? false) => {
-    setSubmitted(true);
-    setFailure(null);
+  const save = (archived = category?.archived ?? false) => {
+    setTried(true);
     if (Object.keys(errors).length) return;
-    setBusy(true);
-    try {
-      const body = { name, monthlyBudgetKobo: budget, archived };
-      if (category) await apiRequest(`/api/expense-categories/${category.key}`, "PATCH", body);
-      else await apiRequest("/api/expense-categories", "POST", body);
-      onSaved(
-        category && archived !== category.archived
-          ? archived
-            ? `${name.trim()} archived.`
-            : `${name.trim()} is back.`
-          : category
-            ? `${name.trim()} saved.`
-            : `${name.trim()} added.`,
-      );
-    } catch (e) {
-      setFailure(e as AuthError);
-    } finally {
-      setBusy(false);
-    }
+    const body = { name, monthlyBudgetKobo: budget, archived };
+    void action.run(
+      () =>
+        category
+          ? apiRequest(`/api/expense-categories/${category.key}`, "PATCH", body)
+          : apiRequest("/api/expense-categories", "POST", body).catch((e) => {
+              // A name already used is said on the name's own question.
+              if ((e as { field?: string }).field === "name") flow.go("name");
+              throw e;
+            }),
+      {
+        onSuccess: () =>
+          onSaved(
+            category && archived !== category.archived
+              ? archived
+                ? `${tidy} archived.`
+                : `${tidy} is back.`
+              : category
+                ? `${tidy} saved.`
+                : `${tidy} added.`,
+          ),
+      },
+    );
   };
+  const problem = (field: "name" | "monthlyBudgetKobo") => action.fieldError(field, tried ? errors[field] : undefined);
+  const nameStep = (onDone: () => void) => (
+    <TextStep
+      id="name"
+      label="The category's name"
+      value={name}
+      maxLength={40}
+      placeholder="Security"
+      onChange={(v) => {
+        action.clear();
+        setName(v);
+      }}
+      onDone={onDone}
+      invalid={!!problem("name")}
+    />
+  );
+  const budgetStep = (
+    <AmountStep
+      id="monthlyBudgetKobo"
+      label="A month"
+      value={budget}
+      onChange={(k) => {
+        action.clear();
+        setBudget(k);
+      }}
+      invalid={!!problem("monthlyBudgetKobo")}
+    />
+  );
+  const budgetHint = "Fowlex shows how much of it is spent each month. Leave it empty for no budget.";
 
-  return (
-    <Sheet
-      open
-      onClose={() => !busy && onClose()}
-      title={category ? category.name : "Add a category"}
-      subtitle={category ? "Rename it or set its budget" : "Something the farm spends on"}
-      footer={
-        <div className="space-y-2">
-          <ActionFeedback action={{ failure }} />
-          <Button size="lg" fullWidth loading={busy} onClick={() => void save()}>
-            {category ? "Save changes" : "Add category"}
-          </Button>
-          {category && !SYSTEM_CATEGORIES.includes(category.key) && (
-            <Button changes variant="ghost" fullWidth onClick={() => void save(!category.archived)}>
-              <Archive /> {category.archived ? "Use it again" : "Archive"}
-            </Button>
+  if (category && asking) {
+    return (
+      <QuestionSheet
+        title={asking === "name" ? "Rename the category" : "Change the budget"}
+        question={asking === "name" ? "What's the category called?" : `How much a month for ${category.name}?`}
+        hint={asking === "name" ? "Past expenses take the new name too." : budgetHint}
+        onClose={onClose}
+        onBack={() => {
+          setName(category.name);
+          setBudget(category.monthlyBudgetKobo);
+          setAsking(null);
+        }}
+        busy={action.busy}
+        problem={action.failure?.message ?? (tried ? (errors.name ?? errors.monthlyBudgetKobo) : undefined)}
+        save={{ label: "Save", onClick: () => save(), loading: action.busy }}
+      >
+        {asking === "name" ? nameStep(() => save()) : budgetStep}
+      </QuestionSheet>
+    );
+  }
+
+  if (category)
+    return (
+      <FlowSheet
+        title={category.name}
+        onClose={() => !action.busy && onClose()}
+        step="answers"
+        order={["answers"]}
+        bar={
+          !SYSTEM_CATEGORIES.includes(category.key) && (
+            <div className="space-y-2">
+              {action.failure && (
+                <p role="alert" className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-fg">
+                  {action.failure.message}
+                </p>
+              )}
+              <Button
+                changes
+                variant="secondary"
+                size="lg"
+                fullWidth
+                loading={action.busy}
+                onClick={() => save(!category.archived)}
+              >
+                <Archive /> {category.archived ? "Use it again" : "Archive this category"}
+              </Button>
+            </div>
+          )
+        }
+      >
+        <div className="space-y-4">
+          <Answers>
+            <AnswerRow label="Name" value={category.name} onChange={() => setAsking("name")} />
+            <AnswerRow
+              label="Monthly budget"
+              value={category.monthlyBudgetKobo === null ? "" : naira(category.monthlyBudgetKobo)}
+              empty="No budget"
+              onChange={() => setAsking("budget")}
+            />
+          </Answers>
+          {!category.archived && (
+            <p className="text-sm text-fg-muted">
+              Archived categories stay on past expenses but can&apos;t be chosen for new ones.
+            </p>
           )}
         </div>
+      </FlowSheet>
+    );
+
+  const next = () => {
+    setTried(true);
+    if (errors.name) return;
+    setTried(false);
+    flow.next();
+  };
+  return (
+    <FlowSheet
+      title="Add a category"
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={ORDER.length}
+      step={flow.at}
+      order={ORDER}
+      bar={
+        <FlowBar
+          onBack={flow.back}
+          busy={action.busy}
+          problem={
+            action.failure?.message ??
+            (tried ? (flow.at === "name" ? errors.name : errors.monthlyBudgetKobo) : undefined)
+          }
+          primary={
+            flow.at === "name"
+              ? nextAction(next)
+              : { label: `Add ${tidy}`, onClick: () => save(), loading: action.busy, icon: <Plus /> }
+          }
+        />
       }
     >
-      <div className="space-y-5">
-        <Field
-          id="name"
-          label="Name"
-          error={show("name")}
-          hint={category ? "Past expenses take the new name too." : undefined}
+      {flow.at === "name" ? (
+        <Question
+          title="What does the farm spend on?"
+          hint="Security, internet, fuel: a name for this kind of spending."
         >
-          {(a11y) => (
-            <Input
-              {...a11y}
-              value={name}
-              maxLength={40}
-              placeholder="Security"
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field id="monthlyBudgetKobo" label="Monthly budget" error={show("monthlyBudgetKobo")} hint="Optional">
-          {(a11y) => <MoneyInput {...a11y} value={budget} onChange={setBudget} placeholder="50,000.00" />}
-        </Field>
-        {category?.archived === false && (
-          <p className="text-sm text-fg-muted">
-            Archived categories stay on past expenses but can&apos;t be chosen for new ones.
-          </p>
-        )}
-      </div>
-    </Sheet>
+          {nameStep(next)}
+        </Question>
+      ) : (
+        <Question title={`A monthly budget for ${tidy}?`} hint={budgetHint}>
+          <div className="space-y-5">
+            {budgetStep}
+            <ConfirmSentence>
+              Add {tidy} as a kind of spending,{" "}
+              {budget ? `with a budget of ${naira(budget)} a month.` : "with no budget."}
+            </ConfirmSentence>
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
   );
 }
+
+const ORDER = ["name", "budget"] as const;

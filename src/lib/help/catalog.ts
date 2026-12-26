@@ -79,6 +79,10 @@ export const HELP_SCREENS = {
   "sheet:count-check": "Check a store count (sheet)",
   "sheet:equipment": "Buy equipment (sheet)",
   "sheet:equipment-sold": "Equipment sold or scrapped (sheet)",
+  "sheet:farm": "Add a farm (sheet)",
+  "sheet:house": "Add a house (sheet)",
+  "sheet:invite": "Invite someone (sheet)",
+  "sheet:top-up": "Top up the wallet (sheet)",
 } as const;
 
 export type HelpScreen = keyof typeof HELP_SCREENS;

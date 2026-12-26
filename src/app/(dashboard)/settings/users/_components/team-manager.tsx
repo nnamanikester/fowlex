@@ -5,33 +5,31 @@ import { useRouter } from "next/navigation";
 import { Crown, MailPlus, MoreHorizontal, Power, RotateCw, UserPlus, Warehouse, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { Field, FormAlert } from "@/components/auth";
+import { FarmsCard, InviteFlow } from "./invite-flow";
 import { ConfirmDialog, Panel } from "@/components/kit";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
-import { Modal } from "@/components/ui/modal";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { apiRequest } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
-import type { FarmAccess, FarmOption } from "@/lib/farms/view";
+import type { FarmAccess } from "@/lib/farms/view";
+import type { TeamChoice } from "@/lib/onboarding/rules";
 import type { Team } from "@/lib/users/service";
-import { cn } from "@/lib/utils";
 import { useBusinessName } from "@/lib/workspace";
 
 type TeamRole = Team["users"][number]["role"];
 type Member = Team["users"][number];
 
-const ROLE_HELP: Record<TeamRole, string> = {
-  owner: "Everything, including payouts, approvals, payroll runs and settings.",
-  manager: "Runs the farm day to day: batches, stock, sales, expenses and payroll drafts.",
-  finance: "Keeps the books: records expenses, and sees everything about money without changing it.",
-  sales: "Runs customers, contracts, sales and invoices, and sees the birds and stock to sell.",
-  staff: "Logs the daily numbers and sees batches and stock. No money.",
-};
 const ROLE_ORDER: TeamRole[] = ["owner", "manager", "finance", "sales", "staff"];
+
+/** What most of the team (owners aside) does: someone new usually does it too. Farm hands to start. */
+export function usualRole(users: Pick<Member, "role">[]): TeamChoice {
+  const counts = new Map<TeamChoice, number>();
+  for (const u of users) if (u.role !== "owner") counts.set(u.role, (counts.get(u.role) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "staff";
+}
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const when = (iso: string | null) => (iso ? DATE.format(new Date(iso)) : "Never");
@@ -213,26 +211,32 @@ export function TeamManager({ team }: { team: Team }) {
         </Panel>
       )}
 
-      <FarmsDialog
-        member={placing}
-        farms={team.farms}
-        onClose={() => setPlacing(null)}
-        onSave={async (member, access) => {
-          await setMember(member, access, `${member.name}'s farms are saved.`);
-          setPlacing(null);
-        }}
-      />
+      {placing && (
+        <FarmsCard
+          key={placing.id}
+          name={placing.name}
+          farms={team.farms}
+          initial={placing.access}
+          onClose={() => setPlacing(null)}
+          onSave={async (access) => {
+            await setMember(placing, access, `${placing.name}'s farms are saved.`);
+            setPlacing(null);
+          }}
+        />
+      )}
 
-      <InviteDialog
-        farms={team.farms}
-        open={inviting}
-        onClose={() => setInviting(false)}
-        onSent={(email) => {
-          setInviting(false);
-          toast.success(`Invite sent to ${email}.`);
-          router.refresh();
-        }}
-      />
+      {inviting && (
+        <InviteFlow
+          farms={team.farms}
+          usualRole={usualRole(team.users)}
+          onClose={() => setInviting(false)}
+          onSent={(email) => {
+            setInviting(false);
+            toast.success(`Invite sent to ${email}.`);
+            router.refresh();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={turningOff !== null}
@@ -246,242 +250,5 @@ export function TeamManager({ team }: { team: Team }) {
         }}
       />
     </div>
-  );
-}
-
-const EVERY_FARM: FarmAccess = { allFarms: true, farmIds: [] };
-
-/**
- * Which farms someone works on, with the same role on each: every farm (and any added later), or
- * the ones ticked. Only asked when the business has more than one farm.
- */
-export function FarmChoice({
-  farms,
-  value,
-  onChange,
-}: {
-  farms: FarmOption[];
-  value: FarmAccess;
-  onChange: (access: FarmAccess) => void;
-}) {
-  if (farms.length < 2) return null;
-  const tick = (id: string, on: boolean) => {
-    const ids = on ? [...value.farmIds, id] : value.farmIds.filter((f) => f !== id);
-    onChange({ allFarms: false, farmIds: farms.filter((f) => ids.includes(f.id)).map((f) => f.id) });
-  };
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-sm font-semibold text-fg">Farms</legend>
-      <p className="-mt-1 mb-2 text-xs text-fg-muted">Their role is the same on every farm they work on.</p>
-      <div role="radiogroup" aria-label="Farms" className="grid grid-cols-2 gap-2">
-        {[
-          { all: true, label: "All farms", help: "Every farm, and new ones too" },
-          { all: false, label: "Chosen farms", help: "Only the farms ticked" },
-        ].map((o) => (
-          <label
-            key={o.label}
-            className={cn(
-              "flex cursor-pointer gap-2.5 rounded-xl border px-3 py-2.5 transition-colors focus-within:ring-4 focus-within:ring-brand/15",
-              value.allFarms === o.all ? "border-brand bg-brand-subtle" : "border-line hover:border-line-strong",
-            )}
-          >
-            <input
-              type="radio"
-              name="farm-access"
-              checked={value.allFarms === o.all}
-              onChange={() => onChange(o.all ? EVERY_FARM : { allFarms: false, farmIds: value.farmIds })}
-              className="mt-1 accent-[rgb(var(--brand))]"
-            />
-            <span>
-              <span className="block text-sm font-semibold text-fg">{o.label}</span>
-              <span className="block text-xs text-fg-muted">{o.help}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      {!value.allFarms && (
-        <ul className="space-y-1.5 pt-1">
-          {farms.map((f) => (
-            <li key={f.id}>
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-subtle">
-                <input
-                  type="checkbox"
-                  checked={value.farmIds.includes(f.id)}
-                  onChange={(e) => tick(f.id, e.target.checked)}
-                  className="size-4 accent-[rgb(var(--brand))]"
-                />
-                <span className="font-medium text-fg">{f.name}</span>
-                {f.state && <span className="text-xs text-fg-subtle">{f.state}</span>}
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
-  );
-}
-
-/** Ready to send: every farm, or at least one farm ticked. */
-const chosen = (access: FarmAccess) => access.allFarms || access.farmIds.length > 0;
-
-function FarmsDialog({
-  member,
-  farms,
-  onClose,
-  onSave,
-}: {
-  member: Member | null;
-  farms: FarmOption[];
-  onClose: () => void;
-  onSave: (member: Member, access: FarmAccess) => Promise<void>;
-}) {
-  const [access, setAccess] = React.useState<FarmAccess>(EVERY_FARM);
-  const [busy, setBusy] = React.useState(false);
-  // Each opening starts from the member's farms: reset while rendering, not in an effect.
-  const [shown, setShown] = React.useState<Member | null>(null);
-  if (member !== shown) {
-    setShown(member);
-    if (member) setAccess(member.access);
-  }
-
-  return (
-    <Modal open={member !== null} onClose={() => !busy && onClose()} title={`${member?.name ?? ""}'s farms`}>
-      <form
-        noValidate
-        className="space-y-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!member) return;
-          setBusy(true);
-          try {
-            await onSave(member, access);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <FarmChoice farms={farms} value={access} onChange={setAccess} />
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={busy} disabled={!chosen(access)} reason="Tick at least one farm.">
-            Save farms
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function InviteDialog({
-  farms,
-  open,
-  onClose,
-  onSent,
-}: {
-  farms: FarmOption[];
-  open: boolean;
-  onClose: () => void;
-  onSent: (email: string) => void;
-}) {
-  const [email, setEmail] = React.useState("");
-  const [role, setRole] = React.useState<TeamRole>("staff");
-  const [access, setAccess] = React.useState<FarmAccess>(EVERY_FARM);
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-
-  // Each opening starts empty: reset while rendering, not in an effect.
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setEmail("");
-      setRole("staff");
-      setAccess(EVERY_FARM);
-      setFailure(null);
-    }
-  }
-
-  return (
-    <Modal open={open} onClose={() => !busy && onClose()} title="Invite someone">
-      <form
-        noValidate
-        className="space-y-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setFailure(null);
-          try {
-            await apiRequest("/api/users/invites", "POST", { email: email.trim(), role, ...access });
-            onSent(email.trim());
-          } catch (error) {
-            setFailure(error as AuthError);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {failure && <FormAlert title={failure.message} />}
-        <Field
-          id="invite-email"
-          label="Email"
-          hint="We'll email them a link to join. Someone new sets a name and password; someone already on Fowlex uses theirs."
-        >
-          {(a11y) => (
-            <Input
-              {...a11y}
-              type="email"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="musa@fowlex.com"
-            />
-          )}
-        </Field>
-        <fieldset className="space-y-2">
-          <legend className="mb-1.5 text-sm font-semibold text-fg">Role</legend>
-          {ROLE_ORDER.map((r) => (
-            <label
-              key={r}
-              className={cn(
-                "flex cursor-pointer gap-3 rounded-xl border px-3.5 py-3 transition-colors focus-within:ring-4 focus-within:ring-brand/15",
-                role === r ? "border-brand bg-brand-subtle" : "border-line hover:border-line-strong",
-              )}
-            >
-              <input
-                type="radio"
-                name="role"
-                value={r}
-                checked={role === r}
-                onChange={() => setRole(r)}
-                className="mt-1 accent-[rgb(var(--brand))]"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-fg">{ROLE_LABELS[r]}</span>
-                <span className="block text-xs text-fg-muted">{ROLE_HELP[r]}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <FarmChoice farms={farms} value={access} onChange={setAccess} />
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            loading={busy}
-            disabled={!email.trim() || !chosen(access)}
-            reason={email.trim() ? "Tick at least one farm." : "Type their email first."}
-          >
-            Send invite
-          </Button>
-        </div>
-      </form>
-    </Modal>
   );
 }

@@ -40,6 +40,10 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
   come: Today, Tomorrow, or another day from today), `TextStep` (a name or a phone number, big, Enter
   going on), `Usually`, and
   `Question`, `Choice`, `Count`, `BagLevel` from the simple screens.
+- One-question cards (`one-question.tsx`) for what's set once and changed rarely: `Answers` (a group of
+  answers under a heading) and `AnswerRow` (one answer, a tap to change it; views only while the
+  business can't change things), and `QuestionSheet` (one question in a sheet, then Save; Back to
+  where it was opened from).
 - Words: `naira()`, `dayWords()` and `unbroken()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec",
   and a code such as INV‑2026‑0006 with non-breaking hyphens, so it never splits across lines.
 
@@ -236,6 +240,52 @@ The list only shrinks; one that becomes a flow must come off it.
     booked under Expenses for the batch. The vet's name is "More detail".
   - Saved through the outbox, so it's kept on the phone with no signal. A record already saved opens
     the full form (`health-sheet.tsx`) to fix or delete it.
+
+## Settings and account (15.9)
+
+Used once or rarely, so nothing here is a long form any more: what's new is a short flow, and what's
+already set reads as its answers, each a question of its own to change.
+
+- **Settings → General** (`settings/_components/business-settings.tsx`): the answers in small groups
+  (Business, Invoices, Approvals and pricing, Houses and biosecurity). A tap asks that one question
+  and saves it with the rest as they were (`PATCH /api/settings`). The farm's bank account is three
+  questions (the bank, the number, whose name: the business's unless they say), and emptying the
+  bank takes it off. Payment reminders save as they're tapped.
+- **Add a farm** (`settings/farms/_components/farm-flow.tsx`): its name, the state (where most of the
+  other farms are, "Usually this"), where it is, then the sentence; the daily log time is "More
+  detail". A farm's sheet lists its answers, each a question; Close this farm or Open it again.
+- **Add a house** (`settings/houses/_components/house-flow.tsx`): its name (the next number free, a
+  tap), how many birds it holds (the last house's to start with, quick counts), how they're kept
+  (usually as the other houses), then the sentence; ventilation, the floor area (with the size it
+  suggests) and notes are "More detail". A house's sheet lists its answers; Delete this house.
+- **Invite someone** (`settings/users/_components/invite-flow.tsx`): their email, what they do in
+  setup's plain words (`TEAM_CHOICES`: farm hand, manager, sales, accounts, partner; what most of
+  the team does is usual), the farms (only with more than one: every farm, or only some, ticked),
+  then the sentence and Send the invite. Change farms is one question.
+- **Brand** (`settings/brand/_components/brand-form.tsx`): the colours now and the preview, and
+  Change your colours: which colours (Fowlex's own, a ready theme, or their own); for their own, the
+  main colour (a preset, a code, or the logo's) then an accent (none usually); then the preview and
+  the sentence.
+- **My account** (`components/account/my-account.tsx`): name and phone a question each, the photo a
+  tap. Changing the email is two steps, the new address then the code sent there (nothing moves
+  without it; a code already sent picks up there). Changing the password is two steps, the current
+  one then the new one with sign-up's meter. A passkey is renamed with one question.
+- **Incubators** (`hatchery/_components/incubator-flow.tsx`): its name, the eggs it holds, what it
+  does (sets and hatches usually), then the sentence; the equipment it is (the one bought, when
+  there's one) and notes are "More detail". Changing one is its answers.
+- **Expense categories**: a name, then a monthly budget (none usually). **Monthly repeats**: the
+  amount and the day, a question each, and Stop repeating. **The money check's Put right**: only
+  what isn't known (what one cost, how it was paid or what Paystack's money was for, the day it was
+  bought), then the sentence.
+- **Top up the wallet** (`components/wallet/wallet-panel.tsx`): how much, how (the way this phone used
+  last is usual), the sentence with who pays Paystack's fee, then Paystack's checkout or the account
+  to transfer to, watched until the money lands.
+- **Send us a message** (`components/help/contact-form.tsx`): what it's about, a tap, then the
+  message and the sentence; a screenshot is "Add a screenshot".
+
+What stays a form, and why, is in the guard test's list: the full forms for fixing a record already
+saved, and the security steps (two-step set-up, and a withdrawal's PIN, code and approvals) where a
+flow adds nothing. Only the questions in front changed: every check behind them is the same.
 
 ## Bulk purchases: attaching stock to an expense
 

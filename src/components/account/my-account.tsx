@@ -2,9 +2,20 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Camera } from "lucide-react";
+import { Camera, KeyRound, Mail } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AnswerRow,
+  Answers,
+  FlowBar,
+  FlowSheet,
+  nextAction,
+  Question,
+  QuestionSheet,
+  TextStep,
+  useFlow,
+} from "@/components/flow";
 import { Field, FormAlert, PasswordInput, PasswordMeter } from "@/components/auth";
 import { Panel } from "@/components/kit/panel";
 import { Avatar } from "@/components/ui/avatar";
@@ -13,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { shrinkImage } from "@/lib/upload-client";
+import { useAction } from "@/lib/use-action";
 
 export type ProfileData = {
   name: string;
@@ -22,21 +34,41 @@ export type ProfileData = {
   pendingEmail: string | null;
 };
 
-const fieldError = (failure: AuthError | null, field: string) =>
-  failure?.field === field ? failure.message : undefined;
+/*
+ * The account panels (docs/flows.md, "Settings and account"): each answer a tap to change, one
+ * question at a time. The rules don't change: the email moves only with the code sent to the new
+ * address, and the password only with the current one (account routes refuse support visits).
+ */
 
-/** Name, phone and photo. */
+/** Name, phone and photo: the photo a tap to choose, the name and phone a question each. */
 export function ProfilePanel({ profile }: { profile: ProfileData }) {
   const router = useRouter();
-  const [name, setName] = React.useState(profile.name);
-  const [phone, setPhone] = React.useState(profile.phone);
-  const [busy, setBusy] = React.useState(false);
+  const [asking, setAsking] = React.useState<"name" | "phone" | null>(null);
+  const [value, setValue] = React.useState("");
   const [photoBusy, setPhotoBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [photoFailure, setPhotoFailure] = React.useState<AuthError | null>(null);
   const file = React.useRef<HTMLInputElement>(null);
+  const action = useAction();
+
+  const ask = (field: "name" | "phone") => {
+    action.clear();
+    setValue(profile[field]);
+    setAsking(field);
+  };
+  const save = () => {
+    if (asking === "name" && !value.trim()) return;
+    const change = { name: profile.name, phone: profile.phone, [asking!]: value };
+    void action.run(() => authRequest("/api/account", "PATCH", change), {
+      success: "Saved.",
+      onSuccess: () => {
+        setAsking(null);
+        router.refresh();
+      },
+    });
+  };
 
   const upload = async (chosen: File) => {
-    setFailure(null);
+    setPhotoFailure(null);
     setPhotoBusy(true);
     try {
       const body = new FormData();
@@ -44,12 +76,16 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
       const response = await fetch("/api/account/photo", { method: "POST", body });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw { status: response.status, code: data?.error?.code ?? "unknown", message: data?.error?.message ?? "That photo couldn't be saved." };
+        throw {
+          status: response.status,
+          code: data?.error?.code ?? "unknown",
+          message: data?.error?.message ?? "That photo couldn't be saved.",
+        };
       }
       toast.success("Photo saved.");
       router.refresh();
     } catch (error) {
-      setFailure(error as AuthError);
+      setPhotoFailure(error as AuthError);
     } finally {
       setPhotoBusy(false);
     }
@@ -57,25 +93,8 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
 
   return (
     <Panel label="Profile" title="Profile" description="How your team sees you in Fowlex.">
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setFailure(null);
-          setBusy(true);
-          try {
-            await authRequest("/api/account", "PATCH", { name, phone });
-            toast.success("Saved.");
-            router.refresh();
-          } catch (error) {
-            setFailure(error as AuthError);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {failure && !failure.field && <FormAlert title={failure.message} />}
+      <div className="space-y-4">
+        {photoFailure && <FormAlert title={photoFailure.message} />}
         <div className="flex items-center gap-4">
           {profile.photoAt ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -100,7 +119,14 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
                 if (chosen) void upload(chosen);
               }}
             />
-            <Button type="button" size="sm" variant="secondary" loading={photoBusy} onClick={() => file.current?.click()}>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              changes={false}
+              loading={photoBusy}
+              onClick={() => file.current?.click()}
+            >
               <Camera className="size-4" aria-hidden />
               {profile.photoAt ? "Change photo" : "Add a photo"}
             </Button>
@@ -109,6 +135,7 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
                 type="button"
                 size="sm"
                 variant="ghost"
+                changes={false}
                 onClick={async () => {
                   await authRequest("/api/account/photo", "DELETE");
                   router.refresh();
@@ -119,220 +146,329 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
             )}
           </div>
         </div>
-        <Field id="account-name" label="Name" error={fieldError(failure, "name")}>
-          {(a11y) => (
-            <Input {...a11y} autoComplete="name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          )}
-        </Field>
-        <Field id="account-phone" label="Phone" error={fieldError(failure, "phone")}>
-          {(a11y) => (
-            <Input
-              {...a11y}
+        <Answers>
+          <AnswerRow label="Name" value={profile.name} onChange={() => ask("name")} />
+          <AnswerRow label="Phone" value={profile.phone} onChange={() => ask("phone")} />
+        </Answers>
+      </div>
+
+      {asking && (
+        <QuestionSheet
+          title={asking === "name" ? "Change your name" : "Change your phone"}
+          question={asking === "name" ? "What's your name?" : "What's your phone number?"}
+          hint={
+            asking === "name" ? "As your team knows you." : "So your team can call you. Leave it empty to take it off."
+          }
+          onClose={() => setAsking(null)}
+          busy={action.busy}
+          problem={action.failure?.message}
+          save={{ label: "Save", onClick: save, loading: action.busy }}
+        >
+          {asking === "name" ? (
+            <TextStep
+              id="account-name"
+              label="Name"
+              autoComplete="name"
+              maxLength={80}
+              value={value}
+              onChange={(v) => {
+                action.clear();
+                setValue(v);
+              }}
+              onDone={save}
+            />
+          ) : (
+            <TextStep
+              id="account-phone"
+              label="Phone"
               type="tel"
-              autoComplete="tel"
               inputMode="tel"
+              autoComplete="tel"
               placeholder="0803 123 4567"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              value={value}
+              onChange={(v) => {
+                action.clear();
+                setValue(v);
+              }}
+              onDone={save}
+              invalid={action.failure?.field === "phone"}
             />
           )}
-        </Field>
-        <Button type="submit" loading={busy} disabled={!name.trim()}>
-          Save
-        </Button>
-      </form>
+        </QuestionSheet>
+      )}
     </Panel>
   );
 }
 
-/** The email they sign in with: moved only once the code sent to the new address is entered. */
-export function EmailPanel({ profile }: { profile: ProfileData }) {
-  const router = useRouter();
-  const [changing, setChanging] = React.useState(false);
-  const [email, setEmail] = React.useState("");
-  const [sentTo, setSentTo] = React.useState<string | null>(profile.pendingEmail);
-  const [code, setCode] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+const digits = (value: string) => value.replace(/[^\d ]/g, "").slice(0, 7);
 
-  const send = async (to: string) => {
-    setFailure(null);
-    setBusy(true);
-    try {
-      const result = await authRequest<{ sentTo: string }>("/api/account/email", "POST", { email: to });
-      setSentTo(result.sentTo);
-      setChanging(false);
-    } catch (error) {
-      setFailure(error as AuthError);
-    } finally {
-      setBusy(false);
-    }
-  };
+/**
+ * The email they sign in with: a new address, then the code sent there. Nothing moves until the
+ * code is entered; a code already on its way picks up there.
+ */
+export function EmailPanel({ profile }: { profile: ProfileData }) {
+  const [open, setOpen] = React.useState<"email" | "code" | null>(null);
+  const [sentTo, setSentTo] = React.useState<string | null>(profile.pendingEmail);
+  return (
+    <Panel label="Email" title="Email" description="You sign in with it, and Fowlex writes to it.">
+      <div className="space-y-3">
+        <Answers>
+          <AnswerRow label="Email" value={profile.email} onChange={() => setOpen("email")} />
+        </Answers>
+        {sentTo && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-subtle px-4 py-3">
+            <p className="flex items-center gap-2 text-sm text-brand-fg">
+              <Mail className="size-4 shrink-0" aria-hidden />A code is waiting at {sentTo}.
+            </p>
+            <Button size="sm" changes={false} onClick={() => setOpen("code")}>
+              Enter the code
+            </Button>
+          </div>
+        )}
+      </div>
+      {open && (
+        <EmailFlow
+          first={open}
+          sentTo={sentTo}
+          onSent={setSentTo}
+          onClose={() => setOpen(null)}
+          onChanged={() => {
+            setSentTo(null);
+            setOpen(null);
+          }}
+        />
+      )}
+    </Panel>
+  );
+}
+
+function EmailFlow({
+  first,
+  sentTo,
+  onSent,
+  onClose,
+  onChanged,
+}: {
+  first: "email" | "code";
+  sentTo: string | null;
+  onSent: (to: string) => void;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
+  const order = ["email", "code"] as const;
+  const flow = useFlow(order, first);
+  const [email, setEmail] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const action = useAction();
+
+  const send = (to: string) =>
+    void action.run(() => authRequest<{ sentTo: string }>("/api/account/email", "POST", { email: to }), {
+      onSuccess: (result) => {
+        onSent(result.sentTo);
+        flow.go("code");
+      },
+    });
+  const confirm = () =>
+    void action
+      .run(() => authRequest("/api/account/email/confirm", "POST", { code }), {
+        success: `You now sign in with ${sentTo}.`,
+        onSuccess: () => {
+          router.refresh();
+          onChanged();
+        },
+      })
+      .then(() => setCode(""));
 
   return (
-    <Panel
-      label="Email"
-      title="Email"
-      description="You sign in with it, and Fowlex writes to it."
-      actions={
-        !changing &&
-        !sentTo && (
-          <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
-            Change email
-          </Button>
-        )
+    <FlowSheet
+      title="Change your email"
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={order.length}
+      step={flow.at}
+      order={order}
+      bar={
+        <FlowBar
+          onBack={flow.back}
+          busy={action.busy}
+          problem={action.failure?.message}
+          primary={
+            flow.at === "email"
+              ? { label: "Send a code", onClick: () => email.trim() && send(email.trim()), loading: action.busy }
+              : { label: "Change my email", onClick: () => code.trim() && confirm(), loading: action.busy }
+          }
+        />
       }
     >
-      <p className="font-semibold text-fg">{profile.email}</p>
-      {failure && !failure.field && <FormAlert title={failure.message} />}
-      {changing && (
-        <form
-          noValidate
-          className="mt-4 space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send(email);
-          }}
-        >
-          <Field
+      {flow.at === "email" && (
+        <Question title="Your new email?" hint="We'll send a code there. Nothing changes until you enter it.">
+          <TextStep
             id="new-email"
             label="New email"
-            hint="We'll send a code there. Nothing changes until you enter it."
-            error={fieldError(failure, "email")}
-          >
-            {(a11y) => (
-              <Input
-                {...a11y}
-                type="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            )}
-          </Field>
-          <div className="flex gap-2">
-            <Button type="submit" loading={busy} disabled={!email.trim()}>
-              Send a code
-            </Button>
-            <Button variant="ghost" onClick={() => setChanging(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(v) => {
+              action.clear();
+              setEmail(v);
+            }}
+            onDone={() => email.trim() && send(email.trim())}
+            invalid={action.failure?.field === "email"}
+          />
+        </Question>
       )}
-      {sentTo && (
-        <form
-          noValidate
-          className="mt-4 space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setFailure(null);
-            setBusy(true);
-            try {
-              await authRequest("/api/account/email/confirm", "POST", { code });
-              toast.success(`You now sign in with ${sentTo}.`);
-              setSentTo(null);
-              setCode("");
-              router.refresh();
-            } catch (error) {
-              setFailure(error as AuthError);
-              setCode("");
-            } finally {
-              setBusy(false);
-            }
-          }}
+      {flow.at === "code" && (
+        <Question
+          title={`The code sent to ${sentTo}?`}
+          hint="Check that inbox (and its spam). The code works for 30 minutes."
         >
-          <Field
-            id="email-code"
-            label={`Code sent to ${sentTo}`}
-            hint="Check that inbox (and its spam). The code works for 30 minutes."
-            error={fieldError(failure, "code")}
-          >
-            {(a11y) => (
-              <Input
-                {...a11y}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                className="num tracking-[0.3em]"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, "").slice(0, 7))}
-              />
+          <div className="space-y-4">
+            <Field id="email-code" label="The code">
+              {(a11y) => (
+                <Input
+                  {...a11y}
+                  autoFocus
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  aria-invalid={action.failure?.field === "code" || undefined}
+                  className="num h-16 text-3xl tracking-[0.3em] sm:text-3xl"
+                  value={code}
+                  onChange={(e) => {
+                    action.clear();
+                    setCode(digits(e.target.value));
+                  }}
+                />
+              )}
+            </Field>
+            {sentTo && (
+              <Button variant="ghost" changes={false} disabled={action.busy} onClick={() => send(sentTo)}>
+                Send a new code
+              </Button>
             )}
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={busy} disabled={!code.trim()}>
-              Change my email
-            </Button>
-            <Button variant="ghost" onClick={() => void send(sentTo)}>
-              Send a new code
-            </Button>
           </div>
-        </form>
+        </Question>
       )}
-    </Panel>
+    </FlowSheet>
   );
 }
 
-/** Changing the password: the current one first, sign-up's rules and meter; other devices signed out. */
+/** Changing the password: the current one first, then the new one with sign-up's rules and meter. */
 export function PasswordPanel({ avoid }: { avoid: string[] }) {
-  const [current, setCurrent] = React.useState("");
-  const [next, setNext] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
+  const [open, setOpen] = React.useState(false);
   return (
     <Panel
       label="Password"
       title="Password"
       description="Changing it signs you out on every other device, and we email you to say so."
     >
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setFailure(null);
-          setBusy(true);
-          try {
-            await authRequest("/api/account/password", "POST", { current, next });
-            setCurrent("");
-            setNext("");
-            toast.success("Password changed. You're signed out everywhere else.");
-          } catch (error) {
-            setFailure(error as AuthError);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {failure && !failure.field && <FormAlert title={failure.message} />}
-        <Field id="current-password" label="Current password" error={fieldError(failure, "current")}>
-          {(a11y) => (
-            <PasswordInput
-              {...a11y}
-              autoComplete="current-password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field id="new-password" label="New password" error={fieldError(failure, "next")}>
-          {(a11y) => (
-            <PasswordInput
-              {...a11y}
-              autoComplete="new-password"
-              maxLength={PASSWORD_MAX}
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
-            />
-          )}
-        </Field>
-        <PasswordMeter value={next} avoid={avoid} />
-        <Button type="submit" loading={busy} disabled={!current || next.length < PASSWORD_MIN}>
-          Change password
-        </Button>
-      </form>
+      <Button variant="secondary" changes={false} onClick={() => setOpen(true)}>
+        <KeyRound className="size-4" aria-hidden /> Change your password
+      </Button>
+      {open && <PasswordFlow avoid={avoid} onClose={() => setOpen(false)} />}
     </Panel>
+  );
+}
+
+function PasswordFlow({ avoid, onClose }: { avoid: string[]; onClose: () => void }) {
+  const order = ["current", "next"] as const;
+  const flow = useFlow(order);
+  const [current, setCurrent] = React.useState("");
+  const [next, setNext] = React.useState("");
+  const [tried, setTried] = React.useState(false);
+  const action = useAction();
+  const blocker =
+    flow.at === "current"
+      ? current
+        ? undefined
+        : "Type your current password."
+      : next.length < PASSWORD_MIN
+        ? `Use at least ${PASSWORD_MIN} characters.`
+        : undefined;
+
+  const go = () => {
+    setTried(true);
+    if (blocker) return;
+    setTried(false);
+    if (flow.at === "current") return flow.go("next");
+    void action.run(
+      () =>
+        authRequest("/api/account/password", "POST", { current, next }).catch((e) => {
+          // A wrong current password is said on its own question.
+          if ((e as AuthError).field === "current") flow.go("current");
+          throw e;
+        }),
+      { success: "Password changed. You're signed out everywhere else.", onSuccess: onClose },
+    );
+  };
+
+  return (
+    <FlowSheet
+      title="Change your password"
+      onClose={() => !action.busy && onClose()}
+      index={flow.index}
+      count={order.length}
+      step={flow.at}
+      order={order}
+      bar={
+        <FlowBar
+          onBack={flow.back}
+          busy={action.busy}
+          problem={action.failure?.message ?? (tried ? blocker : undefined)}
+          primary={
+            flow.at === "current"
+              ? nextAction(go)
+              : { label: "Change password", onClick: go, loading: action.busy, icon: <KeyRound /> }
+          }
+        />
+      }
+    >
+      {flow.at === "current" && (
+        <Question title="Your current password?" hint="So we know it's you.">
+          <Field id="current-password" label="Current password">
+            {(a11y) => (
+              <PasswordInput
+                {...a11y}
+                autoFocus
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => {
+                  action.clear();
+                  setCurrent(e.target.value);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && go()}
+              />
+            )}
+          </Field>
+        </Question>
+      )}
+      {flow.at === "next" && (
+        <Question
+          title="Your new password?"
+          hint={`At least ${PASSWORD_MIN} characters. A few words together are easy to remember.`}
+        >
+          <div className="space-y-3">
+            <Field id="new-password" label="New password">
+              {(a11y) => (
+                <PasswordInput
+                  {...a11y}
+                  autoFocus
+                  autoComplete="new-password"
+                  maxLength={PASSWORD_MAX}
+                  value={next}
+                  onChange={(e) => {
+                    action.clear();
+                    setNext(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <PasswordMeter value={next} avoid={avoid} />
+          </div>
+        </Question>
+      )}
+    </FlowSheet>
   );
 }
