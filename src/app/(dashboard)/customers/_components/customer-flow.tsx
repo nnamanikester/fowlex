@@ -14,6 +14,7 @@ import {
   TextStep,
   useFlow,
 } from "@/components/flow";
+import type { Prefill } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
@@ -33,7 +34,6 @@ import { formatPhone, normalisePhone } from "@/lib/suppliers/rules";
 import { cn } from "@/lib/utils";
 
 type Step = "name" | "phone";
-const ORDER: readonly Step[] = ["name", "phone"];
 /** The kind of customer chosen last on this phone: the next one is usually the same. */
 const KIND = "fowlex.customer.kind";
 
@@ -58,16 +58,19 @@ export const termsWords = (days: number) =>
  */
 export function CustomerFlow({
   defaultTermsDays,
+  prefill = {},
   onClose,
   onSaved,
 }: {
   /** Settings' days to pay: a new customer's to start with. */
   defaultTermsDays: number;
+  /** Added from a pick step: the name typed there, so it isn't asked again. */
+  prefill?: Prefill;
   onClose: () => void;
   onSaved: (message: string, customer: CustomerView) => void;
 }) {
   const [v, setV] = React.useState<CustomerInput>(() => ({
-    name: "",
+    name: typeof prefill.name === "string" ? prefill.name : "",
     type: kept() ?? "other",
     contactName: "",
     phone: "",
@@ -81,6 +84,9 @@ export function CustomerFlow({
   const [tried, setTried] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // A name given (typed in a pick step) isn't asked again; Back goes to where it was typed.
+  const [askName, setAskName] = React.useState(() => !!validateCustomer(v).name);
+  const ORDER: readonly Step[] = askName ? ["name", "phone"] : ["phone"];
   const flow = useFlow(ORDER);
   const set = <K extends keyof CustomerInput>(k: K, value: CustomerInput[K]) => {
     setFailure(null);
@@ -121,9 +127,16 @@ export function CustomerFlow({
       onSaved(`${saved.name} added.`, saved);
     } catch (e) {
       const problem = asProblem(e);
-      setFailure(problem);
-      if (problem.field === "name") flow.go("name");
-      else if (problem.field && problem.field !== "phone") setMore(true);
+      // No signal: a new customer is saved on Fowlex at once, so whatever asked for it can use it.
+      setFailure(
+        problem.code === "network"
+          ? { ...problem, message: "Adding a customer needs a signal. Try again when you're back online." }
+          : problem,
+      );
+      if (problem.field === "name") {
+        setAskName(true);
+        flow.go("name");
+      } else if (problem.field && problem.field !== "phone") setMore(true);
     } finally {
       setBusy(false);
     }

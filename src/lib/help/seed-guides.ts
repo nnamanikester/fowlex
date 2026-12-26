@@ -427,6 +427,8 @@ When a count found more than the store showed, an owner or manager opens [Invent
 
 **More detail**, under the sentence, has what they supply (like **Day-old chicks**, **Feed** or **Drugs and vaccines**), their **bank account** to pay them through Paystack (choose the bank and type the number; the bank fills in the name), email, contact person, address and notes. You can add these later on their page too.
 
+Spending money and they aren't on the list? On **Who was paid?** (or **Who did you buy it from?**), tap **Add a new supplier** at the end. You add them there, and the spending carries on with them chosen.
+
 ## Buying and paying
 
 1. Open the supplier and tap **Buy from …**.
@@ -490,7 +492,7 @@ Candling, moving and hatch days also show on the [Daily log](/log) when they're 
 1. Open [Sales](/sales) and tap **Sell now**.
 2. If you have birds, eggs or chicks to sell, choose **What are they buying?**
 3. Choose **How many** (or tap a quick amount), then **Next**.
-4. Choose **Who is buying?**: **Someone walking in**, or one of your customers. The one you sold to last is marked **Usually this**.
+4. Choose **Who is buying?**: **Someone walking in**, or one of your customers. The one you sold to last is marked **Usually this**. A regular buyer who isn't saved yet? Tap **Add a new customer** at the end of the list: Fowlex asks their name and phone, then carries on with the sale.
 5. The price comes from their contract or your price list. You're only asked when there's a choice to make. Priced by the kg? Type their weight if you weighed them.
 6. Choose how they pay (see below), check the sentence, and tap **Save**.
 
@@ -521,7 +523,7 @@ The birds come off the batch and the sale is recorded with its invoice.
 ![A new order's last step: one sentence saying the birds, the batch, the customer, the day it goes and the total](/help/shots/new-order.webp)
 
 1. Open [Sales](/sales) and tap **New order**. It asks one question at a time.
-2. Choose **Who is the order for?**, what they're buying, the batch and how many.
+2. Choose **Who is the order for?**, what they're buying, the batch and how many. Not on the list? Type their name in the search, or tap **Add a new customer** at the end: you add them without leaving the order, and it carries on for them.
 3. Choose **When does it go?**: **Today**, **Tomorrow** or another day.
 4. The price comes from their contract or your price list; you're only asked when there's a choice. Check the sentence (it says what they already owe against their limit) and tap **Book the order**.
 5. **More detail** has a delivery charge and notes. Birds from several batches? Tap **Use the full form**.
@@ -575,7 +577,7 @@ On their page, the **Statement** shows what they owed, were billed and paid. Tap
 ## Write a contract
 
 1. Open [Contracts](/contracts) and tap **Write a contract**. It asks one question at a time.
-2. Choose **Who is the contract with?** (from a customer's page, it's them already).
+2. Choose **Who is the contract with?** (from a customer's page, it's them already). No customers yet, or not on the list? Tap **Add a new customer** at the end: Fowlex asks their name and phone, then carries on with the contract for them. **Back** from their name returns to the list.
 3. **What price did you agree?** Your last contract's price is chosen already, marked **Usually this**, and each template is a tap. Or choose **Per kg** or **Per bird** and type it.
 4. **How often do they take birds?**: every week, every two weeks, every month, or when they order.
 5. **For how long?**: 3, 6 or 12 months from today, or **Until another day**.
