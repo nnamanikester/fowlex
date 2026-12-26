@@ -1,7 +1,7 @@
 # Fowlex
 
-The rules for working on Fowlex. How each part works is in `docs/` (see `docs/README.md`); each
-section below ends with its doc.
+The rules for working on Fowlex. How each part works is in `docs/` (see `docs/README.md`); the
+last section names each part's doc.
 
 ## Commits and pull requests
 
@@ -46,8 +46,6 @@ previews never run them (they share dev's database). For production, follow `doc
   filter must pin exact ids.
 - In tests, sign people in with `actor()` (`src/test/actors.ts`).
 
-How it works: `docs/businesses-and-farms.md`.
-
 ## Sign-up and setup
 
 - Save every sign-up and setup answer as it's given (`Onboarding`), so it resumes on any device.
@@ -56,8 +54,6 @@ How it works: `docs/businesses-and-farms.md`.
 - Onboarding motion is CSS only, no animation library: ease-out under 350ms, only transform and
   opacity move, nothing waits for an animation, and `prefers-reduced-motion` turns every movement
   into a short fade.
-
-How it works: `docs/signup-and-setup.md`.
 
 ## Plans and features
 
@@ -71,8 +67,6 @@ How it works: `docs/signup-and-setup.md`.
   (`requireFeatureOrPaused`, `<RequireFeature whilePaused>`).
 - With no plans in the database everything is allowed; a test about plans makes its own with
   `createPlan()`.
-
-How it works: `docs/plans-and-features.md`.
 
 ## Billing
 
@@ -93,8 +87,6 @@ How it works: `docs/plans-and-features.md`.
 - Every model with `businessId` is on `DELETED_COLLECTIONS` or `KEPT_ON_DELETION` (a test fails
   otherwise). Nothing is deleted until staff confirm in the console.
 - Staff changes in the console take a reason and are audited.
-
-How it works: `docs/billing.md`.
 
 ## Wallets and ledger
 
@@ -118,8 +110,6 @@ How it works: `docs/billing.md`.
 - Keep Fowlex's charges at ₦0 until money flows through wallets (5.6–5.8).
 - Tests fund a wallet with `fundWallet()` (`src/test/money.ts`).
 
-How it works: `docs/wallets.md`.
-
 ## Help and support
 
 - Help Markdown is drawn with React: no HTML ever reaches the page; links and pictures are https or
@@ -128,15 +118,11 @@ How it works: `docs/wallets.md`.
   seeds never overwrite a guide staff changed.
 - A new main page gets its `PageHeader help` and a guide that lists it (a test walks the nav).
 
-How it works: `docs/help-and-support.md`.
-
 ## Every day on Fowlex
 
 - Reminders go only as phone notifications, never email; the week's summary is the one email.
 - Send every notification through `notify()` (it honours choices and quiet hours); tests swap the
   sender with `setPushSender`. Claim each reminder once with `ReminderSent`.
-
-How it works: `docs/engagement.md`.
 
 ## Rate limits
 
@@ -145,14 +131,10 @@ How it works: `docs/engagement.md`.
 - Over the limit is a calm 429: in `apiRoute`/`adminRoute` throw `RateLimited`; elsewhere use
   `refusal429`; public pages use `pageWait` and `BusyPage`.
 
-How it works: `docs/rate-limits.md`.
-
 ## Errors and uptime
 
 - Every Sentry event passes `scrubEvent`; never put personal data in an error's message.
 - Sentry loads only when its DSN is set.
-
-How it works: `docs/errors-and-uptime.md`, `docs/operations.md`.
 
 ## Signing in and accounts
 
@@ -165,8 +147,6 @@ How it works: `docs/errors-and-uptime.md`, `docs/operations.md`.
 - Password resets and invite accepts go through two-step; wrong codes count with wrong passwords.
 - A console password is never reset by email.
 
-How it works: `docs/auth.md`.
-
 ## Security
 
 - Every response carries `securityHeaders()` (`src/lib/security/headers.ts`). A new outside origin
@@ -175,15 +155,11 @@ How it works: `docs/auth.md`.
   make real ones with `realFile()` (`src/test/files.ts`).
 - The proxy refuses a change whose `Origin` isn't its own host.
 
-How it works: `docs/security.md`, `docs/security-review.md`.
-
 ## Copy
 
 - Never write Nigeria into copy, on the site or in the app: no "Nigerian farms", "made for here",
   "Lagos" or the like. Name the country only where it's legal or factual: company registration,
   currency, phone format, the states list.
-
-How the site's copy reads: `docs/marketing-site.md`.
 
 ## Marketing site
 
@@ -201,8 +177,6 @@ How the site's copy reads: `docs/marketing-site.md`.
   product today; outside figures only with their source and date linked.
 - A legal file's `Version:` line must equal `TERMS_VERSION`/`PRIVACY_VERSION`.
 
-How it works: `docs/marketing-site.md`, `docs/marketing-motion.md`.
-
 ## Speed with many businesses
 
 - Every index on a business-level model starts with `businessId`, on a farm-level one with
@@ -210,4 +184,22 @@ How it works: `docs/marketing-site.md`, `docs/marketing-motion.md`.
   never indexed alone.
 - The Overview and every list's service stay under a second in `src/lib/load.test.ts`.
 
-How it works: `docs/speed.md`.
+## Where each part is documented
+
+- Businesses and farms: `docs/businesses-and-farms.md`
+- Sign-up and setup: `docs/signup-and-setup.md`
+- Plans and features: `docs/plans-and-features.md`
+- Billing: `docs/billing.md`
+- Wallets and ledger: `docs/wallets.md`
+- Stock and counting: `docs/stock-and-counting.md`
+- Guided flows: `docs/flows.md`
+- Help and support: `docs/help-and-support.md`
+- Every day on Fowlex: `docs/engagement.md`
+- Rate limits: `docs/rate-limits.md`
+- Errors and uptime: `docs/errors-and-uptime.md`, `docs/operations.md`
+- Signing in and accounts: `docs/auth.md`
+- Security: `docs/security.md`, `docs/security-review.md`
+- Marketing site and its copy: `docs/marketing-site.md`, `docs/marketing-motion.md`
+- Speed with many businesses: `docs/speed.md`
+- Data migrations and restoring: `docs/migration.md`, `docs/restore.md`
+- The admin console: `docs/admin-console.md`
