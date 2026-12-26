@@ -102,7 +102,7 @@ const schema = new Schema(
       default: [],
     },
     /**
-     * What a business may withdraw, per country and currency (src/lib/wallets/withdrawals.ts): at
+     * What a business may withdraw, per country and currency (src/lib/wallets/withdrawals): at
      * least, at most at once and in a day, the amount above which Fowlex reviews it, and how many in
      * an hour before the rest pause for review. Unset fields take the country's defaults
      * (src/lib/money/countries.ts). Changed on the console's Withdrawals page, audited.

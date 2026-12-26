@@ -3,7 +3,7 @@ import { type InferSchemaType, model, models, Schema, type Model, type Types } f
 import { type BusinessBase, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 
 /**
- * Where a withdrawal is (src/lib/wallets/withdrawals.ts). Its money is held on the wallet from the
+ * Where a withdrawal is (src/lib/wallets/withdrawals). Its money is held on the wallet from the
  * moment it's asked for, whatever it waits for:
  * - approval: a second owner must approve it (above the business's two-person amount), for 24 hours;
  * - review: Fowlex's staff must look at it first (`reviewReasons`);

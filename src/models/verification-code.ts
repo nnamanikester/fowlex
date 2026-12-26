@@ -6,7 +6,7 @@ export const CODE_PURPOSES = ["withdraw", "approve", "bank", "pin", "settings"] 
 export type CodePurpose = (typeof CODE_PURPOSES)[number];
 
 /**
- * A two-step code sent to someone (src/lib/wallets/security.ts): six digits by email, for one
+ * A two-step code sent to someone (src/lib/wallets/security): six digits by email, for one
  * thing (`purpose`) one membership (`userId`) is doing. Only its SHA-256 is stored; it works once,
  * for 10 minutes, and five wrong tries spend it. `usedFor` is the request it was used for, so the
  * same request sent twice (a double tap) isn't refused for reusing it.
