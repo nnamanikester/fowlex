@@ -16,6 +16,7 @@ import {
   nextAction,
   PickStep,
   Question,
+  useAdded,
   useFlow,
 } from "@/components/flow";
 import { Stagger } from "@/components/onboarding/motion";
@@ -60,7 +61,7 @@ const oftenWords = (every: DeliveryEvery) => DELIVERY_LABELS[every].toLowerCase(
  * Changing a contract already written, ending or deleting one is the full form (`contract-sheet.tsx`).
  */
 export function ContractFlow({
-  customers,
+  customers: given,
   customerId,
   templates,
   usual = null,
@@ -78,6 +79,8 @@ export function ContractFlow({
   onClose: () => void;
   onSaved: (message: string, contract: ContractView) => void;
 }) {
+  // A customer added from the first question is chosen at once.
+  const [customers, keepAdded] = useAdded(given);
   const known = customers.find((c) => c.id === customerId);
   const [v, setV] = React.useState<ContractInput>(() => ({
     customerId: customerId ?? "",
@@ -256,6 +259,14 @@ export function ContractFlow({
               const c = customers.find((x) => x.id === id);
               setV((d) => ({ ...d, customerId: id, termsDays: c?.termsDays ?? d.termsDays }));
               go("price");
+            }}
+            add={{
+              kind: "customer",
+              onAdded: (c) => {
+                keepAdded({ id: c.id, name: c.name, termsDays: c.termsDays });
+                setV((d) => ({ ...d, customerId: c.id, termsDays: c.termsDays }));
+                go("price");
+              },
             }}
           />
         </Question>

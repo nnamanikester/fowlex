@@ -83,11 +83,9 @@ export function OrdersList({
         .filter((o) => show === "all" || (show === "pending" ? o.status === "pending" : o.status !== "pending"))
         .filter((o) => !farm || (o.farmIds ?? []).includes(farm))
     : orders;
-  const reason = !customers.length
-    ? "Add a customer first."
-    : !batches.length && !eggTrays && !chicksInStock
-      ? "There's nothing to sell: no birds, eggs or day-old chicks."
-      : "";
+  // With no customers saved, the order's first question adds one.
+  const reason =
+    !batches.length && !eggTrays && !chicksInStock ? "There's nothing to sell: no birds, eggs or day-old chicks." : "";
   const add = canWrite ? (
     <Button size="sm" disabled={!!reason} reason={reason} onClick={() => setOpen("new")}>
       <Plus /> New order

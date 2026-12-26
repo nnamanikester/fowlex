@@ -13,6 +13,8 @@ export const suppliers: GuideInput = {
 
 **More detail**, under the sentence, has what they supply (like **Day-old chicks**, **Feed** or **Drugs and vaccines**), their **bank account** to pay them through Paystack (choose the bank and type the number; the bank fills in the name), email, contact person, address and notes. You can add these later on their page too.
 
+Spending money and they aren't on the list? On **Who was paid?** (or **Who did you buy it from?**), tap **Add a new supplier** at the end. You add them there, and the spending carries on with them chosen.
+
 ## Buying and paying
 
 1. Open the supplier and tap **Buy from …**.
