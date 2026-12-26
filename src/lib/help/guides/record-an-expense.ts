@@ -18,6 +18,8 @@ export const recordAnExpense: GuideInput = {
 
 Tick **Repeats every month** for rent or salaries that come every month.
 
+You don't have to go to Expenses first. On a batch's **Costs**, tap **Record an expense**: it's for that batch already. Or search for **Record an expense** from any page. Either way you're back where you were once it's saved.
+
 ## Approvals
 
 Expenses above your approval limit wait under **Waiting for your approval** until an owner taps **Approve**.
