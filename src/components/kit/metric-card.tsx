@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from "lucide-react";
 
 import { Sparkline } from "./sparkline";
-import { FIGURE_TYPE } from "./stat-card";
+import { FIGURE_TYPE, figureStyle } from "./stat-card";
 import { cn } from "@/lib/utils";
 
 /**
@@ -84,6 +84,7 @@ export function MetricCard({
           FIGURE_TYPE.metric,
           dense && cn("max-sm:mt-1.5", FIGURE_TYPE.dense),
         )}
+        style={figureStyle(value)}
       >
         {value}
       </p>
