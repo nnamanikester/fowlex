@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { countDayOf } from "@/lib/inventory/counts";
+import { checkMarginOf } from "@/lib/inventory/store-check";
 import { COUNTED_CATEGORIES, USE_OF } from "@/lib/inventory/rules";
 import { loadItems, requestToday } from "@/lib/page-data";
 import { FarmFirst } from "@/components/choose-farm";
@@ -41,7 +42,11 @@ async function Count({ searchParams }: Pick<PageProps<"/inventory/count">, "sear
   // What's counted, not measured (Phase 14): feed, shavings, charcoal and the like, and any the farm
   // logs every day too (a count then corrects the difference). Drugs and vaccines are counted on
   // their own page; eggs and chicks come and go by themselves.
-  const [all, countDay] = await Promise.all([loadItems(user.farmId), countDayOf(user.farmId)]);
+  const [all, countDay, checkMargin] = await Promise.all([
+    loadItems(user.farmId),
+    countDayOf(user.farmId),
+    user.role === "owner" ? checkMarginOf(user.farmId) : Promise.resolve(null),
+  ]);
   const items = all
     .filter((i) => !i.archived && USE_OF[i.category] === "counted")
     // Feed first, then shavings, disinfectant, fuel…: the order people walk the store.
@@ -50,7 +55,13 @@ async function Count({ searchParams }: Pick<PageProps<"/inventory/count">, "sear
   return (
     <OnFarm farmId={user.farmId}>
       <FarmTabs farms={farms} current={user.farmId} what="store" />
-      <StoreCount items={items} today={today} canCheck={can(user.role, "inventory.write")} countDay={countDay} />
+      <StoreCount
+        items={items}
+        today={today}
+        canCheck={can(user.role, "inventory.write")}
+        countDay={countDay}
+        checkMargin={checkMargin}
+      />
     </OnFarm>
   );
 }

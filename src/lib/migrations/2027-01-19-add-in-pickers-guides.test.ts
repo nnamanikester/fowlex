@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { helpGuidesMigration } from "./2026-12-28-help-guides";
-import { addInPickersGuidesMigration } from "./2027-01-18-add-in-pickers-guides";
+import { addInPickersGuidesMigration } from "./2027-01-19-add-in-pickers-guides";
 import { MIGRATIONS } from "./index";
 import { HelpArticleModel } from "@/models/help-article";
 import { setupTestDb } from "@/test/db";
@@ -11,9 +11,9 @@ setupTestDb();
 const run = (dryRun = false) => addInPickersGuidesMigration.up({ dryRun, log: () => {} });
 
 describe("migration: adding from a pick, in the guides", () => {
-  it("runs after the batch feed guide", () => {
+  it("runs after the store check guides", () => {
     const ids = MIGRATIONS.map((m) => m.id);
-    expect(ids.indexOf("2027-01-18-add-in-pickers-guides")).toBe(ids.indexOf("2027-01-17-batch-feed-guides") + 1);
+    expect(ids.indexOf("2027-01-19-add-in-pickers-guides")).toBe(ids.indexOf("2027-01-18-store-check-guides") + 1);
   });
 
   it("refreshes the guides once, unless staff edited them", async () => {

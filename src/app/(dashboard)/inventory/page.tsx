@@ -7,8 +7,10 @@ import { InventoryAnalyticsView } from "./_components/inventory-analytics";
 import { InventoryTabs } from "./_components/inventory-tabs";
 import { UsedNotBought } from "./_components/used-not-bought";
 import { CountsToCheck } from "./_components/counts-to-check";
+import { StoreChecks } from "./_components/store-checks";
 import { LinkButton } from "@/components/ui/button";
 import { waitingCounts } from "@/lib/inventory/counts";
+import { openStoreChecks } from "@/lib/inventory/store-check";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
 import { PageHeader } from "@/components/kit";
 import { readRange } from "@/lib/analytics/period";
@@ -58,17 +60,23 @@ async function Inventory({ searchParams }: Pick<PageProps<"/inventory">, "search
     const ask = pageOfQuery(query, { key, size: COUNTS_PAGE });
     return can(user.role, "inventory.write") ? await waitingCounts(farmId, ask) : pagedOf([], 0, ask);
   };
+  // More gone than the birds could use (Phase 14.5): an owner says whether it was eaten or lost.
+  const checksOf = async (farmId: string) => (user.role === "owner" ? await openStoreChecks(farmId) : []);
   const counts =
     query.view === "stock" && signedIn.allFarms ? (
       await Promise.all(
         farms.map(async (f) => (
           <OnFarm key={f.id} farmId={f.id}>
+            <StoreChecks checks={await checksOf(f.id)} />
             <CountsToCheck counts={await countsOf(f.id, `counts-${f.id}`)} param={`counts-${f.id}`} today={now} />
           </OnFarm>
         )),
       )
     ) : (
-      <CountsToCheck counts={await countsOf(user.farmId, "counts")} today={now} />
+      <>
+        <StoreChecks checks={await checksOf(user.farmId)} />
+        <CountsToCheck counts={await countsOf(user.farmId, "counts")} today={now} />
+      </>
     );
   const tabs = (current: "analytics" | "stock") => (
     <div className="mb-4 space-y-4">

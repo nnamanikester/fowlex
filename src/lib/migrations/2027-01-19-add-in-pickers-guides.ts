@@ -11,7 +11,7 @@ const SLUGS = ["sell-now", "take-orders", "customers-and-contracts", "suppliers"
  * `updatedBy`) is refreshed.
  */
 export const addInPickersGuidesMigration: Migration = {
-  id: "2027-01-18-add-in-pickers-guides",
+  id: "2027-01-19-add-in-pickers-guides",
   description: "Refresh the selling, contract and supplier guides for adding from a pick, unless staff edited them",
   async up({ dryRun, log }) {
     let refreshed = 0;
