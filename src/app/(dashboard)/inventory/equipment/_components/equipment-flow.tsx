@@ -18,6 +18,7 @@ import {
   PickStep,
   Question,
   useFlow,
+  useAdded,
 } from "@/components/flow";
 import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,8 @@ export function EquipmentFlow({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const open = suppliers.filter((s) => !s.archived);
+  // A supplier added from "Who did you buy it from?" is chosen at once.
+  const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const [kind, setKind] = React.useState<AssetKind | null>(null);
   const [name, setName] = React.useState("");
   const [costKobo, setCostKobo] = React.useState<number | null>(null);
@@ -291,6 +293,14 @@ export function EquipmentFlow({
             onPick={(id) => {
               setSupplierId(id);
               go("paid");
+            }}
+            add={{
+              kind: "supplier",
+              onAdded: (s) => {
+                keepAdded(s);
+                setSupplierId(s.id);
+                go("paid");
+              },
             }}
           />
         </Question>

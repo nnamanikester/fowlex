@@ -22,7 +22,7 @@ On their page, the **Statement** shows what they owed, were billed and paid. Tap
 ## Write a contract
 
 1. Open [Contracts](/contracts) and tap **Write a contract**. It asks one question at a time.
-2. Choose **Who is the contract with?** (from a customer's page, it's them already).
+2. Choose **Who is the contract with?** (from a customer's page, it's them already). No customers yet, or not on the list? Tap **Add a new customer** at the end: Fowlex asks their name and phone, then carries on with the contract for them. **Back** from their name returns to the list.
 3. **What price did you agree?** Your last contract's price is chosen already, marked **Usually this**, and each template is a tap. Or choose **Per kg** or **Per bird** and type it.
 4. **How often do they take birds?**: every week, every two weeks, every month, or when they order.
 5. **For how long?**: 3, 6 or 12 months from today, or **Until another day**.

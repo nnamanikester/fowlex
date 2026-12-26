@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ContractsBoard } from "./contracts-board";
 import { TemplatesPanel } from "./templates-panel";
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 import { periodRange } from "@/lib/analytics/period";
 import type { ContractAnalytics, ContractRow } from "@/lib/contracts/analytics";
 import type { Fulfilment } from "@/lib/contracts/fulfilment";
@@ -169,6 +173,14 @@ describe("the contract list", () => {
   it("asks for the first contract when there are none", () => {
     show({ list: { rows: [], total: 0, page: 1, size: 50 }, count: 0 });
     expect(screen.getByText("No contracts yet")).toBeTruthy();
+  });
+
+  it("lets a contract be written with no customers yet: its first question adds one", () => {
+    show({ list: { rows: [], total: 0, page: 1, size: 50 }, count: 0, canWrite: true });
+    const write = screen.getAllByRole("button", { name: /Write a contract/ })[0];
+    expect(write.hasAttribute("disabled") || write.getAttribute("aria-disabled") === "true").toBe(false);
+    fireEvent.click(write);
+    expect(screen.getByRole("heading", { name: "Who is the contract with?" })).toBeTruthy();
   });
 });
 
