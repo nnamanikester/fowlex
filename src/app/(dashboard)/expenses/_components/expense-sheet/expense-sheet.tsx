@@ -15,6 +15,7 @@ import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
+import { expenseStep, stepOnPhone } from "@/lib/expenses/offline";
 import { PAY_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/expenses/rules";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import type { ExpenseView } from "@/lib/expenses/service";
@@ -122,13 +123,20 @@ export function ExpenseSheet({
   const approved = current.approval === "approved";
   const owed =
     current.approval !== "rejected" && (current.paymentStatus === "unpaid" || current.paymentStatus === "failed");
-  const decide = (path: "approve" | "reject", body?: unknown) =>
-    action.run(() => apiRequest<ExpenseView>(`/api/expenses/${current.id}/${path}`, "POST", body), {
+  const decide = (path: "approve" | "reject", body?: Record<string, unknown>) =>
+    action.run(() => expenseStep(current, path, body), {
       key: path,
-      success: path === "approve" ? `${current.number} approved.` : `${current.number} rejected.`,
-      onSuccess: (saved) => {
-        setCurrent(saved);
+      success: (sent) =>
+        sent.queued
+          ? stepOnPhone(current, path)
+          : path === "approve"
+            ? `${current.number} approved.`
+            : `${current.number} rejected.`,
+      onSuccess: (sent) => {
         setRejecting(false);
+        // Kept on the phone: it shows as decided once it's sent.
+        if (sent.queued) return onClose();
+        setCurrent(sent.result);
         router.refresh();
       },
     });
@@ -350,6 +358,10 @@ export function ExpenseSheet({
           onClose={() => setMarking(false)}
           onSaved={(saved) => {
             setMarking(false);
+            if (!saved) {
+              toast.success(stepOnPhone(current, "paid"));
+              return onClose();
+            }
             setCurrent(saved);
             toast.success(`${saved.number} marked paid.`);
             router.refresh();

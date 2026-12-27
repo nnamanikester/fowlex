@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ServerPager } from "@/components/tables/server-pager";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
+import { refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { formatNaira } from "@/lib/money";
 import type { RecurringPage, RecurringView } from "@/lib/recurring/service";
@@ -129,13 +130,23 @@ function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () =
   const [dayOfMonth, setDayOfMonth] = React.useState(repeat.dayOfMonth);
   const action = useAction();
   const save = (change: Record<string, unknown>, message: string) =>
-    void action.run(() => apiRequest(`/api/recurring/${repeat.id}`, "PATCH", change), {
-      success: message,
-      onSuccess: () => {
-        router.refresh();
-        onClose();
+    void action.run(
+      // Saved on the phone first: with no signal it's kept and sent once.
+      () =>
+        sendOrKeep(`/api/recurring/${repeat.id}`, change, {
+          requestId: crypto.randomUUID(),
+          label: `Monthly ${repeat.description || "repeat"}, changed`,
+          method: "PATCH",
+        }),
+      {
+        success: (sent) =>
+          sent.queued ? `${message.replace(/\.$/, "")} on this phone. It sends by itself when you're online.` : message,
+        onSuccess: () => {
+          refreshWhenOnline(router);
+          onClose();
+        },
       },
-    });
+    );
   const note = "Changes apply from the next one.";
 
   if (asking)

@@ -36,3 +36,6 @@ export const newRequestId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+/** Paying through Paystack with no signal: it can't wait on a phone, so it's saved as owed instead. */
+export const PAYSTACK_NEEDS_SIGNAL = "Needs a signal. Choose Still owed now, and pay once you're back online.";

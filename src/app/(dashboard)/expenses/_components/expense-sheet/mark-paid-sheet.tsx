@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { expenseStep } from "@/lib/expenses/offline";
 import type { ExpenseView } from "@/lib/expenses/service";
 import { formatNaira } from "@/lib/money";
 
@@ -18,7 +19,8 @@ export function MarkPaidSheet({
 }: {
   expense: ExpenseView;
   onClose: () => void;
-  onSaved: (expense: ExpenseView) => void;
+  /** The expense as saved, or null when it was kept on the phone to send later. */
+  onSaved: (expense: ExpenseView | null) => void;
 }) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
   const [method, setMethod] = React.useState<"cash" | "transfer" | "pos">("cash");
@@ -40,7 +42,9 @@ export function MarkPaidSheet({
             setBusy(true);
             setProblem(null);
             try {
-              onSaved(await apiRequest<ExpenseView>(`/api/expenses/${expense.id}/paid`, "POST", { method, paidOn }));
+              // With no signal it's kept on the phone and handed back as nothing to show yet.
+              const sent = await expenseStep(expense, "paid", { method, paidOn });
+              onSaved(sent.queued ? null : sent.result);
             } catch (e) {
               setProblem(e as AuthError);
             } finally {

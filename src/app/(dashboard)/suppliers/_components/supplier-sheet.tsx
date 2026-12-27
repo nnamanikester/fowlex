@@ -10,11 +10,16 @@ import { ConfirmDialog } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
-import { apiRequest } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { useAction } from "@/lib/use-action";
 import { formatPhone, SUPPLIES, SUPPLY_LABELS, type SupplierInput, validateSupplier } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
+
+const newRequestId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
  * Changes a supplier already saved (the full form, for fixing things), archives or deletes one. A
@@ -64,24 +69,32 @@ export function SupplierSheet({
       document.getElementById(Object.keys(errors)[0] ?? "accountNumber")?.focus();
       return;
     }
+    const was = { ...supplier, ...v } as SupplierView;
     await action.run(
+      // Saved on the phone first: with no signal it's kept and sent once, from the version it opened at.
       () =>
-        apiRequest<SupplierView>(`/api/suppliers/${supplier.id}`, "PATCH", {
-          ...v,
-          ...extra,
-          version: supplier.version,
-        }),
+        sendOrKeep<SupplierView>(
+          `/api/suppliers/${supplier.id}`,
+          { ...v, ...extra },
+          {
+            requestId: newRequestId(),
+            label: `${v.name || supplier.name}, changed`,
+            method: "PATCH",
+            version: supplier.version,
+          },
+        ),
       {
         key: extra.archived !== undefined ? "archive" : "save",
-        onSuccess: (saved) =>
-          onSaved(
+        onSuccess: (sent) => {
+          const saved = sent.queued ? was : sent.result;
+          const said =
             extra.archived !== undefined
               ? extra.archived
-                ? `${saved.name} archived.`
-                : `${saved.name} is back.`
-              : `${saved.name} saved.`,
-            saved,
-          ),
+                ? `${saved.name} archived`
+                : `${saved.name} is back`
+              : `${saved.name} saved`;
+          onSaved(sent.queued ? `${said} on this phone. It sends by itself when you're online.` : `${said}.`, saved);
+        },
       },
     );
   };
@@ -245,8 +258,17 @@ export function SupplierSheet({
         description="They leave your suppliers. Their history stays in the audit log."
         confirmLabel="Delete supplier"
         onConfirm={async () => {
-          await apiRequest(`/api/suppliers/${supplier.id}`, "DELETE");
-          onSaved(`${supplier.name} deleted.`, supplier);
+          const sent = await sendOrKeep(
+            `/api/suppliers/${supplier.id}`,
+            {},
+            { requestId: newRequestId(), label: `${supplier.name}, deleted`, method: "DELETE" },
+          );
+          onSaved(
+            sent.queued
+              ? `${supplier.name} deleted on this phone. It sends by itself when you're online.`
+              : `${supplier.name} deleted.`,
+            supplier,
+          );
         }}
       />
     </>

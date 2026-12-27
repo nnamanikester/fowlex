@@ -150,6 +150,28 @@ its banners are gone; the header counts what's waiting and the done screen says 
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+## Spending: expenses, purchases and suppliers (18.7)
+
+- **Money spent, owed or bought saves offline**, in Spend money and the full form. A purchase's lines
+  raise stock once it lands (the server makes it once by its `requestId`). A supplier or an item added
+  in the same flow goes first (`after`).
+- **The receipt photo is kept with it.** It's saved on the phone (`files`) and uploaded just before its
+  expense, into `receipt`, now or when the signal is back: never dropped. The done screen says "The
+  receipt photo is kept with it" and turns to "Sent" once it has gone (`FlowDone`'s `requestId`).
+- **Its number comes from the server.** Until then the expenses list shows it above the rest as
+  "Expense (number when it sends)", with its amount and "On this phone" (`WaitingExpenses`,
+  `expensesOnPhone` in `src/lib/expenses/on-phone.ts`).
+- **Approving, turning down and marking paid** (cash, the farm's own transfer, POS) are kept and sent once
+  (`expenseStep`, `src/lib/expenses/offline.ts`). An approval or a rejection carries when it was decided
+  (`decidedAt`), so it lands with who decided and then, not when it arrived; a moment ahead of the
+  server's clock or over 30 days old isn't trusted, and it's now.
+- **Paying through Paystack needs a signal.** Offline, Pay now with Paystack is disabled and says
+  "Needs a signal. Choose Still owed now, and pay once you're back online."; the expense is saved as
+  owed and paid from its sheet once online.
+- **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
+  opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
+  too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
