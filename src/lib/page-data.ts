@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 
@@ -26,10 +27,13 @@ import { listTeam } from "@/lib/users/service";
 import { entitlementsOf, workOutEntitlements } from "@/lib/plans/entitlements";
 
 /**
- * What pages read, private-cached in production like the signed-in user (see getCurrentUser): one
- * database read per request instead of one per render pass, and instant moves back to a page in
- * the browser for 30 s. After a change, router.refresh() fetches fresh data from the server, which
- * never stores it. Development reads fresh every time.
+ * What pages read. Each loader is wrapped in React's cache(), so every part of a page that asks for
+ * the same thing in one request (the farm's batches, its stock) reads it once, in development and
+ * production alike: a part owns its data, and sharing it costs nothing (docs/parts.md). On top, in
+ * production, they're private-cached like the signed-in user (see getCurrentUser): one database
+ * read per request instead of one per render pass, and instant moves back to a page in the browser
+ * for 30 s. After a change, router.refresh() fetches fresh data from the server, which never stores
+ * it. Development reads fresh on every request.
  */
 const PRODUCTION = process.env.NODE_ENV === "production";
 
@@ -75,9 +79,9 @@ async function summariesCached(farmId: string) {
   return batchSummaries(farmId);
 }
 
-export const loadBatches = PRODUCTION ? batchesCached : (farmId: string) => listBatches(farmId);
-export const loadBatch = PRODUCTION ? batchCached : (farmId: string, id: string) => getBatch(farmId, id);
-export const loadBatchSummaries = PRODUCTION ? summariesCached : (farmId: string) => batchSummaries(farmId);
+export const loadBatches = cache(PRODUCTION ? batchesCached : (farmId: string) => listBatches(farmId));
+export const loadBatch = cache(PRODUCTION ? batchCached : (farmId: string, id: string) => getBatch(farmId, id));
+export const loadBatchSummaries = cache(PRODUCTION ? summariesCached : (farmId: string) => batchSummaries(farmId));
 async function logsCached(farmId: string, batchId: string) {
   "use cache: private";
   cacheLife("session");
@@ -90,7 +94,9 @@ async function healthCached(farmId: string, batchId: string) {
   return listHealth(farmId, batchId);
 }
 
-export const loadHealth = PRODUCTION ? healthCached : (farmId: string, batchId: string) => listHealth(farmId, batchId);
+export const loadHealth = cache(
+  PRODUCTION ? healthCached : (farmId: string, batchId: string) => listHealth(farmId, batchId),
+);
 async function itemsCached(farmId: string) {
   "use cache: private";
   cacheLife("session");
@@ -103,16 +109,16 @@ async function movementsCached(farmId: string, itemId: string) {
   return listMovements(farmId, itemId);
 }
 
-export const loadMovements = PRODUCTION
-  ? movementsCached
-  : (farmId: string, itemId: string) => listMovements(farmId, itemId);
+export const loadMovements = cache(
+  PRODUCTION ? movementsCached : (farmId: string, itemId: string) => listMovements(farmId, itemId),
+);
 async function suppliersCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
   return listSuppliers(businessId);
 }
 
-export const loadSuppliers = PRODUCTION ? suppliersCached : (businessId: string) => listSuppliers(businessId);
+export const loadSuppliers = cache(PRODUCTION ? suppliersCached : (businessId: string) => listSuppliers(businessId));
 
 async function balancesCached(businessId: string) {
   "use cache: private";
@@ -122,8 +128,10 @@ async function balancesCached(businessId: string) {
 }
 
 /** What each supplier is owed, by supplier id. */
-export const loadSupplierBalances = async (businessId: string) =>
-  new Map(PRODUCTION ? await balancesCached(businessId) : await supplierBalances(businessId));
+export const loadSupplierBalances = cache(
+  async (businessId: string) =>
+    new Map(PRODUCTION ? await balancesCached(businessId) : await supplierBalances(businessId)),
+);
 async function assetsCached(businessId: string, page: number) {
   "use cache: private";
   cacheLife("session");
@@ -131,16 +139,18 @@ async function assetsCached(businessId: string, page: number) {
 }
 
 /** A page of the equipment list, newest first, with what it all comes to. */
-export const loadAssets = PRODUCTION
-  ? assetsCached
-  : (businessId: string, page: number) => pageAssets(businessId, { page, size: ASSETS_A_PAGE });
+export const loadAssets = cache(
+  PRODUCTION
+    ? assetsCached
+    : (businessId: string, page: number) => pageAssets(businessId, { page, size: ASSETS_A_PAGE }),
+);
 async function categoriesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
   return listCategories(businessId);
 }
 
-export const loadCategories = PRODUCTION ? categoriesCached : (businessId: string) => listCategories(businessId);
+export const loadCategories = cache(PRODUCTION ? categoriesCached : (businessId: string) => listCategories(businessId));
 async function recurringCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
@@ -148,33 +158,35 @@ async function recurringCached(businessId: string) {
 }
 
 /** The first page of the monthly repeats (the panel pages on from there), with what they come to a month. */
-export const loadRecurring = PRODUCTION
-  ? recurringCached
-  : (businessId: string) => listRecurring(businessId, { page: 1, size: REPEATS_A_PAGE });
+export const loadRecurring = cache(
+  PRODUCTION ? recurringCached : (businessId: string) => listRecurring(businessId, { page: 1, size: REPEATS_A_PAGE }),
+);
 async function costsCached(businessId: string, farmId: string, batchId: string) {
   "use cache: private";
   cacheLife("session");
   return batchCosts({ businessId, farmId }, batchId);
 }
 
-export const loadBatchCosts = PRODUCTION
-  ? costsCached
-  : (businessId: string, farmId: string, batchId: string) => batchCosts({ businessId, farmId }, batchId);
+export const loadBatchCosts = cache(
+  PRODUCTION
+    ? costsCached
+    : (businessId: string, farmId: string, batchId: string) => batchCosts({ businessId, farmId }, batchId),
+);
 async function employeesCached(businessId: string) {
   "use cache: private";
   cacheLife("session");
   return listEmployees(businessId);
 }
 
-export const loadEmployees = PRODUCTION ? employeesCached : (businessId: string) => listEmployees(businessId);
-export const loadItems = PRODUCTION ? itemsCached : (farmId: string) => listItems(farmId);
-export const loadLogs = PRODUCTION ? logsCached : (farmId: string, batchId: string) => listLogs(farmId, batchId);
-export const loadHouses: typeof listHouses = PRODUCTION ? housesCached : listHouses;
-export const loadSettings: typeof readSettings = PRODUCTION ? settingsCached : readSettings;
-export const loadTeam: typeof listTeam = PRODUCTION ? teamCached : listTeam;
-export const loadAudit: (actor: CurrentUser) => ReturnType<typeof listAudit> = PRODUCTION
-  ? auditCached
-  : (actor) => listAudit(actor);
+export const loadEmployees = cache(PRODUCTION ? employeesCached : (businessId: string) => listEmployees(businessId));
+export const loadItems = cache(PRODUCTION ? itemsCached : (farmId: string) => listItems(farmId));
+export const loadLogs = cache(PRODUCTION ? logsCached : (farmId: string, batchId: string) => listLogs(farmId, batchId));
+export const loadHouses: typeof listHouses = cache(PRODUCTION ? housesCached : listHouses);
+export const loadSettings: typeof readSettings = cache(PRODUCTION ? settingsCached : readSettings);
+export const loadTeam: typeof listTeam = cache(PRODUCTION ? teamCached : listTeam);
+export const loadAudit: (actor: CurrentUser) => ReturnType<typeof listAudit> = cache(
+  PRODUCTION ? auditCached : (actor: CurrentUser) => listAudit(actor),
+);
 
 /**
  * Today's date for a page, read at request time. Pages are prerendered (and prefetched with the
@@ -193,4 +205,6 @@ async function entitlementsCached(businessId: string) {
 }
 
 /** What the business may use (its plan and overrides): locked pages, the nav's locks, Settings → Plan. */
-export const loadEntitlements = PRODUCTION ? entitlementsCached : (businessId: string) => entitlementsOf(businessId);
+export const loadEntitlements = cache(
+  PRODUCTION ? entitlementsCached : (businessId: string) => entitlementsOf(businessId),
+);
