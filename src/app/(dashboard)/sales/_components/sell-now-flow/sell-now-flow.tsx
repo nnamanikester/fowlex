@@ -25,6 +25,7 @@ import { type PaidBy, QUICK, QUICK_CHICKS, QUICK_TRAYS, WALK_IN } from "./helper
 import { ConfirmStep } from "./confirm-step";
 import { QueuedDone } from "./queued-done";
 import { TransferPay } from "./transfer-pay";
+import { useOnline } from "@/lib/offline/online";
 import { type SellNowProps, useSellNow } from "./use-sell-now";
 import { WhatStep } from "./what-step";
 
@@ -37,8 +38,12 @@ import { WhatStep } from "./what-step";
  * a transfer turns into a bank slip that becomes Paid when the money lands; later leaves the
  * invoice to pay. With no signal, cash and later are kept on the phone and sent when it's back.
  */
+/** Why a transfer can't be taken with no signal, and what can be instead. */
+export const NO_SIGNAL_TRANSFER = "Needs a signal. Take cash, or say they'll pay later: that's kept on this phone.";
+
 export function SellNowFlow(props: SellNowProps) {
   const s = useSellNow(props);
+  const hasSignal = useOnline();
   const {
     customers,
     keepAdded,
@@ -106,6 +111,7 @@ export function SellNowFlow(props: SellNowProps) {
   if (collection && sold) return <TransferPay s={s} collection={collection} sold={sold} />;
 
   if (queued) return <QueuedDone s={s} />;
+  const signal = hasSignal;
 
   const paidOptions: Option<PaidBy>[] = [
     { value: "cash", title: "Cash now", detail: "Marked paid at once", icon: <Banknote aria-hidden /> },
@@ -116,6 +122,8 @@ export function SellNowFlow(props: SellNowProps) {
             title: "Transfer now",
             detail: "Fowlex gives an account for this sale; it turns paid when the money lands",
             icon: <Landmark aria-hidden />,
+            // Real money through Paystack: it waits for a signal; cash or pay later are kept on the phone.
+            ...(!signal && { disabledReason: NO_SIGNAL_TRANSFER }),
           },
         ]
       : []),

@@ -91,7 +91,9 @@ export function useSellChoices({
   const online = useFeature("online_payments");
   const [usualHow] = React.useState(() => {
     const last = kept(HOW) as PaidBy | null;
-    return last === "cash" || last === "later" || (last === "transfer" && online) ? last : null;
+    // With no signal a transfer can't be taken, so it isn't chosen to start with.
+    const signal = typeof navigator === "undefined" || navigator.onLine !== false;
+    return last === "cash" || last === "later" || (last === "transfer" && online && signal) ? last : null;
   });
   const [paidBy, setPaidBy] = React.useState<PaidBy | null>(usualHow);
   const [deliveryKobo, setDeliveryKobo] = React.useState<number | null>(null);
