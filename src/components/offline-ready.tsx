@@ -5,7 +5,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { forgetSnapshots, refreshChoices } from "@/lib/offline/snapshots";
-import { NEARLY_FULL, keepStorage, nearlyFull } from "@/lib/offline/storage";
+import { NEARLY_FULL, NEARLY_FULL_TITLE, keepStorage, nearlyFull } from "@/lib/offline/storage";
 
 /** Starts the service worker (production only: in development it would keep stale pages). */
 export function useServiceWorker() {
@@ -29,7 +29,7 @@ export function usePhoneRoom(check: unknown = null) {
     let gone = false;
     void nearlyFull().then((full) => {
       if (!full || gone) return;
-      toast.warning("This phone is nearly full", { id: "phone-room", description: NEARLY_FULL, duration: 10_000 });
+      toast.warning(NEARLY_FULL_TITLE, { id: "phone-room", description: NEARLY_FULL, duration: 10_000 });
     });
     return () => {
       gone = true;

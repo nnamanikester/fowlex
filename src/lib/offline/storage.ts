@@ -49,6 +49,6 @@ export async function nearlyFull(): Promise<boolean> {
   }
 }
 
-/** What a nearly full phone is told, before a save can't be kept. */
-export const NEARLY_FULL =
-  "This phone is nearly full. Free some space so Fowlex can keep saving what you record with no signal.";
+/** What a nearly full phone is told, before a save can't be kept: the title, then what to do. */
+export const NEARLY_FULL_TITLE = "This phone is nearly full";
+export const NEARLY_FULL = "Free some space so Fowlex can keep saving what you record with no signal.";

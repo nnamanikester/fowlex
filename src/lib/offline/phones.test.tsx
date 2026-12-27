@@ -72,7 +72,7 @@ describe("keeping what's on the phone", () => {
     expect(await nearlyFull()).toBe(false);
     storage({});
     expect(await nearlyFull()).toBe(false);
-    expect(NEARLY_FULL).toMatch(/^This phone is nearly full\./);
+    expect(NEARLY_FULL).toBe("Free some space so Fowlex can keep saving what you record with no signal.");
   });
 });
 
