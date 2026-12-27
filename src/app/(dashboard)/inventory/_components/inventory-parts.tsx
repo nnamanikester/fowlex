@@ -1,6 +1,6 @@
 import { CountsToCheck } from "./counts-to-check";
 import { InventoryAnalyticsView } from "./inventory-analytics";
-import { InventoryBoard } from "./inventory-board";
+import { StockOnPhone } from "./stock-on-phone";
 import { StoreChecks } from "./store-checks";
 import { UsedNotBought } from "./used-not-bought";
 import type { PeriodRange } from "@/lib/analytics/period";
@@ -77,7 +77,9 @@ export async function StockPart({ user, today, farms }: Props & { farms: FarmOpt
     loadCategories(user.businessId),
   ]);
   return (
-    <InventoryBoard
+    <StockOnPhone
+      farm={farms.length === 1 ? farms[0].id : null}
+      at={new Date().toISOString()}
       items={items}
       canWrite={can(user.role, "inventory.write")}
       showMoney={can(user.role, "expense.read")}

@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { amountWords, moveSentence } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
-import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 type Step = "farm" | "count" | "confirm";
 
@@ -40,7 +40,7 @@ export function MoveFlow({
   onClose,
   onSaved,
 }: {
-  item: Pick<ItemView, "id" | "name" | "unit" | "onHand" | "avgCostKobo">;
+  item: Pick<ItemView, "id" | "name" | "unit" | "onHand" | "avgCostKobo"> & { queued?: string };
   /** The business's other farms. */
   farms: { id: string; name: string }[];
   today: string;
@@ -112,7 +112,7 @@ export function MoveFlow({
       const sent = await sendOrKeep(
         "/api/inventory/transfers",
         { itemId: item.id, toFarmId: farm.id, quantity: n, date, notes: notes.trim() },
-        { requestId, label: what },
+        { requestId, label: what, after: [queuedOf(item) && { requestId: queuedOf(item)!, field: "itemId" }] },
       );
       setDone({ sentence: `${what.replace(/^./, (c) => c.toUpperCase())}.`, offline: sent.queued });
       onSaved();
@@ -133,6 +133,7 @@ export function MoveFlow({
         <FlowDone
           title="Moved"
           offline={done.offline}
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done

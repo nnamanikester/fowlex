@@ -88,7 +88,15 @@ describe("the incubators", () => {
     expect(sent[0]).toEqual({
       url: "/api/incubators",
       method: "POST",
-      body: { name: "Incubator 2", capacity: 528, role: "both", assetId: "a".repeat(24), status: "active", notes: "" },
+      body: {
+        name: "Incubator 2",
+        capacity: 528,
+        role: "both",
+        assetId: "a".repeat(24),
+        status: "active",
+        notes: "",
+        requestId: expect.any(String),
+      },
     });
   });
 

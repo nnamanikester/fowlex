@@ -23,7 +23,7 @@ import { Select } from "@/components/ui/select";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { amountWords, nb, useSentence } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
-import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 type Step = "count" | "batch" | "confirm";
 /** Used for the farm, not one batch. */
@@ -42,7 +42,7 @@ export function UseFlow({
   onClose,
   onSaved,
 }: {
-  item: Pick<ItemView, "id" | "name" | "unit" | "onHand">;
+  item: Pick<ItemView, "id" | "name" | "unit" | "onHand"> & { queued?: string };
   /** The batches growing on the farm. */
   batches: { id: string; code: string }[];
   today: string;
@@ -100,7 +100,11 @@ export function UseFlow({
       const sent = await sendOrKeep(
         "/api/inventory/movements",
         { itemId: item.id, type: "usage", quantity: n, date, notes: notes.trim(), ...(batch && { batchId: batch.id }) },
-        { requestId, label: `${amountWords(n, item.unit)} of ${item.name} used` },
+        {
+          requestId,
+          label: `${amountWords(n, item.unit)} of ${item.name} used`,
+          after: [queuedOf(item) && { requestId: queuedOf(item)!, field: "itemId" }],
+        },
       );
       setDone({ sentence, offline: sent.queued });
       onSaved();
@@ -117,6 +121,7 @@ export function UseFlow({
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline={done.offline}
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done
