@@ -92,6 +92,7 @@ describe("chicks picked up, one question at a time", () => {
       pickedUpOn: TODAY,
       version: 2,
       confirm: false,
+      requestId: expect.any(String),
     });
     expect(toast.success).toHaveBeenCalledWith("B-2026-09 is in House 1: 977 birds. Zartech owes you 20 chicks.");
     expect(refresh).toHaveBeenCalled();

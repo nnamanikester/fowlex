@@ -296,6 +296,7 @@ export function OrderFlow({
       <FlowSheet title="New order" onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done

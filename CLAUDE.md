@@ -128,7 +128,9 @@ previews never run them (they share dev's database). For production, follow `doc
 
 - Every save goes through the phone's outbox (`sendOrKeep`, `src/lib/offline/outbox.ts`): kept on
   the phone first, sent in order, each with its request id. Only real money, proving who someone is
-  and reaching someone else need a signal, and say "Needs a signal" (`NeedsSignal`) instead of failing.
+  and reaching someone else need a signal: listed in `src/lib/offline/online-only.ts` with why, and
+  their buttons take `needsSignal` (calmly disabled offline). A new changing route runs through
+  `apiRoute` or is listed there (`offline-walk.test.ts`).
 - An add that takes offline saves checks `clientRequestId` with `requestIdOf`/`sentBefore`
   (`src/lib/offline/once.ts`) and has a unique partial index on it; changes and removals run once per
   request id in every API route (`changedOnce`).

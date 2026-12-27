@@ -6,6 +6,7 @@ import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { actingFarm } from "@/lib/farms/acting";
 import { fileOf, forgetFiles, keepFile, type KeptFile } from "@/lib/offline/files";
 import { adoptOldSaves, keepUnowned } from "@/lib/offline/legacy";
+import { WHY, urlNeedsSignal } from "@/lib/offline/online-only";
 import { NOT_THIS_SESSION, type OutboxOwner } from "@/lib/offline/owner";
 import { backend, storeName } from "@/lib/offline/store";
 import { uploadReceipt } from "@/lib/upload-client";
@@ -401,13 +402,27 @@ export function sendWithInstead(requestId: string, id: string) {
   void flushOutbox();
 }
 
-/** Throws away one refused save, by hand: never by itself. */
-export function dismiss(requestId: string) {
+/**
+ * Throws away one refused save, by hand: never by itself. `withWaiting` throws away what waits on it
+ * too (and what waits on those), which could never send without it.
+ */
+export function dismiss(requestId: string, { withWaiting = false }: { withWaiting?: boolean } = {}) {
   const gone = items.find((k) => k.requestId === requestId && k.state === "failed" && isMine(k));
   if (!gone || !owner) return;
-  items = items.filter((k) => k !== gone);
-  unsave([requestId]);
-  if (gone.files?.length) void forgetFiles(owner, gone.files);
+  const ids = new Set([requestId]);
+  if (withWaiting)
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const k of items)
+        if (!ids.has(k.requestId) && isMine(k) && k.after?.some((d) => ids.has(d.requestId))) {
+          ids.add(k.requestId);
+          grew = true;
+        }
+    }
+  const dropped = items.filter((k) => ids.has(k.requestId));
+  items = items.filter((k) => !ids.has(k.requestId));
+  unsave([...ids]);
+  for (const k of dropped) if (k.files?.length) void forgetFiles(owner, k.files);
   refresh();
 }
 
@@ -487,6 +502,10 @@ export async function sendOrKeep<T>(
   options: KeepOptions,
 ): Promise<Sent<T>> {
   const { requestId, label, after = [], adds, farm, method = "POST", version, files = [], reopen } = options;
+  // What can't wait on a phone is never kept on it: with no signal it says so instead.
+  const online = urlNeedsSignal(method, url);
+  if (online && typeof navigator !== "undefined" && navigator.onLine === false)
+    throw { status: 0, code: "needs_signal", message: `Needs a signal. ${WHY[online]}` } satisfies AuthError;
   // What it needs that's still on this phone: it waits behind them, even with a signal.
   const needs = after.filter((d): d is Needs => !!d && onPhone(d.requestId));
   const keep = async (sendBody: Record<string, unknown>, toKeep: typeof files): Promise<Sent<T>> => {
@@ -527,7 +546,7 @@ export async function sendOrKeep<T>(
       ),
     };
   } catch (e) {
-    if ((e as AuthError).status === 0) return keep(sendBody, left);
+    if ((e as AuthError).status === 0 && !online) return keep(sendBody, left);
     throw e;
   }
 }

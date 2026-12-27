@@ -22,6 +22,7 @@ const NAMES: Record<string, string> = {
   contractchanges: "contract-changes",
   contracttemplates: "contract-templates",
   dailylogs: "daily-logs",
+  farmdays: "farm-days",
   eggsettings: "egg-settings",
   expensecategories: "expense-categories",
   forecastsnapshots: "forecast-snapshots",

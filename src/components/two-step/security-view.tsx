@@ -17,6 +17,7 @@ import { Modal } from "@/components/ui/modal";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import type { DeviceView } from "@/lib/auth/devices";
 import { usePasskeysWork } from "@/lib/auth/passkey-client";
+import { WHY } from "@/lib/offline/online-only";
 
 export type SecurityData = {
   required: boolean;
@@ -82,7 +83,7 @@ export function SecurityView({ data }: { data: SecurityData }) {
         }
       >
         {!data.on && (
-          <Button onClick={() => setPending({ kind: "add" })}>
+          <Button needsSignal={WHY.identity} onClick={() => setPending({ kind: "add" })}>
             <ShieldCheck className="size-4" aria-hidden />
             Turn on two-step sign-in
           </Button>
@@ -109,7 +110,12 @@ export function SecurityView({ data }: { data: SecurityData }) {
         description="Sign in with your fingerprint, face or phone PIN. A passkey is both steps at once."
         actions={
           canPasskey && (
-            <Button variant="secondary" size="sm" onClick={() => setPending({ kind: "add" })}>
+            <Button
+              variant="secondary"
+              size="sm"
+              needsSignal={WHY.identity}
+              onClick={() => setPending({ kind: "add" })}
+            >
               <KeyRound className="size-4" aria-hidden />
               Add a passkey
             </Button>
@@ -162,11 +168,21 @@ export function SecurityView({ data }: { data: SecurityData }) {
         description="A 6-digit code from an app like Google Authenticator, new every 30 seconds."
         actions={
           data.authenticator ? (
-            <Button variant="secondary" size="sm" onClick={() => setPending({ kind: "remove-authenticator" })}>
+            <Button
+              variant="secondary"
+              size="sm"
+              needsSignal={WHY.identity}
+              onClick={() => setPending({ kind: "remove-authenticator" })}
+            >
               Remove
             </Button>
           ) : (
-            <Button variant="secondary" size="sm" onClick={() => setPending({ kind: "authenticator" })}>
+            <Button
+              variant="secondary"
+              size="sm"
+              needsSignal={WHY.identity}
+              onClick={() => setPending({ kind: "authenticator" })}
+            >
               <Smartphone className="size-4" aria-hidden />
               Set up
             </Button>

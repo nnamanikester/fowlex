@@ -32,6 +32,7 @@ import { nextSequence } from "@/models/counter";
 import { HouseModel } from "@/models/house";
 
 import { type BatchView, type PlacementWarning, getBatch } from "./views";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export function clean(input: Record<string, unknown>, today: string): BatchInput {
@@ -171,6 +172,10 @@ export async function createBatch(
   };
   const retried = await existing();
   if (retried) return retried;
+  // Placed on the phone with no signal (its id made there): sent again, the batch already placed.
+  const _id = clientId(input);
+  const earlier = _id ? await BatchModel.findOne({ _id, farmId: actor.farmId }, { _id: 1 }).lean() : null;
+  if (earlier) return { batch: (await getBatch(actor.farmId, String(earlier._id), today))!, created: false };
   // Any batch counts towards the plan's active batches.
   await requireLimit("active_batches", actor.businessId);
 
@@ -196,6 +201,7 @@ export async function createBatch(
       const [doc] = await BatchModel.create(
         [
           {
+            ...(_id && { _id }),
             ...values,
             ...booked,
             farmId: actor.farmId,
@@ -214,6 +220,8 @@ export async function createBatch(
     });
     return { batch: (await getBatch(actor.farmId, batchId, today))!, created: true };
   } catch (error) {
+    // The phone's id is another record's: refused, never shared.
+    if (isIdClash(error)) throw idTaken();
     // The same request, sent twice at once: the other one won.
     if ((error as { code?: number }).code === 11000) {
       const won = await existing();

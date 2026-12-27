@@ -17,6 +17,7 @@ import { day, limitText, money, sellsFarms } from "./helpers";
 import { type Choice } from "./plans";
 import { PriceLines } from "./price-lines";
 import { WhatChanges } from "./what-changes";
+import { WHY } from "@/lib/offline/online-only";
 
 // ——— Confirming a choice ———
 
@@ -212,6 +213,7 @@ export function Confirm({
           Back
         </Button>
         <Button
+          needsSignal={WHY.money}
           loading={busy}
           disabled={unchanged || loading || (changing && !preview) || close.length < mustClose}
           onClick={go}
