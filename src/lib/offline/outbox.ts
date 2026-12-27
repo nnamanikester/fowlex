@@ -32,8 +32,18 @@ export type Outgoing = {
   /** Who saved it, and in which business. Missing only on saves from before the outbox knew. */
   accountId?: string;
   businessId?: string;
+  /**
+   * Saves it needs to land first (a customer added in the same flow, with no signal), and the field
+   * of its body that names each: it waits until they're in, and while one is refused.
+   */
+  after?: Needs[];
+  /** It adds a customer or a supplier (by its name): what's waiting on it can use another instead. */
+  adds?: { kind: "customer" | "supplier" | "item" | "house" | "person"; name: string };
 };
-export type Stuck = Outgoing & { message: string };
+/** A save this one waits for, and the field of this one's body holding that save's id. */
+export type Needs = { requestId: string; field: string };
+/** Refused by the server: its words, and its code (what an add's reason is worded from). */
+export type Stuck = Outgoing & { message: string; code?: string };
 
 const KEY = "fowlex_outbox";
 const FAILED = "fowlex_outbox_failed";
@@ -183,8 +193,20 @@ export function forgetDropped() {
   for (const l of listeners) l();
 }
 
+/** Whether a save is still on the phone (waiting, or refused): what needs it waits. */
+const onPhone = (requestId: string) =>
+  read<Outgoing>(KEY).some((q) => q.requestId === requestId) ||
+  read<Stuck>(FAILED).some((f) => f.requestId === requestId);
+/** Waiting for a save that isn't in yet (it goes first), or that was refused (it waits until it's put right). */
+const held = (item: Outgoing) => !!item.after?.some((d) => onPhone(d.requestId));
+
 let busy = false;
-/** Sends what's waiting, oldest first; stops at the first sign the phone is still offline. */
+/** Something was kept while a send was under way: another pass when it's done. */
+let again = false;
+/**
+ * Sends what's waiting, oldest first; stops at the first sign the phone is still offline. What
+ * needs another save waits for it (`after`): sent once it's in, held while it's refused.
+ */
 export async function flushOutbox() {
   if (busy || typeof window === "undefined") return;
   // No signal: nothing would get through. It goes on the `online` event instead. And nobody's
@@ -197,6 +219,7 @@ export async function flushOutbox() {
     for (const item of read<Outgoing>(KEY)) {
       // Someone else's, or this person's in another business: it waits for them there.
       if (!owner || !isMine(item)) continue;
+      if (held(item)) continue;
       try {
         await apiRequest(
           item.url,
@@ -211,7 +234,7 @@ export async function flushOutbox() {
         // Signed out, or another tab signed someone else in (or switched business) since: it's
         // kept for its own person, never lost, and nothing more goes under this session.
         if (error.status === 401 || error.code === NOT_THIS_SESSION) break;
-        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message }]);
+        write(FAILED, [...read<Stuck>(FAILED), { ...item, message: error.message, code: error.code }]);
       }
       write(
         KEY,
@@ -222,6 +245,10 @@ export async function flushOutbox() {
     busy = false;
     refresh(false);
     if (sent.length) for (const l of sentListeners) l(sent);
+    if (again) {
+      again = false;
+      void flushOutbox();
+    }
   }
 }
 
@@ -236,7 +263,67 @@ export function enqueue(item: Outgoing) {
     : { ...item, accountId: undefined, businessId: undefined };
   if (!owner) unstamped.add(item.requestId);
   write(KEY, [...read<Outgoing>(KEY).filter((q) => q.requestId !== item.requestId), mine]);
+  if (busy) again = true;
   refresh();
+}
+
+/** The body with one field set, the field named by its path ("customerId", or "lines.0.itemId"). */
+export function withAt(body: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path.split(".");
+  const copy: Record<string, unknown> | unknown[] = Array.isArray(body) ? [...body] : { ...body };
+  const here = (copy as Record<string, unknown>)[head];
+  (copy as Record<string, unknown>)[head] = rest.length
+    ? withAt((here ?? {}) as Record<string, unknown>, rest.join("."), value)
+    : value;
+  return copy as Record<string, unknown>;
+}
+
+/** The request id of a record added with no signal and still on the phone (a `Queued` record), if it is. */
+export const queuedOf = (record: unknown) => (record as { queued?: string } | null | undefined)?.queued || undefined;
+
+/** The saves waiting on this one (a contract waiting on the customer it's for). */
+export const waitingOn = (requestId: string, queued: Outgoing[]) =>
+  queued.filter((q) => q.after?.some((d) => d.requestId === requestId));
+
+/**
+ * A refused add, put right (another name, say): sent again with the same id, ahead of what waits
+ * for it, so they follow it in.
+ */
+export function retry(requestId: string, body: Record<string, unknown>) {
+  const stuck = read<Stuck>(FAILED).find((f) => f.requestId === requestId && isMine(f));
+  if (!stuck) return;
+  const item: Outgoing = { ...stuck };
+  delete (item as Partial<Stuck>).message;
+  delete (item as Partial<Stuck>).code;
+  write(
+    FAILED,
+    read<Stuck>(FAILED).filter((f) => f.requestId !== requestId),
+  );
+  write(KEY, [{ ...item, body }, ...read<Outgoing>(KEY).filter((q) => q.requestId !== requestId)]);
+  refresh();
+  void flushOutbox();
+}
+
+/**
+ * A refused add given up for a record already there (the customer of that name): what waited for it
+ * uses that one instead, and goes.
+ */
+export function sendWithInstead(requestId: string, id: string) {
+  write(
+    KEY,
+    read<Outgoing>(KEY).map((q) => {
+      const need = q.after?.find((d) => d.requestId === requestId);
+      if (!need) return q;
+      const after = q.after!.filter((d) => d.requestId !== requestId);
+      return { ...q, body: withAt(q.body, need.field, id), after: after.length ? after : undefined };
+    }),
+  );
+  write(
+    FAILED,
+    read<Stuck>(FAILED).filter((f) => !(f.requestId === requestId && isMine(f))),
+  );
+  refresh();
+  void flushOutbox();
 }
 
 export function dismiss(requestId: string) {
@@ -279,7 +366,7 @@ export function useOutbox({ onSent }: { onSent?: (sent: Outgoing[]) => void } = 
       window.removeEventListener("storage", storage);
     };
   }, []);
-  return { ...snapshot, enqueue, flush: flushOutbox, dismiss };
+  return { ...snapshot, enqueue, flush: flushOutbox, dismiss, retry, sendWithInstead };
 }
 
 const newRequestId = () =>
@@ -302,15 +389,45 @@ export type Sent<T> = { queued: false; result: T } | { queued: true };
 export async function sendOrKeep<T>(
   url: string,
   body: Record<string, unknown>,
-  { requestId, label }: { requestId: string; label: string },
+  {
+    requestId,
+    label,
+    after = [],
+    adds,
+    farm,
+  }: {
+    requestId: string;
+    label: string;
+    /** Saves this one needs in first (a customer added offline in the same flow), each by its field. */
+    after?: (Needs | null | undefined | false | "")[];
+    adds?: Outgoing["adds"];
+    /** The farm it's for while every farm is in view (left out: the farm in hand). */
+    farm?: string | null;
+  },
 ): Promise<Sent<T>> {
+  // What it needs that's still on this phone: it waits behind them, even with a signal.
+  const needs = after.filter((d): d is Needs => !!d && onPhone(d.requestId));
   const keep = (): Sent<T> => {
-    enqueue({ requestId, url, body, label, savedAt: new Date().toISOString(), farm: actingFarm() });
+    enqueue({
+      requestId,
+      url,
+      body,
+      label,
+      savedAt: new Date().toISOString(),
+      farm: farm === undefined ? actingFarm() : farm,
+      ...(needs.length && { after: needs }),
+      ...(adds && { adds }),
+    });
+    if (needs.length && navigator.onLine !== false) void flushOutbox();
     return { queued: true };
   };
   if (typeof navigator !== "undefined" && navigator.onLine === false) return keep();
+  if (needs.length) return keep();
   try {
-    return { queued: false, result: await apiRequest<T>(url, "POST", { ...body, requestId }) };
+    return {
+      queued: false,
+      result: await apiRequest<T>(url, "POST", { ...body, requestId }, farm === undefined ? undefined : { farm }),
+    };
   } catch (e) {
     if ((e as AuthError).status === 0) return keep();
     throw e;

@@ -39,7 +39,9 @@ import {
 } from "@/lib/houses/rules";
 import type { HouseView } from "@/lib/houses/service";
 import { useAction } from "@/lib/use-action";
-import type { Prefill } from "@/components/flow/frame";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 const count = (n: number) => n.toLocaleString("en-NG");
 
@@ -139,8 +141,11 @@ export function AddHouseFlow({
   /** Only the name and the size: added in the middle of something else. */
   quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string, house: HouseView) => void;
+  onSaved: (message: string, house: HouseView & Queued) => void;
 }) {
+  // One id and one request for this house: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const usualSystem = mostOf(houses, "system");
   const usualCapacity = houses.at(-1)?.capacity ?? null;
   const suggestedName = nextHouseName(houses);
@@ -183,12 +188,18 @@ export function AddHouseFlow({
     setTried(true);
     if (detailError || (quick && errors.capacity)) return;
     void action.run(
-      () =>
-        apiRequest<HouseView>(
+      async (): Promise<HouseView & Queued> => {
+        // With no signal it's kept on the phone under the id made here, so whatever asked for it
+        // can use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+        const sent = await sendOrKeep<HouseView>(
           "/api/houses",
-          "POST",
-          { ...v, name },
-          typeof prefill.farm === "string" ? { farm: prefill.farm } : undefined,
+          { ...v, name, id },
+          {
+            requestId,
+            label: `New house: ${name}`,
+            adds: { kind: "house", name },
+            ...(typeof prefill.farm === "string" && { farm: prefill.farm }),
+          },
         ).catch((e) => {
           // A name already used is said on the name's own question.
           if ((e as { field?: string }).field === "name") {
@@ -196,9 +207,17 @@ export function AddHouseFlow({
             flow.go("name");
           }
           throw e;
-        }),
+        });
+        return sent.queued
+          ? { ...v, name, id, version: 0, occupied: 0, batchCount: 0, queued: requestId }
+          : sent.result;
+      },
       {
-        onSuccess: (house) => onSaved(`${name} added.`, house),
+        onSuccess: (house) =>
+          onSaved(
+            house.queued ? `${name} is saved on this phone. It's sent when the signal is back.` : `${name} added.`,
+            house,
+          ),
       },
     );
   };

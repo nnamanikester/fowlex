@@ -30,6 +30,7 @@ import {
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 /** A stock item, saying whose it is while every farm is in view. */
 export type FarmItem = ItemView & { farmId?: string };
@@ -301,7 +302,7 @@ export function InventoryBoard({
         </OnFarm>
       )}
 
-      {adding && <AddItemFlow onClose={() => setAdding(false)} onAdded={() => router.refresh()} />}
+      {adding && <AddItemFlow onClose={() => setAdding(false)} onAdded={() => refreshWhenOnline(router)} />}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { connectDb } from "@/lib/db";
 import { logTotals, NO_TOTALS } from "@/lib/logs/service";
 import { BatchModel } from "@/models/batch";
 import { HouseModel } from "@/models/house";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type HouseView = HouseInput & {
   id: string;
@@ -77,11 +78,16 @@ const duplicate = (name: string) =>
   new HttpError(409, "duplicate_name", `There's already a house called ${name}. Use another name.`, "name");
 
 export async function createHouse(actor: CurrentUser, input: Record<string, unknown>): Promise<HouseView> {
-  const values = clean(input);
   await connectDb();
+  // Added on the phone with no signal (its id made there): sent again, the house already added.
+  const _id = clientId(input);
+  const earlier = _id ? await HouseModel.findOne({ _id, farmId: actor.farmId }).lean() : null;
+  if (earlier) return view(earlier as unknown as HouseDoc);
+  const values = clean(input);
   await requireLimit("houses", actor.businessId);
   try {
     const house = await HouseModel.create({
+      ...(_id && { _id }),
       ...values,
       nameKey: nameKey(values.name),
       farmId: actor.farmId,
@@ -89,6 +95,7 @@ export async function createHouse(actor: CurrentUser, input: Record<string, unkn
     });
     return view(house.toObject() as unknown as HouseDoc);
   } catch (error) {
+    if (isIdClash(error)) throw idTaken();
     if ((error as { code?: number }).code === 11000) throw duplicate(values.name);
     throw error;
   }

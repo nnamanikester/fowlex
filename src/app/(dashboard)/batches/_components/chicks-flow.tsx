@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Banknote, CircleCheck, CreditCard, HandCoins, Landmark, Send, Warehouse } from "lucide-react";
+import { CircleCheck, Send } from "lucide-react";
 import { toast } from "sonner";
 
-import { keep, n, newRequestId, PickupDay, read, weekday } from "./chick-steps";
+import { keep, n, newRequestId, NoHouses, paidChoices, PickupDay, read, weekday } from "./chick-steps";
 import { ChickDetails, type Rare } from "./chick-details";
 import { HouseStep } from "./house-step";
 import { PlacementCheck } from "./placement-check";
@@ -19,7 +18,6 @@ import {
   FlowSheet,
   MoreDetail,
   nextAction,
-  type Option,
   PickStep,
   Question,
   useFlow,
@@ -30,9 +28,9 @@ import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { useFarmChoice } from "@/components/farm-choice";
 import { HelpLink } from "@/components/help/help-link";
-import { EmptyState } from "@/components/kit";
 import { Input } from "@/components/ui/input";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { queuedOf, refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
 import { BATCH_TYPE_LABELS, type BatchInput, type BatchType, BREEDS, LAYER_BREEDS } from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { dayWords, naira } from "@/lib/flows/words";
@@ -223,11 +221,37 @@ export function ChicksFlow({
       return;
     }
     if (!paid || !houseId) return;
+    // A house added here with no signal goes first, and the batch waits on the phone behind it.
+    // Money moves only with a signal, for what's on Fowlex: Paystack waits for both.
+    const waitingHouse = queuedOf(house);
+    if (paid === "paystack" && (waitingHouse || navigator.onLine === false)) {
+      setFailure({
+        status: 0,
+        code: "waiting",
+        message: waitingHouse
+          ? `${house!.name} is still on this phone. Mark the chicks still owed now, and pay once it's sent.`
+          : "Paying with Paystack needs a signal. Mark the chicks still owed now, and pay once you're back online.",
+      });
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
-      const saved = await apiRequest<BatchView>("/api/batches", "POST", body(confirm), { farm: choice.farm });
+      const sent = await sendOrKeep<BatchView>("/api/batches", body(confirm), {
+        requestId,
+        label: `${book ? "Booking" : "Putting"} ${n(count)} chicks in ${house?.name ?? "a house"}`,
+        farm: choice.farm ?? null,
+        after: [waitingHouse && { requestId: waitingHouse, field: "houseId" }],
+      });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
+      if (sent.queued) {
+        toast.success(
+          `${n(count)} chicks in ${house?.name ?? "the house"} are saved on this phone. They're sent when the signal is back.`,
+        );
+        refreshWhenOnline(router);
+        return onClose();
+      }
+      const saved = sent.result;
       const message = book
         ? `${saved.code} booked: ${n(count)} chicks to pick up ${weekday(pickupOn!)}.`
         : `${saved.code} placed: ${n(saved.placed)} birds in ${saved.houseName}.`;
@@ -250,49 +274,9 @@ export function ChicksFlow({
   const help = <HelpLink screen={book ? "sheet:book-batch" : "sheet:chicks-in"} />;
 
   if (!houses.length && !addsHouses)
-    return (
-      <FlowSheet title={title} help={help} onClose={onClose} step="none" order={["none"]}>
-        <EmptyState
-          icon={<Warehouse />}
-          title="Add a house first"
-          description={
-            canManageHouses
-              ? "Chicks go into a house. Add your houses, with how many birds each holds."
-              : "Chicks go into a house. Ask an owner to add the farm's houses in Settings."
-          }
-          action={
-            canManageHouses ? (
-              <Link href="/settings/houses" className="font-semibold text-brand-fg underline">
-                Add houses
-              </Link>
-            ) : undefined
-          }
-        />
-      </FlowSheet>
-    );
+    return <NoHouses title={title} help={help} canManageHouses={canManageHouses} onClose={onClose} />;
 
-  const paidOptions: Option<Paid>[] = [
-    // Offered only when it can work: an owner, online payments, a hatchery with a checked bank account.
-    ...(payable
-      ? [
-          {
-            value: "paystack" as const,
-            title: "Pay now with Paystack",
-            detail: `To ${chosen!.name}'s account. You confirm next.`,
-            icon: <Send aria-hidden />,
-          },
-        ]
-      : []),
-    { value: "transfer", title: "Paid by transfer", detail: "From your own bank app", icon: <Landmark aria-hidden /> },
-    { value: "cash", title: "Paid in cash", icon: <Banknote aria-hidden /> },
-    { value: "pos", title: "Paid by POS", icon: <CreditCard aria-hidden /> },
-    {
-      value: "later",
-      title: "Still owed",
-      detail: "Shows as owed to the hatchery until it's paid",
-      icon: <HandCoins aria-hidden />,
-    },
-  ];
+  const paidOptions = paidChoices(payable ? chosen!.name : null);
 
   const problem = failure?.message ?? (tried ? blocker[flow.at] : undefined);
   const primary =

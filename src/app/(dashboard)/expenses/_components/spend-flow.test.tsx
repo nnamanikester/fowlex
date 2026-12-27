@@ -325,6 +325,6 @@ describe("spending money, one question at a time", () => {
     ).toBeTruthy();
     tap(/^Save/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(sent[1]).toMatchObject({ supplierId: "x".repeat(24) });
+    expect(sent[1]).toMatchObject({ supplierId: sent[0].id });
   });
 });
