@@ -4,7 +4,8 @@ import { type ContractPrice, goodsWords, keep } from "../sale-parts";
 import { useFlow } from "@/components/flow";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import { naira } from "@/lib/flows/words";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { sendOrKeep, useOutbox } from "@/lib/offline/outbox";
+import { waitingPrices } from "@/lib/shop/on-phone";
 import type { QuickSale } from "@/lib/sales/quick";
 import type { Quote } from "@/lib/sales/service";
 
@@ -15,7 +16,11 @@ import { type SellNowProps, useSellChoices } from "./use-sell-choices";
 export type { SellNowProps } from "./use-sell-choices";
 
 /** Sell now's state: what's chosen, the steps, the price and totals, the checks, and selling. */
-export function useSellNow(props: SellNowProps) {
+export function useSellNow(given: SellNowProps) {
+  // A price list changed on this phone and waiting to send: sold at its prices meanwhile.
+  const { queued } = useOutbox();
+  const onPhone = waitingPrices(queued);
+  const props = onPhone ? { ...given, prices: onPhone } : given;
   const { batches, prices = [], eggs = NO_EGGS, chicks: chicksInStock = 0, today, simulated, onClose, onDone } = props;
   const choices = useSellChoices(props);
   const {

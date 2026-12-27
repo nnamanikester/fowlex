@@ -21,6 +21,7 @@ import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { apiRequest } from "@/lib/auth/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
 import type { FarmView } from "@/lib/farms/manage";
 import { DEFAULT_LOG_TIME, type FarmInput, LOG_TIMES, tidy, validateFarm } from "@/lib/farms/rules";
 import { statesOf } from "@/lib/regions";
@@ -249,8 +250,9 @@ export function FarmAnswers({
   const save = () => {
     setTried(true);
     if (asking && errors[asking]) return;
-    void action.run(() => apiRequest(`/api/farms/${farm.id}`, "PATCH", { ...draft, name: tidy(draft.name) }), {
-      onSuccess: () => onSaved(`${tidy(draft.name)} saved.`),
+    const name = tidy(draft.name);
+    void action.run(() => changeOrKeep(`/api/farms/${farm.id}`, { ...draft, name }, { label: name, farm: null }), {
+      onSuccess: (sent) => onSaved(sent.queued ? `${name}: ${KEPT_ON_PHONE}` : `${name} saved.`),
     });
   };
   const reopen = () =>
@@ -294,9 +296,12 @@ export function FarmAnswers({
             value={draft.state || null}
             onPick={(s) => {
               setDraft((d) => ({ ...d, state: s }));
-              void action.run(() => apiRequest(`/api/farms/${farm.id}`, "PATCH", { ...draft, state: s }), {
-                onSuccess: () => onSaved(`${farm.name} saved.`),
-              });
+              void action.run(
+                () => changeOrKeep(`/api/farms/${farm.id}`, { ...draft, state: s }, { label: farm.name, farm: null }),
+                {
+                  onSuccess: (sent) => onSaved(sent.queued ? `${farm.name}: ${KEPT_ON_PHONE}` : `${farm.name} saved.`),
+                },
+              );
             }}
           />
         </QuestionSheet>

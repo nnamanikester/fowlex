@@ -40,6 +40,7 @@ export function TeamManager({ team }: { team: Team }) {
   const router = useRouter();
   const businessName = useBusinessName();
   const [inviting, setInviting] = React.useState(false);
+  // An invite reaches someone else at once: it waits for a signal (docs/offline.md).
   const [turningOff, setTurningOff] = React.useState<Member | null>(null);
   const [placing, setPlacing] = React.useState<Member | null>(null);
   // With one farm there's nothing to choose: everyone works on it (and on the next one).

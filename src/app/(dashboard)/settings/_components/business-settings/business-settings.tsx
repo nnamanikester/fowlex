@@ -7,7 +7,8 @@ import { AmountStep, CountStep, QuestionSheet, TextStep, YesNo } from "@/compone
 import { Field } from "@/components/auth";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input, Textarea } from "@/components/ui/input";
-import { apiRequest } from "@/lib/auth/client";
+import { changeOrKeep, savedWords } from "@/lib/offline/change";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { unbroken } from "@/lib/flows/words";
 import { businessNameOf, formatInvoiceNumber, validateSettings } from "@/lib/settings/rules";
 import { useAction } from "@/lib/use-action";
@@ -47,12 +48,13 @@ export function BusinessSettings({ initial }: { initial: Values }) {
     setTried(true);
     const wrong = asking ? FIELDS[asking].map((f) => validateSettings(next)[f]).find(Boolean) : undefined;
     if (wrong) return;
-    void action.run(() => apiRequest<Values>("/api/settings", "PATCH", next), {
-      success: "Saved.",
-      onSuccess: (saved) => {
-        setValues(saved);
+    // With no signal it's kept on the phone and shown as changed meanwhile.
+    void action.run(() => changeOrKeep<Values>("/api/settings", next, { label: "Business settings" }), {
+      success: (sent) => savedWords(sent),
+      onSuccess: (sent) => {
+        setValues(sent.queued ? next : sent.result);
         setAsking(null);
-        router.refresh();
+        refreshWhenOnline(router);
       },
     });
   };

@@ -174,6 +174,32 @@ invoice, a receipt, payslips) go with their record once it lands.
   each runs through `apiRoute` or is listed with its reason; nothing listed is missing; and no screen
   keeps an online-only route on the phone.
 
+## Settings, account and help (18.12)
+
+Used rarely, but they shouldn't break in a field.
+
+- **Changed offline**: business settings, a farm's name, state and address, a house (from the version
+  it opened at), an expense category, the price list and the order page, your name and phone, and
+  your notification choices. Each saves through `changeOrKeep` (`src/lib/offline/change.ts`): sent at
+  once with a signal; with none, kept on the phone ("Saved on this phone. It sends by itself when
+  you're online.") and shown as changed meanwhile.
+- **The price list is sold at before it sends.** A price list waiting on this phone is what Sell now
+  prices at (`waitingPrices`, `src/lib/shop/on-phone.ts`), and what forms choose from takes it at
+  once (`keepPricesOnPhone`).
+- **Still with a signal**: adding a farm or an expense category, closing or opening a farm, and your
+  photo (it goes up as the image itself, not as a save's file) say so or wait; the email, the
+  password, two-step, passkeys, devices and invites need a signal and say "Needs a signal".
+- **Help, kept for reading.** The guides' list is kept on the phone as it lands (`help.guides`), so
+  the help centre opens and searches with no signal, saying "As of"; the same search
+  (`src/lib/help/search.ts`) runs over it. Once a day every guide's page is kept by the service
+  worker, and a guide's pictures with it (`/api/help/images/…` and `/help/shots/…` are kept once
+  fetched, cache first). Any page the warm-up keeps keeps its scripts and styles too, so a page kept
+  but never opened still opens with no signal.
+- **A message to Fowlex** waits on the phone like any other save (a screenshot needs a signal, and
+  says so). It lands once however often it's sent (`clientRequestId` on `SupportRequest`), and only
+  the first copy counts against the hourly limit.
+- **Billing** opens as the page last kept on the phone; paying and changing the plan need a signal.
+
 ## Real phones (18.14)
 
 - **Kept for good once installed.** Opened from the home screen, Fowlex asks the browser to keep what's

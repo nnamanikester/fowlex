@@ -26,6 +26,9 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { shrinkImage } from "@/lib/upload-client";
 import { useAction } from "@/lib/use-action";
 import { WHY } from "@/lib/offline/online-only";
+import { NeedsSignal } from "@/components/offline/needs-signal";
+import { changeOrKeep, savedWords } from "@/lib/offline/change";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 export type ProfileData = {
   name: string;
@@ -53,17 +56,21 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
 
   const ask = (field: "name" | "phone") => {
     action.clear();
-    setValue(profile[field]);
+    setValue(shown[field]);
     setAsking(field);
   };
+  // A name or phone changed with no signal: kept on the phone, and shown here meanwhile.
+  const [kept, setKept] = React.useState<{ name?: string; phone?: string }>({});
+  const shown = { name: kept.name ?? profile.name, phone: kept.phone ?? profile.phone };
   const save = () => {
     if (asking === "name" && !value.trim()) return;
-    const change = { name: profile.name, phone: profile.phone, [asking!]: value };
-    void action.run(() => authRequest("/api/account", "PATCH", change), {
-      success: "Saved.",
-      onSuccess: () => {
+    const change = { ...shown, [asking!]: value };
+    void action.run(() => changeOrKeep("/api/account", change, { label: "Your name and phone", farm: null }), {
+      success: (sent) => savedWords(sent),
+      onSuccess: (sent) => {
+        if (sent.queued) setKept(change);
         setAsking(null);
-        router.refresh();
+        refreshWhenOnline(router);
       },
     });
   };
@@ -120,17 +127,22 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
                 if (chosen) void upload(chosen);
               }}
             />
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              changes={false}
-              loading={photoBusy}
-              onClick={() => file.current?.click()}
-            >
-              <Camera className="size-4" aria-hidden />
-              {profile.photoAt ? "Change photo" : "Add a photo"}
-            </Button>
+            <NeedsSignal reason="Your photo goes up as it is.">
+              {(noSignal) => (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  changes={false}
+                  loading={photoBusy}
+                  disabled={noSignal}
+                  onClick={() => file.current?.click()}
+                >
+                  <Camera className="size-4" aria-hidden />
+                  {profile.photoAt ? "Change photo" : "Add a photo"}
+                </Button>
+              )}
+            </NeedsSignal>
             {profile.photoAt && (
               <Button
                 type="button"
@@ -148,8 +160,8 @@ export function ProfilePanel({ profile }: { profile: ProfileData }) {
           </div>
         </div>
         <Answers>
-          <AnswerRow label="Name" value={profile.name} onChange={() => ask("name")} />
-          <AnswerRow label="Phone" value={profile.phone} onChange={() => ask("phone")} />
+          <AnswerRow label="Name" value={shown.name} onChange={() => ask("name")} />
+          <AnswerRow label="Phone" value={shown.phone} onChange={() => ask("phone")} />
         </Answers>
       </div>
 
@@ -375,9 +387,13 @@ export function PasswordPanel({ avoid }: { avoid: string[] }) {
       title="Password"
       description="Changing it signs you out on every other device, and we email you to say so."
     >
-      <Button variant="secondary" changes={false} needsSignal={WHY.identity} onClick={() => setOpen(true)}>
-        <KeyRound className="size-4" aria-hidden /> Change your password
-      </Button>
+      <NeedsSignal reason="It proves who you are, so it happens with a signal.">
+        {(noSignal) => (
+          <Button variant="secondary" changes={false} disabled={noSignal} onClick={() => setOpen(true)}>
+            <KeyRound className="size-4" aria-hidden /> Change your password
+          </Button>
+        )}
+      </NeedsSignal>
       {open && <PasswordFlow avoid={avoid} onClose={() => setOpen(false)} />}
     </Panel>
   );
