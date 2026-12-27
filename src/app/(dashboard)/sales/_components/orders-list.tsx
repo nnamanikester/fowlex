@@ -17,7 +17,9 @@ import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, ORDER_TONE, orderGoods } from "@/lib/sales/rules";
 import type { PriceOption } from "@/lib/shop/prices";
 import type { OrderView } from "@/lib/sales/service";
-import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { refreshWhenOnline, useOutbox } from "@/lib/offline/outbox";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
+import { ordersOnPhone } from "@/lib/sales/on-phone";
 import { useWorkspace } from "@/lib/workspace";
 
 const day = (d: string) => formatRange({ from: d, to: d });
@@ -110,6 +112,7 @@ export function OrdersList({
             <FarmFilter value={farm} onChange={setFarm} />
           </div>
         )}
+        <WaitingOrders customerId={customerId} />
         {orders.length === 0 ? (
           <EmptyState
             icon={<ShoppingCart />}
@@ -189,5 +192,28 @@ export function OrdersList({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Orders and sales made on this phone with no signal: listed first, their number to come when they
+ * send (docs/offline.md, "Customers, sales and orders").
+ */
+function WaitingOrders({ customerId }: { customerId?: string }) {
+  const { queued } = useOutbox();
+  const waiting = ordersOnPhone(queued).filter((q) => !customerId || q.body.customerId === customerId);
+  if (!waiting.length) return null;
+  return (
+    <ul aria-label="On this phone" className="divide-y divide-line border-b border-line">
+      {waiting.map((q) => (
+        <li key={q.requestId} className="flex items-center gap-3 bg-warning-subtle px-5 py-3 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-fg">Order (number when it sends)</span>
+            <span className="block truncate text-fg-muted">{q.label}</span>
+          </span>
+          <OnThisPhone />
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -24,6 +24,7 @@ import type { FeePayer } from "@/lib/money/charges";
 import { useAction } from "@/lib/use-action";
 import type { TopUpView } from "@/lib/wallets/deposits";
 import type { WalletSummary } from "@/lib/wallets/service";
+import { WHY } from "@/lib/offline/online-only";
 
 /** How often, and for how long, the sheet looks for a transfer after "I've sent it". */
 export const WATCH_EVERY_MS = 10_000;
@@ -98,7 +99,7 @@ export function TopUp({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button needsSignal={WHY.money} onClick={() => setOpen(true)}>
         <Plus /> Top up
       </Button>
       {back && (

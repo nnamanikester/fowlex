@@ -13,7 +13,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
-import { useOnline } from "@/lib/offline/online";
+import { WHY } from "@/lib/offline/online-only";
 import type { Sent } from "@/lib/offline/outbox";
 
 import { formatNaira } from "@/lib/money";
@@ -22,8 +22,6 @@ import type { EmployeeView } from "@/lib/people/service";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
-
-const INVITE_NEEDS_SIGNAL = "Needs a signal. An invite reaches someone else at once, so it goes with a signal.";
 
 export const payLine = (e: Pick<EmployeeView, "rateKobo" | "payType">) =>
   `${formatNaira(e.rateKobo)} ${PER[e.payType]}`;
@@ -68,7 +66,6 @@ export function EmployeeSheet({
         : "Finish the bank account so the bank can name it, or clear both fields.";
 
   // With no signal a change is kept on the phone and said so; an invite needs one.
-  const online = useOnline();
   const kept = React.useRef(false);
   const call = (key: string, fn: () => Promise<unknown>, message: string) =>
     action.run(fn as () => Promise<{ id?: string } | undefined>, {
@@ -117,8 +114,8 @@ export function EmployeeSheet({
                 changes
                 variant="ghost"
                 loading={action.isPending("invite")}
-                disabled={action.busy || !online}
-                reason={online ? undefined : INVITE_NEEDS_SIGNAL}
+                disabled={action.busy}
+                needsSignal={WHY.reach}
                 onClick={() =>
                   void call(
                     "invite",

@@ -14,13 +14,14 @@ export function HealthDone({
 }: {
   title: string;
   help: React.ReactNode;
-  done: { sentence: string; offline: boolean };
+  done: { sentence: string; offline: boolean; requestId?: string };
   onClose: () => void;
 }) {
   return (
     <FlowSheet title={title} onClose={onClose} step="done" order={["done"]} help={help}>
       <FlowDone
         offline={done.offline}
+        requestId={done.requestId}
         actions={
           <Button size="lg" fullWidth onClick={onClose}>
             Done
