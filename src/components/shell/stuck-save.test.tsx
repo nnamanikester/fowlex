@@ -86,6 +86,27 @@ describe("a save the server asked to check first", () => {
     expect(why.className).not.toContain("danger");
     expect(list.getByRole("button", { name: "Send it anyway" })).toBeTruthy();
     expect(list.getByRole("button", { name: "Throw it away" })).toBeTruthy();
+    // The calm amber card of a question, not the red one of a refusal.
+    const card = list.getByRole("listitem");
+    expect(card.dataset.tone).toBe("question");
+    expect(card.className).toContain("bg-warning-subtle");
+    expect(card.className).not.toContain("bg-danger-subtle");
+  });
+
+  it("keeps a real refusal red", async () => {
+    setOnline(false);
+    await sendOrKeep("/api/expenses", { n: 1 }, { requestId: "exp-0001-abcd", label: "Spent ₦1" });
+    answers = [
+      new Response(JSON.stringify({ error: { code: "closed", message: "B-2026-01 is closed." } }), { status: 409 }),
+    ];
+    render(<OutboxIndicator />);
+    setOnline(true);
+    await act(() => flushOutbox());
+    fireEvent.click(await screen.findByRole("button", { name: "1 not sent" }));
+    const card = within(screen.getByRole("list", { name: "Not sent" })).getByRole("listitem");
+    expect(card.dataset.tone).toBe("refused");
+    expect(card.className).toContain("bg-danger-subtle");
+    expect(within(card).getByText("B-2026-01 is closed.").className).toContain("text-danger-fg");
   });
 
   it("sends it anyway, going ahead, and what waited on it follows", async () => {
