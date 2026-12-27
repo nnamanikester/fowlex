@@ -54,14 +54,27 @@ export function ChartSkeleton({ height = 280 }: { height?: number }) {
   );
 }
 
-/** A whole page arriving: title, a row of cards, then a table (or a chart, for an overview). */
-export function PageSkeleton({ cards = 4, chart = false }: { cards?: number; chart?: boolean }) {
+/**
+ * A whole page arriving: title, a row of cards, then a table (or a chart, for an overview). Under a
+ * header already drawn, `title={false}` leaves the title out.
+ */
+export function PageSkeleton({
+  cards = 4,
+  chart = false,
+  title = true,
+}: {
+  cards?: number;
+  chart?: boolean;
+  title?: boolean;
+}) {
   return (
     <div role="status" aria-label="Loading" className="space-y-6">
-      <div className="space-y-2 pb-2">
-        <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-4 w-80 max-w-full" />
-      </div>
+      {title && (
+        <div className="space-y-2 pb-2">
+          <Skeleton className="h-7 w-56" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+      )}
       {cards > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: cards }, (_, i) => (
