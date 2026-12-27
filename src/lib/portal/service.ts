@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { Types } from "mongoose";
 
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -34,30 +35,64 @@ export async function portalCustomer(user: CurrentUser) {
   return customer;
 }
 
-/** Everything a customer sees on their portal page: what they owe, invoices, orders and contracts, and how to pay. */
-export async function portalHome(user: CurrentUser, today = lagosToday()) {
-  const customer = await portalCustomer(user);
-  const id = String(customer._id);
-  const [invoices, orders, contracts, settings] = await Promise.all([
-    listInvoices(user.businessId, { customerId: id, today }),
-    listOrders(user.businessId, { customerId: id }),
-    listContracts(user.businessId, { customerId: id, today }),
-    readSettings(user.businessId),
-  ]);
-  // Drafts are the farm's business until they're sent (or paid on); void ones are gone.
-  const shown = invoices.filter((i) => i.state === "sent" || (i.state === "draft" && i.paidKobo > 0));
+/** The customer's own portal login, once a request however many parts ask (React's cache). */
+const customerOf = cache((user: CurrentUser) => portalCustomer(user));
+
+/** The farm they buy from: its name, and how to reach and pay it. */
+export async function portalFarm(user: CurrentUser) {
+  await customerOf(user);
+  const settings = await readSettings(user.businessId);
   return {
-    customer: { id, name: customer.name, termsDays: customer.termsDays },
-    farm: {
-      name: appNameOf(settings),
-      phone: settings.phone,
-      email: settings.email,
-      bank: farmBankOf(settings),
-    },
-    owedKobo: shown.reduce((n, i) => n + i.balanceKobo, 0),
-    invoices: shown,
-    orders: orders.filter((o) => o.status !== "cancelled"),
-    contracts: contracts.filter((c) => c.status !== "draft"),
+    name: appNameOf(settings),
+    phone: settings.phone,
+    email: settings.email,
+    bank: farmBankOf(settings),
+  };
+}
+
+/** Their invoices (drafts are the farm's business until sent or paid on; void ones are gone), and what they owe on them. */
+export const portalInvoices = cache(async (user: CurrentUser, today: string) => {
+  const customer = await customerOf(user);
+  const invoices = await listInvoices(user.businessId, { customerId: String(customer._id), today });
+  const shown = invoices.filter((i) => i.state === "sent" || (i.state === "draft" && i.paidKobo > 0));
+  return { invoices: shown, owedKobo: shown.reduce((n, i) => n + i.balanceKobo, 0) };
+});
+
+/** Their orders, but those called off. */
+export async function portalOrders(user: CurrentUser) {
+  const customer = await customerOf(user);
+  return (await listOrders(user.businessId, { customerId: String(customer._id) })).filter(
+    (o) => o.status !== "cancelled",
+  );
+}
+
+/** Their contracts, but drafts. */
+export async function portalContracts(user: CurrentUser, today: string) {
+  const customer = await customerOf(user);
+  return (await listContracts(user.businessId, { customerId: String(customer._id), today })).filter(
+    (c) => c.status !== "draft",
+  );
+}
+
+/**
+ * Everything a customer sees on their portal page: what they owe, invoices, orders and contracts,
+ * and how to pay. The page draws each as its own part (17.11) from the loaders above.
+ */
+export async function portalHome(user: CurrentUser, today = lagosToday()) {
+  const customer = await customerOf(user);
+  const [farm, { invoices, owedKobo }, orders, contracts] = await Promise.all([
+    portalFarm(user),
+    portalInvoices(user, today),
+    portalOrders(user),
+    portalContracts(user, today),
+  ]);
+  return {
+    customer: { id: String(customer._id), name: customer.name, termsDays: customer.termsDays },
+    farm,
+    owedKobo,
+    invoices,
+    orders,
+    contracts,
   };
 }
 

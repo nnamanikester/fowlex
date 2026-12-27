@@ -45,7 +45,6 @@ const REASONS = [
   "sign-in and sign-up: one step a screen",
   "waiting for 17.7",
   "waiting for 17.8",
-  "waiting for 17.11",
   "waiting for 17.12",
 ] as const;
 
@@ -65,11 +64,10 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/reports/page.tsx": "waiting for 17.8",
   "src/app/(dashboard)/wallet/page.tsx": "waiting for 17.8",
   "src/app/(dashboard)/help/[slug]/page.tsx": "notFound for a missing record",
-  "src/app/order/[slug]/page.tsx": "waiting for 17.11",
-  "src/app/pay/[token]/page.tsx": "waiting for 17.11",
-  "src/app/portal/invoices/[id]/page.tsx": "waiting for 17.11",
-  "src/app/portal/page.tsx": "waiting for 17.11",
-  "src/app/setup/page.tsx": "waiting for 17.11",
+  "src/app/order/[slug]/page.tsx": "one thing: the page is its record",
+  "src/app/pay/[token]/page.tsx": "one thing: the page is its record",
+  "src/app/portal/invoices/[id]/page.tsx": "one thing: the page is its record",
+  "src/app/setup/page.tsx": "a redirect that needs the record",
   "src/app/admin/(console)/account/page.tsx": "waiting for 17.12",
   "src/app/admin/(console)/operations/page.tsx": "waiting for 17.12",
   "src/app/admin/(console)/page.tsx": "waiting for 17.12",
