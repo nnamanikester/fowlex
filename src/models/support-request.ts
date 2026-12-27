@@ -86,6 +86,8 @@ const schema = new Schema({
   },
   /** When the person last read the conversation in the app: Fowlex's replies after it are new to them. */
   personSeenAt: { type: Date, default: null },
+  /** The request id of a message sent from a phone's outbox: sent again, it's the same message. */
+  clientRequestId: { type: String, default: null },
 });
 schema.plugin(basePlugin, { level: "business", audit: false });
 schema.index({ status: 1, lastMessageAt: -1 });
@@ -96,6 +98,10 @@ schema.index({ businessId: 1, accountId: 1, lastMessageAt: -1, _id: -1 });
 // A business's messages, newest first (the console's timeline of the business).
 schema.index({ businessId: 1, createdAt: -1 });
 schema.index({ number: 1 }, { unique: true });
+schema.index(
+  { businessId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
+);
 
 export type SupportRequest = InferSchemaType<typeof schema> & BusinessBase;
 export type SupportRequestDocument = HydratedDocument<SupportRequest, SoftDeleteMethods>;

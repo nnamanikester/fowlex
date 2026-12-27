@@ -110,3 +110,21 @@ export async function refreshChoices() {
   if (!who || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
   await fetchOrSnapshot<Choices>("/api/offline/choices", choicesKey(who.farmId)).catch(() => undefined);
 }
+
+/**
+ * A price list changed on this phone: what forms choose from (this farm's, and every farm's) takes
+ * the new prices at once, so a sale offline sells at them.
+ */
+export async function keepPricesOnPhone(prices: { name: string; pricing: string; priceKobo: number }[]) {
+  const who = outboxOwner();
+  if (!who) return;
+  for (const key of new Set([who.farmId ?? null, null])) {
+    const kept = await readSnapshot<Choices>(choicesKey(key));
+    if (kept)
+      await keepSnapshot(
+        choicesKey(key),
+        { ...kept.data, prices: prices.map(({ name, pricing, priceKobo }) => ({ name, pricing, priceKobo })) },
+        { takenAt: kept.takenAt },
+      );
+  }
+}
