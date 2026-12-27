@@ -214,6 +214,26 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+## People and pay (18.10)
+
+- **The day's attendance saves on the phone**, one sheet a day: marking the same day again on this
+  phone changes the sheet already waiting (`waitingSheetFor`, `mergedMarks`,
+  `src/lib/people/attendance-offline.ts`), and the people on it show "On this phone".
+- **Only what changed is sent, each mark with what the sheet showed** (`was`). A person's day marked
+  differently on another phone since comes back as a conflict that shows both (409
+  `attendance_changed`, the saved and this phone's marks in its details): **Keep what's saved**
+  throws this phone's away; **Keep this phone's** sends it again with `force` (`AttendanceConflict`).
+  A mark that agrees with what's saved, or from a screen that doesn't say what it showed, is taken as
+  ever.
+- **A person added or changed, and an advance given in cash**, save offline: adds with the phone's id
+  (19.4b), changes and leaving or coming back with `changeOrKeep` (a change from its version). The
+  advance's expense is booked with it on the server, in the same request.
+- **Payroll reads from what this phone last saw**: the months' pay and each month's lines and
+  payslips (`RunsOnPhone`, `RunOnPhone`), "As of 09:14".
+- **Working out a month's pay needs a signal**: everyone's pay comes from their attendance and
+  advances, which may still be on other phones, so its button says "Needs a signal." and why.
+  Paying through Paystack and giving someone a Fowlex login (an invite) need one too.
+  
 ## Money pages, reports and forecasts (18.11)
 
 These pages are for reading, so with no signal they show what this phone last saw and say when.

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { PayrollBoard } from "./payroll-board";
-import { RunDetail } from "./run-detail";
+import { RunOnPhone, RunsOnPhone } from "./payroll-on-phone";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { listExpenses } from "@/lib/expenses/service";
@@ -26,7 +25,8 @@ export async function RunsPart({
     peopleSummary(user.businessId),
   ]);
   return (
-    <PayrollBoard
+    <RunsOnPhone
+      at={new Date().toISOString()}
       runs={runs}
       startable={startable}
       hasPeople={people.working > 0}
@@ -52,7 +52,8 @@ export async function RunPart({ user, id, pay }: { user: CurrentUser; id: string
       ])
     : [[], [], [], [], []];
   return (
-    <RunDetail
+    <RunOnPhone
+      at={new Date().toISOString()}
       run={run}
       payslips={payslips}
       context={{ suppliers, items, categories, batches: batches.map((b) => ({ id: b.id, code: b.code })) }}
