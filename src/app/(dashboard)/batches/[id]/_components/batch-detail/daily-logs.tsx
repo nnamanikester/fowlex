@@ -17,7 +17,7 @@ import { day, n } from "./helpers";
 export function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView; canLog: boolean }) {
   const action = canLog ? (
     <LinkButton href={`/log?batch=${batch.id}`} size="sm">
-      <ClipboardPen /> Log the farm's day
+      <ClipboardPen /> Log the farm&apos;s day
     </LinkButton>
   ) : undefined;
   if (!logs.length)
