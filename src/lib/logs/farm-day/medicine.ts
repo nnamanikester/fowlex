@@ -51,7 +51,12 @@ export async function medicineGiven(
   }).lean();
   // Doses already on each batch's record (not this day's own, which it's about to write again).
   const recorded = await HealthEventModel.find(
-    { farmId, batchId: { $in: batches.map((b) => b._id) }, scheduleKey: { $type: "string" }, farmDayId: { $ne: dayId } },
+    {
+      farmId,
+      batchId: { $in: batches.map((b) => b._id) },
+      scheduleKey: { $type: "string" },
+      farmDayId: { $ne: dayId },
+    },
     { batchId: 1, scheduleKey: 1, date: 1 },
   ).lean();
   const given: Given[] = [];
@@ -69,9 +74,9 @@ export async function medicineGiven(
       );
       const dose =
         item.category === "vaccine"
-          ? needsAttention(
+          ? (needsAttention(
               vaccinationPlan({ ...batch, ageAtPlacementDays: batch.ageAtPlacementDays ?? 0 }, done, date),
-            ).find((d) => vaccineFor([item], d)) ?? null
+            ).find((d) => vaccineFor([item], d)) ?? null)
           : null;
       // The same dose twice on one day (two vaccines for it): only the first counts as it.
       const taken = given.some((g) => g.batch === batch && g.scheduleKey && g.scheduleKey === dose?.key);
@@ -130,4 +135,28 @@ export async function saveGiven(
     );
     await syncHealthLinks(session, actor, event);
   }
+}
+
+/** A programme dose due (or overdue) for a batch on the day, not given yet: the log ticks it to start. */
+export type DueDose = { batchId: string; key: string; vaccine: string; disease: string };
+
+/** The doses due on `date` for these batches, so the log can tick the batches due a vaccine. */
+export async function dosesDue(
+  farmId: string,
+  batches: { id: string; breed: string; placedOn: string; ageAtPlacementDays?: number | null; status: string }[],
+  date: string,
+): Promise<DueDose[]> {
+  if (!batches.length) return [];
+  const recorded = await HealthEventModel.find(
+    { farmId, batchId: { $in: batches.map((b) => new Types.ObjectId(b.id)) }, scheduleKey: { $type: "string" } },
+    { batchId: 1, scheduleKey: 1, date: 1 },
+  ).lean();
+  return batches.flatMap((b) => {
+    const done = new Map(
+      recorded.filter((r) => String(r.batchId) === b.id).map((r) => [r.scheduleKey!, r.date] as [string, string]),
+    );
+    return needsAttention(vaccinationPlan({ ...b, ageAtPlacementDays: b.ageAtPlacementDays ?? 0 }, done, date)).map(
+      (d) => ({ batchId: b.id, key: d.key, vaccine: d.vaccine, disease: d.disease }),
+    );
+  });
 }

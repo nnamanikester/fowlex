@@ -51,8 +51,8 @@ export function DayDone({ m }: { m: FarmDayModel }) {
 export function DayLogged({ m }: { m: FarmDayModel }) {
   const { saved, waiting, date, today, all } = m;
   const answers = waiting
-    ? answersFrom(waiting.body as FarmDayInput)
-    : answersFrom(saved && saved.date === date ? saved.answers : { date, batches: [] });
+    ? answersFrom(waiting.body as FarmDayInput, m.medicines)
+    : answersFrom(saved && saved.date === date ? saved.answers : { date, batches: [], medicine: [] }, m.medicines);
   const shown = all.filter((b) => b.placedOn <= date && !m.kept.some((k) => k.batchId === b.id));
   return (
     <div className="mx-auto max-w-md space-y-6 pb-4">

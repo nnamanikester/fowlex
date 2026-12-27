@@ -46,3 +46,26 @@ flow kit) opens on the farm's day:
   the batch page, and one still waiting on a phone sends as before (`/api/logs`, `LogConflict`).
 - There's no alert of its own for deaths: what reads the batches' logs (mortality, Today, reports)
   reads the farm's day's logs the same.
+
+## Medicine and vaccines, then tick the batches (20.3)
+
+- After the batches, **"Did any birds get medicine or a vaccine today?"** (what's due today said under
+  it). **Yes**: what was given (from the store's drugs and vaccines, those due today first; or
+  **Something not in the store**, which opens the item flow over the log, `useFlows().open("item")`),
+  then **Which batches got it?** (a batch due a dose it's for on its programme is ticked already,
+  "Due today"), then how much each got, then **Anything else given?**
+- Saved with the day (`medicine` in the answers: item, batches, how much each). In the same
+  transaction each ticked batch gets a health record (`medicine.ts`, `saveGiven`): the item's
+  withdrawal days, "From the farm's day", `farmDayId`, and its stock off once (`syncHealthLinks`). A
+  vaccine counts as the batch's programme dose it's for when that dose is due or overdue and not
+  recorded yet (`scheduleKey`), so the programme shows it given. The day saved again takes back what
+  it wrote and writes it afresh.
+- Due doses come from `dosesDue` (the programme less what's recorded), loaded with the page.
+- An item added with no signal: the day waits behind it in the outbox (`after`,
+  `medicine.<i>.itemId`).
+
+## Eggs (20.4)
+
+Asked only when the farm has laying batches: full trays, loose eggs and cracked, one screen per
+laying batch ("How many eggs were collected?" when there's one). They go on each batch's log
+(`eggs`), and the good ones into the store as before.

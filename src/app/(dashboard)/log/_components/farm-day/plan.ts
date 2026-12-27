@@ -2,6 +2,22 @@ import type { BatchView } from "@/lib/batches/service";
 import { type FarmDayBatch, type FarmDayInput, type Photo, SIGN_WORDS, type Sign } from "@/lib/logs/farm-day/rules";
 import { counted } from "@/lib/words";
 
+import {
+  collectedOf,
+  type EggAnswer,
+  eggsFrom,
+  eggWords,
+  type MedAnswer,
+  medBody,
+  type MedItem,
+  medProblem,
+  medsFrom,
+  type MedStep,
+  medSteps,
+  medWords,
+  NO_EGGS,
+} from "./given";
+
 /*
  * The farm's day, worked out from the answers (pure, so it's tested alone): which questions to ask,
  * what to send, and the sentence to check before it's saved.
@@ -31,6 +47,11 @@ export type DayAnswers = {
   /** The batches ticked as not alright, in the order they show. */
   wrong: string[];
   batches: Record<string, BatchAnswer>;
+  /** Did any birds get medicine or a vaccine: yes, no, or not answered yet. */
+  medAny: boolean | null;
+  medicine: MedAnswer[];
+  /** Each laying batch's eggs. */
+  eggs: Record<string, EggAnswer>;
 };
 
 export const NO_ANSWER: BatchAnswer = {
@@ -43,7 +64,11 @@ export const NO_ANSWER: BatchAnswer = {
   saved: null,
 };
 
-export type Step = "day" | "alright" | "which" | `batch:${string}` | "check";
+export type Step =
+  "day" | "alright" | "which" | `batch:${string}` | "medicine" | MedStep | "med-more" | `eggs:${string}` | "check";
+
+/** Laying batches: asked about their eggs. */
+export const layersOf = (batches: DayBatch[]) => batches.filter((b) => b.type === "layer");
 
 export const answerOf = (a: DayAnswers, id: string) => a.batches[id] ?? NO_ANSWER;
 
@@ -58,6 +83,9 @@ export function stepsOf(a: DayAnswers, batches: DayBatch[], { pickDay = false } 
     "alright",
     ...(a.fine === false && batches.length > 1 ? (["which"] as const) : []),
     ...wrongOf(a, batches).map((b) => `batch:${b.id}` as const),
+    "medicine",
+    ...(a.medAny ? medSteps(a.medicine) : []),
+    ...layersOf(batches).map((b) => `eggs:${b.id}` as const),
     "check",
   ];
 }
@@ -69,6 +97,19 @@ const said = (x: BatchAnswer) =>
 export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): string | undefined {
   if (step === "alright" && a.fine === null) return "Say whether everything is alright first.";
   if (step === "which" && !wrongOf(a, batches).length) return "Tick the batches that aren't alright.";
+  if (step === "medicine" && a.medAny === null) return "Say whether any birds got medicine or a vaccine.";
+  if (step.startsWith("med:")) {
+    const i = Number(step.split(":")[1]);
+    return medProblem(
+      step,
+      a.medicine[i],
+      batches.map((b) => b.id),
+    );
+  }
+  if (step.startsWith("eggs:")) {
+    const e = a.eggs[step.slice(5)] ?? NO_EGGS;
+    if (e.cracked > collectedOf(e)) return "Cracked eggs can't be more than those collected.";
+  }
   if (step.startsWith("batch:")) {
     const batch = batches.find((b) => `batch:${b.id}` === step);
     if (!batch) return undefined;
@@ -85,9 +126,13 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
 /** The body to send, and the photos to upload into it first. */
 export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
   const wrong = wrongOf(a, batches);
+  const layers = layersOf(batches);
+  // The batches with something to say: those not alright, and the laying ones (their eggs).
+  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b));
   const files: { field: string; file: File }[] = [];
-  const list: FarmDayBatch[] = wrong.map((b, i) => {
-    const x = answerOf(a, b.id);
+  const list: FarmDayBatch[] = named.map((b, i) => {
+    const x = wrong.includes(b) ? answerOf(a, b.id) : NO_ANSWER;
+    const e = a.eggs[b.id] ?? NO_EGGS;
     if (x.photo) files.push({ field: `batches.${i}.photo`, file: x.photo });
     return {
       batchId: b.id,
@@ -97,12 +142,16 @@ export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
       signs: x.signs,
       notes: x.notes.trim(),
       photo: x.photo ? null : x.saved,
-      eggs: null,
+      eggs: layers.includes(b) ? { collected: collectedOf(e), cracked: e.cracked } : null,
       avgWeightGrams: null,
     };
   });
-  const body: FarmDayInput = { date: a.date, batches: list };
-  return { body, files };
+  const { medicine, after } = medBody(
+    a.medAny ? a.medicine : [],
+    batches.map((b) => b.id),
+  );
+  const body: FarmDayInput = { date: a.date, batches: list, medicine };
+  return { body, files, after };
 }
 
 /** "a, b and c". */
@@ -134,11 +183,23 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
     : fine
       ? `${counted(fine, "batch", "batches")} fine.`
       : "";
-  return [opening, ...wrong.map((b) => batchWords(b, answerOf(a, b.id)))].filter(Boolean).join(" ");
+  const codeOf = (id: string) => batches.find((b) => b.id === id)?.code;
+  return [
+    opening,
+    ...wrong.map((b) => batchWords(b, answerOf(a, b.id))),
+    ...(a.medAny ? medWords(a.medicine, codeOf) : []),
+    ...eggWords(layersOf(batches), a.eggs),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The answers of a day saved (or waiting on this phone), to open it again. */
-export function answersFrom(day: Pick<FarmDayInput, "date" | "batches">): DayAnswers {
+export function answersFrom(
+  day: Pick<FarmDayInput, "date" | "batches"> & Partial<Pick<FarmDayInput, "medicine">>,
+  items: MedItem[] = [],
+): DayAnswers {
+  const medicine = medsFrom(day, items);
   const wrong = day.batches.filter((b) =>
     said({ ...NO_ANSWER, ...b, signs: b.signs ?? [], photo: null, saved: b.photo }),
   );
@@ -146,6 +207,9 @@ export function answersFrom(day: Pick<FarmDayInput, "date" | "batches">): DayAns
     date: day.date,
     fine: !wrong.length,
     wrong: wrong.map((b) => b.batchId),
+    medAny: medicine.length > 0,
+    medicine,
+    eggs: eggsFrom(day),
     batches: Object.fromEntries(
       wrong.map((b) => [
         b.batchId,

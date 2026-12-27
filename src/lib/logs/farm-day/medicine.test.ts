@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { saveFarmDay } from ".";
+import { dosesDue, saveFarmDay } from ".";
 import { createBatch } from "@/lib/batches/service";
 import { createHouse } from "@/lib/houses/service";
 import { createItem } from "@/lib/inventory/items";
@@ -111,7 +111,10 @@ describe("medicine and vaccines on the farm's day", () => {
 
   it("refuses what isn't a medicine in the store, no batches, or no dose, and saves nothing", async () => {
     const { actor, batches, gumboro } = await farm(1);
-    const feed = await createItem({ ...actor, role: "owner" }, { name: "Starter", category: "feed", unit: "bag", unitKg: 25 });
+    const feed = await createItem(
+      { ...actor, role: "owner" },
+      { name: "Starter", category: "feed", unit: "bag", unitKg: 25 },
+    );
     const day = (medicine: unknown[]) => saveFarmDay(actor, { date: TODAY, batches: [], medicine }, {}, TODAY);
     expect(await refusal(day([{ itemId: feed.id, batchIds: [batches[0].id] }]))).toMatchObject({ status: 400 });
     expect(await refusal(day([{ itemId: gumboro.id, batchIds: [] }]))).toMatchObject({
@@ -124,5 +127,21 @@ describe("medicine and vaccines on the farm's day", () => {
       message: "A batch that got Gumboro vaccine has no birds that day.",
     });
     expect(await HealthEventModel.countDocuments({ farmId: actor.farmId })).toBe(0);
+  });
+
+  it("says which doses are due on a day, leaving out those given", async () => {
+    const { actor, batches, gumboro } = await farm(2);
+    const [a, b] = batches;
+    await saveFarmDay(
+      actor,
+      { date: TODAY, batches: [], medicine: [{ itemId: gumboro.id, batchIds: [a.id] }] },
+      {},
+      TODAY,
+    );
+    const due = await dosesDue(actor.farmId, batches, TODAY);
+    // Day 24: Newcastle's first (7) and second (21) and Gumboro's booster (24) for both; Gumboro's first only for B.
+    expect(due.filter((d) => d.batchId === a.id).map((d) => d.key)).toEqual(["nd-1", "nd-2", "ibd-2"]);
+    expect(due.filter((d) => d.batchId === b.id).map((d) => d.key)).toEqual(["nd-1", "ibd-1", "nd-2", "ibd-2"]);
+    expect(await dosesDue(actor.farmId, [], TODAY)).toEqual([]);
   });
 });

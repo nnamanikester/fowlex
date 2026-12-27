@@ -209,7 +209,8 @@ describe("the farm's day's answers", () => {
           avgWeightGrams: null,
         },
       ],
+      medicine: [],
     });
-    expect(cleanFarmDay({ date: 4, batches: "no" })).toEqual({ date: "", batches: [] });
+    expect(cleanFarmDay({ date: 4, batches: "no" })).toEqual({ date: "", batches: [], medicine: [] });
   });
 });

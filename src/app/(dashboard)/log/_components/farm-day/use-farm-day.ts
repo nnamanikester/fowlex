@@ -22,13 +22,22 @@ import {
   type Step,
   stepsOf,
 } from "./plan";
+import { type Due, dueFor, type EggAnswer, type MedAnswer, type MedItem, NO_EGGS, NO_MED } from "./given";
 
 const newRequestId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-const fresh = (date: string): DayAnswers => ({ date, fine: null, wrong: [], batches: {} });
+const fresh = (date: string): DayAnswers => ({
+  date,
+  fine: null,
+  wrong: [],
+  batches: {},
+  medAny: null,
+  medicine: [],
+  eggs: {},
+});
 
 /** The day's log as it stands: saved, waiting on this phone, or being said now. */
 export type Mode =
@@ -39,10 +48,14 @@ export type FarmDayProps = {
   today: string;
   /** Today's farm day as saved, if it is. */
   saved: FarmDayView | null;
+  /** The medicine and vaccines in the store. */
+  medicines?: MedItem[];
+  /** The vaccines due today on each batch's programme. */
+  due?: Due[];
 };
 
 /** The farm's day: the answers, where it is, and saving it (through the outbox, so it waits with no signal). */
-export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayProps) {
+export function useFarmDay({ batches: all, today, saved: savedToday, medicines = [], due = [] }: FarmDayProps) {
   const router = useRouter();
   const [answers, setAnswers] = React.useState<DayAnswers>(() => fresh(today));
   const [saved, setSaved] = React.useState<FarmDayView | null>(savedToday);
@@ -101,6 +114,38 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
         ? a.wrong.filter((w) => w !== id)
         : batches.map((b) => b.id).filter((b) => b === id || a.wrong.includes(b)),
     }));
+  /** Medicine given: yes opens the first one to choose; no goes on. */
+  const answerMed = (yes: boolean) => {
+    const next = { ...answers, medAny: yes, medicine: yes && !answers.medicine.length ? [NO_MED] : answers.medicine };
+    setAnswers(next);
+    const order = stepsOf(next, batches, { pickDay });
+    go(order[order.indexOf("medicine") + 1]);
+  };
+  const setMed = (i: number, change: Partial<MedAnswer>) =>
+    setAnswers((a) => ({ ...a, medicine: a.medicine.map((m, j) => (j === i ? { ...m, ...change } : m)) }));
+  /** The medicine chosen (or just added): the batches due a dose it's for are ticked to start. */
+  const pickMed = (i: number, item: MedItem & { queued?: string }) => {
+    const dueHere = date === today ? dueFor(item, due) : [];
+    setMed(i, {
+      itemId: item.id,
+      name: item.name,
+      unit: item.unit,
+      queued: item.queued,
+      batchIds: dueHere.length ? dueHere : batches.length === 1 ? [batches[0].id] : [],
+    });
+    go(`med:${i}:batches`);
+  };
+  /** Anything else given: another to choose, or on. */
+  const moreMed = (yes: boolean) => {
+    if (yes) {
+      const i = answers.medicine.length;
+      setAnswers((a) => ({ ...a, medicine: [...a.medicine, NO_MED] }));
+      return go(`med:${i}:which`);
+    }
+    go(steps[index + 1]);
+  };
+  const setEggs = (id: string, change: Partial<EggAnswer>) =>
+    setAnswers((a) => ({ ...a, eggs: { ...a.eggs, [id]: { ...(a.eggs[id] ?? NO_EGGS), ...change } } }));
   const setBatch = (id: string, change: Partial<BatchAnswer>) =>
     setAnswers((a) => ({ ...a, batches: { ...a.batches, [id]: { ...(a.batches[id] ?? NO_ANSWER), ...change } } }));
 
@@ -123,11 +168,11 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
   /** Opens the saved day (or the one waiting on this phone) to change it. */
   const change = () => {
     if (waiting) {
-      setAnswers(answersFrom(waiting.body as FarmDayInput));
+      setAnswers(answersFrom(waiting.body as FarmDayInput, medicines));
       setRequestId(waiting.requestId);
       setVersion(waiting.version);
     } else if (saved) {
-      setAnswers(answersFrom(saved.answers));
+      setAnswers(answersFrom(saved.answers, medicines));
       setVersion(saved.version);
       setRequestId(newRequestId());
     }
@@ -138,7 +183,7 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
   const save = async () => {
     setBusy(true);
     setFailure(null);
-    const { body, files } = bodyOf(answers, batches);
+    const { body, files, after } = bodyOf(answers, batches);
     // Already waiting on this phone: saving changes that one, never a second.
     const id = waiting?.requestId ?? requestId;
     try {
@@ -147,6 +192,7 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
         label: `The farm's day, ${formatRange({ from: date, to: date })}`,
         version: version ?? waiting?.version,
         files,
+        after,
       });
       if (!sent.queued) {
         setSaved(sent.result);
@@ -217,6 +263,13 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
     answerFine,
     tick,
     setBatch,
+    medicines,
+    due,
+    answerMed,
+    setMed,
+    pickMed,
+    moreMed,
+    setEggs,
     chooseDay,
     change,
     save,
