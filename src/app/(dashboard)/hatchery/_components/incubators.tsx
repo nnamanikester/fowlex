@@ -28,14 +28,13 @@ export function Incubators({
   equipment,
   costs,
   canWrite,
-  canSpend,
 }: {
   incubators: IncubatorView[];
   /** Equipment bought as an Incubator, to link one to. */
   equipment: { id: string; name: string }[];
-  costs: HatcheryCosts;
+  /** What running them cost this month: its own part (RunningCosts), so it can load on its own. */
+  costs?: React.ReactNode;
   canWrite: boolean;
-  canSpend: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = React.useState<IncubatorView | "new" | null>(null);
@@ -114,32 +113,7 @@ export function Incubators({
         )}
       </Panel>
 
-      <Panel
-        title={`Running costs in ${monthName(costs.month)}`}
-        description="Shared by the eggs set this month, by how many eggs and for how many days."
-        actions={
-          canSpend && incubators.length > 0 ? (
-            <LinkButton href="/expenses?spend=1&batch=hatchery" size="sm" variant="secondary">
-              <ReceiptText /> Spend on the hatchery
-            </LinkButton>
-          ) : undefined
-        }
-      >
-        <dl className="grid grid-cols-3 gap-4 text-sm">
-          <div>
-            <dt className="text-xs text-fg-subtle">Power, fuel and upkeep</dt>
-            <dd className="num font-semibold text-fg">{formatNaira(costs.expensesKobo)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">Depreciation</dt>
-            <dd className="num font-semibold text-fg">{formatNaira(costs.depreciationKobo)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">Total</dt>
-            <dd className="num font-semibold text-fg-heading">{formatNaira(costs.totalKobo)}</dd>
-          </div>
-        </dl>
-      </Panel>
+      {costs}
 
       {canWrite && editing === "new" && (
         <AddIncubatorFlow
@@ -173,5 +147,46 @@ export function Incubators({
         }}
       />
     </div>
+  );
+}
+
+/** What running the incubators cost this month: power and fuel charged to the hatchery, and depreciation. */
+export function RunningCosts({
+  costs,
+  canSpend,
+  incubators,
+}: {
+  costs: HatcheryCosts;
+  canSpend: boolean;
+  /** Whether there are any, to spend on. */
+  incubators: number;
+}) {
+  return (
+    <Panel
+      title={`Running costs in ${monthName(costs.month)}`}
+      description="Shared by the eggs set this month, by how many eggs and for how many days."
+      actions={
+        canSpend && incubators > 0 ? (
+          <LinkButton href="/expenses?spend=1&batch=hatchery" size="sm" variant="secondary">
+            <ReceiptText /> Spend on the hatchery
+          </LinkButton>
+        ) : undefined
+      }
+    >
+      <dl className="grid grid-cols-3 gap-4 text-sm">
+        <div>
+          <dt className="text-xs text-fg-subtle">Power, fuel and upkeep</dt>
+          <dd className="num font-semibold text-fg">{formatNaira(costs.expensesKobo)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-subtle">Depreciation</dt>
+          <dd className="num font-semibold text-fg">{formatNaira(costs.depreciationKobo)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-subtle">Total</dt>
+          <dd className="num font-semibold text-fg-heading">{formatNaira(costs.totalKobo)}</dd>
+        </div>
+      </dl>
+    </Panel>
   );
 }

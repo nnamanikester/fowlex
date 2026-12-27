@@ -24,9 +24,10 @@ import { RecordPurchase } from "../../_components/record-purchase";
 import { shortfall } from "../../_components/used-not-bought";
 import { type SpendProps, useSpending } from "../../../expenses/_components/expenses-board";
 import { FormAlert } from "@/components/auth";
-import { ConfirmDialog, EmptyState, Panel, StatCard } from "@/components/kit";
+import { ConfirmDialog, EmptyState, Panel, PartFailed, StatCard } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
@@ -35,6 +36,7 @@ import { CATEGORY_LABELS, quantity, trackingOf } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { useLaterState } from "@/lib/use-later";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 type Action = "opening" | "count" | "usage";
@@ -46,7 +48,7 @@ const label = (m: MovementView) =>
 /** One stock item: what's on hand and its value, every movement, and counting or using stock. */
 export function ItemDetail({
   item,
-  movements,
+  movements: history,
   batches,
   allBatches,
   today,
@@ -64,13 +66,16 @@ export function ItemDetail({
   showMoney?: boolean;
   spending?: SpendProps | null;
   item: ItemView;
-  movements: LedgerRow<MovementView>[];
+  /** Its history: on its way from the server (17.5), drawn as it lands, or already here. */
+  movements: Promise<LedgerRow<MovementView>[]> | LedgerRow<MovementView>[];
   batches: { id: string; code: string }[];
   allBatches: Record<string, string>;
   today: string;
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const later = useLaterState(history);
+  const movements = later.state === "landed" ? later.value : [];
   const [action, setAction] = React.useState<Action | null>(null);
   const buying = useSpending(
     spending ?? { categories: [], suppliers: [], items: [], batches: [], today, canWrite: false, canPay: false },
@@ -133,11 +138,15 @@ export function ItemDetail({
         )}
         <StatCard
           label="Used this month"
-          value={q(
-            -movements
-              .filter((m) => m.type === "usage" && m.date.slice(0, 7) === today.slice(0, 7))
-              .reduce((n, m) => n + m.quantity, 0),
-          )}
+          value={
+            later.state !== "landed"
+              ? "–"
+              : q(
+                  -movements
+                    .filter((m) => m.type === "usage" && m.date.slice(0, 7) === today.slice(0, 7))
+                    .reduce((n, m) => n + m.quantity, 0),
+                )
+          }
           hint="Logs and usage"
         />
       </div>
@@ -164,7 +173,7 @@ export function ItemDetail({
               <ShoppingCart /> Buy more
             </Button>
           )}
-          {canWrite && !movements.length && (
+          {canWrite && later.state === "landed" && !movements.length && (
             <Button changes variant="secondary" onClick={() => setAction("opening")}>
               <PackagePlus /> Opening stock
             </Button>
@@ -193,7 +202,11 @@ export function ItemDetail({
       <ItemTracking item={item} canWrite={canWrite} />
 
       <Panel title="History" flush>
-        {movements.length ? (
+        {later.state === "waiting" ? (
+          <HistorySkeleton />
+        ) : later.state === "failed" ? (
+          <PartFailed error={later.error} retry={() => router.refresh()} label="Its history" className="border-0" />
+        ) : movements.length ? (
           <ul className="divide-y divide-line">
             {movements.map((m) => (
               <li key={m.id} className="flex items-start gap-3 px-5 py-3.5">
@@ -311,6 +324,23 @@ export function ItemDetail({
           router.refresh();
         }}
       />
+    </div>
+  );
+}
+
+/** The history arriving: a few lines the shape of its own. */
+function HistorySkeleton() {
+  return (
+    <div role="status" aria-label="Loading its history">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 border-b border-line px-5 py-3.5 last:border-0">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-28" />
+          </div>
+          <Skeleton className="h-4 w-16" />
+        </div>
+      ))}
     </div>
   );
 }

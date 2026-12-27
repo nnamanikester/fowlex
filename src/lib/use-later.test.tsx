@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { useLater } from "./use-later";
+import { useLater, useLaterState } from "./use-later";
 
 const later = <T,>() => {
   let settle!: (v: T) => void;
@@ -36,5 +36,22 @@ describe("a value on its way", () => {
     rerender({ v: second.promise });
     await act(async () => second.settle(["Finisher"]));
     expect(result.current).toEqual(["Finisher"]);
+  });
+});
+
+describe("where a value on its way stands", () => {
+  it("waits, then lands, or fails with why", async () => {
+    const costs = later<number>();
+    const { result } = renderHook(() => useLaterState(costs.promise));
+    expect(result.current).toEqual({ state: "waiting" });
+    await act(async () => costs.settle(4_200));
+    expect(result.current).toEqual({ state: "landed", value: 4_200 });
+
+    const broken = later<number>();
+    const failing = renderHook(() => useLaterState(broken.promise));
+    const error = new Error("away");
+    await act(async () => broken.fail(error));
+    expect(failing.result.current).toEqual({ state: "failed", error });
+    expect(renderHook(() => useLaterState(7)).result.current).toEqual({ state: "landed", value: 7 });
   });
 });
