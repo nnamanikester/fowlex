@@ -16,11 +16,14 @@ export function Snapshotted<T>({
   snapshot,
   live,
   at,
+  quiet = false,
   children,
 }: {
   snapshot: SnapshotKey;
   live?: T;
   at?: string;
+  /** Says nothing of when (a tile in a grid, with "As of" said once for the page). */
+  quiet?: boolean;
   children: (data: T) => React.ReactNode;
 }) {
   const online = useOnline();
@@ -39,14 +42,14 @@ export function Snapshotted<T>({
   const shown =
     fromServer && (!kept || !fromServer.takenAt || fromServer.takenAt >= kept.takenAt) ? fromServer : (kept ?? null);
   if (!shown)
-    return kept === undefined ? null : (
+    return kept === undefined || quiet ? null : (
       <p className="rounded-xl border border-dashed border-border p-4 text-sm text-fg-muted">
         Not seen on this phone yet. It shows once you&apos;re online.
       </p>
     );
   return (
     <>
-      {!online && shown.takenAt && <AsOf takenAt={shown.takenAt} className="mb-1.5" />}
+      {!online && !quiet && shown.takenAt && <AsOf takenAt={shown.takenAt} className="mb-1.5" />}
       {children(shown.data)}
     </>
   );

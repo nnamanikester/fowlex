@@ -53,6 +53,14 @@ production keeps its private cache (`'use cache: private'`) on top. The session,
 entitlements and `requestToday()` are shared the same way. A part that needs something another part
 also reads goes through a loader here rather than calling the service directly.
 
+## Data a form needs beside it: `useLater`
+
+A form that must be usable at once (the daily log) can't wait inside a Suspense boundary for what it
+shows beside its answers. Its server part awaits only what the form needs to save (the batches) and
+passes the rest as promises; the form reads them with `useLater(promise, empty)` or
+`useLaterState(promise)` (`src/lib/use-later.ts`: waiting, landed or failed), filling in as each
+lands. The same pattern draws an item's history, the advances people owe and the help guides.
+
 ## Client data: `src/lib/queries/`
 
 - `usePart(part, path, { args, enabled })`: one part's data from a GET, kept under
@@ -61,6 +69,10 @@ also reads goes through a loader here rather than calling the service directly.
   (`src/lib/queries/<area>.ts`).
 - `useRefreshParts()(...parts)`: after a change, refreshes the page's server parts
   (`router.refresh()`) and clears the client parts it touched, wherever they show.
+- The console (`src/lib/queries/admin`): `useConsolePart(part, path)` and `useRefreshConsole()`,
+  kept under `["console", part, path]`. Each section of a console screen reads its own request and
+  shows its own skeleton and `PartFailed`. `src/app/admin/console-reads.test.ts` lists the screens
+  that still fetch in a useEffect; the list only shrinks.
 
 ## Tests
 
@@ -70,6 +82,12 @@ also reads goes through a loader here rather than calling the service directly.
   the quick parts came first.
 - Sharing: `*.rsc.test.tsx` files run in the "server" Vitest project (React's server build and
   the RSC renderer, `renderRequest()` in `src/test/server-render.ts`), where `cache()` is shared
-  across a request's components as in the app.
+  across a request's components as in the app: "use client" modules become client references and
+  AsyncLocalStorage carries the request across awaits, as in Next. `page-reads.rsc.test.tsx`
+  renders the busiest pages and fails when a loader runs twice for the same arguments.
+- React's server renderer holds quick boundaries nested inside an outer `<Suspense>` and reveals
+  them together, so a streaming test can't always see the order parts arrive in. There, check that
+  each part is its own boundary (`<!--$` markers) and that one failing leaves the rest.
+- Speed: `src/lib/load.test.ts` times each part's own loader with 200 businesses (`yarn load`).
 - In a real browser, slow a loader on purpose in a throwaway `e2e/checks/` script (route
   interception) to see the skeletons, and make one fail to see its note.

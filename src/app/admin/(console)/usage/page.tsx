@@ -2,10 +2,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 
-import { FeatureUsage } from "./_components/feature-usage";
+import { UsagePart } from "./_components/usage-part";
 import { Allowed } from "../../_components/coming-soon";
 import { PageHeader } from "@/components/kit/page-header";
-import { usageLast30Days } from "@/lib/usage/service";
+import { Part } from "@/components/kit/part";
+import { TableSkeleton } from "@/components/kit/skeletons";
 
 export const metadata: Metadata = { title: "Feature usage" };
 
@@ -29,5 +30,9 @@ export default function UsagePage() {
 
 async function Usage() {
   await connection();
-  return <FeatureUsage usage={await usageLast30Days()} />;
+  return (
+    <Part fallback={<TableSkeleton rows={8} columns={3} />} label="Feature usage">
+      <UsagePart />
+    </Part>
+  );
 }

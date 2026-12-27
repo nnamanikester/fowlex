@@ -8,6 +8,7 @@ import { type BillingData } from "../billing-section";
 import { HabitsSection } from "../habits-section";
 import { Panel } from "@/components/kit/panel";
 import { DetailSkeleton } from "@/components/kit/skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Timeline } from "@/components/kit/timeline";
 import type { BusinessProfile, TimelineEntry } from "@/lib/admin/business-profile";
 import { STATUS_LABELS } from "@/lib/billing/status";
@@ -21,37 +22,45 @@ export function OverviewTab({
   billing,
   events,
   businessId,
+  loading = { profile: false, billing: false },
 }: {
   profile: BusinessProfile | null;
   billing: BillingData | null;
   events: TimelineEntry[] | null;
   businessId: string;
+  /** Which requests are still on their way: their cards show the kit's skeleton, never a guess. */
+  loading?: { profile: boolean; billing: boolean };
 }) {
   const sub = billing?.subscription;
+  const wait = <Skeleton inline className="mt-1 h-4 w-24" />;
+  const gone = <span className="text-fg-subtle">Didn&apos;t load</span>;
+  const ofProfile = (value: (p: BusinessProfile) => React.ReactNode) =>
+    profile ? value(profile) : loading.profile ? wait : gone;
   const cards: { label: string; value: React.ReactNode; icon: React.ReactNode; href: string }[] = [
     {
       label: "Subscription",
-      value: sub ? STATUS_LABELS[sub.status] : "None",
+      value: loading.billing ? wait : sub ? STATUS_LABELS[sub.status] : billing ? "None" : gone,
       icon: <CircleDollarSign />,
       href: `/businesses/${businessId}?tab=billing`,
     },
     {
       label: "Farms and people",
-      value: profile
-        ? `${counted(profile.farms.filter((f) => f.status === "active").length, "farm")} · ${counted(profile.people.length, "person", "people")}`
-        : "…",
+      value: ofProfile(
+        (p) =>
+          `${counted(p.farms.filter((f) => f.status === "active").length, "farm")} · ${counted(p.people.length, "person", "people")}`,
+      ),
       icon: <Users />,
       href: `/businesses/${businessId}?tab=people`,
     },
     {
       label: "Wallet",
-      value: profile ? formatNaira(profile.wallet.balance) : "…",
+      value: ofProfile((p) => formatNaira(p.wallet.balance)),
       icon: <Wallet />,
       href: `/businesses/${businessId}?tab=wallet`,
     },
     {
       label: "Support",
-      value: profile ? `${profile.support.filter((s) => s.status !== "resolved").length} open` : "…",
+      value: ofProfile((p) => `${p.support.filter((s) => s.status !== "resolved").length} open`),
       icon: <NotebookPen />,
       href: `/businesses/${businessId}?tab=support`,
     },

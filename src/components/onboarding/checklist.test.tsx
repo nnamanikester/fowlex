@@ -108,7 +108,7 @@ describe("the getting-started card", () => {
     const HOME = {
       key: "home-screen" as const,
       title: "Add Fowlex to your home screen",
-      detail: "Opens like an app: full screen, one tap from your home screen.",
+      detail: "Opens like an app, one tap from your home screen, and keeps working with no signal.",
       href: "#home-screen",
       done: false,
     };
