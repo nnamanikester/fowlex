@@ -1,5 +1,6 @@
 // Safe for the browser: Spend money's words and what it keeps on the phone (spend-flow.tsx).
 import type { PayMethod } from "@/lib/expenses/rules";
+import { maskAccount } from "@/lib/suppliers/rules";
 
 export type Kind = "stock" | "running" | "equipment";
 export type Step = "for" | "item" | "count" | "cost" | "category" | "amount" | "supplier" | "paid" | "day" | "confirm";
@@ -39,3 +40,7 @@ export const newRequestId = () =>
 
 /** Paying through Paystack with no signal: it can't wait on a phone, so it's saved as owed instead. */
 export const PAYSTACK_NEEDS_SIGNAL = "Needs a signal. Choose Still owed now, and pay once you're back online.";
+
+/** A checked bank account, as Pay now with Paystack names it: "FEED MILL LTD, GTBank ••••6781". */
+export const payTo = (bank: { accountName: string; bankName: string; accountNumber: string }) =>
+  `${bank.accountName}, ${bank.bankName} ${maskAccount(bank.accountNumber)}`;

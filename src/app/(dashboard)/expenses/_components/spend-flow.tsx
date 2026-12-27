@@ -46,7 +46,6 @@ import { formatNaira } from "@/lib/money";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
 import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
-import { maskAccount } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useOnline } from "@/lib/offline/online";
 import { cn } from "@/lib/utils";
@@ -60,6 +59,7 @@ import {
   newRequestId,
   NOT_SAVED,
   PAYSTACK_NEEDS_SIGNAL,
+  payTo,
   type Paid,
   read,
   type Step,
@@ -197,11 +197,8 @@ export function SpendFlow({
             title: "Pay now with Paystack",
             icon: <Send aria-hidden />,
             // Real money moves only with a signal: owed now, paid once back online.
-            ...(signal
-              ? {
-                  detail: `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`,
-                }
-              : { disabledReason: PAYSTACK_NEEDS_SIGNAL }),
+            detail: signal ? `To ${payTo(supplier.bank)}. You confirm next.` : undefined,
+            disabledReason: signal ? undefined : PAYSTACK_NEEDS_SIGNAL,
           },
         ]
       : []),
