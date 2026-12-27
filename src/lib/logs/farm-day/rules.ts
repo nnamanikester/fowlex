@@ -38,7 +38,13 @@ export type FarmDayBatch = {
   avgWeightGrams: number | null;
 };
 
-export type FarmDayInput = { date: string; batches: FarmDayBatch[] };
+/** Medicine or a vaccine given that day, from the store: the batches that got it and how much each. */
+export type FarmDayMedicine = { itemId: string; batchIds: string[]; quantity: number };
+
+export type FarmDayInput = { date: string; batches: FarmDayBatch[]; medicine: FarmDayMedicine[] };
+
+/** At most this many medicines on one day. */
+export const MAX_DAY_MEDICINE = 20;
 
 /** At most this many batches on a farm's day: more is a mistake, not a farm. */
 export const MAX_DAY_BATCHES = 200;
@@ -70,7 +76,16 @@ export function cleanFarmDay(raw: Record<string, unknown>): FarmDayInput {
       avgWeightGrams: num(b.avgWeightGrams, null) as number | null,
     });
   }
-  return { date: typeof raw.date === "string" ? raw.date : "", batches: [...byBatch.values()] };
+  const medicine = (Array.isArray(raw.medicine) ? (raw.medicine as unknown[]) : [])
+    .slice(0, MAX_DAY_MEDICINE)
+    .flatMap((m) => {
+      if (!m || typeof m !== "object") return [];
+      const x = m as Record<string, unknown>;
+      if (typeof x.itemId !== "string" || !x.itemId) return [];
+      const ids = Array.isArray(x.batchIds) ? (x.batchIds as unknown[]).filter((b) => typeof b === "string") : [];
+      return [{ itemId: x.itemId, batchIds: [...new Set(ids as string[])], quantity: num(x.quantity, 1) as number }];
+    });
+  return { date: typeof raw.date === "string" ? raw.date : "", batches: [...byBatch.values()], medicine };
 }
 
 /** An uploaded photo (the app's own uploads, or https), else none. */

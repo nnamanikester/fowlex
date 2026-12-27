@@ -23,6 +23,8 @@ const schema = new Schema(
     withdrawalDays: { type: Number, default: 0, min: 0 },
     notes: { type: String, trim: true, default: "" },
     clientRequestId: { type: String, default: null },
+    /** Given on the farm's day (Phase 20): changed with it when the day is changed. */
+    farmDayId: { type: Schema.Types.ObjectId, ref: "FarmDay", default: null },
   },
   { optimisticConcurrency: true },
 );
