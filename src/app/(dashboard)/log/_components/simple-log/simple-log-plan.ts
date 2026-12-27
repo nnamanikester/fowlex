@@ -252,10 +252,12 @@ export function simpleLogPlan(s: SimpleLogState) {
     `${batch?.code ?? ""} (${batch?.houseName ?? ""}), ${!period ? "" : period.key === "today" ? "today" : period.key === "missed" && !period.to ? when : `${period.key === "missed" ? "the days not logged" : period.label.toLowerCase()}, ${spanLabel(period.from, period.to)}`}`,
     normal
       ? "All fine: nobody sick, nobody died."
-      : `${n(sick)} fell sick, ${n(deaths)} died${culls ? `, ${n(culls)} culled` : ""}.`,
+      : `${[sick || !deaths ? `${n(sick)} fell sick` : "", `${n(deaths)} died`, culls ? `${n(culls)} culled` : ""].filter(Boolean).join(", ")}.`,
     ...(eggs ? [`${trays(eggs.collected)} collected${eggs.cracked ? `, ${n(eggs.cracked)} cracked` : ""}.`] : []),
     used !== null && used >= 0
-      ? `${bagWords(used).replace(/^./, (c) => c.toUpperCase())} of feed (${n(kgFromBags(used, bagKg))} kg).`
+      ? used === 0
+        ? "No feed used."
+        : `${bagWords(used).replace(/^./, (c) => c.toUpperCase())} of feed (${n(kgFromBags(used, bagKg))} kg).`
       : "",
     ...due
       .filter((d) => d.key in given)

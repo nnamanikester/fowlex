@@ -166,6 +166,29 @@ describe("the daily log on the phone", () => {
     await waitFor(() => expect(calls.filter((c) => c.url === "/api/logs")).toHaveLength(1));
     expect(calls[0].body).toMatchObject({ batchId: B, date: TODAY, requestId: kept.requestId });
     await waitFor(async () => expect((await keptFor(ADA)).queued).toEqual([]));
+    // Sent: the done screen no longer says it's on the phone.
+    expect(await screen.findByRole("heading", { name: "Sent" })).toBeTruthy();
+    expect(screen.queryByText("It sends by itself when you're online.")).toBeNull();
+  });
+
+  it("says when the server didn't take it, never that it's waiting", async () => {
+    setOnline(false);
+    respond = () =>
+      new Response(
+        JSON.stringify({ error: { code: "closed", message: "B-2026-07 is closed, so its logs can't change." } }),
+        {
+          status: 409,
+        },
+      );
+    renderLog();
+    allFine();
+    await screen.findByRole("heading", { name: "Saved on this phone" });
+    act(() => setOnline(true));
+    expect(await screen.findByRole("heading", { name: "Not sent" })).toBeTruthy();
+    expect(
+      screen.getByText("Fowlex couldn't take it. It's kept on this phone under Not sent, at the top, to put right."),
+    ).toBeTruthy();
+    expect((await keptFor(ADA)).failed).toHaveLength(1);
   });
 
   it("opens the day already waiting on this phone to change it, never a second log", async () => {
@@ -192,6 +215,9 @@ describe("the daily log on the phone", () => {
     tap("One more death");
     tap(/^Next/);
     toTheCheck();
+    // The two dead it opened with, and the one more; nobody sick isn't said.
+    expect(screen.getByText("3 died.")).toBeTruthy();
+    expect(screen.getByText("No feed used.")).toBeTruthy();
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved on this phone" });
     const kept = (await keptFor(ADA)).queued;

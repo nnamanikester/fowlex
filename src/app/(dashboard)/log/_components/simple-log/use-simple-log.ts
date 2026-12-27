@@ -70,7 +70,7 @@ export function useSimpleLog({ batches, logged, marks, feeds, health = [], stock
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [done, setDone] = React.useState<{ summary: string[]; offline: boolean } | null>(null);
+  const [done, setDone] = React.useState<{ summary: string[]; offline: boolean; requestId?: string } | null>(null);
   const [requestId, setRequestId] = React.useState(newRequestId);
   // Logs saved here since the page loaded, so the next one knows them at once.
   const [savedHere, setSavedHere] = React.useState<LogView[]>([]);

@@ -163,7 +163,7 @@ export function simpleLogActions(s: SimpleLogState & SimpleLogPlan) {
         router.refresh();
       }
       // No signal: kept on the phone, sent when there is one (the header counts it).
-      setDone({ summary, offline: sent.queued });
+      setDone({ summary, offline: sent.queued, requestId: waiting?.requestId ?? requestId });
     } catch (e) {
       const problem = asProblem(e);
       setFailure(problem);
