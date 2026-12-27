@@ -3,7 +3,7 @@
 import * as React from "react";
 import { WaitingRecords } from "@/components/offline/waiting-records";
 import { invoicesOnPhone } from "@/lib/invoices/on-phone";
-import { useOutbox } from "@/lib/offline/outbox";
+import { refreshWhenOnline, useOutbox } from "@/lib/offline/outbox";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
@@ -108,7 +108,8 @@ export function InvoicesBoard({
   const done = (message: string) => {
     setOpen(null);
     toast.success(message);
-    router.refresh();
+    // With no signal, the page isn't fetched again (it would fail): what was saved is on the phone.
+    refreshWhenOnline(router);
   };
 
   return (
