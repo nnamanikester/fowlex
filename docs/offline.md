@@ -125,6 +125,31 @@ its banners are gone; the header counts what's waiting and the done screen says 
   phone's deaths, sick, culls and eggs to it, keeping its feed, what was used and its notes
   (`addedTo`).
 
+## Stock, the store count and the hatchery (18.6)
+
+- **Everything in the store saves offline**: adding an item, using it, counting it (one item, or the
+  whole store), moving it to another farm, equipment bought or sold, and changing or removing an item,
+  a piece of equipment or a stock record (a change from the version it was opened at). An item added
+  with no signal can be used, counted or moved at once: each waits behind it (`after`) and lands on
+  its id.
+- **A count is what was there then.** It carries the moment it was taken (`countedAt`), and the server
+  checks it against the store as it stood then (`movedSince`, `src/lib/inventory/counted-at.ts`): a
+  count taken at 08:00 and sent at noon, after a use recorded at 10:00 from another phone, takes off
+  only what was short at 08:00, and the 10:00 use stays. A moment ahead of the server's clock (more than
+  five minutes) or over 60 days old isn't trusted, and the count is checked against now, as before.
+- **The store shows what's waiting.** Uses, moves, openings and counts waiting on this phone count at
+  once (`waitingMoves`, `withWaiting`, `src/lib/inventory/on-phone.ts`): the stock table says "about 7
+  bags" with "On this phone", and an item's page says its stock "about" and lists what's waiting above
+  its history. A move between farms lands as both sides or neither, and the other farm sees it only
+  once it lands.
+- **Drawn from what this phone last saw.** The stock table (`StockOnPhone`), an item's history
+  (`useKeptLater`), the hatchery's calendar and its incubators (`HatcheryOnPhone`, `IncubatorsOnPhone`)
+  keep their snapshots and draw from them offline, "As of 09:14".
+- **The hatchery.** Setting eggs, candling, the move to the hatcher, the hatch and adding or changing an
+  incubator are kept on the phone and sent once; done offline, each says "…: saved on this phone. It
+  sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
+  placement warnings) comes back under Not sent, in the server's words, to put right.
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password

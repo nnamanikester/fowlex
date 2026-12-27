@@ -17,8 +17,8 @@ import {
 } from "@/components/flow";
 import { HelpLink } from "@/components/help/help-link";
 import { EmptyState } from "@/components/kit";
-import { apiRequest } from "@/lib/auth/client";
-import { dayWords } from "@/lib/flows/words";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { dayWords, savedOnPhone } from "@/lib/flows/words";
 import { hatchDayOf } from "@/lib/hatchery/rules";
 import type { SetChoices, SettingView } from "@/lib/hatchery/settings";
 import { trays } from "@/lib/logs/rules";
@@ -33,6 +33,7 @@ const n = (x: number) => x.toLocaleString("en-NG");
  * eggs left, then how many (all that's left of that day, to start with), and one sentence saying
  * when they hatch.
  */
+
 export function SetEggsFlow({
   choices,
   today,
@@ -62,6 +63,7 @@ export function SetEggsFlow({
   const incubator = incubators.find((i) => i.id === incubatorId);
   const [tried, setTried] = React.useState(false);
   const action = useAction();
+  const [requestId] = useRequestId();
 
   const pickFlock = (id: string) => {
     setFlockId(id);
@@ -106,16 +108,18 @@ export function SetEggsFlow({
   const set = () =>
     void action.run(
       () =>
-        apiRequest<SettingView>("/api/hatchery/settings", "POST", {
-          flockId,
-          incubatorId,
-          collectedOn,
-          setOn: today,
-          eggs,
-        }),
+        sendOrKeep<SettingView>(
+          "/api/hatchery/settings",
+          { flockId, incubatorId, collectedOn, setOn: today, eggs },
+          { requestId, label: `${n(eggs)} eggs set` },
+        ),
       {
-        onSuccess: (s) =>
-          onDone(`${s.number}: ${n(s.eggs)} eggs set in ${s.incubatorName}, hatching ${dayWords(s.hatchOn, today)}.`),
+        onSuccess: (sent) =>
+          onDone(
+            sent.queued
+              ? savedOnPhone(`${n(eggs)} eggs set`)
+              : `${sent.result.number}: ${n(sent.result.eggs)} eggs set in ${sent.result.incubatorName}, hatching ${dayWords(sent.result.hatchOn, today)}.`,
+          ),
       },
     );
 
