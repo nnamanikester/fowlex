@@ -1,23 +1,17 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useFormik } from "formik";
-import { Warehouse } from "lucide-react";
 
 import { Field, useFocusFirstError } from "@/components/auth";
-import { EmptyState } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
-import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
-import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { DecimalInput } from "@/components/ui/decimal-input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
-import { FarmField, useFarmChoice } from "@/components/farm-choice";
+import { useFarmChoice } from "@/components/farm-choice";
 import {
   ageOn,
   type BatchInput,
@@ -27,11 +21,8 @@ import {
   chickCostKobo,
   daysBetween,
   DEFAULTS,
-  formatAge,
   LAYER_BREEDS,
   LAYER_DEFAULTS,
-  MATING,
-  hensPerCock,
   endOfLayOn,
   paidCount,
   pointOfLayOn,
@@ -40,38 +31,17 @@ import {
   validateBatch,
 } from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
-import { formatRange } from "@/lib/dates";
 import type { HouseView } from "@/lib/houses/service";
 import { formatNaira } from "@/lib/money";
+import { PlacementCheck } from "../placement-check";
 
-import { PlacementCheck } from "./placement-check";
-
-const n = (x: number) => x.toLocaleString("en-NG");
-const ORDER = [
-  "type",
-  "houseId",
-  "placedOn",
-  "breed",
-  "delivered",
-  "deadOnArrival",
-  "freeExtras",
-  "pricePerChickKobo",
-  "supplierName",
-  "targetSellAgeDays",
-  "targetWeightGrams",
-  "pointOfLayAgeDays",
-  "layWeeks",
-  "breeder",
-  "cocks",
-  "pricePerCockKobo",
-  "ageAtPlacementDays",
-  "notes",
-] as const;
-
-const newRequestId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+import { ChicksPaidFor } from "./chicks-paid-for";
+import { HatcheryField } from "./hatchery-field";
+import { HatchingFields } from "./hatching-fields";
+import { ORDER, type PaidBy, firstHouse, n, newRequestId } from "./helpers";
+import { NoHouses } from "./no-houses";
+import { TargetsFields } from "./targets-fields";
+import { WhereAndWhen } from "./where-and-when";
 
 /**
  * The full form: edits a batch, or places a new one when the Chicks go in flow (`chicks-flow.tsx`)
@@ -80,9 +50,6 @@ const newRequestId = () =>
  * capacity, a resting house…) show inside the sheet to confirm. A retried submission carries the
  * same request id, so a double tap or a dropped connection never creates two batches.
  */
-/** The hatchery isn't a saved supplier: its name is typed in. */
-const OTHER = "__other";
-
 export function BatchSheet({
   open,
   onClose,
@@ -113,7 +80,7 @@ export function BatchSheet({
   const [farmError, setFarmError] = React.useState<string>();
   const [requestId, setRequestId] = React.useState(newRequestId);
   // How the chicks were paid for, recorded as an expense with a new batch.
-  const [paidBy, setPaidBy] = React.useState<"transfer" | "cash" | "pos" | "later">("transfer");
+  const [paidBy, setPaidBy] = React.useState<PaidBy>("transfer");
   const [otherHatchery, setOtherHatchery] = React.useState(!batch?.supplierId && !!batch?.supplierName);
   const [warnings, setWarnings] = React.useState<PlacementWarning[] | null>(null);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
@@ -246,8 +213,6 @@ export function BatchSheet({
   const sellOn = !layer && age !== null && Number.isSafeInteger(v.targetSellAgeDays) ? targetDate(v) : null;
   const layOn = layer && age !== null && Number.isSafeInteger(v.pointOfLayAgeDays) ? pointOfLayOn(v) : null;
   const layEnds = layOn && Number.isSafeInteger(v.layWeeks) ? endOfLayOn(v) : null;
-  const day = (d: string) => formatRange({ from: d, to: d });
-
   /** A weeks field stored in days (point of lay) or in weeks (the laying period). */
   const weeksField = (name: "pointOfLayAgeDays" | "layWeeks", perWeek: number) => ({
     name,
@@ -261,27 +226,7 @@ export function BatchSheet({
 
   const title = batch ? `Edit ${batch.code}` : "New batch";
 
-  if (!houses.length)
-    return (
-      <Sheet open={open} onClose={onClose} title={title} subtitle="Chicks go into a house">
-        <EmptyState
-          icon={<Warehouse />}
-          title="Add a house first"
-          description={
-            canManageHouses
-              ? "Batches are placed in houses. Add your houses, with how many birds each holds."
-              : "Batches are placed in houses. Ask an owner to add the farm's houses in Settings."
-          }
-          action={
-            canManageHouses ? (
-              <Link href="/settings/houses" className="font-semibold text-brand-fg underline">
-                Add houses
-              </Link>
-            ) : undefined
-          }
-        />
-      </Sheet>
-    );
+  if (!houses.length) return <NoHouses open={open} onClose={onClose} title={title} canManageHouses={canManageHouses} />;
 
   return (
     <Sheet
@@ -341,49 +286,16 @@ export function BatchSheet({
           </div>
         )}
 
-        <fieldset className="space-y-4">
-          <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Where and when</legend>
-          {asks && (
-            <FarmField
-              value={choice.farmId}
-              onChange={pickFarm}
-              error={farmError ?? (form.submitCount > 0 ? choice.missing : undefined)}
-            />
-          )}
-          <Field
-            id="houseId"
-            label="House"
-            error={error("houseId")}
-            hint={asks && choice.farmId && !usable.length ? "This farm has no houses yet." : undefined}
-          >
-            {(a11y) => (
-              <Select {...a11y} {...form.getFieldProps("houseId")}>
-                {usable.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} — {n(h.occupied)} of {n(h.capacity)} in use
-                    {h.status === "maintenance" ? " (maintenance)" : h.status === "retired" ? " (retired)" : ""}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field
-            id="placedOn"
-            label="Placed on"
-            error={error("placedOn")}
-            hint={
-              age === null ? undefined : age < 0 ? (
-                <>
-                  Planned: arrives in {-age} day{age === -1 ? "" : "s"}.
-                </>
-              ) : (
-                <>{formatAge(age)} today.</>
-              )
-            }
-          >
-            {(a11y) => <Input {...a11y} {...form.getFieldProps("placedOn")} type="date" />}
-          </Field>
-        </fieldset>
+        <WhereAndWhen
+          asks={asks}
+          choice={choice}
+          pickFarm={pickFarm}
+          farmError={farmError}
+          form={form}
+          error={error}
+          usable={usable}
+          age={age}
+        />
 
         <fieldset className="space-y-4">
           <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Chicks</legend>
@@ -432,43 +344,14 @@ export function BatchSheet({
                 />
               )}
             </Field>
-            <Field
-              id="supplierId"
-              label="Hatchery"
-              error={error("supplierId") ?? error("supplierName")}
-              hint="Optional"
-            >
-              {(a11y) =>
-                hatcheries.length ? (
-                  <Select
-                    {...a11y}
-                    value={v.supplierId ?? (otherHatchery ? OTHER : "")}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      const chosen = hatcheries.find((h) => h.id === id);
-                      setOtherHatchery(id === OTHER);
-                      void form.setValues({
-                        ...v,
-                        supplierId: chosen ? chosen.id : null,
-                        supplierName: chosen ? chosen.name : id === OTHER ? v.supplierName : "",
-                      });
-                    }}
-                  >
-                    <option value="">Not saying</option>
-                    {[...hatcheries]
-                      .sort((a, b) => Number(b.chicks) - Number(a.chicks) || a.name.localeCompare(b.name))
-                      .map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name}
-                        </option>
-                      ))}
-                    <option value={OTHER}>Someone else…</option>
-                  </Select>
-                ) : (
-                  <Input {...a11y} {...form.getFieldProps("supplierName")} placeholder="Amo Byng" maxLength={80} />
-                )
-              }
-            </Field>
+            <HatcheryField
+              v={v}
+              form={form}
+              error={error}
+              hatcheries={hatcheries}
+              otherHatchery={otherHatchery}
+              setOtherHatchery={setOtherHatchery}
+            />
           </div>
           {hatcheries.length > 0 && !v.supplierId && otherHatchery && (
             <Field id="supplierName" label="Hatchery's name" error={error("supplierName")}>
@@ -477,160 +360,22 @@ export function BatchSheet({
               )}
             </Field>
           )}
-          {!batch && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-fg">The chicks: paid for?</p>
-              <Segmented
-                label="The chicks: paid for?"
-                className="w-full"
-                value={paidBy === "later" ? "later" : "paid"}
-                onChange={(next) => setPaidBy(next === "later" ? "later" : "transfer")}
-                options={[
-                  { value: "paid", label: "Paid already" },
-                  { value: "later", label: "Owed to the hatchery" },
-                ]}
-              />
-              {paidBy !== "later" && (
-                <Select
-                  aria-label="Paid by"
-                  value={paidBy}
-                  onChange={(e) => setPaidBy(e.target.value as typeof paidBy)}
-                >
-                  <option value="transfer">Bank transfer</option>
-                  <option value="cash">Cash</option>
-                  <option value="pos">POS</option>
-                </Select>
-              )}
-              <p className="text-xs text-fg-muted">
-                Recorded under Expenses as the batch&apos;s chicks.
-                {paidBy === "later" ? " An owner can pay the hatchery from there." : ""}
-              </p>
-            </div>
-          )}
+          {!batch && <ChicksPaidFor paidBy={paidBy} setPaidBy={setPaidBy} />}
         </fieldset>
 
-        {layer && (
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Hatching</legend>
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-0.5">
-                <p id="breeder-label" className="text-sm font-semibold text-fg">
-                  Breeder flock
-                </p>
-                <p className="text-sm text-fg-muted">Kept with cocks, so their eggs can be set to hatch.</p>
-              </div>
-              <ToggleSwitch
-                ariaLabel="Kept with cocks for hatching"
-                checked={v.breeder}
-                onChange={(on) => {
-                  void form.setFieldValue("breeder", on);
-                  if (on && !v.cocks) void form.setFieldValue("cocks", Number.NaN);
-                }}
-              />
-            </div>
-            {v.breeder && (
-              <Field
-                id="cocks"
-                label="Cocks with the hens"
-                error={error("cocks")}
-                hint={
-                  Number.isFinite(v.cocks) && v.cocks > 0 && Number.isFinite(v.delivered)
-                    ? `1 cock to ${hensPerCock(v.delivered, v.cocks)} hens. About 1 to ${MATING.hensPerCock} is right.`
-                    : `About 1 cock to ${MATING.hensPerCock} hens. Chicks delivered count the hens.`
-                }
-              >
-                {(a11y) => <Input {...a11y} {...numberField("cocks")} placeholder="100" />}
-              </Field>
-            )}
-            {/* Cocks are bought with the hens: their cost goes into the same expense. */}
-            {v.breeder && (
-              <Field
-                id="pricePerCockKobo"
-                label="Price per cock"
-                error={error("pricePerCockKobo")}
-                hint="0 if they came free"
-              >
-                {(a11y) => (
-                  <MoneyInput
-                    {...a11y}
-                    value={Number.isFinite(v.pricePerCockKobo) ? (v.pricePerCockKobo ?? null) : null}
-                    onChange={(kobo) => void form.setFieldValue("pricePerCockKobo", kobo ?? Number.NaN)}
-                    placeholder="4,500.00"
-                  />
-                )}
-              </Field>
-            )}
-          </fieldset>
-        )}
+        {layer && <HatchingFields v={v} form={form} error={error} numberField={numberField} />}
 
-        <fieldset className="space-y-4">
-          <legend className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-fg-subtle">Targets</legend>
-          {layer ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                id="pointOfLayAgeDays"
-                label="Start laying at (weeks old)"
-                error={error("pointOfLayAgeDays")}
-                hint={layOn ? <>Point of lay {day(layOn)}</> : undefined}
-              >
-                {(a11y) => <DecimalInput {...a11y} {...weeksField("pointOfLayAgeDays", 7)} />}
-              </Field>
-              <Field
-                id="layWeeks"
-                label="Laying for (weeks)"
-                error={error("layWeeks")}
-                hint={layEnds ? <>Until {day(layEnds)}</> : undefined}
-              >
-                {(a11y) => <DecimalInput {...a11y} {...weeksField("layWeeks", 1)} />}
-              </Field>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                id="targetSellAgeDays"
-                label="Sell at (days)"
-                error={error("targetSellAgeDays")}
-                hint={
-                  sellOn && Number.isSafeInteger(v.targetSellAgeDays) ? (
-                    <>
-                      {Math.round((v.targetSellAgeDays / 7) * 10) / 10} weeks ·{" "}
-                      {formatRange({ from: sellOn, to: sellOn })}
-                    </>
-                  ) : undefined
-                }
-              >
-                {(a11y) => <Input {...a11y} {...numberField("targetSellAgeDays")} />}
-              </Field>
-              <Field id="targetWeightGrams" label="Target weight (kg)" error={error("targetWeightGrams")}>
-                {(a11y) => (
-                  <DecimalInput
-                    {...a11y}
-                    name="targetWeightGrams"
-                    className="num"
-                    value={Number.isFinite(v.targetWeightGrams) ? v.targetWeightGrams / 1000 : null}
-                    onBlur={form.handleBlur}
-                    onValueChange={(n) =>
-                      void form.setFieldValue("targetWeightGrams", n === null ? Number.NaN : Math.round(n * 1000))
-                    }
-                  />
-                )}
-              </Field>
-            </div>
-          )}
-          <details className="group rounded-xl border border-line px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-fg-muted">Chicks older than a day?</summary>
-            <div className="pt-3">
-              <Field
-                id="ageAtPlacementDays"
-                label="Age when placed (days)"
-                error={error("ageAtPlacementDays")}
-                hint="0 for day-old chicks. Ages and targets count from this."
-              >
-                {(a11y) => <Input {...a11y} {...numberField("ageAtPlacementDays")} />}
-              </Field>
-            </div>
-          </details>
-        </fieldset>
+        <TargetsFields
+          v={v}
+          form={form}
+          error={error}
+          numberField={numberField}
+          weeksField={weeksField}
+          layer={layer}
+          layOn={layOn}
+          layEnds={layEnds}
+          sellOn={sellOn}
+        />
 
         <Field id="notes" label="Notes" error={error("notes")} hint="Optional">
           {(a11y) => <Textarea {...a11y} {...form.getFieldProps("notes")} rows={2} maxLength={500} />}
@@ -641,9 +386,4 @@ export function BatchSheet({
       </form>
     </Sheet>
   );
-}
-
-/** The house a new batch goes into first: an empty working one, else the first. */
-function firstHouse(houses: HouseView[]) {
-  return houses.find((h) => h.status === "active" && h.batchCount === 0)?.id ?? houses[0]?.id ?? "";
 }
