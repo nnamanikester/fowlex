@@ -24,6 +24,7 @@ import { INVOICE_SORTS, INVOICE_STATUS_LABELS, INVOICE_TONE, LATE_BANDS, LATE_LA
 import type { InvoiceShow, InvoiceSums, InvoiceView } from "@/lib/invoices/service";
 import type { Paged } from "@/lib/paging";
 import { cn } from "@/lib/utils";
+import { useLater } from "@/lib/use-later";
 import { formatNaira } from "@/lib/money";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
@@ -44,7 +45,7 @@ export type InvoicePage = Paged<InvoiceView> & { sums: InvoiceSums };
  * of the period, and every one still to be paid, in a table.
  */
 export function InvoicesBoard({
-  data,
+  analytics,
   invoices,
   anyInvoices,
   filters,
@@ -58,10 +59,10 @@ export function InvoicesBoard({
   canPay,
   simulated,
   start,
-  openInvoice,
-  owing,
+  openInvoice: opening = null,
 }: {
-  data: InvoiceAnalytics;
+  /** The analytics view (InvoicesAnalytics), its own part: it loads on its own. */
+  analytics?: React.ReactNode;
   /** One page of the period's invoices and every one still to be paid, with the sums of all that match. */
   invoices: InvoicePage;
   /** Whether the business has any invoice at all. */
@@ -79,15 +80,23 @@ export function InvoicesBoard({
   simulated: boolean;
   /** Open "New invoice" at once, for a customer and orders (from an order's "Make an invoice"). */
   start?: { customerId?: string; orderIds?: string[] };
-  /** Open this invoice at once (from an order's "See its invoice"), read on its own. */
-  openInvoice?: InvoiceView | null;
-  /** Who owes, by customer and age (the aging panel). */
-  owing: React.ReactNode;
+  /**
+   * Open this invoice (from an order's "See its invoice"), read on its own: on its way (17.7), so
+   * the list never waits for it; its sheet opens when it lands.
+   */
+  openInvoice?: Promise<InvoiceView | null> | InvoiceView | null;
 }) {
   // Without analytics in the plan, the list is the page.
   view = useAnalyticsView(view);
   const router = useRouter();
-  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(start ? "new" : (openInvoice ?? null));
+  const asked = useLater(opening, null);
+  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(start ? "new" : asked);
+  // The invoice asked for in the address, once it lands: its sheet opens then.
+  const [shown, setShown] = React.useState(asked);
+  if (asked !== shown) {
+    setShown(asked);
+    if (asked && !start) setOpen(asked);
+  }
   const add = canWrite ? (
     <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={() => setOpen("new")}>
       <Plus /> New invoice
@@ -112,7 +121,7 @@ export function InvoicesBoard({
       </div>
 
       {view === "analytics" ? (
-        <Analytics data={data} owing={owing} />
+        (analytics ?? null)
       ) : (
         <InvoiceTable
           invoices={invoices}
@@ -170,7 +179,8 @@ export function InvoicesBoard({
   );
 }
 
-function Analytics({ data: d, owing }: { data: InvoiceAnalytics; owing: React.ReactNode }) {
+/** The analytics view: billed and collected, how fast it's paid, and who owes (`owing`, its own part). */
+export function InvoicesAnalytics({ data: d, owing }: { data: InvoiceAnalytics; owing: React.ReactNode }) {
   const vs = "vs the period before";
   const c = d.collections;
   return (

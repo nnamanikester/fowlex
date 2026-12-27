@@ -43,7 +43,6 @@ const REASONS = [
   "notFound for a missing record",
   "one thing: the page is its record",
   "sign-in and sign-up: one step a screen",
-  "waiting for 17.7",
   "waiting for 17.8",
   "waiting for 17.12",
 ] as const;
@@ -52,9 +51,7 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/batches/[id]/page.tsx": "notFound for a missing record",
   "src/app/(dashboard)/batches/houses/[id]/page.tsx": "notFound for a missing record",
   "src/app/(dashboard)/customers/[id]/page.tsx": "notFound for a missing record",
-  "src/app/(dashboard)/contracts/[id]/page.tsx": "waiting for 17.7",
-  "src/app/(dashboard)/contracts/page.tsx": "waiting for 17.7",
-  "src/app/(dashboard)/invoices/page.tsx": "waiting for 17.7",
+  "src/app/(dashboard)/contracts/[id]/page.tsx": "notFound for a missing record",
   "src/app/(dashboard)/expenses/categories/page.tsx": "waiting for 17.8",
   "src/app/(dashboard)/expenses/check/page.tsx": "waiting for 17.8",
   "src/app/(dashboard)/expenses/page.tsx": "waiting for 17.8",
