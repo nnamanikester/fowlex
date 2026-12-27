@@ -9,14 +9,16 @@ import { type EggsOnHand, NO_EGGS, SellNowFlow } from "./sell-now-flow";
 import { Fab } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import type { PriceOption } from "@/lib/shop/prices";
-import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { refreshWhenOnline, useOutbox } from "@/lib/offline/outbox";
+import { lessSoldOnPhone } from "@/lib/sales/on-phone";
+import { useChoices } from "@/components/offline/use-choices";
 
 /** The Sales page's first action: sell to whoever's in front of you, one question at a time. */
 export function SellNow({
-  batches,
-  prices,
-  eggs = NO_EGGS,
-  chicks = 0,
+  batches: onServer,
+  prices: pricesOnServer,
+  eggs: eggsOnServer = NO_EGGS,
+  chicks: chicksOnServer = 0,
   customers = [],
   today,
   simulated,
@@ -33,6 +35,20 @@ export function SellNow({
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
+  // What's sold on this phone, waiting to send, comes off at once: "about" until the server agrees.
+  const { queued } = useOutbox();
+  const left = React.useMemo(
+    () => lessSoldOnPhone(onServer, { trays: eggsOnServer.trays, chicks: chicksOnServer }, queued, today),
+    [onServer, eggsOnServer.trays, chicksOnServer, queued, today],
+  );
+  const batches = left.batches;
+  // The price list as this phone last saw it, when the page brought none (opened with no signal).
+  const choices = useChoices();
+  const prices = pricesOnServer.length
+    ? pricesOnServer
+    : (choices?.data.prices ?? []).map((p, i) => ({ id: `kept-${i}`, ...p }));
+  const eggs = { ...eggsOnServer, trays: left.trays };
+  const chicks = left.chicks;
   const free = batches.reduce((n, b) => n + b.free, 0);
   const none = !free && !eggs.trays && !chicks;
   const n = (x: number) => x.toLocaleString("en-NG");
@@ -52,7 +68,9 @@ export function SellNow({
           <p className="text-sm text-fg-muted">
             Sell to anyone in a few taps, no details needed: cash, transfer or pay later.{" "}
             <span className="num font-semibold text-fg">
-              {none ? "Nothing free to sell." : `${onHand.join(", ").replace(/, ([^,]*)$/, " and $1")}.`}
+              {none
+                ? "Nothing free to sell."
+                : `${left.about ? "About " : ""}${onHand.join(", ").replace(/, ([^,]*)$/, " and $1")}.`}
             </span>
           </p>
         </div>

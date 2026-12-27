@@ -18,6 +18,7 @@ import { ContractModel, ContractTemplateModel } from "./contract";
 import { ContractChangeModel } from "./contract-change";
 import { CustomerModel } from "./customer";
 import { DailyLogModel } from "./daily-log";
+import { FarmDayModel } from "./farm-day";
 import { DataDeletionModel } from "./data-deletion";
 import { DealModel } from "./deal";
 import { EggSettingModel } from "./egg-setting";
@@ -107,6 +108,7 @@ export const ALL_MODELS = [
   ContractTemplateModel,
   CustomerModel,
   DailyLogModel,
+  FarmDayModel,
   DataDeletionModel,
   DealModel,
   EggSettingModel,

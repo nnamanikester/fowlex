@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { cancelled, deviceHasPasskeys, deviceLabel, makePasskey } from "@/lib/auth/passkey-client";
+import { WHY } from "@/lib/offline/online-only";
 
 type Way = "passkey" | "authenticator";
 type Setup = { secret: string; qr: { size: number; path: string } };
@@ -106,7 +107,7 @@ function PasskeyStep({ onDone }: { onDone: (codes: string[] | null) => void }) {
       <Field id="passkey-name" label="Name it" hint="So you know which device it is later.">
         {(a11y) => <Input {...a11y} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />}
       </Field>
-      <Button type="submit" loading={busy}>
+      <Button type="submit" loading={busy} needsSignal={WHY.identity}>
         Add a passkey
       </Button>
     </form>
@@ -204,7 +205,7 @@ function AuthenticatorStep({ onDone }: { onDone: (codes: string[] | null) => voi
               />
             )}
           </Field>
-          <Button type="submit" loading={busy} disabled={!code.trim()}>
+          <Button type="submit" loading={busy} disabled={!code.trim()} needsSignal={WHY.identity}>
             Turn on
           </Button>
         </>

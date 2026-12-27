@@ -8,6 +8,7 @@ import { authRequest } from "@/lib/auth/client";
 
 import { day } from "./helpers";
 import { type BillingPageData } from "./types";
+import { WHY } from "@/lib/offline/online-only";
 
 /** A change waiting for the renewal, with the way to keep things as they are. */
 export function Pending({ pending }: { pending: NonNullable<BillingPageData["pending"]> }) {
@@ -22,6 +23,7 @@ export function Pending({ pending }: { pending: NonNullable<BillingPageData["pen
         <span className="text-fg-muted">{pending.at ? ` on ${day(pending.at)}.` : " at the renewal."}</span>
       </p>
       <Button
+        needsSignal={WHY.money}
         size="sm"
         variant="secondary"
         loading={busy}

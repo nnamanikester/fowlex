@@ -105,6 +105,25 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
 - **The plan's room** (`active_batches`, `houses`) is checked by the server; refused, the batch says
   so plainly ("The plan has no room for another.") and what waits on it is held, never lost.
 
+## Customers, sales and orders (18.8)
+
+- **A customer added offline is used offline** (19.4): a sale or an order to them is saved behind them.
+- **What's sold comes off at once.** Sell now and orders for today or before, waiting on this phone,
+  come off the birds, trays and chicks for sale: each batch its own, then from any batch oldest first,
+  as the server takes them; the Sales page says "About 90 birds free." until they send
+  (`lessSoldOnPhone`, `src/lib/sales/on-phone.ts`). The price list comes from the page, or from the
+  choices snapshot when the page brought none.
+- **Never more than is left.** Sell now won't count past what's left on the phone, and the server checks
+  again: refused, it says what's really left ("There are 100 birds free to sell.") and is kept to throw
+  away by hand.
+- **Numbers come from the server.** A sale or order waiting on this phone is listed first on the orders
+  list as "Order (number when it sends)", with "On this phone".
+- **Orders change offline**: delivered (packed and picked up), changed or deleted through the outbox,
+  with the order's version; so are a customer's changes, archiving and deleting.
+- **Online only**: the farm's transfer account in Sell now (and Pay now) is offered but calmly off with
+  no signal: "Needs a signal. Take cash, or say they'll pay later: that's kept on this phone." Cash, bank
+  and POS payments are recorded offline.
+
 ## Today and the Overview (18.2)
 
 The first screens people open draw from what this phone last saw when there's no signal.
@@ -143,6 +162,33 @@ its banners are gone; the header counts what's waiting and the done screen says 
   phone's deaths, sick, culls and eggs to it, keeping its feed, what was used and its notes
   (`addedTo`).
 
+## Health (18.5)
+
+A batch's vaccines, medicine and vet visits are recorded where the birds are.
+
+- **The health tab opens offline.** It's kept on the phone as it's drawn (`HealthOnPhone`, part
+  `batch.health` by batch) and drawn from there with no signal, with "As of". The programme is worked
+  out on the phone for today (`planOnPhone`), so "Gumboro (IBD) vaccine for B-2026-05 is due today.
+  Given?" asks offline too, and a dose due is two taps.
+- **What's waiting shows on the batch.** A record made on this phone shows in the health record as
+  "On this phone"; a programme dose given on this phone shows "On this phone" in place of Due, and
+  isn't offered again (`waitingHealth`).
+- **The same sums as the server.** The last day birds can't be sold (`withdrawalEnds`) and the first
+  day they can go for meat (`meatFrom`) are one function each in `src/lib/health/rules.ts`, used by the
+  flow's words, the batch and the server alike.
+- **The store, at once.** A vaccine or drug taken from the store by a save waiting on this phone (a
+  health record or a log) comes off what the flow offers, "about 2 vials left" (`takenOnPhone`,
+  `stockOnPhone`).
+- **A vet visit with a cost** books its expense in the same save, on the server, in one transaction:
+  sent twice, it's one visit and one expense.
+- **Fixing or deleting a record** goes through the outbox too: a change from the version it was opened
+  at, so a change made on another phone since is a conflict, never an overwrite.
+- The done screen says "Saved on this phone" only while it's waiting, then "Sent" (`FlowDone requestId`).
+- **Pages opened before open offline.** The service worker copies a page or file as it fetches it,
+  before the page reads it (`keep` in `public/sw.js`): copied after, the body was already used and
+  nothing was kept, so only the daily warm-up's pages opened offline, and a page's own scripts could
+  fail to load.
+
 ## Stock, the store count and the hatchery (18.6)
 
 - **Everything in the store saves offline**: adding an item, using it, counting it (one item, or the
@@ -168,12 +214,29 @@ its banners are gone; the header counts what's waiting and the done screen says 
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
-## What needs a signal
+## What needs a signal (18.13)
 
-Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
-and email changes) and reaching someone else (invites) can't wait on a phone. Such a button is wrapped
-in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it's calmly disabled, says
-"Needs a signal" and why, and offers what can be saved instead ("Save it as owed").
+Real money through Paystack (pay links and Pay now, top-ups, payouts and paying expenses, payroll
+payouts, withdrawals and their PIN, code and bank account, billing checkout, card checks and plan
+changes), proving who someone is (password and email changes, two-step, passkeys, devices, roles) and
+reaching someone else at once (invites, a test notification) can't wait on a phone. Other emails (an
+invoice, a receipt, payslips) go with their record once it lands.
+
+- **The list** is `src/lib/offline/online-only.ts`: `ONLINE_ONLY` (each route as "METHOD path", with
+  why: `money`, `identity`, `reach`, `file`, `setup`) and `ONLINE_PLACES`, whole places that stay
+  online (the console, signing in, customers' pages and the portal, jobs, webhooks).
+- **Never kept on the phone.** `sendOrKeep` refuses an online-only route with no signal (`needs_signal`,
+  "Needs a signal." and why) and never keeps one when the signal drops on the way.
+- **On screen.** Such a button takes `needsSignal` (the reason, `WHY.money` and the rest; a flow's
+  main action takes it too): with no signal it's calmly disabled and says "Needs a signal." and why.
+  `NeedsSignal` wraps one with a visible line and what can be saved instead ("Save it as owed").
+- **Every other save is safe to send twice**, by construction: every save from the outbox names its
+  request id in `x-fowlex-request`, and every API route (`apiRoute` → `changedOnce`) runs a save once
+  per request id, so an add, a change, a removal or a step (approve, deliver, close) sent twice is
+  taken once (`src/lib/offline/once.test.ts` sends each kind twice).
+- **Keeping it so.** `src/app/api/offline-walk.test.ts` walks every route that changes something:
+  each runs through `apiRoute` or is listed with its reason; nothing listed is missing; and no screen
+  keeps an online-only route on the phone.
 
 ## Settings, account and help (18.12)
 

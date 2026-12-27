@@ -12,10 +12,13 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
-import { apiRequest } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { formatNaira } from "@/lib/money";
 import { ORDER_STATUS_LABELS, ORDER_TONE } from "@/lib/sales/rules";
 import { cn } from "@/lib/utils";
+
+const newRequestId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 
 import { BirdLines } from "./bird-lines";
 import { ChicksSection } from "./chicks-section";
@@ -208,8 +211,20 @@ export function OrderSheet(props: OrderSheetProps) {
           }. Use this for an order made by mistake.`}
           confirmLabel="Delete order"
           onConfirm={async () => {
-            await apiRequest(`/api/sales/${order.id}`, "DELETE");
-            onSaved(`${order.number} deleted, with its invoice.`);
+            const sent = await sendOrKeep(
+              `/api/sales/${order.id}`,
+              {},
+              {
+                requestId: newRequestId(),
+                label: `${order.number} deleted`,
+                method: "DELETE",
+              },
+            );
+            onSaved(
+              sent.queued
+                ? `${order.number} deleted on this phone. It's taken off when you're online.`
+                : `${order.number} deleted, with its invoice.`,
+            );
           }}
         />
       )}
