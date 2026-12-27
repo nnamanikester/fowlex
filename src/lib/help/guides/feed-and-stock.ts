@@ -21,7 +21,7 @@ Tap **Add an item**. Fowlex asks one thing at a time:
 3. For litter, fuel, disinfectant and the like: **How do you keep track of it?** **Count what's left** now and then, or **Log it every day** in the daily log.
 4. Check the sentence and tap **Save**.
 
-Buying something that isn't in the store yet? In **Spend money**, tap **Add a new item** at the end of **What did you buy?**: you add it there and carry on with the purchase.
+Buying something that isn't in the store yet? In **Spend money**, tap **Add a new item** at the end of **What did you buy?**: you add it there and carry on with the purchase. With no signal, both are kept on the phone and send by themselves when it's back, the item first.
 
 Under **More detail** you can change how it's counted, set a reminder for when it runs low, and add a drug's withdrawal days.
 

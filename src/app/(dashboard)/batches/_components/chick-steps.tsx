@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays } from "lucide-react";
+import Link from "next/link";
+import { Banknote, CalendarDays, CreditCard, HandCoins, Landmark, Send, Warehouse } from "lucide-react";
 
-import { Choice } from "@/components/flow";
+import type { Paid } from "./chicks-words";
+import { Choice, FlowSheet, type Option } from "@/components/flow";
+import { EmptyState } from "@/components/kit";
 import { Field } from "@/components/auth";
 import { Input } from "@/components/ui/input";
 import { addDays } from "@/lib/dates";
@@ -116,4 +119,66 @@ export function WholeField({
       )}
     </Field>
   );
+}
+
+/** Chicks go into a house: with none, and no way to add one here, where to add them. */
+export function NoHouses({
+  title,
+  help,
+  canManageHouses,
+  onClose,
+}: {
+  title: string;
+  help: React.ReactNode;
+  canManageHouses: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <FlowSheet title={title} help={help} onClose={onClose} step="none" order={["none"]}>
+      <EmptyState
+        icon={<Warehouse />}
+        title="Add a house first"
+        description={
+          canManageHouses
+            ? "Chicks go into a house. Add your houses, with how many birds each holds."
+            : "Chicks go into a house. Ask an owner to add the farm's houses in Settings."
+        }
+        action={
+          canManageHouses ? (
+            <Link href="/settings/houses" className="font-semibold text-brand-fg underline">
+              Add houses
+            </Link>
+          ) : undefined
+        }
+      />
+    </FlowSheet>
+  );
+}
+
+/**
+ * How the chicks are paid for. Pay now with Paystack only when it can work (an owner, online
+ * payments, a hatchery with a checked bank account): `payTo` is that hatchery's name, or null.
+ */
+export function paidChoices(payTo: string | null): Option<Paid>[] {
+  return [
+    ...(payTo
+      ? [
+          {
+            value: "paystack" as const,
+            title: "Pay now with Paystack",
+            detail: `To ${payTo}'s account. You confirm next.`,
+            icon: <Send aria-hidden />,
+          },
+        ]
+      : []),
+    { value: "transfer", title: "Paid by transfer", detail: "From your own bank app", icon: <Landmark aria-hidden /> },
+    { value: "cash", title: "Paid in cash", icon: <Banknote aria-hidden /> },
+    { value: "pos", title: "Paid by POS", icon: <CreditCard aria-hidden /> },
+    {
+      value: "later",
+      title: "Still owed",
+      detail: "Shows as owed to the hatchery until it's paid",
+      icon: <HandCoins aria-hidden />,
+    },
+  ];
 }

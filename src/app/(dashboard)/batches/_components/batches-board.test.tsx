@@ -195,6 +195,21 @@ describe("the batches list on every farm", () => {
     expect(screen.getByRole("heading", { name: "Book chicks" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "What are the chicks for?" })).toBeTruthy();
   });
+
+  it("closes in place with no signal, never asking the server for the page", () => {
+    query.params = "new=1";
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const history = vi.spyOn(window.history, "replaceState");
+    inWorkspace(<BatchesBoard batches={[]} houses={HOUSES} today={TODAY} canWrite canManageHouses />, {
+      allFarms: false,
+    });
+    replace.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(history).toHaveBeenCalledWith(null, "", "/batches");
+    expect(replace).not.toHaveBeenCalled();
+    onLine.mockRestore();
+    history.mockRestore();
+  });
 });
 
 describe("placing chicks already here while every farm is in view", () => {

@@ -20,6 +20,7 @@ import { connectDb } from "@/lib/db";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type ItemView = ItemInput &
   StockLevel & {
@@ -99,10 +100,15 @@ const duplicate = (name: string) =>
 const stale = () => new HttpError(409, "stale", "Someone changed this item while you were editing. Open it again.");
 
 export async function createItem(actor: CurrentUser, input: Record<string, unknown>): Promise<ItemView> {
-  const values = clean(input);
   await connectDb();
+  // Added on the phone with no signal (its id made there): sent again, the item already added.
+  const _id = clientId(input);
+  const earlier = _id ? await InventoryItemModel.findOne({ _id, farmId: actor.farmId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc);
+  const values = clean(input);
   try {
     const item = await InventoryItemModel.create({
+      ...(_id && { _id }),
       ...values,
       nameKey: nameKey(values.name),
       farmId: actor.farmId,
@@ -110,6 +116,7 @@ export async function createItem(actor: CurrentUser, input: Record<string, unkno
     });
     return view(item.toObject() as unknown as Doc);
   } catch (error) {
+    if (isIdClash(error)) throw idTaken();
     if ((error as { code?: number }).code === 11000) throw duplicate(values.name);
     throw error;
   }

@@ -23,6 +23,7 @@ import { EmployeeModel } from "@/models/employee";
 import { ExpenseModel } from "@/models/expense";
 import { PayoutModel } from "@/models/payout";
 import { PayrollRunModel } from "@/models/payroll-run";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type AdvanceView = {
   id: string;
@@ -160,6 +161,13 @@ export async function advanceDeductions(businessId: string, employeeId: string, 
  * and paid through Paystack to their bank account. A manager's big advance waits for an owner.
  */
 export async function createAdvance(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
+  // Saved on the phone with no signal (its id made there): sent again, the advance already given.
+  const _id = clientId(input);
+  if (_id) {
+    await connectDb();
+    if (await AdvanceModel.exists({ _id, businessId: actor.businessId }))
+      return (await getAdvance(actor.businessId, String(_id)))!;
+  }
   const date = input.date === undefined || input.date === "" ? today : input.date;
   const raw = {
     employeeId: input.employeeId,
@@ -197,8 +205,11 @@ export async function createAdvance(actor: CurrentUser, input: Record<string, un
     !can(actor.role, "expense.approve") && amount > (await readSettings(actor.businessId)).expenseApprovalLimitKobo;
   const paid = paidBy !== "paystack";
   const id = await withTransaction(async (session) => {
-    const [advance] = await AdvanceModel.create([{ ...values, businessId: actor.businessId, createdBy: actor.id }], {
-      session,
+    const [advance] = await AdvanceModel.create(
+      [{ ...(_id && { _id }), ...values, businessId: actor.businessId, createdBy: actor.id }],
+      { session },
+    ).catch((error: unknown) => {
+      throw isIdClash(error) ? idTaken() : error;
     });
     const year = values.date.slice(0, 4);
     const seq = await nextSequence(actor.businessId, `expense:${year}`, session);

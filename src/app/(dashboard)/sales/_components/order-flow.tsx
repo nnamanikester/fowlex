@@ -272,7 +272,12 @@ export function OrderFlow({
           notes: notes.trim(),
           confirm,
         },
-        { requestId, label: `Order for ${customer?.name ?? "a customer"}, ${date}` },
+        {
+          requestId,
+          label: `Order for ${customer?.name ?? "a customer"}, ${date}`,
+          // A customer added here with no signal goes first; the order waits for them.
+          after: [customer?.queued && { requestId: customer.queued, field: "customerId" }],
+        },
       );
       if (!customerId) keep(WHO, who);
       if (sellChicks && chickPrice) keep(PER_CHICK, String(chickPrice));
@@ -340,7 +345,7 @@ export function OrderFlow({
             add={{
               kind: "customer",
               onAdded: (c) => {
-                keepAdded({ id: c.id, name: c.name });
+                keepAdded({ id: c.id, name: c.name, queued: c.queued });
                 setWho(c.id);
                 advance();
               },
