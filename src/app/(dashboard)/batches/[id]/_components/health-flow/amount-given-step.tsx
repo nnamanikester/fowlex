@@ -9,7 +9,7 @@ export function AmountGivenStep({
   setCount,
   invalid,
 }: {
-  item: { name: string; unit: string; onHand: number };
+  item: { name: string; unit: string; onHand: number; about?: boolean };
   count: number;
   setCount: (v: number) => void;
   invalid: boolean;
@@ -17,7 +17,7 @@ export function AmountGivenStep({
   return (
     <Question
       title={`How much ${item.name} was given?`}
-      hint={`${amountOf(item.onHand, item.unit as Unit)} left in the store.`}
+      hint={`${item.about ? "About " : ""}${amountOf(Math.max(0, item.onHand), item.unit as Unit)} left in the store.`}
     >
       <CountStep
         id="health-count"

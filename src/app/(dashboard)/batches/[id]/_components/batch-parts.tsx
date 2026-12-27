@@ -1,6 +1,6 @@
 import { BreakEvenPanel } from "./break-even";
 import { CostsTab } from "./costs-tab";
-import { HealthTab } from "./health-tab";
+import { HealthOnPhone } from "./health-on-phone";
 import { DailyLogs } from "./batch-detail/daily-logs";
 import { HeadingToSale } from "./batch-detail/heading-to-sale";
 import { Laying } from "./batch-detail/laying";
@@ -93,16 +93,20 @@ export async function LogsPart({ user, batch }: Props) {
   return <DailyLogs logs={logs} batch={batch} canLog={can(user.role, "log.write") && batch.phase !== "closed"} />;
 }
 
-/** The health tab: its record and plan, with the drugs and vaccines in stock to record from. */
+/**
+ * The health tab: its record and plan, with the drugs and vaccines in stock to record from. Kept on
+ * the phone as it's drawn, to open with no signal (18.5); the programme is worked out on the phone.
+ */
 export async function HealthPart({ user, batch, today }: Props) {
   const [health, items] = await Promise.all([
     loadHealth(user.farmId, batch.id),
     can(user.role, "inventory.read") ? loadItems(user.farmId) : [],
   ]);
   return (
-    <HealthTab
+    <HealthOnPhone
+      farm={user.farmId}
+      at={new Date().toISOString()}
       batch={batch}
-      plan={plannedOf(batch, health, today)}
       events={health}
       today={today}
       canLog={can(user.role, "log.write") && batch.phase !== "closed"}

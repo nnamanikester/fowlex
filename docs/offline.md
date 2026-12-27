@@ -125,6 +125,33 @@ its banners are gone; the header counts what's waiting and the done screen says 
   phone's deaths, sick, culls and eggs to it, keeping its feed, what was used and its notes
   (`addedTo`).
 
+## Health (18.5)
+
+A batch's vaccines, medicine and vet visits are recorded where the birds are.
+
+- **The health tab opens offline.** It's kept on the phone as it's drawn (`HealthOnPhone`, part
+  `batch.health` by batch) and drawn from there with no signal, with "As of". The programme is worked
+  out on the phone for today (`planOnPhone`), so "Gumboro (IBD) vaccine for B-2026-05 is due today.
+  Given?" asks offline too, and a dose due is two taps.
+- **What's waiting shows on the batch.** A record made on this phone shows in the health record as
+  "On this phone"; a programme dose given on this phone shows "On this phone" in place of Due, and
+  isn't offered again (`waitingHealth`).
+- **The same sums as the server.** The last day birds can't be sold (`withdrawalEnds`) and the first
+  day they can go for meat (`meatFrom`) are one function each in `src/lib/health/rules.ts`, used by the
+  flow's words, the batch and the server alike.
+- **The store, at once.** A vaccine or drug taken from the store by a save waiting on this phone (a
+  health record or a log) comes off what the flow offers, "about 2 vials left" (`takenOnPhone`,
+  `stockOnPhone`).
+- **A vet visit with a cost** books its expense in the same save, on the server, in one transaction:
+  sent twice, it's one visit and one expense.
+- **Fixing or deleting a record** goes through the outbox too: a change from the version it was opened
+  at, so a change made on another phone since is a conflict, never an overwrite.
+- The done screen says "Saved on this phone" only while it's waiting, then "Sent" (`FlowDone requestId`).
+- **Pages opened before open offline.** The service worker copies a page or file as it fetches it,
+  before the page reads it (`keep` in `public/sw.js`): copied after, the body was already used and
+  nothing was kept, so only the daily warm-up's pages opened offline, and a page's own scripts could
+  fail to load.
+
 ## Stock, the store count and the hatchery (18.6)
 
 - **Everything in the store saves offline**: adding an item, using it, counting it (one item, or the
