@@ -113,7 +113,8 @@ export function CustomersBoard({
           onSaved={(message, saved) => {
             setAdding(false);
             toast.success(message);
-            router.push(`/customers/${saved.id}`);
+            // Kept on the phone with no signal: its page opens once it's sent.
+            if (!saved.queued) router.push(`/customers/${saved.id}`);
           }}
         />
       )}

@@ -23,6 +23,7 @@ import { PAY_TYPE_LABELS } from "@/lib/people/rules";
 import type { EmployeeView } from "@/lib/people/service";
 import { formatPhone, maskAccount } from "@/lib/suppliers/rules";
 import { useFeature } from "@/lib/workspace";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const formatDate = (d: string) => formatRange({ from: d, to: d });
 
@@ -74,7 +75,7 @@ export function EmployeeDetail({
   const done = (message: string) => {
     setOpen(null);
     toast.success(message);
-    router.refresh();
+    refreshWhenOnline(router);
   };
   const remove = async (a: AdvanceView) => {
     setRemoving(a.id);
@@ -285,7 +286,12 @@ export function EmployeeDetail({
             if (advance.expense?.method === "paystack") {
               setOpen(null);
               router.push(`/expenses?open=${advance.expense.id}&pay=1`);
-            } else done(`${formatNaira(advance.amountKobo)} advance to ${e.name} recorded.`);
+            } else
+              done(
+                advance.queued
+                  ? `${formatNaira(advance.amountKobo)} advance to ${e.name} saved on this phone. It's sent when the signal is back.`
+                  : `${formatNaira(advance.amountKobo)} advance to ${e.name} recorded.`,
+              );
           }}
         />
       )}

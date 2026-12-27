@@ -21,6 +21,7 @@ import { pinnedPage } from "@/lib/pinned-page";
 import { checkedBank, type SavedAccount } from "@/lib/paystack/accounts";
 import { createRecipient } from "@/lib/paystack/banks";
 import { SupplierModel } from "@/models/supplier";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type SupplierView = Omit<SupplierInput, "bank"> & {
   id: string;
@@ -150,14 +151,19 @@ const duplicate = (name: string) =>
   new HttpError(409, "duplicate_name", `There's already a supplier called ${name}.`, "name");
 const stale = () => new HttpError(409, "stale", "Someone changed this supplier while you were editing. Open it again.");
 
+/** Adds a supplier; `id`, made on the phone with no signal, becomes its `_id` (sent again: the same one). */
 export async function createSupplier(actor: CurrentUser, input: Record<string, unknown>): Promise<SupplierView> {
-  const values = clean(input);
   await connectDb();
+  const _id = clientId(input);
+  const earlier = _id ? await SupplierModel.findOne({ _id, businessId: actor.businessId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc);
+  const values = clean(input);
   if (await SupplierModel.exists({ businessId: actor.businessId, nameKey: nameKey(values.name) }))
     throw duplicate(values.name);
   const bank = await checkedBank(values.bank);
   try {
     const doc = await SupplierModel.create({
+      ...(_id && { _id }),
       ...values,
       bank,
       nameKey: nameKey(values.name),
@@ -166,6 +172,7 @@ export async function createSupplier(actor: CurrentUser, input: Record<string, u
     });
     return view(doc.toObject() as unknown as Doc);
   } catch (error) {
+    if (isIdClash(error)) throw idTaken();
     if ((error as { code?: number }).code === 11000) throw duplicate(values.name);
     throw error;
   }

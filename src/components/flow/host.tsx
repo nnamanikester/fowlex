@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { ChicksOptions } from "@/lib/batches/chicks-options";
 import { today } from "@/lib/dates";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import type { ContractOptions, ExpenseOptions, InvoiceOptions } from "@/lib/flows/options";
 
 export { useFlowHost, useFlows } from "./frame";
@@ -276,7 +277,8 @@ export function FlowHost({
       ) as FlowHostValue["flows"],
     [key],
   );
-  const added = React.useCallback(() => router.refresh(), [router]);
+  // With no signal, the page isn't fetched again (it would fail): what was added is on the phone.
+  const added = React.useCallback(() => refreshWhenOnline(router), [router]);
   const value = React.useMemo<FlowHostValue>(
     () => ({
       flows,

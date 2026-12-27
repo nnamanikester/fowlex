@@ -11,6 +11,7 @@ import { saveDevice, setPushSender } from "@/lib/notify/send";
 import { today } from "@/lib/today/service";
 import { actor, seatMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { AccountModel } from "@/models/account";
 
 setupTestDb();
 
@@ -76,6 +77,12 @@ async function farm() {
 describe("the store check", () => {
   it("raises 40% more feed gone than the birds could eat on Today and tells the owners", async () => {
     const { owner, manager, feed } = await farm();
+    // No quiet hours for the owner: the push goes whatever the time the test runs at (by default
+    // nothing is pushed from 21:00 to 06:00 in Lagos).
+    await AccountModel.updateOne(
+      { _id: owner.accountId },
+      { $set: { notify: { quietFrom: "00:00", quietTo: "00:00" } } },
+    );
     // 15 bags gone: about 4½ more than 200 birds this age eat in a week.
     await submitCount(manager, { lines: [{ itemId: feed.id, counted: 25 }] }, TODAY);
     const [check] = await openStoreChecks(owner.farmId);

@@ -8,7 +8,7 @@ export const bookABatch: GuideInput = {
   body: `A batch is one group of chicks, from booking them to selling the birds. Fowlex asks one question at a time, and starts from your last batch, so a batch like the last one takes a few taps.
 
 1. Open [Batches](/batches) and tap **Book chicks**.
-2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one. A new house? Tap **Add a new house** at the end: its name and how many birds it holds, and the booking carries on.
+2. Choose the house they'll go into. Only empty houses show; tap **Show the houses with birds in them** if they'll share one. A new house? Tap **Add a new house** at the end: its name and how many birds it holds, and the booking carries on. With no signal, the house and the chicks are kept on the phone and send by themselves, the house first. If that name is taken, **Not sent** at the top says so: change the name, or use the house already there.
 3. Say how many chicks you're booking. It starts at last time's number: tap **+** or **−**, or type it, then **Next**.
 4. **Same as last time?** Tap **Yes** to buy from the same hatchery at the same price, or **No** to choose another hatchery and type the price for one chick.
 5. Choose when you'll pick them up: **Tomorrow**, **In 2 days**, **In 3 days** or **Another day**.

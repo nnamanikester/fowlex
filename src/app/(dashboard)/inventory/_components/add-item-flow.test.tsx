@@ -25,7 +25,7 @@ let sent: { url: string; headers: Record<string, string>; body: Record<string, u
 let answer: (body: Record<string, unknown>) => Response;
 beforeEach(() => {
   sent = [];
-  answer = (body) => new Response(JSON.stringify({ id: "i".repeat(24), ...body }), { status: 201 });
+  answer = (body) => new Response(JSON.stringify({ ...body, id: "i".repeat(24) }), { status: 201 });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -88,6 +88,9 @@ describe("adding an item to the store", () => {
           reorderLevel: null,
           withdrawalDays: null,
           notes: "",
+          // Made on the phone, so a resend (or an add with no signal) is the same one.
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          requestId: expect.any(String),
         },
       }),
     ]);

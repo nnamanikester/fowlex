@@ -32,7 +32,7 @@ import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
 import type { SupplierView } from "@/lib/suppliers/service";
 
 type Step = "already" | "pick" | "attach" | "count" | "cost" | "supplier" | "paid" | "day" | "confirm";
@@ -247,7 +247,12 @@ export function RecordPurchase({
           receipt: null,
           payeeBank: null,
         },
-        { requestId, label: `Bought ${what}` },
+        {
+          requestId,
+          label: `Bought ${what}`,
+          // A supplier added here with no signal goes first; this waits for them.
+          after: [queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" }],
+        },
       );
       keepMethod(method);
       setDone({ sentence, offline: sent.queued });

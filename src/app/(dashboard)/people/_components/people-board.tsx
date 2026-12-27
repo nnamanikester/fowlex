@@ -156,6 +156,10 @@ export function PeopleBoard({
             setAdvancing(false);
             if (advance.expense?.method === "paystack")
               return router.push(`/expenses?open=${advance.expense.id}&pay=1`);
+            if (advance.queued)
+              return toast.success(
+                `${formatNaira(advance.amountKobo)} advance saved on this phone. It's sent when the signal is back.`,
+              );
             toast.success(`${formatNaira(advance.amountKobo)} advance recorded.`);
             router.push(`/people/${advance.employeeId}`);
           }}

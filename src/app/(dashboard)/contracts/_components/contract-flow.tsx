@@ -27,7 +27,10 @@ import { FileDrop } from "@/components/ui/file-drop";
 import { Input, Textarea } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import type { Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   type ContractInput,
   DELIVERY_EVERY,
@@ -45,7 +48,8 @@ import { dayWords, naira, unbroken } from "@/lib/flows/words";
 import { uploadReceipt } from "@/lib/upload-client";
 
 type Step = "who" | "price" | "often" | "long" | "confirm";
-type CustomerOption = { id: string; name: string; termsDays: number };
+/** `queued`: added in this flow with no signal, and still on the phone. */
+type CustomerOption = { id: string; name: string; termsDays: number; queued?: string };
 const LENGTHS = [3, 6, 12];
 
 /** "₦3,200 a kg". */
@@ -77,7 +81,8 @@ export function ContractFlow({
   usual?: UsualTerms | null;
   today: string;
   onClose: () => void;
-  onSaved: (message: string, contract: ContractView) => void;
+  /** The contract, or with no signal the one kept on the phone (`queued`). */
+  onSaved: (message: string, contract: ContractView & Queued) => void;
 }) {
   // A customer added from the first question is chosen at once.
   const [customers, keepAdded] = useAdded(given);
@@ -101,6 +106,9 @@ export function ContractFlow({
   const [otherEnd, setOtherEnd] = React.useState(false);
   const [files, setFiles] = React.useState<File[]>([]);
   const [template, setTemplate] = React.useState({ on: false, name: "" });
+  // One id and one request for this contract: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [more, setMore] = React.useState(false);
   const [tried, setTried] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
@@ -172,14 +180,46 @@ export function ContractFlow({
     setBusy(activate ? "activate" : "draft");
     setFailure(null);
     try {
+      // A file goes up only with a signal; everything else can wait on the phone.
+      if (files[0] && navigator.onLine === false) {
+        setFailure({
+          status: 0,
+          code: "network",
+          message: "The signed copy needs a signal. Save without it, and add it on the contract later.",
+        });
+        setMore(true);
+        return;
+      }
       const document = files[0] ? await uploadReceipt(files[0]) : v.document;
-      const saved = await apiRequest<ContractView>("/api/contracts", "POST", {
-        ...v,
-        document,
-        notes: v.notes.trim(),
-        activate,
-        ...(template.on && template.name.trim() && { saveAsTemplate: template.name.trim() }),
-      });
+      // With no signal, or for a customer added here that's still on the phone, it's kept after them
+      // and sent when they're in (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<ContractView>(
+        "/api/contracts",
+        {
+          ...v,
+          id,
+          document,
+          notes: v.notes.trim(),
+          activate,
+          ...(template.on && template.name.trim() && { saveAsTemplate: template.name.trim() }),
+        },
+        {
+          requestId,
+          label: `The contract for ${customer?.name ?? "them"}`,
+          after: [customer?.queued && { requestId: customer.queued, field: "customerId" }],
+        },
+      );
+      if (sent.queued)
+        return onSaved(
+          `The contract for ${customer?.name ?? "them"} is saved on this phone. It's sent when the signal is back.`,
+          {
+            ...v,
+            id,
+            customerName: customer?.name ?? "",
+            queued: requestId,
+          } as unknown as ContractView & Queued,
+        );
+      const saved = sent.result;
       onSaved(
         activate
           ? `${saved.number} is active: ${saved.customerName}'s orders use its price.`
@@ -263,7 +303,7 @@ export function ContractFlow({
             add={{
               kind: "customer",
               onAdded: (c) => {
-                keepAdded({ id: c.id, name: c.name, termsDays: c.termsDays });
+                keepAdded({ id: c.id, name: c.name, termsDays: c.termsDays, queued: c.queued });
                 setV((d) => ({ ...d, customerId: c.id, termsDays: c.termsDays }));
                 go("price");
               },
