@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { ShieldX } from "lucide-react";
 
-import { EmptyState, PageHeader, Panel } from "@/components/kit";
+import { EmptyState, PageHeader, PageSkeleton, Panel } from "@/components/kit";
 import { LinkButton } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/current-user";
 import { can, homeFor, type Permission, ROLE_LABELS } from "@/lib/auth/permissions";
+
+/** The one page skeleton is the kit's; pages still import it from here. */
+export { PageSkeleton };
 
 /**
  * Shows `children` only to roles with `permission`; anyone else gets a page saying so. The server
@@ -17,17 +19,6 @@ export function RequirePermission(props: { permission: Permission; children: Rea
     <Suspense fallback={<PageSkeleton />}>
       <Gate {...props} />
     </Suspense>
-  );
-}
-
-/** A page's place while it loads: title, a line, a panel. */
-export function PageSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-5 w-96 max-w-full" />
-      <Skeleton className="h-64 w-full rounded-xl" />
-    </div>
   );
 }
 

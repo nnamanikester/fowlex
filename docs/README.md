@@ -22,6 +22,7 @@ How Fowlex works, part by part. The rules for working on it are in `CLAUDE.md`.
 | [marketing-site.md](marketing-site.md)             | fowlex.com: hosts, look, pages, pricing, SEO, copy, levels and motion        |
 | [marketing-motion.md](marketing-motion.md)         | The site's motion and vector UI in depth                                     |
 | [speed.md](speed.md)                               | Indexes and the load test                                                    |
+| [parts.md](parts.md)                               | Pages made of parts, each loading on its own                                 |
 | [migration.md](migration.md)                       | Moving a database onto a new release                                         |
 | [restore.md](restore.md)                           | Backups and restoring                                                        |
 | [admin-console.md](admin-console.md)               | The admin console's design study and system                                  |

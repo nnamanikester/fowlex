@@ -12,7 +12,6 @@ export default defineConfig({
     // Most tests are pure logic (money, KPIs, forecasts). Component tests opt in to jsdom
     // with a `// @vitest-environment jsdom` comment at the top of the file.
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}"],
     clearMocks: true,
     restoreMocks: true,
     coverage: {
@@ -28,5 +27,33 @@ export default defineConfig({
     // Database tests start an in-memory MongoDB (the first run downloads it).
     testTimeout: 20_000,
     hookTimeout: 120_000,
+    projects: [
+      {
+        extends: true,
+        test: { name: "app", include: ["src/**/*.test.{ts,tsx}"], exclude: ["src/**/*.rsc.test.{ts,tsx}"] },
+      },
+      // Server Components rendered as Next renders them (React's server build, the RSC renderer):
+      // what a page streams, and React's cache() shared across a request's parts. `*.rsc.test.tsx`.
+      {
+        extends: true,
+        resolve: {
+          conditions: ["react-server"],
+          // What Next's bundler gives Server Components in place of the browser's modules.
+          alias: [
+            { find: /^next\/navigation$/, replacement: "next/dist/client/components/navigation.react-server.js" },
+            {
+              find: /^react-server-dom-webpack\/server$/,
+              replacement: "next/dist/compiled/react-server-dom-webpack/server.edge.js",
+            },
+          ],
+        },
+        ssr: { resolve: { conditions: ["react-server"], externalConditions: ["react-server"] } },
+        test: {
+          name: "server",
+          include: ["src/**/*.rsc.test.{ts,tsx}"],
+          server: { deps: { inline: [/next[\\/]dist[\\/]compiled/] } },
+        },
+      },
+    ],
   },
 });
