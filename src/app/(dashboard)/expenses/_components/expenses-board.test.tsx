@@ -197,6 +197,31 @@ describe("the expenses list, a page at a time", () => {
 });
 
 describe("the Expenses page", () => {
+  it("shows every amount in the app's one money format, kobo and all, as Invoices and Sales do", () => {
+    query.params = "";
+    const spent = [
+      expense("EX-1", "Generator diesel", { amountKobo: 1_000_000 }),
+      expense("EX-2", "Fixing the borehole pump", { amountKobo: 1_250_050 }),
+    ];
+    inWorkspace(
+      <ExpensesBoard
+        {...SPEND}
+        categories={[{ key: "feed", name: "Feed", monthlyBudgetKobo: null }] as never}
+        list={page(spent)}
+        counted={spent}
+        waiting={[]}
+        period={readRange({ period: "month" }, "2026-12-02")}
+        view="analytics"
+      />,
+    );
+    const main = document.body.textContent ?? "";
+    // The cards say ₦22,500.50, never a rounded ₦22,501 beside it.
+    expect(screen.getAllByText("₦22,500.50").length).toBeGreaterThan(0);
+    expect(main).not.toContain("₦22,501");
+    expect(screen.getByText("₦10,000.00")).toBeTruthy();
+    expect(main).not.toMatch(/₦10,000(?!\.00)/);
+  });
+
   it("opens the expense the address names, found on its own", async () => {
     vi.stubGlobal(
       "fetch",
