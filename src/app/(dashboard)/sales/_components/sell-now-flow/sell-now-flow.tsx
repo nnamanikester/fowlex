@@ -120,7 +120,8 @@ export function SellNowFlow(props: SellNowProps) {
           {
             value: "transfer" as const,
             title: "Transfer now",
-            detail: "Fowlex gives an account for this sale; it turns paid when the money lands",
+            // With no signal only why it's off is said, never what it would do.
+            ...(signal && { detail: "Fowlex gives an account for this sale; it turns paid when the money lands" }),
             icon: <Landmark aria-hidden />,
             // Real money through Paystack: it waits for a signal; cash or pay later are kept on the phone.
             ...(!signal && { disabledReason: NO_SIGNAL_TRANSFER }),

@@ -264,9 +264,11 @@ describe("Sell now, one question at a time", () => {
       // A transfer is real money: offered, calmly off, saying why and what can be done instead.
       const transfer = screen.getByRole("button", { name: /^Transfer now/ });
       expect(transfer.getAttribute("aria-disabled")).toBe("true");
-      expect(transfer.textContent).toContain(
+      // Only why it's off: the title, then the note on its own line, nothing run into it.
+      expect([...transfer.querySelectorAll("span.block")].map((e) => e.textContent)).toEqual([
+        "Transfer now",
         "Needs a signal. Take cash, or say they'll pay later: that's kept on this phone.",
-      );
+      ]);
       tap(/^Cash now/);
       tap(/Save: ₦7,000 in cash/);
       expect(await screen.findByText("Saved on this phone")).toBeTruthy();
