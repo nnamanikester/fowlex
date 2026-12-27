@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { canReopen, reopenStuck } from "@/components/flow/reopen";
 import { apiRequest, asProblem } from "@/lib/auth/client";
-import type { Stuck } from "@/lib/offline/outbox";
+import type { Outgoing, Stuck } from "@/lib/offline/outbox";
 import { refusalOf } from "@/lib/offline/refusals";
 import { LogConflict, savedOf } from "./log-conflict";
 
@@ -22,6 +22,8 @@ export function StuckSave({
   owner,
   onRetry,
   onDismiss,
+  waiting = [],
+  onThrowAway = onDismiss,
 }: {
   stuck: Stuck;
   /** An owner, who can change the plan. */
@@ -29,9 +31,14 @@ export function StuckSave({
   /** Send it again (with the version saved now, to keep yours over a change made elsewhere). */
   onRetry: (body: Record<string, unknown>, version?: number) => void;
   onDismiss: () => void;
+  /** What waits on it, which goes with it when it's thrown away. */
+  waiting?: Outgoing[];
+  /** Throws it away with what waits on it. */
+  onThrowAway?: () => void;
 }) {
   const refusal = refusalOf(stuck, { owner });
   const [busy, setBusy] = React.useState(false);
+  const [throwing, setThrowing] = React.useState(false);
   // A day logged on another phone too: both, to keep one or add them together.
   if (stuck.code === "already_logged" && savedOf(stuck)) return <LogConflict stuck={stuck} />;
   const keepMine = async () => {
@@ -47,12 +54,14 @@ export function StuckSave({
     }
   };
   const actions = refusal.actions.filter((a) => a !== "fix" || canReopen(stuck));
+  // Asked to check first: a question to answer, not an error.
+  const question = actions.includes("send-anyway");
   return (
     <li className="space-y-2 rounded-lg bg-danger-subtle px-2.5 py-2">
       <div className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-fg">{refusal.title}</span>
-          <span className="block text-danger-fg">{refusal.detail}</span>
+          <span className={question ? "block text-fg" : "block text-danger-fg"}>{refusal.detail}</span>
         </span>
         <button
           type="button"
@@ -63,6 +72,19 @@ export function StuckSave({
           <X className="size-3.5" aria-hidden />
         </button>
       </div>
+      {throwing && (
+        <div className="space-y-2 rounded-md bg-surface px-2.5 py-2">
+          <p className="text-fg">{throwAwayWords(stuck, waiting)}</p>
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="danger" changes={false} onClick={onThrowAway}>
+              Throw {waiting.length ? "them" : "it"} away
+            </Button>
+            <Button size="sm" variant="secondary" changes={false} onClick={() => setThrowing(false)}>
+              Keep {waiting.length ? "them" : "it"}
+            </Button>
+          </div>
+        </div>
+      )}
       {actions.some((a) => a !== "discard") && (
         <div className="flex flex-wrap gap-1.5">
           {actions.includes("fix") && (
@@ -70,10 +92,15 @@ export function StuckSave({
               Fix it
             </Button>
           )}
-          {actions.includes("send-anyway") && (
-            <Button size="sm" changes={false} onClick={() => onRetry({ ...stuck.body, confirm: true })}>
-              Send it anyway
-            </Button>
+          {actions.includes("send-anyway") && !throwing && (
+            <>
+              <Button size="sm" changes={false} onClick={() => onRetry({ ...stuck.body, confirm: true })}>
+                Send it anyway
+              </Button>
+              <Button size="sm" variant="secondary" changes={false} onClick={() => setThrowing(true)}>
+                Throw it away
+              </Button>
+            </>
           )}
           {actions.includes("keep-mine") && (
             <Button size="sm" changes={false} loading={busy} onClick={() => void keepMine()}>
@@ -94,4 +121,11 @@ export function StuckSave({
       )}
     </li>
   );
+}
+
+/** "This throws away Putting 300 chicks in House 1, and New batch, 27 Dec waiting on it. It can't be undone." */
+export function throwAwayWords(stuck: Stuck, waiting: Outgoing[]) {
+  const behind = waiting.map((w) => w.label);
+  const list = behind.length > 1 ? `${behind.slice(0, -1).join(", ")} and ${behind.at(-1)}` : behind[0];
+  return `This throws away ${stuck.label}${list ? `, and ${list} waiting on it` : ""}. It can't be undone.`;
 }

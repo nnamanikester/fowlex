@@ -401,13 +401,27 @@ export function sendWithInstead(requestId: string, id: string) {
   void flushOutbox();
 }
 
-/** Throws away one refused save, by hand: never by itself. */
-export function dismiss(requestId: string) {
+/**
+ * Throws away one refused save, by hand: never by itself. `withWaiting` throws away what waits on it
+ * too (and what waits on those), which could never send without it.
+ */
+export function dismiss(requestId: string, { withWaiting = false }: { withWaiting?: boolean } = {}) {
   const gone = items.find((k) => k.requestId === requestId && k.state === "failed" && isMine(k));
   if (!gone || !owner) return;
-  items = items.filter((k) => k !== gone);
-  unsave([requestId]);
-  if (gone.files?.length) void forgetFiles(owner, gone.files);
+  const ids = new Set([requestId]);
+  if (withWaiting)
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const k of items)
+        if (!ids.has(k.requestId) && isMine(k) && k.after?.some((d) => ids.has(d.requestId))) {
+          ids.add(k.requestId);
+          grew = true;
+        }
+    }
+  const dropped = items.filter((k) => ids.has(k.requestId));
+  items = items.filter((k) => !ids.has(k.requestId));
+  unsave([...ids]);
+  for (const k of dropped) if (k.files?.length) void forgetFiles(owner, k.files);
   refresh();
 }
 
