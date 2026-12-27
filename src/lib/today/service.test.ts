@@ -59,18 +59,28 @@ describe("today at a glance (12.3)", () => {
       const before = await today(owner, DAY);
       expect(before.logged).toMatchObject({ houses: 2, done: 0 });
       expect(before.birds!.diedToday).toBe(0);
-      expect(before.needs[0]).toEqual({ key: "log", text: "2 houses not logged today", href: "/log" });
-
       const [first, second] = (await listBatches(farmId, DAY)).filter(
         (b) => b.phase === "active" || b.phase === "selling",
       );
+      // A log of each, saved on a phone and waiting to send, does it (18.2).
+      expect(before.needs[0]).toEqual({
+        key: "log",
+        text: "2 houses not logged today",
+        href: "/log",
+        onPhone: { url: "/api/logs", date: DAY, batchIds: expect.arrayContaining([first.id, second.id]) },
+      });
       const feed = (await listItems(farmId)).find((i) => i.category === "feed")!;
       await createLog(owner, { batchId: first.id, date: DAY, deaths: 4, feedKg: 120, feedItemId: feed.id }, {}, DAY);
       const half = await today(owner, DAY);
       expect(half.logged).toEqual({ houses: 2, done: 1, missing: [second.houseName] });
       expect(half.birds!.diedToday).toBe(4);
       expect(half.feed!.usedTodayKg).toBe(120);
-      expect(half.needs[0]).toEqual({ key: "log", text: `${second.houseName} not logged today`, href: "/log" });
+      expect(half.needs[0]).toEqual({
+        key: "log",
+        text: `${second.houseName} not logged today`,
+        href: "/log",
+        onPhone: { url: "/api/logs", date: DAY, batchIds: [second.id] },
+      });
 
       await createLog(owner, { batchId: second.id, date: DAY, deaths: 0, feedKg: 80, feedItemId: feed.id }, {}, DAY);
       const done = await today(owner, DAY);
