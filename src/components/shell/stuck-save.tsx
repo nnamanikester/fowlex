@@ -10,7 +10,9 @@ import { canReopen, reopenStuck } from "@/components/flow/reopen";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { Stuck } from "@/lib/offline/outbox";
 import { refusalOf } from "@/lib/offline/refusals";
+import { AttendanceConflict } from "./attendance-conflict";
 import { LogConflict, savedOf } from "./log-conflict";
+import { clashesOf } from "@/lib/people/attendance-offline";
 
 /**
  * A save the server said no to, in plain words (docs/offline.md, "When the server says no"), with
@@ -34,6 +36,9 @@ export function StuckSave({
   const [busy, setBusy] = React.useState(false);
   // A day logged on another phone too: both, to keep one or add them together.
   if (stuck.code === "already_logged" && savedOf(stuck)) return <LogConflict stuck={stuck} />;
+  // A day's attendance marked on another phone too: each person both ways, to keep one.
+  const clashes = clashesOf(stuck);
+  if (clashes) return <AttendanceConflict stuck={stuck} clashes={clashes} />;
   const keepMine = async () => {
     setBusy(true);
     try {

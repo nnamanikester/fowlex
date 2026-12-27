@@ -12,12 +12,18 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
+import { useOnline } from "@/lib/offline/online";
+import type { Sent } from "@/lib/offline/outbox";
+
 import { formatNaira } from "@/lib/money";
 import { type EmployeeInput, PAY_TYPES, type PayType, PER, validateEmployee } from "@/lib/people/rules";
 import type { EmployeeView } from "@/lib/people/service";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+
+const INVITE_NEEDS_SIGNAL = "Needs a signal. An invite reaches someone else at once, so it goes with a signal.";
 
 export const payLine = (e: Pick<EmployeeView, "rateKobo" | "payType">) =>
   `${formatNaira(e.rateKobo)} ${PER[e.payType]}`;
@@ -61,11 +67,18 @@ export function EmployeeSheet({
         ? "The bank couldn't be reached to check this account. Tap Retry, or clear both fields to add the bank account later."
         : "Finish the bank account so the bank can name it, or clear both fields.";
 
+  // With no signal a change is kept on the phone and said so; an invite needs one.
+  const online = useOnline();
+  const kept = React.useRef(false);
   const call = (key: string, fn: () => Promise<unknown>, message: string) =>
     action.run(fn as () => Promise<{ id?: string } | undefined>, {
       key,
-      onSuccess: (saved) => onSaved(message, saved?.id),
+      onSuccess: (saved) => onSaved(kept.current ? KEPT_ON_PHONE : message, saved?.id),
     });
+  const keep = async (sent: Sent<{ id?: string }>) => {
+    kept.current = sent.queued;
+    return sent.queued ? undefined : sent.result;
+  };
   const save = () => {
     setSubmitted(true);
     action.clear();
@@ -75,7 +88,13 @@ export function EmployeeSheet({
     }
     void call(
       "save",
-      () => apiRequest(`/api/employees/${employee.id}`, "PATCH", { ...v, version: employee.version }),
+      async () =>
+        keep(
+          await changeOrKeep<{ id?: string }>(`/api/employees/${employee.id}`, v as Record<string, unknown>, {
+            label: `${v.name.trim()}'s details`,
+            version: employee.version,
+          }),
+        ),
       `${v.name.trim()} saved.`,
     );
   };
@@ -98,7 +117,8 @@ export function EmployeeSheet({
                 changes
                 variant="ghost"
                 loading={action.isPending("invite")}
-                disabled={action.busy}
+                disabled={action.busy || !online}
+                reason={online ? undefined : INVITE_NEEDS_SIGNAL}
                 onClick={() =>
                   void call(
                     "invite",
@@ -118,10 +138,17 @@ export function EmployeeSheet({
               onClick={() =>
                 void call(
                   "status",
-                  () =>
-                    apiRequest(`/api/employees/${employee.id}/status`, "POST", {
-                      status: employee.status === "active" ? "left" : "active",
-                    }),
+                  async () =>
+                    keep(
+                      await changeOrKeep<{ id?: string }>(
+                        `/api/employees/${employee.id}/status`,
+                        { status: employee.status === "active" ? "left" : "active" },
+                        {
+                          label: `${employee.name} ${employee.status === "active" ? "left the farm" : "back at work"}`,
+                          method: "POST",
+                        },
+                      ),
+                    ),
                   employee.status === "active" ? `${employee.name} marked as left.` : `${employee.name} is back.`,
                 )
               }
