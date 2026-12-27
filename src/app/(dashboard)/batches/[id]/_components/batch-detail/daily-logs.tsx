@@ -8,6 +8,7 @@ import { LinkButton } from "@/components/ui/button";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
 import { bags, spanDays, spanLabel, trays } from "@/lib/logs/rules";
+import { type Sign, SIGN_WORDS } from "@/lib/logs/farm-day/rules";
 import type { LogView } from "@/lib/logs/service";
 
 import { day, n } from "./helpers";
@@ -16,7 +17,7 @@ import { day, n } from "./helpers";
 export function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: BatchView; canLog: boolean }) {
   const action = canLog ? (
     <LinkButton href={`/log?batch=${batch.id}`} size="sm">
-      <ClipboardPen /> Log a day
+      <ClipboardPen /> Log the farm's day
     </LinkButton>
   ) : undefined;
   if (!logs.length)
@@ -92,6 +93,21 @@ export function DailyLogs({ logs, batch, canLog }: { logs: LogView[]; batch: Bat
                 <span>
                   <strong className="text-fg">{(l.avgWeightGrams / 1000).toFixed(2)}</strong> kg average
                 </span>
+              )}
+              {(l.signs ?? []).length > 0 && (
+                <span className="basis-full text-fg">
+                  {(l.signs ?? []).map((s) => SIGN_WORDS[s as Sign] ?? s).join(", ")}
+                </span>
+              )}
+              {l.photo && (
+                <a
+                  href={l.photo.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="focus-ring rounded font-semibold text-brand-fg underline-offset-4 hover:underline"
+                >
+                  See the photo
+                </a>
               )}
               {l.notes && <span className="basis-full text-fg-subtle">{l.notes}</span>}
             </span>

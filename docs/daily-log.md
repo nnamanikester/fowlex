@@ -22,3 +22,27 @@ whoever logs it, saying only what happened. Phase 20.
   409 `stale`.
 - **Logged on its own the old way**: a batch with a log covering that day that isn't the farm day's
   (a log from before, or one still waiting on a phone) is kept as it is and listed in `kept`.
+
+## Is everything alright? (20.2)
+
+The log (`/log`, `src/app/(dashboard)/log/_components/farm-day/`, one question a screen from the
+flow kit) opens on the farm's day:
+
+- **Already logged** (saved, or waiting on this phone): what it said in one sentence, and **Change
+  it**, which opens it with every answer as it was and saves over it from its version.
+- **"Is everything alright on the farm today?"** **Yes, all fine** goes straight to the sentence
+  ("All 10 batches fine.") and Save: every batch, 0 died. **Something's wrong** asks **Which
+  batches?** (tick one or more; with one batch it's that one), then for each ticked batch: how many
+  died, any culled (and a breeder flock's cocks), what you see (`SIGNS`: not eating, coughing,
+  droopy, loose droppings, something else) and a photo or a note behind "Add a photo or a note".
+  The rest are fine. Signs and the photo are kept on the batch's log (`signs`, `photo`) and shown on
+  the batch page.
+- **An earlier day**: "Logging an earlier day?" asks which day first, and a day already saved opens
+  as it was.
+- **No signal**: one save in the outbox (`FARM_DAYS`), photos kept with it; the same day again
+  changes that save, never a second. Logged on another phone a moment earlier (409 `day_logged`), it
+  opens what's saved to change it.
+- The old per-batch screens (the simple log and the full form) are gone. Logs from before stay on
+  the batch page, and one still waiting on a phone sends as before (`/api/logs`, `LogConflict`).
+- There's no alert of its own for deaths: what reads the batches' logs (mortality, Today, reports)
+  reads the farm's day's logs the same.
