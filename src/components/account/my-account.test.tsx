@@ -60,7 +60,11 @@ describe("the profile", () => {
     fireEvent.change(within(sheet()).getByLabelText("Phone"), { target: { value: "12" } });
     fireEvent.click(within(sheet()).getByRole("button", { name: "Save" }));
     expect(await within(sheet()).findByText("Enter a Nigerian phone number.")).toBeTruthy();
-    expect(sent[0]).toEqual({ method: "PATCH", path: "/api/account", body: { name: "Ada Obi", phone: "12" } });
+    expect(sent[0]).toEqual({
+      method: "PATCH",
+      path: "/api/account",
+      body: { name: "Ada Obi", phone: "12", requestId: expect.any(String) },
+    });
   });
 
   it("changes the name, and won't send an empty one", async () => {
@@ -73,7 +77,7 @@ describe("the profile", () => {
     fireEvent.change(within(sheet()).getByLabelText("Name"), { target: { value: "Ada Nwosu" } });
     fireEvent.click(within(sheet()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(sent[0].body).toEqual({ name: "Ada Nwosu", phone: "+2348031234567" });
+    expect(sent[0].body).toEqual({ name: "Ada Nwosu", phone: "+2348031234567", requestId: expect.any(String) });
   });
 
   it("uploads a photo and shows it", async () => {

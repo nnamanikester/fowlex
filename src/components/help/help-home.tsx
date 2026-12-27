@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Search, SearchX, Sparkles, X } from "lucide-react";
 
 import { CategoryIcon } from "./category-icon";
+import { useGuidesOnPhone } from "./guides-on-phone";
+import { AsOf } from "@/components/offline/as-of";
 import { PartFailed } from "@/components/kit/part-error";
 import { Stagger } from "@/components/onboarding/motion";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,7 +55,9 @@ export function HelpHome({
 }) {
   const router = useRouter();
   const later = useLaterState(arriving);
-  const guides = later.state === "landed" ? later.value : NO_GUIDES;
+  // With no signal, the guides this phone kept: still read and searched here.
+  const onPhone = useGuidesOnPhone(later);
+  const guides = onPhone?.guides ?? NO_GUIDES;
   const [query, setQuery] = React.useState(initialQuery);
   const index = React.useMemo(() => buildIndex(guides), [guides]);
   const hits = React.useMemo(() => search(index, query), [index, query]);
@@ -120,9 +124,10 @@ export function HelpHome({
         </form>
       </header>
 
+      {onPhone?.takenAt && <AsOf takenAt={onPhone.takenAt} />}
       {later.state === "waiting" ? (
         <GuidesSkeleton />
-      ) : later.state === "failed" ? (
+      ) : later.state === "failed" && !onPhone ? (
         <PartFailed error={later.error} retry={() => router.refresh()} label="The guides" />
       ) : asking ? (
         <section aria-label="Search results" className="space-y-3">

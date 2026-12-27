@@ -88,7 +88,11 @@ describe("the business's settings", () => {
     fireEvent.click(within(sheet()).getByRole("button", { name: "30" }));
     fireEvent.click(within(sheet()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({ url: "/api/settings", method: "PATCH", body: { ...INITIAL, paymentTermsDays: 30 } });
+    expect(sent[0]).toEqual({
+      url: "/api/settings",
+      method: "PATCH",
+      body: { ...INITIAL, paymentTermsDays: 30, requestId: expect.any(String) },
+    });
     await waitFor(() => expect(row(/^Days customers have to pay\s*30 days/)).toBeTruthy());
     expect(refresh).toHaveBeenCalled();
   });

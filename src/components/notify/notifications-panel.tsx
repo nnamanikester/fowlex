@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { type AuthError, authRequest } from "@/lib/auth/client";
 import { canNotify, currentSubscription, turnOff, turnOn } from "@/lib/notify/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
 
 export type NotifyChoices = {
   log: boolean;
@@ -60,7 +61,13 @@ export function NotificationsPanel({ choices: initial }: { choices: NotifyChoice
     const before = choices;
     setChoices({ ...choices, ...change });
     try {
-      setChoices(await authRequest<NotifyChoices>("/api/account/notifications", "PATCH", change));
+      // With no signal the choice is kept on the phone (and shown as made) until it sends.
+      const sent = await changeOrKeep<NotifyChoices>("/api/account/notifications", change, {
+        label: "Your notification choices",
+        farm: null,
+      });
+      if (sent.queued) toast.success(KEPT_ON_PHONE);
+      else setChoices(sent.result);
     } catch (e) {
       setChoices(before);
       toast.error((e as AuthError).message);
