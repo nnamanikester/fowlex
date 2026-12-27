@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronLeft, Mail, MessageCircle, Send } from "lucide-react";
+import { ChevronLeft, CloudOff, Mail, MessageCircle, Send } from "lucide-react";
 
 import { useBusinessName, useSupportContacts } from "./help-menu";
 import {
@@ -19,11 +19,16 @@ import { DrawnTick } from "@/components/onboarding/motion";
 import { LinkButton } from "@/components/ui/button";
 import { FileDrop } from "@/components/ui/file-drop";
 import { Textarea } from "@/components/ui/input";
-import { apiRequest, asProblem } from "@/lib/auth/client";
+import { asProblem } from "@/lib/auth/client";
+import { isOffline } from "@/lib/offline/online";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { mailtoHref, whatsappHref } from "@/lib/help/contact-links";
 import { shrinkImage } from "@/lib/upload-client";
 import { useWorkspace } from "@/lib/workspace";
 import { SUPPORT_TOPIC_KEYS, SUPPORT_TOPICS, type SupportTopic } from "@/lib/help/support-topics";
+
+/** The message was kept on this phone, to send when there's a signal. */
+const ON_PHONE = "on-phone";
 
 const ORDER = ["topic", "message"] as const;
 
@@ -54,11 +59,19 @@ export function ContactForm({ from }: { from: string }) {
   const [problem, setProblem] = React.useState<{ message: string; field?: string } | null>(null);
   const [sent, setSent] = React.useState<string | null>(null);
   const [shotOpen, setShotOpen] = React.useState(false);
+  const [requestId] = useRequestId();
   const flow = useFlow(ORDER);
   const error = (field: string) => (problem?.field === field ? problem.message : null);
 
   const send = async () => {
     if (!topic) return flow.go("topic");
+    // A screenshot goes up on its own: with no signal the message can wait on the phone without it.
+    if (files[0] && isOffline())
+      return setProblem({
+        message:
+          "A screenshot goes up with a signal. Take it off to keep the message on this phone, or send it once you're online.",
+        field: "screenshot",
+      });
     setBusy(true);
     setProblem(null);
     try {
@@ -77,13 +90,12 @@ export function ContactForm({ from }: { from: string }) {
           };
         screenshot = json;
       }
-      const { thread } = await apiRequest<{ thread: { number: string } }>("/api/help/support", "POST", {
-        topic,
-        message,
-        page: from,
-        screenshot,
-      });
-      setSent(thread.number);
+      const done = await sendOrKeep<{ thread: { number: string } }>(
+        "/api/help/support",
+        { topic, message, page: from, screenshot },
+        { requestId, label: "Your message to Fowlex", farm: null },
+      );
+      setSent(done.queued ? ON_PHONE : done.result.thread.number);
     } catch (err) {
       const failure = asProblem(err);
       setProblem(failure);
@@ -93,6 +105,22 @@ export function ContactForm({ from }: { from: string }) {
     }
   };
 
+  if (sent === ON_PHONE)
+    return (
+      <div className="mx-auto max-w-xl py-6 text-center">
+        <span className="ob-pop mx-auto grid size-14 place-items-center rounded-full bg-warning-subtle text-warning-fg">
+          <CloudOff className="size-7" aria-hidden />
+        </span>
+        <h1 className="mt-5 text-[1.75rem] font-black tracking-tight text-fg-heading">Saved on this phone</h1>
+        <p className="mx-auto mt-2 max-w-sm text-[15px] leading-6 text-fg-muted">
+          Your message sends by itself when you&apos;re online. We&apos;ll answer by email to{" "}
+          <strong className="text-fg">{me.email}</strong>.
+        </p>
+        <div className="mt-6 flex justify-center">
+          <LinkButton href={from || "/"}>Back to where you were</LinkButton>
+        </div>
+      </div>
+    );
   if (sent)
     return (
       <div className="mx-auto max-w-xl py-6 text-center">
