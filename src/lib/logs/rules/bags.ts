@@ -6,8 +6,8 @@ export const BAG_KG = 25;
 /** How feed was counted: weighed in kg, or by bags opened and how full the open bag is. */
 export const FEED_SOURCES = ["kg", "bags"] as const;
 export type FeedSource = (typeof FEED_SOURCES)[number];
-/** Which screen wrote the log: the simple one for the farm hands, or the detailed one. */
-export const ENTRIES = ["simple", "detailed"] as const;
+/** Which screen wrote the log: the farm's day (Phase 20), or before it the simple or the detailed one. */
+export const ENTRIES = ["farm", "simple", "detailed"] as const;
 export type Entry = (typeof ENTRIES)[number];
 /**
  * How full the open bag is, judged by eye in sixteenths: each quarter of the bag in four, for a

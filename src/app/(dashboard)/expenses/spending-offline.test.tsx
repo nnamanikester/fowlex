@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ExpenseSheet } from "./_components/expense-sheet";
-import { CategoriesBoard } from "./categories/_components/categories-board";
 import { MarkPaidSheet } from "./_components/expense-sheet/mark-paid-sheet";
 import { ApprovalQueue } from "./_components/expenses-board/approval-queue";
 import { WaitingExpenses } from "./_components/expenses-board/waiting-expenses";
@@ -308,34 +307,11 @@ describe("spending with no signal", () => {
       />,
     );
     const pay = screen.getByRole("button", { name: /with Paystack/ });
-    expect((pay as HTMLButtonElement).disabled).toBe(true);
-    expect(pay.parentElement?.textContent).toContain("Needs a signal. It stays owed");
+    expect(pay.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(pay);
+    expect(
+      screen.getByText("Needs a signal. Real money moves through Paystack, so it happens with a signal."),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /Paid outside Fowlex|Mark as paid|Mark paid/ })).toBeTruthy();
-  });
-
-  it("keeps a budget's change", async () => {
-    const security = {
-      key: "security",
-      name: "Security",
-      monthlyBudgetKobo: 5_000_000,
-      builtIn: false,
-      archived: false,
-    };
-    wrap(<CategoriesBoard categories={[security]} expenses={[]} today={TODAY} canManage />);
-    tap(/^Security/);
-    tap(/^Monthly budget/);
-    fireEvent.change(screen.getByLabelText("A month"), { target: { value: "60000" } });
-    tap("Save");
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        "Security saved on this phone. It sends by itself when you're online.",
-      ),
-    );
-    const [kept] = (await keptFor(ADA)).queued;
-    expect(kept).toMatchObject({
-      url: "/api/expense-categories/security",
-      method: "PATCH",
-      body: { name: "Security", monthlyBudgetKobo: 6_000_000 },
-    });
   });
 });

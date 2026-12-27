@@ -34,6 +34,7 @@ export const RESTORED = Object.freeze([
   "contracttemplates",
   "customers",
   "dailylogs",
+  "farmdays",
   "deals",
   "eggsettings",
   "employees",

@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
-import { NeedsSignal } from "@/components/offline/needs-signal";
 import { ServerPager } from "@/components/tables/server-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +34,7 @@ import { MarkPaidSheet } from "./mark-paid-sheet";
 import { PayStep } from "./pay-step";
 import { RejectSheet } from "./reject-sheet";
 import { TransferStatus } from "./transfer-status";
+import { WHY } from "@/lib/offline/online-only";
 
 /**
  * One expense: what it was, who it's for, how it's paid, and its Paystack transfers. Owners pay
@@ -176,14 +176,9 @@ export function ExpenseSheet({
                 </div>
               )}
               {online && canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
-                // Real money can't wait on a phone: it stays owed, paid once back online.
-                <NeedsSignal reason="It stays owed: pay it once you're back online, or mark it paid if you paid another way.">
-                  {(disabled) => (
-                    <Button size="lg" fullWidth disabled={disabled} onClick={() => setPaying(true)}>
-                      <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
-                    </Button>
-                  )}
-                </NeedsSignal>
+                <Button needsSignal={WHY.money} size="lg" fullWidth onClick={() => setPaying(true)}>
+                  <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
+                </Button>
               )}
               {canWrite && owed && (
                 <Button

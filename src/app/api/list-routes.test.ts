@@ -116,6 +116,7 @@ const NOT_A_LIST: Record<string, string> = {
   "invoices/csv": FILE,
   "invoices/aging": SUMMARY,
   "logs/csv": FILE,
+  "logs/day": ONE,
   "money-check": SUMMARY,
   "payroll/[id]": ONE,
   "payroll/[id]/pay": ONE,

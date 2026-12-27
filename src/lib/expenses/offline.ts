@@ -1,7 +1,7 @@
 "use client";
 
 import type { ExpenseView } from "@/lib/expenses/service";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { changeOrKeep } from "@/lib/offline/change";
 
 /*
  * An expense's steps with no signal (docs/offline.md, "Spending"): approving, turning down and
@@ -12,11 +12,6 @@ export type Step = "approve" | "reject" | "paid";
 
 const WORDS: Record<Step, string> = { approve: "Approved", reject: "Turned down", paid: "Marked paid" };
 
-const newRequestId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-
 /**
  * Takes a step on an expense: with a signal it's done now (the expense as saved); with none it's kept
  * on the phone (`queued`), carrying when it was decided, so it lands with who and when.
@@ -26,10 +21,10 @@ export function expenseStep(
   step: Step,
   body: Record<string, unknown> = {},
 ) {
-  return sendOrKeep<ExpenseView>(
+  return changeOrKeep<ExpenseView>(
     `/api/expenses/${expense.id}/${step}`,
     { ...body, ...(step !== "paid" && { decidedAt: new Date().toISOString() }) },
-    { requestId: newRequestId(), label: `${WORDS[step]}: ${expense.number}` },
+    { label: `${WORDS[step]}: ${expense.number}`, method: "POST" },
   );
 }
 

@@ -10,16 +10,11 @@ import { ConfirmDialog } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { changeOrKeep } from "@/lib/offline/change";
 import { useAction } from "@/lib/use-action";
 import { formatPhone, SUPPLIES, SUPPLY_LABELS, type SupplierInput, validateSupplier } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
-
-const newRequestId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
  * Changes a supplier already saved (the full form, for fixing things), archives or deletes one. A
@@ -73,15 +68,10 @@ export function SupplierSheet({
     await action.run(
       // Saved on the phone first: with no signal it's kept and sent once, from the version it opened at.
       () =>
-        sendOrKeep<SupplierView>(
+        changeOrKeep<SupplierView>(
           `/api/suppliers/${supplier.id}`,
           { ...v, ...extra },
-          {
-            requestId: newRequestId(),
-            label: `${v.name || supplier.name}, changed`,
-            method: "PATCH",
-            version: supplier.version,
-          },
+          { label: `${v.name || supplier.name}, changed`, version: supplier.version, farm: null },
         ),
       {
         key: extra.archived !== undefined ? "archive" : "save",
@@ -258,10 +248,10 @@ export function SupplierSheet({
         description="They leave your suppliers. Their history stays in the audit log."
         confirmLabel="Delete supplier"
         onConfirm={async () => {
-          const sent = await sendOrKeep(
+          const sent = await changeOrKeep(
             `/api/suppliers/${supplier.id}`,
             {},
-            { requestId: newRequestId(), label: `${supplier.name}, deleted`, method: "DELETE" },
+            { label: `${supplier.name}, deleted`, method: "DELETE", farm: null },
           );
           onSaved(
             sent.queued

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { apiRequest } from "@/lib/auth/client";
 import { type Pricing } from "@/lib/contracts/rules";
-import { type Sent, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { type ChickLine, type EggLine, orderGoods, lineAmount, type OrderLine } from "@/lib/sales/rules";
 import type { OrderView, Quote } from "@/lib/sales/service";
 import { useAction } from "@/lib/use-action";
@@ -162,31 +162,34 @@ export function useOrderSheet(props: OrderSheetProps) {
       notes,
       confirm,
     };
-    const now = (request: Promise<OrderView>): Promise<Sent<OrderView>> =>
-      request.then((result) => ({ queued: false, result }));
+    const who = customers.find((c) => c.id === customer)?.name ?? "a customer";
     void action.run(
       () =>
         !order
-          ? sendOrKeep<OrderView>("/api/sales", body, {
-              requestId,
-              label: `Order for ${customers.find((c) => c.id === customer)?.name ?? "a customer"}, ${date}`,
-            })
-          : delivering
-            ? now(
-                apiRequest<OrderView>(`/api/sales/${order.id}/deliver`, "POST", {
-                  ...body,
-                  deliveredOn,
-                  version: order.version,
-                }),
+          ? sendOrKeep<OrderView>("/api/sales", body, { requestId, label: `Order for ${who}, ${date}` })
+          : // Delivered (packed and picked up) or changed with no signal: kept on the phone, sent with
+            // the order's version, so a change made elsewhere since is a conflict, not lost.
+            delivering
+            ? sendOrKeep<OrderView>(
+                `/api/sales/${order.id}/deliver`,
+                { ...body, deliveredOn, version: order.version },
+                { requestId, label: `${order.number} delivered` },
               )
-            : now(apiRequest<OrderView>(`/api/sales/${order.id}`, "PATCH", { ...body, version: order.version })),
+            : sendOrKeep<OrderView>(`/api/sales/${order.id}`, body, {
+                requestId,
+                label: `${order.number} changed`,
+                method: "PATCH",
+                version: order.version,
+              }),
       {
         key: delivering ? "deliver" : "save",
         onSuccess: (sent) => {
           // A new order with no signal is kept on this phone and booked when the signal is back.
           if (sent.queued)
             return onSaved(
-              "No signal: the order is saved on this phone. It's booked by itself when the signal is back.",
+              order
+                ? `${order.number} ${delivering ? "delivered" : "changed"}, saved on this phone. It sends by itself when you're online.`
+                : "Order (number when it sends) saved on this phone. It sends by itself when you're online.",
             );
           const saved = sent.result;
           onSaved(

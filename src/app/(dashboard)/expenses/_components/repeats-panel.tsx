@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { ServerPager } from "@/components/tables/server-pager";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
-import { refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
+import { changeOrKeep } from "@/lib/offline/change";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import { formatNaira } from "@/lib/money";
 import type { RecurringPage, RecurringView } from "@/lib/recurring/service";
@@ -133,10 +134,8 @@ function RepeatSheet({ repeat, onClose }: { repeat: RecurringView; onClose: () =
     void action.run(
       // Saved on the phone first: with no signal it's kept and sent once.
       () =>
-        sendOrKeep(`/api/recurring/${repeat.id}`, change, {
-          requestId: crypto.randomUUID(),
+        changeOrKeep(`/api/recurring/${repeat.id}`, change, {
           label: `Monthly ${repeat.description || "repeat"}, changed`,
-          method: "PATCH",
         }),
       {
         success: (sent) =>

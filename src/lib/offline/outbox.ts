@@ -6,6 +6,7 @@ import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { actingFarm } from "@/lib/farms/acting";
 import { fileOf, forgetFiles, keepFile, type KeptFile } from "@/lib/offline/files";
 import { adoptOldSaves, keepUnowned } from "@/lib/offline/legacy";
+import { WHY, urlNeedsSignal } from "@/lib/offline/online-only";
 import { NOT_THIS_SESSION, type OutboxOwner } from "@/lib/offline/owner";
 import { backend, storeName } from "@/lib/offline/store";
 import { uploadReceipt } from "@/lib/upload-client";
@@ -487,6 +488,10 @@ export async function sendOrKeep<T>(
   options: KeepOptions,
 ): Promise<Sent<T>> {
   const { requestId, label, after = [], adds, farm, method = "POST", version, files = [], reopen } = options;
+  // What can't wait on a phone is never kept on it: with no signal it says so instead.
+  const online = urlNeedsSignal(method, url);
+  if (online && typeof navigator !== "undefined" && navigator.onLine === false)
+    throw { status: 0, code: "needs_signal", message: `Needs a signal. ${WHY[online]}` } satisfies AuthError;
   // What it needs that's still on this phone: it waits behind them, even with a signal.
   const needs = after.filter((d): d is Needs => !!d && onPhone(d.requestId));
   const keep = async (sendBody: Record<string, unknown>, toKeep: typeof files): Promise<Sent<T>> => {
@@ -527,7 +532,7 @@ export async function sendOrKeep<T>(
       ),
     };
   } catch (e) {
-    if ((e as AuthError).status === 0) return keep(sendBody, left);
+    if ((e as AuthError).status === 0 && !online) return keep(sendBody, left);
     throw e;
   }
 }

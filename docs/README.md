@@ -11,6 +11,7 @@ How Fowlex works, part by part. The rules for working on it are in `CLAUDE.md`.
 | [wallets.md](wallets.md)                           | Wallets, the ledger, charges, money in and out, withdrawals, treasury        |
 | [help-and-support.md](help-and-support.md)         | The help centre and contacting support                                       |
 | [stock-and-counting.md](stock-and-counting.md)     | What's counted, what's logged and what's given to one batch                  |
+| [daily-log.md](daily-log.md)                       | The farm's day: one daily log for the farm, every batch                      |
 | [flows.md](flows.md)                               | Guided flows: one question a screen, and the kit that draws them             |
 | [offline.md](offline.md)                           | Works without internet: the outbox, snapshots, refusals, what needs a signal |
 | [engagement.md](engagement.md)                     | Phone notifications, the daily log reminder, the weekly email, Today, habits |
