@@ -22,7 +22,7 @@ import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
-import { refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
+import { refreshWhenOnline, type Sent, sendOrKeep } from "@/lib/offline/outbox";
 import { useAction } from "@/lib/use-action";
 import { type CategoryView, SYSTEM_CATEGORIES, validateCategory } from "@/lib/expenses/categories";
 import { BudgetBar } from "../../_components/budget-bars";
@@ -159,7 +159,7 @@ function CategorySheet({
     if (Object.keys(errors).length) return;
     const body = { name, monthlyBudgetKobo: budget, archived };
     void action.run(
-      () =>
+      (): Promise<Sent<unknown>> =>
         category
           ? // A change (its name, budget, archiving) is kept on the phone with no signal and sent once.
             sendOrKeep(`/api/expense-categories/${category.key}`, body, {
