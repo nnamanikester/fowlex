@@ -57,7 +57,8 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as never;
   newPhone();
   calls = [];
-  respond = (call) => Response.json(savedDay({ answers: { date: TODAY, ...(call.body as object) } as never }), { status: 201 });
+  respond = (call) =>
+    Response.json(savedDay({ answers: { date: TODAY, ...(call.body as object) } as never }), { status: 201 });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -252,7 +253,10 @@ describe("the farm's day with no signal", () => {
     await screen.findByRole("heading", { name: "Saved on this phone" });
     const kept = (await keptFor(ADA)).queued;
     expect(kept).toHaveLength(1);
-    expect(kept[0]).toMatchObject({ requestId: first.requestId, body: { batches: [{ batchId: id(2), signs: ["droopy"] }] } });
+    expect(kept[0]).toMatchObject({
+      requestId: first.requestId,
+      body: { batches: [{ batchId: id(2), signs: ["droopy"] }] },
+    });
     expect(calls).toEqual([]);
   });
 });

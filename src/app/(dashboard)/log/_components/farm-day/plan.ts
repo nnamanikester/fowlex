@@ -139,7 +139,9 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
 
 /** The answers of a day saved (or waiting on this phone), to open it again. */
 export function answersFrom(day: Pick<FarmDayInput, "date" | "batches">): DayAnswers {
-  const wrong = day.batches.filter((b) => said({ ...NO_ANSWER, ...b, signs: b.signs ?? [], photo: null, saved: b.photo }));
+  const wrong = day.batches.filter((b) =>
+    said({ ...NO_ANSWER, ...b, signs: b.signs ?? [], photo: null, saved: b.photo }),
+  );
   return {
     date: day.date,
     fine: !wrong.length,

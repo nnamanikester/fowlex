@@ -32,9 +32,7 @@ const fresh = (date: string): DayAnswers => ({ date, fine: null, wrong: [], batc
 
 /** The day's log as it stands: saved, waiting on this phone, or being said now. */
 export type Mode =
-  | { kind: "asking" }
-  | { kind: "logged" }
-  | { kind: "done"; sentence: string; offline: boolean; requestId: string };
+  { kind: "asking" } | { kind: "logged" } | { kind: "done"; sentence: string; offline: boolean; requestId: string };
 
 export type FarmDayProps = {
   batches: DayBatch[];
@@ -63,7 +61,7 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
   const date = answers.date;
 
   // Batches with birds on the day: placed by then, and not those logged on their own that day.
-  const kept = saved && saved.date === date ? saved.kept : [];
+  const kept = React.useMemo(() => (saved && saved.date === date ? saved.kept : []), [saved, date]);
   const batches = React.useMemo(
     () => all.filter((b) => b.placedOn <= date && !kept.some((k) => k.batchId === b.id)),
     [all, date, kept],
@@ -99,7 +97,9 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
   const tick = (id: string) =>
     setAnswers((a) => ({
       ...a,
-      wrong: a.wrong.includes(id) ? a.wrong.filter((w) => w !== id) : batches.map((b) => b.id).filter((b) => b === id || a.wrong.includes(b)),
+      wrong: a.wrong.includes(id)
+        ? a.wrong.filter((w) => w !== id)
+        : batches.map((b) => b.id).filter((b) => b === id || a.wrong.includes(b)),
     }));
   const setBatch = (id: string, change: Partial<BatchAnswer>) =>
     setAnswers((a) => ({ ...a, batches: { ...a.batches, [id]: { ...(a.batches[id] ?? NO_ANSWER), ...change } } }));

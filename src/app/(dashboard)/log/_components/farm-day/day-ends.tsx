@@ -78,13 +78,7 @@ export function DayLogged({ m }: { m: FarmDayModel }) {
         <PencilLine /> Change it
       </Button>
       {!m.pickDay && date === today && (
-        <Button
-          size="lg"
-          variant="ghost"
-          fullWidth
-          changes={false}
-          onClick={m.earlier}
-        >
+        <Button size="lg" variant="ghost" fullWidth changes={false} onClick={m.earlier}>
           Log an earlier day
         </Button>
       )}

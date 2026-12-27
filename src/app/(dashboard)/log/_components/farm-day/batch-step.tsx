@@ -17,7 +17,10 @@ export function BatchStep({ m, batch }: { m: FarmDayModel; batch: DayBatch }) {
   const set = (change: Parameters<FarmDayModel["setBatch"]>[1]) => m.setBatch(batch.id, change);
   const invalid = m.tried && !!m.problem;
   return (
-    <Question title={`What's wrong in ${batch.code}?`} hint={`${batch.houseName} · ${counted(batch.liveBirds, "bird")}`}>
+    <Question
+      title={`What's wrong in ${batch.code}?`}
+      hint={`${batch.houseName} · ${counted(batch.liveBirds, "bird")}`}
+    >
       <div className="space-y-6">
         <Count
           id={`deaths-${batch.id}`}
@@ -56,10 +59,16 @@ export function BatchStep({ m, batch }: { m: FarmDayModel; batch: DayBatch }) {
                   key={s}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => set({ signs: on ? x.signs.filter((v) => v !== s) : SIGNS.filter((v) => v === s || x.signs.includes(v)) })}
+                  onClick={() =>
+                    set({
+                      signs: on ? x.signs.filter((v) => v !== s) : SIGNS.filter((v) => v === s || x.signs.includes(v)),
+                    })
+                  }
                   className={cn(
                     "focus-ring min-h-12 rounded-xl border-2 px-4 text-base font-semibold transition-colors",
-                    on ? "border-brand bg-brand-subtle text-brand-fg" : "border-line bg-surface text-fg hover:border-line-strong",
+                    on
+                      ? "border-brand bg-brand-subtle text-brand-fg"
+                      : "border-line bg-surface text-fg hover:border-line-strong",
                   )}
                 >
                   {SIGN_WORDS[s]}
