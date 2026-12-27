@@ -95,7 +95,7 @@ export async function checklistFor(user: CurrentUser): Promise<Checklist | null>
     {
       key: "home-screen",
       title: "Add Fowlex to your home screen",
-      detail: "Opens like an app: full screen, one tap from your home screen.",
+      detail: "Opens like an app, one tap from your home screen, and keeps working with no signal.",
       href: "#home-screen",
       done: !!account?.homeScreenAt,
     },

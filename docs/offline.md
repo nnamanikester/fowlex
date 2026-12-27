@@ -113,6 +113,31 @@ and email changes) and reaching someone else (invites) can't wait on a phone. Su
 in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it's calmly disabled, says
 "Needs a signal" and why, and offers what can be saved instead ("Save it as owed").
 
+## Real phones (18.14)
+
+- **Kept for good once installed.** Opened from the home screen, Fowlex asks the browser to keep what's
+  on the phone (`navigator.storage.persist()`, `keepStorage`, `src/lib/offline/storage.ts`), once per
+  phone. Safari clears a site's storage after 7 days unused unless it's on the home screen, so the
+  install nudge says why it matters ("keeps working with no signal", and on an iPhone, "what you save
+  with no signal is kept safely only from the home screen").
+- **A nearly full phone is told** before a save can't be kept: over 90% used, or under 20 MB left
+  (`nearlyFull`), said once a visit and again as saves wait ("This phone is nearly full", then "Free
+  some space so Fowlex can keep saving what you record with no signal.").
+- **Snapshots are capped** (300 a store, the oldest dropped first) and never touch what's waiting to send.
+- **A long queue sends in order**: 200 saves go oldest first, one at a time, each once; a week of logs
+  sends without a conflict it shouldn't have (`src/lib/offline/phones.test.tsx`).
+
+### Trying it on a real phone
+
+On a mid-range Android (Chrome) and an iPhone (Safari), each with Fowlex on the home screen:
+
+1. Open the daily log, Spend money and the store once with a signal, then turn on aeroplane mode.
+2. Log a day, make a sale, record a purchase with a receipt photo, and count the store. Each says
+   "Saved on this phone" and the header counts them.
+3. Close Fowlex, open it again still offline: the pages open and the count is still there.
+4. Turn the signal back on: everything sends in the order it was made, once each, and the header clears.
+5. Leave the phone a week without opening Fowlex, then open it offline: what was waiting is still there.
+
 ## Signing out
 
 The pages kept by the service worker and every snapshot on the phone go (`forgetOfflinePages`). With
