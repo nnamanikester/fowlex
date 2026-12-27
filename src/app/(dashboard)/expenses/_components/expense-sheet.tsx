@@ -31,6 +31,7 @@ import type { PayoutView } from "@/lib/payouts/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useFarms, useFeature } from "@/lib/workspace";
 import { SubscriptionFiling } from "./subscription-filing";
+import { WHY } from "@/lib/offline/online-only";
 
 export const PAYMENT_TONE: Record<PaymentStatus, BadgeTone> = {
   unpaid: "warning",
@@ -187,7 +188,7 @@ export function ExpenseSheet({
                 </div>
               )}
               {online && canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
-                <Button size="lg" fullWidth onClick={() => setPaying(true)}>
+                <Button size="lg" fullWidth needsSignal={WHY.money} onClick={() => setPaying(true)}>
                   <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
                 </Button>
               )}

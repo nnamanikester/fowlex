@@ -88,6 +88,11 @@ export type FlowAction = {
   onClick: () => void;
   loading?: boolean;
   icon?: React.ReactNode;
+  /**
+   * The flow can't be saved on the phone (real money, proving who someone is, reaching someone
+   * else): why, said with "Needs a signal." while there's none. Every other flow saves offline.
+   */
+  needsSignal?: string;
 };
 
 /**
@@ -127,7 +132,14 @@ export function FlowBar({
           </Button>
         )}
         {primary && (
-          <Button size="lg" fullWidth loading={primary.loading} onClick={primary.onClick} className="ob-press">
+          <Button
+            size="lg"
+            fullWidth
+            loading={primary.loading}
+            onClick={primary.onClick}
+            needsSignal={primary.needsSignal}
+            className="ob-press"
+          >
             {primary.icon}
             {primary.label}
           </Button>

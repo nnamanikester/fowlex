@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { asProblem, authRequest } from "@/lib/auth/client";
+import { WHY } from "@/lib/offline/online-only";
 
 /**
  * Puts a card on file: a ₦50 check on Paystack, refunded at once. A trial that needs a card
@@ -21,6 +22,7 @@ export function AddCard({ waiting }: { waiting: boolean }) {
         {problem && <span className="mt-1 block text-danger-fg">{problem}</span>}
       </p>
       <Button
+        needsSignal={WHY.money}
         size="sm"
         variant={waiting ? "primary" : "secondary"}
         loading={busy}

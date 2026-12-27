@@ -25,7 +25,7 @@ export function fallbackMessage(status: number): string {
  * `farm` names the farm a request is for while every farm is in view; left out, it's the farm of
  * whatever the person last touched (see OnFarm), if anything. `savedBy` is who a save from the
  * phone's outbox was made by, so the server refuses it under anyone else's session. `requestId` names a
- * change or removal sent from the outbox, so the server runs it once however often it arrives.
+ * save sent from the outbox, so the server runs it once however often it arrives.
  */
 export async function authRequest<T>(
   path: string,
@@ -42,7 +42,7 @@ export async function authRequest<T>(
     ...(body ? { "Content-Type": "application/json" } : {}),
     ...(farm ? { [FARM_HEADER]: farm } : {}),
     ...(savedBy ? { [ACCOUNT_HEADER]: savedBy.accountId, [BUSINESS_HEADER]: savedBy.businessId } : {}),
-    ...(requestId && method !== "GET" && method !== "POST" ? { [REQUEST_HEADER]: requestId } : {}),
+    ...(requestId && method !== "GET" ? { [REQUEST_HEADER]: requestId } : {}),
   };
   try {
     response = await fetch(path, {

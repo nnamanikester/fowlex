@@ -25,6 +25,7 @@ import { type AuthError, authRequest } from "@/lib/auth/client";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { shrinkImage } from "@/lib/upload-client";
 import { useAction } from "@/lib/use-action";
+import { WHY } from "@/lib/offline/online-only";
 
 export type ProfileData = {
   name: string;
@@ -295,8 +296,18 @@ function EmailFlow({
           problem={action.failure?.message}
           primary={
             flow.at === "email"
-              ? { label: "Send a code", onClick: () => email.trim() && send(email.trim()), loading: action.busy }
-              : { label: "Change my email", onClick: () => code.trim() && confirm(), loading: action.busy }
+              ? {
+                  label: "Send a code",
+                  onClick: () => email.trim() && send(email.trim()),
+                  loading: action.busy,
+                  needsSignal: WHY.identity,
+                }
+              : {
+                  label: "Change my email",
+                  onClick: () => code.trim() && confirm(),
+                  loading: action.busy,
+                  needsSignal: WHY.identity,
+                }
           }
         />
       }
@@ -364,7 +375,7 @@ export function PasswordPanel({ avoid }: { avoid: string[] }) {
       title="Password"
       description="Changing it signs you out on every other device, and we email you to say so."
     >
-      <Button variant="secondary" changes={false} onClick={() => setOpen(true)}>
+      <Button variant="secondary" changes={false} needsSignal={WHY.identity} onClick={() => setOpen(true)}>
         <KeyRound className="size-4" aria-hidden /> Change your password
       </Button>
       {open && <PasswordFlow avoid={avoid} onClose={() => setOpen(false)} />}
@@ -420,7 +431,13 @@ function PasswordFlow({ avoid, onClose }: { avoid: string[]; onClose: () => void
           primary={
             flow.at === "current"
               ? nextAction(go)
-              : { label: "Change password", onClick: go, loading: action.busy, icon: <KeyRound /> }
+              : {
+                  label: "Change password",
+                  onClick: go,
+                  loading: action.busy,
+                  icon: <KeyRound />,
+                  needsSignal: WHY.identity,
+                }
           }
         />
       }

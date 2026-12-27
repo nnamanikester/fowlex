@@ -24,6 +24,7 @@ import type { Charges } from "@/lib/money/charges";
 import type { BankAccount } from "@/lib/suppliers/rules";
 import { useAction } from "@/lib/use-action";
 import type { WithdrawalView, WithdrawPanel } from "@/lib/wallets/withdrawals";
+import { WHY } from "@/lib/offline/online-only";
 
 const STATUS: Record<WithdrawalView["status"], { label: string; tone: BadgeTone }> = {
   approval: { label: "Waiting for an owner", tone: "warning" },
@@ -118,6 +119,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
         actions={
           panel.can.withdraw && (
             <Button
+              needsSignal={WHY.money}
               changes={false}
               size="sm"
               disabled={!!blocked}
@@ -144,7 +146,13 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
               <p className="text-sm text-fg-muted">Not added yet.</p>
             )}
             {panel.can.manage && (
-              <Button changes={!!panel.bank} size="sm" variant="secondary" onClick={() => setOpen("bank")}>
+              <Button
+                needsSignal={WHY.money}
+                changes={!!panel.bank}
+                size="sm"
+                variant="secondary"
+                onClick={() => setOpen("bank")}
+              >
                 {panel.bank ? "Change the account" : "Add the account"}
               </Button>
             )}
@@ -161,7 +169,13 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                     ? "Set. You enter it each time you withdraw."
                     : "Not set yet."}
               </p>
-              <Button changes={false} size="sm" variant="secondary" onClick={() => setOpen("pin")}>
+              <Button
+                needsSignal={WHY.money}
+                changes={false}
+                size="sm"
+                variant="secondary"
+                onClick={() => setOpen("pin")}
+              >
                 {panel.pin.set ? "Reset the PIN" : "Set a PIN"}
               </Button>
             </div>
@@ -181,7 +195,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                 : `Above ${money(panel.approvalAboveKobo)}, another owner approves.`}{" "}
               {panel.financeMayWithdraw ? "Finance may withdraw." : "Only owners withdraw."}
             </p>
-            <Button changes size="sm" variant="ghost" onClick={() => setOpen("settings")}>
+            <Button needsSignal={WHY.money} changes size="sm" variant="ghost" onClick={() => setOpen("settings")}>
               Change
             </Button>
           </div>
@@ -204,7 +218,7 @@ export function WithdrawSection({ onMoved }: { onMoved?: () => void }) {
                     {when(w.approval!.expiresAt)}
                   </p>
                 </div>
-                <Button changes={false} size="sm" onClick={() => setOpen({ approve: w })}>
+                <Button needsSignal={WHY.money} changes={false} size="sm" onClick={() => setOpen({ approve: w })}>
                   Look and decide
                 </Button>
               </li>

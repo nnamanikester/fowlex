@@ -87,12 +87,29 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
-## What needs a signal
+## What needs a signal (18.13)
 
-Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
-and email changes) and reaching someone else (invites) can't wait on a phone. Such a button is wrapped
-in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it's calmly disabled, says
-"Needs a signal" and why, and offers what can be saved instead ("Save it as owed").
+Real money through Paystack (pay links and Pay now, top-ups, payouts and paying expenses, payroll
+payouts, withdrawals and their PIN, code and bank account, billing checkout, card checks and plan
+changes), proving who someone is (password and email changes, two-step, passkeys, devices, roles) and
+reaching someone else at once (invites, a test notification) can't wait on a phone. Other emails (an
+invoice, a receipt, payslips) go with their record once it lands.
+
+- **The list** is `src/lib/offline/online-only.ts`: `ONLINE_ONLY` (each route as "METHOD path", with
+  why: `money`, `identity`, `reach`, `file`, `setup`) and `ONLINE_PLACES`, whole places that stay
+  online (the console, signing in, customers' pages and the portal, jobs, webhooks).
+- **Never kept on the phone.** `sendOrKeep` refuses an online-only route with no signal (`needs_signal`,
+  "Needs a signal." and why) and never keeps one when the signal drops on the way.
+- **On screen.** Such a button takes `needsSignal` (the reason, `WHY.money` and the rest; a flow's
+  main action takes it too): with no signal it's calmly disabled and says "Needs a signal." and why.
+  `NeedsSignal` wraps one with a visible line and what can be saved instead ("Save it as owed").
+- **Every other save is safe to send twice**, by construction: every save from the outbox names its
+  request id in `x-fowlex-request`, and every API route (`apiRoute` → `changedOnce`) runs a save once
+  per request id, so an add, a change, a removal or a step (approve, deliver, close) sent twice is
+  taken once (`src/lib/offline/once.test.ts` sends each kind twice).
+- **Keeping it so.** `src/app/api/offline-walk.test.ts` walks every route that changes something:
+  each runs through `apiRoute` or is listed with its reason; nothing listed is missing; and no screen
+  keeps an online-only route on the phone.
 
 ## Signing out
 

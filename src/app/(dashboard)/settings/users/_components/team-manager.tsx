@@ -18,6 +18,7 @@ import type { FarmAccess } from "@/lib/farms/view";
 import type { TeamChoice } from "@/lib/onboarding/rules";
 import type { Team } from "@/lib/users/service";
 import { useBusinessName } from "@/lib/workspace";
+import { WHY } from "@/lib/offline/online-only";
 
 type TeamRole = Team["users"][number]["role"];
 type Member = Team["users"][number];
@@ -64,7 +65,7 @@ export function TeamManager({ team }: { team: Team }) {
             : "Everyone who can sign in, and the farms each works on."
         }
         actions={
-          <Button size="sm" onClick={() => setInviting(true)}>
+          <Button size="sm" needsSignal={WHY.reach} onClick={() => setInviting(true)}>
             <UserPlus /> Invite someone
           </Button>
         }

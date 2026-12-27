@@ -25,6 +25,7 @@ import { PAY_STATE_LABELS } from "@/lib/payroll/rules";
 import type { RunLine, RunView } from "@/lib/payroll/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useFeature } from "@/lib/workspace";
+import { WHY } from "@/lib/offline/online-only";
 
 const PAID_LABEL: Record<string, string> = {
   unpaid: "To pay",
@@ -226,6 +227,7 @@ export function RunDetail({
         )}
         {!draft && canPay && online && toSend.length > 0 && (
           <Button
+            needsSignal={WHY.money}
             size="lg"
             fullWidth
             className="shadow-pop lg:w-auto lg:shadow-none"
