@@ -92,7 +92,7 @@ describe("the wallet's transactions", () => {
         .getByRole("link", { name: /Statement PDF/ })
         .getAttribute("href"),
     ).toBe("/api/wallet/statement?from=2026-12-01&to=2026-12-10");
-    expect(within(panel).getByRole("link", { name: "CSV" }).getAttribute("href")).toContain("format=csv");
+    expect(within(panel).getByRole("link", { name: "Statement CSV" }).getAttribute("href")).toContain("format=csv");
     // One page: no pager.
     expect(within(panel).queryByRole("navigation", { name: "Pages" })).toBeNull();
   });

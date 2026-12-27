@@ -150,6 +150,23 @@ its banners are gone; the header counts what's waiting and the done screen says 
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+## Money pages, reports and forecasts (18.11)
+
+These pages are for reading, so with no signal they show what this phone last saw and say when.
+
+- **Drawn from what this phone last saw.** Finance (the wallet card and the board), a report (by its
+  kind, how it's split and its days), the forecasts (by what's shown and how far ahead), the what-if
+  planner and the wallet's figures and movements draw through client views
+  (`finance-on-phone.tsx`, `reports-on-phone.tsx`, `forecasts-on-phone.tsx`, `what-if-on-phone.tsx`,
+  `wallet-on-phone.tsx`) inside `<Snapshotted>`, keyed by the farm in view (or every farm), and say
+  "As of 09:14" offline.
+- **The what-if answers on the phone.** Its numbers are kept, and the plan is worked out in the
+  browser from them (`plan`, the same as the server's), so moving a lever answers with no signal.
+- **Downloads need a signal.** A report's PDF or CSV and the wallet's statements are made by Fowlex,
+  so `DownloadLink` (`src/components/offline/download-link.tsx`) is a plain link with a signal and,
+  with none, calmly disabled: "Needs a signal. Fowlex makes the file, so it downloads with a signal."
+- **Top up and Withdraw** need a signal (real money): see "What needs a signal".
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
