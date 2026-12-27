@@ -88,7 +88,7 @@ export function HealthFlow({
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [done, setDone] = React.useState<{ sentence: string; offline: boolean } | null>(null);
+  const [done, setDone] = React.useState<{ sentence: string; offline: boolean; requestId?: string } | null>(null);
   const [requestId] = React.useState(newRequestId);
 
   const dose = (startDose?.key === doseKey ? startDose : null) ?? plan.find((d) => d.key === doseKey) ?? null;
@@ -217,7 +217,7 @@ export function HealthFlow({
         label: `${product.trim() || "Vet visit"} for ${batch.code}`,
       });
       if (paid && cost > 0) keepMethod(paid);
-      setDone({ sentence: [sentence, meat].filter(Boolean).join(" "), offline: sent.queued });
+      setDone({ sentence: [sentence, meat].filter(Boolean).join(" "), offline: sent.queued, requestId });
       if (!sent.queued) refreshWhenOnline(router);
     } catch (e) {
       setFailure(asProblem(e));
