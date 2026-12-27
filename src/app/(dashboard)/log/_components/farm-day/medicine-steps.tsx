@@ -8,11 +8,8 @@ import { Stagger } from "@/components/onboarding/motion";
 import { type Unit, quantity } from "@/lib/inventory/rules";
 import { counted } from "@/lib/words";
 
-import { dueFor, type MedItem, NO_MED } from "./given";
+import { batchesWords, dueFor, type MedItem, NO_MED } from "./given";
 import { type FarmDayModel } from "./use-farm-day";
-
-const list = (words: string[]) =>
-  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 
 /** "Did any birds get medicine or a vaccine today?" with what's due today said under it. */
 export function MedicineAsk({ m }: { m: FarmDayModel }) {
@@ -20,7 +17,7 @@ export function MedicineAsk({ m }: { m: FarmDayModel }) {
   const due = today ? m.due.filter((d) => m.batches.some((b) => b.id === d.batchId)) : [];
   const vaccines = [...new Set(due.map((d) => d.vaccine))];
   const codes = (vaccine: string) =>
-    list(due.filter((d) => d.vaccine === vaccine).map((d) => m.batches.find((b) => b.id === d.batchId)!.code));
+    batchesWords(due.filter((d) => d.vaccine === vaccine).map((d) => m.batches.find((b) => b.id === d.batchId)!.code));
   return (
     <Question
       title={`Did any birds get medicine or a vaccine ${today ? "today" : "that day"}?`}
@@ -60,7 +57,11 @@ export function MedWhich({ m, i }: { m: FarmDayModel; i: number }) {
               onSelect={() => m.pickMed(i, item)}
               title={item.name}
               detail={
-                codes.length ? `Due today in ${list(codes)}` : item.category === "vaccine" ? "Vaccine" : "Medicine"
+                codes.length
+                  ? `Due today in ${batchesWords(codes)}`
+                  : item.category === "vaccine"
+                    ? "Vaccine"
+                    : "Medicine"
               }
               icon={item.category === "vaccine" ? <Syringe aria-hidden /> : <Pill aria-hidden />}
             />
