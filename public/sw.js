@@ -54,12 +54,13 @@ const picturesIn = (html) => [...new Set(html.match(/\/(?:api\/help\/images|help
 const filesIn = (html) => [...new Set(html.match(/\/_next\/static\/[\w./%~-]+\.(?:js|css)/g) || [])];
 
 /** From the phone when it's there; otherwise fetched, and kept when it's a real file. */
-const cacheFirst = (request) =>
+const cacheFirst = (event, request) =>
   caches.match(request).then(
     (hit) =>
       hit ||
       fetch(request).then((res) => {
-        if (res.ok) caches.open(STATIC).then((c) => c.put(request, res.clone()));
+        // Copied now: once the page has the response, its body is used and can't be copied.
+        if (res.ok) keep(event, STATIC, request, res.clone());
         return res;
       }),
   );
@@ -71,22 +72,35 @@ const pageKey = (url) => {
   return u.toString();
 };
 
+/** Keeps a copy (made before the response is handed on) in a cache, the worker kept alive until it's in. */
+function keep(event, cacheName, key, copy) {
+  const kept = caches
+    .open(cacheName)
+    .then((c) => c.put(key, copy))
+    .catch(() => undefined);
+  try {
+    event.waitUntil(kept);
+  } catch {
+    // The event is over: the copy still goes in.
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (isHelpPicture(url)) return event.respondWith(cacheFirst(request));
+  if (isHelpPicture(url)) return event.respondWith(cacheFirst(event, request));
   if (url.pathname.startsWith("/api/")) return;
 
-  if (isStatic(url)) return event.respondWith(cacheFirst(request));
+  if (isStatic(url)) return event.respondWith(cacheFirst(event, request));
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((res) => {
           // Only real pages are kept: not a redirect to sign in, not an error.
-          if (res.ok && !res.redirected) caches.open(PAGES).then((c) => c.put(pageKey(request.url), res.clone()));
+          if (res.ok && !res.redirected) keep(event, PAGES, pageKey(request.url), res.clone());
           return res;
         })
         .catch(() =>
@@ -113,9 +127,9 @@ self.addEventListener("message", (event) => {
                 // A page kept but never opened still needs its scripts and styles; a help guide kept
                 // for reading keeps its pictures too.
                 const html = await res.clone().text();
-                const keep = [...filesIn(html), ...(path.startsWith("/help/") ? picturesIn(html) : [])];
+                const files = [...filesIn(html), ...(path.startsWith("/help/") ? picturesIn(html) : [])];
                 await Promise.all(
-                  keep.map((p) => cacheFirst(new Request(new URL(p, self.location.origin))).catch(() => null)),
+                  files.map((p) => cacheFirst(event, new Request(new URL(p, self.location.origin))).catch(() => null)),
                 );
                 return cache.put(pageKey(new URL(path, self.location.origin)), res);
               })

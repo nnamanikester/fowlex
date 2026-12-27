@@ -9,7 +9,8 @@ import type { BatchView } from "@/lib/batches/service";
 import { addDays } from "@/lib/dates";
 import { scheduleFor } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
-import { flushOutbox, sendOrKeep, setOutboxOwner } from "@/lib/offline/outbox";
+import { enqueue, flushOutbox, sendOrKeep, setOutboxOwner } from "@/lib/offline/outbox";
+import { keepSnapshot } from "@/lib/offline/snapshots";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { keptFor, newPhone } from "@/test/outbox";
 
@@ -330,5 +331,41 @@ describe("a day logged on another phone too", () => {
     fireEvent.click(list.getByRole("button", { name: "Add them together" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The saved log isn't there any more."));
     expect((await keptFor(ADA)).failed).toHaveLength(1);
+  });
+});
+
+describe("a batch placed on this phone", () => {
+  it("can be logged at once, the log waiting behind it", async () => {
+    setOnline(false);
+    const id = "9".repeat(24);
+    await keepSnapshot({ farm: ADA.farmId, part: "choices" }, { houses: [{ id: "h2", name: "Pen B" }] });
+    enqueue({
+      requestId: "bat-0001-abcd",
+      url: "/api/batches",
+      body: {
+        id,
+        type: "broiler",
+        houseId: "h2",
+        placedOn: TODAY,
+        breed: "Ross 308",
+        delivered: 300,
+        deadOnArrival: 0,
+        freeExtras: 0,
+        ageAtPlacementDays: 0,
+      },
+      label: "300 chicks in Pen B",
+      savedAt: new Date().toISOString(),
+    });
+    renderLog();
+    // Two batches now: the one on the server, and the new one on this phone.
+    fireEvent.click(await screen.findByRole("button", { name: /^New batch/ }));
+    allFine();
+    await screen.findByRole("heading", { name: "Saved on this phone" });
+    const [, log] = (await keptFor(ADA)).queued;
+    expect(log).toMatchObject({
+      url: "/api/logs",
+      body: { batchId: id },
+      after: [{ requestId: "bat-0001-abcd", field: "batchId" }],
+    });
   });
 });

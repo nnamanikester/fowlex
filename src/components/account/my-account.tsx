@@ -25,6 +25,7 @@ import { type AuthError, authRequest } from "@/lib/auth/client";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { shrinkImage } from "@/lib/upload-client";
 import { useAction } from "@/lib/use-action";
+import { WHY } from "@/lib/offline/online-only";
 import { NeedsSignal } from "@/components/offline/needs-signal";
 import { changeOrKeep, savedWords } from "@/lib/offline/change";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
@@ -307,8 +308,18 @@ function EmailFlow({
           problem={action.failure?.message}
           primary={
             flow.at === "email"
-              ? { label: "Send a code", onClick: () => email.trim() && send(email.trim()), loading: action.busy }
-              : { label: "Change my email", onClick: () => code.trim() && confirm(), loading: action.busy }
+              ? {
+                  label: "Send a code",
+                  onClick: () => email.trim() && send(email.trim()),
+                  loading: action.busy,
+                  needsSignal: WHY.identity,
+                }
+              : {
+                  label: "Change my email",
+                  onClick: () => code.trim() && confirm(),
+                  loading: action.busy,
+                  needsSignal: WHY.identity,
+                }
           }
         />
       }
@@ -436,7 +447,13 @@ function PasswordFlow({ avoid, onClose }: { avoid: string[]; onClose: () => void
           primary={
             flow.at === "current"
               ? nextAction(go)
-              : { label: "Change password", onClick: go, loading: action.busy, icon: <KeyRound /> }
+              : {
+                  label: "Change password",
+                  onClick: go,
+                  loading: action.busy,
+                  icon: <KeyRound />,
+                  needsSignal: WHY.identity,
+                }
           }
         />
       }

@@ -17,7 +17,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
 import { changeOrKeep, savedWords } from "@/lib/offline/change";
-import { useOnline } from "@/lib/offline/online";
+import { WHY } from "@/lib/offline/online-only";
 import { sendOrKeep } from "@/lib/offline/outbox";
 import { formatRange } from "@/lib/dates";
 import { INVOICE_STATUS_LABELS, INVOICE_TONE } from "@/lib/invoices/rules";
@@ -61,8 +61,6 @@ export function InvoiceSheet({
   // Transfer accounts and pay links are online payments: without them, payments are recorded by hand.
   const online = useFeature("online_payments");
   const draft = i.state === "draft";
-  // Paystack's checkout and transfer account need a signal; everything else is kept on the phone.
-  const signal = useOnline();
   const changed = draft && (discount !== i.discountKobo || dueDate !== i.dueDate || notes !== i.notes);
 
   return (
@@ -86,8 +84,8 @@ export function InvoiceSheet({
                   <Button
                     size="lg"
                     loading={action.isPending("collect")}
-                    disabled={action.busy || !signal}
-                    reason={signal ? undefined : NEEDS_SIGNAL}
+                    disabled={action.busy}
+                    needsSignal={WHY.money}
                     onClick={() =>
                       void action.run(() => apiRequest<CollectionView>(`/api/invoices/${i.id}/collect`, "POST"), {
                         key: "collect",
@@ -114,8 +112,8 @@ export function InvoiceSheet({
                     variant="secondary"
                     className="col-span-2"
                     loading={action.isPending("link")}
-                    disabled={action.busy || !signal}
-                    reason={signal ? undefined : NEEDS_SIGNAL}
+                    disabled={action.busy}
+                    needsSignal={WHY.money}
                     onClick={() =>
                       void action.run(() => apiRequest<{ url: string }>(`/api/invoices/${i.id}/pay-link`, "POST"), {
                         key: "link",
@@ -357,7 +355,6 @@ export function InvoiceSheet({
   );
 }
 
-const NEEDS_SIGNAL = "Needs a signal. Real money moves through Paystack, so it happens with a signal.";
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 

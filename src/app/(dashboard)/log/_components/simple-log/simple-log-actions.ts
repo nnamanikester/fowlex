@@ -2,7 +2,7 @@
 
 import { asProblem } from "@/lib/auth/client";
 import { LOGS, waitingLogFor } from "@/lib/logs/offline";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
 import { type LogInput, spanLabel } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
 
@@ -156,6 +156,8 @@ export function simpleLogActions(s: SimpleLogState & SimpleLogPlan) {
         {
           requestId: waiting?.requestId ?? requestId,
           label: `${batch!.code}, ${period?.to ? spanLabel(period.from, period.to) : day(period?.from ?? today)}`,
+          // A batch placed on this phone with no signal goes first; the log waits behind it.
+          after: [queuedOf(batch) && { requestId: queuedOf(batch)!, field: "batchId" }],
         },
       );
       if (!sent.queued) {

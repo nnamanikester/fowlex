@@ -11,7 +11,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
-import { apiRequest } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import {
   CUSTOMER_TYPE_LABELS,
   CUSTOMER_TYPES,
@@ -23,6 +23,9 @@ import type { CustomerView } from "@/lib/customers/service";
 import { formatPhone } from "@/lib/suppliers/rules";
 import { useAction } from "@/lib/use-action";
 import { TermsDays } from "./terms-days";
+
+const newRequestId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 
 /**
  * Changes a customer already saved (the full form, for fixing things), archives or deletes one:
@@ -59,10 +62,19 @@ export function CustomerSheet({
       return;
     }
     void action.run(
-      () => apiRequest<CustomerView>(`/api/customers/${customer.id}`, "PATCH", { ...v, version: customer.version }),
+      () =>
+        sendOrKeep<CustomerView>(`/api/customers/${customer.id}`, v, {
+          requestId: newRequestId(),
+          label: `${v.name || customer.name} changed`,
+          method: "PATCH",
+          version: customer.version,
+        }),
       {
         key: "save",
-        onSuccess: (saved) => onSaved(`${saved.name} saved.`, saved),
+        onSuccess: (sent) =>
+          sent.queued
+            ? onSaved(`${v.name} saved on this phone. It sends by itself when you're online.`, { ...customer, ...v })
+            : onSaved(`${sent.result.name} saved.`, sent.result),
       },
     );
   };
@@ -90,16 +102,29 @@ export function CustomerSheet({
                   onClick={() =>
                     void action.run(
                       () =>
-                        apiRequest<CustomerView>(`/api/customers/${customer.id}/status`, "POST", {
-                          status: customer.status === "active" ? "archived" : "active",
-                        }),
+                        sendOrKeep<CustomerView>(
+                          `/api/customers/${customer.id}/status`,
+                          { status: customer.status === "active" ? "archived" : "active" },
+                          {
+                            requestId: newRequestId(),
+                            label: `${customer.name} ${customer.status === "active" ? "archived" : "back on the list"}`,
+                          },
+                        ),
                       {
                         key: "status",
-                        onSuccess: (saved) =>
+                        onSuccess: (sent) => {
+                          const saved = sent.queued
+                            ? {
+                                ...customer,
+                                status: customer.status === "active" ? ("archived" as const) : ("active" as const),
+                              }
+                            : sent.result;
                           onSaved(
-                            saved.status === "archived" ? `${saved.name} archived.` : `${saved.name} is back.`,
+                            (saved.status === "archived" ? `${saved.name} archived.` : `${saved.name} is back.`) +
+                              (sent.queued ? " Saved on this phone: it sends by itself when you're online." : ""),
                             saved,
-                          ),
+                          );
+                        },
                       },
                     )
                   }
@@ -241,8 +266,20 @@ export function CustomerSheet({
         description="Only for a customer added by mistake. It stays in the audit log. To stop selling to them, archive them instead."
         confirmLabel="Delete customer"
         onConfirm={async () => {
-          await apiRequest(`/api/customers/${customer.id}`, "DELETE");
-          onSaved(`${customer.name} deleted.`);
+          const sent = await sendOrKeep(
+            `/api/customers/${customer.id}`,
+            {},
+            {
+              requestId: newRequestId(),
+              label: `${customer.name} deleted`,
+              method: "DELETE",
+            },
+          );
+          onSaved(
+            sent.queued
+              ? `${customer.name} deleted on this phone. It's taken off when you're online.`
+              : `${customer.name} deleted.`,
+          );
         }}
       />
     </>
