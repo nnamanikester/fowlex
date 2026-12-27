@@ -24,8 +24,11 @@ carries on. Because each part brings its own data, the same card can sit on any 
   </Part>
   ```
 
+  A part that shows only when there's something to say (alerts, chicks to pick up, low stock)
+  waits with `fallback={null}`, so nothing flashes and vanishes; the rest keep their shape.
   The drawing itself stays a plain component that takes data (`LowStockCard items={…}`), so its
   tests render it alone with its own data, and Phase 18 can draw it from a phone's snapshot.
+
 - **An interactive part** (filters, paging, a sheet's choices, anything that reloads without
   leaving the page) is a client component with a React Query hook against the existing API
   (`src/lib/queries/`). It shows its skeleton while pending and `PartFailed` on error.

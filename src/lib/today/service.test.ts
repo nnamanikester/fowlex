@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { today } from "./service";
+import { today, todayFarm, todayFeed, todayNeeds, todayOwed, todaySales, weekOf } from "./service";
 import { periodRange } from "@/lib/analytics/period";
 import { listBatches } from "@/lib/batches/service";
 import { inventoryAnalytics } from "@/lib/inventory/analytics";
@@ -100,4 +100,14 @@ describe("today at a glance (12.3)", () => {
     },
     SEEDING,
   );
+
+  it("gives each part its own loader, and nothing to someone who may open none of them", async () => {
+    const buyer = actor({ role: "customer" });
+    expect(await todayFarm(buyer, DAY)).toEqual({ birds: null, logged: null, eggs: null });
+    expect(await todayFeed(buyer, DAY)).toBeNull();
+    expect(await todaySales(buyer, DAY)).toBeNull();
+    expect(await todayOwed(buyer, DAY)).toBeNull();
+    expect(await todayNeeds(buyer, DAY)).toEqual([]);
+    expect(weekOf(DAY)).toEqual({ from: "2026-12-15", to: DAY });
+  });
 });
