@@ -87,6 +87,25 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
+## Today and the Overview (18.2)
+
+The first screens people open draw from what this phone last saw when there's no signal.
+
+- **Each part keeps its snapshot as it's drawn.** Today's needs and tiles and the Overview's money
+  board, low stock and pick-ups draw through a client view (`today-on-phone.tsx`,
+  `overview-on-phone.tsx`) inside `<Snapshotted>`, keyed by the farm in view (or every farm) and
+  the part (the money board by its period too). Offline, Today says "As of 09:14" once, above what
+  needs doing; the tiles say nothing more.
+- **What needs doing works offline.** A task done from Today is that area's own flow, kept on the
+  phone like any other save; its row ticks at once: a house not logged today whose log is waiting on
+  this phone reads "Logged on this phone. It sends by itself when you're online." (`doneOnPhone`, the
+  need's `onPhone`), or "(1 on this phone)" while others are still to log.
+- **Low stock and pick-ups count what's waiting.** Stock used on this phone comes off at once, "about
+  4 bags left" (`usedOnPhone`); chicks picked up on this phone read "Picked up, on this phone"
+  (`pickedUpOnPhone`).
+- **Getting started ticks only from the server.** Its items tick from records the server has, never
+  from what's waiting on a phone, so it never says something is done that isn't.
+
 ## The daily log (18.3)
 
 The log saves through the outbox like everything else: its own outbox view (`useLogOutbox`) and
