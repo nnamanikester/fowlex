@@ -55,8 +55,7 @@ async function farm() {
   return { actor, batches, starter, vaccine };
 }
 
-const onHand = async (farmId: string, itemId: string) =>
-  (await stockLevels(farmId)).get(itemId)?.onHand ?? 0;
+const onHand = async (farmId: string, itemId: string) => (await stockLevels(farmId)).get(itemId)?.onHand ?? 0;
 
 describe("what finished in the store, on the farm's day", () => {
   it("two bags of starter come off stock once, shared across the batches by what they eat", async () => {
@@ -86,7 +85,12 @@ describe("what finished in the store, on the farm's day", () => {
 
   it("with no batch with birds, it's the store's own use", async () => {
     const { actor, starter } = await farm();
-    await saveFarmDay(actor, { date: "2026-10-01", batches: [], finished: [{ itemId: starter.id, quantity: 1 }] }, {}, TODAY);
+    await saveFarmDay(
+      actor,
+      { date: "2026-10-01", batches: [], finished: [{ itemId: starter.id, quantity: 1 }] },
+      {},
+      TODAY,
+    );
     const [line] = await StockMovementModel.find({ farmId: actor.farmId, "source.kind": "farm-day" }).lean();
     expect(line).toMatchObject({ quantity: -1, batchId: null, sharedFrom: null });
   });

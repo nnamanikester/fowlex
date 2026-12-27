@@ -17,6 +17,17 @@ import {
   medWords,
   NO_EGGS,
 } from "./given";
+import {
+  finAt,
+  type FinAnswer,
+  finBody,
+  finProblem,
+  finsFrom,
+  type FinStep,
+  finSteps,
+  type StoreItem,
+  storeWords,
+} from "./store-plan";
 
 /*
  * The farm's day, worked out from the answers (pure, so it's tested alone): which questions to ask,
@@ -52,6 +63,11 @@ export type DayAnswers = {
   medicine: MedAnswer[];
   /** Each laying batch's eggs. */
   eggs: Record<string, EggAnswer>;
+  /** Anything from the store: something finished (true), nothing (false), or not answered yet. */
+  storeAny: boolean | null;
+  finished: FinAnswer[];
+  /** What was bought from inside the log, in a few words each. */
+  bought: string[];
 };
 
 export const NO_ANSWER: BatchAnswer = {
@@ -65,7 +81,18 @@ export const NO_ANSWER: BatchAnswer = {
 };
 
 export type Step =
-  "day" | "alright" | "which" | `batch:${string}` | "medicine" | MedStep | "med-more" | `eggs:${string}` | "check";
+  | "day"
+  | "alright"
+  | "which"
+  | `batch:${string}`
+  | "medicine"
+  | MedStep
+  | "med-more"
+  | `eggs:${string}`
+  | "store"
+  | FinStep
+  | "fin-more"
+  | "check";
 
 /** Laying batches: asked about their eggs. */
 export const layersOf = (batches: DayBatch[]) => batches.filter((b) => b.type === "layer");
@@ -86,6 +113,8 @@ export function stepsOf(a: DayAnswers, batches: DayBatch[], { pickDay = false } 
     "medicine",
     ...(a.medAny ? medSteps(a.medicine) : []),
     ...layersOf(batches).map((b) => `eggs:${b.id}` as const),
+    "store",
+    ...(a.storeAny ? finSteps(a.finished) : []),
     "check",
   ];
 }
@@ -106,6 +135,8 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
       batches.map((b) => b.id),
     );
   }
+  if (step === "store" && a.storeAny === null) return "Say whether anything finished in the store.";
+  if (finAt(step)) return finProblem(step, a.finished[finAt(step)!.i]);
   if (step.startsWith("eggs:")) {
     const e = a.eggs[step.slice(5)] ?? NO_EGGS;
     if (e.cracked > collectedOf(e)) return "Cracked eggs can't be more than those collected.";
@@ -150,7 +181,8 @@ export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
     a.medAny ? a.medicine : [],
     batches.map((b) => b.id),
   );
-  const body: FarmDayInput = { date: a.date, batches: list, medicine };
+  const finished = a.storeAny ? finBody(a.finished) : [];
+  const body: FarmDayInput = { date: a.date, batches: list, medicine, finished };
   return { body, files, after };
 }
 
@@ -189,6 +221,7 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
     ...wrong.map((b) => batchWords(b, answerOf(a, b.id))),
     ...(a.medAny ? medWords(a.medicine, codeOf) : []),
     ...eggWords(layersOf(batches), a.eggs),
+    ...storeWords(a.storeAny ? a.finished : [], a.bought),
   ]
     .filter(Boolean)
     .join(" ");
@@ -196,10 +229,12 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
 
 /** The answers of a day saved (or waiting on this phone), to open it again. */
 export function answersFrom(
-  day: Pick<FarmDayInput, "date" | "batches"> & Partial<Pick<FarmDayInput, "medicine">>,
+  day: Pick<FarmDayInput, "date" | "batches"> & Partial<Pick<FarmDayInput, "medicine" | "finished">>,
   items: MedItem[] = [],
+  store: StoreItem[] = [],
 ): DayAnswers {
   const medicine = medsFrom(day, items);
+  const finished = finsFrom(day, store);
   const wrong = day.batches.filter((b) =>
     said({ ...NO_ANSWER, ...b, signs: b.signs ?? [], photo: null, saved: b.photo }),
   );
@@ -210,6 +245,9 @@ export function answersFrom(
     medAny: medicine.length > 0,
     medicine,
     eggs: eggsFrom(day),
+    storeAny: finished.length > 0,
+    finished,
+    bought: [],
     batches: Object.fromEntries(
       wrong.map((b) => [
         b.batchId,

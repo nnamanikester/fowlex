@@ -35,8 +35,8 @@ export function ItemTracking({ item }: { item: ItemView; canWrite?: boolean }) {
   return (
     <Panel title="How it's used" label="How it's used">
       <p className="text-sm text-fg-muted">
-        Counted: nobody measures it as they use it. Say when a bag finishes on the farm&apos;s day, or what&apos;s
-        left when you count the store, and the use is shared across the batches that had birds.
+        Counted: nobody measures it as they use it. Say when a bag finishes on the farm&apos;s day, or what&apos;s left
+        when you count the store, and the use is shared across the batches that had birds.
       </p>
     </Panel>
   );

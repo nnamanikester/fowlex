@@ -10,21 +10,14 @@ Each kind of stock item has one rule (`USE_OF` in `src/lib/inventory/rules.ts`):
 
 | Kind                                               | Rule      | How it's used up                                                                                          |
 | -------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| Feed, litter, fuel, disinfectant, packaging, other | `counted` | The farm says what's left; the use is shared across the batches. The daily log doesn't ask for them.      |
+| Feed, litter, fuel, disinfectant, packaging, other | `counted` | The farm says what finished, or what's left; the use is shared across the batches. Never asked per batch. |
 | Drugs (`medication`), vaccines                     | `batch`   | Always for one batch, through its health record (the dose, the batch, the withdrawal days). Never shared. |
 | Eggs, chicks, small equipment                      | `kept`    | As they always were: eggs and chicks counted as they're laid, hatched and sold; equipment isn't used up.  |
 
-- **Log it instead**: a farm that wants to keep logging one counted item every day can, per item
-  (`InventoryItem.logDaily`, the "How it's used" switch on the item's page; `setLogDaily` through
-  `PATCH /api/inventory/items/[id]/log-daily`, `inventory.write`). The daily log then asks
-  for it again; a count only corrects the difference. `trackingOf(item)` says which of `count`,
-  `log`, `batch` or `kept` an item is; `logDaily` means nothing for a kind that isn't counted (an
-  item whose kind changes to one stops being logged).
-- **The daily log** (`simple-log.tsx`, `log-form.tsx`) asks for feed only when a feed is logged
-  every day, or when the store keeps no feed at all (then it isn't counted, and the log's feed makes
-  a feed item that's logged every day, as before). Other things used are those logged every day and
-  small equipment (`askedInLog`); with none, the step is skipped. The full form shows a log's own
-  feed and things used from before, so an old log can still be changed.
+- **Said on the farm's day** (Phase 20): there's no "logged every day" any more. The farm's day asks
+  "Anything from the store today?" and what finished is shared across the batches like a count's use
+  ([daily-log.md](daily-log.md)). `trackingOf(item)` says which of `count`, `batch` or `kept` an
+  item is.
 - **Drugs and vaccines** only through the health record: the daily log refuses them as things used
   (`SUPPLY_CATEGORIES` no longer has them; one already on a log from before stays when it's edited),
   and so does using stock by hand (`recordMovement` `usage`). The log's medicine and vaccine

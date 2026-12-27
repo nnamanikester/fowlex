@@ -105,5 +105,4 @@ describe("inventory items", () => {
     expect(trackingOf(diesel)).toBe("count");
     expect(diesel).not.toHaveProperty("logDaily");
   });
-
 });

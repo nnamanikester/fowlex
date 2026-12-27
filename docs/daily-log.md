@@ -69,3 +69,23 @@ flow kit) opens on the farm's day:
 Asked only when the farm has laying batches: full trays, loose eggs and cracked, one screen per
 laying batch ("How many eggs were collected?" when there's one). They go on each batch's log
 (`eggs`), and the good ones into the store as before.
+
+## Anything from the store today? (20.5)
+
+Nobody counts the store every day; they know when a bag finishes.
+
+- **"Anything from the store today?"** **A bag finished**: what (the store's counted things, feed
+  first), how many of its unit, then **Anything else finished?** **We bought more**: Spend money
+  opens over the log for stock (`useFlows().open("expense")`), stock and expense together, then
+  back to the question. **No**: one tap. Never per batch.
+- Saved with the day (`finished`), and in the same transaction each is taken off the store and
+  shared across the batches with birds that day by Phase 14's rules (`store.ts`, `finishedUse`):
+  feed by intake for their age and number, charcoal to brooding batches, the rest by birds. Each
+  share is a `usage` on its batch, `source.kind: "farm-day"`, so batch costs include it; with no
+  batch it's the store's own use. Changing the day takes it back and takes it afresh.
+- **"Logged every day" is gone.** Migration `2027-01-26-counted-again` counts every item that was
+  (`logDaily: false`); the item page's switch, the add-item question and
+  `PATCH /api/inventory/items/[id]/log-daily` are gone, and `trackingOf` is `count`, `batch` or
+  `kept`.
+- **The store count stays as the check**: it only corrects what wasn't said. Its weekly reminder
+  comes only when nothing was said to finish for two weeks (`QUIET_DAYS` in `count-reminders.ts`).

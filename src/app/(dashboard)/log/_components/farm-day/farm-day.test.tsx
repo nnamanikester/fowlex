@@ -44,7 +44,7 @@ const savedDay = (over: Partial<FarmDayView> = {}): FarmDayView => ({
   id: "d".repeat(24),
   version: 0,
   date: TODAY,
-  answers: { date: TODAY, batches: [], medicine: [] },
+  answers: { date: TODAY, batches: [], medicine: [], finished: [] },
   logs: [],
   kept: [],
   ...over,
@@ -88,12 +88,13 @@ describe("the farm's day", () => {
     expect(screen.getByText("10 batches: no deaths, eating and drinking as normal.")).toBeTruthy();
     tap(/^Yes, all fine/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(heading("Is this right?")).toBeTruthy();
     expect(sentence()).toBe("All 10 batches fine.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     // One save for the farm: no batch named, so every batch had a fine day.
-    expect(posted()).toEqual([{ date: TODAY, batches: [], medicine: [], requestId: expect.any(String) }]);
+    expect(posted()).toEqual([{ date: TODAY, batches: [], medicine: [], finished: [], requestId: expect.any(String) }]);
     expect(calls[0].url).toBe("/api/logs/day");
   });
 
@@ -115,6 +116,7 @@ describe("the farm's day", () => {
     tap("Coughing");
     tap(/^Next/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe("9 batches fine. 3 died in B-04; coughing.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -136,7 +138,9 @@ describe("the farm's day", () => {
     fireEvent.change(screen.getByLabelText("Any culled (taken out sick or weak)?"), { target: { value: "0" } });
     tap(/^Next/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe("40 died in B-07.");
+    tap("Back");
     tap("Back");
     expect(screen.getByRole("button", { name: /^No$/ }).getAttribute("aria-pressed")).toBe("true");
     tap("Back");
@@ -151,6 +155,7 @@ describe("the farm's day", () => {
     fireEvent.change(screen.getByLabelText("Any cocks died?"), { target: { value: "2" } });
     tap(/^Next/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe("2 cocks died in B-02.");
   });
 
@@ -173,6 +178,7 @@ describe("the farm's day", () => {
           },
         ],
         medicine: [],
+        finished: [],
       },
       kept: [{ batchId: id(9), code: "B-09", logId: "l".repeat(24), deaths: 1, culls: 0 }],
     });
@@ -191,6 +197,7 @@ describe("the farm's day", () => {
     fireEvent.change(screen.getByLabelText("How many died?"), { target: { value: "4" } });
     tap(/^Next/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(posted()[0]).toMatchObject({ version: 3, batches: [{ batchId: id(4), deaths: 4 }] });
@@ -207,6 +214,7 @@ describe("the farm's day", () => {
     render(<FarmDay batches={TEN} today={TODAY} saved={null} />);
     tap(/^Yes, all fine/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     tap(/Save/);
     await screen.findByRole("heading", { name: "Today is logged" });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/logs/day", `GET /api/logs/day?date=${TODAY}`]);
@@ -224,6 +232,7 @@ describe("the farm's day", () => {
     respond = () => Response.json(savedDay({ date: "2026-12-06" }), { status: 201 });
     tap(/^Yes, all fine/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(posted()[0]).toMatchObject({ date: "2026-12-06", batches: [] });
@@ -241,6 +250,7 @@ describe("the farm's day with no signal", () => {
     const { unmount } = render(<FarmDay batches={TEN} today={TODAY} saved={null} />);
     tap(/^Yes, all fine/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved on this phone" });
     const [first] = (await keptFor(ADA)).queued;
@@ -260,6 +270,7 @@ describe("the farm's day with no signal", () => {
     tap("Droopy");
     tap(/^Next/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe("9 batches fine. B-02: droopy.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved on this phone" });

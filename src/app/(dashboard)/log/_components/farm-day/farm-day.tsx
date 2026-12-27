@@ -13,6 +13,8 @@ import { Alright, WhichBatches, WhichDay } from "./day-steps";
 import { EggsStep } from "./eggs-step";
 import { medAt } from "./given";
 import { MedBatches, MedDose, MedicineAsk, MedMore, MedWhich } from "./medicine-steps";
+import { finAt } from "./store-plan";
+import { FinHow, FinMore, FinWhich, StoreAsk } from "./store-steps";
 import { type FarmDayProps, useFarmDay } from "./use-farm-day";
 
 /**
@@ -49,8 +51,16 @@ export function FarmDay(props: FarmDayProps) {
   const count = answers.fine === null ? null : steps.length;
   const layer = at.startsWith("eggs:") ? batches.find((b) => `eggs:${b.id}` === at) : undefined;
   const med = medAt(at);
+  const fin = finAt(at);
   // Answered by a tap: they go on by themselves.
-  const choosing = at === "alright" || at === "medicine" || at === "med-more" || med?.part === "which";
+  const choosing =
+    at === "alright" ||
+    at === "medicine" ||
+    at === "med-more" ||
+    med?.part === "which" ||
+    at === "store" ||
+    at === "fin-more" ||
+    fin?.part === "which";
   return (
     <div className="mx-auto max-w-md space-y-6 pb-4">
       {m.waiting && (
@@ -74,6 +84,10 @@ export function FarmDay(props: FarmDayProps) {
         {med?.part === "dose" && <MedDose m={m} i={med.i} />}
         {at === "med-more" && <MedMore m={m} />}
         {layer && <EggsStep key={layer.id} m={m} batch={layer} />}
+        {at === "store" && <StoreAsk m={m} />}
+        {fin?.part === "which" && <FinWhich m={m} i={fin.i} />}
+        {fin?.part === "how" && <FinHow m={m} i={fin.i} />}
+        {at === "fin-more" && <FinMore m={m} />}
         {at === "check" && <CheckDay m={m} />}
       </FlowStep>
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">

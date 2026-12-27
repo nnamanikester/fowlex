@@ -300,9 +300,7 @@ export function AddItemFlow({
       {flow.at === "confirm" && (
         <Question title="Is this right?">
           <div className="space-y-4">
-            <ConfirmSentence>
-              {addSentence(item)}
-            </ConfirmSentence>
+            <ConfirmSentence>{addSentence(item)}</ConfirmSentence>
             <MoreDetail>
               <div className="grid grid-cols-2 gap-3">
                 <Field id="unit" label="Counted in">

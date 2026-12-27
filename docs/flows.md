@@ -75,9 +75,7 @@ A flow that picks a customer or a supplier can add one without leaving it.
   Spend money, Record the purchase and Equipment bought. Billing a customer isn't: it lists only
   customers with delivered orders to bill, which a new one can't have.
 - **Items, houses, people and batches (19.2).** Each asks the fewest questions:
-  - an item (`inventory.write`): its name, its kind (the unit follows), and for kinds the store
-    counts (not feed, which the log asks about on its own) whether it's counted or logged every day
-    (`logDaily`). In Spend money's "What did you buy?" it replaces the full form's "Something not in
+  - an item (`inventory.write`): its name and its kind (the unit follows). In Spend money's "What did you buy?" it replaces the full form's "Something not in
     the store yet", which stays for a role that can't add items.
   - a house (`settings.manage`): its name and how many birds it holds (`AddHouseFlow quick`; how
     they're kept is the farm's usual). In "Which house?" of Chicks go in and Book chicks, which with
