@@ -19,6 +19,9 @@ import { PAY_TYPE_LABELS } from "@/lib/people/rules";
 import type { Paged } from "@/lib/paging";
 import type { EmployeeView, PeopleSummary } from "@/lib/people/service";
 import { formatPhone, maskAccount } from "@/lib/suppliers/rules";
+import { useLater } from "@/lib/use-later";
+
+const NONE_OWING: Record<string, number> = {};
 
 /**
  * Everyone who works on the farm, as cards a page at a time (those who left too with `?left=1`);
@@ -28,7 +31,7 @@ export function PeopleBoard({
   employees,
   summary,
   showLeft = false,
-  owing: owingIn = {},
+  owing: owingLater = {},
   batches,
   today,
   canWrite,
@@ -38,8 +41,8 @@ export function PeopleBoard({
   /** How many work here and left, and the monthly salaries: for the whole farm, not the page. */
   summary: PeopleSummary;
   showLeft?: boolean;
-  /** Advances each person on the page still has to pay back. */
-  owing?: Record<string, number>;
+  /** Advances each person on the page still has to pay back: on its way (17.9), drawn as it lands. */
+  owing?: Promise<Record<string, number>> | Record<string, number>;
   batches: { id: string; code: string }[];
   today: string;
   canWrite: boolean;
@@ -50,7 +53,7 @@ export function PeopleBoard({
   const [adding, setAdding] = React.useState(false);
   const [advancing, setAdvancing] = React.useState(false);
   const online = useFeature("online_payments");
-  const owing = new Map(Object.entries(owingIn));
+  const owing = new Map(Object.entries(useLater(owingLater, NONE_OWING)));
   const anyone = summary.working + summary.left > 0;
   const monthly = summary.monthlyKobo;
 
