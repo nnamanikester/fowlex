@@ -74,6 +74,8 @@ const NOT_AUDITED = [
   "DataRequest",
   // Counts of tries for rate limits: hashed, short-lived bookkeeping.
   "RateLimit",
+  // Request ids of changes sent from phones that went through (src/lib/offline/once.ts): short-lived bookkeeping.
+  "AppliedChange",
   // Counts of feature use per business and day (src/lib/usage): Fowlex's insight, nothing anyone recorded.
   "FeatureUse",
   // The days each person opened Fowlex in a business (src/lib/usage/opened.ts): Fowlex's insight, nothing anyone recorded.

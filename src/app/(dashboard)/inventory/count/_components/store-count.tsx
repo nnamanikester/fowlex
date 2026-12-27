@@ -107,7 +107,7 @@ export function StoreCount({
         </h2>
         <p className="text-lg text-fg-muted">
           {done.queued
-            ? "There's no signal. It sends by itself when there is."
+            ? "It sends by itself when you're online."
             : done.over.length
               ? `What was used is off the store, shared across the batches. There's more ${done.over.join(" and ")} than the store showed: ${canCheck ? "say where it came from" : "a manager will say where it came from"}.`
               : "What was used is off the store, shared across the batches that had birds."}

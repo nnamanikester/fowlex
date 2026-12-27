@@ -74,13 +74,55 @@ export function check(values: Record<keyof LogInput, unknown>, context: Paramete
   return values as unknown as LogInput;
 }
 
-export const alreadyLogged = (log: { date: string; endDate?: string | null }, id: string) =>
+/** What a phone is told about the log already saved for those days, to show beside its own (docs/offline.md). */
+export type SavedLog = {
+  id: string;
+  version: number;
+  date: string;
+  endDate: string | null;
+  deaths: number;
+  sick: number;
+  culls: number;
+  cockDeaths: number;
+  feedKg: number;
+  eggs: number | null;
+};
+
+type Saved = {
+  _id: unknown;
+  __v?: number;
+  date: string;
+  endDate?: string | null;
+  deaths?: number;
+  sick?: number;
+  culls?: number;
+  cockDeaths?: number;
+  feedKg?: number;
+  eggs?: { collected?: number } | null;
+};
+
+/** The saved log, as `already_logged` carries it. */
+export const savedLog = (doc: Saved): SavedLog => ({
+  id: String(doc._id),
+  version: doc.__v ?? 0,
+  date: doc.date,
+  endDate: doc.endDate ?? null,
+  deaths: doc.deaths ?? 0,
+  sick: doc.sick ?? 0,
+  culls: doc.culls ?? 0,
+  cockDeaths: doc.cockDeaths ?? 0,
+  feedKg: doc.feedKg ?? 0,
+  eggs: doc.eggs ? (doc.eggs.collected ?? 0) : null,
+});
+
+/** Those days already have a log (from another phone, say): refused, with the saved one to show beside. */
+export const alreadyLogged = (log: { date: string; endDate?: string | null }, saved: Saved | null) =>
   new HttpError(
     409,
     "already_logged",
     `This batch already has a log for ${log.endDate ? `some of ${spanLabel(log.date, log.endDate)}` : log.date}. Open it to make changes.`,
     "date",
-    { id },
+    saved ? { id: String(saved._id), saved: savedLog(saved) } : { id: "" },
   );
 
 /** A log of the batch that covers any of these days (other than `except`). */

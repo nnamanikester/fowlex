@@ -120,7 +120,7 @@ export async function updateLog(
   });
 
   const clash = await overlapping(actor.farmId, batch._id, log.date, log.endDate, doc._id);
-  if (clash) throw alreadyLogged(log, String(clash._id));
+  if (clash) throw alreadyLogged(log, clash);
   await withFeed(
     actor,
     log,

@@ -16,9 +16,6 @@ const MAX_EXPORTS = 25;
 const REASONS = ["a catalog", "generated", "waiting for its split"] as const;
 
 const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
-  "src/app/(dashboard)/expenses/_components/expenses-board.tsx": "waiting for its split",
-  "src/app/(dashboard)/sales/_components/order-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/sales/_components/sell-now-flow.tsx": "waiting for its split",
   "src/lib/onboarding/rules.ts": "a catalog",
 };
 

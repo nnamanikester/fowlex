@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { forgetSnapshots, refreshChoices } from "@/lib/offline/snapshots";
+
 /** Starts the service worker (production only: in development it would keep stale pages). */
 export function useServiceWorker() {
   React.useEffect(() => {
@@ -14,11 +16,13 @@ const WARMED = "fowlex_pages_kept";
 
 /**
  * Keeps the pages someone works in on the phone, so they open with no signal: once a day, when
- * the service worker is running and there's signal.
+ * the service worker is running and there's signal. What forms choose from is kept afresh on every
+ * visit with a signal (and after every save), so a flow can pick with none.
  */
 export function OfflineReady({ paths }: { paths: string[] }) {
   useServiceWorker();
   React.useEffect(() => {
+    if (navigator.onLine) void refreshChoices();
     if (!("serviceWorker" in navigator) || !navigator.onLine) return;
     const today = new Date().toDateString();
     try {
@@ -45,8 +49,12 @@ export function OfflineReady({ paths }: { paths: string[] }) {
   return null;
 }
 
-/** Signed out: the pages kept on this phone go, and they're kept afresh for whoever signs in next. */
+/**
+ * Signed out: the pages and what was last seen on this phone go (everyone's), and they're kept
+ * afresh for whoever signs in next. Saves waiting to send stay, each in its own person's store.
+ */
 export async function forgetOfflinePages() {
+  await forgetSnapshots();
   try {
     window.localStorage.removeItem(WARMED);
   } catch {
