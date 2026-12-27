@@ -3,7 +3,7 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OrderTable, SalesBoard } from "./sales-board";
+import { OrderTable, SalesAnalytics, SalesBoard } from "./sales-board";
 import { periodRange } from "@/lib/analytics/period";
 import { salesInsights } from "@/lib/sales/insights";
 import type { OrderView } from "@/lib/sales/service";
@@ -200,14 +200,11 @@ const board = (over: Partial<React.ComponentProps<typeof SalesBoard>> = {}) => {
   const period = periodRange("6m", TODAY);
   return inWorkspace(
     <SalesBoard
-      insights={salesInsights([], [], period)}
       orders={{ rows: ORDERS, total: 120, page: 2, size: 50 }}
       sums={SUMS}
       anyOrders
       filters={{}}
       walkInIds={[]}
-      methods={{ cash: 0, transfer: 0, pos: 0, paystack: 0 } as never}
-      coming={[]}
       period={period}
       view="list"
       query={{ view: "list" }}
@@ -267,11 +264,16 @@ describe("the Sales page's lists", () => {
       view: "analytics",
       query: {},
       period,
-      insights: salesInsights([sold] as never, [], period),
-      coming: [
-        { batchId: "b1", code: "B-1", saleOn: "2026-12-10", daysLeft: 8, birds: 10, salesKobo: 100 },
-        { batchId: "b2", code: "B-2", saleOn: "2026-12-12", daysLeft: 10, birds: 10, salesKobo: null },
-      ],
+      analytics: (
+        <SalesAnalytics
+          insights={salesInsights([sold] as never, [], period)}
+          methods={{ cash: 0, transfer: 0, pos: 0, paystack: 0 } as never}
+          coming={[
+            { batchId: "b1", code: "B-1", saleOn: "2026-12-10", daysLeft: 8, birds: 10, salesKobo: 100 },
+            { batchId: "b2", code: "B-2", saleOn: "2026-12-12", daysLeft: 10, birds: 10, salesKobo: null },
+          ]}
+        />
+      ),
       opened: sold,
     });
     cleanup();
