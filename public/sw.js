@@ -9,6 +9,8 @@
  *   own outbox and is sent when the signal is back.
  * - The help centre's pictures (a guide's screenshots) come from the phone once fetched, so a guide
  *   kept for reading shows them with no signal; keeping a guide's page keeps its pictures too.
+ * - Keeping a page (the daily warm-up) keeps the scripts and styles it needs too, so a page kept
+ *   but never opened on this phone still opens with no signal.
  * - Signing out clears every kept page, so the next person on the phone sees none of them.
  */
 const VERSION = "v2";
@@ -47,6 +49,9 @@ const isHelpPicture = (url) => url.pathname.startsWith("/api/help/images/") || u
 
 /** The pictures a guide's page shows, to keep with it. */
 const picturesIn = (html) => [...new Set(html.match(/\/(?:api\/help\/images|help\/shots)\/[\w./%-]+/g) || [])];
+
+/** The app's own files a page needs (its scripts and styles), so a page kept but never opened works. */
+const filesIn = (html) => [...new Set(html.match(/\/_next\/static\/[\w./%~-]+\.(?:js|css)/g) || [])];
 
 /** From the phone when it's there; otherwise fetched, and kept when it's a real file. */
 const cacheFirst = (request) =>
@@ -105,13 +110,13 @@ self.addEventListener("message", (event) => {
             fetch(path, { credentials: "same-origin" })
               .then(async (res) => {
                 if (!res.ok || res.redirected) return null;
-                // A help guide kept for reading keeps its pictures too.
-                if (path.startsWith("/help/"))
-                  await Promise.all(
-                    picturesIn(await res.clone().text()).map((p) =>
-                      cacheFirst(new Request(new URL(p, self.location.origin))).catch(() => null),
-                    ),
-                  );
+                // A page kept but never opened still needs its scripts and styles; a help guide kept
+                // for reading keeps its pictures too.
+                const html = await res.clone().text();
+                const keep = [...filesIn(html), ...(path.startsWith("/help/") ? picturesIn(html) : [])];
+                await Promise.all(
+                  keep.map((p) => cacheFirst(new Request(new URL(p, self.location.origin))).catch(() => null)),
+                );
                 return cache.put(pageKey(new URL(path, self.location.origin)), res);
               })
               .catch(() => null),

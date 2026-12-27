@@ -251,7 +251,10 @@ describe("the service worker and the guides' pictures", () => {
     const fetch = vi.fn(async (r: Request | string) => {
       const url = typeof r === "string" ? r : r.url;
       return url.includes("/help/getting-started")
-        ? new Response('<img src="/api/help/images/abc123"><img src="/help/shots/log.png">', { status: 200 })
+        ? new Response(
+            '<script src="/_next/static/chunks/guide-1a2b.js"></script><img src="/api/help/images/abc123"><img src="/help/shots/log.png">',
+            { status: 200 },
+          )
         : new Response("picture", { status: 200 });
     });
     new Function("self", "caches", "fetch", readFileSync(join(process.cwd(), "public/sw.js"), "utf8"))(
@@ -279,7 +282,7 @@ describe("the service worker and the guides' pictures", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("keeps a guide's pictures with its page", async () => {
+  it("keeps a guide's pictures and scripts with its page, so it opens never having been opened", async () => {
     const { listeners, stored } = worker();
     let done: Promise<unknown> = Promise.resolve();
     listeners.message({
@@ -290,6 +293,7 @@ describe("the service worker and the guides' pictures", () => {
     await waitFor(() => {
       expect(stored.has("https://app.fowlex.com/api/help/images/abc123")).toBe(true);
       expect(stored.has("https://app.fowlex.com/help/shots/log.png")).toBe(true);
+      expect(stored.has("https://app.fowlex.com/_next/static/chunks/guide-1a2b.js")).toBe(true);
     });
   });
 });

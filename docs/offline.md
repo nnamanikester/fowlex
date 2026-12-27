@@ -132,7 +132,8 @@ Used rarely, but they shouldn't break in a field.
   the help centre opens and searches with no signal, saying "As of"; the same search
   (`src/lib/help/search.ts`) runs over it. Once a day every guide's page is kept by the service
   worker, and a guide's pictures with it (`/api/help/images/…` and `/help/shots/…` are kept once
-  fetched, cache first).
+  fetched, cache first). Any page the warm-up keeps keeps its scripts and styles too, so a page kept
+  but never opened still opens with no signal.
 - **A message to Fowlex** waits on the phone like any other save (a screenshot needs a signal, and
   says so). It lands once however often it's sent (`clientRequestId` on `SupportRequest`), and only
   the first copy counts against the hourly limit.
