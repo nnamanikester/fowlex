@@ -2,14 +2,37 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, Search, SearchX, Sparkles, X } from "lucide-react";
 
 import { CategoryIcon } from "./category-icon";
+import { PartFailed } from "@/components/kit/part-error";
 import { Stagger } from "@/components/onboarding/motion";
+import { Skeleton } from "@/components/ui/skeleton";
 import { HELP_CATEGORIES, HELP_CATEGORY_KEYS, type HelpCategory } from "@/lib/help/catalog";
 import { buildIndex, search } from "@/lib/help/search";
 import type { GuideCard } from "@/lib/help/service";
+import { useLaterState } from "@/lib/use-later";
 import { cn } from "@/lib/utils";
+
+const NO_GUIDES: GuideCard[] = [];
+
+/** The guides arriving: a few lines, then the topics' cards. */
+function GuidesSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the guides" className="space-y-3">
+      <Skeleton className="h-6 w-28" />
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-16 w-full rounded-xl" />
+      ))}
+      <div className="grid grid-cols-2 gap-3 pt-5">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-24 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * The help centre's front page: a big search box first (focused on a computer, not on a phone,
@@ -18,15 +41,19 @@ import { cn } from "@/lib/utils";
  * guides this person may read; the question stays in the address, so Back returns to the answers.
  */
 export function HelpHome({
-  guides,
+  guides: arriving,
   initialQuery = "",
   contact,
 }: {
-  guides: GuideCard[];
+  /** The guides: on their way (17.10), so the search box shows at once and they fill in. */
+  guides: Promise<GuideCard[]> | GuideCard[];
   initialQuery?: string;
   /** "Still stuck?" under the answers, when there's a way to reach Fowlex. */
   contact?: React.ReactNode;
 }) {
+  const router = useRouter();
+  const later = useLaterState(arriving);
+  const guides = later.state === "landed" ? later.value : NO_GUIDES;
   const [query, setQuery] = React.useState(initialQuery);
   const index = React.useMemo(() => buildIndex(guides), [guides]);
   const hits = React.useMemo(() => search(index, query), [index, query]);
@@ -93,7 +120,11 @@ export function HelpHome({
         </form>
       </header>
 
-      {asking ? (
+      {later.state === "waiting" ? (
+        <GuidesSkeleton />
+      ) : later.state === "failed" ? (
+        <PartFailed error={later.error} retry={() => router.refresh()} label="The guides" />
+      ) : asking ? (
         <section aria-label="Search results" className="space-y-3">
           <p className="text-sm text-fg-muted" aria-live="polite">
             {hits.length

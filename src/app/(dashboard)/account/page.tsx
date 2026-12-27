@@ -1,15 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { PageSkeleton } from "../_components/require-permission";
-import { EmailPanel, PasswordPanel, ProfilePanel } from "@/components/account/my-account";
-import { PageHeader } from "@/components/kit";
-import { NotificationsPanel } from "@/components/notify/notifications-panel";
-import { SecurityView } from "@/components/two-step/security-view";
-import { profileOf } from "@/lib/auth/account";
+import { NotificationsPart, ProfilePart, SecurityPart } from "./_components/account-parts";
+import { ListCardSkeleton, PageHeader, Part } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { securityOf } from "@/lib/auth/self";
-import { choicesOf } from "@/lib/notify/send";
 
 export const metadata: Metadata = { title: "My account" };
 
@@ -21,7 +15,7 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="My account" description="You, your password, and how and where you're signed in." />
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<ListCardSkeleton rows={3} />}>
         <Account />
       </Suspense>
     </>
@@ -31,18 +25,17 @@ export default function AccountPage() {
 async function Account() {
   const user = await requireUser();
   if (user.visit) return <p className="text-fg-muted">Only {user.name} can see and change their account.</p>;
-  const [profile, security, notify] = await Promise.all([
-    profileOf(user.accountId),
-    securityOf(user),
-    choicesOf(user.accountId, user.role),
-  ]);
   return (
     <div className="space-y-6">
-      <ProfilePanel profile={profile} />
-      <EmailPanel profile={profile} />
-      <PasswordPanel avoid={[profile.email, profile.name]} />
-      <NotificationsPanel choices={notify} />
-      <SecurityView data={security} />
+      <Part fallback={<ListCardSkeleton rows={3} />} label="Your profile">
+        <ProfilePart user={user} />
+      </Part>
+      <Part fallback={<ListCardSkeleton rows={2} />} label="Phone notifications">
+        <NotificationsPart user={user} />
+      </Part>
+      <Part fallback={<ListCardSkeleton rows={3} />} label="How you sign in">
+        <SecurityPart user={user} />
+      </Part>
     </div>
   );
 }
