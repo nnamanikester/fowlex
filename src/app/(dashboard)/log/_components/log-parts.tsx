@@ -15,6 +15,7 @@ export async function LogPart({ user, today }: Props) {
   const [batches, saved] = await Promise.all([loadBatches(user.farmId), farmDayOn(user.farmId, today)]);
   const growing = batches
     .filter((b) => (b.phase === "active" || b.phase === "selling") && b.pickedUp && b.liveBirds > 0)
+    .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }))
     .map(({ id, code, houseName, liveBirds, liveCocks, type, breeder, placedOn }) => ({
       id,
       code,

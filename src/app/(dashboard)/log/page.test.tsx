@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import LogPage from "./page";
-import { slowly, streamPage } from "@/test/stream";
+import { streamPage } from "@/test/stream";
 
 const user = { role: "staff", businessId: "b1", farmId: "f1", allFarms: false };
 vi.mock("@/lib/auth/current-user", () => ({ requireUser: async () => user }));
@@ -9,66 +9,53 @@ vi.mock("@/lib/farms/service", () => ({ pageFarm: async (u: unknown) => ({ user:
 vi.mock("@/components/on-farm", () => ({ OnFarm: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/components/farm-choice", () => ({ FarmTabs: () => null }));
 vi.mock("@/components/help/help-link", () => ({ HelpLink: () => null }));
-const data = vi.hoisted(() => ({
-  requestToday: async () => "2026-12-21",
-  loadBatches: vi.fn(),
-  loadLogs: vi.fn(),
-  loadHealth: vi.fn(),
-  loadItems: vi.fn(),
-}));
+const data = vi.hoisted(() => ({ requestToday: async () => "2026-12-21", loadBatches: vi.fn() }));
 vi.mock("@/lib/page-data", () => data);
 vi.mock("@/lib/hatchery/settings", () => ({ listSettings: async () => [] }));
-// What reaches the form: the batches at once, the rest as promises it fills in from.
-const sent = vi.hoisted(() => ({ later: null as null | Record<string, Promise<unknown>> }));
-vi.mock("./_components/log-screens", () => ({
-  LogScreens: ({ batches, later }: { batches: { code: string }[]; later: Record<string, Promise<unknown>> }) => {
-    sent.later = later;
-    return <form aria-label="Daily log">{`Log ${batches.map((b) => b.code)}`}</form>;
-  },
+const day = vi.hoisted(() => ({ farmDayOn: vi.fn() }));
+vi.mock("@/lib/logs/farm-day", () => day);
+// What reaches the farm's day: the batches with birds, in code order, and today's day as saved.
+vi.mock("./_components/farm-day", () => ({
+  FarmDay: ({ batches, saved }: { batches: { code: string }[]; saved: { id: string } | null }) => (
+    <form aria-label="Daily log">{`Log ${batches.map((b) => b.code).join(" ")}; saved ${saved?.id ?? "none"}`}</form>
+  ),
 }));
+
+const batch = (code: string, over: Record<string, unknown> = {}) => ({
+  id: code,
+  code,
+  houseName: "House",
+  phase: "active",
+  pickedUp: true,
+  liveBirds: 100,
+  liveCocks: 0,
+  type: "broiler",
+  breeder: false,
+  placedOn: "2026-12-01",
+  ...over,
+});
 
 beforeEach(() => {
   data.loadBatches.mockResolvedValue([
-    { id: "a", code: "B-2026-05", phase: "active" },
-    { id: "z", code: "B-2025-09", phase: "closed" },
+    batch("B-2026-10"),
+    batch("B-2026-05", { phase: "selling" }),
+    batch("B-2025-09", { phase: "closed" }),
+    batch("B-2026-11", { pickedUp: false }),
+    batch("B-2026-12", { liveBirds: 0 }),
   ]);
-  data.loadLogs.mockResolvedValue([
-    { batchId: "a", date: "2026-12-20", endDate: null, feedSource: "kg", bagLeft: null },
-  ]);
-  data.loadHealth.mockResolvedValue([]);
-  data.loadItems.mockResolvedValue([
-    { id: "i1", name: "Grower mash", category: "feed", unit: "bag", unitKg: 25, onHand: 9, logDaily: true },
-    { id: "i2", name: "Gumboro", category: "vaccine", unit: "vial", onHand: 3 },
-  ]);
+  day.farmDayOn.mockResolvedValue(null);
 });
 
-describe("the daily log, part by part (17.4)", () => {
-  it("shows the form with the batches while a slow health record is still on its way", async () => {
-    let healthLanded = false;
-    data.loadHealth.mockImplementation(() =>
-      slowly([], 80).then((v) => {
-        healthLanded = true;
-        return v;
-      }),
-    );
+describe("the daily log page", () => {
+  it("gives the farm's day the batches with birds, in code order", async () => {
     const { html } = await streamPage(<LogPage searchParams={Promise.resolve({})} params={Promise.resolve({})} />);
-    // Growing batches only, and the page didn't wait for the health record.
-    expect(html).toContain("Log B-2026-05");
-    expect(html).not.toContain("B-2025-09");
-    expect(healthLanded).toBe(false);
-    await expect(sent.later!.health).resolves.toEqual([]);
+    expect(html).toContain("Log B-2026-05 B-2026-10; saved none");
   });
 
-  it("sends yesterday's logs and the stock, reading the stock once", async () => {
-    await streamPage(<LogPage searchParams={Promise.resolve({})} params={Promise.resolve({})} />);
-    await expect(sent.later!.logs).resolves.toEqual({
-      recent: [expect.objectContaining({ date: "2026-12-20" })],
-      marks: [],
-      logged: [{ batchId: "a", date: "2026-12-20", endDate: null }],
-    });
-    const stock = (await sent.later!.stock) as { feeds: { name: string }[]; stock: { name: string }[] };
-    expect(stock.feeds.map((f) => f.name)).toEqual(["Grower mash"]);
-    expect(stock.stock.map((s) => s.name)).toEqual(["Gumboro"]);
-    expect(data.loadItems).toHaveBeenCalledTimes(1);
+  it("opens on today's day when it's saved", async () => {
+    day.farmDayOn.mockResolvedValue({ id: "d1" });
+    const { html } = await streamPage(<LogPage searchParams={Promise.resolve({})} params={Promise.resolve({})} />);
+    expect(html).toContain("saved d1");
+    expect(day.farmDayOn).toHaveBeenCalledWith("f1", "2026-12-21");
   });
 });
