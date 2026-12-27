@@ -87,6 +87,25 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
+## Customers, sales and orders (18.8)
+
+- **A customer added offline is used offline** (19.4): a sale or an order to them is saved behind them.
+- **What's sold comes off at once.** Sell now and orders for today or before, waiting on this phone,
+  come off the birds, trays and chicks for sale: each batch its own, then from any batch oldest first,
+  as the server takes them; the Sales page says "About 90 birds free." until they send
+  (`lessSoldOnPhone`, `src/lib/sales/on-phone.ts`). The price list comes from the page, or from the
+  choices snapshot when the page brought none.
+- **Never more than is left.** Sell now won't count past what's left on the phone, and the server checks
+  again: refused, it says what's really left ("There are 100 birds free to sell.") and is kept to throw
+  away by hand.
+- **Numbers come from the server.** A sale or order waiting on this phone is listed first on the orders
+  list as "Order (number when it sends)", with "On this phone".
+- **Orders change offline**: delivered (packed and picked up), changed or deleted through the outbox,
+  with the order's version; so are a customer's changes, archiving and deleting.
+- **Online only**: the farm's transfer account in Sell now (and Pay now) is offered but calmly off with
+  no signal: "Needs a signal. Take cash, or say they'll pay later: that's kept on this phone." Cash, bank
+  and POS payments are recorded offline.
+
 ## Today and the Overview (18.2)
 
 The first screens people open draw from what this phone last saw when there's no signal.
