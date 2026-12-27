@@ -45,13 +45,28 @@ const schema = new Schema(
     sentTo: { type: String, default: "" },
     voidedAt: { type: Date, default: null },
     voidReason: { type: String, default: "" },
+    /**
+     * The id a phone made for it with no signal (docs/offline.md, "Invoices, contracts and
+     * payments"): what was saved after it on that phone (sending it, a payment) finds it by this,
+     * even when it took the id of an order's own invoice. Null for one made with a signal.
+     */
+    phoneId: { type: String, default: null },
+    /** The request it was last emailed with from a phone: sent again, it isn't emailed twice. */
+    sendRequestId: { type: String, default: null },
   },
   { optimisticConcurrency: true },
 );
 
-schema.plugin(basePlugin, { level: "business", audit: { label: (i) => String(i.number) } });
+schema.plugin(basePlugin, {
+  level: "business",
+  audit: { label: (i) => String(i.number), exclude: ["phoneId", "sendRequestId"] },
+});
 schema.index({ payToken: 1 }, { unique: true, partialFilterExpression: { payToken: { $type: "string" } } });
 schema.index({ businessId: 1, number: 1 }, { unique: true });
+schema.index(
+  { businessId: 1, phoneId: 1 },
+  { unique: true, partialFilterExpression: { phoneId: { $type: "string" } } },
+);
 schema.index({ businessId: 1, customerId: 1, state: 1 });
 // Lists, newest first (pageInvoices).
 schema.index({ businessId: 1, issueDate: -1, number: -1 });

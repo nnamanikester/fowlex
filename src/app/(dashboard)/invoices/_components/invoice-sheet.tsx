@@ -16,6 +16,9 @@ import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Sheet } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/auth/client";
+import { changeOrKeep, savedWords } from "@/lib/offline/change";
+import { useOnline } from "@/lib/offline/online";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { formatRange } from "@/lib/dates";
 import { INVOICE_STATUS_LABELS, INVOICE_TONE } from "@/lib/invoices/rules";
 import type { InvoiceView } from "@/lib/invoices/service";
@@ -58,6 +61,8 @@ export function InvoiceSheet({
   // Transfer accounts and pay links are online payments: without them, payments are recorded by hand.
   const online = useFeature("online_payments");
   const draft = i.state === "draft";
+  // Paystack's checkout and transfer account need a signal; everything else is kept on the phone.
+  const signal = useOnline();
   const changed = draft && (discount !== i.discountKobo || dueDate !== i.dueDate || notes !== i.notes);
 
   return (
@@ -81,7 +86,8 @@ export function InvoiceSheet({
                   <Button
                     size="lg"
                     loading={action.isPending("collect")}
-                    disabled={action.busy}
+                    disabled={action.busy || !signal}
+                    reason={signal ? undefined : NEEDS_SIGNAL}
                     onClick={() =>
                       void action.run(() => apiRequest<CollectionView>(`/api/invoices/${i.id}/collect`, "POST"), {
                         key: "collect",
@@ -108,7 +114,8 @@ export function InvoiceSheet({
                     variant="secondary"
                     className="col-span-2"
                     loading={action.isPending("link")}
-                    disabled={action.busy}
+                    disabled={action.busy || !signal}
+                    reason={signal ? undefined : NEEDS_SIGNAL}
                     onClick={() =>
                       void action.run(() => apiRequest<{ url: string }>(`/api/invoices/${i.id}/pay-link`, "POST"), {
                         key: "link",
@@ -138,10 +145,23 @@ export function InvoiceSheet({
                     !i.customerEmail ? `Add ${i.customerName}'s email on their page to send invoices.` : undefined
                   }
                   onClick={() =>
-                    void action.run(() => apiRequest<InvoiceView>(`/api/invoices/${i.id}/send`, "POST"), {
-                      key: "send",
-                      onSuccess: (sent) => onSaved(`${sent.number} sent to ${sent.sentTo}.`),
-                    })
+                    void action.run(
+                      () =>
+                        sendOrKeep<InvoiceView>(
+                          `/api/invoices/${i.id}/send`,
+                          {},
+                          { requestId: newId(), label: `Email ${i.number} to ${i.customerName}` },
+                        ),
+                      {
+                        key: "send",
+                        onSuccess: (sent) =>
+                          onSaved(
+                            sent.queued
+                              ? `${i.number} will be emailed to ${i.customerName} when you're online.`
+                              : `${sent.result.number} sent to ${sent.result.sentTo}.`,
+                          ),
+                      },
+                    )
                   }
                 >
                   <Send /> {i.sentAt ? "Send again" : "Send"}
@@ -158,13 +178,12 @@ export function InvoiceSheet({
                 onClick={() =>
                   void action.run(
                     () =>
-                      apiRequest<InvoiceView>(`/api/invoices/${i.id}`, "PATCH", {
-                        discountKobo: discount ?? 0,
-                        dueDate,
-                        notes,
-                        version: i.version,
-                      }),
-                    { key: "save", onSuccess: (saved) => onSaved(`${saved.number} saved.`) },
+                      changeOrKeep<InvoiceView>(
+                        `/api/invoices/${i.id}`,
+                        { discountKobo: discount ?? 0, dueDate, notes },
+                        { label: `Changes to ${i.number}`, version: i.version },
+                      ),
+                    { key: "save", onSuccess: (sent) => onSaved(savedWords(sent, `${i.number} saved.`)) },
                   )
                 }
               >
@@ -322,13 +341,25 @@ export function InvoiceSheet({
         }
         confirmLabel="Void invoice"
         onConfirm={async () => {
-          await apiRequest(`/api/invoices/${i.id}/void`, "POST", { reason: why });
-          onSaved(`${i.number} is void.`);
+          const sent = await sendOrKeep(
+            `/api/invoices/${i.id}/void`,
+            { reason: why },
+            { requestId: newId(), label: `Void ${i.number}` },
+          );
+          onSaved(
+            sent.queued
+              ? `Voiding ${i.number} is saved on this phone. It sends when you're online.`
+              : `${i.number} is void.`,
+          );
         }}
       />
     </>
   );
 }
+
+const NEEDS_SIGNAL = "Needs a signal. Real money moves through Paystack, so it happens with a signal.";
+const newId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { WaitingRecords } from "@/components/offline/waiting-records";
+import { invoicesOnPhone } from "@/lib/invoices/on-phone";
+import { useOutbox } from "@/lib/offline/outbox";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
@@ -120,6 +123,7 @@ export function InvoicesBoard({
         <PeriodPicker period={period} />
       </div>
 
+      {view !== "analytics" && <WaitingInvoices />}
       {view === "analytics" ? (
         (analytics ?? null)
       ) : (
@@ -464,5 +468,24 @@ export function InvoiceTable({
       />
       <ListPager page={invoices.page} size={invoices.size} total={invoices.total} />
     </div>
+  );
+}
+
+/** Invoices made on this phone, waiting to send: their number, email and payments come when they do. */
+function WaitingInvoices() {
+  const { queued } = useOutbox();
+  const mine = invoicesOnPhone(queued);
+  return (
+    <WaitingRecords
+      url="/api/invoices"
+      noun="Invoice"
+      behind={(id) => {
+        const one = mine.find((i) => i.id === id);
+        return [
+          one?.emailed ? "It will be emailed when you're online, once it has its number." : "",
+          one?.paid ? `${one.paid === 1 ? "A payment waits" : `${one.paid} payments wait`} behind it.` : "",
+        ].filter(Boolean);
+      }}
+    />
   );
 }

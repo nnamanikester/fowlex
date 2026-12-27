@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { WaitingRecords } from "@/components/offline/waiting-records";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, ChevronRight, FileSignature, Gauge, Plus, Truck } from "lucide-react";
@@ -90,6 +91,8 @@ export function ContractsBoard({
         <PeriodPicker period={period} />
       </div>
 
+      {/* Contracts written on this phone with no signal: numbered when they send. */}
+      {view !== "analytics" && <WaitingRecords url="/api/contracts" noun="Contract" />}
       {count === 0 ? (
         <Panel>
           <EmptyState

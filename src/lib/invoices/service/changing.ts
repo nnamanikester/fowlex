@@ -11,9 +11,14 @@ import { InvoiceModel } from "@/models/invoice";
 
 import { type Doc, views } from "./views";
 
+/** An invoice by its id, or by the id a phone made for it (saved after it on that phone). */
+export const byId = (id: string) => ({ $or: [{ _id: id }, { phoneId: id }] });
+
 export async function load(actor: CurrentUser, id: string) {
   await connectDb();
-  const doc = Types.ObjectId.isValid(id) ? await InvoiceModel.findOne({ _id: id, businessId: actor.businessId }) : null;
+  const doc = Types.ObjectId.isValid(id)
+    ? await InvoiceModel.findOne({ ...byId(id), businessId: actor.businessId })
+    : null;
   if (!doc) throw new HttpError(404, "not_found", "That invoice isn't here any more.");
   return doc;
 }

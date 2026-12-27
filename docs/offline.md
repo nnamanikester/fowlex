@@ -150,6 +150,32 @@ its banners are gone; the header counts what's waiting and the done screen says 
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+## Invoices, contracts and payments (18.9)
+
+What reaches the customer waits for the signal; everything else is saved on the phone first.
+
+- **An invoice made offline.** Bill a customer makes the invoice's id on the phone (`id`) and keeps it
+  waiting; its list shows it under **On this phone** as "Invoice (number when it sends)"
+  (`WaitingRecords`, `invoicesOnPhone`, `src/lib/invoices/on-phone.ts`). The number is the server's,
+  given when it lands, and only then is its PDF made. With no signal the bill reads from what this
+  phone last saw of the orders waiting to be billed (`fetchOrSnapshot`, part `invoices.billable`).
+- **The phone's id finds it.** `createInvoice` takes the id as the new invoice's `_id`; billing orders
+  whose own invoice takes the bill over, it keeps that invoice (its number) and records the phone's
+  id on it (`phoneId`). Sending it, a payment on it and changing it find the invoice by either id
+  (`byId`), so what was saved after it on the phone lands on it. Sent twice, it's the same invoice.
+- **Sending it waits behind it.** "Send the invoice" offline keeps the email behind the invoice
+  (`after`): "It will be emailed to Mama Ngozi when you're online." It goes once the invoice has its
+  number, once: sent again with the same request id, it isn't emailed twice (`sendRequestId`).
+- **Payments by hand** (cash, bank transfer, POS) save offline, after an invoice made on this phone;
+  the receipt is emailed by the server once the payment lands. Sent twice, it's one payment
+  (`clientRequestId` on the payment). Removing a payment, changing a draft (from its version) and
+  voiding an invoice save offline too.
+- **Contracts.** A new contract (19.4), changes to one (from its version, its signed copy kept on the
+  phone and uploaded with the change), making it active, ending it early and deleting a draft save
+  offline; a contract written on this phone is listed as "Contract (number when it sends)".
+- **Online only:** the invoice's transfer account and pay link (Paystack). Offline their buttons are
+  disabled and say "Needs a signal." and why; recording a payment by hand stays open.
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
