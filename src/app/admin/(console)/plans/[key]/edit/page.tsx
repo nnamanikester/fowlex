@@ -23,7 +23,8 @@ export default function EditPlanPage({ params }: PageProps<"/admin/plans/[key]/e
 
 async function Edit({ params }: Pick<PageProps<"/admin/plans/[key]/edit">, "params">) {
   await connection();
-  const [admin, { key }] = await Promise.all([requireAdminPage(), params]);
+  const admin = await requireAdminPage();
+  const { key } = await params;
   if (!canAdmin(admin.role, "plans.edit")) notFound();
   return <PlanEditor planKey={key} />;
 }
