@@ -83,7 +83,12 @@ export function StoreCount({
     try {
       const sent = await sendOrKeep<{ lines: { name: string; difference: number; applied: boolean }[] }>(
         "/api/inventory/counts",
-        { date: today, lines: lines.map((l) => ({ itemId: l.item.id, counted: l.counted })) },
+        // The moment it was counted: sent later, it's checked against the store as it stood then.
+        {
+          date: today,
+          countedAt: new Date().toISOString(),
+          lines: lines.map((l) => ({ itemId: l.item.id, counted: l.counted })),
+        },
         { requestId, label: "Store count" },
       );
       const over = sent.queued ? [] : (sent.result?.lines ?? []).filter((l) => !l.applied).map((l) => l.name);

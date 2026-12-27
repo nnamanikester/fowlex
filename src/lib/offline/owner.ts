@@ -15,7 +15,7 @@ export const NOT_THIS_SESSION = "saved_by_someone_else";
 export type OutboxOwner = { accountId: string; businessId: string; farmId?: string | null };
 
 /**
- * A change or removal sent from the outbox names its request id here too, so the server answers the
- * same change sent twice as done (src/lib/offline/once.ts), before it reads the body.
+ * Every save sent from the outbox names its request id here too, so the server answers the same save
+ * sent twice as done (src/lib/offline/once.ts), before it reads the body.
  */
 export const REQUEST_HEADER = "x-fowlex-request";

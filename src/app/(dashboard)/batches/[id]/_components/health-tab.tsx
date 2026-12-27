@@ -6,11 +6,13 @@ import { Pill, Plus, Stethoscope, Syringe } from "lucide-react";
 import { HealthFlow, type StockChoice } from "./health-flow";
 import { HealthSheet } from "./health-sheet";
 import { EmptyState, Panel } from "@/components/kit";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { BatchView } from "@/lib/batches/service";
 import { formatRange } from "@/lib/dates";
 import { type Dose, type DoseState, type HealthKind, KIND_LABELS, withdrawalEnds } from "@/lib/health/rules";
+import type { WaitingHealth } from "@/lib/health/on-phone";
 import type { HealthView } from "@/lib/health/service";
 import { formatNaira } from "@/lib/money";
 
@@ -40,6 +42,8 @@ export function HealthTab({
   canLog,
   canWrite,
   stock = [],
+  waiting = [],
+  onPhone = new Set(),
 }: {
   batch: BatchView;
   plan: Dose[];
@@ -49,6 +53,10 @@ export function HealthTab({
   canWrite: boolean;
   /** Drugs and vaccines in stock, to take from instead of buying. */
   stock?: StockChoice[];
+  /** Records made on this phone and waiting to send: shown as "On this phone". */
+  waiting?: WaitingHealth[];
+  /** Doses of the programme given on this phone, waiting to send. */
+  onPhone?: Set<string>;
 }) {
   // A new record is the guided flow (from a due dose, or from Add); a saved one opens the full form to fix.
   const [flow, setFlow] = React.useState<{ dose: Dose | null } | null>(null);
@@ -71,9 +79,13 @@ export function HealthTab({
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-semibold text-fg">{d.vaccine}</span>
-                  <Badge tone={DOSE_STATE[d.state].tone} dot>
-                    {DOSE_STATE[d.state].label}
-                  </Badge>
+                  {onPhone.has(d.key) ? (
+                    <OnThisPhone />
+                  ) : (
+                    <Badge tone={DOSE_STATE[d.state].tone} dot>
+                      {DOSE_STATE[d.state].label}
+                    </Badge>
+                  )}
                 </span>
                 <span className="block text-xs text-fg-muted">
                   {d.route} ·{" "}
@@ -105,8 +117,32 @@ export function HealthTab({
           ) : undefined
         }
       >
-        {events.length ? (
+        {events.length || waiting.length ? (
           <ul className="divide-y divide-line">
+            {waiting.map((w) => (
+              <li key={w.requestId} className="flex items-start gap-3 px-5 py-3.5">
+                <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-warning-subtle text-warning-fg [&_svg]:size-4">
+                  {KIND_ICON[w.kind]}
+                </span>
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block font-semibold text-fg">
+                    {w.product || KIND_LABELS[w.kind]}
+                    <span className="font-normal text-fg-subtle"> · {day(w.date)}</span>
+                  </span>
+                  <span className="block text-sm text-fg-muted">
+                    {[KIND_LABELS[w.kind], w.route, w.dose, w.costKobo > 0 && formatNaira(w.costKobo)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {withdrawalEnds(w) && withdrawalEnds(w)! >= today && (
+                    <span className="block text-sm font-medium text-warning-fg">
+                      No sale until after {day(withdrawalEnds(w)!)}
+                    </span>
+                  )}
+                  <OnThisPhone className="mt-1" />
+                </span>
+              </li>
+            ))}
             {events.map((e) => {
               const ends = withdrawalEnds(e);
               return (

@@ -30,7 +30,7 @@ export function ItemStep({
           ...choices.map((s) => ({
             id: s.id,
             title: s.name,
-            detail: `${amountOf(s.onHand, s.unit as Unit)} left`,
+            detail: `${s.about ? "about " : ""}${amountOf(Math.max(0, s.onHand), s.unit as Unit)} left`,
           })),
           { id: NOT_IN_STORE, title: "Not in the store", detail: "Type its name" },
         ]}

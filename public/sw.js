@@ -7,9 +7,13 @@
  *   the last copy opens instead (or the offline page, for a page never opened on this phone).
  * - The API and anything that saves are never cached: what's recorded offline waits in the app's
  *   own outbox and is sent when the signal is back.
+ * - The help centre's pictures (a guide's screenshots) come from the phone once fetched, so a guide
+ *   kept for reading shows them with no signal; keeping a guide's page keeps its pictures too.
+ * - Keeping a page (the daily warm-up) keeps the scripts and styles it needs too, so a page kept
+ *   but never opened on this phone still opens with no signal.
  * - Signing out clears every kept page, so the next person on the phone sees none of them.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `fowlex-static-${VERSION}`;
 const PAGES = `fowlex-pages-${VERSION}`;
 const OFFLINE = "/offline";
@@ -40,6 +44,27 @@ const isStatic = (url) =>
   url.pathname === "/apple-icon.png" ||
   url.pathname === "/manifest.webmanifest";
 
+/** A help guide's picture: Fowlex's own, the same for everyone, kept once fetched. */
+const isHelpPicture = (url) => url.pathname.startsWith("/api/help/images/") || url.pathname.startsWith("/help/shots/");
+
+/** The pictures a guide's page shows, to keep with it. */
+const picturesIn = (html) => [...new Set(html.match(/\/(?:api\/help\/images|help\/shots)\/[\w./%-]+/g) || [])];
+
+/** The app's own files a page needs (its scripts and styles), so a page kept but never opened works. */
+const filesIn = (html) => [...new Set(html.match(/\/_next\/static\/[\w./%~-]+\.(?:js|css)/g) || [])];
+
+/** From the phone when it's there; otherwise fetched, and kept when it's a real file. */
+const cacheFirst = (event, request) =>
+  caches.match(request).then(
+    (hit) =>
+      hit ||
+      fetch(request).then((res) => {
+        // Copied now: once the page has the response, its body is used and can't be copied.
+        if (res.ok) keep(event, STATIC, request, res.clone());
+        return res;
+      }),
+  );
+
 /** The page a request is for, without Next's own query (so one copy per page). */
 const pageKey = (url) => {
   const u = new URL(url);
@@ -47,32 +72,35 @@ const pageKey = (url) => {
   return u.toString();
 };
 
+/** Keeps a copy (made before the response is handed on) in a cache, the worker kept alive until it's in. */
+function keep(event, cacheName, key, copy) {
+  const kept = caches
+    .open(cacheName)
+    .then((c) => c.put(key, copy))
+    .catch(() => undefined);
+  try {
+    event.waitUntil(kept);
+  } catch {
+    // The event is over: the copy still goes in.
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (url.origin !== self.location.origin) return;
+  if (isHelpPicture(url)) return event.respondWith(cacheFirst(event, request));
+  if (url.pathname.startsWith("/api/")) return;
 
-  if (isStatic(url)) {
-    event.respondWith(
-      caches.match(request).then(
-        (hit) =>
-          hit ||
-          fetch(request).then((res) => {
-            if (res.ok) caches.open(STATIC).then((c) => c.put(request, res.clone()));
-            return res;
-          }),
-      ),
-    );
-    return;
-  }
+  if (isStatic(url)) return event.respondWith(cacheFirst(event, request));
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((res) => {
           // Only real pages are kept: not a redirect to sign in, not an error.
-          if (res.ok && !res.redirected) caches.open(PAGES).then((c) => c.put(pageKey(request.url), res.clone()));
+          if (res.ok && !res.redirected) keep(event, PAGES, pageKey(request.url), res.clone());
           return res;
         })
         .catch(() =>
@@ -94,9 +122,17 @@ self.addEventListener("message", (event) => {
         Promise.all(
           data.paths.map((path) =>
             fetch(path, { credentials: "same-origin" })
-              .then((res) =>
-                res.ok && !res.redirected ? cache.put(pageKey(new URL(path, self.location.origin)), res) : null,
-              )
+              .then(async (res) => {
+                if (!res.ok || res.redirected) return null;
+                // A page kept but never opened still needs its scripts and styles; a help guide kept
+                // for reading keeps its pictures too.
+                const html = await res.clone().text();
+                const files = [...filesIn(html), ...(path.startsWith("/help/") ? picturesIn(html) : [])];
+                await Promise.all(
+                  files.map((p) => cacheFirst(event, new Request(new URL(p, self.location.origin))).catch(() => null)),
+                );
+                return cache.put(pageKey(new URL(path, self.location.origin)), res);
+              })
               .catch(() => null),
           ),
         ),

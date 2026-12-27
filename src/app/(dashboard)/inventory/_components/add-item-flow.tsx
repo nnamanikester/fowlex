@@ -201,6 +201,7 @@ export function AddItemFlow({
         <FlowDone
           title="Added"
           offline={!!added.queued}
+          requestId={added.queued}
           actions={
             <div className="grid gap-3">
               {!added.queued && (
@@ -215,7 +216,9 @@ export function AddItemFlow({
           }
         >
           <ConfirmSentence>
-            {added.name} is in the store, with nothing in stock yet. Buy some, or say what&apos;s on the shelf now.
+            {added.queued
+              ? `${added.name} will be in the store once it sends, with nothing in stock yet. You can use it now: buy some, or say what's on the shelf.`
+              : `${added.name} is in the store, with nothing in stock yet. Buy some, or say what's on the shelf now.`}
           </ConfirmSentence>
         </FlowDone>
       </FlowSheet>

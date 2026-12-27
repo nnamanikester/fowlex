@@ -6,6 +6,7 @@ import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { actingFarm } from "@/lib/farms/acting";
 import { fileOf, forgetFiles, keepFile, type KeptFile } from "@/lib/offline/files";
 import { adoptOldSaves, keepUnowned } from "@/lib/offline/legacy";
+import { WHY, urlNeedsSignal } from "@/lib/offline/online-only";
 import { NOT_THIS_SESSION, type OutboxOwner } from "@/lib/offline/owner";
 import { backend, storeName } from "@/lib/offline/store";
 import { uploadReceipt } from "@/lib/upload-client";
@@ -68,6 +69,8 @@ let writes: Promise<unknown> = Promise.resolve();
 let counter = 0;
 /** Bumped when the page starts afresh (tests), so writes left from before land nowhere. */
 let generation = 0;
+/** Changes made on this page so far: a read of the store that one happened during is read again. */
+let edits = 0;
 
 const isMine = (q: Outgoing) => !!owner && q.accountId === owner.accountId && q.businessId === owner.businessId;
 const ordered = () => [...items].sort((a, b) => a.seq - b.seq);
@@ -110,6 +113,7 @@ const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("
 /** Saves to the phone's store, one write after another; a full or blocked store keeps it in memory. */
 function persist(work: (store: string) => Promise<unknown>) {
   if (!owner) return;
+  edits++;
   const store = storeName(owner);
   const phone = generation;
   writes = writes
@@ -126,11 +130,17 @@ channel?.addEventListener("message", (e: MessageEvent<{ store?: string }>) => {
 
 /** Reads this person's saves from their store, and moves over what older versions left in localStorage. */
 async function load(who: OutboxOwner) {
-  // This page's own writes land first, so what's read back is never older than what it holds.
-  await writes;
-  const kept = await backend()
-    .all<Kept>(storeName(who), "outbox")
-    .catch(() => []);
+  // This page's own writes land first, so what's read back is never older than what it holds; a
+  // change made while it was being read (a save sent, a refusal kept) means reading it again.
+  let kept: { key: string; value: Kept }[] = [];
+  for (let tries = 0; ; tries++) {
+    await writes;
+    const mark = edits;
+    kept = await backend()
+      .all<Kept>(storeName(who), "outbox")
+      .catch(() => []);
+    if (mark === edits || tries >= 5) break;
+  }
   if (owner?.accountId !== who.accountId || owner?.businessId !== who.businessId) return;
   const known = new Set(kept.map((k) => k.key));
   // Anything only in memory (the store was full, or saved while this was loading) stays.
@@ -478,6 +488,10 @@ export async function sendOrKeep<T>(
   options: KeepOptions,
 ): Promise<Sent<T>> {
   const { requestId, label, after = [], adds, farm, method = "POST", version, files = [], reopen } = options;
+  // What can't wait on a phone is never kept on it: with no signal it says so instead.
+  const online = urlNeedsSignal(method, url);
+  if (online && typeof navigator !== "undefined" && navigator.onLine === false)
+    throw { status: 0, code: "needs_signal", message: `Needs a signal. ${WHY[online]}` } satisfies AuthError;
   // What it needs that's still on this phone: it waits behind them, even with a signal.
   const needs = after.filter((d): d is Needs => !!d && onPhone(d.requestId));
   const keep = async (sendBody: Record<string, unknown>, toKeep: typeof files): Promise<Sent<T>> => {
@@ -518,7 +532,7 @@ export async function sendOrKeep<T>(
       ),
     };
   } catch (e) {
-    if ((e as AuthError).status === 0) return keep(sendBody, left);
+    if ((e as AuthError).status === 0 && !online) return keep(sendBody, left);
     throw e;
   }
 }

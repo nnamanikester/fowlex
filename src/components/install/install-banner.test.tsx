@@ -76,7 +76,13 @@ describe("the home-screen banner", () => {
     go(view, "/batches");
     expect(banner()).not.toBeNull();
     expect(screen.getByText("Put Fowlex on your home screen")).toBeTruthy();
-    expect(screen.getByText("Opens like an app: full screen, one tap from your home screen.")).toBeTruthy();
+    expect(
+      screen.getByText("Opens like an app, one tap from your home screen, and keeps working with no signal."),
+    ).toBeTruthy();
+    // Safari clears what's kept after a week unused unless it's on the home screen: an iPhone is told.
+    expect(
+      screen.getByText("On an iPhone, what you save with no signal is kept safely only from the home screen."),
+    ).toBeTruthy();
   });
 
   it("shows the steps when asked", () => {

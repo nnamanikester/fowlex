@@ -90,6 +90,15 @@ export const LIMITS = { text: 120, notes: 500, costKobo: 10_000_000_000, withdra
 export const withdrawalEnds = (e: Pick<HealthInput, "date" | "withdrawalDays">) =>
   e.withdrawalDays > 0 ? addDays(e.date, e.withdrawalDays) : null;
 
+/**
+ * The first day birds can go for meat after a drug (the day after its withdrawal ends), or null: the
+ * same on the phone (a record waiting to send) and on the server.
+ */
+export const meatFrom = (e: Pick<HealthInput, "date" | "withdrawalDays">) => {
+  const ends = withdrawalEnds(e);
+  return ends ? addDays(ends, 1) : null;
+};
+
 export function validateHealth(
   v: Partial<Record<keyof HealthInput, unknown>>,
   { today, placedOn }: { today: string; placedOn?: string },

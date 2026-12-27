@@ -20,9 +20,10 @@ import { HelpLink } from "@/components/help/help-link";
 import { Field } from "@/components/auth";
 import { Input } from "@/components/ui/input";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { BATCH_TYPE_LABELS, type BatchType } from "@/lib/batches/rules";
 import type { PlacementWarning } from "@/lib/batches/service";
-import { naira } from "@/lib/flows/words";
+import { naira, savedOnPhone } from "@/lib/flows/words";
 import { costPerChick, type HatchDestination, hatchRates } from "@/lib/hatchery/rules";
 import type { SettingView } from "@/lib/hatchery/settings";
 
@@ -56,6 +57,7 @@ export function HatchFlow({
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  const [requestId] = useRequestId();
   const [hatched, setHatched] = React.useState(0);
   const [culls, setCulls] = React.useState(0);
   const [deadInShell, setDeadInShell] = React.useState<number | null>(null);
@@ -126,16 +128,22 @@ export function HatchFlow({
     setFailure(null);
     setBusy(true);
     try {
-      const s = await apiRequest<SettingView>(`/api/hatchery/settings/${setting.id}/hatch`, "POST", {
-        on: today,
-        hatched,
-        culls,
-        deadInShell: unhatched,
-        to,
-        ...(to === "batch" && { batch: { type, houseId, breed: breed.trim() } }),
-        version: setting.version,
-        confirm,
-      });
+      const sent = await sendOrKeep<SettingView>(
+        `/api/hatchery/settings/${setting.id}/hatch`,
+        {
+          on: today,
+          hatched,
+          culls,
+          deadInShell: unhatched,
+          to,
+          ...(to === "batch" && { batch: { type, houseId, breed: breed.trim() } }),
+          version: setting.version,
+          confirm,
+        },
+        { requestId, label: `${setting.number} hatched` },
+      );
+      if (sent.queued) return onDone(savedOnPhone(`${setting.number} hatched`));
+      const s = sent.result;
       const where = s.hatch?.batchCode ? `in ${s.hatch.batchCode}` : "in stock to sell";
       onDone(`${s.number} hatched: ${n(s.hatch!.good)} chicks ${where}, ${s.hatch!.ofSet ?? 0}% of the eggs set.`);
     } catch (e) {
