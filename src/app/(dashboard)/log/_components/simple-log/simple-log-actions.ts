@@ -1,6 +1,8 @@
 "use client";
 
-import { apiRequest, asProblem } from "@/lib/auth/client";
+import { asProblem } from "@/lib/auth/client";
+import { LOGS, waitingLogFor } from "@/lib/logs/offline";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { type LogInput, spanLabel } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
 
@@ -55,7 +57,7 @@ export function simpleLogActions(s: SimpleLogState & SimpleLogPlan) {
     requestId,
     setRequestId,
     setSavedHere,
-    outbox,
+    waitingLogs,
     batch,
     due,
     asksFeed,
@@ -145,31 +147,28 @@ export function simpleLogActions(s: SimpleLogState & SimpleLogPlan) {
     }
     setBusy(true);
     setFailure(null);
+    // This batch's day already waiting on this phone: saving changes that one, never a second.
+    const waiting = waitingLogFor(waitingLogs, batch!.id, period?.from ?? today, period?.to ?? null);
     try {
-      const log = await apiRequest<LogView>("/api/logs", "POST", {
-        ...body,
-        vaccines: [...vaccines, ...medicine],
-        requestId,
-      });
-      setSavedHere((s) => [log, ...s]);
-      setDone({ summary, offline: false });
-      router.refresh();
+      const sent = await sendOrKeep<LogView>(
+        LOGS,
+        { ...body, vaccines: [...vaccines, ...medicine] },
+        {
+          requestId: waiting?.requestId ?? requestId,
+          label: `${batch!.code}, ${period?.to ? spanLabel(period.from, period.to) : day(period?.from ?? today)}`,
+        },
+      );
+      if (!sent.queued) {
+        setSavedHere((s) => [sent.result, ...s]);
+        router.refresh();
+      }
+      // No signal: kept on the phone, sent when there is one (the header counts it).
+      setDone({ summary, offline: sent.queued, requestId: waiting?.requestId ?? requestId });
     } catch (e) {
       const problem = asProblem(e);
-      if (problem.status === 0) {
-        // No signal: kept on the phone, sent when there is one.
-        outbox.enqueue({
-          requestId,
-          body: { ...body, vaccines: [...vaccines, ...medicine] },
-          label: `${batch!.code}, ${period?.to ? spanLabel(period.from, period.to) : day(period?.from ?? today)}`,
-          savedAt: new Date().toISOString(),
-        });
-        setDone({ summary, offline: true });
-      } else {
-        setFailure(problem);
-        const step = problem.field ? STEP_OF[problem.field as keyof LogInput] : undefined;
-        if (step) go(step);
-      }
+      setFailure(problem);
+      const step = problem.field ? STEP_OF[problem.field as keyof LogInput] : undefined;
+      if (step) go(step);
     } finally {
       setBusy(false);
     }

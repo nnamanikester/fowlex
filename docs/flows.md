@@ -151,7 +151,7 @@ The list only shrinks; one that becomes a flow must come off it.
   farm logs one every day, vaccines due), then the check and Save. Medicine, other things the farm
   logs every day, a weight and a note are asked when something happened, or from "More detail" on
   the check. What's counted in the store isn't asked ([stock-and-counting.md](stock-and-counting.md)).
-  Offline saving is unchanged.
+  It saves through the outbox; offline it's kept on the phone ([offline.md](offline.md), "The daily log").
 - **Record the purchase** (the "Used but never bought" warning, `record-purchase.tsx`): first "Did
   you already record what you spent on this?"
   - Yes: choose the expense (the farm's own or shared, last 90 days, "₦10,000 · Drugs and vaccines ·

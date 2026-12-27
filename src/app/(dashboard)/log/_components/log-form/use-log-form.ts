@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
 
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { ageOn } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
 import { addDays } from "@/lib/dates";
 import type { HealthView } from "@/lib/health/service";
-import { useLogOutbox } from "@/lib/logs/outbox";
+import { useWaiting } from "@/components/offline/on-this-phone";
+import { LOGS } from "@/lib/logs/offline";
 import { quantity, type Unit } from "@/lib/inventory/rules";
 import {
   BAG_KG,
@@ -73,14 +73,8 @@ export function useLogForm({ batches, recent, health = [], feeds = [], stock = [
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [submitted, setSubmitted] = React.useState(false);
 
-  const outbox = useLogOutbox({
-    onSent: (n) => {
-      toast.success(
-        n === 1 ? "The log saved on this phone has been sent." : `${n} logs saved on this phone have been sent.`,
-      );
-      router.refresh();
-    },
-  });
+  // Logs waiting on this phone: a second one for the same batch and days changes the first.
+  const waitingLogs = useWaiting(LOGS);
 
   const batch = batches.find((b) => b.id === batchId);
   const known = [...saved, ...fetched, ...recent];
@@ -222,7 +216,7 @@ export function useLogForm({ batches, recent, health = [], feeds = [], stock = [
     setFailure,
     submitted,
     setSubmitted,
-    outbox,
+    waitingLogs,
     batch,
     known,
     existing,

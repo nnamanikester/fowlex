@@ -20,7 +20,6 @@ import { FeedUsed } from "./feed-used";
 import { HealthGiven } from "./health-given";
 import { day } from "./helpers";
 import { logFormActions } from "./log-form-actions";
-import { OutboxNotice } from "./outbox-notice";
 import { SuppliesUsed } from "./supplies-used";
 import { type LogFormProps, useLogForm } from "./use-log-form";
 import { WhenLogged } from "./when-logged";
@@ -74,8 +73,6 @@ export function LogForm(props: LogFormProps) {
         void save();
       }}
     >
-      <OutboxNotice m={m} />
-
       <BatchPicker m={m} />
       {batch && (
         <HealthAlerts

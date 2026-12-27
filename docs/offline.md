@@ -87,6 +87,25 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
+## The daily log (18.3)
+
+The log saves through the outbox like everything else: its own outbox view (`useLogOutbox`) and
+its banners are gone; the header counts what's waiting and the done screen says it's on the phone.
+
+- **One log per batch per day on this phone.** Choosing a batch and days already logged on this
+  phone, waiting to send, opens that log with its numbers and says "This is already logged on this
+  phone, waiting to send. Saving changes it." Saving keeps its request id, so it replaces the one
+  waiting (`waitingLogFor`, `src/lib/logs/offline.ts`). The full form does the same.
+- **Changing a log already saved** sends a change from the version it was opened at (PATCH with
+  `version`), with or without a signal, so a change made on two phones is a conflict, never a silent
+  overwrite.
+- **Logged on another phone too.** The server refuses the second log (409 `already_logged`) with the
+  one it has (`details.saved`: its numbers and version). The header shows both, side by side
+  (`LogConflict`): **Keep what's saved** throws this phone's away; **Keep this phone's** sends it as a
+  change to the saved log from its version; **Add them together** reads the saved log and adds this
+  phone's deaths, sick, culls and eggs to it, keeping its feed, what was used and its notes
+  (`addedTo`).
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password

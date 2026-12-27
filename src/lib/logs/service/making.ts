@@ -48,7 +48,7 @@ export async function createLog(
   if (existing) {
     // The same log, sent again while the first copy was being saved.
     if (id && existing.clientRequestId === id) return { log: view(existing as unknown as Doc), created: false };
-    throw alreadyLogged(log, String(existing._id));
+    throw alreadyLogged(log, existing);
   }
   await withFeed(actor, log);
   try {
@@ -68,6 +68,6 @@ export async function createLog(
     const sent = await sentBefore(DailyLogModel, { farmId: actor.farmId }, id);
     if (sent) return { log: view(sent as unknown as Doc), created: false };
     const other = await overlapping(actor.farmId, batch._id, log.date, log.endDate);
-    throw alreadyLogged(log, String(other?._id ?? ""));
+    throw alreadyLogged(log, other);
   }
 }
