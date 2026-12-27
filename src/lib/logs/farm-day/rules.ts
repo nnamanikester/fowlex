@@ -7,6 +7,20 @@
 /** Where the farm's day is saved: POST to save (or, with `version`, to change it), GET `?date=` to open it. */
 export const FARM_DAYS = "/api/logs/day";
 
+/** What someone sees when birds aren't alright, a tap each. */
+export const SIGNS = ["not_eating", "coughing", "droopy", "loose_droppings", "other"] as const;
+export type Sign = (typeof SIGNS)[number];
+export const SIGN_WORDS: Record<Sign, string> = {
+  not_eating: "Not eating",
+  coughing: "Coughing",
+  droopy: "Droopy",
+  loose_droppings: "Loose droppings",
+  other: "Something else",
+};
+
+/** A photo, once uploaded. */
+export type Photo = { url: string; name: string };
+
 /** What was said about one batch: only batches with something to say are named. */
 export type FarmDayBatch = {
   batchId: string;
@@ -14,7 +28,10 @@ export type FarmDayBatch = {
   culls: number;
   /** A breeder flock's cocks that died (deaths count the hens). */
   cockDeaths: number;
+  /** What was seen (`SIGNS`), when the batch wasn't alright. */
+  signs: Sign[];
   notes: string;
+  photo: Photo | null;
   /** Layers: the eggs collected (cracked ones too) and cracked. */
   eggs: { collected: number; cracked: number } | null;
   /** Birds weighed: their average, in grams. */
@@ -46,12 +63,22 @@ export function cleanFarmDay(raw: Record<string, unknown>): FarmDayInput {
       deaths: num(b.deaths, 0) as number,
       culls: num(b.culls, 0) as number,
       cockDeaths: num(b.cockDeaths, 0) as number,
+      signs: Array.isArray(b.signs) ? SIGNS.filter((s) => (b.signs as unknown[]).includes(s)) : [],
       notes: typeof b.notes === "string" ? b.notes.trim() : "",
+      photo: photoOf(b.photo),
       eggs: eggs ? { collected: num(eggs.collected, 0) as number, cracked: num(eggs.cracked, 0) as number } : null,
       avgWeightGrams: num(b.avgWeightGrams, null) as number | null,
     });
   }
   return { date: typeof raw.date === "string" ? raw.date : "", batches: [...byBatch.values()] };
+}
+
+/** An uploaded photo (the app's own uploads, or https), else none. */
+function photoOf(raw: unknown): Photo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { url, name } = raw as Record<string, unknown>;
+  if (typeof url !== "string" || !/^(https:\/\/|\/api\/uploads\/)/.test(url) || url.length > 2000) return null;
+  return { url, name: typeof name === "string" ? name.slice(0, 200) : "" };
 }
 
 /** A batch's answers on the day, or a fine day (nothing died, nothing to say) when it wasn't named. */
@@ -62,7 +89,9 @@ export function answersFor(day: Pick<FarmDayInput, "batches">, batchId: string):
       deaths: 0,
       culls: 0,
       cockDeaths: 0,
+      signs: [],
       notes: "",
+      photo: null,
       eggs: null,
       avgWeightGrams: null,
     }
