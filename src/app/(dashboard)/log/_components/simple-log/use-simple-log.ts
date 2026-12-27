@@ -9,6 +9,7 @@ import { type AuthError } from "@/lib/auth/client";
 import type { BatchView } from "@/lib/batches/service";
 import type { HealthView } from "@/lib/health/service";
 import { useWaiting } from "@/components/offline/on-this-phone";
+import { useBatchesOnPhone } from "@/components/offline/use-batches-on-phone";
 import { LOGS } from "@/lib/logs/offline";
 import { type BagMark } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
@@ -29,8 +30,18 @@ export type SimpleLogProps = {
 };
 
 /** The simple log's answers so far, the step it's on, and the logs waiting on this phone. */
-export function useSimpleLog({ batches, logged, marks, feeds, health = [], stock = [], today }: SimpleLogProps) {
+export function useSimpleLog({
+  batches: fromServer,
+  logged,
+  marks,
+  feeds,
+  health = [],
+  stock = [],
+  today,
+}: SimpleLogProps) {
   const router = useRouter();
+  // Batches placed on this phone with no signal can be logged at once, the log waiting behind them.
+  const batches = useBatchesOnPhone(fromServer, today);
   const { batch: chosen } = useWorkspace();
   const first = batches.find((b) => b.id === chosen?.id) ?? (batches.length === 1 ? batches[0] : undefined);
   const [batchId, setBatchId] = React.useState(first?.id ?? "");

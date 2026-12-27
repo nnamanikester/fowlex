@@ -159,6 +159,8 @@ export function OutboxIndicator({ owner = false }: { owner?: boolean }) {
                   owner={owner}
                   onRetry={(body, version) => retry(f.requestId, body, version)}
                   onDismiss={() => dismiss(f.requestId)}
+                  waiting={waitingOn(f.requestId, queued)}
+                  onThrowAway={() => dismiss(f.requestId, { withWaiting: true })}
                 />
               ),
             )}

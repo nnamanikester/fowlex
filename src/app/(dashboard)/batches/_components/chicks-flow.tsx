@@ -30,6 +30,8 @@ import { useFarmChoice } from "@/components/farm-choice";
 import { HelpLink } from "@/components/help/help-link";
 import { Input } from "@/components/ui/input";
 import { type AuthError } from "@/lib/auth/client";
+import { BATCHES, batchOnPhone } from "@/lib/batches/on-phone";
+import { newObjectId } from "@/lib/offline/object-id";
 import { queuedOf, refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
 import { BATCH_TYPE_LABELS, type BatchInput, type BatchType, BREEDS, LAYER_BREEDS } from "@/lib/batches/rules";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
@@ -122,6 +124,8 @@ export function ChicksFlow({
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [warnings, setWarnings] = React.useState<PlacementWarning[] | null>(null);
   const [requestId] = React.useState(newRequestId);
+  // Its id made here, so what uses it (the day's log) can be saved on the phone after it with no signal.
+  const [phoneId] = React.useState(newObjectId);
 
   const chosen = hatcheries.find((h) => h.id === hatcheryId);
   const hatcheryWords = chosen?.name ?? hatcheryName.trim();
@@ -195,6 +199,7 @@ export function ChicksFlow({
   };
 
   const body = (confirm: boolean) => ({
+    id: phoneId,
     ...(book && { booking: true }),
     type: type ?? "broiler",
     houseId,
@@ -245,9 +250,15 @@ export function ChicksFlow({
       });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
       if (sent.queued) {
-        toast.success(
-          `${n(count)} chicks in ${house?.name ?? "the house"} are saved on this phone. They're sent when the signal is back.`,
+        const message = `${n(count)} chicks in ${house?.name ?? "the house"} are saved on this phone. They send by themselves when you're online.`;
+        // Placed with no signal: usable at once (the day's log), as a batch waiting on this phone.
+        const waiting = batchOnPhone(
+          { requestId, url: BATCHES, body: body(false), label: message, savedAt: new Date().toISOString() },
+          houses.map((h) => ({ id: h.id, name: h.name })),
+          today,
         );
+        if (onSaved) return onSaved(waiting, message);
+        toast.success(message);
         refreshWhenOnline(router);
         return onClose();
       }
