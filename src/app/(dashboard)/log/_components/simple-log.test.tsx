@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LogScreens } from "./log-screens";
@@ -824,7 +824,8 @@ describe("the simple log", () => {
 });
 
 describe("the daily log screen", () => {
-  const props = { batches: [batch()], recent: [], logged: [], today: TODAY };
+  // The form needs only the batches; the rest fills in as it arrives (17.4).
+  const props = { batches: [batch()], today: TODAY };
 
   it("opens everyone on the simple log, with no switch to remember", () => {
     for (const role of ["staff", "owner"] as const) {
@@ -845,5 +846,28 @@ describe("the daily log screen", () => {
     // Not remembered: the next visit opens on the simple log again.
     wrap(<LogScreens {...props} />);
     expect(heading("Which days are you logging?")).toBeTruthy();
+  });
+
+  it("can be filled in while the health record and stock are still on their way", async () => {
+    const never = new Promise<never>(() => {});
+    wrap(<LogScreens {...props} later={{ logs: never, health: never, stock: never }} />);
+    expect(heading("Which days are you logging?")).toBeTruthy();
+    pick();
+    expect(screen.queryByText("Today is already logged.")).toBeNull();
+  });
+
+  it("fills in what's logged already once it arrives", async () => {
+    let settle!: (v: {
+      recent: never[];
+      marks: never[];
+      logged: { batchId: string; date: string; endDate: null }[];
+    }) => void;
+    const logs = new Promise<Parameters<typeof settle>[0]>((resolve) => (settle = resolve));
+    wrap(<LogScreens {...props} later={{ logs, health: [], stock: { feeds: [], stock: [] } }} />);
+    await act(async () =>
+      settle({ recent: [], marks: [], logged: [{ batchId: batch().id, date: TODAY, endDate: null }] }),
+    );
+    pick();
+    expect(screen.getByText("Today is already logged.")).toBeTruthy();
   });
 });
