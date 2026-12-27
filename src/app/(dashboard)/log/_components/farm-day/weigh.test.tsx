@@ -26,11 +26,6 @@ const batchOf = (n: number, placedOn = "2026-11-20", type: "broiler" | "layer" =
   breeder: false,
   placedOn,
 });
-const BATCHES = [1, 2, 3].map(batchOf);
-const STORE = [
-  { id: "c".repeat(24), name: "Charcoal", unit: "bag", category: "fuel" },
-  { id: "s".repeat(24), name: "Starter feed", unit: "bag", category: "feed" },
-];
 
 let posted: Record<string, unknown>[] = [];
 beforeEach(() => {
