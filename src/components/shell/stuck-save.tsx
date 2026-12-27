@@ -10,6 +10,7 @@ import { canReopen, reopenStuck } from "@/components/flow/reopen";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { Stuck } from "@/lib/offline/outbox";
 import { refusalOf } from "@/lib/offline/refusals";
+import { LogConflict, savedOf } from "./log-conflict";
 
 /**
  * A save the server said no to, in plain words (docs/offline.md, "When the server says no"), with
@@ -31,6 +32,8 @@ export function StuckSave({
 }) {
   const refusal = refusalOf(stuck, { owner });
   const [busy, setBusy] = React.useState(false);
+  // A day logged on another phone too: both, to keep one or add them together.
+  if (stuck.code === "already_logged" && savedOf(stuck)) return <LogConflict stuck={stuck} />;
   const keepMine = async () => {
     setBusy(true);
     try {
