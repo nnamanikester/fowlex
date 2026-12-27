@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithQueries as render } from "@/test/query-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TreasuryBoard } from "./treasury-board";

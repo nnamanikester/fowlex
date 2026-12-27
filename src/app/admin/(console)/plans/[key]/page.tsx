@@ -22,6 +22,7 @@ export default function PlanPage({ params }: PageProps<"/admin/plans/[key]">) {
 
 async function Plan({ params }: Pick<PageProps<"/admin/plans/[key]">, "params">) {
   await connection();
-  const [admin, { key }] = await Promise.all([requireAdminPage(), params]);
+  const admin = await requireAdminPage();
+  const { key } = await params;
   return <PlanRecord planKey={key} canEdit={canAdmin(admin.role, "plans.edit")} />;
 }

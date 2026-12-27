@@ -3,14 +3,13 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 
-import { AuthenticatorPanel, NamePanel, PasswordPanel } from "./_components/staff-account";
-import { StaffPasskeys } from "./_components/staff-passkeys";
+import { DevicesPart, SignInPart } from "./_components/account-parts";
+import { NamePanel, PasswordPanel } from "./_components/staff-account";
 import { PageHeader } from "@/components/kit/page-header";
+import { Part } from "@/components/kit/part";
+import { ListCardSkeleton } from "@/components/kit/skeletons";
 import { requireAdminPage } from "@/lib/admin/guard";
-import { staffSecurity } from "@/lib/admin/passkeys";
-import { adminDevicesOf } from "@/lib/admin/devices";
 import { ADMIN_COOKIE, verifyAdminSession } from "@/lib/admin/session";
-import { DevicesPanel } from "@/components/two-step/devices-panel";
 
 export const metadata: Metadata = { title: "My account" };
 
@@ -34,18 +33,16 @@ async function Account() {
   await connection();
   const admin = await requireAdminPage();
   const claims = await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value);
-  const [security, devices] = await Promise.all([staffSecurity(admin), adminDevicesOf(admin.id, claims?.sessionId)]);
   return (
     <div className="space-y-6">
       <NamePanel name={admin.name} />
       <PasswordPanel />
-      <StaffPasskeys data={security} />
-      <AuthenticatorPanel on={security.authenticator} recoveryCodesLeft={security.recoveryCodesLeft} />
-      <DevicesPanel
-        devices={devices}
-        base="/api/me/devices"
-        description="Every browser signed in to the console as you."
-      />
+      <Part fallback={<ListCardSkeleton rows={3} />} label="How you sign in">
+        <SignInPart admin={admin} />
+      </Part>
+      <Part fallback={<ListCardSkeleton rows={2} />} label="Your devices">
+        <DevicesPart admin={admin} sessionId={claims?.sessionId} />
+      </Part>
     </div>
   );
 }
