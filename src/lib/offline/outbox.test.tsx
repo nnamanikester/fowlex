@@ -227,6 +227,7 @@ describe("whose saves these are", () => {
           "x-fowlex-farm": "farm-1",
           "x-fowlex-saved-by": "acc-ada",
           "x-fowlex-saved-in": "biz-1",
+          "x-fowlex-request": "req-ada-0001",
         },
         body: { amountKobo: 100, requestId: "req-ada-0001" },
       },

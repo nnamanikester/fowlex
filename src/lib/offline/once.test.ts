@@ -131,10 +131,18 @@ describe("a change or removal sent twice", () => {
     expect(kept!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000);
   });
 
-  it("just runs a read, an add, or a change with no request id (or a bad one)", async () => {
+  it("takes a step (approve, deliver, close) sent twice once", async () => {
+    const run = vi.fn(async () => new Response(null, { status: 204 }));
+    await changedOnce(send("POST", "/x", {}, "post-0001-abcd"), run);
+    const again = await changedOnce(send("POST", "/x", {}, "post-0001-abcd"), run);
+    expect(run).toHaveBeenCalledOnce();
+    expect(await again.json()).toEqual({ repeated: true });
+  });
+
+  it("just runs a read, or a save with no request id (or a bad one)", async () => {
     const run = vi.fn(async () => new Response(null, { status: 204 }));
     await changedOnce(null, run);
-    await changedOnce(send("POST", "/x", {}, "post-0001-abcd"), run);
+    await changedOnce(new Request("https://app.fowlex.com/x", { headers: { [REQUEST_HEADER]: "get-0001-abcd" } }), run);
     await changedOnce(send("PATCH", "/x", {}), run);
     await changedOnce(send("PATCH", "/x", {}, "bad id"), run);
     expect(run).toHaveBeenCalledTimes(4);

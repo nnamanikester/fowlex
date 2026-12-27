@@ -18,9 +18,7 @@ import type { FarmAccess } from "@/lib/farms/view";
 import type { TeamChoice } from "@/lib/onboarding/rules";
 import type { Team } from "@/lib/users/service";
 import { useBusinessName } from "@/lib/workspace";
-import { useOnline } from "@/lib/offline/online";
-
-const INVITE_NEEDS_SIGNAL = "Needs a signal. An invite reaches someone else at once, so it goes with a signal.";
+import { WHY } from "@/lib/offline/online-only";
 
 type TeamRole = Team["users"][number]["role"];
 type Member = Team["users"][number];
@@ -43,7 +41,6 @@ export function TeamManager({ team }: { team: Team }) {
   const businessName = useBusinessName();
   const [inviting, setInviting] = React.useState(false);
   // An invite reaches someone else at once: it waits for a signal (docs/offline.md).
-  const online = useOnline();
   const [turningOff, setTurningOff] = React.useState<Member | null>(null);
   const [placing, setPlacing] = React.useState<Member | null>(null);
   // With one farm there's nothing to choose: everyone works on it (and on the next one).
@@ -69,12 +66,7 @@ export function TeamManager({ team }: { team: Team }) {
             : "Everyone who can sign in, and the farms each works on."
         }
         actions={
-          <Button
-            size="sm"
-            disabled={!online}
-            reason={online ? undefined : INVITE_NEEDS_SIGNAL}
-            onClick={() => setInviting(true)}
-          >
+          <Button size="sm" needsSignal={WHY.reach} onClick={() => setInviting(true)}>
             <UserPlus /> Invite someone
           </Button>
         }
