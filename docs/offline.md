@@ -102,8 +102,8 @@ in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it'
   install nudge says why it matters ("keeps working with no signal", and on an iPhone, "what you save
   with no signal is kept safely only from the home screen").
 - **A nearly full phone is told** before a save can't be kept: over 90% used, or under 20 MB left
-  (`nearlyFull`), said once a visit and again as saves wait ("This phone is nearly full. Free some
-  space so Fowlex can keep saving what you record with no signal.").
+  (`nearlyFull`), said once a visit and again as saves wait ("This phone is nearly full", then "Free
+  some space so Fowlex can keep saving what you record with no signal.").
 - **Snapshots are capped** (300 a store, the oldest dropped first) and never touch what's waiting to send.
 - **A long queue sends in order**: 200 saves go oldest first, one at a time, each once; a week of logs
   sends without a conflict it shouldn't have (`src/lib/offline/phones.test.tsx`).
