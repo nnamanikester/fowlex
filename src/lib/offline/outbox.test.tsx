@@ -132,7 +132,7 @@ describe("useOutbox", () => {
     });
     await act(() => flushOutbox());
     await waitFor(() => expect(result.current.queued).toEqual([]));
-    expect(result.current.failed).toEqual([{ ...kept(1), message: "B-2026-01 is closed." }]);
+    expect(result.current.failed).toEqual([{ ...kept(1), message: "B-2026-01 is closed.", code: "closed" }]);
     act(() => result.current.dismiss(item(1).requestId));
     expect(result.current.failed).toEqual([]);
   });

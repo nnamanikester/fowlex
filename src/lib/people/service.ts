@@ -14,6 +14,7 @@ import { normalisePhone } from "@/lib/suppliers/rules";
 import { BatchModel } from "@/models/batch";
 import { EmployeeModel } from "@/models/employee";
 import { UserModel } from "@/models/user";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type EmployeeView = Omit<EmployeeInput, "bank"> & {
   id: string;
@@ -170,12 +171,24 @@ async function assertBatches(businessId: string, ids: string[]) {
 }
 
 /** Adds someone who works on the farm; their bank account is checked with the bank first. */
+/** `id`, made on the phone for someone added with no signal, becomes theirs: sent again, the same person. */
 export async function createEmployee(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
-  const values = clean(input, today);
   await connectDb();
+  const _id = clientId(input);
+  const earlier = _id ? await EmployeeModel.findOne({ _id, businessId: actor.businessId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc, await loginsOf(actor.businessId));
+  const values = clean(input, today);
   await assertBatches(actor.businessId, values.batchIds);
   const bank = await checkedBank(values.bank);
-  const doc = await EmployeeModel.create({ ...values, bank, businessId: actor.businessId, createdBy: actor.id });
+  const doc = await EmployeeModel.create({
+    ...(_id && { _id }),
+    ...values,
+    bank,
+    businessId: actor.businessId,
+    createdBy: actor.id,
+  }).catch((error: unknown) => {
+    throw isIdClash(error) ? idTaken() : error;
+  });
   return view(doc.toObject() as unknown as Doc, await loginsOf(actor.businessId));
 }
 

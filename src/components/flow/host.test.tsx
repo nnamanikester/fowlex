@@ -137,21 +137,6 @@ describe("adding a customer inside the flow that needs one", () => {
     expect(screen.getByRole("button", { name: "Add “Customer” as a new customer" })).toBeTruthy();
   });
 
-  it("says plainly when there's no signal to add one, and keeps the flow where it is", async () => {
-    contract([]);
-    tap(/^Add a new customer/);
-    fireEvent.change(screen.getByLabelText("The customer's name"), { target: { value: "Mama Ngozi" } });
-    tap(/^Next/);
-    offline = true;
-    tap("Add Mama Ngozi");
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe(
-        "Adding a customer needs a signal. Try again when you're back online.",
-      ),
-    );
-    expect(heading("Mama Ngozi's phone number?")).toBeTruthy();
-  });
-
   it("isn't offered to a role that can't save a customer, or outside the dashboard", () => {
     contract(many(2), ["supplier.write"]);
     expect(screen.queryByRole("button", { name: /^Add a new customer/ })).toBeNull();

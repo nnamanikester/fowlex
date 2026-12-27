@@ -94,6 +94,9 @@ describe("HousesManager", () => {
           ventilation: "open-sided",
           status: "active",
           notes: "",
+          // Made on the phone, so a resend (or an add with no signal) is the same one.
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          requestId: expect.any(String),
         },
       },
     ]);

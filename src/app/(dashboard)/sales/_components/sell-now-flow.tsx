@@ -60,7 +60,7 @@ const WORDS: Record<PaidBy, string> = {
   later: "to be paid later",
 };
 
-const NO_CUSTOMERS: { id: string; name: string }[] = [];
+const NO_CUSTOMERS: { id: string; name: string; queued?: string }[] = [];
 
 /**
  * Sell now, one question a screen (docs/flows.md, "Selling"): what (birds, eggs or chicks, asked
@@ -90,7 +90,7 @@ export function SellNowFlow({
   /** Day-old chicks hatched on the farm, in stock to sell. */
   chicks?: number;
   /** Saved customers, to sell to by name. */
-  customers?: { id: string; name: string }[];
+  customers?: { id: string; name: string; queued?: string }[];
   today: string;
   simulated: boolean;
   onClose: () => void;
@@ -312,7 +312,11 @@ export function SellNowFlow({
     setTried(true);
     if (blocker.confirm || !paidBy || !goods) return;
     // A transfer needs the bank's account details, so it waits for a signal; cash and later don't.
-    if (paidBy === "transfer" && typeof navigator !== "undefined" && navigator.onLine === false) {
+    // A buyer added here with no signal isn't on Fowlex yet either: a transfer waits for them too.
+    if (
+      paidBy === "transfer" &&
+      (customer?.queued || (typeof navigator !== "undefined" && navigator.onLine === false))
+    ) {
       setFailure({
         status: 0,
         code: "offline",
@@ -342,7 +346,12 @@ export function SellNowFlow({
           ...(discountKobo ? { discountKobo } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         },
-        { requestId, label: `Sold ${selling}${paidBy === "cash" ? ", paid in cash" : ", to be paid"}` },
+        {
+          requestId,
+          label: `Sold ${selling}${paidBy === "cash" ? ", paid in cash" : ", to be paid"}`,
+          // A buyer added here with no signal goes first; the sale waits for them.
+          after: [customer?.queued && { requestId: customer.queued, field: "customerId" }],
+        },
       );
       keep(WHO, who);
       keep(HOW, paidBy);
@@ -621,7 +630,7 @@ export function SellNowFlow({
             add={{
               kind: "customer",
               onAdded: (c) => {
-                keepAdded({ id: c.id, name: c.name });
+                keepAdded({ id: c.id, name: c.name, queued: c.queued });
                 setWho(c.id);
                 // New: no contract to price by.
                 setContracts((all) => ({ ...all, [c.id]: null }));

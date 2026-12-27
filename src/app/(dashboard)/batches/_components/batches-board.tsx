@@ -72,7 +72,13 @@ export function BatchesBoard({
   const booking = canWrite && params.get("book") === "1";
   const pickingUp = canWrite ? batches.find((b) => b.id === params.get("pickup")) : undefined;
 
-  const go = (query: string) => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  // Which sheet is open lives in the address. With no signal, the address changes in place: asking
+  // the server for the page would fail and lose it (closing chicks saved on the phone, say).
+  const go = (query: string) => {
+    const to = query ? `${pathname}?${query}` : pathname;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) window.history.replaceState(null, "", to);
+    else router.replace(to, { scroll: false });
+  };
   const [full, setFull] = React.useState<Partial<BatchInput> | null>(null);
   // The latest batch: new chicks start from its kind, hatchery, price, breed and targets.
   const last = [...batches].sort((a, b) => b.placedOn.localeCompare(a.placedOn))[0] ?? null;

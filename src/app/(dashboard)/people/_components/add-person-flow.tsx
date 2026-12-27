@@ -17,11 +17,13 @@ import { Field } from "@/components/auth";
 import { BankAccountField, type BankState } from "@/components/bank-account-field";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
 import { ADD_STEPS, type AddStep, addSentence, USUAL_JOBS } from "@/lib/people/flow";
 import { type EmployeeInput, PAY_TYPES, type PayType, PER, validateEmployee } from "@/lib/people/rules";
 import { type BankAccount, formatPhone, normalisePhone } from "@/lib/suppliers/rules";
-import type { Prefill } from "@/components/flow/frame";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import type { EmployeeView } from "@/lib/people/service";
 import { cn } from "@/lib/utils";
 
@@ -74,8 +76,12 @@ export function AddPersonFlow({
   /** Added in the middle of something else: their name, job and pay; the phone is "More detail". */
   quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string, id?: string, person?: EmployeeView) => void;
+  /** `id` to open their page; `person` the one saved, or kept on the phone with no signal (`queued`). */
+  onSaved: (message: string, id?: string, person?: EmployeeView & Queued) => void;
 }) {
+  // One id and one request for this person: sent again (back online, a second tap), they're one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [v, setV] = React.useState<EmployeeInput>({
     name: typeof prefill.name === "string" ? prefill.name : "",
     job: "",
@@ -141,10 +147,35 @@ export function AddPersonFlow({
       setDetail(true);
       return;
     }
+    // A bank account is checked with the bank: that needs a signal, so it waits for their page.
+    if (v.bank && typeof navigator !== "undefined" && navigator.onLine === false) {
+      setFailure({
+        status: 0,
+        code: "network",
+        message:
+          "A bank account is checked with the bank, so it needs a signal. Save without it and add it on their page later.",
+      });
+      setDetail(true);
+      return;
+    }
     setBusy(true);
     try {
-      const saved = await apiRequest<EmployeeView>("/api/employees", "POST", v);
-      onSaved(`${name} added.`, saved?.id, saved);
+      // With no signal they're kept on the phone under the id made here, so whatever asked for them
+      // can use them now and be kept after (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<EmployeeView>(
+        "/api/employees",
+        { ...v, id },
+        { requestId, label: `New person: ${name}`, adds: { kind: "person", name } },
+      );
+      if (sent.queued) {
+        const kept = { ...v, id, version: 0, status: "active", leftOn: null, bank: null, queued: requestId };
+        return onSaved(
+          `${name} is saved on this phone. They're sent when the signal is back.`,
+          undefined,
+          kept as unknown as EmployeeView & Queued,
+        );
+      }
+      onSaved(`${name} added.`, sent.result.id, sent.result);
     } catch (e) {
       const problem = asProblem(e);
       // A field asked on its own screen goes back there; the others open "More detail".

@@ -23,7 +23,9 @@ Spending money and they aren't on the list? On **Who was paid?** (or **Who did y
 
 The **Analytics** view shows **Owed to suppliers**, your biggest suppliers and how prices are moving.
 
-> **Tip:** Only owners send money through Paystack. Anyone else can record a purchase as owed for an owner to pay.`,
+> **Tip:** Only owners send money through Paystack. Anyone else can record a purchase as owed for an owner to pay.
+
+**No signal?** A supplier you add while spending is kept on the phone with the spending, and both send by themselves when the signal is back, the supplier first. Paying through Paystack waits for a signal.`,
   keywords: ["suppliers", "vendors", "feed mill", "hatchery", "vet", "owe", "pay", "money", "transfer", "cash"],
   pages: ["/suppliers", "sheet:supplier"],
   roles: ["owner", "manager", "finance"],
