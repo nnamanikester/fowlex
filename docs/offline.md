@@ -113,6 +113,31 @@ and email changes) and reaching someone else (invites) can't wait on a phone. Su
 in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it's calmly disabled, says
 "Needs a signal" and why, and offers what can be saved instead ("Save it as owed").
 
+## Settings, account and help (18.12)
+
+Used rarely, but they shouldn't break in a field.
+
+- **Changed offline**: business settings, a farm's name, state and address, a house (from the version
+  it opened at), an expense category, the price list and the order page, your name and phone, and
+  your notification choices. Each saves through `changeOrKeep` (`src/lib/offline/change.ts`): sent at
+  once with a signal; with none, kept on the phone ("Saved on this phone. It sends by itself when
+  you're online.") and shown as changed meanwhile.
+- **The price list is sold at before it sends.** A price list waiting on this phone is what Sell now
+  prices at (`waitingPrices`, `src/lib/shop/on-phone.ts`), and what forms choose from takes it at
+  once (`keepPricesOnPhone`).
+- **Still with a signal**: adding a farm or an expense category, closing or opening a farm, and your
+  photo (it goes up as the image itself, not as a save's file) say so or wait; the email, the
+  password, two-step, passkeys, devices and invites need a signal and say "Needs a signal".
+- **Help, kept for reading.** The guides' list is kept on the phone as it lands (`help.guides`), so
+  the help centre opens and searches with no signal, saying "As of"; the same search
+  (`src/lib/help/search.ts`) runs over it. Once a day every guide's page is kept by the service
+  worker, and a guide's pictures with it (`/api/help/images/…` and `/help/shots/…` are kept once
+  fetched, cache first).
+- **A message to Fowlex** waits on the phone like any other save (a screenshot needs a signal, and
+  says so). It lands once however often it's sent (`clientRequestId` on `SupportRequest`), and only
+  the first copy counts against the hourly limit.
+- **Billing** opens as the page last kept on the phone; paying and changing the plan need a signal.
+
 ## Signing out
 
 The pages kept by the service worker and every snapshot on the phone go (`forgetOfflinePages`). With

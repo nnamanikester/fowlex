@@ -22,6 +22,7 @@ import {
   type SupportTopic,
   SupportRequestModel,
 } from "@/models/support-request";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 /** How many messages one person may send in an hour: plenty to ask, too few to flood the inbox. */
 export const SUPPORT_PER_HOUR = 5;
@@ -151,6 +152,12 @@ function asker(user: Pick<CurrentUser, "role">) {
   if (user.role === "customer") throw new HttpError(403, "forbidden", "Your role can't do this.");
 }
 
+/** The message a phone's outbox already sent with this request id (null: none, or no request id). */
+export async function sentSupportRequest(user: CurrentUser, requestId: string | null): Promise<MyThread | null> {
+  const doc = await sentBefore(SupportRequestModel, { businessId: user.businessId }, requestId);
+  return doc ? myThread(doc as unknown as Stored) : null;
+}
+
 /**
  * Sends a question to Fowlex's support inbox (the console's Support page), with the account, the
  * business, the role, the plan, the page they were on, the app's version and their browser
@@ -174,6 +181,10 @@ export async function sendSupportRequest(
   const page = pageOf(input.page);
 
   await connectDb();
+  // Sent from a phone's outbox again (the answer was lost): the message it already made.
+  const requestId = requestIdOf(input.requestId);
+  const earlier = await sentSupportRequest(user, requestId);
+  if (earlier) return earlier;
   const accountId = new Types.ObjectId(user.accountId);
   const recent = await SupportRequestModel.countDocuments({
     businessId: user.businessId,
@@ -209,7 +220,14 @@ export async function sendSupportRequest(
     // Fowlex's turn from now: the reply timer runs from here (src/lib/help/sla.ts).
     awaitingSince: new Date(),
     personSeenAt: new Date(),
+    clientRequestId: requestId,
+  }).catch(async (error) => {
+    // Sent twice at once: the other copy made it.
+    const other = (error as { code?: number }).code === 11000 ? await sentSupportRequest(user, requestId) : null;
+    if (other) return null;
+    throw error;
   });
+  if (!made) return (await sentSupportRequest(user, requestId))!;
 
   // The receipt and the inbox's note never stop the message itself: it's saved, and the console has it.
   const contacts = await supportContacts();
