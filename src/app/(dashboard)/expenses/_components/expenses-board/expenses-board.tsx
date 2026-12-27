@@ -16,6 +16,7 @@ import { Analytics } from "./analytics";
 import { ApprovalQueue } from "./approval-queue";
 import { ExpenseTable } from "./expense-table";
 import { type SpendProps, useSpending } from "./use-spending";
+import { WaitingExpenses } from "./waiting-expenses";
 
 /**
  * Expenses: first what the farm spends (against the period before, what's owed and waiting, this
@@ -76,6 +77,9 @@ export function ExpensesBoard({
       {props.canApprove && waiting.length > 0 && (
         <ApprovalQueue expenses={waiting} categories={categories} onReview={show} />
       )}
+
+      {/* Spent on this phone with no signal: shown on either view until it's sent. */}
+      <WaitingExpenses />
 
       {view === "analytics" ? (
         <Analytics

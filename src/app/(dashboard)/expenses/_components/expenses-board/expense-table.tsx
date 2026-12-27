@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
 import { day, n } from "./helpers";
-import { WaitingExpenses } from "./waiting-expenses";
 import { type SpendProps } from "./use-spending";
 
 const SHOW = [
@@ -197,7 +196,6 @@ export function ExpenseTable({
   const usedCategories = categories.filter((c) => list.used.categories.includes(c.key));
   return (
     <div className={cn("space-y-3", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
-      <WaitingExpenses />
       <DataTable
         label="Expenses"
         rows={expenses}
