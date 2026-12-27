@@ -167,7 +167,8 @@ its banners are gone; the header counts what's waiting and the done screen says 
   server's clock or over 30 days old isn't trusted, and it's now.
 - **Paying through Paystack needs a signal.** Offline, Pay now with Paystack is disabled and says
   "Needs a signal. Choose Still owed now, and pay once you're back online."; the expense is saved as
-  owed and paid from its sheet once online.
+  owed and paid from its sheet once online. There, Pay with Paystack is wrapped in `NeedsSignal`: it
+  stays owed, or can be marked paid if it was paid another way.
 - **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
   opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
   too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.

@@ -3,6 +3,7 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ExpenseSheet } from "./_components/expense-sheet";
 import { MarkPaidSheet } from "./_components/expense-sheet/mark-paid-sheet";
 import { ApprovalQueue } from "./_components/expenses-board/approval-queue";
 import { WaitingExpenses } from "./_components/expenses-board/waiting-expenses";
@@ -279,5 +280,35 @@ describe("spending with no signal", () => {
     );
     const [kept] = (await keptFor(ADA)).queued;
     expect(kept).toMatchObject({ url: "/api/recurring/r1", method: "PATCH", body: { active: false } });
+  });
+
+  it("leaves an owed expense owed: paying it through Paystack needs a signal", () => {
+    const owed = {
+      ...expense,
+      approval: "approved",
+      farmId: null,
+      lines: [],
+      payeeName: "Okada rider",
+      payeeBank: { bankName: "GTBank", accountName: "OKADA RIDER", accountNumber: "0123456781", bankCode: "058" },
+      supplierId: null,
+      date: TODAY,
+      createdAt: `${TODAY}T09:00:00.000Z`,
+    } as unknown as ExpenseView;
+    wrap(
+      <ExpenseSheet
+        expense={owed}
+        categories={DEFAULT_CATEGORIES}
+        suppliers={[]}
+        items={[]}
+        batches={[]}
+        canWrite
+        canPay
+        onClose={vi.fn()}
+      />,
+    );
+    const pay = screen.getByRole("button", { name: /with Paystack/ });
+    expect((pay as HTMLButtonElement).disabled).toBe(true);
+    expect(pay.parentElement?.textContent).toContain("Needs a signal. It stays owed");
+    expect(screen.getByRole("button", { name: /Paid outside Fowlex|Mark as paid|Mark paid/ })).toBeTruthy();
   });
 });

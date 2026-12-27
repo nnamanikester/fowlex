@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Field, FormAlert } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
+import { NeedsSignal } from "@/components/offline/needs-signal";
 import { ServerPager } from "@/components/tables/server-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -175,9 +176,14 @@ export function ExpenseSheet({
                 </div>
               )}
               {online && canPay && owed && approved && (supplier?.bank || current.payeeBank) && (
-                <Button size="lg" fullWidth onClick={() => setPaying(true)}>
-                  <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
-                </Button>
+                // Real money can't wait on a phone: it stays owed, paid once back online.
+                <NeedsSignal reason="It stays owed: pay it once you're back online, or mark it paid if you paid another way.">
+                  {(disabled) => (
+                    <Button size="lg" fullWidth disabled={disabled} onClick={() => setPaying(true)}>
+                      <Send /> Pay {formatNaira(current.amountKobo)} with Paystack
+                    </Button>
+                  )}
+                </NeedsSignal>
               )}
               {canWrite && owed && (
                 <Button
