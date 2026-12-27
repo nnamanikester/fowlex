@@ -16,17 +16,6 @@ const MAX_EXPORTS = 25;
 const REASONS = ["a catalog", "generated", "waiting for its split"] as const;
 
 const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
-  "src/app/(dashboard)/batches/[id]/_components/health-flow.tsx": "waiting for its split",
-  "src/app/(dashboard)/batches/_components/batch-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/expenses/_components/expense-sheet.tsx": "waiting for its split",
-  "src/app/(dashboard)/expenses/_components/spend-sheet.tsx": "waiting for its split",
-  "src/app/admin/(console)/operations/_components/operations-panels.tsx": "waiting for its split",
-  "src/app/admin/(console)/plans/_components/plan-editor.tsx": "waiting for its split",
-  "src/app/admin/(console)/subscriptions/_components/subscriptions-desk.tsx": "waiting for its split",
-  "src/app/admin/(console)/support/_components/ticket-view.tsx": "waiting for its split",
-  "src/app/admin/_components/admin-shell.tsx": "waiting for its split",
-  "src/components/tables/data-table.tsx": "waiting for its split",
-  "src/components/wallet/withdraw-section.tsx": "waiting for its split",
   "src/lib/onboarding/rules.ts": "a catalog",
 };
 
