@@ -12,6 +12,7 @@ import { alreadyLogged, check, clean, openBatch, overlapping } from "./checks";
 import { withFeed } from "./feed";
 import { logTotals } from "./totals";
 import { type Doc, type LogView, view } from "./views";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 /**
  * Records a batch's day. One log per batch per day: a second is refused with the existing log's id
@@ -25,9 +26,9 @@ export async function createLog(
   today = lagosToday(),
 ): Promise<{ log: LogView; created: boolean }> {
   await connectDb();
-  const id = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
+  const id = requestIdOf(requestId);
   if (id) {
-    const sent = await DailyLogModel.findOne({ farmId: actor.farmId, clientRequestId: id }).lean();
+    const sent = await sentBefore(DailyLogModel, { farmId: actor.farmId }, id);
     if (sent) return { log: view(sent as unknown as Doc), created: false };
   }
   const values = clean(input);
@@ -64,7 +65,7 @@ export async function createLog(
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     // Sent twice at once, or another phone logged the same day a moment earlier.
-    const sent = id ? await DailyLogModel.findOne({ farmId: actor.farmId, clientRequestId: id }).lean() : null;
+    const sent = await sentBefore(DailyLogModel, { farmId: actor.farmId }, id);
     if (sent) return { log: view(sent as unknown as Doc), created: false };
     const other = await overlapping(actor.farmId, batch._id, log.date, log.endDate);
     throw alreadyLogged(log, String(other?._id ?? ""));

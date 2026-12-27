@@ -16,6 +16,7 @@ import { BatchModel } from "@/models/batch";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export type MovementView = Movement & {
   batchId: string | null;
@@ -129,8 +130,8 @@ export async function recordMovement(
 ): Promise<MovementView | null> {
   await connectDb();
   // Sent again (a phone back online): the record it made the first time.
-  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
-  const earlier = rid ? await StockMovementModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  const rid = requestIdOf(input.requestId);
+  const earlier = await sentBefore(StockMovementModel, { farmId: actor.farmId }, rid);
   if (earlier) return view(earlier as unknown as Doc);
   const item = await loadItem(actor.farmId, input.itemId);
   const type = input.type;

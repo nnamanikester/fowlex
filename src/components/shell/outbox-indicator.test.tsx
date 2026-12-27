@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OutboxIndicator, sendingWords } from "./outbox-indicator";
 import { type Outgoing, setOutboxOwner } from "@/lib/offline/outbox";
+import { newPhone } from "@/test/outbox";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
@@ -26,8 +27,7 @@ const save = (n: number, label: string, who?: typeof ADA): Outgoing => ({
 const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
 
 beforeEach(() => {
-  setOutboxOwner(null);
-  window.localStorage.clear();
+  newPhone({ indexedDB: false });
   setOnline(false);
   vi.stubGlobal(
     "fetch",
@@ -106,7 +106,7 @@ describe("the header's outbox", () => {
     const [title, options] = toast.warning.mock.calls[0] as [string, { description: string }];
     expect(title).toBe("1 save on this phone wasn't sent");
     expect(options.description).toContain("Please record it again if it's yours: Spent ₦12,000 on diesel.");
-    expect(window.localStorage.getItem("fowlex_outbox")).toBe("[]");
+    expect(window.localStorage.getItem("fowlex_outbox")).toBeNull();
     // Nothing of it is sent, and the header has nothing waiting.
     setOnline(true);
     act(() => window.dispatchEvent(new Event("online")));

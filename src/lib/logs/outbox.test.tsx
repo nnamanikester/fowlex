@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Queued, useLogOutbox } from "./outbox";
 import { setOutboxOwner } from "@/lib/offline/outbox";
+import { newPhone } from "@/test/outbox";
 
 const item = (n: number): Queued => ({
   requestId: `req-000${n}-abcd`,
@@ -15,8 +16,7 @@ const answer = (status: number, body: unknown = {}) => new Response(JSON.stringi
 
 const OWNER = { accountId: "acc-1", businessId: "biz-1", farmId: "farm-1" };
 beforeEach(() => {
-  setOutboxOwner(null);
-  window.localStorage.clear();
+  newPhone({ indexedDB: false });
   setOutboxOwner(OWNER);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -96,9 +96,14 @@ describe("useLogOutbox", () => {
       throw new Error("QuotaExceededError");
     });
     expect(() => act(() => result.current.enqueue(item(2)))).not.toThrow();
+    // The phone wouldn't take it: it's kept for this visit all the same.
+    expect(result.current.queued).toHaveLength(2);
     set.mockRestore();
+    // An old outbox left broken on the phone is passed over.
     window.localStorage.setItem("fowlex_outbox", "not json");
+    await act(async () => setOutboxOwner(null));
+    await act(async () => setOutboxOwner(OWNER));
     await act(() => result.current.flush());
-    expect(result.current.queued).toEqual([]);
+    expect(result.current.queued).toHaveLength(2);
   });
 });

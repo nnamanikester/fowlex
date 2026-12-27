@@ -8,7 +8,8 @@ import { ChicksFlow } from "@/app/(dashboard)/batches/_components/chicks-flow";
 import { SpendFlow } from "@/app/(dashboard)/expenses/_components/spend-flow";
 import { OutboxIndicator } from "@/components/shell/outbox-indicator";
 import { DEFAULT_CATEGORIES } from "@/lib/expenses/categories";
-import { type Outgoing, flushOutbox, setOutboxOwner } from "@/lib/offline/outbox";
+import { flushOutbox, setOutboxOwner } from "@/lib/offline/outbox";
+import { keptFor, newPhone } from "@/test/outbox";
 import { WorkspaceProvider } from "@/lib/workspace";
 
 vi.mock("next/navigation", () => ({
@@ -31,15 +32,15 @@ const TODAY = "2026-12-26";
 const ADA = { accountId: "acc-ada", businessId: "biz-1", farmId: null };
 const PEN = "f".repeat(24);
 const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
-const queue = () => JSON.parse(window.localStorage.getItem("fowlex_outbox") ?? "[]") as Outgoing[];
+/** What's waiting on the phone for Ada. */
+const queue = async () => (await keptFor(ADA)).queued;
 
 let sent: { url: string; body: Record<string, unknown> }[] = [];
 let houses: "save" | "taken" = "save";
 beforeEach(() => {
   sent = [];
   houses = "save";
-  setOutboxOwner(null);
-  window.localStorage.clear();
+  newPhone({ indexedDB: false });
   setOnline(true);
   setOutboxOwner(ADA);
   vi.stubGlobal(
@@ -115,7 +116,7 @@ describe("an item added offline, used offline", () => {
     tap(/^Save/);
     expect(await screen.findByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
     expect(sent).toEqual([]);
-    const [item, spend] = queue();
+    const [item, spend] = await queue();
     expect(item).toMatchObject({ url: "/api/inventory/items", adds: { kind: "item", name: "Wood shavings" } });
     expect(spend).toMatchObject({
       url: "/api/expenses",
@@ -175,7 +176,7 @@ async function chicksOffline() {
 describe("a house added offline, used offline", () => {
   it("keeps the chicks and the house they went into, and sends them in order", async () => {
     await chicksOffline();
-    const [house, batch] = queue();
+    const [house, batch] = await queue();
     expect(house).toMatchObject({ url: "/api/houses", adds: { kind: "house", name: "Pen A" } });
     expect(batch).toMatchObject({
       url: "/api/batches",
@@ -194,7 +195,7 @@ describe("a house added offline, used offline", () => {
     setOnline(true);
     await act(() => flushOutbox());
     expect(sent.map((s) => s.url)).toEqual(["/api/houses"]);
-    expect(queue().map((q) => q.url)).toEqual(["/api/batches"]);
+    expect((await queue()).map((q) => q.url)).toEqual(["/api/batches"]);
 
     cleanup();
     render(<OutboxIndicator />);

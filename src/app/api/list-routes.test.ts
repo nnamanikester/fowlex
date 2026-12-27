@@ -71,6 +71,7 @@ const NOT_A_LIST: Record<string, string> = {
   houses: "The farm's own few houses.",
   "batches/chicks": "What adding a batch starts from: the houses and hatcheries, as the Batches page loads them.",
   "flows/[kind]": "What a flow opened from anywhere starts from, as its own page loads it.",
+  "offline/choices": CHOICES,
   billing: SUMMARY,
   "billing/invoices/[id]/pdf": FILE,
   "collections/[id]": ONE,

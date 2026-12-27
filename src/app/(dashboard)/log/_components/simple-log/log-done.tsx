@@ -31,7 +31,7 @@ export function LogDone({ m, done }: { m: SimpleLogModel; done: NonNullable<Simp
           <h2 className="font-display text-2xl font-bold text-fg-heading">
             {done.offline ? "Saved on this phone" : "Saved"}
           </h2>
-          {done.offline && <p className="text-fg-muted">There&apos;s no signal. It sends by itself when there is.</p>}
+          {done.offline && <p className="text-fg-muted">It sends by itself when you&apos;re online.</p>}
         </div>
         <ul className="space-y-1 text-left text-lg text-fg">
           {done.summary.map((line) => (
