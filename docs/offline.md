@@ -87,6 +87,24 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
+## Batches and houses (18.4)
+
+- **A batch made offline, used offline.** Chicks go in (or are booked) with the batch's id made on the
+  phone (`id`, taken by `createBatch` as its `_id`; sent again, the same batch). Until it lands it's
+  "New batch, House 2, placed today (number when it sends)" on the batches page (`batchesOnPhone`,
+  `onPhoneWords`, `src/lib/batches/on-phone.ts`): its code (B-2026-05) is the server's. The daily
+  log offers it at once (`useBatchesOnPhone`), its log waiting behind it (`after`); a flow that adds
+  a batch inside another gets it back the same way.
+- **The chicks' cost** is booked with the batch on the server, in the same request, so they land
+  together or not at all.
+- **Picking chicks up and closing a batch** save through the outbox with the batch's version, after
+  anything of the batch's still on the phone. Deaths and culls logged on this phone count towards
+  every bird being accounted for before it closes (`goneOnPhone`).
+- **What the server asks to check** (a house over its room, resting, an old date) comes back as a
+  refusal with its reasons and **Send it anyway** (`needs_confirmation`, sent again with `confirm`).
+- **The plan's room** (`active_batches`, `houses`) is checked by the server; refused, the batch says
+  so plainly ("The plan has no room for another.") and what waits on it is held, never lost.
+
 ## Customers, sales and orders (18.8)
 
 - **A customer added offline is used offline** (19.4): a sale or an order to them is saved behind them.
