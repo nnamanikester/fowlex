@@ -13,6 +13,7 @@ import { useCrumb } from "../../../../_components/crumb";
 import { FormAlert } from "@/components/auth";
 import { DetailLayout, Facts, readTab } from "@/components/kit/detail-layout";
 import { Panel } from "@/components/kit/panel";
+import { PartFailed } from "@/components/kit/part-error";
 import { DetailSkeleton } from "@/components/kit/skeletons";
 import { Timeline } from "@/components/kit/timeline";
 import { ServerPager } from "@/components/tables/server-pager";
@@ -20,7 +21,8 @@ import { pageIn, useAddress } from "@/components/tables/use-paged";
 import { Badge } from "@/components/ui/badge";
 import type { BusinessProfile, TimelineEntry } from "@/lib/admin/business-profile";
 import type { Paged } from "@/lib/paging";
-import { type AuthError, authRequest } from "@/lib/auth/client";
+import { asProblem } from "@/lib/auth/client";
+import { useConsolePart } from "@/lib/queries/admin";
 import { STATUS_LABELS } from "@/lib/billing/status";
 import { formatNaira } from "@/lib/money";
 
@@ -64,64 +66,36 @@ export function BusinessPage({
   const tab = readTab(BUSINESS_TABS, params.get("tab"));
   // The timeline a page at a time on its tab; the overview shows the latest.
   const timelinePage = tab === "timeline" ? pageIn(params, "timelinePage") : 1;
-  const [data, setData] = React.useState<BusinessData | null>(null);
-  const [billing, setBilling] = React.useState<BillingData | null>(null);
-  const [profile, setProfile] = React.useState<BusinessProfile | null>(null);
-  const [timeline, setTimeline] = React.useState<Paged<TimelineEntry> | null>(null);
-  const events = timeline?.rows ?? null;
-  const [visits, setVisits] = React.useState<Visit[]>([]);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
   const base = `/api/businesses/${businessId}`;
   const featuresPath = `${base}/features`;
   const timelinePath = timelinePage > 1 ? `${base}/timeline?page=${timelinePage}` : `${base}/timeline`;
+  // Each section by its own request (17.12): it shows as it lands, and fails on its own.
+  const features = useConsolePart<BusinessData>("business-features", featuresPath);
+  const billingQ = useConsolePart<BillingData>("business-billing", `${base}/billing`);
+  const profileQ = useConsolePart<BusinessProfile>("business-profile", `${base}/profile`);
+  const visitsQ = useConsolePart<{ visits: Visit[] }>("business-visits", `${base}/visit`);
+  const timelineQ = useConsolePart<Paged<TimelineEntry>>("business-timeline", timelinePath);
+  const data = features.data;
+  const billing = billingQ.data ?? null;
+  const profile = profileQ.data ?? null;
+  const timeline = timelineQ.data ?? null;
+  const events = timeline?.rows ?? null;
+  const visits = visitsQ.data?.visits ?? [];
   useCrumb(data?.business.name);
 
-  const reloadBilling = React.useCallback(async () => {
-    setBilling(await authRequest<BillingData>(`${base}/billing`, "GET"));
-  }, [base]);
-  const reloadProfile = React.useCallback(async () => {
-    setProfile(await authRequest<BusinessProfile>(`${base}/profile`, "GET"));
-  }, [base]);
-  const reloadVisits = React.useCallback(async () => {
-    setVisits((await authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")).visits);
-  }, [base]);
-  const reloadTimeline = React.useCallback(async () => {
-    setTimeline(await authRequest<Paged<TimelineEntry>>(timelinePath, "GET"));
-  }, [timelinePath]);
+  const reloadBilling = async () => void (await billingQ.refetch());
+  const reloadProfile = async () => void (await profileQ.refetch());
+  const reloadVisits = async () => void (await visitsQ.refetch());
   /** After a change: what it changed, and the timeline that now shows it. */
   const after = (fn: () => Promise<void>) => async () => {
-    await Promise.all([fn(), reloadTimeline().catch(() => undefined)]);
+    await Promise.all([fn(), timelineQ.refetch()]);
   };
+  /** A section whose own request failed: its note, in its place, the rest carrying on. */
+  const failed = (q: { error: unknown; refetch: () => unknown }, label: string) => (
+    <PartFailed error={q.error} retry={() => void q.refetch()} label={label} />
+  );
 
-  React.useEffect(() => {
-    let live = true;
-    authRequest<BusinessData>(featuresPath, "GET")
-      .then((result) => live && setData(result))
-      .catch((e) => live && setFailure(e as AuthError));
-    authRequest<BillingData>(`${base}/billing`, "GET")
-      .then((result) => live && setBilling(result))
-      .catch(() => {});
-    authRequest<BusinessProfile>(`${base}/profile`, "GET")
-      .then((result) => live && setProfile(result))
-      .catch(() => {});
-    authRequest<{ visits: Visit[] }>(`${base}/visit`, "GET")
-      .then((result) => live && setVisits(result.visits))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [base, featuresPath]);
-  React.useEffect(() => {
-    let live = true;
-    authRequest<Paged<TimelineEntry>>(timelinePath, "GET")
-      .then((result) => live && setTimeline(result))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [timelinePath]);
-
-  if (failure) return <FormAlert title={failure.message} />;
+  if (features.error) return <FormAlert title={asProblem(features.error).message} />;
   if (!data) return <DetailSkeleton />;
 
   const sub = billing?.subscription;
@@ -207,11 +181,7 @@ export function BusinessPage({
               deletionOpen={!!billing?.deletion && ["scheduled", "due", "paused"].includes(billing.deletion.status)}
               onChange={() =>
                 void after(async () => {
-                  await Promise.all([
-                    reloadProfile(),
-                    reloadBilling(),
-                    authRequest<BusinessData>(featuresPath, "GET").then(setData),
-                  ]);
+                  await Promise.all([reloadProfile(), reloadBilling(), features.refetch()]);
                 })()
               }
             />
@@ -219,7 +189,9 @@ export function BusinessPage({
         </>
       )}
       {tab === "billing" &&
-        (billing ? (
+        (billingQ.error ? (
+          failed(billingQ, "Billing")
+        ) : billing ? (
           <>
             <BillingSection
               path={base}
@@ -253,6 +225,7 @@ export function BusinessPage({
         ) : (
           <DetailSkeleton />
         ))}
+      {tab !== "billing" && tab !== "timeline" && profileQ.error && failed(profileQ, "Its profile")}
       {tab === "people" && profile && (
         <PeopleTab profile={profile} businessId={businessId} onChange={() => void after(reloadProfile)()} />
       )}
@@ -263,7 +236,7 @@ export function BusinessPage({
             path={featuresPath}
             canChange={canOverride}
             data={data}
-            onChange={after(async () => setData(await authRequest<BusinessData>(featuresPath, "GET")))}
+            onChange={after(async () => void (await features.refetch()))}
           />
         </>
       )}
@@ -278,7 +251,9 @@ export function BusinessPage({
       )}
       {tab === "timeline" && (
         <Panel label="Timeline" title="Everything that happened" description="Newest first. Lagos time.">
-          {timeline ? (
+          {timelineQ.error ? (
+            failed(timelineQ, "The timeline")
+          ) : timeline ? (
             <div className="space-y-4">
               <Timeline events={toEvents(timeline.rows)} empty="Nothing has happened here yet." />
               <ServerPager

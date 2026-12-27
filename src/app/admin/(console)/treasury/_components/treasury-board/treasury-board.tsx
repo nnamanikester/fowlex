@@ -3,8 +3,9 @@
 import * as React from "react";
 
 import { FormAlert } from "@/components/auth";
-import { PageHeader } from "@/components/kit";
-import { type AuthError, authRequest } from "@/lib/auth/client";
+import { PageHeader, PageSkeleton } from "@/components/kit";
+import { asProblem } from "@/lib/auth/client";
+import { useConsolePart } from "@/lib/queries/admin";
 import type { TreasuryView } from "@/lib/wallets/treasury";
 
 import { Board } from "./board";
@@ -16,25 +17,11 @@ import { Board } from "./board";
  * Change; and both ledgers. Every change opens its own sheet.
  */
 export function TreasuryBoard({ header }: { header?: React.ReactNode } = {}) {
-  const [view, setView] = React.useState<TreasuryView | null>(null);
-  const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const load = React.useCallback(async () => {
-    try {
-      setView(await authRequest<TreasuryView>("/api/treasury", "GET"));
-      setFailure(null);
-    } catch (e) {
-      setFailure(e as AuthError);
-    }
-  }, []);
-  React.useEffect(() => {
-    let live = true;
-    authRequest<TreasuryView>("/api/treasury", "GET")
-      .then((v) => live && setView(v))
-      .catch((e) => live && setFailure(e as AuthError));
-    return () => {
-      live = false;
-    };
-  }, []);
+  // The treasury by its own request (17.12): a change fetches it afresh.
+  const treasury = useConsolePart<TreasuryView>("treasury", "/api/treasury");
+  const view = treasury.data ?? null;
+  const failure = treasury.error ? asProblem(treasury.error) : null;
+  const load = React.useCallback(async () => void (await treasury.refetch()), [treasury]);
 
   return (
     <div className="space-y-6">
@@ -45,7 +32,7 @@ export function TreasuryBoard({ header }: { header?: React.ReactNode } = {}) {
         />
       )}
       {failure && <FormAlert title={failure.message} />}
-      {view ? <Board view={view} reload={load} /> : !failure && <p className="text-sm text-fg-muted">Loading…</p>}
+      {view ? <Board view={view} reload={load} /> : !failure && <PageSkeleton title={false} cards={3} />}
     </div>
   );
 }
