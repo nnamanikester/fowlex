@@ -168,7 +168,7 @@ function CategorySheet({
               method: "PATCH",
             })
           : apiRequest("/api/expense-categories", "POST", body)
-              .then(() => ({ queued: false as const }))
+              .then((result) => ({ queued: false as const, result }))
               .catch((e) => {
                 // A name already used is said on the name's own question.
                 if ((e as { field?: string }).field === "name") flow.go("name");
