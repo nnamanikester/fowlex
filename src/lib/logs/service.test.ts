@@ -197,6 +197,27 @@ describe("daily logs", () => {
     });
   });
 
+  it("tells a phone what's saved for that day, to show beside its own", async () => {
+    const { actor, log } = await farm();
+    const { log: first } = await createLog(actor, log({ deaths: 2, culls: 1 }), {}, TODAY);
+    const refused = await refusal(createLog(actor, log({ deaths: 5 }), {}, TODAY));
+    expect(refused?.details).toEqual({
+      id: first.id,
+      saved: {
+        id: first.id,
+        version: first.version,
+        date: first.date,
+        endDate: null,
+        deaths: 2,
+        sick: first.sick,
+        culls: 1,
+        cockDeaths: 0,
+        feedKg: first.feedKg,
+        eggs: null,
+      },
+    });
+  });
+
   it("returns the saved log when a phone resends it, even twice at once", async () => {
     const { actor, log } = await farm();
     const requestId = "phone-0001-abcd";

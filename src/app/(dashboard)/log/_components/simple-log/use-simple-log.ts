@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { type FeedStock, type SupplyStock } from "../log-form";
 import { useFlows } from "@/components/flow/frame";
 import { type AuthError } from "@/lib/auth/client";
 import type { BatchView } from "@/lib/batches/service";
 import type { HealthView } from "@/lib/health/service";
-import { useLogOutbox } from "@/lib/logs/outbox";
+import { useWaiting } from "@/components/offline/on-this-phone";
+import { LOGS } from "@/lib/logs/offline";
 import { type BagMark } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
 import { useWorkspace } from "@/lib/workspace";
@@ -28,7 +28,7 @@ export type SimpleLogProps = {
   today: string;
 };
 
-/** The simple log's answers so far, the step it's on, and the phone's outbox. */
+/** The simple log's answers so far, the step it's on, and the logs waiting on this phone. */
 export function useSimpleLog({ batches, logged, marks, feeds, health = [], stock = [], today }: SimpleLogProps) {
   const router = useRouter();
   const { batch: chosen } = useWorkspace();
@@ -70,17 +70,13 @@ export function useSimpleLog({ batches, logged, marks, feeds, health = [], stock
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [done, setDone] = React.useState<{ summary: string[]; offline: boolean } | null>(null);
+  const [done, setDone] = React.useState<{ summary: string[]; offline: boolean; requestId?: string } | null>(null);
   const [requestId, setRequestId] = React.useState(newRequestId);
   // Logs saved here since the page loaded, so the next one knows them at once.
   const [savedHere, setSavedHere] = React.useState<LogView[]>([]);
   const flows = useFlows();
-  const outbox = useLogOutbox({
-    onSent: (count) => {
-      toast.success(count === 1 ? "The log saved on this phone has been sent." : `${count} saved logs have been sent.`);
-      router.refresh();
-    },
-  });
+  // Logs waiting on this phone: a second one for the same batch and day changes the first.
+  const waitingLogs = useWaiting(LOGS);
   return {
     batches,
     logged,
@@ -158,7 +154,7 @@ export function useSimpleLog({ batches, logged, marks, feeds, health = [], stock
     savedHere,
     setSavedHere,
     flows,
-    outbox,
+    waitingLogs,
   };
 }
 

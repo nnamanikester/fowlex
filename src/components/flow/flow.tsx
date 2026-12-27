@@ -8,6 +8,7 @@ import { DirectionContext, useDirection, useReducedMotion } from "@/components/o
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { enterClass } from "@/lib/onboarding/motion";
+import { useSaveState } from "@/components/offline/on-this-phone";
 import { cn } from "@/lib/utils";
 
 import { type AddFlowProps, FlowFrameContext, type Nested, NestedContext, useFlowHost } from "./frame";
@@ -276,31 +277,41 @@ export function ConfirmSentence({ children }: { children: React.ReactNode }) {
 /** Saved: a tick (or, with no signal, kept on the phone), the sentence of what was saved, and what next. */
 /** What a flow's done screen says when the save is kept on the phone: never a spinner that waits. */
 export const SAVED_ON_PHONE = "It sends by itself when you're online.";
+/** And when the server said no to it since. */
+export const NOT_SENT = "Fowlex couldn't take it. It's kept on this phone under Not sent, at the top, to put right.";
 
 export function FlowDone({
   title = "Saved",
   offline = false,
+  requestId,
   children,
   actions,
 }: {
   title?: string;
   offline?: boolean;
+  /** The save kept on the phone: once it has sent, the screen says so. */
+  requestId?: string;
   children?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  const state = useSaveState(offline ? requestId : null);
+  // Kept on the phone and still there (a screen that doesn't say which save stays as it was).
+  const onPhone = offline && (!requestId || state !== "sent");
   return (
     <div className="space-y-6 py-2 text-center">
       <span
         className={cn(
           "ob-pop mx-auto grid size-20 place-items-center rounded-full",
-          offline ? "bg-warning-subtle text-warning-fg" : "bg-success-subtle text-success-fg",
+          onPhone ? "bg-warning-subtle text-warning-fg" : "bg-success-subtle text-success-fg",
         )}
       >
-        {offline ? <CloudOff className="size-10" aria-hidden /> : <CircleCheck className="size-10" aria-hidden />}
+        {onPhone ? <CloudOff className="size-10" aria-hidden /> : <CircleCheck className="size-10" aria-hidden />}
       </span>
       <div className="space-y-2">
-        <h2 className="font-display text-2xl font-bold text-fg-heading">{offline ? "Saved on this phone" : title}</h2>
-        {offline && <p className="text-fg-muted">{SAVED_ON_PHONE}</p>}
+        <h2 className="font-display text-2xl font-bold text-fg-heading">
+          {requestId && state === "refused" ? "Not sent" : onPhone ? "Saved on this phone" : offline ? "Sent" : title}
+        </h2>
+        {onPhone && <p className="text-fg-muted">{requestId && state === "refused" ? NOT_SENT : SAVED_ON_PHONE}</p>}
       </div>
       {children && <div className="text-left text-lg text-fg">{children}</div>}
       {actions}

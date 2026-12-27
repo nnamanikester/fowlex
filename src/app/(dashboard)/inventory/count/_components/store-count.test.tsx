@@ -76,6 +76,8 @@ describe("counting what's left", () => {
     });
     // Virkon wasn't counted: left out.
     expect(typeof sent[0].body.requestId).toBe("string");
+    // The moment it was counted, so sent late it's checked against the store as it stood then.
+    expect(Date.parse(sent[0].body.countedAt as string)).toBeGreaterThan(Date.now() - 60_000);
   });
 
   it("says none left, undoes a count, and asks where more than the store showed came from", async () => {

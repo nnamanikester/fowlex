@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithQueries as render } from "@/test/query-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BusinessPage } from "./business-page";
@@ -342,6 +343,66 @@ describe("a business's page (plan step 7.3)", () => {
     expect(farm.textContent).toBe("North FarmLogged 5/7 days · 19/28 · last 23 Dec");
     const owner = within(within(panel).getByRole("list", { name: "Owners" })).getByRole("listitem");
     expect(owner.textContent).toBe("Chika EzeOpened Fowlex 3 of the last 7 days · 10 of 28Last 22 Dec");
+  });
+
+  it("shows its features, profile and timeline while billing is slow, then billing (17.12)", async () => {
+    nav.query = "";
+    let landBilling!: () => void;
+    const billingLands = new Promise<void>((resolve) => (landBilling = resolve));
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) => {
+      if (String(path).endsWith("/billing")) await billingLands;
+      return answer(path, init);
+    });
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByRole("heading", { name: "Harbour Birds" })).toBeTruthy();
+    expect(await screen.findByText("1 farm · 2 people")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Lately" })).getByText("Renewals paused")).toBeTruthy();
+    await act(async () => landBilling());
+  });
+
+  it("never states a fact it hasn't loaded: skeletons while the profile and billing are on their way", async () => {
+    nav.query = "";
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) =>
+      /\/(profile|billing)$/.test(String(path)) ? new Promise<Response>(() => {}) : answer(path, init),
+    );
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByRole("heading", { name: "Harbour Birds" })).toBeTruthy();
+    const page = document.body.textContent!;
+    for (const guess of ["Not set", "No plan", "…", "None"]) expect(page, guess).not.toContain(guess);
+    expect(within(screen.getByRole("region", { name: "Facts" })).getByText("Business ID")).toBeTruthy();
+  });
+
+  it("says Not set and No plan only once the profile has loaded and really is empty", async () => {
+    nav.query = "";
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) =>
+      String(path).endsWith("/profile")
+        ? new Response(JSON.stringify({ ...PROFILE, plan: null, people: [] }))
+        : answer(path, init),
+    );
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByText("No plan")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Facts" })).getAllByText("Not set").length).toBe(2);
+  });
+
+  it("says billing didn't load in its own place, the rest carrying on", async () => {
+    nav.query = "tab=billing";
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) =>
+      String(path).endsWith("/billing")
+        ? new Response(JSON.stringify({ error: { code: "x", message: "Away." } }), { status: 500 })
+        : answer(path, init),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByText("Billing didn't load.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Harbour Birds" })).toBeTruthy();
   });
 
   it("offers every subscription action on its billing tab, and its invoices", async () => {

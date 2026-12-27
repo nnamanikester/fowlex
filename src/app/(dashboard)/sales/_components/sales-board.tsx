@@ -52,15 +52,13 @@ const n = (x: number) => x.toLocaleString("en-NG");
  * the server pages (its filters and page in the address).
  */
 export function SalesBoard({
-  insights: s,
+  analytics,
   orders,
   sums,
   anyOrders,
   filters,
   opened,
   walkInIds,
-  methods,
-  coming,
   period,
   view,
   query,
@@ -75,7 +73,8 @@ export function SalesBoard({
   top,
   bottom,
 }: {
-  insights: SalesInsights;
+  /** The analytics view (SalesAnalytics), its own part: it loads on its own. */
+  analytics?: React.ReactNode;
   /** The page of orders shown: the period's, and every one still to deliver. */
   orders: Paged<OrderView>;
   /** Birds and money over every order the filters match, for the table's totals row. */
@@ -86,8 +85,6 @@ export function SalesBoard({
   /** An order to open at once (from the new-order email), fetched on its own. */
   opened?: OrderView | null;
   walkInIds: string[];
-  methods: Record<PaymentMethod, number>;
-  coming: ComingSale[];
   period: PeriodRange;
   view: View;
   query: Record<string, string | string[] | undefined>;
@@ -133,7 +130,7 @@ export function SalesBoard({
       </div>
 
       {view === "analytics" ? (
-        <Analytics s={s} methods={methods} coming={coming} />
+        (analytics ?? null)
       ) : (
         <>
           <OrderTable
@@ -201,12 +198,13 @@ export function SalesBoard({
   );
 }
 
-function Analytics({
-  s,
+/** The analytics view: what sold and for how much, how orders came in and were paid, and the next 30 days. */
+export function SalesAnalytics({
+  insights: s,
   methods,
   coming,
 }: {
-  s: SalesInsights;
+  insights: SalesInsights;
   methods: Record<PaymentMethod, number>;
   coming: ComingSale[];
 }) {

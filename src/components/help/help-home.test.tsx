@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GuideArticle } from "./guide-article";
@@ -9,6 +9,9 @@ import { GuideBody } from "./markdown";
 import { plainText } from "@/lib/help/markdown";
 import { SEED_GUIDES } from "@/lib/help/seed-guides";
 import type { GuideCard, GuideView } from "@/lib/help/service";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 afterEach(() => {
   cleanup();
@@ -28,6 +31,26 @@ const GUIDES: GuideCard[] = SEED_GUIDES.map((g) => ({
 const results = () => within(screen.getByRole("region", { name: "Search results" }));
 
 describe("the help centre's front page", () => {
+  it("shows the search box at once while the guides are on their way, then fills them in (17.10)", async () => {
+    let settle!: (guides: GuideCard[]) => void;
+    const guides = new Promise<GuideCard[]>((resolve) => (settle = resolve));
+    render(<HelpHome guides={guides} />);
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Loading the guides" })).toBeTruthy();
+    await act(async () => settle(GUIDES));
+    expect(screen.queryByRole("status", { name: "Loading the guides" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Topics" })).toBeTruthy();
+  });
+
+  it("says so in their place when the guides don't load, with a way to try again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(<HelpHome guides={Promise.reject(new Error("away"))} />);
+    expect(await screen.findByText("The guides didn't load.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+  });
+
   it("searching “feed” finds the feed guides (the plan's check)", () => {
     render(<HelpHome guides={GUIDES} />);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search the guides" }), { target: { value: "feed" } });

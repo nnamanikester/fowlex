@@ -32,10 +32,10 @@ import {
   type PaidHow,
 } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
-import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 type Step = CountStep | "day";
-type Item = Pick<ItemView, "id" | "name" | "unit" | "onHand" | "avgCostKobo" | "lastBought">;
+type Item = Pick<ItemView, "id" | "name" | "unit" | "onHand" | "avgCostKobo" | "lastBought"> & { queued?: string };
 
 /**
  * Counting one item, one question a screen (docs/flows.md): how many are there, in bags and how
@@ -142,9 +142,11 @@ export function CountFlow({
               date,
               notes: notes.trim(),
               counted: n,
+              // The moment it was counted: sent later, what was recorded since stays.
+              countedAt: new Date().toISOString(),
               ...(difference > 0 && { extra, ...(extra === "bought" && { totalKobo: costKobo, paidBy: paid }) }),
             },
-        { requestId, label },
+        { requestId, label, after: [queuedOf(item) && { requestId: queuedOf(item)!, field: "itemId" }] },
       );
       if (bought && paid) keepMethod(paid);
       setDone({ sentence, offline: sent.queued });
@@ -162,6 +164,7 @@ export function CountFlow({
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline={done.offline}
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done

@@ -197,7 +197,8 @@ previews never run them (they share dev's database). For production, follow `doc
 - Every index on a business-level model starts with `businessId`, on a farm-level one with
   `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason. `deletedAt` is
   never indexed alone.
-- The Overview and every list's service stay under a second in `src/lib/load.test.ts`.
+- Every part's loader and every list's service stay under a second in `src/lib/load.test.ts`; the busiest
+  pages read each loader once a request (`src/lib/page-reads.rsc.test.tsx`).
 - A part owns its data: a `page.tsx` awaits only the session, the farm in view, the address and
   today; each card, list and chart awaits its own loader (shared through `src/lib/page-data.ts`)
   inside `<Part>`, or a hook in `src/lib/queries/`. `src/app/pages.test.ts` holds it.

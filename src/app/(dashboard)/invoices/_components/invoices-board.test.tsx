@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type InvoicePage, InvoicesBoard } from "./invoices-board";
-import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
 import type { InvoiceView } from "@/lib/invoices/service";
 import { WorkspaceProvider } from "@/lib/workspace";
 
@@ -77,7 +76,6 @@ function board(props: Partial<React.ComponentProps<typeof InvoicesBoard>> = {}) 
       batches={[]}
     >
       <InvoicesBoard
-        data={{} as InvoiceAnalytics}
         invoices={page([invoice(1), invoice(2)])}
         anyInvoices
         filters={{}}
@@ -90,7 +88,6 @@ function board(props: Partial<React.ComponentProps<typeof InvoicesBoard>> = {}) 
         canWrite
         canPay
         simulated={false}
-        owing={null}
         {...props}
       />
     </WorkspaceProvider>,
@@ -172,6 +169,16 @@ describe("the invoices list, a page at a time", () => {
     board({ openInvoice: invoice(77, { customerName: "Bisi" }) });
     const sheet = screen.getByRole("dialog");
     expect(within(sheet).getByText("INV-2026-0077 · Bisi")).toBeTruthy();
+  });
+
+  it("shows the list at once and opens the invoice the address names when it lands (17.7)", async () => {
+    let settle!: (v: ReturnType<typeof invoice>) => void;
+    const opening = new Promise<ReturnType<typeof invoice>>((resolve) => (settle = resolve));
+    board({ openInvoice: opening });
+    expect(screen.getByRole("row", { name: "Open INV-2026-0002, The Grill" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => settle(invoice(77, { customerName: "Bisi" })));
+    expect(within(screen.getByRole("dialog")).getByText("INV-2026-0077 · Bisi")).toBeTruthy();
   });
 
   it("opens a row's invoice", () => {

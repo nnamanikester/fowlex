@@ -1,5 +1,40 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+
+/**
+ * In the "server" project, a "use client" module is what Next's bundler makes of it for Server
+ * Components: a reference per export, drawn by the browser, never run on the server. So a test can
+ * render a whole page as Next does (src/test/server-render.ts).
+ */
+function clientReferences(): Plugin {
+  return {
+    name: "client-references",
+    enforce: "post",
+    transform(code, id) {
+      if (!/^\s*(?:["']use strict["'];?\s*)?["']use client["']/.test(code)) return;
+      const names = new Set<string>();
+      for (const [, name] of code.matchAll(/^export (?:async )?(?:function\*?|const|let|var|class) ([\w$]+)/gm))
+        names.add(name);
+      for (const [, list] of code.matchAll(/^export \{([^}]*)\}/gm))
+        for (const part of list.split(",")) {
+          const name = part
+            .trim()
+            .split(/\s+as\s+/)
+            .pop();
+          if (name) names.add(name);
+        }
+      if (/^export default /m.test(code)) names.add("default");
+      const ref = (name: string) =>
+        `registerClientReference(function () { throw new Error("A client component ran on the server"); }, ${JSON.stringify(id)}, ${JSON.stringify(name)})`;
+      return [
+        `import { registerClientReference } from "react-server-dom-webpack/server";`,
+        ...[...names].map((name) =>
+          name === "default" ? `export default ${ref(name)};` : `export const ${name} = ${ref(name)};`,
+        ),
+      ].join("\n");
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [react()],
@@ -36,11 +71,14 @@ export default defineConfig({
       // what a page streams, and React's cache() shared across a request's parts. `*.rsc.test.tsx`.
       {
         extends: true,
+        plugins: [clientReferences()],
         resolve: {
           conditions: ["react-server"],
           // What Next's bundler gives Server Components in place of the browser's modules.
           alias: [
             { find: /^next\/navigation$/, replacement: "next/dist/client/components/navigation.react-server.js" },
+            { find: /^lucide-react$/, replacement: "lucide-react/dist/esm/lucide-react.mjs" },
+            { find: /^next\/link$/, replacement: new URL("./src/test/rsc/link.tsx", import.meta.url).pathname },
             {
               find: /^react-server-dom-webpack\/server$/,
               replacement: "next/dist/compiled/react-server-dom-webpack/server.edge.js",
@@ -51,7 +89,8 @@ export default defineConfig({
         test: {
           name: "server",
           include: ["src/**/*.rsc.test.{ts,tsx}"],
-          server: { deps: { inline: [/next[\\/]dist[\\/]compiled/] } },
+          setupFiles: ["src/test/rsc/setup.ts"],
+          server: { deps: { inline: [/next[\\/]dist[\\/]compiled/, /lucide-react/] } },
         },
       },
     ],

@@ -18,6 +18,22 @@ export function useWaiting(match: string | ((q: Outgoing) => boolean)) {
   );
 }
 
+/**
+ * Where one save is now: still on this phone, refused by the server, or sent (gone from the
+ * outbox). A done screen says "Saved on this phone" only while it's true.
+ */
+export function useSaveState(requestId: string | null | undefined): "waiting" | "refused" | "sent" {
+  const { queued, failed } = useOutbox();
+  // Sent only once it's been seen waiting and then gone: never before the outbox has it.
+  const [seen, setSeen] = React.useState<string | null>(null);
+  const waiting = !!requestId && queued.some((q) => q.requestId === requestId);
+  if (waiting && seen !== requestId) setSeen(requestId);
+  if (!requestId) return "sent";
+  if (waiting) return "waiting";
+  if (failed.some((f) => f.requestId === requestId)) return "refused";
+  return seen === requestId ? "sent" : "waiting";
+}
+
 /** A record that's on this phone and not sent yet. */
 export function OnThisPhone({ className }: { className?: string }) {
   return (

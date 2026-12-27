@@ -20,4 +20,10 @@ export const STEP_WORDS: Record<StepKey, { title: string; detail: string }> = {
 };
 
 /** The one line on why it's worth it. */
-export const WHY = "Opens like an app: full screen, one tap from your home screen.";
+export const WHY = "Opens like an app, one tap from your home screen, and keeps working with no signal.";
+
+/**
+ * Safari clears a site's storage after 7 days unused unless it's on the home screen: on an iPhone,
+ * what's saved with no signal is kept safely only from there.
+ */
+export const OFFLINE_NEEDS_IT = "On an iPhone, what you save with no signal is kept safely only from the home screen.";

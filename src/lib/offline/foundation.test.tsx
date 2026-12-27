@@ -414,6 +414,28 @@ describe("when the server says no, in plain words, never dropped", () => {
   });
 });
 
+describe("reading the phone's store", () => {
+  it("never puts back what changed while it was being read", async () => {
+    setOnline(false);
+    await sendOrKeep("/api/expenses", { n: 1 }, { requestId: "exp-0101-abcd", label: "Spent ₦1" });
+    await keptFor(ADA);
+    // A new visit reads the store; while it reads, the save is refused and kept to show.
+    setOutboxOwner(null);
+    setOutboxOwner(ADA);
+    const { dismiss, enqueue } = await import("@/lib/offline/outbox");
+    enqueue({
+      requestId: "exp-0102-abcd",
+      url: "/api/expenses",
+      body: { n: 2 },
+      label: "Spent ₦2",
+      savedAt: "2026-12-27T09:00:00Z",
+    });
+    dismiss("nothing-0000");
+    const kept = await keptFor(ADA);
+    expect(kept.queued.map((q) => q.requestId).sort()).toEqual(["exp-0101-abcd", "exp-0102-abcd"]);
+  });
+});
+
 describe("other tabs", () => {
   it("shows what another tab kept in the same store", async () => {
     const { result } = renderHook(() => useOutbox());

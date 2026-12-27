@@ -1,21 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { FinanceBoard } from "./_components/finance-board";
+import { FinancePart, WalletPart } from "./_components/finance-parts";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
-import { PageHeader } from "@/components/kit";
-import { WalletPanel } from "@/components/wallet/wallet-panel";
-import { WalletPromo } from "@/components/wallet/wallet-promo";
+import { PageHeader, Part, StatCardSkeleton } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { can } from "@/lib/auth/permissions";
 import { readRange, wholeMonths } from "@/lib/analytics/period";
-import { financeAnalytics } from "@/lib/finance/analytics";
-import { moneyScopeOf } from "@/lib/farms/service";
-import { reportFarm } from "@/lib/reports/build";
-import { loadEntitlements, requestToday } from "@/lib/page-data";
-import { allows } from "@/lib/plans/entitlements";
-import { settleWallets } from "@/lib/wallets/jobs";
-import { walletSummary } from "@/lib/wallets/service";
+import { requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Finance" };
 
@@ -27,7 +18,7 @@ export default function FinancePage({ searchParams }: PageProps<"/finance">) {
         title="Finance"
         description="Profit and loss, money in and out, where it goes, who owes whom, and the cash ahead: for the farm in view, or every farm."
       />
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<PageSkeleton title={false} chart />}>
         <Finance searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
@@ -41,20 +32,14 @@ async function Finance({ searchParams }: Pick<PageProps<"/finance">, "searchPara
   // Profit and loss shares the farm's costs out month by month: a part month can't be cut.
   const period = wholeMonths(asked, today);
   const widened = period.from !== asked.from || period.to !== asked.to;
-  const scope = await moneyScopeOf(user);
-  const online = allows(await loadEntitlements(user.businessId), "online_payments");
-  // Anything paid whose webhook never came is settled before the wallet is shown (cheap: only this
-  // business's waiting payments, and nothing to do when there are none).
-  if (online) await settleWallets(new Date(), { businessId: user.businessId }).catch(() => undefined);
-  const [data, farm, wallet] = await Promise.all([
-    financeAnalytics(scope, period, today),
-    reportFarm(scope),
-    online ? walletSummary(user.businessId) : null,
-  ]);
   return (
     <div className="space-y-6">
-      {wallet ? <WalletPanel wallet={wallet} /> : <WalletPromo canChangePlan={can(user.role, "settings.manage")} />}
-      <FinanceBoard data={data} asked={widened ? asked : null} farmName={scope.farmId ? farm : null} />
+      <Part fallback={<StatCardSkeleton spark={false} />} label="The wallet">
+        <WalletPart user={user} />
+      </Part>
+      <Part fallback={<PageSkeleton title={false} chart />} label="Profit and loss">
+        <FinancePart user={user} today={today} period={period} asked={widened ? asked : null} />
+      </Part>
     </div>
   );
 }

@@ -3,118 +3,60 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { CustomerDetail } from "./_components/customer-detail";
+import { ContractsPart, InvoicesPart, OrdersPart } from "./_components/customer-parts";
 import { StatementPanel } from "./_components/statement-panel";
-import { ContractsList } from "../../contracts/_components/contracts-list";
-import { INVOICES_LIST_PAGE, InvoicesList } from "../../invoices/_components/invoices-list";
-import { OrdersList } from "../../sales/_components/orders-list";
-import { sellable } from "../../sales/_components/sellable";
-import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
+import { INVOICES_LIST_PAGE } from "../../invoices/_components/invoices-list";
+import { RequirePermission } from "../../_components/require-permission";
+import { DetailSkeleton, Part, TableSkeleton } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { paystackMode } from "@/lib/paystack/client";
 import { can } from "@/lib/auth/permissions";
-import { listContracts, listTemplates, usualTerms } from "@/lib/contracts/service";
 import { getCustomer } from "@/lib/customers/service";
-import { listBatches } from "@/lib/batches/service";
-import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { requestToday } from "@/lib/page-data";
-import { hasInvoices, invoiceSums, pageInvoices } from "@/lib/invoices/service";
 import { pageParam } from "@/lib/paging";
-import { listOrders } from "@/lib/sales/service";
-import { readSettings } from "@/lib/settings/service";
 
 export const metadata: Metadata = { title: "Customer" };
 
 export default function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   return (
     <RequirePermission permission="customer.read">
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<DetailSkeleton />}>
         <Customer params={params} searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
 }
 
-/** The customer's invoices, a page at a time (`?invoicesPage=`), with what they owe on all of them. */
-async function customerInvoices(businessId: string, customerId: string, page: number, today: string) {
-  const [invoices, anyInvoices, owed] = await Promise.all([
-    pageInvoices(businessId, { customerId }, { page, size: 20 }, today),
-    hasInvoices(businessId, customerId),
-    invoiceSums(businessId, { customerId, show: "unpaid" }, today),
-  ]);
-  return { invoices, anyInvoices, owedKobo: owed.balanceKobo };
-}
-
+/** A customer (17.6): who they are first, then their invoices, orders and contracts as each loads. */
 async function Customer({ params, searchParams }: Pick<PageProps<"/customers/[id]">, "params" | "searchParams">) {
   const user = await requireUser();
-  const now = await requestToday();
+  const today = await requestToday();
   const { id } = await params;
   const query = await searchParams;
-  const seesContracts = can(user.role, "contract.read");
-  const seesSales = can(user.role, "sales.read");
-  const seesInvoices = can(user.role, "invoice.read");
-  const [customer, settings, contracts, templates, usual, orders, batches, invoices, trays, chicks] = await Promise.all(
-    [
-      getCustomer(user.businessId, id),
-      readSettings(user.businessId),
-      seesContracts ? listContracts(user.businessId, { customerId: id, today: now }) : [],
-      seesContracts ? listTemplates(user.businessId) : [],
-      seesContracts ? usualTerms(user.businessId, id) : null,
-      seesSales ? listOrders(user.businessId, { customerId: id }) : [],
-      seesSales ? listBatches(user.farmId, now) : [],
-      seesInvoices ? customerInvoices(user.businessId, id, pageParam(query[INVOICES_LIST_PAGE]), now) : null,
-      seesSales ? eggTraysInStock(user.farmId) : 0,
-      seesSales ? chicksInStock(user.farmId) : 0,
-    ],
-  );
+  const customer = await getCustomer(user.businessId, id);
   if (!customer) notFound();
+  const part = { user, customer, today };
   return (
     <CustomerDetail customer={customer} canWrite={can(user.role, "customer.write")}>
-      {invoices && (
-        <InvoicesList
-          {...invoices}
-          customers={
-            customer.status === "active" ? [{ id: customer.id, name: customer.name, email: customer.email }] : []
-          }
-          customerId={customer.id}
-          vatRateBps={settings.vatEnabled ? settings.vatRateBps : null}
-          today={now}
-          canWrite={can(user.role, "invoice.write")}
-          canPay={can(user.role, "payment.write")}
-          simulated={paystackMode() === "simulated"}
-          showCustomer={false}
-        />
+      {can(user.role, "invoice.read") && (
+        <Part fallback={<TableSkeleton rows={4} />} label="Their invoices">
+          <InvoicesPart {...part} page={pageParam(query[INVOICES_LIST_PAGE])} />
+        </Part>
       )}
-      {seesSales && (
-        <OrdersList
-          orders={orders}
-          customers={customer.status === "active" ? [{ id: customer.id, name: customer.name }] : []}
-          customerId={customer.id}
-          batches={sellable(batches)}
-          eggTrays={Math.max(0, Math.floor(trays))}
-          chicksInStock={Math.max(0, chicks)}
-          today={now}
-          canWrite={can(user.role, "sales.write")}
-          showCustomer={false}
-        />
+      {can(user.role, "sales.read") && (
+        <Part fallback={<TableSkeleton rows={4} />} label="Their orders">
+          <OrdersPart {...part} />
+        </Part>
       )}
-      {seesContracts && !customer.walkIn && (
-        <ContractsList
-          contracts={contracts}
-          customers={customer.status === "active" ? [customer] : []}
-          customerId={customer.id}
-          templates={templates}
-          usual={usual}
-          today={now}
-          canWrite={can(user.role, "contract.write")}
-          showCustomer={false}
-          description="While one runs, their orders use its price."
-        />
+      {can(user.role, "contract.read") && !customer.walkIn && (
+        <Part fallback={<TableSkeleton rows={3} />} label="Their contracts">
+          <ContractsPart {...part} />
+        </Part>
       )}
-      {seesInvoices && (
+      {can(user.role, "invoice.read") && (
         <StatementPanel
           customerId={customer.id}
           hasEmail={!!customer.email}
-          today={now}
+          today={today}
           canSend={can(user.role, "invoice.write")}
         />
       )}

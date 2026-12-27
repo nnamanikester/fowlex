@@ -17,6 +17,7 @@ import { StockCountModel } from "@/models/stock-count";
 import { StockMovementModel } from "@/models/stock-movement";
 import { StoreCheckModel } from "@/models/store-check";
 import { requestIdOf, sentBefore } from "@/lib/offline/once";
+import { countedAtOf, movedSince } from "./counted-at";
 
 /** A line of a count as it's checked: what was counted, what Fowlex expected then, and the difference. */
 export type CountLineView = {
@@ -117,6 +118,9 @@ export async function submitCount(
   const items = await InventoryItemModel.find({ farmId: actor.farmId, _id: { $in: [...seen] } }, { _id: 1 }).lean();
   if (items.length !== seen.size) throw bad("lines", "Count things in your store.");
   const levels = await stockLevels(actor.farmId);
+  // What was there then: the store as it stood when it was counted, not when it arrived.
+  const countedAt = countedAtOf(input.countedAt);
+  const since = await movedSince(actor.farmId, [...seen], countedAt);
   try {
     const [doc] = await StockCountModel.create([
       {
@@ -124,10 +128,11 @@ export async function submitCount(
         createdBy: actor.id,
         countedByName: actor.name,
         date,
+        countedAt,
         lines: (raw as { itemId: string; counted: number }[]).map((l) => ({
           itemId: new Types.ObjectId(l.itemId),
           counted: round(l.counted),
-          expected: levels.get(l.itemId)?.onHand ?? 0,
+          expected: round((levels.get(l.itemId)?.onHand ?? 0) - (since.get(l.itemId) ?? 0)),
         })),
         clientRequestId: rid,
       },

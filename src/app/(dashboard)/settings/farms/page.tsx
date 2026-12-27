@@ -1,22 +1,25 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { FarmsManager } from "./_components/farms-manager";
-import { PageSkeleton } from "../../_components/require-permission";
+import { FarmsPart } from "./_components/farms-part";
+import { ListCardSkeleton, Part } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { listFarms } from "@/lib/farms/manage";
 
 export const metadata: Metadata = { title: "Farms" };
 
 export default function FarmsPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ListCardSkeleton rows={2} />}>
       <Farms />
     </Suspense>
   );
 }
 
 async function Farms() {
-  const actor = await requireUser();
-  return <FarmsManager farms={await listFarms(actor.businessId)} />;
+  const user = await requireUser();
+  return (
+    <Part fallback={<ListCardSkeleton rows={2} />} label="The farms">
+      <FarmsPart user={user} />
+    </Part>
+  );
 }
