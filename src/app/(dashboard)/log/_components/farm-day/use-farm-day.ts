@@ -41,6 +41,7 @@ const fresh = (date: string): DayAnswers => ({
   storeAny: null,
   finished: [],
   bought: [],
+  weights: {},
 });
 
 /** The day's log as it stands: saved, waiting on this phone, or being said now. */
@@ -185,6 +186,13 @@ export function useFarmDay({
   };
   /** Bought from inside the log: said in the sentence (the purchase itself is saved by its own flow). */
   const addBought = (words: string) => setAnswers((a) => ({ ...a, bought: [...a.bought, words] }));
+  /** A weight typed, or Skip (null) and on. */
+  const setWeight = (id: string, kg: number | null) =>
+    setAnswers((a) => ({ ...a, weights: { ...a.weights, [id]: kg } }));
+  const skipWeight = (id: string) => {
+    setWeight(id, null);
+    go(steps[index + 1]);
+  };
   const setEggs = (id: string, change: Partial<EggAnswer>) =>
     setAnswers((a) => ({ ...a, eggs: { ...a.eggs, [id]: { ...(a.eggs[id] ?? NO_EGGS), ...change } } }));
   const setBatch = (id: string, change: Partial<BatchAnswer>) =>
@@ -311,6 +319,8 @@ export function useFarmDay({
     pickMed,
     moreMed,
     setEggs,
+    setWeight,
+    skipWeight,
     store,
     answerStore,
     setFin,

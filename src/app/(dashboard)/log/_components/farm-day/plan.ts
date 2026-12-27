@@ -38,7 +38,8 @@ import {
 export type DayBatch = Pick<
   BatchView,
   "id" | "code" | "houseName" | "liveBirds" | "liveCocks" | "type" | "breeder" | "placedOn"
->;
+> &
+  Partial<Pick<BatchView, "ageAtPlacementDays">>;
 
 /** What was said about a batch that wasn't alright. `photo` is picked on this phone; `saved` was uploaded before. */
 export type BatchAnswer = {
@@ -68,6 +69,8 @@ export type DayAnswers = {
   finished: FinAnswer[];
   /** What was bought from inside the log, in a few words each. */
   bought: string[];
+  /** Birds weighed on a broiler batch's weigh day: their average in kg (null when skipped). */
+  weights: Record<string, number | null>;
 };
 
 export const NO_ANSWER: BatchAnswer = {
@@ -92,7 +95,17 @@ export type Step =
   | "store"
   | FinStep
   | "fin-more"
+  | `weigh:${string}`
   | "check";
+
+/** A broiler batch's age on a day. */
+const ageOf = (b: DayBatch, date: string) =>
+  Math.round((Date.parse(date) - Date.parse(b.placedOn)) / 86_400_000) + (b.ageAtPlacementDays ?? 0);
+
+/** Broiler batches on their weigh day (each week of age): asked to weigh a few birds, with Skip. */
+export const weighDue = (batches: DayBatch[], date: string) =>
+  batches.filter((b) => b.type !== "layer" && !b.breeder && ageOf(b, date) >= 7 && ageOf(b, date) % 7 === 0);
+export const weekOf = (b: DayBatch, date: string) => ageOf(b, date) / 7;
 
 /** Laying batches: asked about their eggs. */
 export const layersOf = (batches: DayBatch[]) => batches.filter((b) => b.type === "layer");
@@ -115,6 +128,7 @@ export function stepsOf(a: DayAnswers, batches: DayBatch[], { pickDay = false } 
     ...layersOf(batches).map((b) => `eggs:${b.id}` as const),
     "store",
     ...(a.storeAny ? finSteps(a.finished) : []),
+    ...weighDue(batches, a.date).map((b) => `weigh:${b.id}` as const),
     "check",
   ];
 }
@@ -137,6 +151,11 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
   }
   if (step === "store" && a.storeAny === null) return "Say whether anything finished in the store.";
   if (finAt(step)) return finProblem(step, a.finished[finAt(step)!.i]);
+  if (step.startsWith("weigh:")) {
+    const kg = a.weights[step.slice(6)];
+    if (kg !== undefined && kg !== null && (kg < 0.02 || kg > 8))
+      return "Type the average weight in kg (0.02 to 8), or Skip.";
+  }
   if (step.startsWith("eggs:")) {
     const e = a.eggs[step.slice(5)] ?? NO_EGGS;
     if (e.cracked > collectedOf(e)) return "Cracked eggs can't be more than those collected.";
@@ -158,8 +177,9 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
 export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
   const wrong = wrongOf(a, batches);
   const layers = layersOf(batches);
-  // The batches with something to say: those not alright, and the laying ones (their eggs).
-  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b));
+  // The batches with something to say: those not alright, the laying ones (their eggs), and those weighed.
+  const weighed = (b: DayBatch) => typeof a.weights[b.id] === "number" && weighDue(batches, a.date).includes(b);
+  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b) || weighed(b));
   const files: { field: string; file: File }[] = [];
   const list: FarmDayBatch[] = named.map((b, i) => {
     const x = wrong.includes(b) ? answerOf(a, b.id) : NO_ANSWER;
@@ -174,7 +194,7 @@ export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
       notes: x.notes.trim(),
       photo: x.photo ? null : x.saved,
       eggs: layers.includes(b) ? { collected: collectedOf(e), cracked: e.cracked } : null,
-      avgWeightGrams: null,
+      avgWeightGrams: weighed(b) ? Math.round(a.weights[b.id]! * 1000) : null,
     };
   });
   const { medicine, after } = medBody(
@@ -222,6 +242,9 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
     ...(a.medAny ? medWords(a.medicine, codeOf) : []),
     ...eggWords(layersOf(batches), a.eggs),
     ...storeWords(a.storeAny ? a.finished : [], a.bought),
+    ...weighDue(batches, a.date)
+      .filter((b) => typeof a.weights[b.id] === "number")
+      .map((b) => `${b.code} weighed ${a.weights[b.id]!.toLocaleString("en-NG")} kg on average.`),
   ]
     .filter(Boolean)
     .join(" ");
@@ -248,6 +271,9 @@ export function answersFrom(
     storeAny: finished.length > 0,
     finished,
     bought: [],
+    weights: Object.fromEntries(
+      day.batches.filter((b) => b.avgWeightGrams).map((b) => [b.batchId, b.avgWeightGrams! / 1000]),
+    ),
     batches: Object.fromEntries(
       wrong.map((b) => [
         b.batchId,

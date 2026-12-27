@@ -25,6 +25,7 @@ const day = (over: Partial<DayAnswers> = {}): DayAnswers => ({
   storeAny: null,
   finished: [],
   bought: [],
+  weights: {},
   ...over,
 });
 
@@ -95,6 +96,7 @@ describe("the farm's day, worked out", () => {
       storeAny: false,
       finished: [],
       bought: [],
+      weights: {},
     });
     expect(answersFrom({ date: "2026-12-07", batches: [] }).fine).toBe(true);
   });

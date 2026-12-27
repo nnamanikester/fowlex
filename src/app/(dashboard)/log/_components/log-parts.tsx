@@ -32,16 +32,19 @@ export async function LogPart({ user, today }: Props) {
   const store = items
     .filter((i) => USE_OF[i.category] === "counted" && !i.archived)
     .map(({ id, name, unit, category }) => ({ id, name, unit, category }));
-  const growing = open.map(({ id, code, houseName, liveBirds, liveCocks, type, breeder, placedOn }) => ({
-    id,
-    code,
-    houseName,
-    liveBirds,
-    liveCocks,
-    type,
-    breeder,
-    placedOn,
-  }));
+  const growing = open.map(
+    ({ id, code, houseName, liveBirds, liveCocks, type, breeder, placedOn, ageAtPlacementDays }) => ({
+      id,
+      code,
+      houseName,
+      liveBirds,
+      liveCocks,
+      type,
+      breeder,
+      placedOn,
+      ageAtPlacementDays,
+    }),
+  );
   return <FarmDay batches={growing} today={today} saved={saved} medicines={medicines} due={due} store={store} />;
 }
 

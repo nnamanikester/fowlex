@@ -89,3 +89,9 @@ Nobody counts the store every day; they know when a bag finishes.
   `kept`.
 - **The store count stays as the check**: it only corrects what wasn't said. Its weekly reminder
   comes only when nothing was said to finish for two weeks (`QUIET_DAYS` in `count-reminders.ts`).
+
+## Weighing, only when it's due (20.6)
+
+On a broiler batch's weigh day (each full week of age, from day 7; not layers or breeders) the day
+asks "Weigh a few birds from B-04?": their average in kg, or **Skip**. Never otherwise. The weight
+goes on that batch's log (`avgWeightGrams`), so its growth chart reads it as before.
