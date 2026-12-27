@@ -1,13 +1,16 @@
 import { can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
-import { listBatches } from "@/lib/batches/service";
+import { getBatch, listBatches } from "@/lib/batches/service";
 import { listTemplates, type TemplateView, type UsualTerms, usualTerms } from "@/lib/contracts/service";
 import { listCustomers } from "@/lib/customers/service";
 import type { CategoryView } from "@/lib/expenses/categories";
 import { listCategories } from "@/lib/expenses/categories-service";
 import { listIncubators } from "@/lib/hatchery/service";
+import { listHealth } from "@/lib/health/service";
+import { type HouseView, listHouses } from "@/lib/houses/service";
 import { type ItemView, listItems } from "@/lib/inventory/items";
+import { listLogs } from "@/lib/logs/service";
 import { readSettings } from "@/lib/settings/service";
 import { listSuppliers, type SupplierView } from "@/lib/suppliers/service";
 
@@ -84,8 +87,43 @@ export async function contractOptions(user: CurrentUser, customerId?: string): P
   };
 }
 
+/**
+ * Booking, editing, picking up and closing a batch (17.3: fetched when its sheet opens): the farm's
+ * houses, the hatcheries chicks come from, and, for one batch, the day of its last record (a batch
+ * can't be closed before it).
+ */
+export type BatchOptions = {
+  houses: HouseView[];
+  hatcheries: { id: string; name: string; chicks: boolean; payable: boolean }[];
+  lastRecord: string | null;
+};
+
+export async function batchOptions(user: CurrentUser, batchId?: string): Promise<BatchOptions> {
+  const one = !user.noFarm && batchId ? batchId : null;
+  const [houses, suppliers, batch, logs, health] = await Promise.all([
+    user.noFarm ? [] : listHouses(user.farmId),
+    can(user.role, "supplier.read") ? listSuppliers(user.businessId) : [],
+    one ? getBatch(user.farmId, one) : null,
+    one ? listLogs(user.farmId, one) : [],
+    one ? listHealth(user.farmId, one) : [],
+  ]);
+  return {
+    houses,
+    hatcheries: suppliers
+      .filter((s) => !s.archived)
+      .map((s) => ({ id: s.id, name: s.name, chicks: s.supplies.includes("chicks"), payable: !!s.bank })),
+    lastRecord: batch
+      ? [batch.placedOn, ...logs.map((l) => l.endDate ?? l.date), ...health.map((e) => e.date)].sort().at(-1)!
+      : null,
+  };
+}
+
 /** Each kind the host loads, with the permission that may make one. */
 export const FLOW_OPTIONS = {
+  batch: {
+    permission: "batch.write",
+    load: (user: CurrentUser, query: URLSearchParams) => batchOptions(user, query.get("batchId") ?? undefined),
+  },
   expense: { permission: "expense.write", load: (user: CurrentUser) => expenseOptions(user) },
   invoice: { permission: "invoice.write", load: (user: CurrentUser) => invoiceOptions(user) },
   contract: {
