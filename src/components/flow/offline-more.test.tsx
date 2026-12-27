@@ -168,7 +168,7 @@ async function chicksOffline() {
   tap(/^Put 500 in/);
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith(
-      "500 chicks in Pen A are saved on this phone. They're sent when the signal is back.",
+      "500 chicks in Pen A are saved on this phone. They send by themselves when you're online.",
     ),
   );
 }

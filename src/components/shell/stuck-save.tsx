@@ -70,6 +70,11 @@ export function StuckSave({
               Fix it
             </Button>
           )}
+          {actions.includes("send-anyway") && (
+            <Button size="sm" changes={false} onClick={() => onRetry({ ...stuck.body, confirm: true })}>
+              Send it anyway
+            </Button>
+          )}
           {actions.includes("keep-mine") && (
             <Button size="sm" changes={false} loading={busy} onClick={() => void keepMine()}>
               Keep mine
