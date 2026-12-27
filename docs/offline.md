@@ -105,6 +105,25 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
 - **The plan's room** (`active_batches`, `houses`) is checked by the server; refused, the batch says
   so plainly ("The plan has no room for another.") and what waits on it is held, never lost.
 
+## Today and the Overview (18.2)
+
+The first screens people open draw from what this phone last saw when there's no signal.
+
+- **Each part keeps its snapshot as it's drawn.** Today's needs and tiles and the Overview's money
+  board, low stock and pick-ups draw through a client view (`today-on-phone.tsx`,
+  `overview-on-phone.tsx`) inside `<Snapshotted>`, keyed by the farm in view (or every farm) and
+  the part (the money board by its period too). Offline, Today says "As of 09:14" once, above what
+  needs doing; the tiles say nothing more.
+- **What needs doing works offline.** A task done from Today is that area's own flow, kept on the
+  phone like any other save; its row ticks at once: a house not logged today whose log is waiting on
+  this phone reads "Logged on this phone. It sends by itself when you're online." (`doneOnPhone`, the
+  need's `onPhone`), or "(1 on this phone)" while others are still to log.
+- **Low stock and pick-ups count what's waiting.** Stock used on this phone comes off at once, "about
+  4 bags left" (`usedOnPhone`); chicks picked up on this phone read "Picked up, on this phone"
+  (`pickedUpOnPhone`).
+- **Getting started ticks only from the server.** Its items tick from records the server has, never
+  from what's waiting on a phone, so it never says something is done that isn't.
+
 ## The daily log (18.3)
 
 The log saves through the outbox like everything else: its own outbox view (`useLogOutbox`) and
@@ -124,12 +143,62 @@ its banners are gone; the header counts what's waiting and the done screen says 
   phone's deaths, sick, culls and eggs to it, keeping its feed, what was used and its notes
   (`addedTo`).
 
+## Stock, the store count and the hatchery (18.6)
+
+- **Everything in the store saves offline**: adding an item, using it, counting it (one item, or the
+  whole store), moving it to another farm, equipment bought or sold, and changing or removing an item,
+  a piece of equipment or a stock record (a change from the version it was opened at). An item added
+  with no signal can be used, counted or moved at once: each waits behind it (`after`) and lands on
+  its id.
+- **A count is what was there then.** It carries the moment it was taken (`countedAt`), and the server
+  checks it against the store as it stood then (`movedSince`, `src/lib/inventory/counted-at.ts`): a
+  count taken at 08:00 and sent at noon, after a use recorded at 10:00 from another phone, takes off
+  only what was short at 08:00, and the 10:00 use stays. A moment ahead of the server's clock (more than
+  five minutes) or over 60 days old isn't trusted, and the count is checked against now, as before.
+- **The store shows what's waiting.** Uses, moves, openings and counts waiting on this phone count at
+  once (`waitingMoves`, `withWaiting`, `src/lib/inventory/on-phone.ts`): the stock table says "about 7
+  bags" with "On this phone", and an item's page says its stock "about" and lists what's waiting above
+  its history. A move between farms lands as both sides or neither, and the other farm sees it only
+  once it lands.
+- **Drawn from what this phone last saw.** The stock table (`StockOnPhone`), an item's history
+  (`useKeptLater`), the hatchery's calendar and its incubators (`HatcheryOnPhone`, `IncubatorsOnPhone`)
+  keep their snapshots and draw from them offline, "As of 09:14".
+- **The hatchery.** Setting eggs, candling, the move to the hatcher, the hatch and adding or changing an
+  incubator are kept on the phone and sent once; done offline, each says "…: saved on this phone. It
+  sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
+  placement warnings) comes back under Not sent, in the server's words, to put right.
+
 ## What needs a signal
 
 Real money through Paystack, proving who someone is (sign-in, two-step codes, passkeys, PINs, password
 and email changes) and reaching someone else (invites) can't wait on a phone. Such a button is wrapped
 in `NeedsSignal` (`src/components/offline/needs-signal.tsx`): with no signal it's calmly disabled, says
 "Needs a signal" and why, and offers what can be saved instead ("Save it as owed").
+
+## Real phones (18.14)
+
+- **Kept for good once installed.** Opened from the home screen, Fowlex asks the browser to keep what's
+  on the phone (`navigator.storage.persist()`, `keepStorage`, `src/lib/offline/storage.ts`), once per
+  phone. Safari clears a site's storage after 7 days unused unless it's on the home screen, so the
+  install nudge says why it matters ("keeps working with no signal", and on an iPhone, "what you save
+  with no signal is kept safely only from the home screen").
+- **A nearly full phone is told** before a save can't be kept: over 90% used, or under 20 MB left
+  (`nearlyFull`), said once a visit and again as saves wait ("This phone is nearly full", then "Free
+  some space so Fowlex can keep saving what you record with no signal.").
+- **Snapshots are capped** (300 a store, the oldest dropped first) and never touch what's waiting to send.
+- **A long queue sends in order**: 200 saves go oldest first, one at a time, each once; a week of logs
+  sends without a conflict it shouldn't have (`src/lib/offline/phones.test.tsx`).
+
+### Trying it on a real phone
+
+On a mid-range Android (Chrome) and an iPhone (Safari), each with Fowlex on the home screen:
+
+1. Open the daily log, Spend money and the store once with a signal, then turn on aeroplane mode.
+2. Log a day, make a sale, record a purchase with a receipt photo, and count the store. Each says
+   "Saved on this phone" and the header counts them.
+3. Close Fowlex, open it again still offline: the pages open and the count is still there.
+4. Turn the signal back on: everything sends in the order it was made, once each, and the header clears.
+5. Leave the phone a week without opening Fowlex, then open it offline: what was waiting is still there.
 
 ## Signing out
 

@@ -78,6 +78,7 @@ describe("counting one item", () => {
       body: { itemId: "i1", type: "count", counted: 9.5, date: TODAY },
     });
     expect(sent[0].body.extra).toBeUndefined();
+    expect(typeof sent[0].body.countedAt).toBe("string");
     expect(screen.getByText("Saved")).toBeTruthy();
   });
 

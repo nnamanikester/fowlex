@@ -15,7 +15,9 @@ import { Sheet } from "@/components/ui/sheet";
 import { lifeWords as lifeLabel } from "@/lib/assets/flow";
 import { ASSET_KIND_LABELS, ASSET_KINDS, type AssetInput, type AssetKind, validateAsset } from "@/lib/assets/rules";
 import type { AssetView } from "@/lib/assets/service";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { savedOnPhone } from "@/lib/flows/words";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { formatNaira } from "@/lib/money";
 
 /**
@@ -52,14 +54,21 @@ export function AssetSheet({
       ? Math.floor(Math.max(0, v.costKobo - v.salvageKobo) / v.usefulLifeMonths)
       : null;
 
+  const [requestId] = useRequestId();
   const save = async () => {
     setSubmitted(true);
     setFailure(null);
     if (Object.keys(errors).length) return;
     setBusy(true);
     try {
-      await apiRequest(`/api/assets/${asset.id}`, "PATCH", { ...v, version: asset.version });
-      onSaved(`${v.name} saved.`);
+      // A change from the version it was opened at, kept on the phone with no signal.
+      const sent = await sendOrKeep(`/api/assets/${asset.id}`, v, {
+        requestId,
+        label: `${v.name} changed`,
+        method: "PATCH",
+        version: asset.version,
+      });
+      onSaved(sent.queued ? savedOnPhone(`${v.name} changed`) : `${v.name} saved.`);
     } catch (e) {
       setFailure(e as AuthError);
     } finally {
@@ -226,8 +235,12 @@ export function AssetSheet({
         description="It leaves your equipment and stops costing the farm. It stays in the audit log."
         confirmLabel="Delete equipment"
         onConfirm={async () => {
-          await apiRequest(`/api/assets/${asset.id}`, "DELETE");
-          onSaved(`${asset.name} deleted.`);
+          const sent = await sendOrKeep(
+            `/api/assets/${asset.id}`,
+            {},
+            { requestId: `${requestId}-del`, label: `${asset.name} deleted`, method: "DELETE" },
+          );
+          onSaved(sent.queued ? savedOnPhone(`${asset.name} deleted`) : `${asset.name} deleted.`);
         }}
       />
     </>
