@@ -198,6 +198,9 @@ previews never run them (they share dev's database). For production, follow `doc
   `farmId`; anything else is listed in `src/models/indexes.test.ts` with its reason. `deletedAt` is
   never indexed alone.
 - The Overview and every list's service stay under a second in `src/lib/load.test.ts`.
+- A part owns its data: a `page.tsx` awaits only the session, the farm in view, the address and
+  today; each card, list and chart awaits its own loader (shared through `src/lib/page-data.ts`)
+  inside `<Part>`, or a hook in `src/lib/queries/`. `src/app/pages.test.ts` holds it.
 
 ## Where each part is documented
 
@@ -217,5 +220,6 @@ previews never run them (they share dev's database). For production, follow `doc
 - Security: `docs/security.md`, `docs/security-review.md`
 - Marketing site and its copy: `docs/marketing-site.md`, `docs/marketing-motion.md`
 - Speed with many businesses: `docs/speed.md`
+- Pages and parts: `docs/parts.md`
 - Data migrations and restoring: `docs/migration.md`, `docs/restore.md`
 - The admin console: `docs/admin-console.md`
