@@ -123,6 +123,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
         onHomeScreen,
         photo: user.photoAt ? `/api/users/${id}/photo?v=${new Date(user.photoAt).getTime()}` : null,
       }}
+      businessId={businessId}
       farmName={appNameOf(settings)}
       farms={farmsWithin(access, farms)}
       farmId={user.farmId}

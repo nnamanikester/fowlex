@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Archive,
   ArrowLeft,
-  Hammer,
   MoreHorizontal,
   PackageCheck,
   Pencil,
@@ -18,90 +17,52 @@ import {
 import { toast } from "sonner";
 
 import { CloseFlow } from "../close-flow";
-import { BreakEvenPanel } from "../break-even";
-import { CostsTab } from "../costs-tab";
 import { PickUpFlow } from "../../../_components/pickup-flow";
-import { HealthTab, type StockChoice } from "../health-tab";
 import { BatchSheet } from "../../../_components/batch-sheet";
 import { PHASE_TONE } from "../../../_components/batches-board";
-import { HealthAlerts } from "@/components/health-alerts";
-import { ConfirmDialog, EmptyState, Panel, StatCard } from "@/components/kit";
+import { ConfirmDialog } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
-import { apiRequest } from "@/lib/auth/client";
+import { apiRequest, asProblem } from "@/lib/auth/client";
 import { useAction } from "@/lib/use-action";
-import { type CountedFeed } from "@/lib/batches/kpis";
-import {
-  formatAge,
-  LAYER_STAGE_LABELS,
-  layerTimeline,
-  pointOfLayOn,
-  stageLabel,
-  targetDate,
-} from "@/lib/batches/rules";
-import type { BatchCosts } from "@/lib/batches/costs";
+import { stageLabel } from "@/lib/batches/rules";
 import type { BatchView } from "@/lib/batches/service";
-import type { BatchProjection } from "@/lib/forecast/projections";
-import type { CategoryView } from "@/lib/expenses/categories";
-import { needsAttention, vaccinationPlan, withdrawalUntil } from "@/lib/health/rules";
-import type { HealthView } from "@/lib/health/service";
-import type { HouseView } from "@/lib/houses/service";
-import type { LogView } from "@/lib/logs/service";
+import type { BatchOptions } from "@/lib/flows/options";
+import { useBatchOptions } from "@/lib/queries/batches";
 import { cn } from "@/lib/utils";
 
-import { DailyLogs } from "./daily-logs";
-import { HeadingToSale } from "./heading-to-sale";
 import { TABS, type Tab, day, n } from "./helpers";
-import { Laying } from "./laying";
-import { Performance } from "./performance";
-import { PlacementPanels } from "./placement-panels";
 
-/** One batch: where it stands, its placement and targets, and (as later steps arrive) its records. */
+/**
+ * One batch's page around its open tab (17.3): the header (the batch, its house and age), its
+ * actions and the tabs show at once with the batch alone; the open tab (`children`) loads its own
+ * data as a part. What a sheet chooses from (houses, hatcheries, the last record) is fetched when
+ * it opens.
+ */
 export function BatchDetail({
   batch: b,
-  houses,
-  logs,
-  health,
   today,
   tab,
   canWrite,
   canLog,
   canManageHouses,
-  costs = null,
-  stock = [],
-  categories = [],
-  hatcheries = [],
-  canSpend = false,
-  sales,
-  projection = null,
-  trayKobo = null,
-  feed = null,
+  showCosts = false,
+  showSales = false,
+  children,
 }: {
-  /** The feed its counts say (Phase 14.4): shares of counts, and "about" since the last one. */
-  feed?: CountedFeed | null;
-  /** Where it's heading to its sale (for those who see the money, while it's growing). */
-  projection?: BatchProjection | null;
-  /** What a tray of eggs sells for, for a laying flock's forecast; null when not known or not shown. */
-  trayKobo?: number | null;
-  /** The orders its birds went on (for those who see sales); none hides the tab. */
-  sales?: React.ReactNode;
-  /** What the batch has cost (for those who see money); null hides the money. */
-  costs?: BatchCosts | null;
-  /** Drugs and vaccines in stock, for health records. */
-  stock?: StockChoice[];
-  categories?: CategoryView[];
-  hatcheries?: { id: string; name: string; chicks: boolean }[];
-  canSpend?: boolean;
   batch: BatchView;
-  houses: HouseView[];
-  logs: LogView[];
-  health: HealthView[];
-  canLog: boolean;
   today: string;
   tab: Tab;
   canWrite: boolean;
+  canLog: boolean;
   canManageHouses: boolean;
+  /** Whether the costs tab shows (for those who see money). */
+  showCosts?: boolean;
+  /** Whether the sales tab shows (for those who see sales). */
+  showSales?: boolean;
+  /** The open tab, as its own part. */
+  children: React.ReactNode;
 }) {
   const router = useRouter();
   const [editing, setEditing] = React.useState(false);
@@ -110,6 +71,17 @@ export function BatchDetail({
   const [pickingUp, setPickingUp] = React.useState(false);
   const [reopening, setReopening] = React.useState(false);
   const open = b.phase !== "closed";
+  // What the sheets choose from, fetched as one opens.
+  const loadOptions = useBatchOptions(b.id);
+  const [chosen, setChosen] = React.useState<BatchOptions | null>(null);
+  const openWith = (show: (open: boolean) => void) => async () => {
+    try {
+      setChosen(await loadOptions());
+      show(true);
+    } catch (e) {
+      toast.error(asProblem(e).message);
+    }
+  };
 
   const action = useAction();
   const setStatus = (status: "active" | "selling") =>
@@ -118,15 +90,6 @@ export function BatchDetail({
       success: status === "selling" ? `${b.code} is now selling.` : `${b.code} is back to growing.`,
       onSuccess: () => router.refresh(),
     });
-
-  const daysLeft = b.targetSellAgeDays - b.ageDays;
-  const layer = b.type === "layer" ? layerTimeline(b, today) : null;
-  const plan = vaccinationPlan(
-    b,
-    new Map(health.filter((e) => e.scheduleKey).map((e) => [e.scheduleKey!, e.date])),
-    today,
-  );
-  const withdrawal = open ? withdrawalUntil(health, today) : null;
 
   return (
     <div className="space-y-6">
@@ -169,7 +132,7 @@ export function BatchDetail({
                 </MenuItem>
               )}
               {open && (
-                <MenuItem changes icon={<Pencil />} onSelect={() => setEditing(true)}>
+                <MenuItem changes icon={<Pencil />} onSelect={() => void openWith(setEditing)()}>
                   Edit batch
                 </MenuItem>
               )}
@@ -184,7 +147,7 @@ export function BatchDetail({
                 </MenuItem>
               )}
               {open && b.phase !== "planned" && (
-                <MenuItem changes icon={<Archive />} onSelect={() => setClosing(true)}>
+                <MenuItem changes icon={<Archive />} onSelect={() => void openWith(setClosing)()}>
                   Close batch
                 </MenuItem>
               )}
@@ -203,7 +166,7 @@ export function BatchDetail({
         aria-label="Batch sections"
         className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] md:mx-0 md:px-0"
       >
-        {TABS.filter(([id]) => (id !== "costs" || costs) && (id !== "sales" || sales)).map(([id, label]) => (
+        {TABS.filter(([id]) => (id !== "costs" || showCosts) && (id !== "sales" || showSales)).map(([id, label]) => (
           <Link
             key={id}
             href={id === "overview" ? `/batches/${b.id}` : `/batches/${b.id}?tab=${id}`}
@@ -227,7 +190,7 @@ export function BatchDetail({
             {b.placedOn === today ? "today" : day(b.placedOn)}. When you collect them, tap Chicks picked up.
           </span>
           {canWrite && (
-            <Button size="sm" onClick={() => setPickingUp(true)}>
+            <Button size="sm" onClick={() => void openWith(setPickingUp)()}>
               <PackageCheck /> Chicks picked up
             </Button>
           )}
@@ -250,94 +213,23 @@ export function BatchDetail({
           className="flex flex-wrap items-center gap-3 rounded-xl border border-success-line bg-success-subtle px-4 py-3 text-sm"
         >
           <span className="flex-1 text-fg">Every bird is accounted for. Close the batch to lock its records.</span>
-          <Button size="sm" onClick={() => setClosing(true)}>
+          <Button size="sm" onClick={() => void openWith(setClosing)()}>
             Close batch
           </Button>
         </div>
       )}
 
-      {tab === "overview" ? (
-        <>
-          <HealthAlerts
-            attention={b.phase === "planned" ? [] : needsAttention(plan)}
-            withdrawal={withdrawal}
-            href={`/batches/${b.id}?tab=health`}
-          />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="Live birds" value={n(b.liveBirds)} hint={`of ${n(b.placed)} placed`} />
-            <StatCard
-              label="Age"
-              value={b.phase === "planned" ? "Not placed" : formatAge(b.ageDays).split(" · ")[0]}
-              hint={b.phase === "planned" ? `Arrives ${day(b.placedOn)}` : formatAge(b.ageDays).split(" · ")[1]}
-            />
-            <StatCard
-              label="Mortality"
-              value={`${b.placed ? (((b.totals.deaths + b.totals.culls) / b.placed) * 100).toFixed(1) : "0.0"}%`}
-              hint={`${n(b.totals.deaths)} dead, ${n(b.totals.culls)} culled${b.totals.sold ? `, ${n(b.totals.sold)} sold` : ""}`}
-            />
-            {layer ? (
-              <StatCard
-                label={LAYER_STAGE_LABELS[layer.stage]}
-                value={layer.text}
-                hint={`Point of lay ${day(pointOfLayOn(b))}`}
-              />
-            ) : (
-              <StatCard
-                label="To target"
-                value={
-                  b.phase === "planned" ? `${b.targetSellAgeDays} days` : daysLeft > 0 ? `${daysLeft} days` : "Reached"
-                }
-                hint={`${(b.targetWeightGrams / 1000).toFixed(1)} kg by ${day(targetDate(b))}`}
-              />
-            )}
-          </div>
+      {children}
 
-          {/* Sale weight, FCR to it and the growth curve are a broiler's: a layer has none. */}
-          {/* What to sell at, for those who see the money; a layer's birds earn by laying instead. */}
-          {!layer && costs && b.phase !== "planned" && (
-            <BreakEvenPanel batch={b} costs={costs} costsHref={`/batches/${b.id}?tab=costs`} />
-          )}
-          {!layer && b.phase !== "planned" && <Performance batch={b} logs={logs} feed={feed} today={today} />}
-          {!layer && projection && <HeadingToSale p={projection} />}
-          {layer && b.phase !== "planned" && <Laying batch={b} logs={logs} today={today} trayKobo={trayKobo} />}
-
-          <PlacementPanels batch={b} layer={!!layer} costs={costs} canSpend={canSpend} />
-        </>
-      ) : tab === "costs" && costs ? (
-        <CostsTab batch={b} costs={costs} categories={categories} canSpend={canSpend} />
-      ) : tab === "health" ? (
-        <HealthTab
-          batch={b}
-          plan={plan}
-          events={health}
-          today={today}
-          canLog={canLog && open}
-          canWrite={canWrite}
-          stock={stock}
-        />
-      ) : tab === "logs" ? (
-        <DailyLogs logs={logs} batch={b} canLog={canLog && open} />
-      ) : tab === "sales" && sales ? (
-        sales
-      ) : (
-        <Panel>
-          <EmptyState
-            icon={<Hammer />}
-            title="Not built yet"
-            description={`${TABS.find(([id]) => id === tab)![1]} for this batch arrive in step ${TABS.find(([id]) => id === tab)![2]} of the build plan.`}
-          />
-        </Panel>
-      )}
-
-      {canWrite && (
+      {canWrite && chosen && (
         <BatchSheet
           open={editing}
           onClose={() => setEditing(false)}
           batch={b}
-          houses={houses}
+          houses={chosen.houses}
           today={today}
           canManageHouses={canManageHouses}
-          hatcheries={hatcheries}
+          hatcheries={chosen.hatcheries}
           onSaved={(saved) => {
             setEditing(false);
             toast.success(`${saved.code} saved.`);
@@ -346,13 +238,13 @@ export function BatchDetail({
         />
       )}
 
-      {pickingUp && <PickUpFlow batch={b} houses={houses} today={today} onClose={() => setPickingUp(false)} />}
-      {closing && (
+      {pickingUp && chosen && (
+        <PickUpFlow batch={b} houses={chosen.houses} today={today} onClose={() => setPickingUp(false)} />
+      )}
+      {closing && chosen && (
         <CloseFlow
           batch={b}
-          lastRecord={[b.placedOn, ...logs.map((l) => l.endDate ?? l.date), ...health.map((e) => e.date)]
-            .sort()
-            .at(-1)!}
+          lastRecord={chosen.lastRecord ?? b.placedOn}
           today={today}
           canLog={canLog}
           onClose={() => setClosing(false)}

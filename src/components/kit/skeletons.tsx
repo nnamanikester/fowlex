@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Placeholders the shape of what's coming, so nothing jumps when it lands: a page's header, its
- * metric cards, a chart and a table. Hidden from screen readers, which hear "Loading" once.
+ * metric cards, a card with a list, a chart, a table, a record's header and its tabs. Hidden from
+ * screen readers, which hear "Loading" once.
  */
 export function StatCardSkeleton({ spark = true }: { spark?: boolean }) {
   return (
@@ -73,22 +74,60 @@ export function PageSkeleton({ cards = 4, chart = false }: { cards?: number; cha
   );
 }
 
+/** A card with a title and a short list: alerts, low stock, what needs doing. */
+export function ListCardSkeleton({ rows = 3, title = true }: { rows?: number; title?: boolean }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+      {title && (
+        <div className="space-y-1.5 border-b border-line px-5 py-3.5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3 w-64 max-w-full" />
+        </div>
+      )}
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 border-b border-line px-5 py-3.5 last:border-0">
+          <Skeleton className="size-8 shrink-0" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-3 w-32 max-w-full" />
+          </div>
+          <Skeleton className="h-4 w-16 shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A record's header arriving: its mark, its name and a line about it. */
+export function DetailHeaderSkeleton() {
+  return (
+    <div className="flex items-center gap-4">
+      <Skeleton className="size-12 shrink-0 rounded-xl" />
+      <div className="min-w-0 space-y-2">
+        <Skeleton className="h-7 w-56 max-w-full" />
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </div>
+    </div>
+  );
+}
+
+/** A row of tabs arriving. */
+export function TabsSkeleton({ tabs = 5 }: { tabs?: number }) {
+  return (
+    <div className="flex gap-6 border-b border-line pb-3">
+      {Array.from({ length: tabs }, (_, i) => (
+        <Skeleton key={i} className="h-4 w-16" />
+      ))}
+    </div>
+  );
+}
+
 /** One record's page arriving: header, tabs, content and the facts rail. */
 export function DetailSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Skeleton className="size-12 rounded-xl" />
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-72 max-w-full" />
-        </div>
-      </div>
-      <div className="flex gap-6 border-b border-line pb-3">
-        {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-4 w-16" />
-        ))}
-      </div>
+      <DetailHeaderSkeleton />
+      <TabsSkeleton />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <TableSkeleton rows={5} />
         <div className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card">

@@ -24,3 +24,5 @@ export * from "./detail-layout";
 export * from "./skeletons";
 export * from "./timeline";
 export * from "./visit-banner";
+export * from "./part";
+export * from "./part-error";
