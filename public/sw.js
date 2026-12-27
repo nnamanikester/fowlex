@@ -47,6 +47,19 @@ const pageKey = (url) => {
   return u.toString();
 };
 
+/** Keeps a copy (made before the response is handed on) in a cache, the worker kept alive until it's in. */
+function keep(event, cacheName, key, copy) {
+  const kept = caches
+    .open(cacheName)
+    .then((c) => c.put(key, copy))
+    .catch(() => undefined);
+  try {
+    event.waitUntil(kept);
+  } catch {
+    // The event is over: the copy still goes in.
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -59,7 +72,8 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(request).then((res) => {
-            if (res.ok) caches.open(STATIC).then((c) => c.put(request, res.clone()));
+            // Copied now: once the page has the response, its body is used and can't be copied.
+            if (res.ok) keep(event, STATIC, request, res.clone());
             return res;
           }),
       ),
@@ -72,7 +86,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((res) => {
           // Only real pages are kept: not a redirect to sign in, not an error.
-          if (res.ok && !res.redirected) caches.open(PAGES).then((c) => c.put(pageKey(request.url), res.clone()));
+          if (res.ok && !res.redirected) keep(event, PAGES, pageKey(request.url), res.clone());
           return res;
         })
         .catch(() =>

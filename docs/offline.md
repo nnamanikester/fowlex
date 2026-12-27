@@ -128,6 +128,10 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 - **Fixing or deleting a record** goes through the outbox too: a change from the version it was opened
   at, so a change made on another phone since is a conflict, never an overwrite.
 - The done screen says "Saved on this phone" only while it's waiting, then "Sent" (`FlowDone requestId`).
+- **Pages opened before open offline.** The service worker copies a page or file as it fetches it,
+  before the page reads it (`keep` in `public/sw.js`): copied after, the body was already used and
+  nothing was kept, so only the daily warm-up's pages opened offline, and a page's own scripts could
+  fail to load.
 
 ## What needs a signal
 
