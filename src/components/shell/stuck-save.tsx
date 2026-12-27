@@ -10,6 +10,7 @@ import { canReopen, reopenStuck } from "@/components/flow/reopen";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { Outgoing, Stuck } from "@/lib/offline/outbox";
 import { refusalOf } from "@/lib/offline/refusals";
+import { cn } from "@/lib/utils";
 import { AttendanceConflict } from "./attendance-conflict";
 import { LogConflict, savedOf } from "./log-conflict";
 import { clashesOf } from "@/lib/people/attendance-offline";
@@ -62,7 +63,13 @@ export function StuckSave({
   // Asked to check first: a question to answer, not an error.
   const question = actions.includes("send-anyway");
   return (
-    <li className="space-y-2 rounded-lg bg-danger-subtle px-2.5 py-2">
+    <li
+      data-tone={question ? "question" : "refused"}
+      className={cn(
+        "space-y-2 rounded-lg border px-2.5 py-2",
+        question ? "border-warning-line bg-warning-subtle" : "border-transparent bg-danger-subtle",
+      )}
+    >
       <div className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-fg">{refusal.title}</span>
