@@ -80,6 +80,7 @@ describe("the levels repair", () => {
       "2027-01-22-offline-adds-guides",
       "2027-01-23-offline-more-guides",
       "2027-01-26-counted-again",
+      "2027-01-27-farm-day-guides",
     ]);
   });
 

@@ -9,13 +9,13 @@ const DATA: Today = {
   day: "2026-12-21",
   week: { from: "2026-12-15", to: "2026-12-21" },
   birds: { alive: 9_412, diedToday: 4 },
-  logged: { houses: 2, done: 1, missing: ["House 2"] },
+  logged: { farms: 2, done: 1, missing: ["South site"] },
   feed: { usedTodayKg: 120, daysLeft: 5.5 },
   eggs: null,
   sales: { kobo: 1_250_000_00, birds: 400 },
   owed: { kobo: 300_000_00, overdue: 1, overdueKobo: 50_000_00 },
   needs: [
-    { key: "log", text: "House 2 not logged today", href: "/log" },
+    { key: "log", text: "South site not logged today", href: "/log" },
     { key: "overdue", text: "1 invoice overdue", href: "/invoices" },
   ],
 };
@@ -45,7 +45,7 @@ describe("Today", () => {
     expect(tile(/Birds alive/).textContent).toContain("4 died today");
     expect(tile(/Logged today/).getAttribute("href")).toBe("/log");
     expect(tile(/Logged today/).textContent).toContain("1 of 2");
-    expect(tile(/Logged today/).textContent).toContain("1 house still to log");
+    expect(tile(/Logged today/).textContent).toContain("South site still to log");
     expect(tile(/Feed left/).textContent).toContain("5.5 days");
     expect(tile(/Feed left/).textContent).toContain("120 kg used today");
     // Sales opens the Sales screen on the same seven days, so its total matches.
@@ -58,7 +58,7 @@ describe("Today", () => {
     render(<NeedsPanel needs={DATA.needs} />);
     const needs = within(screen.getByRole("list", { name: "Needs you" })).getAllByRole("link");
     expect(needs.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
-      ["House 2 not logged today", "/log"],
+      ["South site not logged today", "/log"],
       ["1 invoice overdue", "/invoices"],
     ]);
   });
@@ -73,7 +73,7 @@ describe("Today", () => {
       <Tiles
         data={{
           ...DATA,
-          logged: { houses: 2, done: 2, missing: [] },
+          logged: { farms: 1, done: 1, missing: [] },
           birds: { alive: 9_412, diedToday: 0 },
           feed: { usedTodayKg: 0, daysLeft: null },
           eggs: { today: 1_830 },
@@ -82,7 +82,8 @@ describe("Today", () => {
         }}
       />,
     );
-    expect(tile(/Logged today/).textContent).toContain("Every house is logged");
+    expect(tile(/Logged today/).textContent).toContain("Yes");
+    expect(tile(/Logged today/).textContent).toContain("The farm's day is in");
     expect(tile(/Birds alive/).textContent).toContain("None died today");
     expect(tile(/Feed left/).textContent).toContain("None used today yet");
     expect(tile(/Eggs today/).textContent).toContain("1,830");
@@ -99,7 +100,19 @@ describe("Today", () => {
     );
     expect(screen.queryByRole("link", { name: /Feed left/ })).toBeNull();
     expect(tile(/Owed to you/).textContent).toContain("Nothing overdue");
-    render(<FarmTiles farm={{ birds: null, logged: { houses: 0, done: 0, missing: [] }, eggs: null }} />);
+    render(<FarmTiles farm={{ birds: null, logged: { farms: 0, done: 0, missing: [] }, eggs: null }} />);
     expect(tile(/Logged today/).textContent).toContain("No birds to log");
+  });
+
+  it("speaks of one farm's day, once", () => {
+    render(<FarmTiles farm={{ birds: null, logged: { farms: 1, done: 0, missing: ["Fowlex Farms"] }, eggs: null }} />);
+    expect(tile(/Logged today/).textContent).toContain("Not yet");
+    expect(tile(/Logged today/).textContent).toContain("The farm's day takes a minute");
+    cleanup();
+    render(<FarmTiles farm={{ birds: null, logged: { farms: 3, done: 3, missing: [] }, eggs: null }} />);
+    expect(tile(/Logged today/).textContent).toContain("Every farm is logged");
+    cleanup();
+    render(<FarmTiles farm={{ birds: null, logged: { farms: 3, done: 1, missing: ["A", "B"] }, eggs: null }} />);
+    expect(tile(/Logged today/).textContent).toContain("2 farms still to log");
   });
 });

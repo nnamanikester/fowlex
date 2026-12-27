@@ -39,7 +39,7 @@ const wrap = (node: React.ReactNode) =>
 const NEEDS: Need[] = [
   {
     key: "log",
-    text: "House 2 not logged today",
+    text: "Today's log isn't in yet",
     href: "/log",
     onPhone: { url: "/api/logs", date: DAY, batchIds: ["b2"] },
   },
@@ -47,7 +47,7 @@ const NEEDS: Need[] = [
 ];
 const FARM: TodayFarm = {
   birds: { alive: 1940, diedToday: 3 },
-  logged: { houses: 2, done: 1, missing: ["House 2"] },
+  logged: { farms: 1, done: 0, missing: ["Fowlex Farms"] },
   eggs: null,
 } as TodayFarm;
 const morning = () => {
@@ -77,26 +77,26 @@ describe("Today with no signal", () => {
         <FarmOnPhone farm="farm-1" at="" data={undefined as never} />
       </>,
     );
-    expect(await screen.findByText("House 2 not logged today")).toBeTruthy();
+    expect(await screen.findByText("Today's log isn't in yet")).toBeTruthy();
     expect(await screen.findByText("1,940")).toBeTruthy();
     expect(screen.getAllByText("As of 09:14")).toHaveLength(1);
   });
 
-  it("ticks a house logged on this phone at once, until it sends", async () => {
+  it("ticks the farm's day logged on this phone at once, until it sends", async () => {
     setOnline(false);
     wrap(<NeedsOnPhone farm="farm-1" at={new Date().toISOString()} needs={NEEDS} />);
-    expect(screen.getByText("House 2 not logged today")).toBeTruthy();
+    expect(screen.getByText("Today's log isn't in yet")).toBeTruthy();
     act(() =>
       enqueue({
         requestId: "log-0001-abcd",
-        url: "/api/logs",
-        body: { batchId: "b2", date: DAY },
-        label: "B-2026-07, 27 Dec",
+        url: "/api/logs/day",
+        body: { date: DAY, batches: [] },
+        label: "The farm's day, 27 Dec",
         savedAt: new Date().toISOString(),
       }),
     );
     expect(await screen.findByText("Logged on this phone. It sends by itself when you're online.")).toBeTruthy();
-    expect(screen.queryByText("House 2 not logged today")).toBeNull();
+    expect(screen.queryByText("Today's log isn't in yet")).toBeNull();
     // What isn't done on the phone stays as it was.
     expect(screen.getByText("1 invoice overdue")).toBeTruthy();
   });

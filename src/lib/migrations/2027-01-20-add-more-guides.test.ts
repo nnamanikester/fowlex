@@ -29,7 +29,7 @@ describe("migration: adding items, houses and people, in the guides", () => {
     expect(await run(true)).toEqual({ refreshed: 2 });
     expect(await run()).toEqual({ refreshed: 2 });
     expect((await HelpArticleModel.findOne({ slug: "book-a-batch" }).lean())!.body).toContain("Add a new house");
-    expect((await HelpArticleModel.findOne({ slug: "feed-and-stock" }).lean())!.body).toContain("Log it every day");
+    expect((await HelpArticleModel.findOne({ slug: "feed-and-stock" }).lean())!.body).toContain("Add a new item");
     expect((await HelpArticleModel.findOne({ slug: "run-payroll" }).lean())!.body).toBe("Staff's words.");
     expect(await run()).toEqual({ refreshed: 0 });
   });

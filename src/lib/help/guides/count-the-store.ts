@@ -25,7 +25,7 @@ Fowlex shares what was used across the batches that had birds since the last cou
 - **Charcoal** to the batches still brooding (their first three weeks).
 - **Shavings, disinfectant and the rest** by the birds in each batch and the days they were there.
 
-A feed you log every day isn't shared: your logs already say which batch ate it. Throw a count away and its shares go with it.
+Bags the daily log said finished are already off the store and shared, so a count only puts right what wasn't said. While the daily log says bags are finishing, Fowlex doesn't remind you to count. Throw a count away and its shares go with it.
 
 ## When more went than the birds could eat
 
