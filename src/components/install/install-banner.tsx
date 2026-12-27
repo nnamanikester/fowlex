@@ -16,7 +16,7 @@ import {
   writeKey,
 } from "@/lib/install/client";
 import { AFTER_LOG, afterLogShows, bannerShows, snoozeUntil } from "@/lib/install/detect";
-import { WHY } from "@/lib/install/steps";
+import { OFFLINE_NEEDS_IT, WHY } from "@/lib/install/steps";
 import { cn } from "@/lib/utils";
 
 /** What this phone remembers for the nudge, read once when it's first drawn in the browser. */
@@ -93,6 +93,9 @@ export function InstallBanner({ placement = "page" }: { placement?: "page" | "af
               {flow.guide.kind === "prompt" ? "Install Fowlex on this phone" : "Put Fowlex on your home screen"}
             </p>
             <p className="text-sm leading-5 text-fg-muted">{WHY}</p>
+            {flow.install?.env.platform.startsWith("ios") && (
+              <p className="mt-1 text-sm leading-5 text-fg-muted">{OFFLINE_NEEDS_IT}</p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button changes={false} size="sm" onClick={() => void flow.start()}>
