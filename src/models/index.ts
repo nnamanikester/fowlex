@@ -46,6 +46,7 @@ import { JobCursorModel } from "./job-cursor";
 import { MetricSnapshotModel } from "./metric-snapshot";
 import { MigrationRunModel } from "./migration-run";
 import { RateLimitModel } from "./rate-limit";
+import { AppliedChangeModel } from "./applied-change";
 import { PasskeyModel } from "./passkey";
 import { WebAuthnChallengeModel } from "./webauthn-challenge";
 import { DeviceSessionModel } from "./device-session";
@@ -138,6 +139,7 @@ export const ALL_MODELS = [
   JobCursorModel,
   MigrationRunModel,
   RateLimitModel,
+  AppliedChangeModel,
   PasskeyModel,
   WebAuthnChallengeModel,
   DeviceSessionModel,

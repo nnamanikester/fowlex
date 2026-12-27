@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { forgetOfflinePages } from "@/components/offline-ready";
 import { authRequest } from "@/lib/auth/client";
-import { waitingToSend } from "@/lib/offline/outbox";
+import { flushOutbox, waitingToSend } from "@/lib/offline/outbox";
+import { useOnline } from "@/lib/offline/online";
 
 /** Signs out of this browser and lands on the sign-in page, saying so while it happens. */
 function useSignOutNow() {
@@ -46,9 +47,17 @@ export function useSignOut() {
   };
 }
 
+/** "3 things haven't sent yet. Send them now, or keep them for when you sign in again." */
+export function signOutWords(waiting: number) {
+  return `${waiting === 1 ? "1 thing hasn't" : `${waiting} things haven't`} sent yet. Send ${
+    waiting === 1 ? "it" : "them"
+  } now, or keep ${waiting === 1 ? "it" : "them"} for when you sign in again.`;
+}
+
 /**
- * In the shell: "2 saves on this phone haven't been sent yet. Sign out anyway?" Signing out works
- * in a business that only reads too, so neither button counts as a change.
+ * In the shell, with saves of theirs not sent: send them now, or keep them on this phone for when
+ * they sign in again (nobody else's session ever sends them, or sees them). Signing out works in a
+ * business that only reads too, so no button counts as a change.
  */
 export function SignOutCheck() {
   const waiting = React.useSyncExternalStore(
@@ -59,41 +68,56 @@ export function SignOutCheck() {
     () => asking,
     () => 0,
   );
+  const online = useOnline();
   const signOutNow = useSignOutNow();
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState<"send" | "keep" | null>(null);
   const close = () => !busy && setAsking(0);
+  const leave = async (how: "send" | "keep") => {
+    setBusy(how);
+    try {
+      if (how === "send") {
+        await flushOutbox();
+        const left = waitingToSend();
+        // Some couldn't go (no signal after all, or refused): asked again with what's left.
+        if (left) return setAsking(left);
+      }
+      await signOutNow();
+      setAsking(0);
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
-    <Modal open={waiting > 0} onClose={close} title="Sign out anyway?" compact>
+    <Modal open={waiting > 0} onClose={close} title="Sign out?" compact>
       <div className="space-y-5">
         <div className="flex flex-col items-center text-center">
           <span className="grid size-12 place-items-center rounded-full bg-warning-subtle text-warning-fg" aria-hidden>
             <CloudOff className="size-5" />
           </span>
-          <h2 className="mt-3 text-balance text-lg font-extrabold tracking-tight text-fg-heading">Sign out anyway?</h2>
-          <p className="mt-1.5 max-w-[34ch] text-sm leading-6 text-fg-muted">
-            {waiting === 1 ? "1 save on this phone hasn't" : `${waiting} saves on this phone haven't`} been sent yet.{" "}
-            {waiting === 1 ? "It'll send" : "They'll send"} next time you sign in.
-          </p>
+          <h2 className="mt-3 text-balance text-lg font-extrabold tracking-tight text-fg-heading">Sign out?</h2>
+          <p className="mt-1.5 max-w-[34ch] text-sm leading-6 text-fg-muted">{signOutWords(waiting)}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={close} disabled={busy} changes={false}>
-            Stay signed in
+        <div className="grid gap-2">
+          <Button
+            changes={false}
+            loading={busy === "send"}
+            disabled={!online || !!busy}
+            reason={online ? undefined : "No signal right now"}
+            onClick={() => void leave("send")}
+          >
+            Send now, then sign out
           </Button>
           <Button
-            variant="danger"
+            variant="secondary"
             changes={false}
-            loading={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await signOutNow();
-              } finally {
-                setBusy(false);
-                setAsking(0);
-              }
-            }}
+            loading={busy === "keep"}
+            disabled={!!busy}
+            onClick={() => void leave("keep")}
           >
-            Sign out
+            Keep them and sign out
+          </Button>
+          <Button variant="ghost" changes={false} disabled={!!busy} onClick={close}>
+            Stay signed in
           </Button>
         </div>
       </div>

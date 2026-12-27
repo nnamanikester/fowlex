@@ -362,6 +362,34 @@ describe("a business's page (plan step 7.3)", () => {
     await act(async () => landBilling());
   });
 
+  it("never states a fact it hasn't loaded: skeletons while the profile and billing are on their way", async () => {
+    nav.query = "";
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) =>
+      /\/(profile|billing)$/.test(String(path)) ? new Promise<Response>(() => {}) : answer(path, init),
+    );
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByRole("heading", { name: "Harbour Birds" })).toBeTruthy();
+    const page = document.body.textContent!;
+    for (const guess of ["Not set", "No plan", "…", "None"]) expect(page, guess).not.toContain(guess);
+    expect(within(screen.getByRole("region", { name: "Facts" })).getByText("Business ID")).toBeTruthy();
+  });
+
+  it("says Not set and No plan only once the profile has loaded and really is empty", async () => {
+    nav.query = "";
+    server();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) =>
+      String(path).endsWith("/profile")
+        ? new Response(JSON.stringify({ ...PROFILE, plan: null, people: [] }))
+        : answer(path, init),
+    );
+    render(<BusinessPage businessId="b1" canOverride />);
+    expect(await screen.findByText("No plan")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Facts" })).getAllByText("Not set").length).toBe(2);
+  });
+
   it("says billing didn't load in its own place, the rest carrying on", async () => {
     nav.query = "tab=billing";
     server();

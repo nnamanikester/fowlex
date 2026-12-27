@@ -3,6 +3,8 @@
 import { toast } from "sonner";
 
 import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { LOGS, waitingLogFor } from "@/lib/logs/offline";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import { type LogInput, spanLabel, validateLog } from "@/lib/logs/rules";
 import type { LogView } from "@/lib/logs/service";
 import type { Paged } from "@/lib/paging";
@@ -33,7 +35,7 @@ export function logFormActions(f: LogFormState) {
     setFailure,
     submitted,
     setSubmitted,
-    outbox,
+    waitingLogs,
     batch,
     known,
     existing,
@@ -86,14 +88,31 @@ export function logFormActions(f: LogFormState) {
       ],
     };
     setBusy(true);
+    const label = `${batch!.code}, ${span_ ? spanLabel(date, span_) : day(date)}`;
+    // These days already waiting on this phone: saving changes that log, never a second.
+    const waiting = existing ? undefined : waitingLogFor(waitingLogs, batchId, date, span_);
     try {
-      const log = existing
-        ? await apiRequest<LogView>(`/api/logs/${existing.id}`, "PATCH", { ...body, version: existing.version })
-        : await apiRequest<LogView>("/api/logs", "POST", { ...body, requestId });
-      setSaved((s) => [log, ...s.filter((l) => l.id !== log.id)]);
+      // A log already saved changes from the version it was opened at, so a change made on another
+      // phone since is a conflict, not a silent overwrite.
+      const sent = existing
+        ? await sendOrKeep<LogView>(`${LOGS}/${existing.id}`, body, {
+            requestId,
+            label,
+            method: "PATCH",
+            version: existing.version,
+          })
+        : await sendOrKeep<LogView>(LOGS, body, { requestId: waiting?.requestId ?? requestId, label });
       setVaccines({});
       setOthers([]);
       setRequestId(newRequestId());
+      if (sent.queued) {
+        setValues(fresh());
+        setSubmitted(false);
+        toast.message("Saved on this phone. It sends by itself when you're online.");
+        return;
+      }
+      const log = sent.result;
+      setSaved((s) => [log, ...s.filter((l) => l.id !== log.id)]);
       const when = span_
         ? (choices.find((c) => c.from === date)?.label.toLowerCase() ?? spanLabel(date, span_))
         : date === today
@@ -103,18 +122,7 @@ export function logFormActions(f: LogFormState) {
       router.refresh();
     } catch (e) {
       const error = e as AuthError;
-      if (error.status === 0 && !existing) {
-        outbox.enqueue({
-          requestId,
-          body,
-          label: `${batch!.code}, ${span_ ? spanLabel(date, span_) : day(date)}`,
-          savedAt: new Date().toISOString(),
-        });
-        setRequestId(newRequestId());
-        setValues(fresh());
-        setSubmitted(false);
-        toast.message("No signal: saved on this phone. It sends by itself when you're back online.");
-      } else if (error.code === "already_logged") {
+      if (error.code === "already_logged") {
         // Logged from another phone a moment ago: load it to edit.
         const logs = await apiRequest<Paged<LogView>>(`/api/logs?batchId=${batchId}&date=${date}`, "GET").then(
           (page) => page.rows,

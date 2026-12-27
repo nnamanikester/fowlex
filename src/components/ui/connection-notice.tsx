@@ -4,9 +4,9 @@ import * as React from "react";
 import { toast } from "sonner";
 
 const ID = "connection";
-/** What happens to what's added with no signal, and what waits for one. */
+/** What happens to what's recorded with no signal, and what waits for one. */
 export const OFFLINE_WORDS =
-  "What you add is kept on this phone and sent when the signal is back. Payments, codes and bank accounts wait for a signal.";
+  "What you record is kept on this phone and sends when the signal is back. Payments, codes and sign-in wait for a signal.";
 
 /**
  * Says when the signal drops, and stays until it's back: what's added meanwhile is kept on the

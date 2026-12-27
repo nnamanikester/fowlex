@@ -212,6 +212,16 @@ describe("the detailed log", () => {
     await waitFor(() => expect(screen.getByText(/is already logged for/)).toBeTruthy());
     expect(asked).toContain(`/api/logs?batchId=${"b".repeat(24)}&date=${past}`);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+
+    // Changed with no signal: kept on the phone as a change from the version it opened at.
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    more("One more death");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(window.localStorage.getItem("fowlex_outbox")).not.toBeNull());
+    expect(JSON.parse(window.localStorage.getItem("fowlex_outbox")!)).toMatchObject([
+      { url: `/api/logs/${"l".repeat(24)}`, method: "PATCH", version: 2, body: { deaths: 7 } },
+    ]);
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
   });
 
   it("leaves out feed and supplies counted in the store, and offers only what the farm logs every day", async () => {

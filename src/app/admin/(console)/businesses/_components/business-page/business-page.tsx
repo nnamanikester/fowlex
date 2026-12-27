@@ -19,6 +19,7 @@ import { Timeline } from "@/components/kit/timeline";
 import { ServerPager } from "@/components/tables/server-pager";
 import { pageIn, useAddress } from "@/components/tables/use-paged";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { BusinessProfile, TimelineEntry } from "@/lib/admin/business-profile";
 import type { Paged } from "@/lib/paging";
 import { asProblem } from "@/lib/auth/client";
@@ -100,6 +101,17 @@ export function BusinessPage({
 
   const sub = billing?.subscription;
   const owner = profile?.people.find((p) => p.role === "owner");
+  // While the profile is on its way, its facts are the kit's skeleton, never "Not set": that's said
+  // only once it has loaded and really is empty.
+  const loadingProfile = !profile && !profileQ.error;
+  const fromProfile = (value: React.ReactNode) =>
+    profile ? (
+      value
+    ) : loadingProfile ? (
+      <Skeleton className="h-4 w-28" />
+    ) : (
+      <span className="text-fg-subtle">Didn&apos;t load</span>
+    );
   const facts = (
     <>
       <Facts
@@ -107,10 +119,16 @@ export function BusinessPage({
         items={[
           { label: "Business ID", value: null, copy: data.business.id },
           { label: "Short name", value: <span className="font-mono text-sm">{data.business.slug}</span> },
-          { label: "Owner", value: owner ? `${owner.name} (${owner.email})` : null },
-          { label: "Plan", value: profile?.plan ? `${profile.plan.name} (v${profile.plan.version})` : null },
-          { label: "Region", value: profile ? `${profile.business.countryCode} · ${profile.business.currency}` : null },
-          { label: "Joined", value: day(profile?.business.createdAt) || null },
+          { label: "Owner", value: fromProfile(owner ? `${owner.name} (${owner.email})` : null) },
+          {
+            label: "Plan",
+            value: fromProfile(profile?.plan ? `${profile.plan.name} (v${profile.plan.version})` : null),
+          },
+          {
+            label: "Region",
+            value: fromProfile(profile ? `${profile.business.countryCode} · ${profile.business.currency}` : null),
+          },
+          { label: "Joined", value: fromProfile(day(profile?.business.createdAt) || null) },
         ]}
       />
       {profile && (
@@ -151,11 +169,15 @@ export function BusinessPage({
           )}
         </>
       }
-      meta={[
-        owner ? owner.email : data.business.slug,
-        profile?.plan ? `${profile.plan.name}` : "No plan",
-        profile?.business.createdAt ? `Joined ${day(profile.business.createdAt)}` : null,
-      ].filter(Boolean)}
+      meta={
+        loadingProfile
+          ? [data.business.slug, <Skeleton inline key="profile" className="inline-block h-3.5 w-40 align-middle" />]
+          : [
+              owner ? owner.email : data.business.slug,
+              profile ? (profile.plan ? `${profile.plan.name}` : "No plan") : null,
+              profile?.business.createdAt ? `Joined ${day(profile.business.createdAt)}` : null,
+            ].filter(Boolean)
+      }
       actions={
         <LookAsButton
           base={base}
@@ -171,7 +193,13 @@ export function BusinessPage({
     >
       {tab === "overview" && (
         <>
-          <OverviewTab profile={profile} billing={billing} events={events} businessId={businessId} />
+          <OverviewTab
+            profile={profile}
+            billing={billing}
+            events={events}
+            businessId={businessId}
+            loading={{ profile: loadingProfile, billing: !billing && !billingQ.error }}
+          />
           {profile && (
             <StandingSection
               base={base}

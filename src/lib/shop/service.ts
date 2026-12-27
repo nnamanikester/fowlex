@@ -34,6 +34,7 @@ import { FarmModel } from "@/models/farm";
 import { UserModel } from "@/models/user";
 import { ALL_BUSINESSES, setBusiness } from "@/lib/tenancy/context";
 import { businessOfFarm } from "@/lib/tenancy/farm-business";
+import { requestIdOf } from "@/lib/offline/once";
 
 export type ShopSettings = { enabled: boolean; slug: string | null; delivers: boolean; prices: PriceOption[] };
 
@@ -308,8 +309,7 @@ export async function placeOnlineOrder(
   // What this order adds to the farm (the customer, the order) is the buyer's doing.
   setActor({ id: null, name: `${v.name} (order page)`, origin: "customer" });
   const phone = normalisePhone(v.phone)!;
-  const requestId =
-    typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
+  const requestId = requestIdOf(input.requestId);
   const farm = { name: appNameOf(doc), phone: doc.phone, email: doc.email, address: doc.address };
 
   if (requestId) {

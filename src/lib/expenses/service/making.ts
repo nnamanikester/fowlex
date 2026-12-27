@@ -33,6 +33,7 @@ import { createSupplier } from "@/lib/suppliers/service";
 
 import { askOwners } from "./approvals";
 import { type Doc, type ExpenseView, view } from "./views";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 /** "₦1,000 for 3": the price for one, to the kobo (halves up), from a line given whole. */
 const unitOf = (totalKobo: number, quantity: number) => Math.floor(totalKobo / quantity + 0.5);
@@ -181,9 +182,8 @@ export async function createExpense(
   today = lagosToday(),
 ): Promise<{ expense: ExpenseView; created: boolean }> {
   await connectDb();
-  const rid = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
-  const sent = async () =>
-    rid ? await ExpenseModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean() : null;
+  const rid = requestIdOf(requestId);
+  const sent = async () => await sentBefore(ExpenseModel, { businessId: actor.businessId }, rid);
   const earlier = await sent();
   if (earlier) return { expense: view(earlier as unknown as Doc), created: false };
 

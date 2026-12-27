@@ -124,6 +124,19 @@ previews never run them (they share dev's database). For production, follow `doc
 - Send every notification through `notify()` (it honours choices and quiet hours); tests swap the
   sender with `setPushSender`. Claim each reminder once with `ReminderSent`.
 
+## Works without internet
+
+- Every save goes through the phone's outbox (`sendOrKeep`, `src/lib/offline/outbox.ts`): kept on
+  the phone first, sent in order, each with its request id. Only real money, proving who someone is
+  and reaching someone else need a signal, and say "Needs a signal" (`NeedsSignal`) instead of failing.
+- An add that takes offline saves checks `clientRequestId` with `requestIdOf`/`sentBefore`
+  (`src/lib/offline/once.ts`) and has a unique partial index on it; changes and removals run once per
+  request id in every API route (`changedOnce`).
+- What's on the phone (saves, files, snapshots) is per account and business (`fowlex:<account>:<business>`);
+  never show one person's to another. Signing out clears every snapshot; waiting saves stay for
+  their own person.
+- A refusal is kept and worded from its code (`refusalOf`), never dropped by itself.
+
 ## Rate limits
 
 - A new public door (no session, or one that sends email or starts a payment) gets a rule in
@@ -197,6 +210,7 @@ previews never run them (they share dev's database). For production, follow `doc
 - Wallets and ledger: `docs/wallets.md`
 - Stock and counting: `docs/stock-and-counting.md`
 - Guided flows: `docs/flows.md`
+- Works without internet: `docs/offline.md`
 - Help and support: `docs/help-and-support.md`
 - Every day on Fowlex: `docs/engagement.md`
 - Rate limits: `docs/rate-limits.md`

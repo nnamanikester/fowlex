@@ -459,7 +459,7 @@ describe("the simple log", () => {
     noExtras();
     tap(/Save/);
     expect(await screen.findByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
-    expect(screen.getByText("There's no signal. It sends by itself when there is.")).toBeTruthy();
+    expect(screen.getByText("It sends by itself when you're online.")).toBeTruthy();
     expect(window.localStorage.getItem("fowlex_outbox") ?? JSON.stringify(window.localStorage)).toContain(
       '"entry":"simple"',
     );

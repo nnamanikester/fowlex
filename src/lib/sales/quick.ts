@@ -13,12 +13,13 @@ import { chicksInStock, eggTraysInStock } from "@/lib/inventory/movements";
 import { invoiceTotals } from "@/lib/invoices/rules";
 import { getInvoice, type InvoiceView } from "@/lib/invoices/service";
 import { recordPayment } from "@/lib/payments/service";
-import { createOrder, deliverOrder, requestIdOf } from "@/lib/sales/service";
+import { createOrder, deliverOrder } from "@/lib/sales/service";
 import { findOrAddCustomer, sellable } from "@/lib/shop/service";
 import { normalisePhone } from "@/lib/suppliers/rules";
 import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { SalesOrderModel } from "@/models/sales-order";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export const PAID_BY = ["cash", "transfer", "later"] as const;
 export type PaidBy = (typeof PAID_BY)[number];
@@ -46,9 +47,7 @@ export async function quickSale(
   await connectDb();
   // Sent again (a phone back online): the sale it made the first time.
   const rid = requestIdOf(input.requestId);
-  const earlier = rid
-    ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
-    : null;
+  const earlier = await sentBefore(SalesOrderModel, { businessId: actor.businessId }, rid);
   if (earlier?.invoiceId)
     return { invoice: (await getInvoice(actor.businessId, String(earlier.invoiceId), today))!, collection: null };
   const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;

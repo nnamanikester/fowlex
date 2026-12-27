@@ -16,6 +16,7 @@ import { InventoryItemModel } from "@/models/inventory-item";
 import { StockCountModel } from "@/models/stock-count";
 import { StockMovementModel } from "@/models/stock-movement";
 import { StoreCheckModel } from "@/models/store-check";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 /** A line of a count as it's checked: what was counted, what Fowlex expected then, and the difference. */
 export type CountLineView = {
@@ -89,9 +90,9 @@ export async function submitCount(
   today = lagosToday(),
 ): Promise<CountView> {
   await connectDb();
-  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
+  const rid = requestIdOf(input.requestId);
   if (rid) {
-    const sent = await StockCountModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean();
+    const sent = await sentBefore(StockCountModel, { farmId: actor.farmId }, rid);
     if (sent) return view(sent as unknown as Doc, await itemNames(actor.farmId));
   }
   const date = input.date === undefined || input.date === "" ? today : input.date;
@@ -135,7 +136,7 @@ export async function submitCount(
   } catch (error) {
     // Sent twice at once.
     if ((error as { code?: number }).code !== 11000 || !rid) throw error;
-    const sent = await StockCountModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean();
+    const sent = await sentBefore(StockCountModel, { farmId: actor.farmId }, rid);
     return view(sent as unknown as Doc, await itemNames(actor.farmId));
   }
 }
