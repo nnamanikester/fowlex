@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { batchesWords, dueFor } from "./given";
 import { answersFrom, bodyOf, type DayAnswers, type DayBatch, listWords, NO_ANSWER, sentenceOf, stepsOf } from "./plan";
 
 const batch = (n: number): DayBatch => ({
@@ -88,5 +89,14 @@ describe("the farm's day, worked out", () => {
       eggs: {},
     });
     expect(answersFrom({ date: "2026-12-07", batches: [] }).fine).toBe(true);
+  });
+
+  it("names a few batches and counts many; a vaccine for two doses due ticks each batch once", () => {
+    expect(batchesWords(["B-01", "B-02"])).toBe("B-01 and B-02");
+    expect(batchesWords(["B-01", "B-02", "B-03", "B-04", "B-05"])).toBe("5 batches");
+    const due = ["ibd-1", "ibd-2"].flatMap((key) =>
+      ["b1", "b2"].map((batchId) => ({ batchId, key, vaccine: "Gumboro", disease: "Gumboro" })),
+    );
+    expect(dueFor({ name: "Gumboro vaccine", category: "vaccine" }, due)).toEqual(["b1", "b2"]);
   });
 });

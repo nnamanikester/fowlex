@@ -43,9 +43,16 @@ export function medAt(step: string): { i: number; part: "which" | "batches" | "d
   return m ? { i: Number(m[1]), part: m[2] as "which" | "batches" | "dose" } : null;
 }
 
+const list = (words: string[]) =>
+  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
 /** The batches due a dose that this item is for: ticked to start, with "due today". */
-export const dueFor = (item: Pick<MedItem, "name" | "category">, due: Due[]) =>
-  due.filter((d) => vaccineFor([item], d)).map((d) => d.batchId);
+export const dueFor = (item: Pick<MedItem, "name" | "category">, due: Due[]) => [
+  ...new Set(due.filter((d) => vaccineFor([item], d)).map((d) => d.batchId)),
+];
+
+/** Batches by code: a few named, many counted ("B-05 and B-06", "9 batches"). */
+export const batchesWords = (codes: string[]) => (codes.length > 4 ? `${codes.length} batches` : list(codes));
 
 /** What stops one medicine's question going on. */
 export function medProblem(step: string, med: MedAnswer | undefined, batchIds: string[]) {
@@ -70,17 +77,14 @@ export function medBody(meds: MedAnswer[], batchIds: string[]) {
   return { medicine, after };
 }
 
-const list = (words: string[]) =>
-  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-
 /** "Gumboro vaccine to B-05 and B-06." "Amprolium to B-06, 2 sachets each." */
 export function medWords(meds: MedAnswer[], codeOf: (id: string) => string | undefined) {
   return meds
     .filter((m) => m.itemId)
     .map((m) => {
-      const codes = m.batchIds.map(codeOf).filter((c): c is string => !!c);
+      const codes = [...new Set(m.batchIds)].map(codeOf).filter((c): c is string => !!c);
       const each = m.quantity === 1 ? "" : `, ${quantity(m.quantity, (m.unit || "unit") as Unit)} each`;
-      return `${m.name} to ${list(codes)}${each}.`;
+      return `${m.name} to ${batchesWords(codes)}${each}.`;
     });
 }
 
