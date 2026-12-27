@@ -64,7 +64,7 @@ function files(dir: string): string[] {
 
 /** A sheet or a form, that sends what's in it. */
 const takesData = (source: string) =>
-  /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|useFormik/.test(source);
+  /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|changeOrKeep|useFormik/.test(source);
 const isFlow = (source: string) => source.includes('from "@/components/flow"');
 
 /**
