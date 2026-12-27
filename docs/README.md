@@ -12,6 +12,7 @@ How Fowlex works, part by part. The rules for working on it are in `CLAUDE.md`.
 | [help-and-support.md](help-and-support.md)         | The help centre and contacting support                                       |
 | [stock-and-counting.md](stock-and-counting.md)     | What's counted, what's logged and what's given to one batch                  |
 | [flows.md](flows.md)                               | Guided flows: one question a screen, and the kit that draws them             |
+| [offline.md](offline.md)                           | Works without internet: the outbox, snapshots, refusals, what needs a signal |
 | [engagement.md](engagement.md)                     | Phone notifications, the daily log reminder, the weekly email, Today, habits |
 | [rate-limits.md](rate-limits.md)                   | How tries are counted and refused                                            |
 | [errors-and-uptime.md](errors-and-uptime.md)       | Sentry, scrubbing and the health check                                       |

@@ -12,6 +12,7 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { FarmModel } from "@/models/farm";
 import { type InventoryItem, InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { requestIdOf } from "@/lib/offline/once";
 
 export type Transfer = {
   /** Shared by the movement out and the movement in. */
@@ -43,7 +44,7 @@ export async function moveStock(
   await connectDb();
   if (!can(actor.role, "inventory.write")) throw new HttpError(403, "forbidden", "Your role can't do this.");
   // Sent again (tapped twice, or a retry): the move it made the first time.
-  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
+  const rid = requestIdOf(input.requestId);
   const earlier = rid
     ? await StockMovementModel.findOne({ farmId: actor.farmId, clientRequestId: rid, type: "transfer" }).lean()
     : null;

@@ -262,6 +262,9 @@ export function ConfirmSentence({ children }: { children: React.ReactNode }) {
 }
 
 /** Saved: a tick (or, with no signal, kept on the phone), the sentence of what was saved, and what next. */
+/** What a flow's done screen says when the save is kept on the phone: never a spinner that waits. */
+export const SAVED_ON_PHONE = "It sends by itself when you're online.";
+
 export function FlowDone({
   title = "Saved",
   offline = false,
@@ -285,7 +288,7 @@ export function FlowDone({
       </span>
       <div className="space-y-2">
         <h2 className="font-display text-2xl font-bold text-fg-heading">{offline ? "Saved on this phone" : title}</h2>
-        {offline && <p className="text-fg-muted">There&apos;s no signal. It sends by itself when there is.</p>}
+        {offline && <p className="text-fg-muted">{SAVED_ON_PHONE}</p>}
       </div>
       {children && <div className="text-left text-lg text-fg">{children}</div>}
       {actions}

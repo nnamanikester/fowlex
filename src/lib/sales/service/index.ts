@@ -13,7 +13,8 @@ export {
   type OrderSums,
 } from "./lists";
 export { priceFor, outstanding, quote, type Price, type Quote } from "./prices";
-export { createOrder, requestIdOf } from "./making";
+export { createOrder } from "./making";
+export { requestIdOf } from "@/lib/offline/once";
 export { updateOrder } from "./changing";
 export { deliverOrder } from "./delivering";
 export { cancelOrder, deleteOrder } from "./cancelling";

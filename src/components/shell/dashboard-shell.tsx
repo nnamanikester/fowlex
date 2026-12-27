@@ -175,7 +175,7 @@ function Header({
 }) {
   const pathname = usePathname();
   const { item, child } = pageFor(pathname);
-  const { farmName } = useWorkspace();
+  const { farmName, me } = useWorkspace();
   const mod = useModKey();
   const [scrolled, setScrolled] = React.useState(false);
   React.useEffect(() => {
@@ -255,7 +255,7 @@ function Header({
         >
           <Search className="size-5" aria-hidden />
         </button>
-        <OutboxIndicator />
+        <OutboxIndicator owner={me.role === "owner"} />
         <HelpMenu />
         <ActivityBell />
         {actions}

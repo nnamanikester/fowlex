@@ -43,6 +43,7 @@ import { nextSequence } from "@/models/counter";
 import { HouseModel } from "@/models/house";
 import { SalesOrderModel } from "@/models/sales-order";
 import { WITH_DELETED } from "@/models/plugins/base";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export type PlacementWarning = { code: string; message: string };
 
@@ -318,9 +319,9 @@ export async function createBatch(
   if (input.type === "layer") await requireFeature("layers", actor.businessId);
   const values = clean(input, today);
   await connectDb();
-  const id = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
+  const id = requestIdOf(requestId);
   const existing = async () => {
-    const found = id ? await BatchModel.findOne({ farmId: actor.farmId, clientRequestId: id }).lean() : null;
+    const found = await sentBefore(BatchModel, { farmId: actor.farmId }, id);
     return found ? { batch: (await getBatch(actor.farmId, String(found._id), today))!, created: false } : null;
   };
   const retried = await existing();

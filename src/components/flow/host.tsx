@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { ChicksOptions } from "@/lib/batches/chicks-options";
 import { today } from "@/lib/dates";
+import { setReopener } from "./reopen";
 import { refreshWhenOnline } from "@/lib/offline/outbox";
 import type { ContractOptions, ExpenseOptions, InvoiceOptions } from "@/lib/flows/options";
 
@@ -292,6 +293,16 @@ export function FlowHost({
         }),
     }),
     [flows, added],
+  );
+  // A save refused for a mistake in its answers opens its flow here again, filled in.
+  React.useEffect(
+    () =>
+      setReopener((kind, answers, onDone) => {
+        if (!(kind in flows)) return false;
+        setOpened({ kind: kind as AddKind, prefill: answers, onDone: () => onDone() });
+        return true;
+      }),
+    [flows],
   );
   const Flow = opened ? (flows[opened.kind]?.Flow as React.ComponentType<AddFlowProps> | undefined) : undefined;
 

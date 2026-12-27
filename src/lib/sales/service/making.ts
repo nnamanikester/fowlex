@@ -17,6 +17,7 @@ import { SalesOrderModel } from "@/models/sales-order";
 
 import { fresh } from "./changing";
 import { outstanding, priceFor } from "./prices";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 const credit = (name: string, owed: number, adding: number, limit: number) =>
   new HttpError(
@@ -123,9 +124,7 @@ export async function createOrder(actor: CurrentUser, input: Record<string, unkn
   await connectDb();
   // Sent again (a phone back online): the order it booked the first time.
   const rid = requestIdOf(input.requestId);
-  const earlier = rid
-    ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
-    : null;
+  const earlier = await sentBefore(SalesOrderModel, { businessId: actor.businessId }, rid);
   if (earlier) return fresh(actor.businessId, earlier._id);
   const { values, contractId, customer } = await prepare(actor, input);
   const total = orderTotal(values);
@@ -146,9 +145,7 @@ export async function createOrder(actor: CurrentUser, input: Record<string, unkn
   } catch (error) {
     // The same request, twice at once: the other one booked it.
     const won = rid && (error as { code?: number }).code === 11000;
-    const other = won
-      ? await SalesOrderModel.findOne({ businessId: actor.businessId, clientRequestId: rid }).lean()
-      : null;
+    const other = won ? await sentBefore(SalesOrderModel, { businessId: actor.businessId }, rid) : null;
     if (other) return fresh(actor.businessId, other._id);
     throw error;
   }
@@ -157,4 +154,3 @@ export async function createOrder(actor: CurrentUser, input: Record<string, unkn
 }
 
 /** A client's id for one request ("8 to 64 letters, digits, - or _"), or null. */
-export const requestIdOf = (v: unknown) => (typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : null);
