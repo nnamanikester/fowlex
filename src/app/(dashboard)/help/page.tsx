@@ -23,11 +23,12 @@ export default function HelpPage({ searchParams }: PageProps<"/help">) {
 }
 
 async function Help({ searchParams }: Pick<PageProps<"/help">, "searchParams">) {
-  const [{ q }, user] = await Promise.all([searchParams, requireUser()]);
-  const guides = await publishedGuides(user);
+  const { q } = await searchParams;
+  const user = await requireUser();
   return (
     <HelpHome
-      guides={guides}
+      // On their way: the search box shows at once, the guides fill in (17.10).
+      guides={publishedGuides(user)}
       initialQuery={typeof q === "string" ? q.slice(0, 100) : ""}
       contact={
         <>

@@ -1,10 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { HousesManager } from "./_components/houses-manager";
-import { PageSkeleton } from "../../_components/require-permission";
+import { HousesPart } from "./_components/houses-part";
+import { Part, TableSkeleton } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { loadHouses, loadSettings } from "@/lib/page-data";
 import { ChooseFarm } from "@/components/choose-farm";
 import { FarmTabs } from "@/components/farm-choice";
 import { OnFarm } from "@/components/on-farm";
@@ -14,7 +13,7 @@ export const metadata: Metadata = { title: "Houses" };
 
 export default function HousesPage({ searchParams }: PageProps<"/settings/houses">) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<TableSkeleton rows={3} />}>
       <Houses searchParams={searchParams} />
     </Suspense>
   );
@@ -24,13 +23,14 @@ async function Houses({ searchParams }: Pick<PageProps<"/settings/houses">, "sea
   const signedIn = await requireUser();
   if (signedIn.noFarm) return <ChooseFarm what="houses" />;
   // While every farm is in view: one farm's houses at a time (?farm=), so a new house goes there.
-  const { user: actor, farms } = await pageFarm(signedIn, (await searchParams).farm);
-  const [houses, settings] = await Promise.all([loadHouses(actor.farmId), loadSettings(actor.businessId)]);
+  const { user, farms } = await pageFarm(signedIn, (await searchParams).farm);
   return (
     <>
-      <FarmTabs farms={farms} current={actor.farmId} what="houses" />
-      <OnFarm farmId={farms ? actor.farmId : null}>
-        <HousesManager key={actor.farmId} houses={houses} density={settings.stockingDensity} />
+      <FarmTabs farms={farms} current={user.farmId} what="houses" />
+      <OnFarm farmId={farms ? user.farmId : null}>
+        <Part fallback={<TableSkeleton rows={3} />} label="The houses">
+          <HousesPart user={user} />
+        </Part>
       </OnFarm>
     </>
   );

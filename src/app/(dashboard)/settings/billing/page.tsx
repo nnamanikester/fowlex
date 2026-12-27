@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { BillingPage } from "./_components/billing-page";
+import { BillingPart } from "./_components/billing-part";
+import { Part } from "@/components/kit";
 import { PageSkeleton } from "../../_components/require-permission";
 import { requireUser } from "@/lib/auth/current-user";
-import { billingOverview } from "@/lib/billing/checkout";
 import { type FeatureKey, isFeature } from "@/lib/plans/features";
 
 export const metadata: Metadata = { title: "Billing" };
@@ -16,15 +16,19 @@ export const metadata: Metadata = { title: "Billing" };
  */
 export default function BillingSettingsPage({ searchParams }: PageProps<"/settings/billing">) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton title={false} />}>
       <Billing searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function Billing({ searchParams }: { searchParams: PageProps<"/settings/billing">["searchParams"] }) {
-  const actor = await requireUser();
+  const user = await requireUser();
   const asked = (await searchParams).feature;
   const feature: FeatureKey | null = isFeature(asked) ? asked : null;
-  return <BillingPage data={await billingOverview(actor.businessId)} feature={feature} />;
+  return (
+    <Part fallback={<PageSkeleton title={false} />} label="Billing">
+      <BillingPart user={user} feature={feature} />
+    </Part>
+  );
 }
