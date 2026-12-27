@@ -1,11 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { CheckCircle2, ExternalLink, ImageIcon, Lock, MessageSquareText, Plus, Send, X } from "lucide-react";
+import { CheckCircle2, Lock, MessageSquareText, Send, X } from "lucide-react";
 
-import { ChoiceMenu, PriorityDot, SlaChip, STATUS, when } from "./words";
-import { LookAsButton } from "../../businesses/_components/visit-section";
+import { ChoiceMenu, PriorityDot, SlaChip, STATUS, when } from "../words";
 import { FormAlert } from "@/components/auth";
 import { done } from "@/components/kit/notify";
 import { DetailSkeleton } from "@/components/kit/skeletons";
@@ -13,58 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { type AuthError, asProblem, authRequest } from "@/lib/auth/client";
-import type { Sla } from "@/lib/help/sla";
-import {
-  SUPPORT_PRIORITIES,
-  PRIORITY_LABELS,
-  type SupportPriority,
-  type SupportStatus,
-} from "@/lib/help/support-topics";
+import { SUPPORT_PRIORITIES, PRIORITY_LABELS } from "@/lib/help/support-topics";
 import { cn } from "@/lib/utils";
 
-export type Ticket = {
-  id: string;
-  number: string;
-  businessId: string;
-  businessName: string;
-  name: string;
-  email: string;
-  role: string;
-  plan: string;
-  topic: string;
-  status: SupportStatus;
-  page: string;
-  assignee: string;
-  assigneeId: string | null;
-  priority: SupportPriority;
-  tags: string[];
-  sla: Sla | null;
-  firstResponseAt: string | null;
-  screenshot: { url: string; name: string } | null;
-  appVersion: string;
-  userAgent: string;
-  createdAt: string;
-  events: (
-    | { kind: "message"; id: string; from: "person" | "staff"; byName: string; text: string; at: string }
-    | { kind: "note"; id: string; byName: string; text: string; at: string }
-  )[];
-  context: {
-    business: { id: string; name: string; status: string; joinedAt: string | null } | null;
-    subscription: { status: string; interval: string } | null;
-    owner: { name: string; email: string } | null;
-    others: { id: string; number: string; topic: string; status: SupportStatus; lastMessageAt: string }[];
-  };
-  team: { id: string; name: string; isYou: boolean }[];
-};
-export type Macro = { id: string; title: string; body: string; uses: number };
-
-/** What the inbox's keys ask of the open message: r, n, e, a. */
-export type TicketCommands = {
-  reply: () => void;
-  note: () => void;
-  resolve: () => void;
-  assignMe: () => void;
-};
+import { Context } from "./context";
+import { Tags } from "./tags";
+import { type Macro, type Ticket, type TicketCommands } from "./types";
 
 /**
  * One message, Front-like: who's on it, its status, priority, tags and timer up top; the person's
@@ -430,172 +382,5 @@ export function TicketView({
         </form>
       </section>
     </div>
-  );
-}
-
-/** The ticket's tags: removable chips and a box to add one. */
-function Tags({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
-  const [adding, setAdding] = React.useState(false);
-  const [word, setWord] = React.useState("");
-  return (
-    <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
-      {tags.map((tag) => (
-        <li key={tag}>
-          <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-fg">
-            {tag}
-            <button
-              type="button"
-              aria-label={`Remove the tag ${tag}`}
-              onClick={() => onChange(tags.filter((x) => x !== tag))}
-              className="focus-ring rounded-full text-fg-subtle hover:text-fg"
-            >
-              <X className="size-3" aria-hidden />
-            </button>
-          </span>
-        </li>
-      ))}
-      <li>
-        {adding ? (
-          <input
-            autoFocus
-            aria-label="New tag"
-            value={word}
-            onChange={(e) => setWord(e.target.value)}
-            onBlur={() => {
-              setAdding(false);
-              setWord("");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && word.trim()) {
-                e.preventDefault();
-                onChange([...tags, word.trim()]);
-                setWord("");
-                setAdding(false);
-              }
-              if (e.key === "Escape") setAdding(false);
-            }}
-            className="focus-ring h-6 w-28 rounded-full border border-line bg-surface px-2 text-xs"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="focus-ring inline-flex items-center gap-0.5 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-xs text-fg-muted hover:text-fg"
-          >
-            <Plus className="size-3" aria-hidden /> Tag
-          </button>
-        )}
-      </li>
-    </ul>
-  );
-}
-
-/**
- * The business beside the message, as a band under its header: who wrote and their business (plan,
- * subscription, look as it), where they were, and their other messages, folded away until wanted.
- */
-function Context({ t }: { t: Ticket }) {
-  const c = t.context;
-  const [more, setMore] = React.useState(false);
-  return (
-    <section
-      aria-label="About the business"
-      className="border-b border-line bg-surface-subtle/60 px-4 py-2.5 text-sm md:px-5"
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="min-w-0">
-          <span className="font-semibold text-fg-heading">{t.name}</span>
-          <span className="text-fg-muted"> · {t.role} · </span>
-          <Link href={`/businesses/${t.businessId}`} className="font-semibold text-brand-fg hover:underline">
-            {t.businessName || c.business?.name || "the business"}
-            <ExternalLink className="ml-0.5 inline size-3" aria-hidden />
-          </Link>
-        </p>
-        <p className="text-fg-muted">
-          {t.plan || "No plan"}
-          {c.subscription && ` · ${c.subscription.status.replace("_", " ")}, ${c.subscription.interval}`}
-        </p>
-        <div className="ml-auto flex items-center gap-2">
-          {c.business && (
-            <LookAsButton
-              base={`/api/businesses/${c.business.id}`}
-              businessName={c.business.name}
-              ownerName={c.owner?.name ?? null}
-              onStarted={() => undefined}
-            />
-          )}
-          <button
-            type="button"
-            aria-expanded={more}
-            onClick={() => setMore((m) => !m)}
-            className="focus-ring rounded-md px-2 py-1 text-xs font-semibold text-brand-fg hover:bg-brand-subtle"
-          >
-            {more ? "Less" : "More"}
-          </button>
-        </div>
-      </div>
-      {more && (
-        <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
-            <dt className="text-xs text-fg-subtle">Email</dt>
-            <dd className="break-all text-fg">{t.email}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">Where they were</dt>
-            <dd className="font-mono text-xs text-fg">{t.page || "Not known"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">App and browser</dt>
-            <dd className="text-xs text-fg">
-              {t.appVersion || "?"} · {t.userAgent.split(")")[0].replace("Mozilla/5.0 (", "") || "not known"}
-            </dd>
-          </div>
-          {c.business?.joinedAt && (
-            <div>
-              <dt className="text-xs text-fg-subtle">Joined</dt>
-              <dd className="text-fg">{when(c.business.joinedAt).split(",")[0]}</dd>
-            </div>
-          )}
-          {t.screenshot && (
-            <div>
-              <dt className="text-xs text-fg-subtle">Screenshot</dt>
-              <dd>
-                <a
-                  href={t.screenshot.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-brand-fg hover:underline"
-                >
-                  <ImageIcon className="size-3.5" aria-hidden /> Their screenshot
-                </a>
-              </dd>
-            </div>
-          )}
-          <div className="sm:col-span-2 lg:col-span-3">
-            <dt className="text-xs text-fg-subtle">Their other messages</dt>
-            <dd>
-              {c.others.length ? (
-                <ul className="mt-1 flex flex-wrap gap-2">
-                  {c.others.map((o) => (
-                    <li key={o.id}>
-                      <Link
-                        href={`/support?queue=all&open=${o.id}`}
-                        className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1 hover:border-line-strong"
-                      >
-                        <span className="font-mono text-xs text-fg-subtle">{o.number}</span>
-                        <span className="text-fg">{o.topic}</span>
-                        <Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label.split(" ")[0]}</Badge>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-fg-muted">None.</span>
-              )}
-            </dd>
-          </div>
-        </dl>
-      )}
-    </section>
   );
 }
