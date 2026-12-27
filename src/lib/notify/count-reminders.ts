@@ -17,14 +17,20 @@ import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { ReminderSentModel } from "@/models/reminder-sent";
 import { StockCountModel } from "@/models/stock-count";
+import { StockMovementModel } from "@/models/stock-movement";
 import { UserModel } from "@/models/user";
 
 /**
  * Once a week (Phase 14.2): on the farm's chosen day (Sunday unless it chose another), from its
  * logging time, a phone reminder asks whoever logs the farm to count what's left, when the farm
  * keeps counted things (feed, shavings, charcoal…) and nobody counted them in the 7 days to today.
- * Once a farm a day, whichever hourly run gets there first. Returns how many people were reached.
+ * Since the farm's day says when a bag finishes (Phase 20), the count is the check: it's asked for
+ * only when nothing was said to finish for a while (`QUIET_DAYS`). Once a farm a day, whichever
+ * hourly run gets there first. Returns how many people were reached.
  */
+/** Days with nothing said to finish on the farm's day before the store count is asked for. */
+export const QUIET_DAYS = 14;
+
 export async function sendCountReminders(now = new Date()) {
   return everyBusiness(async () => {
     await connectDb();
@@ -52,6 +58,12 @@ export async function sendCountReminders(now = new Date()) {
         date: { $gte: addDays(day, -6), $lte: day },
       });
       if (counted) continue;
+      const finished = await StockMovementModel.exists({
+        farmId: farm._id,
+        "source.kind": "farm-day",
+        date: { $gte: addDays(day, -(QUIET_DAYS - 1)), $lte: day },
+      });
+      if (finished) continue;
       try {
         await ReminderSentModel.create({ _id: `count:${farm._id}:${day}`, sentAt: now });
       } catch (error) {

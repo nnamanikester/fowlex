@@ -108,9 +108,6 @@ describe("adding an item while spending", () => {
     // 2: what kind (its unit follows), chosen already from the name.
     expect(heading("What kind of thing is Wood shavings?")).toBeTruthy();
     tap(/^Next/);
-    // 3: counted in the store or logged every day.
-    expect(heading("How do you keep track of Wood shavings?")).toBeTruthy();
-    tap(/^Count what's left/);
     expect(screen.getByText("Wood shavings goes in the store as litter, counted in bags.")).toBeTruthy();
     tap("Save");
 
@@ -118,7 +115,7 @@ describe("adding an item while spending", () => {
     expect(sent).toEqual([
       expect.objectContaining({
         url: "/api/inventory/items",
-        body: expect.objectContaining({ name: "Wood shavings", category: "litter", logDaily: false }),
+        body: expect.objectContaining({ name: "Wood shavings", category: "litter" }),
       }),
     ]);
     expect(refresh).toHaveBeenCalled();

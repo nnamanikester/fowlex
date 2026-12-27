@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ItemDetail } from "./item-detail";
@@ -7,9 +7,7 @@ import type { ItemView } from "@/lib/inventory/items";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
-const toastSuccess = vi.hoisted(() => vi.fn());
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ITEM: ItemView = {
   id: "i1",
@@ -21,7 +19,6 @@ const ITEM: ItemView = {
   notes: "",
   version: 0,
   archived: false,
-  logDaily: false,
   low: false,
   onHand: 30,
   valueKobo: 0,
@@ -46,7 +43,7 @@ let sent: { url: string; method?: string; body: unknown }[];
 let answer: () => Response;
 beforeEach(() => {
   sent = [];
-  answer = () => new Response(JSON.stringify({ ...ITEM, logDaily: true }), { status: 200 });
+  answer = () => new Response(JSON.stringify(ITEM), { status: 200 });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -62,37 +59,12 @@ afterEach(() => {
 });
 
 describe("how an item is used", () => {
-  it("counts feed by default, and logs it every day when switched on", async () => {
+  it("counts feed, says how its use is said, and has no switch to log it every day", () => {
     show();
     expect(within(panel()).getByText(/Counted: nobody measures it as they use it/)).toBeTruthy();
-    const toggle = within(panel()).getByRole("switch", { name: "Log Starter feed in the daily log every day" });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(toggle);
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("The daily log asks for Starter feed again."));
-    expect(sent).toEqual([{ url: "/api/inventory/items/i1/log-daily", method: "PATCH", body: { logDaily: true } }]);
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    expect(within(panel()).getByText(/Logged every day/)).toBeTruthy();
-    expect(refresh).toHaveBeenCalled();
-  });
-
-  it("goes back to counted, and puts the switch back when the save fails", async () => {
-    show({ logDaily: true });
-    const toggle = within(panel()).getByRole("switch");
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    answer = () => new Response(JSON.stringify({ ...ITEM, logDaily: false }), { status: 200 });
-    fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Starter feed is counted now, not logged every day."),
-    );
-    expect(sent[0].body).toEqual({ logDaily: false });
-
-    answer = () =>
-      new Response(JSON.stringify({ error: { code: "invalid_item", message: "Choose whether it's counted." } }), {
-        status: 400,
-      });
-    fireEvent.click(toggle);
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Choose whether it's counted."));
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(within(panel()).getByText(/Say when a bag finishes on the farm's day/)).toBeTruthy();
+    expect(within(panel()).queryByRole("switch")).toBeNull();
+    expect(sent).toEqual([]);
   });
 
   it("gives drugs and vaccines through a batch's health record, never used by hand", () => {

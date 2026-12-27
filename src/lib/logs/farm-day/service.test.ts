@@ -210,7 +210,8 @@ describe("the farm's day's answers", () => {
         },
       ],
       medicine: [],
+      finished: [],
     });
-    expect(cleanFarmDay({ date: 4, batches: "no" })).toEqual({ date: "", batches: [], medicine: [] });
+    expect(cleanFarmDay({ date: 4, batches: "no" })).toEqual({ date: "", batches: [], medicine: [], finished: [] });
   });
 });

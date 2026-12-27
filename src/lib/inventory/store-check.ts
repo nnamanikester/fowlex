@@ -86,9 +86,9 @@ export async function raiseStoreCheck(
 ) {
   const item = await InventoryItemModel.findOne(
     { _id: itemId, farmId: actor.farmId },
-    { category: 1, name: 1, unit: 1, unitKg: 1, logDaily: 1 },
+    { category: 1, name: 1, unit: 1, unitKg: 1 },
   ).lean();
-  if (!item || trackingOf({ category: item.category as Category, logDaily: item.logDaily }) !== "count") return null;
+  if (!item || trackingOf({ category: item.category as Category }) !== "count") return null;
   const rule = ruleOf({ category: item.category as Category, name: item.name });
   if (rule === "bird-days") return null;
   const since = await lastCounted(actor.farmId, item._id, new Types.ObjectId(countId), day);

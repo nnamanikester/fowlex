@@ -104,9 +104,9 @@ export async function countShares(
 ) {
   const item = await InventoryItemModel.findOne(
     { _id: itemId, farmId: actor.farmId },
-    { category: 1, name: 1, logDaily: 1 },
+    { category: 1, name: 1 },
   ).lean();
-  if (!item || trackingOf({ category: item.category as Category, logDaily: item.logDaily }) !== "count") return [];
+  if (!item || trackingOf({ category: item.category as Category }) !== "count") return [];
   const since = await lastCounted(actor.farmId, item._id, new Types.ObjectId(countId), day);
   const days = daysCovered(since, day);
   const batches = await batchesOver(actor.farmId, days);
