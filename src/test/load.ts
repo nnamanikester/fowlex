@@ -2,7 +2,7 @@ import type { Model } from "mongoose";
 import { Types } from "mongoose";
 
 import { listAssets } from "@/lib/assets/service";
-import { today as todayAtAGlance } from "@/lib/today/service";
+import { todayFarm, todayFeed, todayNeeds, todayOwed, todaySales } from "@/lib/today/service";
 import { listAudit } from "@/lib/audit/service";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { listBatches } from "@/lib/batches/service";
@@ -12,6 +12,13 @@ import { listCustomers } from "@/lib/customers/service";
 import { listExpenses } from "@/lib/expenses/service";
 import { moneyScopeOf } from "@/lib/farms/service";
 import { overview } from "@/lib/finance/overview";
+import { financeAnalytics } from "@/lib/finance/analytics";
+import { periodRange } from "@/lib/analytics/period";
+import { batchAlerts } from "@/lib/batches/alerts";
+import { batchCosts } from "@/lib/batches/costs";
+import { listHealth } from "@/lib/health/service";
+import { inventoryAnalytics } from "@/lib/inventory/analytics";
+import { checklistFor } from "@/lib/onboarding/checklist";
 import { listItems } from "@/lib/inventory/items";
 import { listInvoices } from "@/lib/invoices/service";
 import { listLogs } from "@/lib/logs/service";
@@ -252,16 +259,29 @@ export async function loadTimings(me: Awaited<ReturnType<typeof seedLoadBusiness
     role: "owner",
   };
   const batch = (await BatchModel.findOne({ farmId: me.farmId }).sort({ placedOn: -1 }).lean())!;
+  const id = String(batch._id);
+  const onFarm = { ...user, allFarms: false };
+  // Each part's own loader (17.13): a page shows its parts as each is ready, so each must be quick.
   const pages: Record<string, () => Promise<unknown>> = {
-    overview: async () => overview(await moneyScopeOf(user), today),
-    today: () => todayAtAGlance(user, today),
+    "overview: money": async () => overview(await moneyScopeOf(user), today),
+    "overview: getting started": () => checklistFor(user),
+    "overview: alerts": async () => batchAlerts(me.farmId, await listBatches(me.farmId, today), today),
+    "today: needs": () => todayNeeds(user, today),
+    "today: farm": () => todayFarm(user, today),
+    "today: feed": () => todayFeed(user, today),
+    "today: sales": () => todaySales(user, today),
+    "today: owed": () => todayOwed(user, today),
+    "batch: health": () => listHealth(me.farmId, id),
+    "batch: costs": () => batchCosts({ businessId: me.businessId, farmId: me.farmId }, id),
+    finance: async () => financeAnalytics(await moneyScopeOf(onFarm), periodRange("6m", today), today),
+    "inventory: analytics": () => inventoryAnalytics(me.farmId, periodRange("month", today), today),
     invoices: () => listInvoices(me.businessId, { today }),
     orders: () => listOrders(me.businessId),
     customers: () => listCustomers(me.businessId),
     expenses: () => listExpenses(me.businessId),
     suppliers: () => listSuppliers(me.businessId),
     batches: () => listBatches(me.farmId, today),
-    "daily log": () => listLogs(me.farmId, String(batch._id)),
+    "batch: logs": () => listLogs(me.farmId, id),
     inventory: () => listItems(me.farmId),
     people: () => listEmployees(me.businessId),
     payroll: () => listRuns(me.businessId),

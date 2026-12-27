@@ -1,7 +1,7 @@
 import { cache } from "react";
 
-import { HatcheryBoard } from "./hatchery-board";
-import { Incubators, RunningCosts } from "./incubators";
+import { HatcheryOnPhone, IncubatorsOnPhone } from "./hatchery-on-phone";
+import { RunningCosts } from "./incubators";
 import { Hatched, Settings } from "./settings";
 import type { View } from "@/components/analytics";
 import { ListCardSkeleton, Part } from "@/components/kit";
@@ -39,7 +39,15 @@ export async function HatcheryPart({
   const data = await analyticsOf(user.farmId, JSON.stringify(period), today);
   const canLog = can(user.role, "log.write");
   return (
-    <HatcheryBoard data={data} period={period} view={view} query={query} today={today}>
+    <HatcheryOnPhone
+      farm={user.farmId}
+      at={new Date().toISOString()}
+      data={data}
+      period={period}
+      view={view}
+      query={query}
+      today={today}
+    >
       <Part fallback={<ListCardSkeleton rows={2} />} label="Setting eggs">
         <SettingsPart
           user={user}
@@ -52,7 +60,7 @@ export async function HatcheryPart({
       <Part fallback={<ListCardSkeleton rows={2} />} label="The incubators">
         <IncubatorsPart user={user} today={today} />
       </Part>
-    </HatcheryBoard>
+    </HatcheryOnPhone>
   );
 }
 
@@ -90,7 +98,9 @@ async function IncubatorsPart({ user, today }: Props) {
   ]);
   const canSpend = can(user.role, "expense.write");
   return (
-    <Incubators
+    <IncubatorsOnPhone
+      farm={user.farmId}
+      at={new Date().toISOString()}
       incubators={incubators}
       equipment={assets.filter((a) => a.kind === "incubator").map((a) => ({ id: a.id, name: a.name }))}
       canWrite={can(user.role, "batch.write")}

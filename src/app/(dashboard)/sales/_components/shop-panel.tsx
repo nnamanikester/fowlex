@@ -9,7 +9,9 @@ import { CopyButton, Panel } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { apiRequest } from "@/lib/auth/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
+import { keepPricesOnPhone } from "@/lib/offline/snapshots";
+import { SHOP, waitingPrices } from "@/lib/shop/on-phone";
 import type { PriceDraft } from "@/lib/shop/prices";
 import type { ShopSettings } from "@/lib/shop/service";
 import { useAction } from "@/lib/use-action";
@@ -39,13 +41,19 @@ export function ShopPanel({ shop, canWrite }: { shop: ShopSettings; canWrite: bo
   }, []);
   const link = shop.slug ? `${origin}/order/${shop.slug}` : "";
   const save = (change: Record<string, unknown>, message: string, key: string) =>
-    void action.run(() => apiRequest<ShopSettings>("/api/shop", "PATCH", change), {
+    void action.run(() => changeOrKeep<ShopSettings>(SHOP, change, { label: "The price list", farm: null }), {
       key,
-      success: message,
-      onSuccess: (next) => {
+      success: (sent) => (sent.queued ? KEPT_ON_PHONE : message),
+      onSuccess: async (sent) => {
+        if (sent.queued) {
+          // Kept on the phone: what forms choose from sells at the new prices until it sends.
+          const prices = waitingPrices([{ url: SHOP, body: change } as never]);
+          if (prices) await keepPricesOnPhone(prices);
+          return;
+        }
         if (change.prices) {
-          setSeen(JSON.stringify(next.prices));
-          setDrafts(draftsOf(next.prices));
+          setSeen(JSON.stringify(sent.result.prices));
+          setDrafts(draftsOf(sent.result.prices));
         }
         router.refresh();
       },
