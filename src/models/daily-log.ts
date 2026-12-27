@@ -68,8 +68,10 @@ const schema = new Schema(
       ),
       default: null,
     },
-    /** Which screen wrote it: "simple" (the farm hands') or "detailed". */
-    entry: { type: String, enum: ["simple", "detailed"], default: "detailed" },
+    /** Which screen wrote it: the farm's day ("farm", Phase 20), or before it "simple" or "detailed". */
+    entry: { type: String, enum: ["farm", "simple", "detailed"], default: "detailed" },
+    /** The farm's day it belongs to (Phase 20); null for a batch logged on its own (the old way). */
+    farmDayId: { type: Schema.Types.ObjectId, ref: "FarmDay", default: null },
     /** The phone's id for the request that created it: a resent log returns this one. */
     clientRequestId: { type: String, default: null },
   },
