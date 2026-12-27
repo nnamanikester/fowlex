@@ -43,7 +43,6 @@ const REASONS = [
   "notFound for a missing record",
   "one thing: the page is its record",
   "sign-in and sign-up: one step a screen",
-  "waiting for 17.8",
   "waiting for 17.12",
 ] as const;
 
@@ -52,14 +51,6 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/(dashboard)/batches/houses/[id]/page.tsx": "notFound for a missing record",
   "src/app/(dashboard)/customers/[id]/page.tsx": "notFound for a missing record",
   "src/app/(dashboard)/contracts/[id]/page.tsx": "notFound for a missing record",
-  "src/app/(dashboard)/expenses/categories/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/expenses/check/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/expenses/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/finance/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/forecasts/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/forecasts/what-if/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/reports/page.tsx": "waiting for 17.8",
-  "src/app/(dashboard)/wallet/page.tsx": "waiting for 17.8",
   "src/app/(dashboard)/help/[slug]/page.tsx": "notFound for a missing record",
   "src/app/order/[slug]/page.tsx": "one thing: the page is its record",
   "src/app/pay/[token]/page.tsx": "one thing: the page is its record",

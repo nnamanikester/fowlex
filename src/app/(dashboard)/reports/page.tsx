@@ -2,16 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { ReportControls } from "./_components/report-controls";
-import { ReportsBoard } from "./_components/reports-board";
-import { ReportView } from "./_components/report-view";
+import { ReportPart } from "./_components/report-part";
 import { PageSkeleton, RequirePermission } from "../_components/require-permission";
-import { PageHeader } from "@/components/kit";
+import { PageHeader, Part, TableSkeleton } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { formatRange } from "@/lib/dates";
-import { addPnl, batchesPnl, periodPnl } from "@/lib/finance/pnl";
-import { moneyScopeOf } from "@/lib/farms/service";
 import { requestToday } from "@/lib/page-data";
-import { buildReport, readOptions, reportFarm, REPORTS, type ReportKind } from "@/lib/reports/build";
+import { readOptions, REPORTS, type ReportKind } from "@/lib/reports/build";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -23,7 +19,7 @@ export default function ReportsPage({ searchParams }: PageProps<"/reports">) {
         title="Reports"
         description="Profit and loss, cash flow, spending, sales, who owes what and payroll. Each one downloads as a spreadsheet or a PDF."
       />
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<PageSkeleton title={false} cards={0} />}>
         <Reports searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
@@ -41,44 +37,12 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
     ? (params.get("report") as ReportKind)
     : "profit";
   const options = readOptions(params, today);
-  // The farm in view, or every farm (a business with one farm: the whole business).
-  const scope = await moneyScopeOf(user);
-  const controls = <ReportControls state={{ report, by: options.by, basis: options.basis }} period={options.period} />;
-
-  let body: React.ReactNode;
-  if (report === "profit" && options.by === "batch") {
-    const [batches, farm] = await Promise.all([batchesPnl(scope, options.basis, today), reportFarm(scope)]);
-    body = (
-      <ReportsBoard
-        by="batch"
-        basis={options.basis}
-        farm={farm}
-        total={addPnl(batches)}
-        months={[]}
-        batches={batches}
-      />
-    );
-  } else if (report === "profit" && options.by === "month") {
-    // Profit is worked out in whole months: the period's, which the board names.
-    const [pnl, farm] = await Promise.all([periodPnl(scope, options.period, options.basis, today), reportFarm(scope)]);
-    body = (
-      <ReportsBoard
-        by="month"
-        basis={options.basis}
-        farm={farm}
-        scope={formatRange(pnl)}
-        total={pnl}
-        months={pnl.months}
-        batches={[]}
-      />
-    );
-  } else {
-    body = <ReportView table={await buildReport(scope, report, options)} />;
-  }
   return (
     <div className="space-y-4">
-      {controls}
-      {body}
+      <ReportControls state={{ report, by: options.by, basis: options.basis }} period={options.period} />
+      <Part fallback={<TableSkeleton rows={10} />} label="The report">
+        <ReportPart user={user} today={today} report={report} options={options} />
+      </Part>
     </div>
   );
 }
