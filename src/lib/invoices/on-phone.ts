@@ -74,3 +74,42 @@ export function invoicesOnPhone(queued: Outgoing[]) {
       };
     });
 }
+
+/** What's been paid by hand on this phone against each invoice, waiting to send. */
+export function paidOnPhone(queued: Outgoing[]) {
+  const paid: Record<string, number> = {};
+  for (const q of queued) {
+    const m = /^\/api\/invoices\/([^/]+)\/payments$/.exec(q.url);
+    const kobo = q.body.amountKobo;
+    if (!m || (q.method ?? "POST") !== "POST" || typeof kobo !== "number" || kobo <= 0) continue;
+    paid[m[1]] = (paid[m[1]] ?? 0) + kobo;
+  }
+  return paid;
+}
+
+type Owed = { id: string; paidKobo: number; balanceKobo: number; status: string };
+
+/**
+ * Invoices with what's paid on this phone counted at once (docs/offline.md, "Invoices, contracts and
+ * payments"): paid and to pay move, and `onPhone` says how much is waiting, until it sends and the
+ * server's figures come back. A void invoice takes nothing.
+ */
+export function withPaidOnPhone<T extends Owed>(rows: T[], paid: Record<string, number>) {
+  return rows.map((i) => {
+    const waiting = i.status === "void" ? 0 : Math.min(paid[i.id] ?? 0, i.balanceKobo);
+    return waiting
+      ? { ...i, paidKobo: i.paidKobo + waiting, balanceKobo: i.balanceKobo - waiting, onPhone: waiting }
+      : { ...i, onPhone: 0 };
+  });
+}
+
+/** The totals with the page's waiting payments in them. */
+export function sumsWithPaidOnPhone<S extends { paidKobo: number; balanceKobo: number }>(
+  sums: S,
+  rows: { onPhone: number }[],
+) {
+  const waiting = rows.reduce((n, r) => n + r.onPhone, 0);
+  return waiting
+    ? { ...sums, paidKobo: sums.paidKobo + waiting, balanceKobo: Math.max(0, sums.balanceKobo - waiting) }
+    : sums;
+}
