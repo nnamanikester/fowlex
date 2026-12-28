@@ -6,7 +6,16 @@ import { Badge } from "@/components/ui/badge";
 import type { BatchView } from "@/lib/batches/service";
 
 /** Booked chicks to collect, soonest first, each a tap from "Chicks picked up". Nothing when none. */
-export function PickupCard({ batches, today }: { batches: BatchView[]; today: string }) {
+export function PickupCard({
+  batches,
+  today,
+  pickedUp = new Set(),
+}: {
+  batches: BatchView[];
+  today: string;
+  /** Batches picked up on this phone, waiting to send: marked so, never offered again. */
+  pickedUp?: Set<string>;
+}) {
   if (!batches.length) return null;
   const when = (d: string) =>
     d === today
@@ -45,7 +54,11 @@ export function PickupCard({ batches, today }: { batches: BatchView[]; today: st
                   {b.code} → {b.houseName}
                 </span>
               </span>
-              <Badge tone={b.placedOn <= today ? "warning" : "info"}>{when(b.placedOn)}</Badge>
+              {pickedUp.has(b.id) ? (
+                <Badge tone="warning">Picked up, on this phone</Badge>
+              ) : (
+                <Badge tone={b.placedOn <= today ? "warning" : "info"}>{when(b.placedOn)}</Badge>
+              )}
               <ChevronRight className="size-4 text-fg-subtle" aria-hidden />
             </Link>
           </li>

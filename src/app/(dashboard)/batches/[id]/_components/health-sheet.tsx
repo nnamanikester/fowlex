@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import type { StockChoice } from "./health-flow";
+import { newRequestId } from "./health-flow/helpers";
 import { Field } from "@/components/auth";
 import { ConfirmDialog } from "@/components/kit";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -17,7 +18,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { HelpLink } from "@/components/help/help-link";
 import { Sheet } from "@/components/ui/sheet";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { refreshWhenOnline, sendOrKeep } from "@/lib/offline/outbox";
 import type { BatchView } from "@/lib/batches/service";
 import { type Dose, HEALTH_KINDS, type HealthInput, KIND_LABELS, ROUTES, validateHealth } from "@/lib/health/rules";
 import type { HealthView } from "@/lib/health/service";
@@ -82,9 +84,17 @@ export function HealthSheet({
         quantity: fromStock ? v.quantity : null,
         costKobo: fromStock ? 0 : v.costKobo,
       };
-      await apiRequest(`/api/health/${event.id}`, "PATCH", { ...body, version: event.version });
-      toast.success("Health record updated.");
-      router.refresh();
+      // From the version it was opened at: changed on another phone since is a conflict, never an overwrite.
+      const sent = await sendOrKeep(`/api/health/${event.id}`, body, {
+        requestId: newRequestId(),
+        label: `${body.product || "Health record"} for ${batch.code}, changed`,
+        method: "PATCH",
+        version: event.version,
+      });
+      toast.success(
+        sent.queued ? "Changed on this phone. It sends by itself when you're online." : "Health record updated.",
+      );
+      refreshWhenOnline(router);
       onClose();
     } catch (e) {
       setFailure(e as AuthError);
@@ -94,9 +104,19 @@ export function HealthSheet({
   };
 
   const remove = async () => {
-    await apiRequest(`/api/health/${event.id}`, "DELETE");
-    toast.success("Health record deleted.");
-    router.refresh();
+    const sent = await sendOrKeep(
+      `/api/health/${event.id}`,
+      {},
+      {
+        requestId: newRequestId(),
+        label: `${event.product || "Health record"} for ${batch.code}, deleted`,
+        method: "DELETE",
+      },
+    );
+    toast.success(
+      sent.queued ? "Deleted on this phone. It sends by itself when you're online." : "Health record deleted.",
+    );
+    refreshWhenOnline(router);
     onClose();
   };
 

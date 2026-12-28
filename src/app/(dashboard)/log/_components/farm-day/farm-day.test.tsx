@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FarmDay } from ".";
 import { type DayBatch } from "./plan";
 import type { FarmDayView } from "@/lib/logs/farm-day";
-import { setOutboxOwner } from "@/lib/offline/outbox";
+import { enqueue, setOutboxOwner } from "@/lib/offline/outbox";
+import { keepSnapshot } from "@/lib/offline/snapshots";
 import { keptFor, newPhone } from "@/test/outbox";
 
 /*
@@ -281,5 +282,43 @@ describe("the farm's day with no signal", () => {
       body: { batches: [{ batchId: id(2), signs: ["droopy"] }] },
     });
     expect(calls).toEqual([]);
+  });
+
+  it("includes a batch placed on this phone, and waits behind it", async () => {
+    setOnline(false);
+    const id = "9".repeat(24);
+    await keepSnapshot({ farm: ADA.farmId, part: "choices" }, { houses: [{ id: "h2", name: "Pen B" }] });
+    enqueue({
+      requestId: "bat-0001-abcd",
+      url: "/api/batches",
+      body: {
+        id,
+        type: "broiler",
+        houseId: "h2",
+        placedOn: TODAY,
+        breed: "Ross 308",
+        delivered: 300,
+        deadOnArrival: 0,
+        freeExtras: 0,
+        ageAtPlacementDays: 0,
+      },
+      label: "300 chicks in Pen B",
+      savedAt: new Date().toISOString(),
+    });
+    render(<FarmDay batches={TEN} today={TODAY} saved={null} />);
+    // Eleven now: the ten on the server, and the new one on this phone.
+    expect(await screen.findByText("11 batches: no deaths, eating and drinking as normal.")).toBeTruthy();
+    tap(/^Yes, all fine/);
+    tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
+    expect(sentence()).toBe("All 11 batches fine.");
+    tap(/Save/);
+    await screen.findByRole("heading", { name: "Saved on this phone" });
+    const [, day] = (await keptFor(ADA)).queued;
+    expect(day).toMatchObject({
+      url: "/api/logs/day",
+      body: { batches: [{ batchId: id, deaths: 0 }] },
+      after: [{ requestId: "bat-0001-abcd", field: "batches.0.batchId" }],
+    });
   });
 });

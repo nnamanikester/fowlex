@@ -122,7 +122,7 @@ export async function daysWorked(businessId: string, from: string, to: string): 
  */
 export async function saveAttendance(
   actor: CurrentUser,
-  input: { date?: unknown; entries?: unknown },
+  input: { date?: unknown; entries?: unknown; force?: unknown },
   today = lagosToday(),
   locked: (businessId: string, date: string) => Promise<string | null> = async () => null,
 ) {
@@ -130,7 +130,9 @@ export async function saveAttendance(
   if (typeof date !== "string" || !isISODate(date))
     throw new HttpError(400, "invalid_attendance", "Choose a day.", "date");
   if (date > today) throw new HttpError(400, "invalid_attendance", "That day hasn't come yet.", "date");
-  const entries = Array.isArray(input.entries) ? (input.entries as { employeeId?: unknown; status?: unknown }[]) : null;
+  const entries = Array.isArray(input.entries)
+    ? (input.entries as { employeeId?: unknown; status?: unknown; was?: unknown }[])
+    : null;
   if (
     !entries?.length ||
     entries.some(
@@ -161,6 +163,31 @@ export async function saveAttendance(
       "Someone on the sheet didn't work here that day. Open the day again.",
       "entries",
     );
+  // Marked on another phone since this sheet was opened (each entry says what it showed then, `was`):
+  // a conflict that shows both, never a silent overwrite, unless they chose to keep theirs (`force`).
+  if (input.force !== true) {
+    const saved = await AttendanceModel.find({
+      businessId: actor.businessId,
+      date,
+      employeeId: { $in: ids.map((id) => new Types.ObjectId(id)) },
+    }).lean();
+    const now = new Map(saved.map((m) => [String(m.employeeId), (m.status ?? null) as Attendance | null]));
+    const clashes = entries.filter((e) => {
+      if (!("was" in e)) return false;
+      const there = now.get(e.employeeId as string) ?? null;
+      return there !== ((e.was ?? null) as Attendance | null) && there !== ((e.status ?? null) as Attendance | null);
+    });
+    if (clashes.length)
+      throw new HttpError(409, "attendance_changed", "Someone marked this day on another phone too.", "entries", {
+        date,
+        entries: clashes.map((e) => ({
+          employeeId: e.employeeId as string,
+          name: workers.find((w) => String(w._id) === e.employeeId)!.name,
+          saved: now.get(e.employeeId as string) ?? null,
+          yours: (e.status ?? null) as Attendance | null,
+        })),
+      });
+  }
   for (const e of entries)
     await AttendanceModel.updateOne(
       {

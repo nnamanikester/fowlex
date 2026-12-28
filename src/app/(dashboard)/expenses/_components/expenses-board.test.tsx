@@ -6,7 +6,9 @@ import { ExpenseSheet } from "./expense-sheet";
 import { ExpensesBoard, ExpenseTable, type SpendProps } from "./expenses-board";
 import { readRange } from "@/lib/analytics/period";
 import type { ExpensePage, ExpenseView } from "@/lib/expenses/service";
+import { sendOrKeep, setOutboxOwner } from "@/lib/offline/outbox";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { newPhone } from "@/test/outbox";
 
 const replace = vi.fn();
 const query = { params: "" };
@@ -287,5 +289,32 @@ describe("an expense after its transfer changes", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Check with Paystack/ }));
     await waitFor(() => expect(calls).toContain("/api/expenses/EX-1"));
     expect(calls).not.toContain("/api/expenses");
+  });
+
+  it("shows money spent on this phone above either view, even before the first expense", async () => {
+    query.params = "";
+    newPhone({ indexedDB: false });
+    setOutboxOwner({ accountId: "acc-ada", businessId: "biz-1", farmId: "f1" });
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    await sendOrKeep(
+      "/api/expenses",
+      { lines: [], category: "transport", amountKobo: 250_000, method: "later" },
+      { requestId: "exp-1-abcdefgh", label: "Spent ₦2,500.00 on Transport" },
+    );
+    inWorkspace(
+      <ExpensesBoard
+        {...SPEND}
+        categories={[{ key: "transport", name: "Transport", monthlyBudgetKobo: null }] as never}
+        list={page([])}
+        counted={[]}
+        waiting={[]}
+        period={readRange({ period: "month" }, "2026-12-02")}
+        view="analytics"
+      />,
+    );
+    const list = await screen.findByRole("list", { name: "Spent on this phone" });
+    expect(list.textContent).toContain("Expense (number when it sends)");
+    expect(screen.getByText("No expenses yet")).toBeTruthy();
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
   });
 });

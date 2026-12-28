@@ -62,6 +62,27 @@ const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button"
 const heading = (name: string | RegExp) => screen.getByRole("heading", { name });
 const name = (value: string) => fireEvent.change(screen.getByLabelText("Name"), { target: { value } });
 
+describe("adding an item with no signal", () => {
+  it("says it will be in the store once it sends, never that it's there", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    try {
+      const { onAdded } = show();
+      name("Wood shavings");
+      tap(/Next/);
+      tap(/^Feed/);
+      tap("Save");
+      await waitFor(() => expect(onAdded).toHaveBeenCalled());
+      expect(sent).toEqual([]);
+      expect(screen.getByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
+      expect(screen.getByText(/^Wood shavings will be in the store once it sends/)).toBeTruthy();
+      expect(screen.queryByText(/Wood shavings is in the store/)).toBeNull();
+      expect(screen.queryByRole("link", { name: "Say how much there is" })).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+    }
+  });
+});
+
 describe("adding an item to the store", () => {
   it("adds a new feed item in three taps: its name, Feed, Save (the plan's check)", async () => {
     const { onAdded } = show();

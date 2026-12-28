@@ -1,4 +1,4 @@
-import { WhatIf } from "./what-if";
+import { WhatIfOnPhone } from "./what-if-on-phone";
 import { plannerBaseline } from "@/lib/forecast/baseline";
 import { addMonths } from "@/lib/forecast/points";
 import { listScenarios, MAX_SCENARIOS } from "@/lib/forecast/scenarios";
@@ -26,7 +26,9 @@ export async function PlannerPart({
   ]);
   const current = today.slice(0, 7);
   return (
-    <WhatIf
+    <WhatIfOnPhone
+      farm={user.allFarms ? null : user.farmId}
+      at={new Date().toISOString()}
       baseline={baseline}
       scenarios={scenarios}
       startKobo={forecast.history.reduce((n, m) => n + m.profitKobo, 0)}

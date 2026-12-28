@@ -39,7 +39,10 @@ export type DayBatch = Pick<
   BatchView,
   "id" | "code" | "houseName" | "liveBirds" | "liveCocks" | "type" | "breeder" | "placedOn"
 > &
-  Partial<Pick<BatchView, "ageAtPlacementDays">>;
+  Partial<Pick<BatchView, "ageAtPlacementDays">> & {
+    /** Placed on this phone with no signal: the request that adds it, which the day waits behind. */
+    queued?: string;
+  };
 
 /** What was said about a batch that wasn't alright. `photo` is picked on this phone; `saved` was uploaded before. */
 export type BatchAnswer = {
@@ -177,9 +180,10 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
 export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
   const wrong = wrongOf(a, batches);
   const layers = layersOf(batches);
-  // The batches with something to say: those not alright, the laying ones (their eggs), and those weighed.
+  // The batches with something to say: those not alright, the laying ones (their eggs), those
+  // weighed, and those placed on this phone (named, so the day waits for them).
   const weighed = (b: DayBatch) => typeof a.weights[b.id] === "number" && weighDue(batches, a.date).includes(b);
-  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b) || weighed(b));
+  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b) || weighed(b) || b.queued);
   const files: { field: string; file: File }[] = [];
   const list: FarmDayBatch[] = named.map((b, i) => {
     const x = wrong.includes(b) ? answerOf(a, b.id) : NO_ANSWER;
@@ -197,12 +201,17 @@ export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
       avgWeightGrams: weighed(b) ? Math.round(a.weights[b.id]! * 1000) : null,
     };
   });
-  const { medicine, after } = medBody(
+  const { medicine, after: medAfter } = medBody(
     a.medAny ? a.medicine : [],
     batches.map((b) => b.id),
   );
   const finished = a.storeAny ? finBody(a.finished) : [];
   const body: FarmDayInput = { date: a.date, batches: list, medicine, finished };
+  // A batch placed (or an item added) on this phone goes first; the day waits behind it in the outbox.
+  const after = [
+    ...named.flatMap((b, i) => (b.queued ? [{ requestId: b.queued, field: `batches.${i}.batchId` }] : [])),
+    ...medAfter,
+  ];
   return { body, files, after };
 }
 

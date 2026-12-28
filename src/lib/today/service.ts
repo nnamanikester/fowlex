@@ -25,6 +25,11 @@ export type Need = {
   key: string;
   text: string;
   href: string;
+  /**
+   * What, saved on a phone and waiting to send, does it (docs/offline.md, "Today and the
+   * Overview"): a log for each of these batches on this day. The row ticks "On this phone" then.
+   */
+  onPhone?: { url: string; date: string; batchIds: string[] };
   open?: { kind: "expense" | "invoice" | "contract"; prefill: Record<string, unknown> };
 };
 
@@ -93,7 +98,8 @@ const dayOnFarm = cache(async (businessId: string, farmId: string, allFarms: boo
   const missing = [...new Set(batches.filter((b) => !covered.has(b.id)).map((b) => b.houseName))].sort((a, b) =>
     a.localeCompare(b, "en", { numeric: true }),
   );
-  return { batches, ownDay: logs.filter((l) => l.date === day && !l.endDate), missing };
+  const unlogged = batches.filter((b) => !covered.has(b.id)).map((b) => b.id);
+  return { batches, ownDay: logs.filter((l) => l.date === day && !l.endDate), missing, unlogged };
 });
 const farmDay = (user: Who, day: string) => dayOnFarm(user.businessId, user.farmId, !!user.allFarms, day);
 
@@ -164,6 +170,7 @@ export async function todayNeeds(user: CurrentUser, day: string): Promise<Need[]
       key: "log",
       text: `${farm.missing.length === 1 ? farm.missing[0] : plural(farm.missing.length, "house", "houses")} not logged today`,
       href: can(user.role, "log.write") ? "/log" : "/batches",
+      onPhone: { url: "/api/logs", date: day, batchIds: farm.unlogged },
     });
   if (seesFarm) {
     const alerts = (await Promise.all(ids.map((f, i) => batchAlerts(f, lists[i] ?? [], day)))).flat();

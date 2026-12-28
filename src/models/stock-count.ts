@@ -11,6 +11,8 @@ import { type Base, basePlugin, type SoftDeleteMethods } from "./plugins/base";
 const schema = new Schema(
   {
     date: { type: String, required: true },
+    /** The moment it was counted, on the phone (null: when it arrived): what was there then. */
+    countedAt: { type: Date, default: null },
     countedByName: { type: String, trim: true, default: "" },
     lines: {
       type: [
