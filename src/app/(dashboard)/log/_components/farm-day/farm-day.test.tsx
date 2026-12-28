@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FarmDay } from ".";
@@ -87,6 +87,15 @@ describe("the farm's day", () => {
     render(<FarmDay batches={TEN} today={TODAY} saved={null} />);
     expect(heading("Is everything alright on the farm today?")).toBeTruthy();
     expect(screen.getByText("10 batches: no deaths, eating and drinking as normal.")).toBeTruthy();
+    // Progress by the day's parts, never "Step 3 of 15".
+    const parts = screen.getByRole("list", { name: "The day's parts" });
+    expect(
+      within(parts)
+        .getAllByRole("listitem")
+        .map((p) => p.textContent),
+    ).toEqual(["Birds", "Check"]);
+    expect(within(parts).getByText("Birds").closest("li")!.getAttribute("aria-current")).toBe("step");
+    expect(screen.queryByText(/^Step \d/)).toBeNull();
     tap(/^Yes, all fine/);
     expect(heading("Is this right?")).toBeTruthy();
     expect(sentence()).toBe("All 10 batches fine.");
@@ -114,7 +123,7 @@ describe("the farm's day", () => {
     fireEvent.change(screen.getByLabelText("How many died?"), { target: { value: "3" } });
     tap("Coughing");
     tap(/^Next/);
-    expect(sentence()).toBe("9 batches fine. 3 died in B-04; coughing.");
+    expect(sentence()).toBe("3 died in B-04; coughing. The other 9 batches are fine.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(posted()[0]).toMatchObject({
@@ -173,7 +182,7 @@ describe("the farm's day", () => {
     respond = () => Response.json({ ...saved, version: 4 });
     render(<FarmDay batches={TEN} today={TODAY} saved={saved} />);
     expect(heading("Today is logged")).toBeTruthy();
-    expect(sentence()).toBe("8 batches fine. 3 died in B-04. B-09: 1 died (logged on its own).");
+    expect(sentence()).toBe("3 died in B-04. The other 8 batches are fine. B-09: 1 died (logged on its own).");
     tap(/Change it/);
     // It opens as it was said: something wrong, B-04 ticked, and B-09 (logged on its own) not offered.
     expect(screen.getByRole("button", { name: /^Something's wrong/ }).getAttribute("aria-pressed")).toBe("true");
@@ -249,7 +258,7 @@ describe("the farm's day with no signal", () => {
     tap(/^Next/);
     tap("Droopy");
     tap(/^Next/);
-    expect(sentence()).toBe("9 batches fine. B-02: droopy.");
+    expect(sentence()).toBe("B-02: droopy. The other 9 batches are fine.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved on this phone" });
     const kept = (await keptFor(ADA)).queued;

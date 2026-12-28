@@ -2,12 +2,13 @@
 
 import { CircleCheck, CloudOff, House } from "lucide-react";
 
-import { FlowBar, FlowProgress, FlowStep, nextAction } from "@/components/flow";
+import { FlowBar, FlowStep, nextAction } from "@/components/flow";
 import { useFlows } from "@/components/flow/frame";
 import { EmptyState, Panel } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 
 import { BatchStep } from "./batch-step";
+import { DayProgress } from "./day-progress";
 import { CheckDay, DayDone, DayLogged } from "./day-ends";
 import { Alright, WhichBatches, WhichDay } from "./day-steps";
 import { type FarmDayProps, useFarmDay } from "./use-farm-day";
@@ -40,10 +41,8 @@ export function FarmDay(props: FarmDayProps) {
   if (m.mode.kind === "done") return <DayDone m={m} />;
   if (m.logged) return <DayLogged m={m} />;
 
-  const { at, steps, index, answers, batches } = m;
+  const { at, steps, batches } = m;
   const batch = at.startsWith("batch:") ? batches.find((b) => `batch:${b.id}` === at) : undefined;
-  // "Step 1" until the first answer says which way it goes; then the whole path.
-  const count = answers.fine === null ? null : steps.length;
   const choosing = at === "alright";
   return (
     <div className="mx-auto max-w-md space-y-6 pb-4">
@@ -56,7 +55,7 @@ export function FarmDay(props: FarmDayProps) {
           This day is already logged on this phone, waiting to send. Saving changes it.
         </p>
       )}
-      <FlowProgress index={index} count={count} />
+      <DayProgress steps={steps} at={at} />
       <FlowStep id={at} order={steps}>
         {at === "day" && <WhichDay m={m} />}
         {at === "alright" && <Alright m={m} />}
