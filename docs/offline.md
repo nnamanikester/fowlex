@@ -214,6 +214,32 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+## Invoices, contracts and payments (18.9)
+
+What reaches the customer waits for the signal; everything else is saved on the phone first.
+
+- **An invoice made offline.** Bill a customer makes the invoice's id on the phone (`id`) and keeps it
+  waiting; its list shows it under **On this phone** as "Invoice (number when it sends)"
+  (`WaitingRecords`, `invoicesOnPhone`, `src/lib/invoices/on-phone.ts`). The number is the server's,
+  given when it lands, and only then is its PDF made. With no signal the bill reads from what this
+  phone last saw of the orders waiting to be billed (`fetchOrSnapshot`, part `invoices.billable`).
+- **The phone's id finds it.** `createInvoice` takes the id as the new invoice's `_id`; billing orders
+  whose own invoice takes the bill over, it keeps that invoice (its number) and records the phone's
+  id on it (`phoneId`). Sending it, a payment on it and changing it find the invoice by either id
+  (`byId`), so what was saved after it on the phone lands on it. Sent twice, it's the same invoice.
+- **Sending it waits behind it.** "Send the invoice" offline keeps the email behind the invoice
+  (`after`): "It will be emailed to Mama Ngozi when you're online." It goes once the invoice has its
+  number, once: sent again with the same request id, it isn't emailed twice (`sendRequestId`).
+- **Payments by hand** (cash, bank transfer, POS) save offline, after an invoice made on this phone;
+  the receipt is emailed by the server once the payment lands. Sent twice, it's one payment
+  (`clientRequestId` on the payment). Removing a payment, changing a draft (from its version) and
+  voiding an invoice save offline too.
+- **Contracts.** A new contract (19.4), changes to one (from its version, its signed copy kept on the
+  phone and uploaded with the change), making it active, ending it early and deleting a draft save
+  offline; a contract written on this phone is listed as "Contract (number when it sends)".
+- **Online only:** the invoice's transfer account and pay link (Paystack). Offline their buttons are
+  disabled and say "Needs a signal." and why; recording a payment by hand stays open.
+
 ## Spending: expenses, purchases and suppliers (18.7)
 
 - **Money spent, owed or bought saves offline**, in Spend money and the full form. A purchase's lines
@@ -237,7 +263,7 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 - **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
   opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
   too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.
-  
+
 ## People and pay (18.10)
 
 - **The day's attendance saves on the phone**, one sheet a day: marking the same day again on this
@@ -257,7 +283,7 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 - **Working out a month's pay needs a signal**: everyone's pay comes from their attendance and
   advances, which may still be on other phones, so its button says "Needs a signal." and why.
   Paying through Paystack and giving someone a Fowlex login (an invite) need one too.
-  
+
 ## Money pages, reports and forecasts (18.11)
 
 These pages are for reading, so with no signal they show what this phone last saw and say when.

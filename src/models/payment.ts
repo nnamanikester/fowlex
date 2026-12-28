@@ -15,9 +15,18 @@ const schema = new Schema({
   reference: { type: String, trim: true, default: "" },
   date: { type: String, required: true },
   notes: { type: String, trim: true, default: "" },
+  /** The request it was saved with from a phone (docs/offline.md): sent again, the same payment. */
+  clientRequestId: { type: String, default: null },
 });
 
-schema.plugin(basePlugin, { level: "business", audit: { label: (p) => `Payment of ${String(p.amountKobo)} kobo` } });
+schema.plugin(basePlugin, {
+  level: "business",
+  audit: { label: (p) => `Payment of ${String(p.amountKobo)} kobo`, exclude: ["clientRequestId"] },
+});
+schema.index(
+  { businessId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
+);
 // An invoice's payments, newest first (pagePayments).
 schema.index({ businessId: 1, invoiceId: 1, date: -1, _id: -1 });
 schema.index({ businessId: 1, customerId: 1, date: 1 });

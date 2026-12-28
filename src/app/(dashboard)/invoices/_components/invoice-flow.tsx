@@ -18,10 +18,14 @@ import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
 import { dayWords, naira, unbroken } from "@/lib/flows/words";
 import { invoiceTotals } from "@/lib/invoices/rules";
+import { invoiceOnPhone, invoiceOnPhoneWords } from "@/lib/invoices/on-phone";
 import type { InvoiceView } from "@/lib/invoices/service";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import { fetchOrSnapshot } from "@/lib/offline/snapshots";
 import type { Paged } from "@/lib/paging";
 import type { OrderView } from "@/lib/sales/service";
 
@@ -56,6 +60,12 @@ export function orderWords(o: Pick<OrderView, "lines" | "eggLines" | "chickLines
 /** Delivered orders not on an invoice yet: one customer's, or everyone's, the most a page holds (PAGE_MAX). */
 const billableUrl = (customerId?: string) =>
   `/api/sales?billable=1&size=200${customerId ? `&customerId=${customerId}` : ""}`;
+/** Those orders, from the server, or as this phone last saw them with no signal. */
+const billable = (customerId?: string) =>
+  fetchOrSnapshot<Paged<OrderView>>(billableUrl(customerId), {
+    part: "invoices.billable",
+    args: { customerId: customerId ?? null },
+  }).then((s) => s.data);
 
 /**
  * Bills a customer (docs/flows.md, "Invoices"): whose (only customers with delivered orders not yet
@@ -95,12 +105,17 @@ export function InvoiceFlow({
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [busy, setBusy] = React.useState<"send" | "draft" | null>(null);
   const order: Step[] = given ? ["orders"] : ["who", "orders"];
+  // Its id made here, so sending it and a payment on it can be saved on the phone after it.
+  const [phoneId] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
+  const [sendId] = useRequestId();
   const flow = useFlow(order);
 
   // What can be billed, as the sheet opens: who has something waiting, and what.
   React.useEffect(() => {
     let live = true;
-    apiRequest<Paged<OrderView>>(billableUrl(given), "GET").then(
+    // With no signal, what this phone last saw waiting to be billed.
+    billable(given).then(
       (page) => live && setAll({ rows: page.rows, whole: page.total <= page.rows.length }),
       (e: { message: string }) => live && setAll({ rows: [], whole: false, error: e.message }),
     );
@@ -114,7 +129,7 @@ export function InvoiceFlow({
   React.useEffect(() => {
     if (!needOwn || !who) return;
     let live = true;
-    apiRequest<Paged<OrderView>>(billableUrl(who), "GET").then(
+    billable(who).then(
       (page) => live && setTheirs((t) => ({ ...t, [who]: page.rows })),
       (e: { message: string }) => live && setTheirs((t) => ({ ...t, [who]: e.message })),
     );
@@ -188,12 +203,11 @@ export function InvoiceFlow({
     setBusy(send ? "send" : "draft");
     setFailure(null);
     try {
-      const made = await apiRequest<InvoiceView>("/api/invoices", "POST", {
-        orderIds: chosen.map((o) => o.id),
-        discountKobo: discount ?? 0,
-        issueDate,
-        notes: notes.trim(),
-      });
+      const sent = await sendOrKeep<InvoiceView>(
+        "/api/invoices",
+        { id: phoneId, orderIds: chosen.map((o) => o.id), discountKobo: discount ?? 0, issueDate, notes: notes.trim() },
+        { requestId, label: `Invoice for ${customer?.name ?? "the customer"}` },
+      );
       if (!given && who) {
         try {
           window.localStorage.setItem(WHO, who);
@@ -201,6 +215,25 @@ export function InvoiceFlow({
           // Not kept: chosen again next time.
         }
       }
+      if (sent.queued) {
+        const name = customer?.name ?? "the customer";
+        // Emailed once it has its number: waiting behind it on the phone.
+        if (send)
+          await sendOrKeep(
+            `/api/invoices/${phoneId}/send`,
+            {},
+            {
+              requestId: sendId,
+              label: `Email the invoice to ${name}`,
+              after: [{ requestId, field: "invoiceId" }],
+            },
+          );
+        return onSaved(
+          invoiceOnPhoneWords(name, send),
+          invoiceOnPhone({ id: phoneId, queued: requestId, customerName: name, totalKobo: totals.totalKobo }),
+        );
+      }
+      const made = sent.result;
       if (!send)
         return onSaved(
           email
@@ -208,10 +241,19 @@ export function InvoiceFlow({
             : `${made.number} saved. Add ${made.customerName}'s email on their page to send it.`,
           made,
         );
-      // Made but not sent (email trouble): keep the draft and say so, rather than lose it.
+      // Made but not sent (email trouble, or the signal dropping): keep the draft and say so.
       try {
-        const sent = await apiRequest<InvoiceView>(`/api/invoices/${made.id}/send`, "POST");
-        onSaved(`${sent.number} sent to ${sent.sentTo}.`, sent);
+        const out = await sendOrKeep<InvoiceView>(
+          `/api/invoices/${made.id}/send`,
+          {},
+          { requestId: sendId, label: `Email ${made.number} to ${made.customerName}` },
+        );
+        onSaved(
+          out.queued
+            ? `${made.number} is saved. It will be emailed to ${made.customerName} when you're online.`
+            : `${out.result.number} sent to ${out.result.sentTo}.`,
+          out.queued ? made : out.result,
+        );
       } catch (e) {
         onSaved(`${made.number} is saved, but it couldn't be sent: ${asProblem(e).message}`, made);
       }

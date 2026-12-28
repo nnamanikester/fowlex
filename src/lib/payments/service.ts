@@ -16,6 +16,7 @@ import { CustomerModel } from "@/models/customer";
 import { InvoiceModel } from "@/models/invoice";
 import { PaymentModel } from "@/models/payment";
 import { UserModel } from "@/models/user";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export type PaymentView = {
   id: string;
@@ -132,8 +133,16 @@ export async function recordPayment(
   { session }: { session?: ClientSession } = {},
 ) {
   await connectDb();
+  // Sent again from a phone (its answer lost): the payment it made the first time, never two.
+  const rid = requestIdOf(input.requestId);
+  const earlier = async () => {
+    const found = await sentBefore(PaymentModel, { businessId: actor.businessId }, rid);
+    return found ? (await views(actor.businessId, [found as unknown as Doc]))[0] : null;
+  };
+  const repeated = session ? null : await earlier();
+  if (repeated) return repeated;
   const invoice = Types.ObjectId.isValid(invoiceId)
-    ? await InvoiceModel.findOne({ _id: invoiceId, businessId: actor.businessId })
+    ? await InvoiceModel.findOne({ $or: [{ _id: invoiceId }, { phoneId: invoiceId }], businessId: actor.businessId })
         .session(session ?? null)
         .lean()
     : null;
@@ -183,13 +192,22 @@ export async function recordPayment(
           reference: text(input.reference, 100),
           date,
           notes: text(input.notes, 300),
+          clientRequestId: rid,
         },
       ],
       { session },
     );
     return p;
   };
-  const payment = session ? await write(session) : await withTransaction(write);
+  let payment;
+  try {
+    payment = session ? await write(session) : await withTransaction(write);
+  } catch (error) {
+    // The same payment, sent twice at once: the other copy saved it.
+    const won = (error as { code?: number }).code === 11000 ? await earlier() : null;
+    if (won) return won;
+    throw error;
+  }
   const made = (await views(actor.businessId, [payment.toObject() as unknown as Doc]))[0];
   if (!session) await announcePayment(actor, made);
   return made;
