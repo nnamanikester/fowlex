@@ -15,6 +15,8 @@ export type StockChoice = {
   onHand: number;
   /** A drug's days before birds can go for meat, from its item. */
   withdrawalDays?: number | null;
+  /** Less what this phone has taken and not yet sent: "about" until the server agrees. */
+  about?: boolean;
 };
 
 /** The way the person last paid for something, kept on this phone (shared with Spend money). */

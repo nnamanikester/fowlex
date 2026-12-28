@@ -14,7 +14,8 @@ import {
   useFlow,
 } from "@/components/flow";
 import { HelpLink } from "@/components/help/help-link";
-import { apiRequest } from "@/lib/auth/client";
+import { savedOnPhone } from "@/lib/flows/words";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { type ClearsTo, fertility } from "@/lib/hatchery/rules";
 import type { SettingView } from "@/lib/hatchery/settings";
 import { useAction } from "@/lib/use-action";
@@ -42,6 +43,7 @@ export function CandleFlow({
   const [earlyDead, setEarlyDead] = React.useState(setting.candling?.earlyDead ?? 0);
   const [clearsTo, setClearsTo] = React.useState<ClearsTo | null>(setting.candling?.clearsTo ?? null);
   const action = useAction();
+  const [requestId] = useRequestId();
   type Step = "clear" | "dead" | "clears" | "confirm";
   const order: Step[] = ["clear", "dead", ...(clear > 0 ? (["clears"] as const) : []), "confirm"];
   const flow = useFlow(order);
@@ -58,14 +60,25 @@ export function CandleFlow({
   const save = () =>
     void action.run(
       () =>
-        apiRequest<SettingView>(`/api/hatchery/settings/${setting.id}/candling`, "POST", {
-          on: setting.candling?.on ?? today,
-          clear,
-          earlyDead,
-          clearsTo: clearsTo ?? "sold",
-          version: setting.version,
-        }),
-      { onSuccess: (s) => onDone(`${s.number} candled: ${s.fertility}% fertile, ${n(s.eggsIn)} eggs still in.`) },
+        sendOrKeep<SettingView>(
+          `/api/hatchery/settings/${setting.id}/candling`,
+          {
+            on: setting.candling?.on ?? today,
+            clear,
+            earlyDead,
+            clearsTo: clearsTo ?? "sold",
+            version: setting.version,
+          },
+          { requestId, label: `${setting.number} candled` },
+        ),
+      {
+        onSuccess: (sent) =>
+          onDone(
+            sent.queued
+              ? savedOnPhone(`${setting.number} candled`)
+              : `${sent.result.number} candled: ${sent.result.fertility}% fertile, ${n(sent.result.eggsIn)} eggs still in.`,
+          ),
+      },
     );
 
   const sentence =
@@ -166,6 +179,7 @@ export function MoveFlow({
     setting.transfer ? (setting.transfer.hatcherId ?? "") : (others[0]?.id ?? ""),
   );
   const action = useAction();
+  const [requestId] = useRequestId();
   type Step = "dead" | "into" | "confirm";
   const order: Step[] = ["dead", ...(others.length ? (["into"] as const) : []), "confirm"];
   const flow = useFlow(order);
@@ -180,16 +194,17 @@ export function MoveFlow({
   const save = () =>
     void action.run(
       () =>
-        apiRequest<SettingView>(`/api/hatchery/settings/${setting.id}/transfer`, "POST", {
-          on: setting.transfer?.on ?? today,
-          lateDead,
-          hatcherId: hatcherId || null,
-          version: setting.version,
-        }),
+        sendOrKeep<SettingView>(
+          `/api/hatchery/settings/${setting.id}/transfer`,
+          { on: setting.transfer?.on ?? today, lateDead, hatcherId: hatcherId || null, version: setting.version },
+          { requestId, label: `${setting.number} moved to hatch` },
+        ),
       {
-        onSuccess: (s) =>
+        onSuccess: (sent) =>
           onDone(
-            `${s.number}: ${n(s.eggsIn)} eggs ${s.transfer?.hatcherName ? `in ${s.transfer.hatcherName}` : "left to hatch"}.`,
+            sent.queued
+              ? savedOnPhone(`${setting.number} moved to hatch`)
+              : `${sent.result.number}: ${n(sent.result.eggsIn)} eggs ${sent.result.transfer?.hatcherName ? `in ${sent.result.transfer.hatcherName}` : "left to hatch"}.`,
           ),
       },
     );

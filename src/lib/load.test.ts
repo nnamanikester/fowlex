@@ -9,8 +9,8 @@ setupTestDb();
 const TODAY = "2026-12-20";
 /**
  * A load check, also run by hand with timings printed: `yarn load` (LOAD_BUSINESSES=50 for fewer).
- * Businesses seeded with a year of records each (src/test/load.ts), then the Overview and every
- * list's service run for one of them.
+ * Businesses seeded with a year of records each (src/test/load.ts), then every part's own loader
+ * (17.13: the busiest pages' parts, and every list's service) run for one of them.
  *
  * What's checked always is what makes it fast: no query reads other businesses' records (MongoDB's
  * profiler counts the documents each one examined). Wall-clock time depends on the machine (CI's
@@ -23,7 +23,7 @@ const BY_HAND = Boolean(process.env.LOAD_REPORT);
 type Profiled = { ns: string; op: string; docsExamined?: number; command?: Record<string, unknown> };
 
 describe("speed with many businesses", () => {
-  it(`with ${BUSINESSES} businesses each holding a year of records, the Overview and every list read only that business's records`, async () => {
+  it(`with ${BUSINESSES} businesses each holding a year of records, every part's loader reads only that business's records`, async () => {
     const seeded = [];
     for (let i = 0; i < BUSINESSES; i++) seeded.push(await seedLoadBusiness(i, TODAY));
 
@@ -64,7 +64,7 @@ describe("speed with many businesses", () => {
     if (BY_HAND) {
       process.stdout.write(
         `\n${Object.entries(timings)
-          .map(([page, ms]) => `${page.padEnd(10)} ${String(ms).padStart(5)} ms`)
+          .map(([page, ms]) => `${page.padEnd(26)} ${String(ms).padStart(5)} ms`)
           .join("\n")}\n`,
       );
       expect(Object.entries(timings).filter(([, ms]) => ms >= LIMIT_MS)).toEqual([]);

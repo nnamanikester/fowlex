@@ -234,7 +234,13 @@ describe("FarmsManager", () => {
       {
         url: "/api/farms/f1",
         method: "PATCH",
-        body: { name: "North farm", state: "Ogun", address: "Km 4, Abeokuta road", logTime: "07:00" },
+        body: {
+          name: "North farm",
+          state: "Ogun",
+          address: "Km 4, Abeokuta road",
+          logTime: "07:00",
+          requestId: expect.any(String),
+        },
       },
     ]);
   });

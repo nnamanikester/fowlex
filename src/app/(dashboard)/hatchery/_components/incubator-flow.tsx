@@ -24,7 +24,9 @@ import { Field } from "@/components/auth";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/input";
-import { apiRequest } from "@/lib/auth/client";
+import { savedOnPhone } from "@/lib/flows/words";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   INCUBATOR_ROLE_LABELS,
   INCUBATOR_ROLES,
@@ -130,6 +132,7 @@ export function AddIncubatorFlow({
   const [chose, setChose] = React.useState(false);
   const [tried, setTried] = React.useState(false);
   const flow = useFlow(ORDER);
+  const [requestId] = useRequestId();
   const action = useAction();
   const set = <K extends keyof IncubatorInput>(k: K, value: IncubatorInput[K]) => {
     action.clear();
@@ -149,13 +152,13 @@ export function AddIncubatorFlow({
     if (blocker) return;
     void action.run(
       () =>
-        apiRequest("/api/incubators", "POST", { ...v, name }).catch((e) => {
+        sendOrKeep("/api/incubators", { ...v, name }, { requestId, label: `${name} added` }).catch((e) => {
           // A name already used is said on the name's own question.
           if ((e as { field?: string }).field === "name") flow.go("name");
           throw e;
         }),
       {
-        onSuccess: () => onSaved(`${name} added.`),
+        onSuccess: (sent) => onSaved(sent.queued ? savedOnPhone(`${name} added`) : `${name} added.`),
       },
     );
   };
@@ -308,12 +311,20 @@ export function IncubatorAnswers({
   const send = (values: IncubatorInput) =>
     void action.run(
       () =>
-        apiRequest(`/api/incubators/${incubator.id}`, "PATCH", {
-          ...values,
-          name: tidyName(values.name),
-          version: incubator.version,
-        }),
-      { onSuccess: () => onSaved(`${tidyName(values.name)} saved.`) },
+        sendOrKeep(
+          `/api/incubators/${incubator.id}`,
+          { ...values, name: tidyName(values.name) },
+          {
+            requestId: newObjectId(),
+            label: `${tidyName(values.name)} changed`,
+            method: "PATCH",
+            version: incubator.version,
+          },
+        ),
+      {
+        onSuccess: (sent) =>
+          onSaved(sent.queued ? savedOnPhone(`${tidyName(values.name)} changed`) : `${tidyName(values.name)} saved.`),
+      },
     );
   const save = () => {
     setTried(true);

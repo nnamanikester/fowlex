@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { type CategoryView, categoryName } from "@/lib/expenses/categories";
 import type { ExpenseView } from "@/lib/expenses/service";
 import { formatNaira } from "@/lib/money";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { expenseStep, stepOnPhone } from "@/lib/expenses/offline";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 /** Owners: what managers spent above the approval limit, approved in a tap or opened to reject. */
 export function ApprovalQueue({
@@ -26,9 +28,9 @@ export function ApprovalQueue({
   const approve = async (e: ExpenseView) => {
     setBusy(e.id);
     try {
-      await apiRequest(`/api/expenses/${e.id}/approve`, "POST");
-      toast.success(`${e.number} approved.`);
-      router.refresh();
+      const sent = await expenseStep(e, "approve");
+      toast.success(sent.queued ? stepOnPhone(e, "approve") : `${e.number} approved.`);
+      refreshWhenOnline(router);
     } catch (error) {
       toast.error((error as AuthError).message);
     } finally {

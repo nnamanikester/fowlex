@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 
 import { buttonClasses, type Size, type Variant } from "./button-classes";
 import { READ_ONLY_HINT, useCanChange } from "@/lib/read-only";
+import { useOnline } from "@/lib/offline/online";
 import { cn } from "@/lib/utils";
 
 export { buttonClasses };
@@ -42,14 +43,36 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
    * unless told otherwise (`changes={false}`: a filter, a download, "Done").
    */
   changes?: boolean;
+  /**
+   * It can't wait on a phone (real money, proving who someone is, reaching someone else): with no
+   * signal it's calmly disabled and says "Needs a signal." and why (docs/offline.md).
+   */
+  needsSignal?: string;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
-    { variant, size, fullWidth, loading, disabled, reason, className, children, type = "button", changes, ...props },
+    {
+      variant,
+      size,
+      fullWidth,
+      loading,
+      disabled: disabledByForm,
+      reason: formReason,
+      className,
+      children,
+      type = "button",
+      changes,
+      needsSignal,
+      ...props
+    },
     ref,
   ) => {
     const readOnly = useCanChange();
+    const online = useOnline();
+    const noSignal = !!needsSignal && !online;
+    const disabled = disabledByForm || noSignal;
+    const reason = noSignal ? `Needs a signal. ${needsSignal}` : formReason;
     // Views only: it looks disabled, says why, and a tap shows the plans again.
     const blocked =
       !readOnly.canChange &&

@@ -43,7 +43,6 @@ const REASONS = [
   "notFound for a missing record",
   "one thing: the page is its record",
   "sign-in and sign-up: one step a screen",
-  "waiting for 17.12",
 ] as const;
 
 const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
@@ -56,12 +55,6 @@ const EXCEPTIONS: Record<string, (typeof REASONS)[number]> = {
   "src/app/pay/[token]/page.tsx": "one thing: the page is its record",
   "src/app/portal/invoices/[id]/page.tsx": "one thing: the page is its record",
   "src/app/setup/page.tsx": "a redirect that needs the record",
-  "src/app/admin/(console)/account/page.tsx": "waiting for 17.12",
-  "src/app/admin/(console)/operations/page.tsx": "waiting for 17.12",
-  "src/app/admin/(console)/page.tsx": "waiting for 17.12",
-  "src/app/admin/(console)/plans/[key]/edit/page.tsx": "waiting for 17.12",
-  "src/app/admin/(console)/plans/[key]/page.tsx": "waiting for 17.12",
-  "src/app/admin/(console)/usage/page.tsx": "waiting for 17.12",
   "src/app/auth/choose/page.tsx": "sign-in and sign-up: one step a screen",
   "src/app/auth/invite/page.tsx": "sign-in and sign-up: one step a screen",
   "src/app/auth/signup/page.tsx": "sign-in and sign-up: one step a screen",

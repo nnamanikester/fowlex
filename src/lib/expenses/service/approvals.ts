@@ -34,11 +34,24 @@ export async function askOwners(actor: CurrentUser, expense: ExpenseView) {
     );
 }
 
+/** The longest a decision made on a phone with no signal is taken as made then, not when it arrived. */
+const DECIDED_WITHIN_MS = 30 * 86_400_000;
+
+/**
+ * When the owner decided: the moment on their phone when it was made there with no signal (and sent
+ * later), else now. Never in the future, nor older than 30 days.
+ */
+export function decidedAt(at: unknown, now = new Date()) {
+  const t = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  if (!Number.isFinite(t) || t > now.getTime() + 60_000 || t < now.getTime() - DECIDED_WITHIN_MS) return now;
+  return new Date(Math.min(t, now.getTime()));
+}
+
 /** An owner approves an expense waiting for approval: it counts from now. */
-export async function approveExpense(actor: CurrentUser, id: string) {
+export async function approveExpense(actor: CurrentUser, id: string, at?: unknown) {
   const doc = await load(actor, id);
   if (doc.approval !== "pending") throw new HttpError(409, "not_pending", `${doc.number} isn't waiting for approval.`);
-  doc.set({ approval: "approved", approvalNote: "", decidedBy: actor.id, decidedAt: new Date() });
+  doc.set({ approval: "approved", approvalNote: "", decidedBy: actor.id, decidedAt: decidedAt(at) });
   await doc.save();
   const v = view(doc.toObject() as unknown as Doc);
   await tellRecorder(actor, doc.createdBy, v, true, "");
@@ -49,7 +62,7 @@ export async function approveExpense(actor: CurrentUser, id: string) {
  * An owner rejects an expense, with a reason: it doesn't count, isn't owed, can't be paid, and a
  * purchase's stock and equipment come off again. To fix one, record it again.
  */
-export async function rejectExpense(actor: CurrentUser, id: string, reason: unknown) {
+export async function rejectExpense(actor: CurrentUser, id: string, reason: unknown, at?: unknown) {
   const doc = await load(actor, id);
   if (doc.approval !== "pending") throw new HttpError(409, "not_pending", `${doc.number} isn't waiting for approval.`);
   const note = typeof reason === "string" ? reason.trim() : "";
@@ -57,7 +70,7 @@ export async function rejectExpense(actor: CurrentUser, id: string, reason: unkn
     throw new HttpError(400, "invalid_reason", "Say why, so they can put it right (up to 300 characters).", "reason");
   await withTransaction(async (session) => {
     doc.$session(session);
-    doc.set({ approval: "rejected", approvalNote: note, decidedBy: actor.id, decidedAt: new Date() });
+    doc.set({ approval: "rejected", approvalNote: note, decidedBy: actor.id, decidedAt: decidedAt(at) });
     await doc.save();
     const movements = await StockMovementModel.find({ "source.kind": "purchase", "source.id": doc._id }).session(
       session,

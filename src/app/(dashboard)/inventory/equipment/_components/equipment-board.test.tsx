@@ -159,7 +159,7 @@ describe("equipment, for those who record spending", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(sent[0]).toEqual({
       url: "/api/assets/a1/dispose",
-      body: { status: "sold", disposedOn: "2026-12-21", proceedsKobo: 15_000_000 },
+      body: { status: "sold", disposedOn: "2026-12-21", proceedsKobo: 15_000_000, requestId: expect.any(String) },
     });
   });
 

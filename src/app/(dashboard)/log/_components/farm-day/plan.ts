@@ -27,7 +27,10 @@ import {
 export type DayBatch = Pick<
   BatchView,
   "id" | "code" | "houseName" | "liveBirds" | "liveCocks" | "type" | "breeder" | "placedOn"
->;
+> & {
+  /** Placed on this phone with no signal: the request that adds it, which the day waits behind. */
+  queued?: string;
+};
 
 /** What was said about a batch that wasn't alright. `photo` is picked on this phone; `saved` was uploaded before. */
 export type BatchAnswer = {
@@ -127,8 +130,9 @@ export function problemOf(step: Step, a: DayAnswers, batches: DayBatch[]): strin
 export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
   const wrong = wrongOf(a, batches);
   const layers = layersOf(batches);
-  // The batches with something to say: those not alright, and the laying ones (their eggs).
-  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b));
+  // The batches with something to say: those not alright, the laying ones (their eggs), and those
+  // placed on this phone (named, so the day waits for them).
+  const named = batches.filter((b) => wrong.includes(b) || layers.includes(b) || b.queued);
   const files: { field: string; file: File }[] = [];
   const list: FarmDayBatch[] = named.map((b, i) => {
     const x = wrong.includes(b) ? answerOf(a, b.id) : NO_ANSWER;
@@ -146,11 +150,16 @@ export function bodyOf(a: DayAnswers, batches: DayBatch[]) {
       avgWeightGrams: null,
     };
   });
-  const { medicine, after } = medBody(
+  const { medicine, after: medAfter } = medBody(
     a.medAny ? a.medicine : [],
     batches.map((b) => b.id),
   );
   const body: FarmDayInput = { date: a.date, batches: list, medicine };
+  // A batch placed (or an item added) on this phone goes first; the day waits behind it in the outbox.
+  const after = [
+    ...named.flatMap((b, i) => (b.queued ? [{ requestId: b.queued, field: `batches.${i}.batchId` }] : [])),
+    ...medAfter,
+  ];
   return { body, files, after };
 }
 

@@ -14,6 +14,8 @@ export type RefusalAction =
   | "keep-saved"
   /** To the plans (an owner, when the plan has no room or doesn't include it). */
   | "plans"
+  /** Send it again, going ahead despite what the server asked to check (over capacity, say). */
+  | "send-anyway"
   | "discard";
 
 export type Refusal = { title: string; detail: string; actions: RefusalAction[] };
@@ -24,6 +26,15 @@ const LIMITS = ["limit_reached", "feature_locked", "feature_paused"];
 export function refusalOf(stuck: Stuck, { owner = false }: { owner?: boolean } = {}): Refusal {
   const title = `${stuck.label} wasn't saved`;
   const { code, status } = stuck;
+  if (code === "needs_confirmation") {
+    const warnings = (stuck.details as { warnings?: { message?: string }[] } | undefined)?.warnings ?? [];
+    const said = warnings.map((w) => w.message).filter(Boolean);
+    return {
+      title,
+      detail: `${said.length ? said.join(" ") : "Fowlex asked to check it first."} Send it anyway, or throw it away.`,
+      actions: ["send-anyway", "discard"],
+    };
+  }
   if (code === "stale" || (status === 409 && stuck.method === "PATCH"))
     return {
       title,

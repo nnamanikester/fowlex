@@ -74,7 +74,7 @@ describe("closing a batch", () => {
     ).toBeTruthy();
     tap(/^Close batch/);
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(sent[0]).toEqual({ closedOn: "2026-12-09", version: 4 });
+    expect(sent[0]).toEqual({ closedOn: "2026-12-09", version: 4, requestId: expect.any(String) });
     expect(toast.success).toHaveBeenCalledWith("B-2026-05 is closed. House 2 can rest now.");
   });
 

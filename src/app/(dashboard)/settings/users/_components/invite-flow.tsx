@@ -21,6 +21,7 @@ import { apiRequest, asProblem } from "@/lib/auth/client";
 import type { FarmAccess, FarmOption } from "@/lib/farms/view";
 import { isEmail, TEAM_CHOICES, type TeamChoice } from "@/lib/onboarding/rules";
 import { useAction } from "@/lib/use-action";
+import { WHY } from "@/lib/offline/online-only";
 
 export const EVERY_FARM: FarmAccess = { allFarms: true, farmIds: [] };
 
@@ -174,7 +175,13 @@ export function InviteFlow({
           problem={problem}
           primary={
             flow.at === "confirm"
-              ? { label: "Send the invite", onClick: send, loading: action.busy, icon: <Send /> }
+              ? {
+                  label: "Send the invite",
+                  onClick: send,
+                  loading: action.busy,
+                  icon: <Send />,
+                  needsSignal: WHY.reach,
+                }
               : flow.at === "role"
                 ? null
                 : nextAction(next)

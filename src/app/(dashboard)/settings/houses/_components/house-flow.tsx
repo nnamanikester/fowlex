@@ -24,7 +24,7 @@ import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Textarea } from "@/components/ui/input";
-import { apiRequest } from "@/lib/auth/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
 import {
   HOUSE_STATUSES,
   HOUSE_SYSTEMS,
@@ -395,13 +395,17 @@ export function HouseAnswers({
   };
   const send = (values: HouseInput) =>
     void action.run(
+      // Changed from the version it opened at: with no signal it's kept on the phone.
       () =>
-        apiRequest(`/api/houses/${house.id}`, "PATCH", {
-          ...values,
-          name: tidyName(values.name),
-          version: house.version,
-        }),
-      { onSuccess: () => onSaved(`${tidyName(values.name)} saved.`) },
+        changeOrKeep(
+          `/api/houses/${house.id}`,
+          { ...values, name: tidyName(values.name) },
+          { label: tidyName(values.name), version: house.version },
+        ),
+      {
+        onSuccess: (sent) =>
+          onSaved(sent.queued ? `${tidyName(values.name)}: ${KEPT_ON_PHONE}` : `${tidyName(values.name)} saved.`),
+      },
     );
   const save = () => {
     setTried(true);

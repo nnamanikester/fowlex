@@ -17,6 +17,7 @@ import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
 import { requestIdOf, sentBefore } from "@/lib/offline/once";
+import { countedAtOf, movedSince } from "./counted-at";
 
 export type MovementView = Movement & {
   batchId: string | null;
@@ -188,7 +189,10 @@ export async function recordMovement(
     if (typeof counted !== "number" || !Number.isFinite(counted) || counted < 0 || counted > 10_000_000)
       throw bad("counted", "Enter how many you counted.");
     const level = (await stockLevels(actor.farmId)).get(String(item._id));
-    quantity = Math.round((counted - (level?.onHand ?? 0)) * 1000) / 1000;
+    // What was there then: what moved after it was counted (on a phone with no signal) stays.
+    const since = await movedSince(actor.farmId, [String(item._id)], countedAtOf(input.countedAt));
+    const then = (level?.onHand ?? 0) - (since.get(String(item._id)) ?? 0);
+    quantity = Math.round((counted - then) * 1000) / 1000;
     // Nothing to record when the count matches.
     if (quantity === 0) return null;
     // More than expected: bought and never recorded (a purchase, in spending), or miscounted before.

@@ -8,12 +8,25 @@ import { toast } from "sonner";
 import { FormAlert } from "@/components/auth";
 import { ConfirmDialog, EmptyState, Panel } from "@/components/kit";
 import { Button, LinkButton } from "@/components/ui/button";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import { KEPT_ON_PHONE } from "@/lib/offline/change";
+import { refreshWhenOnline, sendOrKeep, useOutbox } from "@/lib/offline/outbox";
+import {
+  ATTENDANCE_URL,
+  changedMarks,
+  mergedMarks,
+  waitingMarks,
+  waitingSheetFor,
+} from "@/lib/people/attendance-offline";
 import { addDays } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { ATTENDANCE, ATTENDANCE_LABELS, type Attendance, formatDays } from "@/lib/people/attendance-rules";
 import type { AttendanceRow } from "@/lib/people/attendance";
 import { cn } from "@/lib/utils";
+
+const newRequestId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 
 const dayName = (date: string, today: string) =>
   date === today
@@ -40,7 +53,17 @@ export function AttendanceSheet({
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const start = () => Object.fromEntries(rows.map((r) => [r.employeeId, r.status ?? (r.logged ? "present" : null)]));
+  // This day's marks already waiting on this phone show as made: one sheet a day on this phone.
+  const { queued } = useOutbox();
+  const waiting = waitingSheetFor(queued, date);
+  const onPhone = waitingMarks(waiting);
+  const start = () =>
+    Object.fromEntries(
+      rows.map((r) => [
+        r.employeeId,
+        r.employeeId in onPhone ? onPhone[r.employeeId] : (r.status ?? (r.logged ? "present" : null)),
+      ]),
+    );
   const [marks, setMarksState] = React.useState<Record<string, Attendance | null>>(start);
   // Marks they've tapped and not saved: moving to another day asks first, so they aren't lost.
   const [edited, setEdited] = React.useState(false);
@@ -49,23 +72,40 @@ export function AttendanceSheet({
     setEdited(true);
     setMarksState(next);
   };
+  // What's on the phone is read a moment after the page opens: shown once it is, unless they've tapped.
+  const phoneKey = JSON.stringify(onPhone);
+  const [shownFor, setShownFor] = React.useState(phoneKey);
+  if (shownFor !== phoneKey && !edited) {
+    setShownFor(phoneKey);
+    setMarksState(start());
+  }
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const changed = rows.some((r) => marks[r.employeeId] !== r.status);
+  const changed = rows.some(
+    (r) => (marks[r.employeeId] ?? null) !== (r.employeeId in onPhone ? onPhone[r.employeeId] : r.status),
+  );
   const unmarked = rows.filter((r) => !marks[r.employeeId]).length;
 
   const save = async () => {
     setBusy(true);
     setFailure(null);
     try {
-      await apiRequest("/api/attendance", "POST", {
-        date,
-        entries: rows.map((r) => ({ employeeId: r.employeeId, status: marks[r.employeeId] ?? null })),
-      });
+      // Only what changed, each saying what the sheet showed, so a mark made on another phone since
+      // comes back to be seen instead of being overwritten.
+      const sent = await sendOrKeep(
+        ATTENDANCE_URL,
+        { date, entries: mergedMarks(waiting, changedMarks(rows, marks)) },
+        {
+          requestId: waiting?.requestId ?? newRequestId(),
+          label: `Attendance, ${dayName(date, today).toLowerCase() === "today" ? "today" : dayName(date, today)}`,
+        },
+      );
       const came = rows.filter((r) => marks[r.employeeId] === "present" || marks[r.employeeId] === "half").length;
-      toast.success(`Saved: ${came} of ${rows.length} came ${date === today ? "today" : "that day"}.`);
+      toast.success(
+        sent.queued ? KEPT_ON_PHONE : `Saved: ${came} of ${rows.length} came ${date === today ? "today" : "that day"}.`,
+      );
       setEdited(false);
-      router.refresh();
+      refreshWhenOnline(router);
     } catch (e) {
       // Save floats at the bottom on a phone, far from the alert at the top: say it there too.
       const problem = asProblem(e);
@@ -144,6 +184,7 @@ export function AttendanceSheet({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
                         <p className="truncate font-semibold text-fg">{r.name}</p>
+                        {r.employeeId in onPhone && <OnThisPhone />}
                         <p className="text-xs text-fg-muted">
                           {r.logged && !r.status
                             ? "Sent in the daily log, so ticked as came"
