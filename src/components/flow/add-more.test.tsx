@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FlowHost, useFlows } from "./host";
 import { SpendFlow } from "@/app/(dashboard)/expenses/_components/spend-flow";
-import { SimpleLog } from "@/app/(dashboard)/log/_components/simple-log";
+import { FarmDay } from "@/app/(dashboard)/log/_components/farm-day";
 import { AdvanceFlow } from "@/app/(dashboard)/people/[id]/_components/advance-flow";
 import { DEFAULT_CATEGORIES } from "@/lib/expenses/categories";
 import type { ItemView } from "@/lib/inventory/items";
@@ -150,7 +150,7 @@ describe("adding an item while spending", () => {
 
 describe("chicks going in from the daily log, with no houses yet", () => {
   it("adds a house by its name and size, and carries on with the chicks", async () => {
-    shell(<SimpleLog batches={[]} logged={[]} marks={[]} feeds={[]} health={[]} stock={[]} today={TODAY} />);
+    shell(<FarmDay batches={[]} today={TODAY} saved={null} />);
     expect(screen.getByText("No birds to log")).toBeTruthy();
     tap(/Chicks go in/);
     expect(await screen.findByRole("heading", { name: "What are the chicks for?" })).toBeTruthy();
@@ -175,13 +175,13 @@ describe("chicks going in from the daily log, with no houses yet", () => {
 
   it("says so when what chicks need can't be fetched", async () => {
     options = () => Response.json({ error: { code: "network", message: "Fowlex had a problem." } }, { status: 500 });
-    shell(<SimpleLog batches={[]} logged={[]} marks={[]} feeds={[]} health={[]} stock={[]} today={TODAY} />);
+    shell(<FarmDay batches={[]} today={TODAY} saved={null} />);
     tap(/Chicks go in/);
     expect((await screen.findByRole("alert")).textContent).toBe("Fowlex had a problem.");
   });
 
   it("isn't offered to a role that can't add a batch", () => {
-    shell(<SimpleLog batches={[]} logged={[]} marks={[]} feeds={[]} health={[]} stock={[]} today={TODAY} />, []);
+    shell(<FarmDay batches={[]} today={TODAY} saved={null} />, []);
     expect(screen.queryByRole("button", { name: /Chicks go in/ })).toBeNull();
   });
 });

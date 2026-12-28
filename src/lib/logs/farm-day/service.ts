@@ -5,7 +5,7 @@ import { type ClientSession, Types } from "mongoose";
 import { type LogInput } from "../rules";
 import { check, clean } from "../service/checks";
 import { logTotals } from "../service/totals";
-import { answersFor, cleanFarmDay, type FarmDayInput } from "./rules";
+import { answersFor, cleanFarmDay, type FarmDayInput, type Photo, type Sign } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
 import { placedCount } from "@/lib/batches/rules";
@@ -160,7 +160,7 @@ export async function saveFarmDay(
         entry: "farm",
       });
       try {
-        return check(values, {
+        const log = check(values, {
           today,
           placedOn: batch.placedOn,
           aliveBefore: alive,
@@ -168,6 +168,7 @@ export async function saveFarmDay(
           breeder: !!batch.breeder,
           cocksBefore: cocks,
         });
+        return { log, signs: said.signs, photo: said.photo };
       } catch (error) {
         const e = error as HttpError;
         throw new HttpError(e.status, e.code, `${batch.code}: ${e.message}`, `${String(batch._id)}.${e.field}`);
@@ -181,7 +182,7 @@ export async function saveFarmDay(
       doc.markModified("answers");
       doc.$session(session);
       await doc.save();
-      for (const log of logs) await saveBatchDay(session, actor, dayId, log);
+      for (const day of logs) await saveBatchDay(session, actor, dayId, day);
       return doc;
     });
     return { day: await view(saved.toObject() as unknown as DayDoc, farmId), created: !existing };
@@ -199,11 +200,16 @@ export async function saveFarmDay(
 }
 
 /** One batch's log under the farm's day: made the first time, changed after. */
-async function saveBatchDay(session: ClientSession, actor: CurrentUser, dayId: Types.ObjectId, log: LogInput) {
+async function saveBatchDay(
+  session: ClientSession,
+  actor: CurrentUser,
+  dayId: Types.ObjectId,
+  { log, signs, photo }: { log: LogInput; signs: Sign[]; photo: Photo | null },
+) {
   const doc =
     (await DailyLogModel.findOne({ farmId: actor.farmId, farmDayId: dayId, batchId: log.batchId }).session(session)) ??
     new DailyLogModel({ farmId: actor.farmId, farmDayId: dayId, createdBy: actor.id });
-  doc.set({ ...log, batchId: new Types.ObjectId(log.batchId) });
+  doc.set({ ...log, signs, photo, batchId: new Types.ObjectId(log.batchId) });
   doc.$session(session);
   await doc.save();
   await syncLogFeed(session, actor, { ...log, id: String(doc._id) });

@@ -9,7 +9,14 @@ import { mongoSort, type PageAsk, type Paged, pagedOf, skipOf, sortAsk, type Sor
 import { DailyLogModel } from "@/models/daily-log";
 
 /** A saved log. `sold` is only on logs from before Sales kept the birds sold; it's 0 on new ones. */
-export type LogView = LogInput & { id: string; version: number; sold: number };
+export type LogView = LogInput & {
+  id: string;
+  version: number;
+  sold: number;
+  /** What was seen when the birds weren't alright, and its photo (the farm's day). */
+  signs: string[];
+  photo: { url: string; name: string } | null;
+};
 
 export type Doc = Omit<LogInput, "batchId" | "feedItemId" | "supplies"> & {
   sold?: number;
@@ -19,6 +26,8 @@ export type Doc = Omit<LogInput, "batchId" | "feedItemId" | "supplies"> & {
   feedItemId?: unknown;
   supplies?: { itemId: unknown; quantity: number }[];
   eggs?: { collected: number; cracked?: number; sizes?: Record<EggSize, number> | null } | null;
+  signs?: string[];
+  photo?: { url: string; name?: string } | null;
 };
 export const view = (l: Doc): LogView => ({
   id: String(l._id),
@@ -42,6 +51,8 @@ export const view = (l: Doc): LogView => ({
   waterLitres: l.waterLitres ?? null,
   avgWeightGrams: l.avgWeightGrams ?? null,
   notes: l.notes ?? "",
+  signs: l.signs ?? [],
+  photo: l.photo ? { url: l.photo.url, name: l.photo.name ?? "" } : null,
   supplies: (l.supplies ?? []).map((s) => ({ itemId: String(s.itemId), quantity: s.quantity })),
   eggs: l.eggs
     ? {

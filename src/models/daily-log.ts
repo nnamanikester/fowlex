@@ -70,6 +70,13 @@ const schema = new Schema(
     },
     /** Which screen wrote it: the farm's day ("farm", Phase 20), or before it "simple" or "detailed". */
     entry: { type: String, enum: ["farm", "simple", "detailed"], default: "detailed" },
+    /** What was seen when the birds weren't alright (the farm's day): "coughing", "droopy"… (`SIGNS`). */
+    signs: { type: [String], default: [] },
+    /** A photo of what was seen, uploaded with the farm's day. */
+    photo: {
+      type: new Schema({ url: { type: String, required: true }, name: { type: String, default: "" } }, { _id: false }),
+      default: null,
+    },
     /** The farm's day it belongs to (Phase 20); null for a batch logged on its own (the old way). */
     farmDayId: { type: Schema.Types.ObjectId, ref: "FarmDay", default: null },
     /** The phone's id for the request that created it: a resent log returns this one. */
