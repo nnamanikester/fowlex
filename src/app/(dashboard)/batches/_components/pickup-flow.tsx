@@ -19,7 +19,8 @@ import {
   useFlow,
 } from "@/components/flow";
 import { HelpLink } from "@/components/help/help-link";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { queuedOf, refreshWhenOnline, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import type { BatchView, PlacementWarning } from "@/lib/batches/service";
 import { dayWords } from "@/lib/flows/words";
 import type { HouseView } from "@/lib/houses/service";
@@ -59,6 +60,7 @@ export function PickUpFlow({
   const [failure, setFailure] = React.useState<AuthError | null>(null);
 
   const flow = useFlow(ORDER);
+  const [requestId] = useRequestId();
   const usable = houses.filter((h) => h.status !== "retired" || h.id === batch.houseId);
   const house = usable.find((h) => h.id === houseId);
   const delivered = count + extras;
@@ -81,15 +83,29 @@ export function PickUpFlow({
     setBusy(true);
     setFailure(null);
     try {
-      const saved = await apiRequest<BatchView>(`/api/batches/${batch.id}/pickup`, "POST", {
-        delivered,
-        deadOnArrival: dead,
-        freeExtras: extras,
-        houseId,
-        pickedUpOn: on,
-        version: batch.version,
-        confirm,
-      });
+      const sent = await sendOrKeep<BatchView>(
+        `/api/batches/${batch.id}/pickup`,
+        {
+          delivered,
+          deadOnArrival: dead,
+          freeExtras: extras,
+          houseId,
+          pickedUpOn: on,
+          version: batch.version,
+          confirm,
+        },
+        {
+          requestId,
+          label: `${n(placed)} chicks picked up for ${house?.name ?? batch.houseName}`,
+          after: [queuedOf(batch) && { requestId: queuedOf(batch)!, field: "batchId" }],
+        },
+      );
+      if (sent.queued) {
+        toast.success(`${n(placed)} chicks picked up, saved on this phone. It sends by itself when you're online.`);
+        refreshWhenOnline(router);
+        return onClose();
+      }
+      const saved = sent.result;
       toast.success(
         `${saved.code} is in ${saved.houseName}: ${n(saved.placed)} birds.` +
           (saved.shortfall ? ` ${saved.supplierName || "The hatchery"} owes you ${n(saved.shortfall)} chicks.` : ""),

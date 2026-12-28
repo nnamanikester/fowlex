@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { ConfirmSentence, DayStep, FlowBar, FlowSheet, nextAction, Question, useFlow } from "@/components/flow";
 import { HelpLink } from "@/components/help/help-link";
 import { LinkButton } from "@/components/ui/button";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { goneOnPhone } from "@/lib/batches/on-phone";
+import { queuedOf, refreshWhenOnline, sendOrKeep, useOutbox, useRequestId } from "@/lib/offline/outbox";
 import type { BatchView } from "@/lib/batches/service";
 import { dayWords } from "@/lib/flows/words";
 
@@ -36,7 +38,10 @@ export function CloseFlow({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const missing = b.liveBirds;
+  const { queued } = useOutbox();
+  const [requestId] = useRequestId();
+  // Deaths and culls logged on this phone, waiting to send, account for birds too.
+  const missing = Math.max(0, b.liveBirds - goneOnPhone(queued, b.id));
   const order: Step[] = lastRecord >= today ? ["confirm"] : ["day", "confirm"];
   const flow = useFlow(order);
   const [closedOn, setClosedOn] = React.useState(today);
@@ -47,9 +52,27 @@ export function CloseFlow({
     setBusy(true);
     setFailure(null);
     try {
-      await apiRequest(`/api/batches/${b.id}/close`, "POST", { closedOn, version: b.version });
-      toast.success(`${b.code} is closed. ${b.houseName} can rest now.`);
-      router.refresh();
+      const sent = await sendOrKeep(
+        `/api/batches/${b.id}/close`,
+        { closedOn, version: b.version },
+        {
+          requestId,
+          label: `Close ${b.code}, ${b.houseName}`,
+          // A batch placed, or its birds logged, on this phone: the close goes after them.
+          after: [
+            queuedOf(b) && { requestId: queuedOf(b)!, field: "batchId" },
+            ...queued
+              .filter((q) => q.url === "/api/logs" && q.body.batchId === b.id)
+              .map((q) => ({ requestId: q.requestId, field: "batchId" })),
+          ],
+        },
+      );
+      toast.success(
+        sent.queued
+          ? `Closing ${b.code} is saved on this phone. It sends by itself when you're online.`
+          : `${b.code} is closed. ${b.houseName} can rest now.`,
+      );
+      refreshWhenOnline(router);
       onClose();
     } catch (e) {
       setFailure(e as AuthError);

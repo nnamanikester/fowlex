@@ -87,6 +87,24 @@ A refused save is kept under **Not sent**, in plain words worded from its code (
   (`choicesFor`, only what the person may read), kept afresh on each visit with a signal and after
   every save that sends (`refreshChoices`); flows read it with `useChoices()`.
 
+## Batches and houses (18.4)
+
+- **A batch made offline, used offline.** Chicks go in (or are booked) with the batch's id made on the
+  phone (`id`, taken by `createBatch` as its `_id`; sent again, the same batch). Until it lands it's
+  "New batch, House 2, placed today (number when it sends)" on the batches page (`batchesOnPhone`,
+  `onPhoneWords`, `src/lib/batches/on-phone.ts`): its code (B-2026-05) is the server's. The daily
+  log offers it at once (`useBatchesOnPhone`), its log waiting behind it (`after`); a flow that adds
+  a batch inside another gets it back the same way.
+- **The chicks' cost** is booked with the batch on the server, in the same request, so they land
+  together or not at all.
+- **Picking chicks up and closing a batch** save through the outbox with the batch's version, after
+  anything of the batch's still on the phone. Deaths and culls logged on this phone count towards
+  every bird being accounted for before it closes (`goneOnPhone`).
+- **What the server asks to check** (a house over its room, resting, an old date) comes back as a
+  refusal with its reasons and **Send it anyway** (`needs_confirmation`, sent again with `confirm`).
+- **The plan's room** (`active_batches`, `houses`) is checked by the server; refused, the batch says
+  so plainly ("The plan has no room for another.") and what waits on it is held, never lost.
+
 ## Customers, sales and orders (18.8)
 
 - **A customer added offline is used offline** (19.4): a sale or an order to them is saved behind them.
@@ -200,6 +218,67 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 `/api/logs/day`): the same day logged again on this phone changes the save waiting, and a day
 logged on another phone first opens what's saved there. The batch-by-batch conflict above is only
 for logs saved before it, still waiting on a phone. See [daily-log.md](daily-log.md).
+
+## Spending: expenses, purchases and suppliers (18.7)
+
+- **Money spent, owed or bought saves offline**, in Spend money and the full form. A purchase's lines
+  raise stock once it lands (the server makes it once by its `requestId`). A supplier or an item added
+  in the same flow goes first (`after`).
+- **The receipt photo is kept with it.** It's saved on the phone (`files`) and uploaded just before its
+  expense, into `receipt`, now or when the signal is back: never dropped. The done screen says "The
+  receipt photo is kept with it" and turns to "Sent" once it has gone (`FlowDone`'s `requestId`).
+- **Its number comes from the server.** Until then the expenses list shows it above the rest as
+  "Expense (number when it sends)", with its amount and "On this phone" (`WaitingExpenses`,
+  `expensesOnPhone` in `src/lib/expenses/on-phone.ts`).
+- **Approving, turning down and marking paid** (cash, the farm's own transfer, POS) are kept and sent once
+  (`expenseStep`, `src/lib/expenses/offline.ts`). An approval or a rejection carries when it was decided
+  (`decidedAt`), so it lands with who decided and then, not when it arrived; a moment ahead of the
+  server's clock or over 30 days old isn't trusted, and it's now.
+- **Paying through Paystack needs a signal.** Offline, Pay now with Paystack is disabled and says
+  "Needs a signal. Choose Still owed now, and pay once you're back online."; the expense is saved as
+  owed and paid from its sheet once online, where Pay with Paystack is `needsSignal` (Paid outside
+  Fowlex still works).
+- **Budgets change offline**, as every setting does (`changeOrKeep`, "Settings, account and help").
+- **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
+  opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
+  too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.
+
+## People and pay (18.10)
+
+- **The day's attendance saves on the phone**, one sheet a day: marking the same day again on this
+  phone changes the sheet already waiting (`waitingSheetFor`, `mergedMarks`,
+  `src/lib/people/attendance-offline.ts`), and the people on it show "On this phone".
+- **Only what changed is sent, each mark with what the sheet showed** (`was`). A person's day marked
+  differently on another phone since comes back as a conflict that shows both (409
+  `attendance_changed`, the saved and this phone's marks in its details): **Keep what's saved**
+  throws this phone's away; **Keep this phone's** sends it again with `force` (`AttendanceConflict`).
+  A mark that agrees with what's saved, or from a screen that doesn't say what it showed, is taken as
+  ever.
+- **A person added or changed, and an advance given in cash**, save offline: adds with the phone's id
+  (19.4b), changes and leaving or coming back with `changeOrKeep` (a change from its version). The
+  advance's expense is booked with it on the server, in the same request.
+- **Payroll reads from what this phone last saw**: the months' pay and each month's lines and
+  payslips (`RunsOnPhone`, `RunOnPhone`), "As of 09:14".
+- **Working out a month's pay needs a signal**: everyone's pay comes from their attendance and
+  advances, which may still be on other phones, so its button says "Needs a signal." and why.
+  Paying through Paystack and giving someone a Fowlex login (an invite) need one too.
+
+## Money pages, reports and forecasts (18.11)
+
+These pages are for reading, so with no signal they show what this phone last saw and say when.
+
+- **Drawn from what this phone last saw.** Finance (the wallet card and the board), a report (by its
+  kind, how it's split and its days), the forecasts (by what's shown and how far ahead), the what-if
+  planner and the wallet's figures and movements draw through client views
+  (`finance-on-phone.tsx`, `reports-on-phone.tsx`, `forecasts-on-phone.tsx`, `what-if-on-phone.tsx`,
+  `wallet-on-phone.tsx`) inside `<Snapshotted>`, keyed by the farm in view (or every farm), and say
+  "As of 09:14" offline.
+- **The what-if answers on the phone.** Its numbers are kept, and the plan is worked out in the
+  browser from them (`plan`, the same as the server's), so moving a lever answers with no signal.
+- **Downloads need a signal.** A report's PDF or CSV and the wallet's statements are made by Fowlex,
+  so `DownloadLink` (`src/components/offline/download-link.tsx`) is a plain link with a signal and,
+  with none, calmly disabled: "Needs a signal. Fowlex makes the file, so it downloads with a signal."
+- **Top up and Withdraw** need a signal (real money): see "What needs a signal".
 
 ## What needs a signal (18.13)
 

@@ -10,12 +10,17 @@ import { EmptyState, Panel } from "@/components/kit";
 import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
+import { NeedsSignal } from "@/components/offline/needs-signal";
 import { type AuthError, apiRequest } from "@/lib/auth/client";
 import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
 import { PAY_STATE_LABELS, type PayState } from "@/lib/payroll/rules";
 import type { Paged } from "@/lib/paging";
 import type { RunView } from "@/lib/payroll/service";
+
+/** Why working out a month's pay waits for a signal. */
+export const START_NEEDS_SIGNAL =
+  "Everyone's pay is worked out from their attendance and advances, which may still be on other phones.";
 
 export const STATE_TONE: Record<PayState, "neutral" | "warning" | "info" | "success"> = {
   draft: "neutral",
@@ -74,20 +79,27 @@ export function PayrollBoard({
     <div className="space-y-4">
       {failure && <FormAlert title={failure.message} />}
       {canStart && hasPeople && startable.length > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {startable.map((p, i) => (
-            <Button
-              changes
-              key={p}
-              size="lg"
-              variant={i === 0 ? "primary" : "secondary"}
-              loading={busy === p}
-              onClick={() => void start(p)}
-            >
-              <Plus /> Work out {monthName(p).split(" ")[0]}&apos;s pay
-            </Button>
-          ))}
-        </div>
+        // Everyone's pay comes from their attendance and advances, which may still be on other phones.
+        <NeedsSignal reason={START_NEEDS_SIGNAL}>
+          {(noSignal) => (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {startable.map((p, i) => (
+                <Button
+                  changes
+                  key={p}
+                  size="lg"
+                  variant={i === 0 ? "primary" : "secondary"}
+                  loading={busy === p}
+                  disabled={noSignal}
+                  reason={noSignal ? `Needs a signal. ${START_NEEDS_SIGNAL}` : undefined}
+                  onClick={() => void start(p)}
+                >
+                  <Plus /> Work out {monthName(p).split(" ")[0]}&apos;s pay
+                </Button>
+              ))}
+            </div>
+          )}
+        </NeedsSignal>
       )}
       {page.total === 0 ? (
         <Panel>
