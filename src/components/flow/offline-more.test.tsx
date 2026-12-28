@@ -104,7 +104,6 @@ describe("an item added offline, used offline", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Wood shavings" } });
     tap(/^Next/);
     tap(/^Next/);
-    tap(/^Count what's left/);
     tap("Save");
     // Kept on the phone under its own id; the spend carries on with it.
     expect(await screen.findByRole("heading", { name: "How many bags?" })).toBeTruthy();
