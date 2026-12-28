@@ -8,6 +8,8 @@ import { type PayMethod } from "@/lib/expenses/rules";
 import { type BankAccount, maskAccount } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 
+import { useOnline } from "@/lib/offline/online";
+import { PAYSTACK_NEEDS_SIGNAL } from "../spend-words";
 import { Choice } from "./choice";
 import { type Paid } from "./helpers";
 
@@ -43,6 +45,7 @@ export function PaidFields({
   setHow: (v: Extract<PayMethod, "cash" | "transfer" | "pos">) => void;
   error: (field: string) => string | undefined;
 }) {
+  const signal = useOnline();
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="mb-1 text-sm font-semibold text-fg">How is it paid?</legend>
@@ -51,15 +54,18 @@ export function PaidFields({
         {payable && (
           <Choice
             checked={choice === "paystack"}
+            disabled={!signal}
             onSelect={() => setPaid("paystack")}
             icon={<Send />}
             title="Pay now with Paystack"
             detail={
-              supplier?.bank
-                ? `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`
-                : bank
-                  ? `To ${bank.accountName}, ${bank.bankName} ${maskAccount(bank.accountNumber)}. You confirm next.`
-                  : "To any bank account: enter it below."
+              !signal
+                ? PAYSTACK_NEEDS_SIGNAL.replace("Still owed", "Pay later")
+                : supplier?.bank
+                  ? `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`
+                  : bank
+                    ? `To ${bank.accountName}, ${bank.bankName} ${maskAccount(bank.accountNumber)}. You confirm next.`
+                    : "To any bank account: enter it below."
             }
           />
         )}

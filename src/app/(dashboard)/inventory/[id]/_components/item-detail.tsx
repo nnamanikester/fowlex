@@ -28,14 +28,19 @@ import { ConfirmDialog, EmptyState, Panel, PartFailed, StatCard } from "@/compon
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { ItemView } from "@/lib/inventory/items";
 import type { MovementView } from "@/lib/inventory/movements";
 import { CATEGORY_LABELS, quantity, trackingOf } from "@/lib/inventory/rules";
 import { type LedgerRow, MOVEMENT_LABELS } from "@/lib/inventory/stock";
 import { formatNaira } from "@/lib/money";
-import { refreshWhenOnline } from "@/lib/offline/outbox";
+import { savedOnPhone } from "@/lib/flows/words";
+import { newObjectId } from "@/lib/offline/object-id";
+import { refreshWhenOnline, sendOrKeep, useOutbox } from "@/lib/offline/outbox";
+import { onHandAfter, waitingMoves } from "@/lib/inventory/on-phone";
+import { AsOf } from "@/components/offline/as-of";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
+import { useKeptLater } from "@/components/offline/use-kept";
 import { useLaterState } from "@/lib/use-later";
 
 const day = (d: string) => formatRange({ from: d, to: d });
@@ -74,8 +79,12 @@ export function ItemDetail({
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const later = useLaterState(history);
+  // Its history as it lands, kept on the phone; with no signal, what this phone last saw.
+  const later = useKeptLater(useLaterState(history), { part: "inventory.item-history", args: { id: item.id } });
   const movements = later.state === "landed" ? later.value : [];
+  // Used, moved or counted on this phone and not sent yet: shown at once, the stock "about".
+  const { queued } = useOutbox();
+  const waiting = React.useMemo(() => waitingMoves(queued).filter((m) => m.itemId === item.id), [queued, item.id]);
   const [action, setAction] = React.useState<Action | null>(null);
   const buying = useSpending(
     spending ?? { categories: [], suppliers: [], items: [], batches: [], today, canWrite: false, canPay: false },
@@ -123,7 +132,7 @@ export function ItemDetail({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="On hand"
-          value={q(item.onHand)}
+          value={waiting.length ? `about ${q(onHandAfter(item.onHand, waiting))}` : q(item.onHand)}
           hint={item.reorderLevel !== null ? `Reorder below ${q(item.reorderLevel)}` : "No reorder level"}
         />
         {showMoney && (
@@ -202,6 +211,17 @@ export function ItemDetail({
       <ItemTracking item={item} canWrite={canWrite} />
 
       <Panel title="History" flush>
+        {waiting.length > 0 && (
+          <ul className="divide-y divide-line border-b border-line" aria-label="On this phone">
+            {waiting.map((m, i) => (
+              <li key={`${m.requestId}-${i}`} className="flex items-center gap-3 px-5 py-3.5">
+                <span className="min-w-0 flex-1 font-semibold text-fg">{m.label}</span>
+                <OnThisPhone />
+              </li>
+            ))}
+          </ul>
+        )}
+        {"takenAt" in later && later.takenAt && <AsOf takenAt={later.takenAt} className="px-5 pt-3" />}
         {later.state === "waiting" ? (
           <HistorySkeleton />
         ) : later.state === "failed" ? (
@@ -319,9 +339,14 @@ export function ItemDetail({
         }
         confirmLabel={removing?.transfer ? "Undo move" : "Delete record"}
         onConfirm={async () => {
-          await apiRequest(`/api/inventory/movements/${removing!.id}`, "DELETE");
-          toast.success(removing!.transfer ? "Move undone on both farms." : "Stock record deleted.");
-          router.refresh();
+          const what = removing!.transfer ? "Move undone on both farms" : "Stock record deleted";
+          const sent = await sendOrKeep(
+            `/api/inventory/movements/${removing!.id}`,
+            {},
+            { requestId: newObjectId(), label: what, method: "DELETE" },
+          );
+          toast.success(sent.queued ? savedOnPhone(what) : `${what}.`);
+          refreshWhenOnline(router);
         }}
       />
     </div>

@@ -109,7 +109,14 @@ describe("setting eggs", () => {
     );
     expect(sent[0]).toEqual({
       url: "/api/hatchery/settings",
-      body: { flockId: FLOCK, incubatorId: INC, collectedOn: "2026-12-09", setOn: TODAY, eggs: 600 },
+      body: {
+        flockId: FLOCK,
+        incubatorId: INC,
+        collectedOn: "2026-12-09",
+        setOn: TODAY,
+        eggs: 600,
+        requestId: expect.any(String),
+      },
     });
   });
 
@@ -188,7 +195,14 @@ describe("candling and the move", () => {
     ).toBeTruthy();
     tap(/^Save candling/);
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(sent[0].body).toEqual({ on: TODAY, clear: 40, earlyDead: 5, clearsTo: "discarded", version: 3 });
+    expect(sent[0].body).toEqual({
+      on: TODAY,
+      clear: 40,
+      earlyDead: 5,
+      clearsTo: "discarded",
+      version: 3,
+      requestId: expect.any(String),
+    });
   });
 
   it("skips the clears' question with none clear", () => {
@@ -223,7 +237,13 @@ describe("candling and the move", () => {
     expect(screen.getByText("S-2026-04: 10 late dead taken out, 545 eggs move to Hatcher 1 to hatch.")).toBeTruthy();
     tap(/^Save the move/);
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith("S-2026-04: 545 eggs in Hatcher 1."));
-    expect(sent[0].body).toEqual({ on: TODAY, lateDead: 10, hatcherId: "h".repeat(24), version: 3 });
+    expect(sent[0].body).toEqual({
+      on: TODAY,
+      lateDead: 10,
+      hatcherId: "h".repeat(24),
+      version: 3,
+      requestId: expect.any(String),
+    });
   });
 });
 
@@ -307,6 +327,7 @@ describe("hatch day", () => {
       batch: { type: "layer", houseId: "h3", breed: "Isa Brown" },
       version: 3,
       confirm: false,
+      requestId: expect.any(String),
     });
   });
 

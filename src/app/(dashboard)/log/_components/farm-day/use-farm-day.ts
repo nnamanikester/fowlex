@@ -4,6 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { useWaiting } from "@/components/offline/on-this-phone";
+import { useBatchesOnPhone } from "@/components/offline/use-batches-on-phone";
+import type { BatchView } from "@/lib/batches/service";
 import { apiRequest, asProblem, type AuthError } from "@/lib/auth/client";
 import { formatRange } from "@/lib/dates";
 import type { FarmDayView } from "@/lib/logs/farm-day";
@@ -42,7 +44,9 @@ export type FarmDayProps = {
 };
 
 /** The farm's day: the answers, where it is, and saving it (through the outbox, so it waits with no signal). */
-export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayProps) {
+export function useFarmDay({ batches: fromServer, today, saved: savedToday }: FarmDayProps) {
+  // Batches placed on this phone with no signal are in the farm's day at once, the day waiting behind them.
+  const all = useBatchesOnPhone(fromServer as BatchView[], today) as DayBatch[];
   const router = useRouter();
   const [answers, setAnswers] = React.useState<DayAnswers>(() => fresh(today));
   const [saved, setSaved] = React.useState<FarmDayView | null>(savedToday);
@@ -138,7 +142,7 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
   const save = async () => {
     setBusy(true);
     setFailure(null);
-    const { body, files } = bodyOf(answers, batches);
+    const { body, files, after } = bodyOf(answers, batches);
     // Already waiting on this phone: saving changes that one, never a second.
     const id = waiting?.requestId ?? requestId;
     try {
@@ -147,6 +151,7 @@ export function useFarmDay({ batches: all, today, saved: savedToday }: FarmDayPr
         label: `The farm's day, ${formatRange({ from: date, to: date })}`,
         version: version ?? waiting?.version,
         files,
+        after,
       });
       if (!sent.queued) {
         setSaved(sent.result);

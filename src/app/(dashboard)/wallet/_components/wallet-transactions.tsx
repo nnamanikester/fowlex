@@ -2,10 +2,11 @@
 
 import { FileDown } from "lucide-react";
 
+import { DownloadLink } from "@/components/offline/download-link";
+
 import { DateRangePicker, FilterMenu, Panel } from "@/components/kit";
 import { type Column, DataTable } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
-import { LinkButton } from "@/components/ui/button";
 import { ListPager, ListSearch, useListParams, useListSort } from "@/components/tables/list-params";
 import type { DateRange } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -144,12 +145,12 @@ export function WalletTransactions({
       description="Every movement, with its charges and the balance after it."
       actions={
         <div className="flex flex-wrap gap-2">
-          <LinkButton href={statement("pdf")} size="sm" variant="secondary" prefetch={false}>
+          <DownloadLink href={statement("pdf")} label="Statement PDF">
             <FileDown /> Statement PDF
-          </LinkButton>
-          <LinkButton href={statement("csv")} size="sm" variant="ghost" prefetch={false}>
+          </DownloadLink>
+          <DownloadLink href={statement("csv")} variant="ghost" label="Statement CSV">
             CSV
-          </LinkButton>
+          </DownloadLink>
         </div>
       }
     >

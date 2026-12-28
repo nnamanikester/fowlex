@@ -5,6 +5,7 @@ import { CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { usePhoneRoom } from "@/components/offline-ready";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
 import { type Outgoing, forgetDropped, useOutbox, waitingOn } from "@/lib/offline/outbox";
@@ -52,6 +53,8 @@ export function OutboxIndicator({ owner = false }: { owner?: boolean }) {
       toast.success(sent.length === 1 ? `Sent: ${sent[0].label}.` : `${sent.length} things saved offline are sent.`);
     },
   });
+  // Room on the phone, checked again as saves wait on it.
+  usePhoneRoom(queued.length);
   // Saves from before the phone kept who made them: not sent, said once, so they can be redone.
   React.useEffect(() => {
     if (!dropped.length) return;
@@ -156,6 +159,8 @@ export function OutboxIndicator({ owner = false }: { owner?: boolean }) {
                   owner={owner}
                   onRetry={(body, version) => retry(f.requestId, body, version)}
                   onDismiss={() => dismiss(f.requestId)}
+                  waiting={waitingOn(f.requestId, queued)}
+                  onThrowAway={() => dismiss(f.requestId, { withWaiting: true })}
                 />
               ),
             )}

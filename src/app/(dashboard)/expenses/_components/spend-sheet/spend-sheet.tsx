@@ -25,7 +25,7 @@ import { formatNaira } from "@/lib/money";
 import { type BankAccount } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { ordinal } from "@/lib/recurring/rules";
-import { uploadReceipt } from "@/lib/upload-client";
+import { PAYSTACK_NEEDS_SIGNAL } from "../spend-words";
 import { useFeature } from "@/lib/workspace";
 
 import { EquipmentFields } from "./equipment-fields";
@@ -188,24 +188,21 @@ export function SpendSheet({
     }
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     if (offline && choice === "paystack") {
-      setFailure({
-        status: 0,
-        code: "offline",
-        message: "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.",
-      });
+      setFailure({ status: 0, code: "offline", message: PAYSTACK_NEEDS_SIGNAL });
       return;
     }
     setBusy(true);
     try {
-      // A receipt can't go up with no signal: the expense is kept without it.
-      if (files[0] && !offline) body.receipt = await uploadReceipt(files[0]);
       const label = `Spent ${formatNaira(total)}${description.trim() ? ` on ${description.trim()}` : ""}`;
-      const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, { requestId, label });
+      // The receipt photo goes up just before it, now or when the signal is back: never dropped.
+      const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, {
+        requestId,
+        label,
+        files: files[0] ? [{ field: "receipt", file: files[0] }] : [],
+      });
       if (sent.queued) {
         toast.success(
-          `No signal: saved on this phone. It sends by itself when the signal is back.${
-            files[0] ? " Add the receipt to it then." : ""
-          }`,
+          `Saved on this phone${files[0] ? ", receipt photo and all" : ""}. It sends by itself when you're online.`,
         );
         onClose();
       } else onSaved(sent.result, { pay: choice === "paystack" });

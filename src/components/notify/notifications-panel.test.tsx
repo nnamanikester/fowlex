@@ -91,7 +91,11 @@ describe("phone notifications in My account", () => {
     render(<NotificationsPanel choices={CHOICES} />);
     fireEvent.click(screen.getByRole("switch", { name: "Daily log reminders" }));
     await waitFor(() =>
-      expect(calls).toContainEqual({ url: "/api/account/notifications", method: "PATCH", body: { log: false } }),
+      expect(calls).toContainEqual({
+        url: "/api/account/notifications",
+        method: "PATCH",
+        body: { log: false, requestId: expect.any(String) },
+      }),
     );
     expect(screen.getByRole("switch", { name: "Daily log reminders" }).getAttribute("aria-checked")).toBe("false");
   });
@@ -101,7 +105,11 @@ describe("phone notifications in My account", () => {
     render(<NotificationsPanel choices={CHOICES} />);
     fireEvent.click(screen.getByRole("switch", { name: "The week by email" }));
     await waitFor(() =>
-      expect(calls).toContainEqual({ url: "/api/account/notifications", method: "PATCH", body: { weekly: false } }),
+      expect(calls).toContainEqual({
+        url: "/api/account/notifications",
+        method: "PATCH",
+        body: { weekly: false, requestId: expect.any(String) },
+      }),
     );
   });
 
