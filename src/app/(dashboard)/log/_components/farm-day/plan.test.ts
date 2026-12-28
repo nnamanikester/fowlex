@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { batchesWords, dueFor } from "./given";
-import { answersFrom, bodyOf, type DayAnswers, type DayBatch, listWords, NO_ANSWER, sentenceOf, stepsOf } from "./plan";
+import {
+  answersFrom,
+  bodyOf,
+  type DayAnswers,
+  type DayBatch,
+  listWords,
+  NO_ANSWER,
+  sectionOf,
+  sentenceOf,
+  stepsOf,
+} from "./plan";
 
 const batch = (n: number): DayBatch => ({
   id: `b${n}`,
@@ -47,11 +57,11 @@ describe("the farm's day, worked out", () => {
   it("says each batch the way people do", () => {
     const said = (x: Partial<typeof NO_ANSWER>) =>
       sentenceOf(day({ wrong: ["b2"], batches: { b2: { ...NO_ANSWER, ...x } } }), THREE);
-    expect(said({ culls: 2 })).toBe("2 batches fine. 2 culled in B-02.");
+    expect(said({ culls: 2 })).toBe("2 culled in B-02. The other 2 batches are fine.");
     expect(said({ deaths: 1, culls: 2, signs: ["not_eating", "coughing", "other"] })).toBe(
-      "2 batches fine. 1 died and 2 culled in B-02; not eating, coughing and something else.",
+      "1 died and 2 culled in B-02; not eating, coughing and something else. The other 2 batches are fine.",
     );
-    expect(said({ notes: "Wet litter" })).toBe("2 batches fine. B-02 isn't right.");
+    expect(said({ notes: "Wet litter" })).toBe("B-02 isn't right. The other 2 batches are fine.");
     expect(sentenceOf(day({ fine: true }), [batch(1)])).toBe("B-01 is fine.");
     expect(sentenceOf(day({ wrong: ["b1", "b2", "b3"], batches: { b1: { ...NO_ANSWER, deaths: 1 } } }), THREE)).toBe(
       "1 died in B-01. B-02 isn't right. B-03 isn't right.",
@@ -98,5 +108,30 @@ describe("the farm's day, worked out", () => {
       ["b1", "b2"].map((batchId) => ({ batchId, key, vaccine: "Gumboro", disease: "Gumboro" })),
     );
     expect(dueFor({ name: "Gumboro vaccine", category: "vaccine" }, due)).toEqual(["b1", "b2"]);
+  });
+
+  it("never counts a batch that wasn't alright as fine: all fine, some wrong, one left, all wrong", () => {
+    const two = [batch(1), batch(2)];
+    expect(sentenceOf(day({ fine: true }), THREE)).toBe("All 3 batches fine.");
+    expect(sentenceOf(day({ wrong: ["b1"], batches: { b1: { ...NO_ANSWER, deaths: 3 } } }), two)).toBe(
+      "3 died in B-01. The other batch is fine.",
+    );
+    expect(sentenceOf(day({ wrong: ["b1"], batches: { b1: { ...NO_ANSWER, signs: ["coughing"] } } }), two)).toBe(
+      "B-01: coughing. The other batch is fine.",
+    );
+    expect(
+      sentenceOf(
+        day({ wrong: ["b1", "b2"], batches: { b1: { ...NO_ANSWER, deaths: 1 }, b2: { ...NO_ANSWER, culls: 1 } } }),
+        two,
+      ),
+    ).toBe("1 died in B-01. 1 culled in B-02.");
+  });
+
+  it("shows the day by its parts, not a count that jumps", () => {
+    expect(sectionOf("alright")).toBe("Birds");
+    expect(sectionOf("batch:b1")).toBe("Birds");
+    expect(sectionOf("med:0:batches")).toBe("Medicine");
+    expect(sectionOf("eggs:b1")).toBe("Eggs");
+    expect(sectionOf("check")).toBe("Check");
   });
 });
