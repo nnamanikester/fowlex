@@ -46,9 +46,8 @@ import { formatNaira } from "@/lib/money";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
 import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
-import { maskAccount } from "@/lib/suppliers/rules";
 import type { SupplierView } from "@/lib/suppliers/service";
-import { uploadReceipt } from "@/lib/upload-client";
+import { useOnline } from "@/lib/offline/online";
 import { cn } from "@/lib/utils";
 import { useFeature } from "@/lib/workspace";
 import {
@@ -59,6 +58,8 @@ import {
   NEW_ITEM,
   newRequestId,
   NOT_SAVED,
+  PAYSTACK_NEEDS_SIGNAL,
+  payTo,
   type Paid,
   read,
   type Step,
@@ -109,6 +110,7 @@ export function SpendFlow({
   );
   const canRepeat = useFeature("recurring");
   const online = useFeature("online_payments");
+  const signal = useOnline();
 
   const [kind, setKind] = React.useState<Kind | null>(
     defaults.kind === "stock" ? "stock" : defaults.kind === "other" ? "running" : null,
@@ -193,8 +195,10 @@ export function SpendFlow({
           {
             value: "paystack" as const,
             title: "Pay now with Paystack",
-            detail: `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`,
             icon: <Send aria-hidden />,
+            // Real money moves only with a signal: owed now, paid once back online.
+            detail: signal ? `To ${payTo(supplier.bank)}. You confirm next.` : undefined,
+            disabledReason: signal ? undefined : PAYSTACK_NEEDS_SIGNAL,
           },
         ]
       : []),
@@ -233,13 +237,12 @@ export function SpendFlow({
     if (paid === "paystack" && (offline || waitingItem)) {
       const message = waitingItem
         ? `${item!.name} is still on this phone. Save it as owed now, and pay once it's sent.`
-        : "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.";
+        : PAYSTACK_NEEDS_SIGNAL;
       return setFailure({ status: 0, code: "offline", message });
     }
     setBusy(true);
     setFailure(null);
     try {
-      const receipt = files[0] && !offline ? await uploadReceipt(files[0]) : null;
       const body = {
         date,
         supplierId: supplier ? supplier.id : null,
@@ -258,10 +261,12 @@ export function SpendFlow({
             }),
         method: paid,
         notes: notes.trim(),
-        receipt,
+        receipt: null,
       };
       const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, {
         requestId,
+        // The receipt photo goes up just before it, now or when the signal is back: never dropped.
+        files: files[0] ? [{ field: "receipt", file: files[0] }] : [],
         label: `Spent ${formatNaira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
         // A supplier added here with no signal goes first; this waits for them.
         after: [
@@ -285,6 +290,7 @@ export function SpendFlow({
       <FlowSheet title="Spend money" onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done
@@ -292,7 +298,7 @@ export function SpendFlow({
           }
         >
           <ConfirmSentence>{queued}</ConfirmSentence>
-          {files[0] && <p className="mt-3 text-base text-fg-muted">Add the receipt to it once it has sent.</p>}
+          {files[0] && <p className="mt-3 text-base text-fg-muted">The receipt photo is kept with it.</p>}
         </FlowDone>
       </FlowSheet>
     );

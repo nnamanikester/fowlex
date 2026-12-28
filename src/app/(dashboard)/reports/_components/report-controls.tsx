@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
+
+import { DownloadLink } from "@/components/offline/download-link";
 import { usePathname, useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 
 import { PeriodPicker } from "@/components/analytics";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
-import { buttonClasses } from "@/components/ui/button-classes";
 import type { PeriodRange } from "@/lib/analytics/period";
 import type { Basis } from "@/lib/finance/pnl";
 import { type ProfitBy, REPORT_LABELS, REPORTS, type ReportKind } from "@/lib/reports/table";
@@ -77,22 +78,12 @@ export function ReportControls({ state, period }: { state: State; period: Days }
       )}
       {hasPeriod && <PeriodPicker period={period} />}
       <div className="flex gap-2 sm:ml-auto">
-        <a
-          href={file("csv")}
-          download
-          aria-label="Download CSV"
-          className={buttonClasses({ variant: "secondary", size: "sm" })}
-        >
+        <DownloadLink href={file("csv")} label="Download CSV">
           <Download /> CSV
-        </a>
-        <a
-          href={file("pdf")}
-          download
-          aria-label="Download PDF"
-          className={buttonClasses({ variant: "secondary", size: "sm" })}
-        >
+        </DownloadLink>
+        <DownloadLink href={file("pdf")} label="Download PDF">
           <Download /> PDF
-        </a>
+        </DownloadLink>
       </div>
     </div>
   );

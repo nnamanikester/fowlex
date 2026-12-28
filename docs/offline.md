@@ -239,7 +239,31 @@ What reaches the customer waits for the signal; everything else is saved on the 
   offline; a contract written on this phone is listed as "Contract (number when it sends)".
 - **Online only:** the invoice's transfer account and pay link (Paystack). Offline their buttons are
   disabled and say "Needs a signal." and why; recording a payment by hand stays open.
-  
+
+## Spending: expenses, purchases and suppliers (18.7)
+
+- **Money spent, owed or bought saves offline**, in Spend money and the full form. A purchase's lines
+  raise stock once it lands (the server makes it once by its `requestId`). A supplier or an item added
+  in the same flow goes first (`after`).
+- **The receipt photo is kept with it.** It's saved on the phone (`files`) and uploaded just before its
+  expense, into `receipt`, now or when the signal is back: never dropped. The done screen says "The
+  receipt photo is kept with it" and turns to "Sent" once it has gone (`FlowDone`'s `requestId`).
+- **Its number comes from the server.** Until then the expenses list shows it above the rest as
+  "Expense (number when it sends)", with its amount and "On this phone" (`WaitingExpenses`,
+  `expensesOnPhone` in `src/lib/expenses/on-phone.ts`).
+- **Approving, turning down and marking paid** (cash, the farm's own transfer, POS) are kept and sent once
+  (`expenseStep`, `src/lib/expenses/offline.ts`). An approval or a rejection carries when it was decided
+  (`decidedAt`), so it lands with who decided and then, not when it arrived; a moment ahead of the
+  server's clock or over 30 days old isn't trusted, and it's now.
+- **Paying through Paystack needs a signal.** Offline, Pay now with Paystack is disabled and says
+  "Needs a signal. Choose Still owed now, and pay once you're back online."; the expense is saved as
+  owed and paid from its sheet once online, where Pay with Paystack is `needsSignal` (Paid outside
+  Fowlex still works).
+- **Budgets change offline**, as every setting does (`changeOrKeep`, "Settings, account and help").
+- **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
+  opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
+  too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.
+
 ## People and pay (18.10)
 
 - **The day's attendance saves on the phone**, one sheet a day: marking the same day again on this
@@ -259,6 +283,23 @@ What reaches the customer waits for the signal; everything else is saved on the 
 - **Working out a month's pay needs a signal**: everyone's pay comes from their attendance and
   advances, which may still be on other phones, so its button says "Needs a signal." and why.
   Paying through Paystack and giving someone a Fowlex login (an invite) need one too.
+
+## Money pages, reports and forecasts (18.11)
+
+These pages are for reading, so with no signal they show what this phone last saw and say when.
+
+- **Drawn from what this phone last saw.** Finance (the wallet card and the board), a report (by its
+  kind, how it's split and its days), the forecasts (by what's shown and how far ahead), the what-if
+  planner and the wallet's figures and movements draw through client views
+  (`finance-on-phone.tsx`, `reports-on-phone.tsx`, `forecasts-on-phone.tsx`, `what-if-on-phone.tsx`,
+  `wallet-on-phone.tsx`) inside `<Snapshotted>`, keyed by the farm in view (or every farm), and say
+  "As of 09:14" offline.
+- **The what-if answers on the phone.** Its numbers are kept, and the plan is worked out in the
+  browser from them (`plan`, the same as the server's), so moving a lever answers with no signal.
+- **Downloads need a signal.** A report's PDF or CSV and the wallet's statements are made by Fowlex,
+  so `DownloadLink` (`src/components/offline/download-link.tsx`) is a plain link with a signal and,
+  with none, calmly disabled: "Needs a signal. Fowlex makes the file, so it downloads with a signal."
+- **Top up and Withdraw** need a signal (real money): see "What needs a signal".
 
 ## What needs a signal (18.13)
 

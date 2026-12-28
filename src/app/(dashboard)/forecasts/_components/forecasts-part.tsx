@@ -1,4 +1,4 @@
-import { ForecastsBoard } from "./forecasts-board";
+import { ForecastsOnPhone } from "./forecasts-on-phone";
 import { moneyScopeOf } from "@/lib/farms/service";
 import { reportFarm } from "@/lib/reports/build";
 import { costsByKind } from "@/lib/forecast/breakdown";
@@ -36,7 +36,9 @@ export async function ForecastsPart({
     reportFarm(scope),
   ]);
   return (
-    <ForecastsBoard
+    <ForecastsOnPhone
+      farmKey={user.allFarms ? null : user.farmId}
+      at={new Date().toISOString()}
       farm={farm}
       measure={measure}
       ahead={ahead}

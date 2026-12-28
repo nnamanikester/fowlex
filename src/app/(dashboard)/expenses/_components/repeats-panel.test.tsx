@@ -119,7 +119,10 @@ describe("monthly repeats on the expenses page", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        sent.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+        // Each change carries its own requestId (it may wait on the phone): not part of what's checked.
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        delete body.requestId;
+        sent.push({ url, body });
         return new Response("{}");
       }),
     );

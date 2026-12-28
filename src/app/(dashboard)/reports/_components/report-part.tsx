@@ -1,5 +1,4 @@
-import { ReportsBoard } from "./reports-board";
-import { ReportView } from "./report-view";
+import { ProfitOnPhone, ReportOnPhone } from "./reports-on-phone";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { formatRange } from "@/lib/dates";
 import { moneyScopeOf } from "@/lib/farms/service";
@@ -20,10 +19,23 @@ export async function ReportPart({
 }) {
   // The farm in view, or every farm (a business with one farm: the whole business).
   const scope = await moneyScopeOf(user);
+  // Kept on the phone as it's drawn, by the report and what it was asked (18.11).
+  const where = {
+    farm: user.allFarms ? null : user.farmId,
+    at: new Date().toISOString(),
+    asked: {
+      report,
+      by: options.by,
+      basis: options.basis,
+      from: options.period.from,
+      to: options.period.to,
+    },
+  };
   if (report === "profit" && options.by === "batch") {
     const [batches, farm] = await Promise.all([batchesPnl(scope, options.basis, today), reportFarm(scope)]);
     return (
-      <ReportsBoard
+      <ProfitOnPhone
+        {...where}
         by="batch"
         basis={options.basis}
         farm={farm}
@@ -37,7 +49,8 @@ export async function ReportPart({
     // Profit is worked out in whole months: the period's, which the board names.
     const [pnl, farm] = await Promise.all([periodPnl(scope, options.period, options.basis, today), reportFarm(scope)]);
     return (
-      <ReportsBoard
+      <ProfitOnPhone
+        {...where}
         by="month"
         basis={options.basis}
         farm={farm}
@@ -48,5 +61,5 @@ export async function ReportPart({
       />
     );
   }
-  return <ReportView table={await buildReport(scope, report, options)} />;
+  return <ReportOnPhone {...where} table={await buildReport(scope, report, options)} />;
 }
