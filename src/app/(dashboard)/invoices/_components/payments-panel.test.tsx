@@ -104,7 +104,15 @@ describe("recording a payment, one question at a time", () => {
     tap(/^Save ₦34,000/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith("₦34,000 recorded: INV-2026-0012 is paid in full."));
     // What the old form sent for the same payment.
-    expect(sent).toEqual([{ amountKobo: 3_400_000, method: "bank-transfer", date: "2026-12-07", reference: "" }]);
+    expect(sent).toEqual([
+      {
+        amountKobo: 3_400_000,
+        method: "bank-transfer",
+        date: "2026-12-07",
+        reference: "",
+        requestId: expect.any(String),
+      },
+    ]);
     // Next time a transfer is the usual way.
     cleanup();
     render(<PaymentFlow invoice={OWING} today="2026-12-07" onClose={vi.fn()} onSaved={vi.fn()} />);
@@ -132,6 +140,12 @@ describe("recording a payment, one question at a time", () => {
     expect(screen.getByText("INV-2026-0012: ₦10,000 paid in cash on 5 Dec. ₦24,000 will be left to pay.")).toBeTruthy();
     tap(/^Save ₦10,000/);
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith("₦10,000 recorded: ₦24,000 left on INV-2026-0012."));
-    expect(sent[0]).toEqual({ amountKobo: 1_000_000, method: "cash", date: "2026-12-05", reference: "R-77" });
+    expect(sent[0]).toEqual({
+      amountKobo: 1_000_000,
+      method: "cash",
+      date: "2026-12-05",
+      reference: "R-77",
+      requestId: expect.any(String),
+    });
   });
 });

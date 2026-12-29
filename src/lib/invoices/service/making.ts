@@ -15,6 +15,7 @@ import { nextInvoiceNumber, readSettings } from "@/lib/settings/service";
 import { BatchModel } from "@/models/batch";
 import { ContractModel } from "@/models/contract";
 import { CustomerModel } from "@/models/customer";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 import { InvoiceModel } from "@/models/invoice";
 import { SalesOrderModel } from "@/models/sales-order";
 
@@ -86,6 +87,15 @@ export async function linesFor(
  */
 export async function createInvoice(actor: CurrentUser, input: Record<string, unknown>, today = lagosToday()) {
   await connectDb();
+  // Made on a phone with no signal (its id made there): sent again, the invoice it made.
+  const phoneId = clientId(input);
+  if (phoneId) {
+    const earlier = await InvoiceModel.findOne({
+      businessId: actor.businessId,
+      $or: [{ _id: phoneId }, { phoneId: String(phoneId) }],
+    }).lean();
+    if (earlier) return (await views(actor.businessId, [earlier as unknown as Doc], today))[0];
+  }
   const ids = Array.isArray(input.orderIds) ? [...new Set(input.orderIds.map(String))] : [];
   if (!ids.length || ids.some((id) => !Types.ObjectId.isValid(id)))
     throw new HttpError(400, "invalid_invoice", "Choose the delivered orders to invoice.", "orderIds");
@@ -142,6 +152,7 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
   // this invoice; the others go.
   const [keep, ...gone] = [...replaced].sort((x, y) => x.number.localeCompare(y.number));
   const fields = {
+    ...(phoneId && { phoneId: String(phoneId) }),
     customerId,
     orderIds: ids,
     lines,
@@ -158,7 +169,7 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     } else {
       const number = await nextInvoiceNumber(actor.businessId, { now: new Date(`${issueDate}T12:00:00Z`), session });
       [invoice] = await InvoiceModel.create(
-        [{ businessId: actor.businessId, createdBy: actor.id, number, ...fields }],
+        [{ ...(phoneId && { _id: phoneId }), businessId: actor.businessId, createdBy: actor.id, number, ...fields }],
         {
           session,
         },
@@ -184,6 +195,10 @@ export async function createInvoice(actor: CurrentUser, input: Record<string, un
     if (moved.modifiedCount !== ids.length)
       throw new HttpError(409, "not_delivered", "Someone invoiced one of those orders just now.", "orderIds");
     return invoice;
+  }).catch((error) => {
+    // The phone's id is another record's: refused, never shared.
+    if (isIdClash(error)) throw idTaken();
+    throw error;
   });
   return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }

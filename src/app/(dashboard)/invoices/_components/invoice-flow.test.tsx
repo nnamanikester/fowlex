@@ -111,9 +111,16 @@ describe("billing a customer, one question at a time", () => {
       {
         url: "/api/invoices",
         method: "POST",
-        body: { orderIds: ["o1", "o2"], discountKobo: 0, issueDate: TODAY, notes: "" },
+        body: {
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          orderIds: ["o1", "o2"],
+          discountKobo: 0,
+          issueDate: TODAY,
+          notes: "",
+          requestId: expect.any(String),
+        },
       },
-      { url: "/api/invoices/i1/send", method: "POST", body: undefined },
+      { url: "/api/invoices/i1/send", method: "POST", body: { requestId: expect.any(String) } },
     ]);
     // The customer billed is the usual next time.
     cleanup();
@@ -138,6 +145,8 @@ describe("billing a customer, one question at a time", () => {
     tap("Save it to check first, without sending");
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0].body).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{24}$/),
+      requestId: expect.any(String),
       orderIds: ["o1"],
       discountKobo: 1_000_000,
       issueDate: "2026-12-22",
@@ -222,5 +231,39 @@ describe("billing a customer, one question at a time", () => {
     expect(orderWords({ lines: [{ birds: 1 }], eggLines: [{ trays: 2 }] } as unknown as OrderView)).toBe(
       "1 bird and 2 trays of eggs",
     );
+  });
+});
+
+describe("billing a customer with no signal", () => {
+  const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
+  afterEach(() => setOnline(true));
+
+  it("bills from what this phone last saw, keeps the invoice and its email on the phone, and says the number comes when it sends", async () => {
+    const { keptFor, newPhone } = await import("@/test/outbox");
+    const { setOutboxOwner } = await import("@/lib/offline/outbox");
+    newPhone({ indexedDB: false });
+    const ADA = { accountId: "acc-ada", businessId: "biz-1", farmId: "farm-1" };
+    setOutboxOwner(ADA);
+    // Seen once with a signal: the orders to bill are kept on the phone.
+    show();
+    await screen.findByRole("button", { name: /^The Grill/ });
+    cleanup();
+    setOnline(false);
+    const { onSaved } = show();
+    await pick("The Grill");
+    tap("Send the invoice");
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(
+        "Invoice for The Grill saved on this phone. It gets its number when it sends, and will be emailed to The Grill when you're online.",
+        expect.objectContaining({ number: "Invoice (number when it sends)", customerName: "The Grill" }),
+      ),
+    );
+    const [made, email] = (await keptFor(ADA)).queued;
+    expect(made).toMatchObject({ url: "/api/invoices", body: { orderIds: ["o1", "o2"] } });
+    expect(email).toMatchObject({
+      url: `/api/invoices/${made.body.id as string}/send`,
+      after: [{ requestId: made.requestId, field: "invoiceId" }],
+    });
+    setOutboxOwner(null);
   });
 });

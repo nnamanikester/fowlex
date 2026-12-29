@@ -20,6 +20,7 @@ import type { InvoiceView } from "@/lib/invoices/service";
 import { formatNaira } from "@/lib/money";
 import type { Paged } from "@/lib/paging";
 import { cn } from "@/lib/utils";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const day = (d: string) => formatRange({ from: d, to: d });
 
@@ -97,7 +98,8 @@ export function InvoicesList({
   const done = (message: string) => {
     setOpen(null);
     toast.success(message);
-    router.refresh();
+    // With no signal, the page isn't fetched again (it would fail): what was saved is on the phone.
+    refreshWhenOnline(router);
   };
 
   return (

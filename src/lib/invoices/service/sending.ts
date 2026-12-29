@@ -7,6 +7,7 @@ import { today as lagosToday } from "@/lib/dates";
 import { farmBrand, sendTemplate } from "@/lib/emails/send";
 import { invoiceSent } from "@/lib/emails/templates";
 import { readSettings } from "@/lib/settings/service";
+import { requestIdOf } from "@/lib/offline/once";
 import { CustomerModel } from "@/models/customer";
 
 import { load } from "./changing";
@@ -14,8 +15,20 @@ import { invoicePdf } from "./pdf";
 import { type Doc, views } from "./views";
 
 /** Emails the invoice as a PDF to the customer (again, if it was sent before). A draft becomes sent. */
-export async function sendInvoice(actor: CurrentUser, id: string, origin: string, today = lagosToday()) {
-  const doc = await load(actor, id);
+export async function sendInvoice(
+  actor: CurrentUser,
+  phoneOrId: string,
+  origin: string,
+  today = lagosToday(),
+  requestId?: unknown,
+) {
+  const doc = await load(actor, phoneOrId);
+  // Sent again from a phone (its answer lost): emailed once, the invoice as it is.
+  const rid = requestIdOf(requestId);
+  if (rid && doc.sendRequestId === rid)
+    return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
+  // Sent from a phone that made it with no signal: by its id there, it's this invoice.
+  const id = String(doc._id);
   if (doc.state === "void") throw new HttpError(409, "void", `${doc.number} is void, so it isn't sent.`);
   const customer = await CustomerModel.findOne(
     { _id: doc.customerId, businessId: actor.businessId },
@@ -63,7 +76,12 @@ export async function sendInvoice(actor: CurrentUser, id: string, origin: string
     }),
     { origin, attachments: [{ filename, content: Buffer.from(bytes).toString("base64") }] },
   );
-  doc.set({ state: doc.state === "draft" ? "sent" : doc.state, sentAt: new Date(), sentTo: customer.email });
+  doc.set({
+    state: doc.state === "draft" ? "sent" : doc.state,
+    sentAt: new Date(),
+    sentTo: customer.email,
+    sendRequestId: rid,
+  });
   await doc.save();
   return (await views(actor.businessId, [doc.toObject() as unknown as Doc], today))[0];
 }

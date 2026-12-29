@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { WaitingRecords } from "@/components/offline/waiting-records";
+import { invoicesOnPhone, paidOnPhone, sumsWithPaidOnPhone, withPaidOnPhone } from "@/lib/invoices/on-phone";
+import { refreshWhenOnline, useOutbox } from "@/lib/offline/outbox";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
@@ -105,7 +108,8 @@ export function InvoicesBoard({
   const done = (message: string) => {
     setOpen(null);
     toast.success(message);
-    router.refresh();
+    // With no signal, the page isn't fetched again (it would fail): what was saved is on the phone.
+    refreshWhenOnline(router);
   };
 
   return (
@@ -120,6 +124,7 @@ export function InvoicesBoard({
         <PeriodPicker period={period} />
       </div>
 
+      {view !== "analytics" && <WaitingInvoices />}
       {view === "analytics" ? (
         (analytics ?? null)
       ) : (
@@ -322,13 +327,16 @@ export function InvoiceTable({
   const server = useListSort(INVOICE_SORTS, "/api/invoices/csv");
   // With more than one farm, each invoice says whose birds it bills (its orders' batch lines' farms).
   const { farms } = useWorkspace();
-  const { sums } = invoices;
+  // Payments recorded on this phone count at once, until they send and the server's figures come back.
+  const { queued } = useOutbox();
+  const rows = React.useMemo(() => withPaidOnPhone(invoices.rows, paidOnPhone(queued)), [invoices.rows, queued]);
+  const sums = sumsWithPaidOnPhone(invoices.sums, rows);
   const farmsOf = (i: InvoiceView) =>
     (i.farmIds ?? [])
       .map((id) => farmNameOf(farms, id))
       .filter(Boolean)
       .join(", ");
-  const columns: Column<InvoiceView>[] = [
+  const columns: Column<InvoiceView & { onPhone: number }>[] = [
     {
       id: "customer",
       header: "Invoice",
@@ -426,7 +434,12 @@ export function InvoiceTable({
     {
       id: "status",
       header: "Status",
-      cell: (i) => <Badge tone={INVOICE_TONE[i.status]}>{INVOICE_STATUS_LABELS[i.status]}</Badge>,
+      cell: (i) =>
+        i.onPhone ? (
+          <Badge tone="warning">{i.balanceKobo ? "Part paid" : "Paid"} · On this phone</Badge>
+        ) : (
+          <Badge tone={INVOICE_TONE[i.status]}>{INVOICE_STATUS_LABELS[i.status]}</Badge>
+        ),
       sortValue: (i) => INVOICE_STATUS_LABELS[i.status],
       csv: (i) => INVOICE_STATUS_LABELS[i.status],
     },
@@ -436,7 +449,7 @@ export function InvoiceTable({
     <div className={cn("space-y-3", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
       <DataTable
         label="Invoices"
-        rows={invoices.rows}
+        rows={rows}
         columns={columns}
         getRowId={(i) => i.id}
         search={false}
@@ -464,5 +477,24 @@ export function InvoiceTable({
       />
       <ListPager page={invoices.page} size={invoices.size} total={invoices.total} />
     </div>
+  );
+}
+
+/** Invoices made on this phone, waiting to send: their number, email and payments come when they do. */
+function WaitingInvoices() {
+  const { queued } = useOutbox();
+  const mine = invoicesOnPhone(queued);
+  return (
+    <WaitingRecords
+      url="/api/invoices"
+      noun="Invoice"
+      behind={(id) => {
+        const one = mine.find((i) => i.id === id);
+        return [
+          one?.emailed ? "It will be emailed when you're online, once it has its number." : "",
+          one?.paid ? `${one.paid === 1 ? "A payment waits" : `${one.paid} payments wait`} behind it.` : "",
+        ].filter(Boolean);
+      }}
+    />
   );
 }
