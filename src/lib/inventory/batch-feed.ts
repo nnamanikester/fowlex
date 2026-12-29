@@ -28,13 +28,13 @@ const kgOf = (i: { unit: string; unitKg?: number | null }) => (i.unit === "kg" ?
 async function feedsOf(farmId: string) {
   const items = await InventoryItemModel.find(
     { farmId, category: "feed" },
-    { unit: 1, unitKg: 1, logDaily: 1, archived: 1, category: 1 },
+    { unit: 1, unitKg: 1, archived: 1, category: 1 },
   )
     .setOptions({ withDeleted: true })
     .lean();
   const kg = new Map(items.map((i) => [String(i._id), kgOf(i)]));
   const counted = items
-    .filter((i) => !i.archived && trackingOf({ category: i.category as Category, logDaily: i.logDaily }) === "count")
+    .filter((i) => !i.archived && trackingOf({ category: i.category as Category }) === "count")
     .map((i) => i._id);
   return { ids: items.map((i) => i._id), kg, counted };
 }

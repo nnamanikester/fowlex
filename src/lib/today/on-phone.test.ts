@@ -33,6 +33,9 @@ describe("Today on a phone with no signal", () => {
       done: 2,
       of: 2,
     });
+    // The farm's day waiting on this phone does every batch at once; another day's doesn't.
+    expect(doneOnPhone(LOG, [q("/api/logs/day", { date: "2026-12-26", batches: [] })])).toEqual({ done: 0, of: 2 });
+    expect(doneOnPhone(LOG, [q("/api/logs/day", { date: "2026-12-27", batches: [] })])).toEqual({ done: 2, of: 2 });
     expect(doneOnPhone({ key: "stock", text: "x", href: "/" }, queued)).toBeNull();
     expect(doneOnPhone({ ...LOG, onPhone: { ...LOG.onPhone!, batchIds: [] } }, queued)).toBeNull();
   });

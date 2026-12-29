@@ -214,6 +214,11 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+**Since the farm's day (Phase 20)** the log is one save a farm a day (`FARM_DAYS`,
+`/api/logs/day`): the same day logged again on this phone changes the save waiting, and a day
+logged on another phone first opens what's saved there. The batch-by-batch conflict above is only
+for logs saved before it, still waiting on a phone. See [daily-log.md](daily-log.md).
+
 ## Invoices, contracts and payments (18.9)
 
 What reaches the customer waits for the signal; everything else is saved on the phone first.

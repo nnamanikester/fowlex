@@ -332,7 +332,7 @@ export async function syncLogFeed(
 export async function stockItem(
   session: ClientSession | null,
   actor: Pick<CurrentUser, "farmId" | "id">,
-  want: { name: string; category: Category; unit: Unit; unitKg?: number | null; logDaily?: boolean },
+  want: { name: string; category: Category; unit: Unit; unitKg?: number | null },
 ) {
   const find = (name: string) =>
     InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
@@ -356,7 +356,6 @@ export async function stockItem(
           category: want.category,
           unit: want.unit,
           unitKg: want.unitKg ?? null,
-          logDaily: want.logDaily ?? false,
           notes: "Added by a daily log: record its purchase so what it cost counts.",
         },
       ],

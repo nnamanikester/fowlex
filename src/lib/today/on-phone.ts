@@ -1,3 +1,4 @@
+import { FARM_DAYS } from "@/lib/logs/farm-day/rules";
 import type { Outgoing } from "@/lib/offline/outbox";
 import type { Need } from "@/lib/today/service";
 
@@ -11,6 +12,9 @@ import type { Need } from "@/lib/today/service";
 export function doneOnPhone(need: Need, queued: Outgoing[]) {
   const on = need.onPhone;
   if (!on?.batchIds.length) return null;
+  // The farm's day waiting on this phone covers every batch at once.
+  if (queued.some((q) => q.url === FARM_DAYS && (q.method ?? "POST") === "POST" && q.body.date === on.date))
+    return { done: on.batchIds.length, of: on.batchIds.length };
   const done = on.batchIds.filter((id) =>
     queued.some(
       (q) => q.url === on.url && (q.method ?? "POST") === "POST" && q.body.batchId === id && q.body.date === on.date,

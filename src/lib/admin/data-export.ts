@@ -114,6 +114,7 @@ export function movementHow(m: Doc) {
   const source = (m.source as Doc | null | undefined)?.kind;
   if (source === "count") return m.batchId ? "Shared from a count" : "Store count";
   if (source === "daily-log") return m.type === "laid" ? "Laid (daily log)" : "Logged (daily log)";
+  if (source === "farm-day") return m.batchId ? "Finished, shared (farm's day)" : "Finished (farm's day)";
   if (source === "health") return "Health record";
   if (source === "purchase") return "Bought";
   if (source === "sales-order") return "Sold";

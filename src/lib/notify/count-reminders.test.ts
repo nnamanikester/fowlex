@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { sendCountReminders } from "./count-reminders";
@@ -7,6 +8,8 @@ import { setCountDay, submitCount } from "@/lib/inventory/counts";
 import { createItem, updateItem } from "@/lib/inventory/items";
 import { actor, seatMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
+import { InventoryItemModel } from "@/models/inventory-item";
+import { StockMovementModel } from "@/models/stock-movement";
 
 setupTestDb();
 
@@ -83,5 +86,25 @@ describe("the weekly count reminder", () => {
       0,
     );
     expect(await sendCountReminders(at(SUNDAY, "07:05"))).toBe(0);
+  });
+
+  it("isn't asked while the farm's day says bags finished; is after two quiet weeks", async () => {
+    const { feed: made } = await farm();
+    const feed = (await InventoryItemModel.findById(made.id).lean())!;
+    const movement = (date: string) =>
+      StockMovementModel.collection.insertOne({
+        farmId: feed.farmId,
+        businessId: feed.businessId,
+        itemId: feed._id,
+        type: "usage",
+        quantity: -1,
+        date,
+        source: { kind: "farm-day", id: new Types.ObjectId() },
+        deletedAt: null,
+      });
+    await movement("2026-12-20");
+    expect(await sendCountReminders(at(SUNDAY, "07:05"))).toBe(0);
+    // Two weeks on, nothing said to finish since: the count is asked for.
+    expect(await sendCountReminders(at("2027-01-03", "07:05"))).toBe(1);
   });
 });

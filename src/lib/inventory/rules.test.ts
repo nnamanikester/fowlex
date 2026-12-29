@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  askedInLog,
   CATEGORIES,
   COMMON_ITEMS,
   COUNTED_CATEGORIES,
@@ -80,29 +79,9 @@ describe("inventory item rules", () => {
     expect(CATEGORIES.filter((c) => USE_OF[c] === "batch")).toEqual(["medication", "vaccine"]);
     expect(CATEGORIES.filter((c) => USE_OF[c] === "kept")).toEqual(["eggs", "chicks", "equipment"]);
     expect(trackingOf({ category: "feed" })).toBe("count");
-    expect(trackingOf({ category: "fuel", logDaily: true })).toBe("log");
-    // Only a counted kind can be logged every day.
-    expect(trackingOf({ category: "vaccine", logDaily: true })).toBe("batch");
-    expect(trackingOf({ category: "equipment", logDaily: true })).toBe("kept");
-    for (const t of ["count", "log", "batch", "kept"] as const) expect(TRACKING_WORDS[t]).toBeTruthy();
-
-    // The daily log asks for what's logged every day, and small equipment as before; never feed
-    // (it has its own question), drugs, vaccines or anything counted.
-    expect(askedInLog({ category: "litter", logDaily: true })).toBe(true);
-    expect(askedInLog({ category: "equipment" })).toBe(true);
-    expect(askedInLog({ category: "litter" })).toBe(false);
-    expect(askedInLog({ category: "feed", logDaily: true })).toBe(false);
-    expect(askedInLog({ category: "medication" })).toBe(false);
-
-    expect(validateItem({ ...good, logDaily: true })).toEqual({});
-    expect(validateItem({ ...good, logDaily: "yes" }).logDaily).toBe(
-      "Choose whether it's counted or logged every day.",
-    );
-    expect(validateItem({ ...good, category: "vaccine", unitKg: null, logDaily: true }).logDaily).toMatch(
-      /health record/,
-    );
-    expect(validateItem({ ...good, category: "eggs", unit: "tray", unitKg: null, logDaily: true }).logDaily).toMatch(
-      /Only feed/,
-    );
+    expect(trackingOf({ category: "fuel" })).toBe("count");
+    expect(trackingOf({ category: "vaccine" })).toBe("batch");
+    expect(trackingOf({ category: "equipment" })).toBe("kept");
+    for (const t of ["count", "batch", "kept"] as const) expect(TRACKING_WORDS[t]).toBeTruthy();
   });
 });

@@ -233,7 +233,7 @@ describe("feed from the daily log", () => {
     );
     expect((await listItems(actor.farmId)).find((i) => i.id === grower.feedItemId)).toMatchObject({
       name: "Grower feed",
-      logDaily: true,
+      category: "feed",
     });
   });
 });

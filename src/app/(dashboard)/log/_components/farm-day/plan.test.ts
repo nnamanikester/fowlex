@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { batchesWords, dueFor } from "./given";
+import { midSentence } from "./store-plan";
 import {
   answersFrom,
   bodyOf,
@@ -32,24 +33,30 @@ const day = (over: Partial<DayAnswers> = {}): DayAnswers => ({
   medAny: null,
   medicine: [],
   eggs: {},
+  storeAny: null,
+  finished: [],
+  bought: [],
+  weights: {},
   ...over,
 });
 
 describe("the farm's day, worked out", () => {
   it("asks which batches only with more than one, and each ticked batch in the farm's order", () => {
-    expect(stepsOf(day({ fine: null }), THREE)).toEqual(["alright", "medicine", "check"]);
+    expect(stepsOf(day({ fine: null }), THREE)).toEqual(["alright", "medicine", "store", "check"]);
     expect(stepsOf(day({ wrong: ["b3", "b1"] }), THREE)).toEqual([
       "alright",
       "which",
       "batch:b1",
       "batch:b3",
       "medicine",
+      "store",
       "check",
     ]);
     expect(stepsOf(day({ fine: true, wrong: ["b1"] }), THREE, { pickDay: true })).toEqual([
       "day",
       "alright",
       "medicine",
+      "store",
       "check",
     ]);
   });
@@ -97,6 +104,10 @@ describe("the farm's day, worked out", () => {
       medAny: false,
       medicine: [],
       eggs: {},
+      storeAny: false,
+      finished: [],
+      bought: [],
+      weights: {},
     });
     expect(answersFrom({ date: "2026-12-07", batches: [] }).fine).toBe(true);
   });
@@ -132,6 +143,15 @@ describe("the farm's day, worked out", () => {
     expect(sectionOf("batch:b1")).toBe("Birds");
     expect(sectionOf("med:0:batches")).toBe("Medicine");
     expect(sectionOf("eggs:b1")).toBe("Eggs");
+    expect(sectionOf("fin:0:how")).toBe("Store");
+    expect(sectionOf("weigh:b1")).toBe("Weigh");
     expect(sectionOf("check")).toBe("Check");
+  });
+
+  it("says an item's name as it reads mid-sentence, keeping brands and proper names", () => {
+    expect(midSentence("Starter feed")).toBe("starter feed");
+    expect(midSentence("Charcoal")).toBe("charcoal");
+    expect(midSentence("NAFCO feed")).toBe("NAFCO feed");
+    expect(midSentence("Top Feeds Starter")).toBe("Top Feeds Starter");
   });
 });

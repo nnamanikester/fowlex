@@ -97,6 +97,7 @@ describe("medicine and vaccines on the farm's day", () => {
     fireEvent.change(screen.getByLabelText("Used"), { target: { value: "2" } });
     tap(/^Next/);
     tap(/^No, that's all/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe("All 6 batches fine. Gumboro vaccine to B-05 and B-06. Amprolium to B-02, 2 sachets each.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
@@ -137,6 +138,7 @@ describe("medicine and vaccines on the farm's day", () => {
     tap(/^Next/);
     tap(/^Next/);
     tap(/^No, that's all/);
+    tap(/^No$/); // Nothing from the store.
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved on this phone" });
     const [, kept] = (await keptFor(ADA)).queued;
@@ -149,6 +151,7 @@ describe("eggs on the farm's day", () => {
     const { unmount } = render(<FarmDay batches={SIX} today={TODAY} saved={null} />);
     tap(/^Yes, all fine/);
     tap(/^No$/);
+    tap(/^No$/); // Nothing from the store.
     expect(heading("Is this right?")).toBeTruthy();
     unmount();
 
@@ -167,6 +170,7 @@ describe("eggs on the farm's day", () => {
     expect(screen.getByText("Cracked eggs can't be more than those collected.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Full trays"), { target: { value: "2" } });
     tap(/^Next/);
+    tap(/^No$/); // Nothing from the store.
     expect(sentence()).toBe(
       "All 3 batches fine. 40 trays and 10 eggs collected from B-03, 5 cracked. 2 trays collected from B-07, 1 cracked.",
     );

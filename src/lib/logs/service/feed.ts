@@ -52,8 +52,6 @@ export async function withFeed(actor: CurrentUser, log: LogInput, before: string
       category: "feed",
       unit: "bag",
       unitKg: BAG_KG,
-      // Made by a log: the farm logs this feed every day, until it chooses to count it instead.
-      logDaily: true,
     });
     log.feedItemId = String(made._id);
     log.feedType = made.name.slice(0, 40);

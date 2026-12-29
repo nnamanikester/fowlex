@@ -4,6 +4,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { addDays } from "@/lib/dates";
 import { hatcheryEvents } from "@/lib/hatchery/rules";
 import { listSettings } from "@/lib/hatchery/settings";
+import { USE_OF } from "@/lib/inventory/rules";
 import { dosesDue, farmDayOn } from "@/lib/logs/farm-day";
 import { loadBatches, loadItems } from "@/lib/page-data";
 
@@ -27,17 +28,24 @@ export async function LogPart({ user, today }: Props) {
   const medicines = items
     .filter((i) => (i.category === "medication" || i.category === "vaccine") && !i.archived)
     .map(({ id, name, unit, category, withdrawalDays }) => ({ id, name, unit, category, withdrawalDays }));
-  const growing = open.map(({ id, code, houseName, liveBirds, liveCocks, type, breeder, placedOn }) => ({
-    id,
-    code,
-    houseName,
-    liveBirds,
-    liveCocks,
-    type,
-    breeder,
-    placedOn,
-  }));
-  return <FarmDay batches={growing} today={today} saved={saved} medicines={medicines} due={due} />;
+  // What the store counts (feed, shavings, charcoal…): what can finish.
+  const store = items
+    .filter((i) => USE_OF[i.category] === "counted" && !i.archived)
+    .map(({ id, name, unit, category }) => ({ id, name, unit, category }));
+  const growing = open.map(
+    ({ id, code, houseName, liveBirds, liveCocks, type, breeder, placedOn, ageAtPlacementDays }) => ({
+      id,
+      code,
+      houseName,
+      liveBirds,
+      liveCocks,
+      type,
+      breeder,
+      placedOn,
+      ageAtPlacementDays,
+    }),
+  );
+  return <FarmDay batches={growing} today={today} saved={saved} medicines={medicines} due={due} store={store} />;
 }
 
 /** Hatchery work today and tomorrow: candling, the move to the hatcher, hatch day. */

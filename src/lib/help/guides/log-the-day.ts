@@ -3,26 +3,38 @@ import type { GuideInput } from "../catalog";
 export const logTheDay: GuideInput = {
   slug: "log-the-day",
   title: "Log the day",
-  summary: "One question at a time: deaths, medicine and weight, in about a minute a day.",
+  summary: "One log for the whole farm: is everything alright, then only what happened.",
   category: "daily-log",
-  body: `The daily log asks one question at a time, so anyone on the farm can fill it in.
+  body: `The daily log is the farm's, once a day, whoever logs it. It asks about the whole farm, and only then about what happened, so ten batches take as long as one.
 
-![The simple daily log asking which batch you are logging](/help/shots/simple-log.webp)
+![The daily log asking if everything is alright on the farm today](/help/shots/farm-day.webp)
 
 1. Open [Daily log](/log).
-2. **Which batch?** Tap the batch you're logging.
-3. **Which days are you logging?** Tap **Today**, **Yesterday**, **Last week** or **Last month**.
-4. **Was everything normal?** Tap **Yes, all fine**, or **No, something happened** and enter **How many fell sick?** and **How many died?**
-5. Say whether each vaccine that was due was given, and whether the birds got any medicine.
-6. Say if you weighed any birds, and how much was used of anything your farm logs every day.
-7. Check **Is this right?** and tap **Save**.
+2. **Is everything alright on the farm today?** Tap **Yes, all fine** when nobody died and the birds are eating and drinking as normal: every batch is logged as fine.
+3. Tap **Something's wrong** instead, then **Which batches?**: tick each batch that isn't alright. For each one, say **How many died?**, **Any culled?** and **What do you see?** (not eating, coughing, droopy, loose droppings). **Add a photo or a note** if it helps. The batches you didn't tick are fine.
+4. **Did any birds get medicine or a vaccine today?** Tap **No**, or **Yes**: choose what was given, tick the batches that got it, and say how much each got. A batch due a vaccine today is ticked already. It goes on each batch's health record with its withdrawal days, and comes off the store.
+5. With layers, say the **Full trays**, **Loose eggs** and how many **cracked** for each laying batch.
+6. **Anything from the store today?** Tap **A bag finished** and say which and how many: Fowlex shares it across the batches by what they eat. Tap **We bought more** to record the purchase right there, or **No**.
+7. On a broiler batch's weigh day (once a week), weigh a few birds and type their average, or tap **Skip**.
+8. Check the sentence, like "All 10 batches fine. 3 died in B-04. Gumboro vaccine to B-05 and B-06." and tap **Save**.
 
-Tap **Log another batch** to do the next house.
+Already logged today? The log shows what was said, with **Change it**. To log a day you missed, tap **Logging an earlier day?** and choose the day.
 
-Feed, wood shavings, charcoal and disinfectant aren't asked for: nobody measures them as they use them. They're counted in the store (say what's left), and what was used is shared across the batches. If your farm would rather log a feed every day, open it in [Inventory](/inventory) and turn on **Log it in the daily log every day**: the log then asks for it, by the bags opened and how full the open bag is.
-
-> **Tip:** No network? Keep going. The log is **Saved on this phone** and sends by itself when the signal is back.`,
-  keywords: ["daily log", "record", "deaths", "mortality", "dead birds", "feed", "bags", "today", "sick", "culls"],
+> **Tip:** No network? Keep going. The day is **Saved on this phone** as one save and sends by itself when the signal is back.`,
+  keywords: [
+    "daily log",
+    "record",
+    "deaths",
+    "mortality",
+    "dead birds",
+    "alright",
+    "farm",
+    "every batch",
+    "today",
+    "sick",
+    "culls",
+    "bag finished",
+  ],
   pages: ["/log"],
   roles: ["owner", "manager", "staff"],
   order: 1,

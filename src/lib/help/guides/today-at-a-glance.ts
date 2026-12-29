@@ -7,9 +7,9 @@ export const todayAtAGlance: GuideInput = {
   category: "getting-started",
   body: `**Today** shows the farm in one look. Each tile is one number. Tap it to open the full screen behind it.
 
-1. Open [Today](/today). **Needs you** comes first: houses not logged yet, vaccines due, stock running low and invoices overdue. Tap one to deal with it. Stock running low opens **Spend money** right there, the item chosen already when it's one, and you're back on Today once it's saved.
+1. Open [Today](/today). **Needs you** comes first: the farm's day not logged yet, vaccines due, stock running low and invoices overdue. Tap one to deal with it. Stock running low opens **Spend money** right there, the item chosen already when it's one, and you're back on Today once it's saved.
 2. **Birds alive** counts the birds in your batches now, and how many died today.
-3. **Logged today** shows how many houses have today's log in. A week's log counts for every day it covers.
+3. **Logged today** says whether the farm's day is in (with several farms, how many are).
 4. **Feed left** shows how many days your feed will last at the rate you've used it this past week, and what was used today.
 5. **Eggs today** shows the eggs collected, if you keep layers.
 6. **Sold, 7 days** and **Owed to you** show money, for people who look after sales and invoices.

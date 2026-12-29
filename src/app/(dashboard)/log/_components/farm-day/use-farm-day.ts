@@ -24,6 +24,7 @@ import {
   type Step,
   stepsOf,
 } from "./plan";
+import { type FinAnswer, NO_FIN, type StoreItem } from "./store-plan";
 import { type Due, dueFor, type EggAnswer, type MedAnswer, type MedItem, NO_EGGS, NO_MED } from "./given";
 
 const newRequestId = () =>
@@ -39,6 +40,10 @@ const fresh = (date: string): DayAnswers => ({
   medAny: null,
   medicine: [],
   eggs: {},
+  storeAny: null,
+  finished: [],
+  bought: [],
+  weights: {},
 });
 
 /** The day's log as it stands: saved, waiting on this phone, or being said now. */
@@ -54,10 +59,19 @@ export type FarmDayProps = {
   medicines?: MedItem[];
   /** The vaccines due today on each batch's programme. */
   due?: Due[];
+  /** What the store counts (feed, shavings, charcoal…): what can finish. */
+  store?: StoreItem[];
 };
 
 /** The farm's day: the answers, where it is, and saving it (through the outbox, so it waits with no signal). */
-export function useFarmDay({ batches: fromServer, today, saved: savedToday, medicines = [], due = [] }: FarmDayProps) {
+export function useFarmDay({
+  batches: fromServer,
+  today,
+  saved: savedToday,
+  medicines = [],
+  due = [],
+  store = [],
+}: FarmDayProps) {
   // Batches placed on this phone with no signal are in the farm's day at once, the day waiting behind them.
   const all = useBatchesOnPhone(fromServer as BatchView[], today) as DayBatch[];
   const router = useRouter();
@@ -148,6 +162,41 @@ export function useFarmDay({ batches: fromServer, today, saved: savedToday, medi
     }
     go(steps[index + 1]);
   };
+  /** Anything from the store: something finished opens the first to choose; no goes on. */
+  const answerStore = (yes: boolean) => {
+    const next = {
+      ...answers,
+      storeAny: yes,
+      finished: yes && !answers.finished.length ? [NO_FIN] : answers.finished,
+    };
+    setAnswers(next);
+    const order = stepsOf(next, batches, { pickDay });
+    go(order[order.indexOf("store") + 1]);
+  };
+  const setFin = (i: number, change: Partial<FinAnswer>) =>
+    setAnswers((a) => ({ ...a, finished: a.finished.map((f, j) => (j === i ? { ...f, ...change } : f)) }));
+  const pickFin = (i: number, item: StoreItem) => {
+    setFin(i, { itemId: item.id, name: item.name, unit: item.unit });
+    go(`fin:${i}:how`);
+  };
+  /** Anything else finished: another to choose, or on. */
+  const moreFin = (yes: boolean) => {
+    if (yes) {
+      const i = answers.finished.length;
+      setAnswers((a) => ({ ...a, finished: [...a.finished, NO_FIN] }));
+      return go(`fin:${i}:which`);
+    }
+    go(steps[index + 1]);
+  };
+  /** Bought from inside the log: said in the sentence (the purchase itself is saved by its own flow). */
+  const addBought = (words: string) => setAnswers((a) => ({ ...a, bought: [...a.bought, words] }));
+  /** A weight typed, or Skip (null) and on. */
+  const setWeight = (id: string, kg: number | null) =>
+    setAnswers((a) => ({ ...a, weights: { ...a.weights, [id]: kg } }));
+  const skipWeight = (id: string) => {
+    setWeight(id, null);
+    go(steps[index + 1]);
+  };
   const setEggs = (id: string, change: Partial<EggAnswer>) =>
     setAnswers((a) => ({ ...a, eggs: { ...a.eggs, [id]: { ...(a.eggs[id] ?? NO_EGGS), ...change } } }));
   const setBatch = (id: string, change: Partial<BatchAnswer>) =>
@@ -172,11 +221,11 @@ export function useFarmDay({ batches: fromServer, today, saved: savedToday, medi
   /** Opens the saved day (or the one waiting on this phone) to change it. */
   const change = () => {
     if (waiting) {
-      setAnswers(answersFrom(waiting.body as FarmDayInput, medicines));
+      setAnswers(answersFrom(waiting.body as FarmDayInput, medicines, store));
       setRequestId(waiting.requestId);
       setVersion(waiting.version);
     } else if (saved) {
-      setAnswers(answersFrom(saved.answers, medicines));
+      setAnswers(answersFrom(saved.answers, medicines, store));
       setVersion(saved.version);
       setRequestId(newRequestId());
     }
@@ -274,6 +323,14 @@ export function useFarmDay({ batches: fromServer, today, saved: savedToday, medi
     pickMed,
     moreMed,
     setEggs,
+    setWeight,
+    skipWeight,
+    store,
+    answerStore,
+    setFin,
+    pickFin,
+    moreFin,
+    addBought,
     chooseDay,
     change,
     save,

@@ -33,7 +33,7 @@ describe("migration: the counted stock guides", () => {
     expect((await HelpArticleModel.findOne({ slug: "log-the-day" }).lean())!.body).toContain("**Feed**: show");
     expect(await run()).toEqual({ refreshed: 2 });
     const day = (await HelpArticleModel.findOne({ slug: "log-the-day" }).lean())!;
-    expect(day.body).toContain("**Log it in the daily log every day**");
+    expect(day.body).toContain("Is everything alright on the farm today?");
     expect(day.body).not.toContain("**Feed**: show");
     expect((await HelpArticleModel.findOne({ slug: "vaccines-and-medicine" }).lean())!.body).toBe("Staff's own words.");
     expect(await run()).toEqual({ refreshed: 0 });

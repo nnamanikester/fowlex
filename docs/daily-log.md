@@ -69,3 +69,45 @@ flow kit) opens on the farm's day:
 Asked only when the farm has laying batches: full trays, loose eggs and cracked, one screen per
 laying batch ("How many eggs were collected?" when there's one). They go on each batch's log
 (`eggs`), and the good ones into the store as before.
+
+## Anything from the store today? (20.5)
+
+Nobody counts the store every day; they know when a bag finishes.
+
+- **"Anything from the store today?"** **A bag finished**: what (the store's counted things, feed
+  first), how many of its unit, then **Anything else finished?** **We bought more**: Spend money
+  opens over the log for stock (`useFlows().open("expense")`), stock and expense together, then
+  back to the question. **No**: one tap. Never per batch.
+- Saved with the day (`finished`), and in the same transaction each is taken off the store and
+  shared across the batches with birds that day by Phase 14's rules (`store.ts`, `finishedUse`):
+  feed by intake for their age and number, charcoal to brooding batches, the rest by birds. Each
+  share is a `usage` on its batch, `source.kind: "farm-day"`, so batch costs include it; with no
+  batch it's the store's own use. Changing the day takes it back and takes it afresh.
+- **"Logged every day" is gone.** Migration `2027-01-26-counted-again` counts every item that was
+  (`logDaily: false`); the item page's switch, the add-item question and
+  `PATCH /api/inventory/items/[id]/log-daily` are gone, and `trackingOf` is `count`, `batch` or
+  `kept`.
+- **The store count stays as the check**: it only corrects what wasn't said. Its weekly reminder
+  comes only when nothing was said to finish for two weeks (`QUIET_DAYS` in `count-reminders.ts`).
+
+## Weighing, only when it's due (20.6)
+
+On a broiler batch's weigh day (each full week of age, from day 7; not layers or breeders) the day
+asks "Weigh a few birds from B-04?": their average in kg, or **Skip**. Never otherwise. The weight
+goes on that batch's log (`avgWeightGrams`), so its growth chart reads it as before.
+
+## Check it, save it, and one reminder (20.7)
+
+- **The sentence**: the day ends on one sentence of what changed ("All 10 batches fine. 3 died in
+  B-04. Gumboro vaccine to B-05 and B-06. 2 bags of starter feed finished."), a few batches named,
+  many counted ("to 9 batches"), then **Save**.
+- **One reminder a farm**: the daily log reminder asks once for the farm's day, never a house
+  (`log-reminders.ts`, `notLogged`); a farm whose day is saved gets none.
+- **Today** speaks of the farm's day: "Today's log isn't in yet" under Needs you (with several farms,
+  which farms), and **Logged today** says Yes or Not yet (`todayFarm`'s `logged`: farms, done,
+  missing farm names). The farm's day waiting on the phone ticks it at once (`doneOnPhone`).
+- **Offline**: one outbox entry for the whole day (`FARM_DAYS`), sent once (`clientRequestId`).
+- **Help**: migration `2027-01-27-farm-day-guides` rewrites the daily log guides ("Log the day",
+  "Change a day, or log one you missed") and the store, count, Today and health guides, unless staff
+  edited them. The old simple and detailed log screenshots are gone; `farm-day.webp` shows the first
+  question.
