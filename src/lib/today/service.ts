@@ -16,6 +16,8 @@ import { invoiceAnalytics } from "@/lib/invoices/analytics";
 import { loadBatches, loadItems } from "@/lib/page-data";
 import { orderSums } from "@/lib/sales/service";
 import { DailyLogModel } from "@/models/daily-log";
+import { FarmModel } from "@/models/farm";
+import { FarmDayModel } from "@/models/farm-day";
 
 /**
  * Something that needs someone today, and where to do it: a screen (`href`), or a flow opened right
@@ -43,7 +45,8 @@ export type Today = {
   /** The last seven days, today included: the money parts' days. */
   week: { from: string; to: string };
   birds: { alive: number; diedToday: number } | null;
-  logged: { houses: number; done: number; missing: string[] } | null;
+  /** The farm's day (Phase 20): farms with birds, how many are logged today, and the names of those that aren't. */
+  logged: { farms: number; done: number; missing: string[] } | null;
   feed: { usedTodayKg: number; daysLeft: number | null } | null;
   eggs: { today: number } | null;
   sales: { kobo: number; birds: number } | null;
@@ -76,11 +79,14 @@ const invoicesOf = cache((businessId: string, day: string) =>
   invoiceAnalytics(businessId, periodRange("month", day), day),
 );
 
-/** Today's logs on the farm's growing batches, and which houses still have none. */
+/** Today's logs on the farm's growing batches, and which farms' days still aren't in. */
 const dayOnFarm = cache(async (businessId: string, farmId: string, allFarms: boolean, day: string) => {
   await connectDb();
   const ids = await farmsOf(businessId, farmId, allFarms);
-  const batches = (await batchListsOf(businessId, farmId, allFarms)).flat().filter((b) => growing(b, day));
+  const lists = await batchListsOf(businessId, farmId, allFarms);
+  // Which farm each batch is on (the lists are one a farm, in the farms' order).
+  const farmOf = new Map(lists.flatMap((list, i) => list.map((b) => [b.id, String(ids[i])] as [string, string])));
+  const batches = lists.flat().filter((b) => growing(b, day));
   // Today's logs: a day's own figures, and whether each batch's day is in (a week's log covers it too).
   const logs = batches.length
     ? await DailyLogModel.find(
@@ -95,25 +101,47 @@ const dayOnFarm = cache(async (businessId: string, farmId: string, allFarms: boo
       ).lean()
     : [];
   const covered = new Set(logs.map((l) => String(l.batchId)));
-  const missing = [...new Set(batches.filter((b) => !covered.has(b.id)).map((b) => b.houseName))].sort((a, b) =>
-    a.localeCompare(b, "en", { numeric: true }),
+  // A farm's day is in when it's saved, or (from before) every batch on it has its log.
+  const withBirds = [...new Set(batches.map((b) => farmOf.get(b.id)!))];
+  const saved = new Set(
+    withBirds.length
+      ? (await FarmDayModel.find({ farmId: { $in: withBirds }, date: day }, { farmId: 1 }).lean()).map((d) =>
+          String(d.farmId),
+        )
+      : [],
   );
+  const notIn = withBirds.filter(
+    (f) => !saved.has(f) && batches.some((b) => farmOf.get(b.id) === f && !covered.has(b.id)),
+  );
+  const names = new Map(
+    notIn.length
+      ? (await FarmModel.find({ _id: { $in: notIn } }, { name: 1 }).lean()).map((f) => [String(f._id), f.name])
+      : [],
+  );
+  const missing = notIn
+    .map((f) => names.get(f) ?? "The farm")
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const unlogged = batches.filter((b) => !covered.has(b.id)).map((b) => b.id);
-  return { batches, ownDay: logs.filter((l) => l.date === day && !l.endDate), missing, unlogged };
+  return {
+    batches,
+    ownDay: logs.filter((l) => l.date === day && !l.endDate),
+    missing,
+    farms: withBirds.length,
+    unlogged,
+  };
 });
 const farmDay = (user: Who, day: string) => dayOnFarm(user.businessId, user.farmId, !!user.allFarms, day);
 
-/** Birds alive, houses logged and eggs today, for those who see the farm (null otherwise). */
+/** Birds alive, the farm's day logged and eggs today, for those who see the farm (null otherwise). */
 export async function todayFarm(user: CurrentUser, day: string): Promise<TodayFarm> {
   if (!can(user.role, "batch.read")) return { birds: null, logged: null, eggs: null };
-  const { batches, ownDay, missing } = await farmDay(user, day);
-  const houses = new Set(batches.map((b) => b.houseName)).size;
+  const { batches, ownDay, missing, farms } = await farmDay(user, day);
   return {
     birds: {
       alive: batches.reduce((n, b) => n + b.liveBirds, 0),
       diedToday: ownDay.reduce((n, l) => n + (l.deaths ?? 0), 0),
     },
-    logged: { houses, done: houses - missing.length, missing },
+    logged: { farms, done: farms - missing.length, missing },
     eggs: batches.some((b) => b.type === "layer")
       ? { today: ownDay.reduce((n, l) => n + (l.eggs?.collected ?? 0), 0) }
       : null,
@@ -168,7 +196,11 @@ export async function todayNeeds(user: CurrentUser, day: string): Promise<Need[]
   if (farm?.missing.length)
     needs.push({
       key: "log",
-      text: `${farm.missing.length === 1 ? farm.missing[0] : plural(farm.missing.length, "house", "houses")} not logged today`,
+      // The farm's day, once a farm: never a house at a time.
+      text:
+        farm.farms === 1
+          ? "Today's log isn't in yet"
+          : `${farm.missing.length === 1 ? farm.missing[0] : plural(farm.missing.length, "farm", "farms")} not logged today`,
       href: can(user.role, "log.write") ? "/log" : "/batches",
       onPhone: { url: "/api/logs", date: day, batchIds: farm.unlogged },
     });

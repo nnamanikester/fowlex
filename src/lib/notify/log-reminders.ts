@@ -14,12 +14,12 @@ import { BatchModel } from "@/models/batch";
 import { BusinessModel } from "@/models/business";
 import { DailyLogModel } from "@/models/daily-log";
 import { FarmModel } from "@/models/farm";
-import { HouseModel } from "@/models/house";
+import { FarmDayModel } from "@/models/farm-day";
 import { ReminderSentModel } from "@/models/reminder-sent";
 import { UserModel } from "@/models/user";
 
 /**
- * Who is reminded when, each day a house on the farm isn't logged: whoever logs it at the farm's
+ * Who is reminded when, each day the farm's day isn't logged: whoever logs it at the farm's
  * own time, then its managers, then its owners. Times are the business's.
  */
 export const STAGES = [
@@ -42,12 +42,6 @@ export function stageDue(minutes: number, logTime: string): Stage | null {
   return due;
 }
 
-/** "House 1", "House 1 and House 2", "House 1, House 2 and 3 more". */
-export function housesText(names: string[]) {
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
-}
-
 type Person = { accountId: unknown; role: Role };
 
 /** Who a stage reminds: whoever logs (staff, else managers, else owners), then managers, then owners. */
@@ -64,13 +58,17 @@ export function recipients(stage: Stage, people: Person[]) {
   return loggers;
 }
 
-/** Houses with birds and no log covering `day`, by name. */
-async function unlogged(farmId: Types.ObjectId, day: string) {
+/**
+ * Whether the farm's day still isn't logged: it has batches with birds, and one of them has no log
+ * covering `day` (the farm's day gives every batch its log; a batch logged on its own counts too).
+ */
+async function notLogged(farmId: Types.ObjectId, day: string) {
   const batches = await BatchModel.find(
-    { farmId, status: { $ne: "closed" }, placedOn: { $lte: day } },
-    { houseId: 1 },
+    { farmId, status: { $ne: "closed" }, pickedUp: { $ne: false }, placedOn: { $lte: day } },
+    { _id: 1 },
   ).lean();
-  if (!batches.length) return [];
+  if (!batches.length) return false;
+  if (await FarmDayModel.exists({ farmId, date: day })) return false;
   const logged = new Set(
     (
       await DailyLogModel.find(
@@ -84,10 +82,7 @@ async function unlogged(farmId: Types.ObjectId, day: string) {
       ).lean()
     ).map((l) => String(l.batchId)),
   );
-  const houseIds = batches.filter((b) => !logged.has(String(b._id))).map((b) => b.houseId);
-  if (!houseIds.length) return [];
-  const houses = await HouseModel.find({ _id: { $in: houseIds } }, { name: 1 }).lean();
-  return houses.map((h) => h.name).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  return batches.some((b) => !logged.has(String(b._id)));
 }
 
 /** Claims a farm's stage for the day; false when another run already has. */
@@ -118,8 +113,7 @@ export async function sendLogReminders(now = new Date()) {
       for (const farm of await FarmModel.find({ status: "active" }, { name: 1, logTime: 1, businessId: 1 }).lean()) {
         const stage = stageDue(minutes, farm.logTime ?? DEFAULT_LOG_TIME);
         if (!stage) continue;
-        const houses = await unlogged(farm._id, day);
-        if (!houses.length) continue;
+        if (!(await notLogged(farm._id, day))) continue;
         // Earlier stages it came too late for are marked, never sent after a later one.
         for (const s of STAGES.slice(
           0,
@@ -132,11 +126,14 @@ export async function sendLogReminders(now = new Date()) {
           { businessId: farm.businessId, status: "active", accountId: { $exists: true }, ...worksOn(farm._id) },
           { accountId: 1, role: 1 },
         ).lean();
-        const what = `${housesText(houses)} ${houses.length === 1 ? "isn't" : "aren't"} logged yet today.`;
+        // The farm's day, once: never a batch or a house at a time.
         const message = {
           kind: "log" as const,
           title: stage === "log" ? `Time to log ${farm.name}` : `${farm.name} still isn't logged`,
-          body: stage === "log" ? `${what} It takes a minute.` : what,
+          body:
+            stage === "log"
+              ? "Is everything alright on the farm today? One tap if it is."
+              : "Today's log isn't in yet. One tap if all is well.",
           url: "/log",
           tag: `log-${farm._id}`,
         };

@@ -19,7 +19,7 @@ export const vaccinesAndMedicine: GuideInput = {
 8. If the label has one, enter **Withdrawal (days)**. Fowlex warns until birds can be sold for meat again.
 9. Tap **Save**.
 
-You can also tick vaccines and medicine given in the daily log.
+You can also say it in the daily log: **Did any birds get medicine or a vaccine today?**, then tick the batches that got it. A batch due a vaccine today is ticked already.
 
 Drugs and vaccines are always recorded on one batch like this, never counted and shared like feed, so the dose and the days before the birds can be sold are kept.
 
