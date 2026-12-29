@@ -15,7 +15,10 @@ import { OnFarm } from "@/components/on-farm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiRequest } from "@/lib/auth/client";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
+import { savedOnPhone } from "@/lib/flows/words";
+import { withWaiting } from "@/lib/inventory/on-phone";
+import { newObjectId } from "@/lib/offline/object-id";
 import { useAction } from "@/lib/use-action";
 import type { ItemView } from "@/lib/inventory/items";
 import {
@@ -30,9 +33,12 @@ import {
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
+import { refreshWhenOnline, sendOrKeep, useOutbox } from "@/lib/offline/outbox";
 
 /** A stock item, saying whose it is while every farm is in view. */
 export type FarmItem = ItemView & { farmId?: string };
+/** Changed by what's waiting on this phone: its numbers are "about" until it sends. */
+const onPhone = (item: FarmItem) => !!(item as { onPhone?: boolean }).onPhone;
 
 /**
  * The farm's stock items, searchable and filtered by kind; each opens a sheet to edit it. While
@@ -40,7 +46,7 @@ export type FarmItem = ItemView & { farmId?: string };
  * one farm at a time.
  */
 export function InventoryBoard({
-  items,
+  items: fromServer,
   canWrite,
   showMoney = true,
   spending = null,
@@ -53,6 +59,9 @@ export function InventoryBoard({
   spending?: SpendProps | null;
 }) {
   const router = useRouter();
+  // What's used, moved or counted on this phone counts at once, as "about", until it sends.
+  const { queued } = useOutbox();
+  const items = React.useMemo(() => withWaiting(fromServer, queued), [fromServer, queued]);
   const { farms, allFarms } = useWorkspace();
   const everyFarm = allFarms && farms.length > 1;
   const [adding, setAdding] = React.useState(false);
@@ -86,12 +95,20 @@ export function InventoryBoard({
 
   const quick = useAction();
   const quickAdd = (item: ItemInput) =>
-    quick.run(() => apiRequest("/api/inventory/items", "POST", item), {
-      key: item.name,
-      success: `${item.name} added.`,
-      toastError: true,
-      onSuccess: () => router.refresh(),
-    });
+    quick.run(
+      () =>
+        sendOrKeep(
+          "/api/inventory/items",
+          { ...item, id: newObjectId() },
+          { requestId: newObjectId(), label: `${item.name} added` },
+        ),
+      {
+        key: item.name,
+        success: (sent) => (sent.queued ? savedOnPhone(`${item.name} added`) : `${item.name} added.`),
+        toastError: true,
+        onSuccess: () => refreshWhenOnline(router),
+      },
+    );
 
   return (
     <div className="space-y-4">
@@ -219,6 +236,7 @@ export function InventoryBoard({
                             {item.low && <Badge tone="warning">Low</Badge>}
                             {item.onHand < 0 && <Badge tone="warning">Not bought</Badge>}
                             {item.archived && <Badge>Archived</Badge>}
+                            {onPhone(item) && <OnThisPhone />}
                           </span>
                           <span className="block text-xs text-fg-muted">
                             {[
@@ -232,7 +250,10 @@ export function InventoryBoard({
                           </span>
                         </span>
                         <span className="num flex shrink-0 flex-col items-end gap-1.5 text-right">
-                          <span className="block font-semibold text-fg">{quantity(item.onHand, item.unit)}</span>
+                          <span className="block font-semibold text-fg">
+                            {onPhone(item) ? "about " : ""}
+                            {quantity(item.onHand, item.unit)}
+                          </span>
                           {showMoney && (
                             <span className="block text-xs text-fg-subtle">{formatNaira(item.valueKobo)}</span>
                           )}
@@ -301,7 +322,7 @@ export function InventoryBoard({
         </OnFarm>
       )}
 
-      {adding && <AddItemFlow onClose={() => setAdding(false)} onAdded={() => router.refresh()} />}
+      {adding && <AddItemFlow onClose={() => setAdding(false)} onAdded={() => refreshWhenOnline(router)} />}
     </div>
   );
 }

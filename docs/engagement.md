@@ -17,18 +17,19 @@ the farm's week, and a summary screen that taps through to everything.
   (`RULES.notifyTestAccount`, five an hour), and sets the choices; an iPhone not yet on the Home Screen
   is shown how first. After a saved log, `NotifyNudge` offers reminders once per phone.
 - Daily log reminder (12.2, `src/lib/notify/log-reminders.ts`): each farm has a "Daily log by" time
-  (`Farm.logTime`, 05:00 to 12:00 in `LOG_TIMES`, default 07:00, in Settings → Farms). While a house
-  with birds has no log covering the day, the hourly job `log-reminders` (`/api/cron/log-reminders`)
+  (`Farm.logTime`, 05:00 to 12:00 in `LOG_TIMES`, default 07:00, in Settings → Farms). While the farm's
+  day isn't logged (no `FarmDay`, and a batch with birds has no log covering the day), the hourly job `log-reminders` (`/api/cron/log-reminders`)
   reminds whoever logs it at that time (staff, else managers, else owners), then the farm's managers at
   16:00 and its owners at 19:00, through `notify` (so choices and quiet hours hold). Each stage is
   claimed once per farm and day (`ReminderSent`, `log:<farm>:<day>:<stage>`, kept a week); a late run
-  sends only the latest stage due. Read-only businesses are skipped. Vercel's cron runs it hourly at
+  sends only the latest stage due. It speaks of the farm once ("Is everything alright on the farm
+  today? One tap if it is."), never a house or a batch. Read-only businesses are skipped. Vercel's cron runs it hourly at
   5 past (`vercel.json`; more than daily needs Vercel Pro).
 - Weekly count reminder (14.2, `src/lib/notify/count-reminders.ts`, in the same hourly job): on the
   farm's count day (`Farm.countDay`, 0 Sunday, chosen on the count screen), from its log time, a farm
   that keeps counted things and made no count in the 7 days to today reminds whoever logs it to count
   what's left. Once a farm a day (`count:<farm>:<day>`), kind `log` (so the same choice turns it off).
-- How often farms use Fowlex (12.5, `src/lib/admin/metrics.ts`: `businessHabits`, `fowlexHabits`):
+- How often farms use Fowlex (12.5, `src/lib/admin/metrics`: `businessHabits`, `fowlexHabits`):
   days logged in the last 7 and 28 Lagos days per farm (any log covering the day, worked out from
   `DailyLog`), and days each owner opened Fowlex (`ActivityDay`, `src/models/activity-day.ts`: one
   row per business, account and Lagos day, upserted by `noteOpened` in `src/lib/usage/opened.ts` from
@@ -46,9 +47,9 @@ the farm's week, and a summary screen that taps through to everything.
   farms each works on; sent once per person a week (`ReminderSent`, `weekly:<business>:<account>:<monday>`);
   a business with nothing in the week is left alone. Turned off in My account's Notifications.
 - Today (12.3, `/today`, `src/lib/today/service.ts`, first in the nav, `batch.read`): the farm in view
-  (or every farm) at a glance. "Needs you" first (houses not logged, vaccines due, stock running low,
+  (or every farm) at a glance. "Needs you" first (the farm's day not logged, vaccines due, stock running low,
   invoices overdue), then one tile a part, each opening its own screen: birds alive and died today,
-  houses logged today, feed's days left (the Inventory screen's own figure for one farm) and used today,
+  whether the farm's day is in (with several farms, how many are), feed's days left (the Inventory screen's own figure for one farm) and used today,
   eggs today (layers only), sold in the last 7 days (`orderSums`, linking to Sales on those days) and
   owed to you (`invoiceAnalytics`). Each part follows the role's permissions. Its guide is
   `today-at-a-glance` (migration `2027-01-02-today-guide`). It's timed in the load test. Owners and

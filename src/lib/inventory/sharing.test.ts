@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { discardCount, submitCount } from "./counts";
-import { createItem, setLogDaily } from "./items";
+import { createItem } from "./items";
 import { listMovements, recordMovement, stockLevels } from "./movements";
 import { batchCosts } from "@/lib/batches/costs";
 import { createBatch } from "@/lib/batches/service";
@@ -127,13 +127,8 @@ describe("sharing what a count found used", () => {
     expect(Object.keys(await shares(shavings.id)).sort()).toEqual(["old", "young"]);
   });
 
-  it("leaves a count as it is for an item logged every day, and with no birds", async () => {
-    const { owner, staff, feed, shavings, onHand } = await farm();
-    await setLogDaily(owner, feed.id, true);
-    await submitCount(staff, { lines: [{ itemId: feed.id, counted: 18 }] }, TODAY);
-    const [line] = (await listMovements(owner.farmId, feed.id)).filter((m) => m.source?.kind === "count");
-    expect(line).toMatchObject({ type: "adjustment", quantity: -2, batchId: null });
-    expect(await onHand(feed.id)).toBe(18);
+  it("leaves a count as it is with no birds", async () => {
+    const { owner, staff, shavings } = await farm();
     // A count dated before either batch was placed: no birds to share it with.
     await submitCount(staff, { date: "2026-10-01", lines: [{ itemId: shavings.id, counted: 9 }] }, TODAY);
     const early = (await listMovements(owner.farmId, shavings.id)).find((m) => m.date === "2026-10-01");

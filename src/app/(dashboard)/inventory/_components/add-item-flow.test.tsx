@@ -25,7 +25,7 @@ let sent: { url: string; headers: Record<string, string>; body: Record<string, u
 let answer: (body: Record<string, unknown>) => Response;
 beforeEach(() => {
   sent = [];
-  answer = (body) => new Response(JSON.stringify({ id: "i".repeat(24), ...body }), { status: 201 });
+  answer = (body) => new Response(JSON.stringify({ ...body, id: "i".repeat(24) }), { status: 201 });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -62,11 +62,33 @@ const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button"
 const heading = (name: string | RegExp) => screen.getByRole("heading", { name });
 const name = (value: string) => fireEvent.change(screen.getByLabelText("Name"), { target: { value } });
 
+describe("adding an item with no signal", () => {
+  it("says it will be in the store once it sends, never that it's there", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    try {
+      const { onAdded } = show();
+      name("Wood shavings");
+      tap(/Next/);
+      tap(/^Feed/);
+      tap("Save");
+      await waitFor(() => expect(onAdded).toHaveBeenCalled());
+      expect(sent).toEqual([]);
+      expect(screen.getByRole("heading", { name: "Saved on this phone" })).toBeTruthy();
+      expect(screen.getByText(/^Wood shavings will be in the store once it sends/)).toBeTruthy();
+      expect(screen.queryByText(/Wood shavings is in the store/)).toBeNull();
+      expect(screen.queryByRole("link", { name: "Say how much there is" })).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+    }
+  });
+});
+
 describe("adding an item to the store", () => {
   it("adds a new feed item in three taps: its name, Feed, Save (the plan's check)", async () => {
     const { onAdded } = show();
-    expect(heading("What's it called?")).toBeTruthy();
+    // Name, kind, check: the same three for every kind, so the total is known from the start.
     expect(screen.getByText("Step 1 of 3")).toBeTruthy();
+    expect(heading("What's it called?")).toBeTruthy();
     name("Broiler starter");
     tap(/Next/); // 1
     expect(heading("What kind of thing is Broiler starter?")).toBeTruthy();
@@ -88,6 +110,9 @@ describe("adding an item to the store", () => {
           reorderLevel: null,
           withdrawalDays: null,
           notes: "",
+          // Made on the phone, so a resend (or an add with no signal) is the same one.
+          id: expect.stringMatching(/^[0-9a-f]{24}$/),
+          requestId: expect.any(String),
         },
       }),
     ]);
@@ -161,10 +186,12 @@ describe("adding an item to the store", () => {
     tap(/South site/);
     name("Wood shavings");
     tap(/Next/);
-    tap(/Next/); // Litter, from the name.
+    tap(/Next/); // Litter, from the name: counted, never asked whether it's logged every day.
     expect(screen.getByText("Wood shavings goes in the store as litter, counted in bags.")).toBeTruthy();
     tap("Save");
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].headers["x-fowlex-farm"]).toBe("f2");
+    expect(sent[0].body).toMatchObject({ category: "litter" });
+    expect(sent[0].body).not.toHaveProperty("logDaily");
   });
 });

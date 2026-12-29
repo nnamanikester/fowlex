@@ -17,7 +17,7 @@ import { StockMovementModel } from "@/models/stock-movement";
  * The day of the item's last count before this one: its last adjustment (a count, from the store
  * count or its own page), else its first movement, so the use is spread over the days since.
  */
-async function lastCounted(farmId: string, itemId: Types.ObjectId, countId: Types.ObjectId, day: string) {
+export async function lastCounted(farmId: string, itemId: Types.ObjectId, countId: Types.ObjectId, day: string) {
   const counted = await StockMovementModel.findOne(
     {
       farmId,
@@ -102,11 +102,8 @@ export async function countShares(
   actor: Pick<CurrentUser, "farmId">,
   { itemId, day, used, countId }: { itemId: string; day: string; used: number; countId: string },
 ) {
-  const item = await InventoryItemModel.findOne(
-    { _id: itemId, farmId: actor.farmId },
-    { category: 1, name: 1, logDaily: 1 },
-  ).lean();
-  if (!item || trackingOf({ category: item.category as Category, logDaily: item.logDaily }) !== "count") return [];
+  const item = await InventoryItemModel.findOne({ _id: itemId, farmId: actor.farmId }, { category: 1, name: 1 }).lean();
+  if (!item || trackingOf({ category: item.category as Category }) !== "count") return [];
   const since = await lastCounted(actor.farmId, item._id, new Types.ObjectId(countId), day);
   const days = daysCovered(since, day);
   const batches = await batchesOver(actor.farmId, days);

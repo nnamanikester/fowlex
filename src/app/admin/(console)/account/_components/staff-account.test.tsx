@@ -66,7 +66,9 @@ describe("the console's My account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     fireEvent.change(await screen.findByLabelText("Code from the app"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
-    await waitFor(() => expect(sent).toContainEqual({ method: "POST", path: "/api/me/authenticator/confirm", body: { code: "123456" } }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: "POST", path: "/api/me/authenticator/confirm", body: { code: "123456" } }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Make new recovery codes" }));
     fireEvent.change(screen.getByLabelText("Your password"), { target: { value: "a-long-staff-password" } });
@@ -81,7 +83,11 @@ describe("the console's My account", () => {
     fireEvent.change(screen.getByLabelText("Your password"), { target: { value: "a-long-staff-password" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1)!);
     await waitFor(() =>
-      expect(sent).toContainEqual({ method: "DELETE", path: "/api/me/authenticator", body: { password: "a-long-staff-password" } }),
+      expect(sent).toContainEqual({
+        method: "DELETE",
+        path: "/api/me/authenticator",
+        body: { password: "a-long-staff-password" },
+      }),
     );
   });
 });

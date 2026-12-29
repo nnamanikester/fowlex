@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
 import type { FarmView } from "@/lib/farms/manage";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const count = (n: number) => n.toLocaleString("en-NG");
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
@@ -30,7 +31,7 @@ export function FarmsManager({ farms }: { farms: FarmView[] }) {
     setEditing(null);
     setClosing(false);
     toast.success(message);
-    router.refresh();
+    refreshWhenOnline(router);
   };
 
   // A farm's houses are on the Houses page, for the farm in view: move to this farm, then go there.

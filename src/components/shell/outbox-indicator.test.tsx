@@ -3,8 +3,9 @@ import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OutboxIndicator } from "./outbox-indicator";
+import { OutboxIndicator, sendingWords } from "./outbox-indicator";
 import { type Outgoing, setOutboxOwner } from "@/lib/offline/outbox";
+import { newPhone } from "@/test/outbox";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
@@ -26,8 +27,7 @@ const save = (n: number, label: string, who?: typeof ADA): Outgoing => ({
 const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
 
 beforeEach(() => {
-  setOutboxOwner(null);
-  window.localStorage.clear();
+  newPhone({ indexedDB: false });
   setOnline(false);
   vi.stubGlobal(
     "fetch",
@@ -39,6 +39,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
   toast.success.mockReset();
   toast.warning.mockReset();
+});
+
+describe("what's waiting, in words", () => {
+  it("agrees with how many: its own for one, their own for more", () => {
+    expect(sendingWords(1, false)).toBe(
+      "1 thing is saved on this phone and will send on its own when the signal is back.",
+    );
+    expect(sendingWords(2, false)).toBe(
+      "2 things are saved on this phone and will send on their own when the signal is back.",
+    );
+    expect(sendingWords(1, true)).toBe("1 thing is saved on this phone and being sent.");
+    expect(sendingWords(3, true)).toBe("3 things are saved on this phone and being sent.");
+  });
+
+  it("says it in the panel with no signal", async () => {
+    setOutboxOwner(ADA);
+    window.localStorage.setItem("fowlex_outbox", JSON.stringify([save(1, "Spent ₦1", ADA), save(2, "Spent ₦2", ADA)]));
+    render(<OutboxIndicator />);
+    fireEvent.click(await screen.findByRole("button", { name: "No signal: 2 waiting to send" }));
+    expect(
+      screen.getByText(/2 things are saved on this phone and will send on their own when the signal is back\./),
+    ).toBeTruthy();
+  });
 });
 
 describe("the header's outbox", () => {
@@ -83,7 +106,7 @@ describe("the header's outbox", () => {
     const [title, options] = toast.warning.mock.calls[0] as [string, { description: string }];
     expect(title).toBe("1 save on this phone wasn't sent");
     expect(options.description).toContain("Please record it again if it's yours: Spent ₦12,000 on diesel.");
-    expect(window.localStorage.getItem("fowlex_outbox")).toBe("[]");
+    expect(window.localStorage.getItem("fowlex_outbox")).toBeNull();
     // Nothing of it is sent, and the header has nothing waiting.
     setOnline(true);
     act(() => window.dispatchEvent(new Event("online")));

@@ -29,6 +29,16 @@ export function Popover({
   const root = React.useRef<HTMLDivElement>(null);
   const panel = React.useRef<HTMLDivElement>(null);
   const opener = React.useRef<HTMLElement | null>(null);
+  // How far it moves in to stay on screen: a trigger mid-header on a phone would push it off the edge.
+  const [shift, setShift] = React.useState(0);
+
+  React.useLayoutEffect(() => {
+    if (!open || !panel.current) return setShift(0);
+    const rect = panel.current.getBoundingClientRect();
+    const edge = 12;
+    const over = align === "end" ? edge - rect.left : rect.right - (window.innerWidth - edge);
+    setShift(over > 0 ? over : 0);
+  }, [open, align]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -59,6 +69,7 @@ export function Popover({
           role="dialog"
           aria-label={label}
           tabIndex={-1}
+          style={shift ? { [align === "end" ? "right" : "left"]: -shift } : undefined}
           className={cn(
             "absolute top-full z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top animate-pop-in rounded-2xl border border-line bg-surface-raised p-5 shadow-pop outline-none",
             align === "end" ? "right-0" : "left-0",

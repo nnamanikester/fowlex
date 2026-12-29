@@ -6,10 +6,10 @@ import { ChevronLeft } from "lucide-react";
 
 import { PageSkeleton } from "../../../_components/require-permission";
 import { CategoryIcon } from "@/components/help/category-icon";
-import { GuideList } from "@/components/help/help-home";
+import { TopicGuidesPart } from "../../_components/help-parts";
+import { ListCardSkeleton, Part } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
 import { HELP_CATEGORIES, type HelpCategory } from "@/lib/help/catalog";
-import { publishedGuides } from "@/lib/help/service";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -23,10 +23,10 @@ export default function TopicPage({ params }: PageProps<"/help/topics/[category]
 }
 
 async function Topic({ params }: Pick<PageProps<"/help/topics/[category]">, "params">) {
-  const [{ category }, user] = await Promise.all([params, requireUser()]);
+  const { category } = await params;
+  const user = await requireUser();
   if (!(category in HELP_CATEGORIES)) notFound();
   const key = category as HelpCategory;
-  const guides = (await publishedGuides(user)).filter((g) => g.category === key);
   const { label, about } = HELP_CATEGORIES[key];
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -44,13 +44,9 @@ async function Topic({ params }: Pick<PageProps<"/help/topics/[category]">, "par
           <p className="text-base text-fg-muted">{about}</p>
         </div>
       </header>
-      {guides.length ? (
-        <GuideList guides={guides} />
-      ) : (
-        <p className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-sm text-fg-muted">
-          No guides here yet.
-        </p>
-      )}
+      <Part fallback={<ListCardSkeleton rows={3} title={false} />} label="The guides">
+        <TopicGuidesPart user={user} category={key} />
+      </Part>
     </div>
   );
 }

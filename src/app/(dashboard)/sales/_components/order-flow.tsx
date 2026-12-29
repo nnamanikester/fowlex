@@ -17,6 +17,7 @@ import {
   nextAction,
   PickStep,
   Question,
+  useAdded,
   useFlow,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
@@ -48,7 +49,7 @@ const QUICK_CHICKS = [50, 100, 200, 500];
  * full form. With no signal it's kept on the phone and booked when the signal is back.
  */
 export function OrderFlow({
-  customers,
+  customers: given,
   customerId,
   batches,
   eggTrays = 0,
@@ -77,6 +78,8 @@ export function OrderFlow({
   /** The full form, for birds from several batches. */
   onFull: () => void;
 }) {
+  // A customer added from the first question is chosen at once.
+  const [customers, keepAdded] = useAdded(given);
   const kinds: Goods[] = [
     ...(batches.length ? (["birds"] as const) : []),
     // Eggs are offered where the farm has them, or has sold them before.
@@ -269,7 +272,12 @@ export function OrderFlow({
           notes: notes.trim(),
           confirm,
         },
-        { requestId, label: `Order for ${customer?.name ?? "a customer"}, ${date}` },
+        {
+          requestId,
+          label: `Order for ${customer?.name ?? "a customer"}, ${date}`,
+          // A customer added here with no signal goes first; the order waits for them.
+          after: [customer?.queued && { requestId: customer.queued, field: "customerId" }],
+        },
       );
       if (!customerId) keep(WHO, who);
       if (sellChicks && chickPrice) keep(PER_CHICK, String(chickPrice));
@@ -288,6 +296,7 @@ export function OrderFlow({
       <FlowSheet title="New order" onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done
@@ -333,6 +342,14 @@ export function OrderFlow({
             onPick={(id) => {
               setWho(id);
               advance();
+            }}
+            add={{
+              kind: "customer",
+              onAdded: (c) => {
+                keepAdded({ id: c.id, name: c.name, queued: c.queued });
+                setWho(c.id);
+                advance();
+              },
             }}
           />
         </Question>

@@ -22,11 +22,12 @@ import { DELETE as deleteRun, GET as getRun } from "./payroll/[id]/route";
 import { GET as listRuns, POST as startRun } from "./payroll/route";
 import { POST as emailPayslip } from "./payroll/[id]/payslips/email/route";
 import { GET as payslips } from "./payroll/[id]/payslips/route";
+import { PATCH as setCheckMargin } from "./inventory/check-margin/route";
 import { PATCH as setCountDay } from "./inventory/count-day/route";
+import { POST as decideStoreCheck } from "./inventory/store-checks/[id]/route";
 import { POST as applyCount } from "./inventory/counts/[id]/apply/route";
 import { POST as discardCount } from "./inventory/counts/[id]/discard/route";
 import { GET as listCounts, POST as submitCount } from "./inventory/counts/route";
-import { PATCH as setLogDaily } from "./inventory/items/[id]/log-daily/route";
 import { DELETE as deleteItem, PATCH as updateItem } from "./inventory/items/[id]/route";
 import { GET as listItems, POST as createItem } from "./inventory/items/route";
 import { POST as disposeAsset } from "./assets/[id]/dispose/route";
@@ -711,6 +712,39 @@ describe("count day route", () => {
   });
 });
 
+describe("store check routes", () => {
+  it("an owner sets the margin and decides a check; a manager can't", async () => {
+    const owner = await signInAs("owner");
+    expect(await (await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 50 }))).json()).toEqual({
+      checkMargin: 50,
+    });
+    expect((await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 0 }))).status).toBe(400);
+    const id = "c".repeat(24);
+    expect(
+      (
+        await decideStoreCheck(
+          req("POST", `/api/inventory/store-checks/${id}`, { decision: "share", version: 0 }),
+          ctx(id),
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await decideStoreCheck(
+          new Request(`${BASE}/api/inventory/store-checks/${id}`, { method: "POST", body: "{oops" }),
+          ctx(id),
+        )
+      ).status,
+    ).toBe(404);
+    session.user = { ...owner, role: "manager" };
+    expect((await setCheckMargin(req("PATCH", "/api/inventory/check-margin", { margin: 20 }))).status).toBe(403);
+    session.user = { ...owner, role: "staff" };
+    expect(
+      (await decideStoreCheck(req("POST", `/api/inventory/store-checks/${id}`, { decision: "share" }), ctx(id))).status,
+    ).toBe(403);
+  });
+});
+
 describe("inventory item routes", () => {
   it("add, list, edit and delete; staff can read but not change", async () => {
     const manager = await signInAs("manager");
@@ -736,29 +770,9 @@ describe("inventory item routes", () => {
       ).status,
     ).toBe(400);
 
-    // Counted by default; logged every day when the farm chooses.
-    expect(item.logDaily).toBe(false);
-    const logged = await setLogDaily(
-      req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: true }),
-      ctx(item.id),
-    );
-    expect(await logged.json()).toMatchObject({ logDaily: true });
-    expect(
-      (
-        await setLogDaily(
-          new Request(`${BASE}/api/inventory/items/${item.id}/log-daily`, { method: "PATCH", body: "{oops" }),
-          ctx(item.id),
-        )
-      ).status,
-    ).toBe(400);
-
     session.user = { ...manager, role: "staff" };
     expect((await listItems()).status).toBe(200);
     expect((await createItem(req("POST", "/api/inventory/items", body))).status).toBe(403);
-    expect(
-      (await setLogDaily(req("PATCH", `/api/inventory/items/${item.id}/log-daily`, { logDaily: false }), ctx(item.id)))
-        .status,
-    ).toBe(403);
     session.user = manager;
     expect((await deleteItem(req("DELETE", `/api/inventory/items/${item.id}`), ctx(item.id))).status).toBe(204);
   });

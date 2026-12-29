@@ -21,6 +21,11 @@ const schema = new Schema({
   logTime: { type: String, default: "07:00" },
   /** The weekday (0 Sunday) a phone reminder asks for the store count, when none was made that week (14.2). */
   countDay: { type: Number, default: 0, min: 0, max: 6 },
+  /**
+   * How far over the birds' intake a count's feed may go before Fowlex asks an owner to check the
+   * store (14.5), percent.
+   */
+  checkMargin: { type: Number, default: 30, min: 5, max: 200 },
 });
 schema.plugin(basePlugin, { level: "none", audit: { label: (f) => String(f.name) } });
 // Held to its business; outside one, a lookup names the business or the farm itself.

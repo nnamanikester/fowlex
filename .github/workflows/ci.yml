@@ -25,7 +25,8 @@ jobs:
   checks:
     name: Lint, types, unit tests and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Tests alone take about 17 minutes; 20 cut the build off.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -46,4 +47,11 @@ jobs:
       - name: Coverage summary
         if: ${{ !cancelled() }}
         run: node scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+      # Next's build cache, so a build reuses what the last one compiled.
+      - name: Cache the Next.js build
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'next.config.ts') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
       - run: yarn build

@@ -22,3 +22,23 @@ export function countSentence(lines: { name: string; unit: string; left: number 
 
 /** The weekday (0 Sunday) of a "yyyy-mm-dd" day. */
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
+/** How far over the birds' intake a count's feed may go before the store check (Phase 14.5), percent. */
+export const DEFAULT_CHECK_MARGIN = 30;
+export const CHECK_MARGINS = [10, 20, 30, 50, 100] as const;
+export const isCheckMargin = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= 5 && v <= 200;
+
+/**
+ * The store check said plainly: "About 4 bags more feed went than the birds could eat this week.
+ * Check the store." For charcoal: "About 2 bags of charcoal went with no chicks brooding to warm."
+ */
+export function checkWords(c: { kind: "feed" | "charcoal"; extra: number; unit: string; from: string; date: string }) {
+  const amount = amountWords(c.extra, c.unit).replace(/^about /, "");
+  const when = weekdayGap(c.from, c.date) <= 7 ? "this week" : "since the last count";
+  return c.kind === "feed"
+    ? `About ${amount} more feed went than the birds could eat ${when}. Check the store.`
+    : `About ${amount} of charcoal went ${when} with no chicks brooding to warm. Check the store.`;
+}
+const weekdayGap = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { ContractFlow } from "./contract-flow";
 import { STATUS_TONE } from "./contract-sheet";
+import { useFlows } from "@/components/flow/frame";
 import { EmptyState, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { PER_UNIT, STATUS_LABELS } from "@/lib/contracts/rules";
 import type { ContractView, TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 /**
  * A list of contracts that opens each in its sheet, with "Write a contract". Used on the
@@ -46,8 +48,11 @@ export function ContractsList({
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState<"new" | null>(null);
+  // Through the flow host (it comes back here, the new contract listed), or on its own outside it.
+  const flows = useFlows();
+  const start = () => (flows.can("contract") ? flows.open("contract", { prefill: { customerId } }) : setOpen("new"));
   const write = canWrite ? (
-    <Button size="sm" onClick={() => setOpen("new")} disabled={!customers.length} reason="Add a customer first.">
+    <Button size="sm" onClick={start}>
       <Plus /> Write a contract
     </Button>
   ) : undefined;
@@ -103,7 +108,7 @@ export function ContractsList({
           onSaved={(message) => {
             setOpen(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

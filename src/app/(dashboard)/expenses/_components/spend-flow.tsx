@@ -30,7 +30,9 @@ import {
   PickStep,
   Question,
   useFlow,
+  useAdded,
 } from "@/components/flow";
+import { useFlows } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
@@ -38,53 +40,31 @@ import { FileDrop } from "@/components/ui/file-drop";
 import { Input, Textarea } from "@/components/ui/input";
 import { type AuthError, asProblem } from "@/lib/auth/client";
 import { type CategoryView, SYSTEM_CATEGORIES } from "@/lib/expenses/categories";
-import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
-import { dayWords, naira } from "@/lib/flows/words";
+import { dayWords } from "@/lib/flows/words";
+import { formatNaira } from "@/lib/money";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
-import { sendOrKeep } from "@/lib/offline/outbox";
-import { maskAccount } from "@/lib/suppliers/rules";
+import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
 import type { SupplierView } from "@/lib/suppliers/service";
-import { uploadReceipt } from "@/lib/upload-client";
+import { useOnline } from "@/lib/offline/online";
 import { cn } from "@/lib/utils";
 import { useFeature } from "@/lib/workspace";
-
-type Kind = "stock" | "running" | "equipment";
-type Step = "for" | "item" | "count" | "cost" | "category" | "amount" | "supplier" | "paid" | "day" | "confirm";
-type Paid = Extract<PayMethod, "paystack" | "cash" | "transfer" | "pos" | "later">;
-
-const NOT_SAVED = "none";
-const NEW_ITEM = "new";
-/** The way and the category last chosen, kept on this phone to choose them next time. */
-const METHOD_KEY = "fowlex.spend.method";
-const CATEGORY_KEY = "fowlex.spend.category";
-const WORDS: Record<Paid, string> = {
-  paystack: "paid now through Paystack",
-  cash: "paid in cash",
-  transfer: "paid by transfer",
-  pos: "paid by POS",
-  later: "still owed",
-};
-
-const read = (key: string) => {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const keep = (key: string, value: string) => {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Private browsing: it's only a convenience.
-  }
-};
-const newRequestId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+import {
+  CATEGORY_KEY,
+  keep,
+  type Kind,
+  METHOD_KEY,
+  NEW_ITEM,
+  newRequestId,
+  NOT_SAVED,
+  PAYSTACK_NEEDS_SIGNAL,
+  payTo,
+  type Paid,
+  read,
+  type Step,
+  WORDS,
+} from "./spend-words";
 
 /**
  * Spend money, one question a screen (docs/flows.md): what it was for (stock, a running cost or
@@ -120,13 +100,17 @@ export function SpendFlow({
   /** The full form, filled in with what's been answered. */
   onFull: (defaults: SpendDefaults) => void;
 }) {
-  const active = items.filter((i) => !i.archived);
-  const open = suppliers.filter((s) => !s.archived);
+  // An item added from "What did you buy?" is chosen at once.
+  const [active, keepItem] = useAdded(React.useMemo(() => items.filter((i) => !i.archived), [items]));
+  const flows = useFlows();
+  // A supplier added from "Who was paid?" is chosen at once.
+  const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const choosable = categories.filter(
     (c) => !c.archived && !SYSTEM_CATEGORIES.includes(c.key) && c.key !== "equipment",
   );
   const canRepeat = useFeature("recurring");
   const online = useFeature("online_payments");
+  const signal = useOnline();
 
   const [kind, setKind] = React.useState<Kind | null>(
     defaults.kind === "stock" ? "stock" : defaults.kind === "other" ? "running" : null,
@@ -211,8 +195,10 @@ export function SpendFlow({
           {
             value: "paystack" as const,
             title: "Pay now with Paystack",
-            detail: `To ${supplier.bank.accountName}, ${supplier.bank.bankName} ${maskAccount(supplier.bank.accountNumber)}. You confirm next.`,
             icon: <Send aria-hidden />,
+            // Real money moves only with a signal: owed now, paid once back online.
+            detail: signal ? `To ${payTo(supplier.bank)}. You confirm next.` : undefined,
+            disabledReason: signal ? undefined : PAYSTACK_NEEDS_SIGNAL,
           },
         ]
       : []),
@@ -226,10 +212,11 @@ export function SpendFlow({
   const categoryName = choosable.find((c) => c.key === category)?.name ?? "";
   const what = item ? `${amountOf(count, item.unit as Unit)} of ${item.name}` : "";
   const to = supplier?.name ?? payee.trim();
+  const cost = formatNaira(costKobo ?? 0);
   const sentence =
     kind === "stock"
-      ? `Bought ${what}${to ? ` from ${to}` : ""} for ${naira(costKobo ?? 0)} on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`
-      : `Spent ${naira(costKobo ?? 0)} on ${(description.trim() || categoryName).replace(/^./, (c) => c.toLowerCase())}${to ? `, paid to ${to}` : ""}, on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`;
+      ? `Bought ${what}${to ? ` from ${to}` : ""} for ${cost} on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`
+      : `Spent ${cost} on ${(description.trim() || categoryName).replace(/^./, (c) => c.toLowerCase())}${to ? `, paid to ${to}` : ""}, on ${dayWords(date, today)}, ${paid ? WORDS[paid] : ""}.`;
 
   const blocker: Partial<Record<Step, string>> = {
     count: count > 0 ? undefined : "Say how many were bought.",
@@ -245,18 +232,17 @@ export function SpendFlow({
   const save = async () => {
     if (!paid || !costKobo || !kind) return;
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    if (offline && paid === "paystack") {
-      setFailure({
-        status: 0,
-        code: "offline",
-        message: "Paying with Paystack needs a signal. Save it as owed now, and pay once you're back online.",
-      });
-      return;
+    // Money moves only with a signal, for what's on Fowlex: an item added on this phone goes first.
+    const waitingItem = kind === "stock" && queuedOf(item);
+    if (paid === "paystack" && (offline || waitingItem)) {
+      const message = waitingItem
+        ? `${item!.name} is still on this phone. Save it as owed now, and pay once it's sent.`
+        : PAYSTACK_NEEDS_SIGNAL;
+      return setFailure({ status: 0, code: "offline", message });
     }
     setBusy(true);
     setFailure(null);
     try {
-      const receipt = files[0] && !offline ? await uploadReceipt(files[0]) : null;
       const body = {
         date,
         supplierId: supplier ? supplier.id : null,
@@ -275,11 +261,18 @@ export function SpendFlow({
             }),
         method: paid,
         notes: notes.trim(),
-        receipt,
+        receipt: null,
       };
       const sent = await sendOrKeep<ExpenseView>("/api/expenses", body, {
         requestId,
-        label: `Spent ${naira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
+        // The receipt photo goes up just before it, now or when the signal is back: never dropped.
+        files: files[0] ? [{ field: "receipt", file: files[0] }] : [],
+        label: `Spent ${formatNaira(costKobo)}${kind === "stock" ? ` on ${item!.name}` : ` on ${categoryName}`}`,
+        // A supplier added here with no signal goes first; this waits for them.
+        after: [
+          queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" },
+          waitingItem && { requestId: waitingItem, field: "lines.0.itemId" },
+        ],
       });
       if (paid !== "paystack") keep(METHOD_KEY, paid);
       if (kind === "running" && category) keep(CATEGORY_KEY, category);
@@ -297,6 +290,7 @@ export function SpendFlow({
       <FlowSheet title="Spend money" onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           offline
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done
@@ -304,7 +298,7 @@ export function SpendFlow({
           }
         >
           <ConfirmSentence>{queued}</ConfirmSentence>
-          {files[0] && <p className="mt-3 text-base text-fg-muted">Add the receipt to it once it has sent.</p>}
+          {files[0] && <p className="mt-3 text-base text-fg-muted">The receipt photo is kept with it.</p>}
         </FlowDone>
       </FlowSheet>
     );
@@ -313,7 +307,7 @@ export function SpendFlow({
   const primary =
     flow.at === "confirm"
       ? {
-          label: paid === "paystack" ? `Next: pay ${naira(costKobo ?? 0)}` : paid === "later" ? "Save as owed" : "Save",
+          label: paid === "paystack" ? `Next: pay ${cost}` : paid === "later" ? "Save as owed" : "Save",
           onClick: () => void save(),
           loading: busy,
           icon: paid === "paystack" ? <Send /> : <CircleCheck />,
@@ -380,9 +374,12 @@ export function SpendFlow({
               ...active.map((i) => ({
                 id: i.id,
                 title: i.name,
-                detail: i.lastBought ? `Last ${naira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
+                detail: i.lastBought ? `Last ${formatNaira(i.lastBought.unitCostKobo)} a ${i.unit}` : undefined,
               })),
-              { id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" },
+              // Where an item can't be added here, the full form can.
+              ...(flows.can("item")
+                ? []
+                : [{ id: NEW_ITEM, title: "Something not in the store yet", detail: "Opens the full form to add it" }]),
             ]}
             onPick={(id) => {
               if (id === NEW_ITEM) return full({ itemId: undefined, quantity: undefined });
@@ -391,6 +388,14 @@ export function SpendFlow({
               // From whoever sold it last, to start with.
               if (usualSupplier(chosen)) setSupplierId(usualSupplier(chosen)!);
               go("count");
+            }}
+            add={{
+              kind: "item",
+              onAdded: (i) => {
+                keepItem(i);
+                setItemId(i.id);
+                go("count");
+              },
             }}
           />
         </Question>
@@ -465,6 +470,14 @@ export function SpendFlow({
             onPick={(id) => {
               setSupplierId(id);
               go("paid");
+            }}
+            add={{
+              kind: "supplier",
+              onAdded: (s) => {
+                keepAdded(s);
+                setSupplierId(s.id);
+                go("paid");
+              },
             }}
           />
         </Question>

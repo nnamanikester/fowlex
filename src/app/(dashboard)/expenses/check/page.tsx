@@ -1,12 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { MoneyCheck } from "./_components/money-check";
+import { CheckPart } from "./_components/check-part";
 import { PageSkeleton, RequirePermission } from "../../_components/require-permission";
-import { PageHeader } from "@/components/kit";
+import { ListCardSkeleton, PageHeader, Part } from "@/components/kit";
 import { requireUser } from "@/lib/auth/current-user";
-import { findGaps } from "@/lib/money-check/service";
-import { loadCategories, requestToday } from "@/lib/page-data";
+import { requestToday } from "@/lib/page-data";
 
 export const metadata: Metadata = { title: "Money check" };
 
@@ -27,12 +26,9 @@ export default function MoneyCheckPage() {
 async function Check() {
   const user = await requireUser();
   const now = await requestToday();
-  const [gaps, categories] = await Promise.all([findGaps(user), loadCategories(user.businessId)]);
   return (
-    <MoneyCheck
-      gaps={gaps}
-      today={now}
-      categories={categories.filter((c) => !c.archived).map((c) => ({ key: c.key, name: c.name }))}
-    />
+    <Part fallback={<ListCardSkeleton rows={3} />} label="The money check">
+      <CheckPart user={user} now={now} />
+    </Part>
   );
 }

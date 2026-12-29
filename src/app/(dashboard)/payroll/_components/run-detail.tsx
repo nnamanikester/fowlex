@@ -20,10 +20,12 @@ import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { formatNaira } from "@/lib/money";
 import { monthName } from "@/lib/people/advance-rules";
+import { lowerFirst } from "@/lib/payroll/flow";
 import { PAY_STATE_LABELS } from "@/lib/payroll/rules";
 import type { RunLine, RunView } from "@/lib/payroll/service";
 import type { SupplierView } from "@/lib/suppliers/service";
 import { useFeature } from "@/lib/workspace";
+import { WHY } from "@/lib/offline/online-only";
 
 const PAID_LABEL: Record<string, string> = {
   unpaid: "To pay",
@@ -165,7 +167,7 @@ export function RunDetail({
                       {[
                         l.bonusKobo > 0 && `+ ${formatNaira(l.bonusKobo)} bonus`,
                         l.advanceKobo > 0 && `− ${formatNaira(l.advanceKobo)} advance`,
-                        l.deductionKobo > 0 && `− ${formatNaira(l.deductionKobo)} ${l.deductionNote}`,
+                        l.deductionKobo > 0 && `− ${formatNaira(l.deductionKobo)} ${lowerFirst(l.deductionNote)}`,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -225,6 +227,7 @@ export function RunDetail({
         )}
         {!draft && canPay && online && toSend.length > 0 && (
           <Button
+            needsSignal={WHY.money}
             size="lg"
             fullWidth
             className="shadow-pop lg:w-auto lg:shadow-none"

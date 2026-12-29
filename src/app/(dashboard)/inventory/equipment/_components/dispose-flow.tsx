@@ -19,7 +19,8 @@ import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { disposeOrder, disposeSentence, type DisposeStep } from "@/lib/assets/flow";
 import type { AssetView } from "@/lib/assets/service";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { naira } from "@/lib/flows/words";
 
 /**
@@ -73,16 +74,20 @@ export function DisposeFlow({
     go(order[flow.index + 1]);
   };
 
+  const [requestId] = useRequestId();
+  // Kept on the phone with no signal: the done screen says so until it sends.
+  const [offline, setOffline] = React.useState(false);
   const save = async () => {
     if (!status) return;
     setBusy(true);
     setFailure(null);
     try {
-      await apiRequest(`/api/assets/${asset.id}/dispose`, "POST", {
-        status,
-        disposedOn: date,
-        proceedsKobo: status === "sold" ? (proceedsKobo ?? 0) : 0,
-      });
+      const sent = await sendOrKeep(
+        `/api/assets/${asset.id}/dispose`,
+        { status, disposedOn: date, proceedsKobo: status === "sold" ? (proceedsKobo ?? 0) : 0 },
+        { requestId, label: sentence },
+      );
+      setOffline(sent.queued);
       setDone(sentence);
       onSaved();
     } catch (e) {
@@ -97,6 +102,8 @@ export function DisposeFlow({
     return (
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
         <FlowDone
+          offline={offline}
+          requestId={requestId}
           actions={
             <Button size="lg" fullWidth onClick={onClose}>
               Done

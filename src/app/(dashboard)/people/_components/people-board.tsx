@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Landmark, Phone, Plus, Users } from "lucide-react";
+import { HandCoins, Landmark, Phone, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, Fab, Panel } from "@/components/kit";
@@ -11,12 +11,17 @@ import { ListPager } from "@/components/tables/list-params";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AddPersonFlow } from "./add-person-flow";
+import { AdvanceFlow } from "../[id]/_components/advance-flow";
+import { useFeature } from "@/lib/workspace";
 import { payLine } from "./employee-sheet";
 import { formatNaira } from "@/lib/money";
 import { PAY_TYPE_LABELS } from "@/lib/people/rules";
 import type { Paged } from "@/lib/paging";
 import type { EmployeeView, PeopleSummary } from "@/lib/people/service";
 import { formatPhone, maskAccount } from "@/lib/suppliers/rules";
+import { useLater } from "@/lib/use-later";
+
+const NONE_OWING: Record<string, number> = {};
 
 /**
  * Everyone who works on the farm, as cards a page at a time (those who left too with `?left=1`);
@@ -26,24 +31,29 @@ export function PeopleBoard({
   employees,
   summary,
   showLeft = false,
-  owing: owingIn = {},
+  owing: owingLater = {},
   batches,
   today,
   canWrite,
+  canPay = false,
 }: {
   employees: Paged<EmployeeView>;
   /** How many work here and left, and the monthly salaries: for the whole farm, not the page. */
   summary: PeopleSummary;
   showLeft?: boolean;
-  /** Advances each person on the page still has to pay back. */
-  owing?: Record<string, number>;
+  /** Advances each person on the page still has to pay back: on its way (17.9), drawn as it lands. */
+  owing?: Promise<Record<string, number>> | Record<string, number>;
   batches: { id: string; code: string }[];
   today: string;
   canWrite: boolean;
+  /** May send money from the wallet (an advance through Paystack). */
+  canPay?: boolean;
 }) {
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
-  const owing = new Map(Object.entries(owingIn));
+  const [advancing, setAdvancing] = React.useState(false);
+  const online = useFeature("online_payments");
+  const owing = new Map(Object.entries(useLater(owingLater, NONE_OWING)));
   const anyone = summary.working + summary.left > 0;
   const monthly = summary.monthlyKobo;
 
@@ -61,9 +71,14 @@ export function PeopleBoard({
             )}
           </p>
           {canWrite && (
-            <Button size="sm" className="hidden lg:inline-flex" onClick={() => setAdding(true)}>
-              <Plus /> Add someone
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setAdvancing(true)}>
+                <HandCoins /> Give an advance
+              </Button>
+              <Button size="sm" className="hidden lg:inline-flex" onClick={() => setAdding(true)}>
+                <Plus /> Add someone
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -134,6 +149,25 @@ export function PeopleBoard({
         </Link>
       )}
       {canWrite && <Fab label="Add someone" icon={<Plus />} onClick={() => setAdding(true)} />}
+      {advancing && (
+        <AdvanceFlow
+          people={employees.rows}
+          today={today}
+          canSend={canPay && online}
+          onClose={() => setAdvancing(false)}
+          onSaved={(advance) => {
+            setAdvancing(false);
+            if (advance.expense?.method === "paystack")
+              return router.push(`/expenses?open=${advance.expense.id}&pay=1`);
+            if (advance.queued)
+              return toast.success(
+                `${formatNaira(advance.amountKobo)} advance saved on this phone. It's sent when the signal is back.`,
+              );
+            toast.success(`${formatNaira(advance.amountKobo)} advance recorded.`);
+            router.push(`/people/${advance.employeeId}`);
+          }}
+        />
+      )}
       {adding && (
         <AddPersonFlow
           batches={batches}

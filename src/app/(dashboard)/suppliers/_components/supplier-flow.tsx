@@ -14,10 +14,13 @@ import {
   TextStep,
   useFlow,
 } from "@/components/flow";
+import type { Prefill, Queued } from "@/components/flow/frame";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   formatPhone,
   maskAccount,
@@ -32,7 +35,6 @@ import type { SupplierView } from "@/lib/suppliers/service";
 import { cn } from "@/lib/utils";
 
 type Step = "name" | "phone";
-const ORDER: readonly Step[] = ["name", "phone"];
 
 /** "day-old chicks, feed and transport". */
 export const suppliesWords = (supplies: SupplierInput["supplies"]) => {
@@ -49,27 +51,37 @@ export const suppliesWords = (supplies: SupplierInput["supplies"]) => {
  * when it's needed. Changing a supplier already saved is the full form (`supplier-sheet.tsx`).
  */
 export function SupplierFlow({
+  prefill = {},
   onClose,
   onSaved,
 }: {
+  /** Added from a pick step: the name typed there (not asked again), and what they supply when the step knows. */
+  prefill?: Prefill;
   onClose: () => void;
-  onSaved: (message: string, supplier: SupplierView) => void;
+  /** The supplier, or with no signal the one kept on the phone (`queued`: its request id). */
+  onSaved: (message: string, supplier: SupplierView & Queued) => void;
 }) {
-  const [v, setV] = React.useState<SupplierInput>({
-    name: "",
-    supplies: [],
+  const [v, setV] = React.useState<SupplierInput>(() => ({
+    name: typeof prefill.name === "string" ? prefill.name : "",
+    supplies: Array.isArray(prefill.supplies) ? (prefill.supplies as SupplierInput["supplies"]) : [],
     contactName: "",
     phone: "",
     email: "",
     address: "",
     notes: "",
     bank: null,
-  });
+  }));
   const [bankState, setBankState] = React.useState<BankState>("empty");
   const [more, setMore] = React.useState(false);
+  // One id and one request for this supplier: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [tried, setTried] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // A name given (typed in a pick step) isn't asked again; Back goes to where it was typed.
+  const [askName, setAskName] = React.useState(() => !!validateSupplier(v).name);
+  const ORDER: readonly Step[] = askName ? ["name", "phone"] : ["phone"];
   const flow = useFlow(ORDER);
   const set = <K extends keyof SupplierInput>(k: K, value: SupplierInput[K]) => {
     setFailure(null);
@@ -109,13 +121,31 @@ export function SupplierFlow({
     setBusy(true);
     setFailure(null);
     try {
-      const saved = await apiRequest<SupplierView>("/api/suppliers", "POST", { ...v, name });
-      onSaved(`${saved.name} added.`, saved);
+      // With no signal it's kept on the phone under the id made here, so whatever asked for it can
+      // use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<SupplierView>(
+        "/api/suppliers",
+        { ...v, name, id },
+        { requestId, label: `New supplier: ${name}`, adds: { kind: "supplier", name } },
+      );
+      if (sent.queued)
+        onSaved(`${name} is saved on this phone. It's sent when the signal is back.`, {
+          ...v,
+          name,
+          id,
+          phone: normalisePhone(v.phone) ?? "",
+          archived: false,
+          bank: null,
+          queued: requestId,
+        } as unknown as SupplierView & Queued);
+      else onSaved(`${sent.result.name} added.`, sent.result);
     } catch (e) {
       const problem = asProblem(e);
       setFailure(problem);
-      if (problem.field === "name") flow.go("name");
-      else if (problem.field && problem.field !== "phone") setMore(true);
+      if (problem.field === "name") {
+        setAskName(true);
+        flow.go("name");
+      } else if (problem.field && problem.field !== "phone") setMore(true);
     } finally {
       setBusy(false);
     }

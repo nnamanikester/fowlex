@@ -33,7 +33,8 @@ export default function OperationsPage({ searchParams }: PageProps<"/admin/opera
 }
 
 async function Operations({ searchParams }: Pick<PageProps<"/admin/operations">, "searchParams">) {
-  const [admin, params] = await Promise.all([requireAdminPage(), searchParams]);
+  const admin = await requireAdminPage();
+  const params = await searchParams;
   const tab = readTab(TABS, params.tab);
   const canRun = canAdmin(admin.role, "operations.run");
   return (

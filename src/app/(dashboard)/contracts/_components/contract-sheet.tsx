@@ -14,7 +14,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
-import { apiRequest } from "@/lib/auth/client";
+import { sendOrKeep } from "@/lib/offline/outbox";
 import {
   type ContractInput,
   DELIVERY_EVERY,
@@ -31,7 +31,6 @@ import {
 import type { ContractView } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { uploadReceipt } from "@/lib/upload-client";
 import { useAction } from "@/lib/use-action";
 
 export const STATUS_TONE = { draft: "neutral", active: "success", expired: "neutral", terminated: "warning" } as const;
@@ -86,25 +85,44 @@ export function ContractSheet({
     const key = activate ? "activate" : "save";
     void action.run(
       async () => {
-        const document = files[0] ? await uploadReceipt(files[0]) : v.document;
-        const body = { ...v, document };
-        const saved = await apiRequest<ContractView>(`/api/contracts/${contract.id}`, "PATCH", {
-          ...body,
-          reason,
-          version: contract.version,
-        });
-        return activate ? apiRequest<ContractView>(`/api/contracts/${contract.id}/activate`, "POST") : saved;
+        // A signed copy goes up with the change (kept on the phone with no signal); the change is
+        // sent from the version it was opened at, and making it active waits behind it.
+        const changeId = newId();
+        const changed = await sendOrKeep<ContractView>(
+          `/api/contracts/${contract.id}`,
+          { ...v, reason },
+          {
+            requestId: changeId,
+            label: `Changes to ${contract.number}`,
+            method: "PATCH",
+            version: contract.version,
+            files: files[0] ? [{ field: "document", file: files[0] }] : [],
+          },
+        );
+        if (!activate) return changed;
+        return sendOrKeep<ContractView>(
+          `/api/contracts/${contract.id}/activate`,
+          {},
+          {
+            requestId: newId(),
+            label: `Make ${contract.number} active`,
+            after: [changed.queued && { requestId: changeId, field: "contractId" }],
+          },
+        );
       },
       {
         key,
-        onSuccess: (saved) =>
+        onSuccess: (sent) => {
+          if (sent.queued) return onSaved(`${contract.number}: ${KEPT}`);
+          const saved = sent.result;
           onSaved(
             activate
               ? `${saved.number} is active: ${saved.customerName}'s orders use its price.`
               : saved.pendingChange?.status === "pending" && !canApprove
                 ? `Sent to an owner: ${saved.number} keeps its terms until they approve the change.`
                 : `${saved.number} saved.`,
-          ),
+          );
+        },
       },
     );
   };
@@ -415,8 +433,12 @@ export function ContractSheet({
         description="It's only a draft, so nothing used it. It stays in the audit log."
         confirmLabel="Delete draft"
         onConfirm={async () => {
-          await apiRequest(`/api/contracts/${contract.id}`, "DELETE");
-          onSaved(`${contract.number} deleted.`);
+          const sent = await sendOrKeep(
+            `/api/contracts/${contract.id}`,
+            {},
+            { requestId: newId(), label: `Delete ${contract.number}`, method: "DELETE" },
+          );
+          onSaved(sent.queued ? `Deleting ${contract.number}: ${KEPT}` : `${contract.number} deleted.`);
         }}
       />
       <ConfirmDialog
@@ -443,10 +465,18 @@ export function ContractSheet({
         }
         confirmLabel="End contract"
         onConfirm={async () => {
-          await apiRequest(`/api/contracts/${contract.id}/end`, "POST", { on: endOn });
-          onSaved(`${contract.number} has ended.`);
+          const sent = await sendOrKeep(
+            `/api/contracts/${contract.id}/end`,
+            { on: endOn },
+            { requestId: newId(), label: `End ${contract.number}` },
+          );
+          onSaved(sent.queued ? `Ending ${contract.number}: ${KEPT}` : `${contract.number} has ended.`);
         }}
       />
     </>
   );
 }
+
+const KEPT = "saved on this phone. It sends by itself when you're online.";
+const newId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;

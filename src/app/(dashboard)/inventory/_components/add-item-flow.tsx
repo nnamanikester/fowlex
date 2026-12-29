@@ -23,11 +23,15 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
 import { ADD_KINDS, addSentence, countedIn, KIND_DETAIL, kindOf, unitFor } from "@/lib/inventory/flow";
 import type { ItemView } from "@/lib/inventory/items";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import {
   type Category,
+  CATEGORIES,
   CATEGORY_LABELS,
   type ItemInput,
   LIMITS,
@@ -38,6 +42,17 @@ import {
   WITHDRAWAL_CATEGORIES,
 } from "@/lib/inventory/rules";
 
+/** An item with nothing but a name: to check the name alone. */
+const EMPTY: ItemInput = {
+  name: "",
+  category: "other",
+  unit: "bag",
+  unitKg: null,
+  reorderLevel: null,
+  withdrawalDays: null,
+  notes: "",
+};
+
 type Step = "farm" | "name" | "kind" | "confirm";
 
 /**
@@ -46,10 +61,26 @@ type Step = "farm" | "name" | "kind" | "confirm";
  * While every farm is in view it first asks whose store it goes in. How it's counted, a reorder
  * level, a drug's withdrawal days and notes are "More detail".
  */
-export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+export function AddItemFlow({
+  prefill = {},
+  onClose,
+  onAdded,
+  onSaved,
+}: {
+  /** Added from a pick step: the name typed there (not asked again), and the kind when the step knows it. */
+  prefill?: Prefill;
+  onClose: () => void;
+  onAdded?: () => void;
+  /** The new item, instead of the saved screen: whatever asked for it carries on with it. */
+  onSaved?: (item: ItemView & Queued, message: string) => void;
+}) {
   const whose = useFarmChoice();
-  const [name, setName] = React.useState("");
-  const [kind, setKind] = React.useState<Category | null>(null);
+  const [name, setName] = React.useState(() => (typeof prefill.name === "string" ? prefill.name : ""));
+  const given = CATEGORIES.includes(prefill.category as Category) ? (prefill.category as Category) : null;
+  const [kind, setKind] = React.useState<Category | null>(() => given ?? (name.trim() ? kindOf(name) : null));
+  // What's known already (typed in a pick step, or the kind it asked for) isn't asked again.
+  const [askName, setAskName] = React.useState(() => !name.trim() || !!validateItem({ ...EMPTY, name }).name);
+  const [askKind] = React.useState(() => !given);
   // How it's counted follows the kind unless they change it under "More detail".
   const [counted, setCounted] = React.useState<Pick<ItemInput, "unit" | "unitKg"> | null>(null);
   const [reorderLevel, setReorderLevel] = React.useState<number | null>(null);
@@ -58,9 +89,17 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
-  const [added, setAdded] = React.useState<ItemView | null>(null);
+  const [added, setAdded] = React.useState<(ItemView & Queued) | null>(null);
+  // One id and one request for this item: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
 
-  const order: Step[] = [...(whose.asks ? (["farm"] as const) : []), "name", "kind", "confirm"];
+  const order: Step[] = [
+    ...(whose.asks ? (["farm"] as const) : []),
+    ...(askName ? (["name"] as const) : []),
+    ...(askKind ? (["kind"] as const) : []),
+    "confirm",
+  ];
   const flow = useFlow(order);
   const go = (step: Step) => {
     setTried(false);
@@ -106,19 +145,50 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
     setBusy(true);
     setFailure(null);
     try {
-      const made = await apiRequest<ItemView>(
+      // With no signal it's kept on the phone under the id made here, so whatever asked for it can
+      // use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<ItemView>(
         "/api/inventory/items",
-        "POST",
-        item,
-        whose.asks ? { farm: whose.farm } : undefined,
+        { ...item, id },
+        {
+          requestId,
+          label: `New item: ${item.name}`,
+          adds: { kind: "item", name: item.name },
+          ...(whose.asks && { farm: whose.farm ?? null }),
+        },
       );
+      const made: ItemView & Queued = sent.queued
+        ? {
+            ...item,
+            id,
+            version: 0,
+            archived: false,
+            onHand: 0,
+            valueKobo: 0,
+            avgCostKobo: null,
+            shortSince: null,
+            low: false,
+            lastBought: null,
+            queued: requestId,
+          }
+        : sent.result;
+      if (onSaved)
+        return onSaved(
+          made,
+          sent.queued
+            ? `${made.name} is saved on this phone. It's sent when the signal is back.`
+            : `${made.name} added to the store.`,
+        );
       setAdded(made);
-      onAdded();
+      onAdded?.();
     } catch (e) {
       const problem = asProblem(e);
       setFailure(problem);
       // A name the store already has: back to the name, saying so.
-      if (problem.field === "name") flow.go("name");
+      if (problem.field === "name") {
+        setAskName(true);
+        flow.go("name");
+      }
     } finally {
       setBusy(false);
     }
@@ -130,11 +200,15 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
       <FlowSheet title={title} onClose={onClose} step="done" order={["done"]}>
         <FlowDone
           title="Added"
+          offline={!!added.queued}
+          requestId={added.queued}
           actions={
             <div className="grid gap-3">
-              <LinkButton size="lg" fullWidth href={`/inventory/${added.id}`}>
-                Say how much there is
-              </LinkButton>
+              {!added.queued && (
+                <LinkButton size="lg" fullWidth href={`/inventory/${added.id}`}>
+                  Say how much there is
+                </LinkButton>
+              )}
               <Button size="lg" variant="secondary" fullWidth onClick={onClose}>
                 Done
               </Button>
@@ -142,7 +216,9 @@ export function AddItemFlow({ onClose, onAdded }: { onClose: () => void; onAdded
           }
         >
           <ConfirmSentence>
-            {added.name} is in the store, with nothing in stock yet. Buy some, or say what&apos;s on the shelf now.
+            {added.queued
+              ? `${added.name} will be in the store once it sends, with nothing in stock yet. You can use it now: buy some, or say what's on the shelf.`
+              : `${added.name} is in the store, with nothing in stock yet. Buy some, or say what's on the shelf now.`}
           </ConfirmSentence>
         </FlowDone>
       </FlowSheet>

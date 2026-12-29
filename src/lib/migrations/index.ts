@@ -29,6 +29,14 @@ import { countedGuidesMigration } from "./2027-01-14-counted-guides";
 import { countGuidesMigration } from "./2027-01-15-count-guides";
 import { shareGuidesMigration } from "./2027-01-16-share-guides";
 import { batchFeedGuidesMigration } from "./2027-01-17-batch-feed-guides";
+import { storeCheckGuidesMigration } from "./2027-01-18-store-check-guides";
+import { addInPickersGuidesMigration } from "./2027-01-19-add-in-pickers-guides";
+import { addMoreGuidesMigration } from "./2027-01-20-add-more-guides";
+import { openAnywhereGuidesMigration } from "./2027-01-21-open-anywhere-guides";
+import { offlineAddsGuidesMigration } from "./2027-01-22-offline-adds-guides";
+import { offlineMoreGuidesMigration } from "./2027-01-23-offline-more-guides";
+import { countedAgainMigration } from "./2027-01-26-counted-again";
+import { farmDayGuidesMigration } from "./2027-01-27-farm-day-guides";
 import type { Migration } from "./runner";
 
 /**
@@ -67,4 +75,12 @@ export const MIGRATIONS: Migration[] = [
   countGuidesMigration,
   shareGuidesMigration,
   batchFeedGuidesMigration,
+  storeCheckGuidesMigration,
+  addInPickersGuidesMigration,
+  addMoreGuidesMigration,
+  openAnywhereGuidesMigration,
+  offlineAddsGuidesMigration,
+  offlineMoreGuidesMigration,
+  countedAgainMigration,
+  farmDayGuidesMigration,
 ];

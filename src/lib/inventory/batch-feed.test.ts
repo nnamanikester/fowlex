@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { inventoryAnalytics } from "./analytics";
 import { countedFeed } from "./batch-feed";
 import { submitCount } from "./counts";
-import { createItem, setLogDaily } from "./items";
+import { createItem } from "./items";
+import { InventoryItemModel } from "@/models/inventory-item";
 import { recordMovement } from "./movements";
 import { periodRange } from "@/lib/analytics/period";
 import { batchKpis, feedWords, withCountedFeed } from "@/lib/batches/kpis";
@@ -91,9 +92,9 @@ describe("feed from the counts", () => {
     expect(feedWords(later)?.text).toMatch(/^Feed from counts, last on 26 Nov 2026, and about [\d,]+ kg since/);
   });
 
-  it("says nothing for a farm that logs its feed", async () => {
+  it("says nothing for a farm with no counted feed", async () => {
     const { owner, batch, feed } = await farm();
-    await setLogDaily(owner, feed.id, true);
+    await InventoryItemModel.updateOne({ _id: feed.id }, { $set: { archived: true } });
     const cf = (await countedFeed(owner.farmId, [batch.id], TODAY)).get(batch.id)!;
     expect(cf).toMatchObject({ counts: false, aboutKg: 0, entries: [] });
     expect(feedWords(cf)).toBeNull();

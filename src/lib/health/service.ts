@@ -17,6 +17,7 @@ import {
 } from "./links";
 import { BatchModel } from "@/models/batch";
 import { HealthEventModel } from "@/models/health-event";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
 
 export type HealthView = HealthInput & { id: string; version: number };
 
@@ -104,9 +105,9 @@ export async function createHealthEvent(
   today = lagosToday(),
 ): Promise<{ event: HealthView; created: boolean }> {
   await connectDb();
-  const id = typeof requestId === "string" && /^[\w-]{8,64}$/.test(requestId) ? requestId : null;
+  const id = requestIdOf(requestId);
   if (id) {
-    const sent = await HealthEventModel.findOne({ farmId: actor.farmId, clientRequestId: id }).lean();
+    const sent = await sentBefore(HealthEventModel, { farmId: actor.farmId }, id);
     if (sent) return { event: view(sent as unknown as Doc), created: false };
   }
   const values = clean(input);
@@ -134,7 +135,7 @@ export async function createHealthEvent(
     return { event: view(doc.toObject() as unknown as Doc), created: true };
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
-    const sent = id ? await HealthEventModel.findOne({ farmId: actor.farmId, clientRequestId: id }).lean() : null;
+    const sent = await sentBefore(HealthEventModel, { farmId: actor.farmId }, id);
     if (sent) return { event: view(sent as unknown as Doc), created: false };
     const given = await HealthEventModel.findOne({ batchId: batch._id, scheduleKey: event.scheduleKey }).lean();
     throw alreadyGiven(String(given?._id ?? ""));

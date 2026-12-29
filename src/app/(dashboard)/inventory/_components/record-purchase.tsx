@@ -19,6 +19,7 @@ import {
   Question,
   useFlow,
   YesNo,
+  useAdded,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import type { PayMethod } from "@/lib/expenses/rules";
 import type { ExpenseView } from "@/lib/expenses/service";
 import type { ItemView } from "@/lib/inventory/items";
 import { quantity as amountOf, type Unit } from "@/lib/inventory/rules";
-import { sendOrKeep } from "@/lib/offline/outbox";
+import { queuedOf, sendOrKeep } from "@/lib/offline/outbox";
 import type { SupplierView } from "@/lib/suppliers/service";
 
 type Step = "already" | "pick" | "attach" | "count" | "cost" | "supplier" | "paid" | "day" | "confirm";
@@ -100,7 +101,8 @@ export function RecordPurchase({
   onDone: () => void;
 }) {
   const missing = Math.max(0, Math.round(-item.onHand * 1000) / 1000);
-  const open = suppliers.filter((s) => !s.archived);
+  // A supplier added from "Who did you buy it from?" is chosen at once.
+  const [open, keepAdded] = useAdded(React.useMemo(() => suppliers.filter((s) => !s.archived), [suppliers]));
   const usualSupplier =
     item.lastBought?.supplierId && open.some((s) => s.id === item.lastBought!.supplierId)
       ? item.lastBought.supplierId
@@ -245,7 +247,12 @@ export function RecordPurchase({
           receipt: null,
           payeeBank: null,
         },
-        { requestId, label: `Bought ${what}` },
+        {
+          requestId,
+          label: `Bought ${what}`,
+          // A supplier added here with no signal goes first; this waits for them.
+          after: [queuedOf(supplier) && { requestId: queuedOf(supplier)!, field: "supplierId" }],
+        },
       );
       keepMethod(method);
       setDone({ sentence, offline: sent.queued });
@@ -420,6 +427,14 @@ export function RecordPurchase({
             onPick={(id) => {
               setSupplierId(id);
               go("paid");
+            }}
+            add={{
+              kind: "supplier",
+              onAdded: (s) => {
+                keepAdded(s);
+                setSupplierId(s.id);
+                go("paid");
+              },
             }}
           />
         </Question>

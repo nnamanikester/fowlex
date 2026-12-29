@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { nextIncubatorName } from "./incubator-flow";
-import { Incubators } from "./incubators";
+import { Incubators, RunningCosts } from "./incubators";
 import type { IncubatorView } from "@/lib/hatchery/service";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
@@ -47,7 +47,12 @@ function server() {
 }
 
 const board = (incubators = [ONE]) => (
-  <Incubators incubators={incubators} equipment={EQUIPMENT} costs={COSTS} canWrite canSpend />
+  <Incubators
+    incubators={incubators}
+    equipment={EQUIPMENT}
+    costs={<RunningCosts costs={COSTS} canSpend incubators={incubators.length} />}
+    canWrite
+  />
 );
 
 beforeEach(() => {
@@ -83,7 +88,15 @@ describe("the incubators", () => {
     expect(sent[0]).toEqual({
       url: "/api/incubators",
       method: "POST",
-      body: { name: "Incubator 2", capacity: 528, role: "both", assetId: "a".repeat(24), status: "active", notes: "" },
+      body: {
+        name: "Incubator 2",
+        capacity: 528,
+        role: "both",
+        assetId: "a".repeat(24),
+        status: "active",
+        notes: "",
+        requestId: expect.any(String),
+      },
     });
   });
 

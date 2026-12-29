@@ -105,6 +105,9 @@ describe("giving an advance", () => {
       firstPeriod: "2027-01",
       reason: "School fees",
       paidBy: "cash",
+      // Made on the phone, so a resend (or one kept with no signal) is the same advance.
+      id: expect.stringMatching(/^[0-9a-f]{24}$/),
+      requestId: expect.any(String),
     });
   });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PeopleBoard } from "./people-board";
@@ -65,6 +65,18 @@ describe("the People board", () => {
     expect(screen.getByText(/720,000/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Ngozi/ }).textContent).toMatch(/Advance: ₦1,500(\.00)? to pay back/);
     expect(screen.queryByText(/Show people who left/)).toBeNull();
+  });
+
+  it("shows the staff list while the advances are on their way, then what each owes back (17.9)", async () => {
+    let settle!: (owing: Record<string, number>) => void;
+    const owing = new Promise<Record<string, number>>((resolve) => (settle = resolve));
+    board({
+      employees: { rows: [person({}), person({ id: "e2", name: "Ngozi" })], total: 2, page: 1, size: 50 },
+      owing,
+    });
+    expect(screen.getByRole("link", { name: /Ngozi/ }).textContent).not.toMatch(/Advance/);
+    await act(async () => settle({ e2: 150_000 }));
+    expect(screen.getByRole("link", { name: /Ngozi/ }).textContent).toMatch(/Advance: ₦1,500(\.00)? to pay back/);
   });
 
   it("pages through the people, keeping the filters in the address", () => {

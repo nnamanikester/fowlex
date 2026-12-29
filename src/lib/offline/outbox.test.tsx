@@ -14,6 +14,7 @@ import {
   useRequestId,
   waitingToSend,
 } from "./outbox";
+import { keptFor, newPhone } from "@/test/outbox";
 
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 const offline = () =>
@@ -36,7 +37,8 @@ const kept = (n: number, url = "/api/expenses", who = ADA): Outgoing => ({
   businessId: who.businessId,
   farm: who.farmId,
 });
-const stored = () => JSON.parse(window.localStorage.getItem("fowlex_outbox") ?? "[]") as Outgoing[];
+/** What's kept on the phone for Ada (or someone else). */
+const stored = async (who = ADA) => (await keptFor(who)).queued;
 const sentTo = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.map((c) => {
     const [url, init] = c as unknown as [string, RequestInit];
@@ -45,8 +47,7 @@ const sentTo = (fetch: ReturnType<typeof vi.fn>) =>
 const setOnline = (on: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
 
 beforeEach(() => {
-  setOutboxOwner(null);
-  window.localStorage.clear();
+  newPhone();
   setOnline(true);
   setOutboxOwner(ADA);
 });
@@ -132,9 +133,13 @@ describe("useOutbox", () => {
     });
     await act(() => flushOutbox());
     await waitFor(() => expect(result.current.queued).toEqual([]));
-    expect(result.current.failed).toEqual([{ ...kept(1), message: "B-2026-01 is closed." }]);
+    expect(result.current.failed).toEqual([
+      { ...kept(1), message: "B-2026-01 is closed.", code: "closed", status: 409 },
+    ]);
+    expect((await keptFor(ADA)).failed).toMatchObject([{ requestId: item(1).requestId, code: "closed" }]);
     act(() => result.current.dismiss(item(1).requestId));
     expect(result.current.failed).toEqual([]);
+    expect(await keptFor(ADA)).toEqual({ queued: [], failed: [] });
   });
 
   it("moves logs left in the daily log's old outbox over, then drops them as nobody's", async () => {
@@ -145,22 +150,34 @@ describe("useOutbox", () => {
     window.localStorage.setItem("fowlex_log_outbox", JSON.stringify([log]));
     window.localStorage.setItem("fowlex_log_outbox_failed", JSON.stringify([{ ...log, message: "Logged already." }]));
     const { result } = renderHook(() => useOutbox());
-    await waitFor(() => expect(window.localStorage.getItem("fowlex_log_outbox")).toBeNull());
-    expect(window.localStorage.getItem("fowlex_log_outbox_failed")).toBeNull();
-    expect(stored()).toMatchObject([{ url: "/api/logs", label }]);
+    // Nothing moves before it knows who's signed in.
+    expect(window.localStorage.getItem("fowlex_log_outbox")).not.toBeNull();
     act(() => setOutboxOwner(ADA));
-    expect(result.current.dropped).toMatchObject([{ url: "/api/logs", label }]);
+    await waitFor(() => expect(result.current.dropped).toMatchObject([{ url: "/api/logs", label }]));
+    expect(window.localStorage.getItem("fowlex_log_outbox")).toBeNull();
+    expect(window.localStorage.getItem("fowlex_log_outbox_failed")).toBeNull();
     expect(result.current.queued).toEqual([]);
     expect(result.current.failed).toEqual([]);
-    expect(stored()).toEqual([]);
+    expect(await stored()).toEqual([]);
   });
 
-  it("follows another tab's outbox, showing only the signed-in person's", async () => {
+  it("moves this person's saves from the old localStorage outbox into their store once, leaving anyone else's", async () => {
     vi.stubGlobal("fetch", offline());
-    const { result } = renderHook(() => useOutbox());
+    setOutboxOwner(null);
     window.localStorage.setItem("fowlex_outbox", JSON.stringify([kept(3), kept(4, "/api/expenses", BAYO)]));
-    await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "fowlex_outbox" })));
-    expect(result.current.queued).toEqual([kept(3)]);
+    window.localStorage.setItem("fowlex_outbox_failed", JSON.stringify([{ ...kept(5), message: "No." }]));
+    const { result } = renderHook(() => useOutbox());
+    act(() => setOutboxOwner(ADA));
+    await waitFor(() => expect(result.current.queued).toEqual([kept(3)]));
+    expect(result.current.failed).toEqual([{ ...kept(5), message: "No." }]);
+    expect(await stored()).toEqual([kept(3)]);
+    // Bayo's stays where it was, for him.
+    expect(JSON.parse(window.localStorage.getItem("fowlex_outbox")!)).toEqual([kept(4, "/api/expenses", BAYO)]);
+    expect(window.localStorage.getItem("fowlex_outbox_failed")).toBeNull();
+    // Read again (another visit): nothing is moved twice.
+    act(() => setOutboxOwner(null));
+    act(() => setOutboxOwner(ADA));
+    await waitFor(() => expect(result.current.queued).toEqual([kept(3)]));
   });
 
   it("gives each form its own id, and a new one on demand", () => {
@@ -180,7 +197,7 @@ describe("whose saves these are", () => {
     vi.stubGlobal("fetch", fetch);
     const { result } = renderHook(() => useOutbox());
     await act(() => sendOrKeep("/api/expenses", { amountKobo: 100 }, { requestId: "req-ada-0001", label: "Diesel" }));
-    expect(stored()).toMatchObject([{ accountId: "acc-ada", businessId: "biz-1", farm: "farm-1" }]);
+    expect(await stored()).toMatchObject([{ accountId: "acc-ada", businessId: "biz-1", farm: "farm-1" }]);
     expect(waitingToSend()).toBe(1);
     act(() => setOutboxOwner(null));
     expect(result.current.queued).toEqual([]);
@@ -194,12 +211,14 @@ describe("whose saves these are", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(result.current.queued).toEqual([]);
     expect(waitingToSend()).toBe(0);
-    expect(stored()).toHaveLength(1);
+    expect(await stored()).toHaveLength(1);
+    expect(await stored(BAYO)).toEqual([]);
 
     // Ada signs back in: hers goes, saying who saved it and where, under its own request id.
     act(() => setOutboxOwner(null));
     await act(async () => setOutboxOwner(ADA));
-    await waitFor(() => expect(stored()).toEqual([]));
+    await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    expect(await stored()).toEqual([]);
     expect(sentTo(fetch)).toEqual([
       {
         url: "/api/expenses",
@@ -208,6 +227,7 @@ describe("whose saves these are", () => {
           "x-fowlex-farm": "farm-1",
           "x-fowlex-saved-by": "acc-ada",
           "x-fowlex-saved-in": "biz-1",
+          "x-fowlex-request": "req-ada-0001",
         },
         body: { amountKobo: 100, requestId: "req-ada-0001" },
       },
@@ -246,11 +266,12 @@ describe("whose saves these are", () => {
     act(() => result.current.enqueue(item(1)));
     await act(() => flushOutbox());
     expect(fetch).not.toHaveBeenCalled();
-    expect(stored()[0].accountId).toBeUndefined();
+    expect(JSON.parse(window.localStorage.getItem("fowlex_outbox")!)[0].accountId).toBeUndefined();
     expect(result.current.queued).toEqual([]);
     act(() => setOutboxOwner(ADA));
-    expect(result.current.queued).toEqual([kept(1)]);
+    await waitFor(() => expect(result.current.queued).toEqual([kept(1)]));
     expect(result.current.dropped).toEqual([]);
+    expect(await stored()).toEqual([kept(1)]);
   });
 
   it("drops saves from before it kept whose they were, and says which, once", async () => {
@@ -260,10 +281,10 @@ describe("whose saves these are", () => {
     window.localStorage.setItem("fowlex_outbox_failed", JSON.stringify([{ ...item(3), message: "No." }]));
     const { result } = renderHook(() => useOutbox());
     act(() => setOutboxOwner(ADA));
-    expect(result.current.dropped).toEqual([item(1)]);
+    await waitFor(() => expect(result.current.dropped).toEqual([item(1)]));
     expect(result.current.queued).toEqual([kept(2)]);
     expect(result.current.failed).toEqual([]);
-    expect(stored()).toEqual([kept(2)]);
+    expect(await stored()).toEqual([kept(2)]);
     act(() => forgetDropped());
     expect(result.current.dropped).toEqual([]);
   });
@@ -300,12 +321,12 @@ describe("whose saves these are", () => {
     expect(result.current.failed).toEqual([]);
   });
 
-  it("follows the layout's word on who's signed in, while it shows", () => {
+  it("follows the layout's word on who's signed in, while it shows", async () => {
     setOutboxOwner(null);
     window.localStorage.setItem("fowlex_outbox", JSON.stringify([kept(1)]));
     setOnline(false);
     const { unmount } = render(<OutboxOwnerIs {...ADA} />);
-    expect(waitingToSend()).toBe(1);
+    await waitFor(() => expect(waitingToSend()).toBe(1));
     unmount();
     expect(waitingToSend()).toBe(0);
   });

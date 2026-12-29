@@ -17,10 +17,14 @@ import { Field } from "@/components/auth";
 import { BankAccountField, type BankState } from "@/components/bank-account-field";
 import { HelpLink } from "@/components/help/help-link";
 import { Input, Textarea } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
 import { ADD_STEPS, type AddStep, addSentence, USUAL_JOBS } from "@/lib/people/flow";
 import { type EmployeeInput, PAY_TYPES, type PayType, PER, validateEmployee } from "@/lib/people/rules";
 import { type BankAccount, formatPhone, normalisePhone } from "@/lib/suppliers/rules";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
+import type { EmployeeView } from "@/lib/people/service";
 import { cn } from "@/lib/utils";
 
 const PAID: Record<PayType, string> = { monthly: "A month", daily: "A day", "per-batch": "A batch" };
@@ -60,16 +64,26 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 export function AddPersonFlow({
   batches,
   today,
+  prefill = {},
+  quick = false,
   onClose,
   onSaved,
 }: {
   batches: { id: string; code: string }[];
   today: string;
+  /** Added from a pick step: the name typed there, not asked again. */
+  prefill?: Prefill;
+  /** Added in the middle of something else: their name, job and pay; the phone is "More detail". */
+  quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string, id?: string) => void;
+  /** `id` to open their page; `person` the one saved, or kept on the phone with no signal (`queued`). */
+  onSaved: (message: string, id?: string, person?: EmployeeView & Queued) => void;
 }) {
+  // One id and one request for this person: sent again (back online, a second tap), they're one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const [v, setV] = React.useState<EmployeeInput>({
-    name: "",
+    name: typeof prefill.name === "string" ? prefill.name : "",
     job: "",
     phone: "",
     email: "",
@@ -92,7 +106,10 @@ export function AddPersonFlow({
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
 
-  const flow = useFlow(ADD_STEPS);
+  // A name typed in a pick step isn't asked again; Back goes to where it was typed.
+  const [askName, setAskName] = React.useState(() => !v.name.trim());
+  const order = ADD_STEPS.filter((s) => (s !== "name" || askName) && (s !== "phone" || !quick));
+  const flow = useFlow(order);
   const go = (step: AddStep) => {
     setTried(false);
     setFailure(null);
@@ -119,7 +136,7 @@ export function AddPersonFlow({
   const next = () => {
     setTried(true);
     if (blocker[flow.at]) return;
-    go(ADD_STEPS[flow.index + 1]);
+    go(order[flow.index + 1]);
   };
 
   const save = async () => {
@@ -130,15 +147,42 @@ export function AddPersonFlow({
       setDetail(true);
       return;
     }
+    // A bank account is checked with the bank: that needs a signal, so it waits for their page.
+    if (v.bank && typeof navigator !== "undefined" && navigator.onLine === false) {
+      setFailure({
+        status: 0,
+        code: "network",
+        message:
+          "A bank account is checked with the bank, so it needs a signal. Save without it and add it on their page later.",
+      });
+      setDetail(true);
+      return;
+    }
     setBusy(true);
     try {
-      const saved = await apiRequest<{ id?: string }>("/api/employees", "POST", v);
-      onSaved(`${name} added.`, saved?.id);
+      // With no signal they're kept on the phone under the id made here, so whatever asked for them
+      // can use them now and be kept after (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<EmployeeView>(
+        "/api/employees",
+        { ...v, id },
+        { requestId, label: `New person: ${name}`, adds: { kind: "person", name } },
+      );
+      if (sent.queued) {
+        const kept = { ...v, id, version: 0, status: "active", leftOn: null, bank: null, queued: requestId };
+        return onSaved(
+          `${name} is saved on this phone. They're sent when the signal is back.`,
+          undefined,
+          kept as unknown as EmployeeView & Queued,
+        );
+      }
+      onSaved(`${name} added.`, sent.result.id, sent.result);
     } catch (e) {
       const problem = asProblem(e);
       // A field asked on its own screen goes back there; the others open "More detail".
       const step = problem.field ? ASKED[problem.field as keyof EmployeeInput] : undefined;
-      if (step) go(step);
+      if (step === "name") setAskName(true);
+      if (step === "phone" && quick) setDetail(true);
+      else if (step) go(step);
       else if (problem.field) setDetail(true);
       setFailure(problem);
     } finally {
@@ -181,9 +225,9 @@ export function AddPersonFlow({
       help={<HelpLink screen="sheet:add-person" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
-      count={ADD_STEPS.length}
+      count={order.length}
       step={flow.at}
-      order={ADD_STEPS}
+      order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
     >
       {flow.at === "name" && (

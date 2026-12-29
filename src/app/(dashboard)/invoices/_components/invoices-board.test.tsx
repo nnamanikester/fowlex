@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type InvoicePage, InvoicesBoard } from "./invoices-board";
-import type { InvoiceAnalytics } from "@/lib/invoices/analytics";
 import type { InvoiceView } from "@/lib/invoices/service";
+import { enqueue, setOutboxOwner } from "@/lib/offline/outbox";
 import { WorkspaceProvider } from "@/lib/workspace";
+import { newPhone } from "@/test/outbox";
 
 const replace = vi.fn();
 const query = { params: "view=list" };
@@ -77,7 +78,6 @@ function board(props: Partial<React.ComponentProps<typeof InvoicesBoard>> = {}) 
       batches={[]}
     >
       <InvoicesBoard
-        data={{} as InvoiceAnalytics}
         invoices={page([invoice(1), invoice(2)])}
         anyInvoices
         filters={{}}
@@ -90,7 +90,6 @@ function board(props: Partial<React.ComponentProps<typeof InvoicesBoard>> = {}) 
         canWrite
         canPay
         simulated={false}
-        owing={null}
         {...props}
       />
     </WorkspaceProvider>,
@@ -110,6 +109,31 @@ afterEach(() => {
 });
 
 const rows = () => [...screen.getByRole("table").querySelectorAll("tbody tr")].map((r) => r.textContent ?? "");
+
+describe("a payment recorded with no signal", () => {
+  it("shows at once on its invoice and in the totals, as on this phone", async () => {
+    newPhone({ indexedDB: false });
+    setOutboxOwner({ accountId: "a1", businessId: "b1", farmId: "f1" });
+    board();
+    act(() =>
+      enqueue({
+        requestId: "pay-0001-abcd",
+        url: "/api/invoices/i1/payments",
+        body: { amountKobo: 100_000, method: "cash" },
+        label: "₦1,000 paid on INV-2026-0001",
+        savedAt: "2026-12-02T09:00:00Z",
+      }),
+    );
+    const paid = rows().find((r) => r.includes("INV-2026-0001"))!;
+    expect(paid).toContain("Paid · On this phone");
+    const other = rows().find((r) => r.includes("INV-2026-0002"))!;
+    expect(other).not.toContain("On this phone");
+    const foot = screen.getByRole("table").querySelector("tfoot")!;
+    // To pay ₦90,000 less the ₦1,000 waiting; paid ₦30,000 and it.
+    expect(foot.textContent).toContain("₦89,000.00");
+    setOutboxOwner(null);
+  });
+});
 
 describe("the invoices list, a page at a time", () => {
   it("shows the page the server sent, with the totals of every invoice that matches", () => {
@@ -172,6 +196,16 @@ describe("the invoices list, a page at a time", () => {
     board({ openInvoice: invoice(77, { customerName: "Bisi" }) });
     const sheet = screen.getByRole("dialog");
     expect(within(sheet).getByText("INV-2026-0077 · Bisi")).toBeTruthy();
+  });
+
+  it("shows the list at once and opens the invoice the address names when it lands (17.7)", async () => {
+    let settle!: (v: ReturnType<typeof invoice>) => void;
+    const opening = new Promise<ReturnType<typeof invoice>>((resolve) => (settle = resolve));
+    board({ openInvoice: opening });
+    expect(screen.getByRole("row", { name: "Open INV-2026-0002, The Grill" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => settle(invoice(77, { customerName: "Bisi" })));
+    expect(within(screen.getByRole("dialog")).getByText("INV-2026-0077 · Bisi")).toBeTruthy();
   });
 
   it("opens a row's invoice", () => {

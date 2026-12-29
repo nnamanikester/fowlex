@@ -13,3 +13,6 @@ export const dayWords = (day: string, today: string) => {
 
 /** A code that never breaks across lines: "INV‑2026‑0006", its hyphens non-breaking. */
 export const unbroken = (code: string) => code.replace(/-/g, "‑");
+
+/** Kept on the phone with no signal, said plainly, never as if it had landed: "4 eggs set: saved on this phone. …" */
+export const savedOnPhone = (what: string) => `${what}: saved on this phone. It sends by itself when you're online.`;

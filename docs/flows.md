@@ -47,6 +47,97 @@ daily log. This page says how they work and how bulk purchases are shared. Phase
 - Words: `naira()`, `dayWords()` and `unbroken()` (`src/lib/flows/words.ts`): "₦10,000", "20 Dec",
   and a code such as INV‑2026‑0006 with non-breaking hyphens, so it never splits across lines.
 
+## Add it where you need it (19.1)
+
+A flow that picks a customer or a supplier can add one without leaving it.
+
+- **"Add" is the last answer of the pick** (`PickStep`'s `add={{ kind: "customer", onAdded }}`): "Add
+  “Mama Ngozi” as a new customer" with a name typed in the search, "Add a new customer" without (and
+  the only answer when none are saved). It isn't offered when what's typed is already on the list,
+  or to a role that can't save one.
+- **It runs inside the same sheet**, as nested steps, never a second sheet on top. `FlowSheet` is the
+  frame: the flow that asked stays mounted underneath, hidden, so its answers and the words typed in
+  its search are there when the add is done or left. The add's own progress shows under "Adding a
+  customer", its bar takes the footer, and Back from its first question returns to the pick.
+- **It asks only what's needed.** A name typed in the search isn't asked again: adding "Mama Ngozi"
+  is one screen, her phone and the sentence.
+- **Done, the new record is chosen** and the flow goes on at its next question (`useAdded` keeps it
+  in the flow's list until the page's own list comes back); the page is refreshed so every list
+  shows it.
+- **No signal:** see "Added offline, used offline" below.
+- **The flow host** (`src/components/flow/host.tsx`, in the dashboard shell) holds the add flows by
+  kind (`ADD_FLOWS`: customer and supplier so far) and the permission that saves each.
+  `useFlows().open(kind, { prefill, onDone })` opens one on its own from any screen and hands the new
+  record back. A new kind is its record in `AddRecords` (`frame.tsx`), its flow taking
+  `AddFlowProps`, and its entry in `ADD_FLOWS`.
+- Wired so far: customers in Write a contract, New order and Sell now (someone walking in stays the
+  first answer; "Who is buying?" is now asked whenever a customer can be added), and suppliers in
+  Spend money, Record the purchase and Equipment bought. Billing a customer isn't: it lists only
+  customers with delivered orders to bill, which a new one can't have.
+- **Items, houses, people and batches (19.2).** Each asks the fewest questions:
+  - an item (`inventory.write`): its name and its kind (the unit follows). In Spend money's "What did you buy?" it replaces the full form's "Something not in
+    the store yet", which stays for a role that can't add items.
+  - a house (`settings.manage`): its name and how many birds it holds (`AddHouseFlow quick`; how
+    they're kept is the farm's usual). In "Which house?" of Chicks go in and Book chicks, which with
+    no houses now adds the first instead of stopping.
+  - a person (`people.write`): their name, job and pay (the pay is what an advance comes back out
+    of, so it can't wait); the phone is left for their page. In Give an advance, now also on People,
+    where it first asks who.
+  - a batch (`batch.write`): Book chicks, or Chicks go in with `prefill: { mode: "place" }`, loaded
+    from `/api/batches/chicks` (`chicksOptions`). The daily log with no birds offers Chicks go in.
+  - One add at a time: an add's own picks don't offer to add again (a house inside a batch added
+    inside something else would lose the batch). A batch opened on its own from the host can add
+    its house.
+  - Not wired, on purpose: a batch in the log, health, usage and sale pickers (those need birds
+    already in a house), items in health (a drug not stocked is "Not in the store"), and people in a
+    pay run (its lines are worked out from who works here when it's made).
+
+## Open any flow from anywhere (19.3)
+
+Recording an expense, writing an invoice and writing a contract open over the page you're on
+(`useFlows().open`), start from what that place knows, and leave you there when done, the page
+fetched again so the new record shows.
+
+- Registered in `ADD_FLOWS`: `expense` (`expense.write`), `invoice` (`invoice.write`), `contract`
+  (`contract.write`). Each loads what its own page would have given it from `/api/flows/[kind]`
+  (`src/lib/flows/options.ts`) and shows a quiet loading sheet meanwhile.
+- Where: a customer's page (**Write an invoice**, **Write a contract**: the customer chosen); a
+  batch's Costs (**Record an expense**: `defaults.batchId`, so More detail shows the batch); Today's
+  "Needs you" (stock running low opens Spend money for stock, the item chosen when there's one and
+  one farm: `Need.open`, `NeedRow`); and the command menu (**Record an expense**, with the batch in
+  view; **Write an invoice**; **Write a contract**), each only for a role that may.
+- An expense paid now through Paystack goes on to its pay step before closing (`useSpending`'s
+  `onRecorded`); the full form and equipment, when the flow hands over, open in the same place.
+- Outside the shell's host (tests, a page that isn't in it) each button opens its flow as before.
+
+## Added offline, used offline (19.4)
+
+A customer, supplier, item, house or person added with no signal is kept on the phone, and whatever
+uses it is kept after it; both land in order when the signal is back.
+
+- **Ids made on the phone.** The add flow makes the record's id on the device (`newObjectId`,
+  `src/lib/offline/object-id.ts`) and sends it as `id`. The server takes it as the `_id` when it's a
+  valid ObjectId nobody has (`clientId`, `src/lib/offline/client-id.ts`): sent again, it's the same
+  record; a bad id is 400 `invalid_id`; one another record has (another business's too) is 409
+  `id_taken`, and the tenant guard never shows that record. Customers, suppliers, items, houses,
+  people, contracts and advances take one (19.4b for items, houses, people and advances).
+- **In order.** The add saves through the outbox (`sendOrKeep`, with `adds`); the record handed back
+  carries `queued` (its request id). What uses it (a contract, an order, a sale, spending, a
+  purchase, equipment, spending on a new item, chicks into a new house, an advance for someone
+  new) saves with `after: [{ requestId, field }]` (a path for a field inside a list: `lines.0.itemId`): kept on the phone while the add is
+  there, even with a signal, and sent after it. The outbox sends oldest first and skips anything
+  whose `after` is still on the phone (waiting, or refused).
+- **Refused.** An add the server refuses (a name already taken) stays under **Not sent**, saying
+  plainly why and what's waiting: "Mama Ngozi wasn't saved: there's already a customer called Mama
+  Ngozi. The contract for Mama Ngozi is waiting." The reason is worded from the refusal's code
+  (`refusalReason`, `src/components/shell/stuck-add.tsx`), never the server's own sentence. **Change the name** sends it again with the same id, ahead of
+  what waits (`retry`); **Use the customer already there** puts that one's id into what waits and
+  sends it (`sendWithInstead`).
+- **Money stays online.** Paystack, codes, PINs and a person's bank account (checked with the
+  bank) still need a signal: a sale to a buyer added
+  offline can't be paid by transfer until they're in, and a supplier added offline has no checked
+  bank account to pay. A contract's signed copy needs a signal to go up.
+
 `src/components/flow/flows.test.ts` lists every screen in the business app that takes data in (a
 sheet or a form that sends it). Each is a flow (it uses the kit) or is named there with why not yet.
 The list only shrinks; one that becomes a flow must come off it.
@@ -58,7 +149,7 @@ The list only shrinks; one that becomes a flow must come off it.
   farm logs one every day, vaccines due), then the check and Save. Medicine, other things the farm
   logs every day, a weight and a note are asked when something happened, or from "More detail" on
   the check. What's counted in the store isn't asked ([stock-and-counting.md](stock-and-counting.md)).
-  Offline saving is unchanged.
+  It saves through the outbox; offline it's kept on the phone ([offline.md](offline.md), "The daily log").
 - **Record the purchase** (the "Used but never bought" warning, `record-purchase.tsx`): first "Did
   you already record what you spent on this?"
   - Yes: choose the expense (the farm's own or shared, last 90 days, "₦10,000 · Drugs and vaccines ·
@@ -146,7 +237,7 @@ The list only shrinks; one that becomes a flow must come off it.
   - **Add someone**: their name, their job (a tap for Farm hand, Supervisor, Security, Driver or
     Cleaner, or typed; may be skipped), their pay (the amount, and a month, a day or a batch, with the
     batches a per-batch worker looks after on the same screen), their phone (or "No phone, next"),
-    then the sentence ("Add Ade Bello, a farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
+    then the sentence ("Add Ade Bello as farm hand, on ₦60,000 a month. Phone 0803 123 4567.") and
     "Add Ade". "More detail": the bank account for their pay, email, the day they started (today
     unless changed), address, next of kin and notes. Changing someone later, marking them as left and
     giving them a login stay on the person's page (`employee-sheet.tsx`).

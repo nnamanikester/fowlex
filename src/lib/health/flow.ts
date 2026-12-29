@@ -1,7 +1,7 @@
 // Safe for the browser: the order and the words of the health flows (docs/flows.md, Phase 15.4).
 import { addDays } from "@/lib/dates";
 import { dayWords, naira } from "@/lib/flows/words";
-import { type HealthKind, type ScheduleItem } from "./rules";
+import { type HealthKind, meatFrom, type ScheduleItem } from "./rules";
 
 export type HealthStep =
   "kind" | "dose" | "given" | "day" | "item" | "name" | "count" | "cost" | "paid" | "withdrawal" | "note" | "confirm";
@@ -86,8 +86,8 @@ export const vaccineName = (dose: Pick<ScheduleItem, "vaccine">) =>
  * can't (`withdrawalEnds`); meat can go the day after.
  */
 export function meatWords(date: string, withdrawalDays: number, today: string) {
-  if (!(withdrawalDays > 0)) return null;
-  const from = addDays(date, withdrawalDays + 1);
+  const from = meatFrom({ date, withdrawalDays });
+  if (!from) return null;
   return `No birds sold for meat for ${withdrawalDays} ${withdrawalDays === 1 ? "day" : "days"}: they can go for meat from ${dayWords(from, today)}.`;
 }
 

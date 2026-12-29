@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { WaitingRecords } from "@/components/offline/waiting-records";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarClock, ChevronRight, FileSignature, Gauge, Plus, Truck } from "lucide-react";
@@ -26,6 +27,7 @@ import type { TemplateView, UsualTerms } from "@/lib/contracts/service";
 import { formatRange } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { useAnalyticsView } from "@/components/analytics/use-analytics-view";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
@@ -72,7 +74,7 @@ export function ContractsBoard({
   const router = useRouter();
   const [writing, setWriting] = React.useState(false);
   const write = canWrite ? (
-    <Button size="sm" onClick={() => setWriting(true)} disabled={!customers.length} reason="Add a customer first.">
+    <Button size="sm" onClick={() => setWriting(true)}>
       <Plus /> Write a contract
     </Button>
   ) : undefined;
@@ -89,6 +91,8 @@ export function ContractsBoard({
         <PeriodPicker period={period} />
       </div>
 
+      {/* Contracts written on this phone with no signal: numbered when they send. */}
+      {view !== "analytics" && <WaitingRecords url="/api/contracts" noun="Contract" />}
       {count === 0 ? (
         <Panel>
           <EmptyState
@@ -114,7 +118,7 @@ export function ContractsBoard({
           onSaved={(message) => {
             setWriting(false);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}

@@ -12,7 +12,9 @@ import { Select } from "@/components/ui/select";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { DecimalInput } from "@/components/ui/decimal-input";
-import { type AuthError, apiRequest } from "@/lib/auth/client";
+import { type AuthError } from "@/lib/auth/client";
+import { savedOnPhone } from "@/lib/flows/words";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import type { ItemView } from "@/lib/inventory/items";
 import {
   type Category,
@@ -54,8 +56,17 @@ export function ItemSheet({
   const [failure, setFailure] = React.useState<AuthError | null>(null);
   const [deleting, setDeleting] = React.useState(false);
 
+  const [requestId, renew] = useRequestId();
+  // A change from the version it was opened at, kept on the phone with no signal (true when kept).
   const save = async (values: ItemInput & { archived?: boolean }) => {
-    await apiRequest(`/api/inventory/items/${current.id}`, "PATCH", { ...values, version: current.version });
+    const sent = await sendOrKeep(`/api/inventory/items/${current.id}`, values, {
+      requestId,
+      label: `${values.name.trim() || current.name} changed`,
+      method: "PATCH",
+      version: current.version,
+    });
+    renew();
+    return sent.queued;
   };
 
   const form = useFormik<ItemInput>({
@@ -72,8 +83,8 @@ export function ItemSheet({
     onSubmit: async (values, helpers) => {
       setFailure(null);
       try {
-        await save(values);
-        onSaved(`${values.name.trim()} saved.`);
+        const kept = await save(values);
+        onSaved(kept ? savedOnPhone(`${values.name.trim()} changed`) : `${values.name.trim()} saved.`);
       } catch (e) {
         const error = e as AuthError;
         if (error.field) helpers.setFieldError(error.field, error.message);
@@ -111,8 +122,9 @@ export function ItemSheet({
                 variant="ghost"
                 onClick={async () => {
                   try {
-                    await save({ ...v, archived: !current.archived });
-                    onSaved(current.archived ? `${current.name} is back in use.` : `${current.name} archived.`);
+                    const kept = await save({ ...v, archived: !current.archived });
+                    const what = current.archived ? `${current.name} back in use` : `${current.name} archived`;
+                    onSaved(kept ? savedOnPhone(what) : `${what}.`.replace(" back in use.", " is back in use."));
                   } catch (e) {
                     setFailure(e as AuthError);
                   }
@@ -264,8 +276,12 @@ export function ItemSheet({
         description="It leaves your inventory. An item with stock history can't be deleted; archive it instead."
         confirmLabel="Delete item"
         onConfirm={async () => {
-          await apiRequest(`/api/inventory/items/${current.id}`, "DELETE");
-          onSaved(`${current.name} deleted.`);
+          const sent = await sendOrKeep(
+            `/api/inventory/items/${current.id}`,
+            {},
+            { requestId: `${requestId}-del`, label: `${current.name} deleted`, method: "DELETE" },
+          );
+          onSaved(sent.queued ? savedOnPhone(`${current.name} deleted`) : `${current.name} deleted.`);
         }}
       />
     </>

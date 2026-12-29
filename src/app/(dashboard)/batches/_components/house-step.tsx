@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { PickStep } from "@/components/flow";
+import { type PickAdd, PickStep } from "@/components/flow";
 import { Button } from "@/components/ui/button";
 
 export type HouseChoice = {
@@ -21,10 +21,13 @@ export function HouseStep({
   houses,
   value,
   onPick,
+  add,
 }: {
   houses: HouseChoice[];
   value: string | null;
   onPick: (id: string) => void;
+  /** A new house, added from here (where the flow host offers it). */
+  add?: PickAdd<"house">;
 }) {
   const empty = houses.filter((h) => h.birds === 0);
   const inUse = houses.filter((h) => h.birds > 0);
@@ -33,7 +36,7 @@ export function HouseStep({
   const shown = all ? [...empty, ...inUse] : empty;
   return (
     <div className="space-y-3">
-      {!empty.length && (
+      {!empty.length && inUse.length > 0 && (
         <p className="rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-base text-fg">
           Every house has birds in it now. Choose one only if the new chicks can share it.
         </p>
@@ -42,6 +45,7 @@ export function HouseStep({
         label="Search houses"
         value={value}
         onPick={onPick}
+        add={add}
         options={shown.map((h) => ({
           id: h.id,
           title: h.name,

@@ -12,13 +12,18 @@ import {
   MoreDetail,
   nextAction,
   type Option,
+  PickStep,
   Question,
+  useAdded,
   useFlow,
 } from "@/components/flow";
 import { Field } from "@/components/auth";
 import { HelpLink } from "@/components/help/help-link";
 import { Input } from "@/components/ui/input";
-import { type AuthError, apiRequest, asProblem } from "@/lib/auth/client";
+import { type AuthError, asProblem } from "@/lib/auth/client";
+import type { Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { naira } from "@/lib/flows/words";
 import {
   type AdvanceInput,
@@ -31,6 +36,11 @@ import type { AdvanceView } from "@/lib/people/advances";
 import { ADVANCE_STEPS, type AdvanceStep, advanceSentence, backWords, SPREADS, spreadWords } from "@/lib/people/flow";
 import type { EmployeeView } from "@/lib/people/service";
 import { maskAccount } from "@/lib/suppliers/rules";
+
+type Step = AdvanceStep | "who";
+const NO_ONE: EmployeeView[] = [];
+/** No one chosen yet: only the first question shows. */
+const NOBODY = { id: "", name: "", bank: null } as unknown as EmployeeView;
 
 /** How the last advance was handed over, kept on this phone to choose it next time. */
 const METHOD_KEY = "fowlex.advance.method";
@@ -59,28 +69,42 @@ const ASKED: Partial<Record<keyof AdvanceInput, AdvanceStep>> = {
 /**
  * Money given ahead of pay, one question a screen (docs/flows.md): how much, how they got it,
  * over how many months it comes back, and from which month's pay; then the sentence. Who is the
- * person whose page it's on. The day (today unless changed) and what it was for are "More
+ * person whose page it's on; opened from People, it's asked first, and someone new can be added
+ * there and given it at once. The day (today unless changed) and what it was for are "More
  * detail". Sending it through Paystack (offered only with a checked bank account, online payments
  * and the right to pay) saves it and goes on to the wallet's pay step, as before.
  */
 export function AdvanceFlow({
-  employee,
+  employee: fixed,
+  people = NO_ONE,
   today,
   canSend,
   onClose,
   onSaved,
 }: {
-  employee: EmployeeView;
+  /** The person whose page it's on: who isn't asked. */
+  employee?: EmployeeView;
+  /** Opened from People: the people to choose from. */
+  people?: EmployeeView[];
   today: string;
   /** Paystack from the wallet can be offered (online payments, and allowed to pay). */
   canSend: boolean;
   onClose: () => void;
-  onSaved: (advance: AdvanceView) => void;
+  /** The advance, or with no signal the one kept on the phone (`queued`). */
+  onSaved: (advance: AdvanceView & Queued) => void;
 }) {
   const thisMonth = today.slice(0, 7);
-  const first = employee.name.split(" ")[0];
+  // Someone added from "Who is it for?" is chosen at once.
+  // One id and one request for this advance: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
+  const [all, keepPerson] = useAdded(people);
+  const [personId, setPersonId] = React.useState<string | null>(fixed?.id ?? null);
+  const employee = fixed ?? all.find((p) => p.id === personId) ?? NOBODY;
+  const first = employee.name.split(" ")[0] || "their";
+  const order: Step[] = [...(fixed ? [] : (["who"] as const)), ...ADVANCE_STEPS];
   const [v, setV] = React.useState<AdvanceInput>({
-    employeeId: employee.id,
+    employeeId: fixed?.id ?? "",
     date: today,
     amountKobo: Number.NaN,
     months: 1,
@@ -101,8 +125,8 @@ export function AdvanceFlow({
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState<AuthError | null>(null);
 
-  const flow = useFlow(ADVANCE_STEPS);
-  const go = (step: AdvanceStep) => {
+  const flow = useFlow(order);
+  const go = (step: Step) => {
     setTried(false);
     setFailure(null);
     flow.go(step);
@@ -120,7 +144,7 @@ export function AdvanceFlow({
   const next = () => {
     setTried(true);
     if (flow.at === "amount" && errors.amountKobo) return;
-    go(ADVANCE_STEPS[flow.index + 1]);
+    go(order[flow.index + 1]);
   };
 
   const save = async () => {
@@ -131,11 +155,35 @@ export function AdvanceFlow({
     if (wrong) return setDetail(true);
     const asked = (Object.keys(errors) as (keyof AdvanceInput)[]).map((f) => ASKED[f]).find(Boolean);
     if (asked) return go(asked);
+    // Money moves only with a signal, to someone on Fowlex: Paystack waits for both.
+    const waitingFor = queuedOf(employee);
+    if (paidBy === "paystack" && (waitingFor || navigator.onLine === false)) {
+      setFailure({
+        status: 0,
+        code: "waiting",
+        message: "Sending it with Paystack needs a signal. Record it as cash or a transfer now.",
+      });
+      return go("how");
+    }
     setBusy(true);
     try {
-      const advance = await apiRequest<AdvanceView>("/api/advances", "POST", { ...v, reason: v.reason.trim(), paidBy });
+      // With no signal, or for someone added here who's still on the phone, it's kept after them
+      // and sent when they're in (docs/flows.md, "Added offline, used offline").
+      const sent = await sendOrKeep<AdvanceView>(
+        "/api/advances",
+        { ...v, id, reason: v.reason.trim(), paidBy },
+        {
+          requestId,
+          label: `Advance of ${naira(amount)} to ${employee.name}`,
+          after: [waitingFor && { requestId: waitingFor, field: "employeeId" }],
+        },
+      );
       if (paidBy !== "paystack") keep(paidBy);
-      onSaved(advance);
+      onSaved(
+        sent.queued
+          ? ({ ...v, id, amountKobo: amount, expense: null, queued: requestId } as unknown as AdvanceView & Queued)
+          : sent.result,
+      );
     } catch (e) {
       const problem = asProblem(e);
       const step =
@@ -200,11 +248,37 @@ export function AdvanceFlow({
       help={<HelpLink screen="sheet:advance" />}
       onClose={() => !busy && onClose()}
       index={flow.index}
-      count={ADVANCE_STEPS.length}
+      count={order.length}
       step={flow.at}
-      order={ADVANCE_STEPS}
+      order={order}
       bar={<FlowBar onBack={back} primary={primary} problem={problem} busy={busy} />}
     >
+      {flow.at === "who" && (
+        <Question title="Who is the advance for?">
+          <PickStep
+            label="Search people"
+            value={personId}
+            options={all
+              .filter((p) => p.status !== "left")
+              .map((p) => ({ id: p.id, title: p.name, detail: p.job || undefined }))}
+            onPick={(id) => {
+              setPersonId(id);
+              set("employeeId", id);
+              go("amount");
+            }}
+            add={{
+              kind: "person",
+              onAdded: (p) => {
+                keepPerson(p);
+                setPersonId(p.id);
+                set("employeeId", p.id);
+                go("amount");
+              },
+            }}
+          />
+        </Question>
+      )}
+
       {flow.at === "amount" && (
         <Question title={`How much is ${first}'s advance?`} hint="It comes back out of their pay.">
           <AmountStep

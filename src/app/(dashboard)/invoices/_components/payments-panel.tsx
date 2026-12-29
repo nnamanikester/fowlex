@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ServerPager } from "@/components/tables/server-pager";
 import { apiRequest } from "@/lib/auth/client";
+import { queuedOf, sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 import { formatRange } from "@/lib/dates";
 import { dayWords, naira } from "@/lib/flows/words";
 import type { InvoiceView } from "@/lib/invoices/service";
@@ -120,8 +121,20 @@ export function PaymentsList({
         description={`Only for one recorded by mistake: ${invoice.number} owes it again. It stays in the audit log.`}
         confirmLabel="Remove payment"
         onConfirm={async () => {
-          await apiRequest(`/api/payments/${removing!.id}`, "DELETE");
-          onChanged(`The ${formatNaira(removing!.amountKobo)} payment is removed: ${invoice.number} owes it again.`);
+          const sent = await sendOrKeep(
+            `/api/payments/${removing!.id}`,
+            {},
+            {
+              requestId: crypto.randomUUID(),
+              label: `Remove a ${formatNaira(removing!.amountKobo)} payment`,
+              method: "DELETE",
+            },
+          );
+          onChanged(
+            sent.queued
+              ? `Removing the ${formatNaira(removing!.amountKobo)} payment is saved on this phone. It sends when you're online.`
+              : `The ${formatNaira(removing!.amountKobo)} payment is removed: ${invoice.number} owes it again.`,
+          );
         }}
       />
     </section>
@@ -169,6 +182,7 @@ export function PaymentFlow({
   const order: Step[] = part ? ["how", "amount", "confirm"] : ["how", "confirm"];
   const flow = useFlow(order);
   const action = useAction();
+  const [requestId] = useRequestId();
 
   const paid = part ? (amount ?? 0) : owed;
   const after = owed - paid;
@@ -193,23 +207,30 @@ export function PaymentFlow({
   const save = () =>
     void action.run(
       () =>
-        apiRequest<PaymentView>(`/api/invoices/${invoice.id}/payments`, "POST", {
-          amountKobo: paid,
-          method,
-          date,
-          reference: reference.trim(),
-        }),
+        sendOrKeep<PaymentView>(
+          `/api/invoices/${invoice.id}/payments`,
+          { amountKobo: paid, method, date, reference: reference.trim() },
+          {
+            requestId,
+            label: `${naira(paid)} paid on ${invoice.number}`,
+            // An invoice made on this phone goes first; the payment waits behind it.
+            after: [queuedOf(invoice) && { requestId: queuedOf(invoice)!, field: "invoiceId" }],
+          },
+        ),
       {
-        onSuccess: (p) => {
+        onSuccess: (sent) => {
           try {
             window.localStorage.setItem(HOW, method!);
           } catch {
             // Not kept: chosen again next time.
           }
+          // The receipt is emailed once it lands, never from the phone.
           onSaved(
-            after === 0
-              ? `${naira(p.amountKobo)} recorded: ${invoice.number} is paid in full.`
-              : `${naira(p.amountKobo)} recorded: ${naira(after)} left on ${invoice.number}.`,
+            sent.queued
+              ? `${naira(paid)} paid on ${invoice.number}: saved on this phone. It sends by itself when you're online.`
+              : after === 0
+                ? `${naira(sent.result.amountKobo)} recorded: ${invoice.number} is paid in full.`
+                : `${naira(sent.result.amountKobo)} recorded: ${naira(after)} left on ${invoice.number}.`,
           );
         },
       },

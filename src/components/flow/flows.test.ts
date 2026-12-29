@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -33,8 +33,6 @@ const STILL_FORMS: Record<string, string> = {
     "Fixing equipment already recorded, or deleting it: the full form stays for putting things right. New equipment and sold or scrapped are flows (equipment-flow.tsx, dispose-flow.tsx).",
   "app/(dashboard)/invoices/_components/invoice-sheet.tsx":
     "An invoice already made: sending it, paying it (the payment flow), voiding it, and a draft's discount, due day and note before it's sent. Making one is the flow (invoice-flow.tsx).",
-  "app/(dashboard)/log/_components/log-form.tsx":
-    "The daily log's full form, a link away to change a day already logged or log more detail than the flow asks.",
   "app/(dashboard)/people/_components/employee-sheet.tsx":
     "Changing someone already added: every detail at once, marking them as left, giving them a Fowlex login. Adding someone is the flow (add-person-flow.tsx).",
   "app/(dashboard)/sales/_components/order-sheet.tsx":
@@ -49,7 +47,7 @@ const STILL_FORMS: Record<string, string> = {
     "Security steps around money leaving: a withdrawal needs the PIN and an emailed code each time, the bank account and the PIN the password and a code, and an owner's approval their own PIN and code. A flow adds nothing to them.",
 };
 /** How many there are at the end of Phase 15 (42 when the list started, in 15.1): it may only go down. */
-const MOST = 17;
+const MOST = 16;
 
 const SRC = join(process.cwd(), "src");
 const ROOTS = [join(SRC, "app", "(dashboard)"), join(SRC, "components")];
@@ -64,13 +62,36 @@ function files(dir: string): string[] {
 
 /** A sheet or a form, that sends what's in it. */
 const takesData = (source: string) =>
-  /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|useFormik/.test(source);
+  /<Sheet\b|<form\b|useFormik/.test(source) && /"POST"|"PATCH"|"PUT"|sendOrKeep|changeOrKeep|useFormik/.test(source);
 const isFlow = (source: string) => source.includes('from "@/components/flow"');
 
-const screens = ROOTS.flatMap((root) => files(root)).map((path) => ({
-  path: relative(SRC, path),
-  source: readFileSync(path, "utf8"),
-}));
+/**
+ * A screen split into a folder, one component a file with an index (Phase 16), is still one screen,
+ * under its old name: `…/_components/order-sheet/` is `…/_components/order-sheet.tsx`, its source
+ * every file in it (its hooks too).
+ */
+function folderScreen(path: string): string | null {
+  const dir = dirname(path);
+  const rel = relative(SRC, dir).split("/");
+  const split = basename(dirname(dir)) === "_components" || (rel[0] === "components" && rel.length === 3);
+  return split && existsSync(join(dir, "index.ts")) ? dir : null;
+}
+const folderSource = (dir: string) =>
+  readdirSync(dir)
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
+    .map((name) => readFileSync(join(dir, name), "utf8"))
+    .join("\n");
+
+const screens = [
+  ...new Map(
+    ROOTS.flatMap((root) => files(root)).map((path) => {
+      const folder = folderScreen(path);
+      return folder
+        ? [`${relative(SRC, folder)}.tsx`, { path: `${relative(SRC, folder)}.tsx`, source: folderSource(folder) }]
+        : [relative(SRC, path), { path: relative(SRC, path), source: readFileSync(path, "utf8") }];
+    }),
+  ).values(),
+];
 
 describe("data entry in the business app", () => {
   it("is a guided flow, or says why not yet", () => {
@@ -99,7 +120,7 @@ describe("data entry in the business app", () => {
       expect.arrayContaining([
         "app/(dashboard)/inventory/_components/record-purchase.tsx",
         "app/(dashboard)/expenses/_components/spend-flow.tsx",
-        "app/(dashboard)/log/_components/simple-log.tsx",
+        "app/(dashboard)/log/_components/farm-day.tsx",
         "app/(dashboard)/inventory/_components/add-item-flow.tsx",
         "app/(dashboard)/inventory/_components/counts-to-check.tsx",
         "app/(dashboard)/inventory/[id]/_components/count-flow.tsx",

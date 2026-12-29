@@ -10,10 +10,14 @@ import { connectDb, withTransaction } from "@/lib/db";
 import { type PageAsk, type Paged, PAGE_SIZE, pagedOf, skipOf } from "@/lib/paging";
 import { isCountDay } from "./count-left";
 import { countShares } from "./sharing";
+import { raiseStoreCheck } from "./store-check";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockCountModel } from "@/models/stock-count";
 import { StockMovementModel } from "@/models/stock-movement";
+import { StoreCheckModel } from "@/models/store-check";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
+import { countedAtOf, movedSince } from "./counted-at";
 
 /** A line of a count as it's checked: what was counted, what Fowlex expected then, and the difference. */
 export type CountLineView = {
@@ -87,9 +91,9 @@ export async function submitCount(
   today = lagosToday(),
 ): Promise<CountView> {
   await connectDb();
-  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
+  const rid = requestIdOf(input.requestId);
   if (rid) {
-    const sent = await StockCountModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean();
+    const sent = await sentBefore(StockCountModel, { farmId: actor.farmId }, rid);
     if (sent) return view(sent as unknown as Doc, await itemNames(actor.farmId));
   }
   const date = input.date === undefined || input.date === "" ? today : input.date;
@@ -114,6 +118,9 @@ export async function submitCount(
   const items = await InventoryItemModel.find({ farmId: actor.farmId, _id: { $in: [...seen] } }, { _id: 1 }).lean();
   if (items.length !== seen.size) throw bad("lines", "Count things in your store.");
   const levels = await stockLevels(actor.farmId);
+  // What was there then: the store as it stood when it was counted, not when it arrived.
+  const countedAt = countedAtOf(input.countedAt);
+  const since = await movedSince(actor.farmId, [...seen], countedAt);
   try {
     const [doc] = await StockCountModel.create([
       {
@@ -121,10 +128,11 @@ export async function submitCount(
         createdBy: actor.id,
         countedByName: actor.name,
         date,
+        countedAt,
         lines: (raw as { itemId: string; counted: number }[]).map((l) => ({
           itemId: new Types.ObjectId(l.itemId),
           counted: round(l.counted),
-          expected: levels.get(l.itemId)?.onHand ?? 0,
+          expected: round((levels.get(l.itemId)?.onHand ?? 0) - (since.get(l.itemId) ?? 0)),
         })),
         clientRequestId: rid,
       },
@@ -133,7 +141,7 @@ export async function submitCount(
   } catch (error) {
     // Sent twice at once.
     if ((error as { code?: number }).code !== 11000 || !rid) throw error;
-    const sent = await StockCountModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean();
+    const sent = await sentBefore(StockCountModel, { farmId: actor.farmId }, rid);
     return view(sent as unknown as Doc, await itemNames(actor.farmId));
   }
 }
@@ -174,6 +182,8 @@ async function takeShortfalls(actor: CurrentUser, doc: InstanceType<typeof Stock
           { session, ordered: true },
         );
       });
+    // More gone than the birds could use: an owner checks the store (Phase 14.5).
+    if (shares.length) await raiseStoreCheck(actor, { countId: id, itemId, day: doc.date, used });
     else if (used > 0)
       await recordMovement(
         actor,
@@ -322,6 +332,11 @@ export async function discardCount(actor: CurrentUser, id: string, input: { vers
     for (const m of taken) {
       m.$session(session);
       await m.softDelete();
+    }
+    // Its store checks go with it.
+    for (const c of await StoreCheckModel.find({ farmId: actor.farmId, countId: doc._id }).session(session)) {
+      c.$session(session);
+      await c.softDelete();
     }
     doc.$session(session);
     doc.set({ status: "discarded", decidedByName: actor.name, decidedAt: new Date() });

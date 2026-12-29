@@ -3,16 +3,7 @@ import "server-only";
 import { Types } from "mongoose";
 
 import { stockLevels } from "./movements";
-import {
-  type Category,
-  type ItemInput,
-  nameKey,
-  tidyName,
-  trackingOf,
-  USE_OF,
-  validateItem,
-  WITHDRAWAL_CATEGORIES,
-} from "./rules";
+import { type Category, type ItemInput, nameKey, tidyName, validateItem, WITHDRAWAL_CATEGORIES } from "./rules";
 import { isLow, type StockLevel } from "./stock";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -20,6 +11,7 @@ import { connectDb } from "@/lib/db";
 import { ExpenseModel } from "@/models/expense";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { clientId, idTaken, isIdClash } from "@/lib/offline/client-id";
 
 export type ItemView = ItemInput &
   StockLevel & {
@@ -34,7 +26,7 @@ export type ItemView = ItemInput &
 
 const NONE: StockLevel = { onHand: 0, valueKobo: 0, avgCostKobo: null, shortSince: null };
 
-type Doc = ItemInput & { _id: unknown; __v?: number; archived?: boolean; logDaily?: boolean };
+type Doc = ItemInput & { _id: unknown; __v?: number; archived?: boolean };
 const view = (i: Doc, level: StockLevel = NONE): ItemView => ({
   id: String(i._id),
   version: i.__v ?? 0,
@@ -46,8 +38,6 @@ const view = (i: Doc, level: StockLevel = NONE): ItemView => ({
   withdrawalDays: i.withdrawalDays ?? null,
   notes: i.notes ?? "",
   archived: i.archived ?? false,
-  // How its use is recorded comes from this and its kind: `trackingOf(item)`.
-  logDaily: trackingOf(i) === "log",
   ...level,
   low: !i.archived && isLow(level.onHand, i.reorderLevel ?? null),
 });
@@ -83,10 +73,6 @@ function clean(input: Record<string, unknown>): ItemInput {
         ? null
         : input.withdrawalDays,
     notes: typeof input.notes === "string" ? input.notes.trim() : (input.notes ?? ""),
-    // Counted kinds only, and only when given: an edit that doesn't say keeps what it was.
-    ...(input.logDaily !== undefined && {
-      logDaily: USE_OF[input.category as Category] === "counted" ? input.logDaily : false,
-    }),
   };
   const errors = validateItem(values);
   const [field] = Object.keys(errors) as (keyof ItemInput)[];
@@ -99,10 +85,15 @@ const duplicate = (name: string) =>
 const stale = () => new HttpError(409, "stale", "Someone changed this item while you were editing. Open it again.");
 
 export async function createItem(actor: CurrentUser, input: Record<string, unknown>): Promise<ItemView> {
-  const values = clean(input);
   await connectDb();
+  // Added on the phone with no signal (its id made there): sent again, the item already added.
+  const _id = clientId(input);
+  const earlier = _id ? await InventoryItemModel.findOne({ _id, farmId: actor.farmId }).lean() : null;
+  if (earlier) return view(earlier as unknown as Doc);
+  const values = clean(input);
   try {
     const item = await InventoryItemModel.create({
+      ...(_id && { _id }),
       ...values,
       nameKey: nameKey(values.name),
       farmId: actor.farmId,
@@ -110,6 +101,7 @@ export async function createItem(actor: CurrentUser, input: Record<string, unkno
     });
     return view(item.toObject() as unknown as Doc);
   } catch (error) {
+    if (isIdClash(error)) throw idTaken();
     if ((error as { code?: number }).code === 11000) throw duplicate(values.name);
     throw error;
   }
@@ -130,34 +122,12 @@ export async function updateItem(actor: CurrentUser, id: string, input: Record<s
   item.set({
     ...values,
     nameKey: nameKey(values.name),
-    // A kind that isn't counted is never logged every day.
-    ...(USE_OF[values.category] !== "counted" && { logDaily: false }),
     ...(typeof input.archived === "boolean" && { archived: input.archived }),
   });
   try {
     await item.save();
   } catch (error) {
     if ((error as { code?: number }).code === 11000) throw duplicate(values.name);
-    if ((error as { name?: string }).name === "VersionError") throw stale();
-    throw error;
-  }
-  return view(item.toObject() as unknown as Doc, (await stockLevels(actor.farmId)).get(id));
-}
-
-/**
- * Counts an item, or logs it every day (Phase 14): feed, litter, fuel and the other counted kinds
- * only. Drugs and vaccines are always given through a batch's health record.
- */
-export async function setLogDaily(actor: CurrentUser, id: string, logDaily: unknown) {
-  if (typeof logDaily !== "boolean")
-    throw new HttpError(400, "invalid_item", "Choose whether it's counted or logged every day.", "logDaily");
-  const item = await load(actor, id);
-  const errors = validateItem({ ...(item.toObject() as ItemInput), logDaily });
-  if (errors.logDaily) throw new HttpError(400, "invalid_item", errors.logDaily, "logDaily");
-  item.set({ logDaily });
-  try {
-    await item.save();
-  } catch (error) {
     if ((error as { name?: string }).name === "VersionError") throw stale();
     throw error;
   }

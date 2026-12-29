@@ -34,6 +34,8 @@ export type BatchSummary = {
 
 type Workspace = {
   me: Me;
+  /** The business open: what the parts' client data is kept under (src/lib/queries). */
+  businessId: string;
   /** What the farm goes by in the app (its app name, or its business name). */
   farmName: string;
   /** Their farms of the business (one, for most), the one being worked on, and whether all are in view. */
@@ -68,6 +70,7 @@ const NONE_PAUSED: FeatureKey[] = [];
 /** Who is signed in, what they can do, and the batch the pages look at (remembered per browser). */
 export function WorkspaceProvider({
   me,
+  businessId = "",
   farmName = "",
   farms = NO_FARMS,
   farmId = "",
@@ -81,6 +84,7 @@ export function WorkspaceProvider({
   children,
 }: {
   me: Me;
+  businessId?: string;
   farmName?: string;
   farms?: FarmOption[];
   farmId?: string;
@@ -100,6 +104,7 @@ export function WorkspaceProvider({
   const value = React.useMemo<Workspace>(
     () => ({
       me,
+      businessId,
       farmName,
       farms,
       farm: farms.find((f) => f.id === farmId) ?? null,
@@ -114,7 +119,22 @@ export function WorkspaceProvider({
       setBatch: setChosen,
       badges,
     }),
-    [me, farmName, farms, farmId, allFarms, canSeeAll, businesses, batches, batch, setChosen, badges, features, paused],
+    [
+      me,
+      businessId,
+      farmName,
+      farms,
+      farmId,
+      allFarms,
+      canSeeAll,
+      businesses,
+      batches,
+      batch,
+      setChosen,
+      badges,
+      features,
+      paused,
+    ],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

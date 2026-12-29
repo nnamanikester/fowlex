@@ -24,7 +24,7 @@ import { HelpLink } from "@/components/help/help-link";
 import { Button } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { Textarea } from "@/components/ui/input";
-import { apiRequest } from "@/lib/auth/client";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
 import {
   HOUSE_STATUSES,
   HOUSE_SYSTEMS,
@@ -39,6 +39,9 @@ import {
 } from "@/lib/houses/rules";
 import type { HouseView } from "@/lib/houses/service";
 import { useAction } from "@/lib/use-action";
+import type { Prefill, Queued } from "@/components/flow/frame";
+import { newObjectId } from "@/lib/offline/object-id";
+import { sendOrKeep, useRequestId } from "@/lib/offline/outbox";
 
 const count = (n: number) => n.toLocaleString("en-NG");
 
@@ -115,29 +118,39 @@ function FloorArea({ value, onChange }: { value: number | null; onChange: (n: nu
 }
 
 type Step = "name" | "capacity" | "system";
-const ORDER: readonly Step[] = ["name", "capacity", "system"];
 
 /**
  * Adds a house in three questions (docs/flows.md, "Settings and account"): its name (the next
  * number free, a tap), how many birds it holds, and how they're kept (usually as the farm's other
  * houses), with the sentence to confirm. Ventilation, the floor area and notes are "More detail".
+ * Added from a pick step (`quick`), it asks only the name (not at all when typed there) and how
+ * many birds it holds; how they're kept is the farm's usual, changed on the house later.
  */
 export function AddHouseFlow({
   houses,
   density,
+  prefill = {},
+  quick = false,
   onClose,
   onSaved,
 }: {
   houses: HouseView[];
   density: number;
+  /** The name typed in a pick step, and the farm it's for while every farm is in view. */
+  prefill?: Prefill;
+  /** Only the name and the size: added in the middle of something else. */
+  quick?: boolean;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, house: HouseView & Queued) => void;
 }) {
+  // One id and one request for this house: sent again (back online, a second tap), it's one.
+  const [id] = React.useState(newObjectId);
+  const [requestId] = useRequestId();
   const usualSystem = mostOf(houses, "system");
   const usualCapacity = houses.at(-1)?.capacity ?? null;
   const suggestedName = nextHouseName(houses);
   const [v, setV] = React.useState<HouseInput>({
-    name: "",
+    name: typeof prefill.name === "string" ? prefill.name : "",
     capacity: usualCapacity ?? 0,
     floorAreaSqm: null,
     system: usualSystem ?? "deep-litter",
@@ -147,7 +160,14 @@ export function AddHouseFlow({
   });
   const [chose, setChose] = React.useState(false);
   const [tried, setTried] = React.useState(false);
+  const [askName, setAskName] = React.useState(() => !!validateHouse(v).name);
+  const ORDER: readonly Step[] = [
+    ...(askName ? (["name"] as const) : []),
+    "capacity",
+    ...(quick ? [] : (["system"] as const)),
+  ];
   const flow = useFlow(ORDER);
+  const last = ORDER.at(-1);
   const action = useAction();
   const set = <K extends keyof HouseInput>(k: K, value: HouseInput[K]) => {
     action.clear();
@@ -166,16 +186,38 @@ export function AddHouseFlow({
   };
   const save = () => {
     setTried(true);
-    if (detailError) return;
+    if (detailError || (quick && errors.capacity)) return;
     void action.run(
-      () =>
-        apiRequest("/api/houses", "POST", { ...v, name }).catch((e) => {
+      async (): Promise<HouseView & Queued> => {
+        // With no signal it's kept on the phone under the id made here, so whatever asked for it
+        // can use it now and be kept after it (docs/flows.md, "Added offline, used offline").
+        const sent = await sendOrKeep<HouseView>(
+          "/api/houses",
+          { ...v, name, id },
+          {
+            requestId,
+            label: `New house: ${name}`,
+            adds: { kind: "house", name },
+            ...(typeof prefill.farm === "string" && { farm: prefill.farm }),
+          },
+        ).catch((e) => {
           // A name already used is said on the name's own question.
-          if ((e as { field?: string }).field === "name") flow.go("name");
+          if ((e as { field?: string }).field === "name") {
+            setAskName(true);
+            flow.go("name");
+          }
           throw e;
-        }),
+        });
+        return sent.queued
+          ? { ...v, name, id, version: 0, occupied: 0, batchCount: 0, queued: requestId }
+          : sent.result;
+      },
       {
-        onSuccess: () => onSaved(`${name} added.`),
+        onSuccess: (house) =>
+          onSaved(
+            house.queued ? `${name} is saved on this phone. It's sent when the signal is back.` : `${name} added.`,
+            house,
+          ),
       },
     );
   };
@@ -184,7 +226,7 @@ export function AddHouseFlow({
     v.system
   ].toLowerCase()}, ${v.ventilation === "closed" ? "closed with fans" : "open-sided"}.`;
 
-  const confirming = flow.at === "system" && chose;
+  const confirming = (flow.at === "system" && chose) || (quick && flow.at === "capacity");
   const problem = action.failure?.message ?? (tried ? (blocker ?? detailError) : undefined);
   return (
     <FlowSheet
@@ -201,7 +243,7 @@ export function AddHouseFlow({
           busy={action.busy}
           problem={problem}
           primary={
-            flow.at !== "system"
+            !confirming && flow.at !== last
               ? nextAction(next)
               : confirming
                 ? { label: `Add ${name}`, onClick: save, loading: action.busy, icon: <Plus /> }
@@ -241,16 +283,21 @@ export function AddHouseFlow({
       )}
       {flow.at === "capacity" && (
         <Question title={`How many birds does ${name} hold?`} hint="A guess is fine. You can change it later.">
-          <CountStep
-            id="capacity"
-            label="Birds it holds"
-            unit="birds"
-            value={v.capacity}
-            onChange={(n) => set("capacity", n)}
-            min={0}
-            quick={[...new Set([...(usualCapacity ? [usualCapacity] : []), 500, 1000, 2000, 5000])]}
-            invalid={tried && !!errors.capacity}
-          />
+          <div className="space-y-5">
+            <CountStep
+              id="capacity"
+              label="Birds it holds"
+              unit="birds"
+              value={v.capacity}
+              onChange={(n) => set("capacity", n)}
+              min={0}
+              quick={[...new Set([...(usualCapacity ? [usualCapacity] : []), 500, 1000, 2000, 5000])]}
+              invalid={tried && !!errors.capacity}
+            />
+            {quick && (
+              <ConfirmSentence>{`Add ${name || "the house"}, holding ${count(v.capacity)} birds.`}</ConfirmSentence>
+            )}
+          </div>
         </Question>
       )}
       {flow.at === "system" && (
@@ -348,13 +395,17 @@ export function HouseAnswers({
   };
   const send = (values: HouseInput) =>
     void action.run(
+      // Changed from the version it opened at: with no signal it's kept on the phone.
       () =>
-        apiRequest(`/api/houses/${house.id}`, "PATCH", {
-          ...values,
-          name: tidyName(values.name),
-          version: house.version,
-        }),
-      { onSuccess: () => onSaved(`${tidyName(values.name)} saved.`) },
+        changeOrKeep(
+          `/api/houses/${house.id}`,
+          { ...values, name: tidyName(values.name) },
+          { label: tidyName(values.name), version: house.version },
+        ),
+      {
+        onSuccess: (sent) =>
+          onSaved(sent.queued ? `${tidyName(values.name)}: ${KEPT_ON_PHONE}` : `${tidyName(values.name)} saved.`),
+      },
     );
   const save = () => {
     setTried(true);

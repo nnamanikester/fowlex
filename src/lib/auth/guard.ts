@@ -16,6 +16,7 @@ import { can, type Permission, type Role } from "./permissions";
 import { farmOptions } from "@/lib/farms/options";
 import { FARM_HEADER, farmsWithin, ownFarm } from "@/lib/farms/view";
 import { ACCOUNT_HEADER, BUSINESS_HEADER, NOT_THIS_SESSION } from "@/lib/offline/owner";
+import { changedOnce } from "@/lib/offline/once";
 import { readOnlyNow } from "@/lib/billing/subscriptions";
 import { tagRequest } from "@/lib/observability/tags";
 
@@ -252,7 +253,9 @@ function handled<Args extends unknown[]>(handler: (...args: Args) => Promise<Res
   return withAuditContext(() =>
     withTenantContext(async () => {
       try {
-        const response = await handler(...args);
+        // A change sent twice from a phone's outbox runs once (src/lib/offline/once.ts).
+        const request = args[0] instanceof Request ? args[0] : null;
+        const response = await changedOnce(request, () => handler(...args));
         countUsage(response);
         return response;
       } catch (error) {

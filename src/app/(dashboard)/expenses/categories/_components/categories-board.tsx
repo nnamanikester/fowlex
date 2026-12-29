@@ -22,7 +22,8 @@ import { EmptyState, Fab, Panel } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/auth/client";
-import { naira } from "@/lib/flows/words";
+import { KEPT_ON_PHONE, changeOrKeep } from "@/lib/offline/change";
+import { refreshWhenOnline } from "@/lib/offline/outbox";
 import { useAction } from "@/lib/use-action";
 import { type CategoryView, SYSTEM_CATEGORIES, validateCategory } from "@/lib/expenses/categories";
 import { BudgetBar } from "../../_components/budget-bars";
@@ -123,7 +124,7 @@ export function CategoriesBoard({
           onSaved={(message) => {
             setEditing(null);
             toast.success(message);
-            router.refresh();
+            refreshWhenOnline(router);
           }}
         />
       )}
@@ -161,22 +162,24 @@ function CategorySheet({
     void action.run(
       () =>
         category
-          ? apiRequest(`/api/expense-categories/${category.key}`, "PATCH", body)
+          ? changeOrKeep(`/api/expense-categories/${category.key}`, body, { label: tidy, farm: null })
           : apiRequest("/api/expense-categories", "POST", body).catch((e) => {
               // A name already used is said on the name's own question.
               if ((e as { field?: string }).field === "name") flow.go("name");
               throw e;
             }),
       {
-        onSuccess: () =>
+        onSuccess: (sent) =>
           onSaved(
-            category && archived !== category.archived
-              ? archived
-                ? `${tidy} archived.`
-                : `${tidy} is back.`
-              : category
-                ? `${tidy} saved.`
-                : `${tidy} added.`,
+            (sent as { queued?: boolean } | undefined)?.queued
+              ? `${tidy}: ${KEPT_ON_PHONE}`
+              : category && archived !== category.archived
+                ? archived
+                  ? `${tidy} archived.`
+                  : `${tidy} is back.`
+                : category
+                  ? `${tidy} saved.`
+                  : `${tidy} added.`,
           ),
       },
     );
@@ -266,7 +269,7 @@ function CategorySheet({
             <AnswerRow label="Name" value={category.name} onChange={() => setAsking("name")} />
             <AnswerRow
               label="Monthly budget"
-              value={category.monthlyBudgetKobo === null ? "" : naira(category.monthlyBudgetKobo)}
+              value={category.monthlyBudgetKobo === null ? "" : formatNaira(category.monthlyBudgetKobo)}
               empty="No budget"
               onChange={() => setAsking("budget")}
             />
@@ -323,7 +326,7 @@ function CategorySheet({
             {budgetStep}
             <ConfirmSentence>
               Add {tidy} as a kind of spending,{" "}
-              {budget ? `with a budget of ${naira(budget)} a month.` : "with no budget."}
+              {budget ? `with a budget of ${formatNaira(budget)} a month.` : "with no budget."}
             </ConfirmSentence>
           </div>
         </Question>

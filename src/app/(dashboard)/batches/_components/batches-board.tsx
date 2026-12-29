@@ -12,6 +12,9 @@ import { ChicksFlow, type Hatchery } from "./chicks-flow";
 import { PickUpFlow } from "./pickup-flow";
 import { FarmFilter, farmNameOf, useShowsFarms } from "@/components/farm-choice";
 import { EmptyState, Fab, Panel } from "@/components/kit";
+import { OnThisPhone } from "@/components/offline/on-this-phone";
+import { batchesOnPhone, onPhoneWords } from "@/lib/batches/on-phone";
+import { useOutbox } from "@/lib/offline/outbox";
 import { OnFarm } from "@/components/on-farm";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
@@ -72,7 +75,13 @@ export function BatchesBoard({
   const booking = canWrite && params.get("book") === "1";
   const pickingUp = canWrite ? batches.find((b) => b.id === params.get("pickup")) : undefined;
 
-  const go = (query: string) => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  // Which sheet is open lives in the address. With no signal, the address changes in place: asking
+  // the server for the page would fail and lose it (closing chicks saved on the phone, say).
+  const go = (query: string) => {
+    const to = query ? `${pathname}?${query}` : pathname;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) window.history.replaceState(null, "", to);
+    else router.replace(to, { scroll: false });
+  };
   const [full, setFull] = React.useState<Partial<BatchInput> | null>(null);
   // The latest batch: new chicks start from its kind, hatchery, price, breed and targets.
   const last = [...batches].sort((a, b) => b.placedOn.localeCompare(a.placedOn))[0] ?? null;
@@ -116,6 +125,8 @@ export function BatchesBoard({
         </LinkButton>
       </div>
       {alerts}
+
+      <WaitingBatches today={today} houses={houses} />
 
       {toPickUp.length > 0 && (
         <section aria-labelledby="to-pick-up" className="space-y-2">
@@ -373,5 +384,36 @@ function BookedCard({
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * Batches placed or booked on this phone with no signal: listed first, saying their number comes
+ * when they send (docs/offline.md, "Batches and houses").
+ */
+function WaitingBatches({ today, houses }: { today: string; houses: HouseView[] }) {
+  const { queued } = useOutbox();
+  const waiting = batchesOnPhone(queued, houses, today);
+  if (!waiting.length) return null;
+  return (
+    <section aria-labelledby="on-this-phone" className="space-y-2">
+      <h2 id="on-this-phone" className="text-sm font-semibold text-fg">
+        On this phone
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {waiting.map((b) => (
+          <li
+            key={b.queued}
+            className="space-y-2 rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 text-sm text-fg"
+          >
+            <p className="font-semibold">{onPhoneWords(b, today)}</p>
+            <p className="text-fg-muted">
+              {b.placed.toLocaleString("en-NG")} chicks{b.breed ? `, ${b.breed}` : ""}
+            </p>
+            <OnThisPhone />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

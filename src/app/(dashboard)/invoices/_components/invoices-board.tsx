@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { WaitingRecords } from "@/components/offline/waiting-records";
+import { invoicesOnPhone, paidOnPhone, sumsWithPaidOnPhone, withPaidOnPhone } from "@/lib/invoices/on-phone";
+import { refreshWhenOnline, useOutbox } from "@/lib/offline/outbox";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Banknote, Clock, Gauge, Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +27,7 @@ import { INVOICE_SORTS, INVOICE_STATUS_LABELS, INVOICE_TONE, LATE_BANDS, LATE_LA
 import type { InvoiceShow, InvoiceSums, InvoiceView } from "@/lib/invoices/service";
 import type { Paged } from "@/lib/paging";
 import { cn } from "@/lib/utils";
+import { useLater } from "@/lib/use-later";
 import { formatNaira } from "@/lib/money";
 import { useWorkspace } from "@/lib/workspace";
 import { Figure } from "../../reports/_components/reports-board";
@@ -44,7 +48,7 @@ export type InvoicePage = Paged<InvoiceView> & { sums: InvoiceSums };
  * of the period, and every one still to be paid, in a table.
  */
 export function InvoicesBoard({
-  data,
+  analytics,
   invoices,
   anyInvoices,
   filters,
@@ -58,10 +62,10 @@ export function InvoicesBoard({
   canPay,
   simulated,
   start,
-  openInvoice,
-  owing,
+  openInvoice: opening = null,
 }: {
-  data: InvoiceAnalytics;
+  /** The analytics view (InvoicesAnalytics), its own part: it loads on its own. */
+  analytics?: React.ReactNode;
   /** One page of the period's invoices and every one still to be paid, with the sums of all that match. */
   invoices: InvoicePage;
   /** Whether the business has any invoice at all. */
@@ -79,15 +83,23 @@ export function InvoicesBoard({
   simulated: boolean;
   /** Open "New invoice" at once, for a customer and orders (from an order's "Make an invoice"). */
   start?: { customerId?: string; orderIds?: string[] };
-  /** Open this invoice at once (from an order's "See its invoice"), read on its own. */
-  openInvoice?: InvoiceView | null;
-  /** Who owes, by customer and age (the aging panel). */
-  owing: React.ReactNode;
+  /**
+   * Open this invoice (from an order's "See its invoice"), read on its own: on its way (17.7), so
+   * the list never waits for it; its sheet opens when it lands.
+   */
+  openInvoice?: Promise<InvoiceView | null> | InvoiceView | null;
 }) {
   // Without analytics in the plan, the list is the page.
   view = useAnalyticsView(view);
   const router = useRouter();
-  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(start ? "new" : (openInvoice ?? null));
+  const asked = useLater(opening, null);
+  const [open, setOpen] = React.useState<InvoiceView | "new" | null>(start ? "new" : asked);
+  // The invoice asked for in the address, once it lands: its sheet opens then.
+  const [shown, setShown] = React.useState(asked);
+  if (asked !== shown) {
+    setShown(asked);
+    if (asked && !start) setOpen(asked);
+  }
   const add = canWrite ? (
     <Button size="sm" disabled={!customers.length} reason="Add a customer first." onClick={() => setOpen("new")}>
       <Plus /> New invoice
@@ -96,7 +108,8 @@ export function InvoicesBoard({
   const done = (message: string) => {
     setOpen(null);
     toast.success(message);
-    router.refresh();
+    // With no signal, the page isn't fetched again (it would fail): what was saved is on the phone.
+    refreshWhenOnline(router);
   };
 
   return (
@@ -111,8 +124,9 @@ export function InvoicesBoard({
         <PeriodPicker period={period} />
       </div>
 
+      {view !== "analytics" && <WaitingInvoices />}
       {view === "analytics" ? (
-        <Analytics data={data} owing={owing} />
+        (analytics ?? null)
       ) : (
         <InvoiceTable
           invoices={invoices}
@@ -170,7 +184,8 @@ export function InvoicesBoard({
   );
 }
 
-function Analytics({ data: d, owing }: { data: InvoiceAnalytics; owing: React.ReactNode }) {
+/** The analytics view: billed and collected, how fast it's paid, and who owes (`owing`, its own part). */
+export function InvoicesAnalytics({ data: d, owing }: { data: InvoiceAnalytics; owing: React.ReactNode }) {
   const vs = "vs the period before";
   const c = d.collections;
   return (
@@ -312,13 +327,16 @@ export function InvoiceTable({
   const server = useListSort(INVOICE_SORTS, "/api/invoices/csv");
   // With more than one farm, each invoice says whose birds it bills (its orders' batch lines' farms).
   const { farms } = useWorkspace();
-  const { sums } = invoices;
+  // Payments recorded on this phone count at once, until they send and the server's figures come back.
+  const { queued } = useOutbox();
+  const rows = React.useMemo(() => withPaidOnPhone(invoices.rows, paidOnPhone(queued)), [invoices.rows, queued]);
+  const sums = sumsWithPaidOnPhone(invoices.sums, rows);
   const farmsOf = (i: InvoiceView) =>
     (i.farmIds ?? [])
       .map((id) => farmNameOf(farms, id))
       .filter(Boolean)
       .join(", ");
-  const columns: Column<InvoiceView>[] = [
+  const columns: Column<InvoiceView & { onPhone: number }>[] = [
     {
       id: "customer",
       header: "Invoice",
@@ -416,7 +434,12 @@ export function InvoiceTable({
     {
       id: "status",
       header: "Status",
-      cell: (i) => <Badge tone={INVOICE_TONE[i.status]}>{INVOICE_STATUS_LABELS[i.status]}</Badge>,
+      cell: (i) =>
+        i.onPhone ? (
+          <Badge tone="warning">{i.balanceKobo ? "Part paid" : "Paid"} · On this phone</Badge>
+        ) : (
+          <Badge tone={INVOICE_TONE[i.status]}>{INVOICE_STATUS_LABELS[i.status]}</Badge>
+        ),
       sortValue: (i) => INVOICE_STATUS_LABELS[i.status],
       csv: (i) => INVOICE_STATUS_LABELS[i.status],
     },
@@ -426,7 +449,7 @@ export function InvoiceTable({
     <div className={cn("space-y-3", pending && "opacity-60 transition-opacity")} aria-busy={pending}>
       <DataTable
         label="Invoices"
-        rows={invoices.rows}
+        rows={rows}
         columns={columns}
         getRowId={(i) => i.id}
         search={false}
@@ -454,5 +477,24 @@ export function InvoiceTable({
       />
       <ListPager page={invoices.page} size={invoices.size} total={invoices.total} />
     </div>
+  );
+}
+
+/** Invoices made on this phone, waiting to send: their number, email and payments come when they do. */
+function WaitingInvoices() {
+  const { queued } = useOutbox();
+  const mine = invoicesOnPhone(queued);
+  return (
+    <WaitingRecords
+      url="/api/invoices"
+      noun="Invoice"
+      behind={(id) => {
+        const one = mine.find((i) => i.id === id);
+        return [
+          one?.emailed ? "It will be emailed when you're online, once it has its number." : "",
+          one?.paid ? `${one.paid === 1 ? "A payment waits" : `${one.paid} payments wait`} behind it.` : "",
+        ].filter(Boolean);
+      }}
+    />
   );
 }

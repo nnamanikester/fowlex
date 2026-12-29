@@ -16,6 +16,8 @@ import { BatchModel } from "@/models/batch";
 import { FarmModel } from "@/models/farm";
 import { InventoryItemModel } from "@/models/inventory-item";
 import { StockMovementModel } from "@/models/stock-movement";
+import { requestIdOf, sentBefore } from "@/lib/offline/once";
+import { countedAtOf, movedSince } from "./counted-at";
 
 export type MovementView = Movement & {
   batchId: string | null;
@@ -129,8 +131,8 @@ export async function recordMovement(
 ): Promise<MovementView | null> {
   await connectDb();
   // Sent again (a phone back online): the record it made the first time.
-  const rid = typeof input.requestId === "string" && /^[\w-]{8,64}$/.test(input.requestId) ? input.requestId : null;
-  const earlier = rid ? await StockMovementModel.findOne({ farmId: actor.farmId, clientRequestId: rid }).lean() : null;
+  const rid = requestIdOf(input.requestId);
+  const earlier = await sentBefore(StockMovementModel, { farmId: actor.farmId }, rid);
   if (earlier) return view(earlier as unknown as Doc);
   const item = await loadItem(actor.farmId, input.itemId);
   const type = input.type;
@@ -187,7 +189,10 @@ export async function recordMovement(
     if (typeof counted !== "number" || !Number.isFinite(counted) || counted < 0 || counted > 10_000_000)
       throw bad("counted", "Enter how many you counted.");
     const level = (await stockLevels(actor.farmId)).get(String(item._id));
-    quantity = Math.round((counted - (level?.onHand ?? 0)) * 1000) / 1000;
+    // What was there then: what moved after it was counted (on a phone with no signal) stays.
+    const since = await movedSince(actor.farmId, [String(item._id)], countedAtOf(input.countedAt));
+    const then = (level?.onHand ?? 0) - (since.get(String(item._id)) ?? 0);
+    quantity = Math.round((counted - then) * 1000) / 1000;
     // Nothing to record when the count matches.
     if (quantity === 0) return null;
     // More than expected: bought and never recorded (a purchase, in spending), or miscounted before.
@@ -327,7 +332,7 @@ export async function syncLogFeed(
 export async function stockItem(
   session: ClientSession | null,
   actor: Pick<CurrentUser, "farmId" | "id">,
-  want: { name: string; category: Category; unit: Unit; unitKg?: number | null; logDaily?: boolean },
+  want: { name: string; category: Category; unit: Unit; unitKg?: number | null },
 ) {
   const find = (name: string) =>
     InventoryItemModel.findOne({ farmId: actor.farmId, nameKey: nameKey(name) })
@@ -351,7 +356,6 @@ export async function stockItem(
           category: want.category,
           unit: want.unit,
           unitKg: want.unitKg ?? null,
-          logDaily: want.logDaily ?? false,
           notes: "Added by a daily log: record its purchase so what it cost counts.",
         },
       ],

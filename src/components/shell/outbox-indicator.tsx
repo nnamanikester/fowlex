@@ -1,30 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { CloudOff, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { usePhoneRoom } from "@/components/offline-ready";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
-import { type Outgoing, forgetDropped, useOutbox } from "@/lib/offline/outbox";
+import { type Outgoing, forgetDropped, useOutbox, waitingOn } from "@/lib/offline/outbox";
+import { useOnline } from "@/lib/offline/online";
+import { holdWords } from "@/lib/offline/refusals";
+import { refreshChoices } from "@/lib/offline/snapshots";
+import { StuckSave } from "./stuck-save";
+import { StuckAdd } from "./stuck-add";
 import { cn } from "@/lib/utils";
-
-/** Whether the phone has a signal, as the browser sees it (true while rendering on the server). */
-function useOnline() {
-  return React.useSyncExternalStore(
-    (on) => {
-      window.addEventListener("online", on);
-      window.addEventListener("offline", on);
-      return () => {
-        window.removeEventListener("online", on);
-        window.removeEventListener("offline", on);
-      };
-    },
-    () => navigator.onLine,
-    () => true,
-  );
-}
 
 const droppedTitle = (dropped: Outgoing[]) =>
   dropped.length === 1 ? "1 save on this phone wasn't sent" : `${dropped.length} saves on this phone weren't sent`;
@@ -36,23 +26,35 @@ const droppedDetail = (dropped: Outgoing[]) =>
   } yours: ${dropped.map((d) => d.label).join("; ")}.`;
 
 /**
+ * "1 thing is saved on this phone and will send on its own when the signal is back.", "2 things are
+ * … on their own …", or "… and being sent." with a signal.
+ */
+export function sendingWords(count: number, online: boolean) {
+  const one = count === 1;
+  return `${one ? "1 thing is" : `${count} things are`} saved on this phone and ${
+    online ? "being sent" : `will send on ${one ? "its" : "their"} own when the signal is back`
+  }.`;
+}
+
+/**
  * In the header: no signal, and what's waiting on this phone to be sent (it goes by itself when
  * the signal is back, or on Send now), and anything the farm's server refused. Hidden when
  * there's a signal and nothing waiting.
  */
-export function OutboxIndicator() {
+export function OutboxIndicator({ owner = false }: { owner?: boolean }) {
   const online = useOnline();
   const [open, setOpen] = React.useState(false);
-  const pathname = usePathname();
   const router = useRouter();
-  const { queued, failed, sending, flush, dismiss, dropped } = useOutbox({
+  const { queued, failed, sending, flush, dismiss, dropped, retry, sendWithInstead, hold } = useOutbox({
     onSent: (sent) => {
       router.refresh();
-      // The daily log says so itself for the logs it sent.
-      if (pathname === "/log" && sent.every((s) => s.url === "/api/logs")) return;
+      // What forms choose from may have changed (a customer added): kept afresh on the phone.
+      void refreshChoices();
       toast.success(sent.length === 1 ? `Sent: ${sent[0].label}.` : `${sent.length} things saved offline are sent.`);
     },
   });
+  // Room on the phone, checked again as saves wait on it.
+  usePhoneRoom(queued.length);
   // Saves from before the phone kept who made them: not sent, said once, so they can be redone.
   React.useEffect(() => {
     if (!dropped.length) return;
@@ -66,6 +68,9 @@ export function OutboxIndicator() {
   }, [dropped]);
   if (online && !queued.length && !failed.length) return null;
   const waiting = queued.length;
+  // Waiting for an add that was refused: they go once it's put right, not before.
+  const held = queued.filter((q) => q.after?.some((d) => failed.some((f) => f.requestId === d.requestId))).length;
+  const moving = waiting - held;
   const label = !online
     ? waiting
       ? `No signal: ${waiting} waiting to send`
@@ -105,43 +110,60 @@ export function OutboxIndicator() {
       }
     >
       <div className="space-y-3 text-sm">
+        {holdWords(hold, waiting) && (
+          <p className="rounded-lg bg-warning-subtle px-2.5 py-1.5 text-warning-fg">{holdWords(hold, waiting)}</p>
+        )}
         <p className="text-fg-muted">
           {!online ? "No signal right now. " : ""}
-          {waiting
-            ? `${waiting === 1 ? "1 thing is" : `${waiting} things are`} saved on this phone and ${
-                online ? "being sent" : "will send by itself when the signal is back"
-              }.`
-            : !failed.length
+          {moving ? `${sendingWords(moving, online)} ` : ""}
+          {held
+            ? `${held === 1 ? "1 thing waits" : `${held} things wait`} on this phone until what's below is put right.`
+            : !waiting && !failed.length
               ? "Anything you record is kept on this phone and sent when the signal is back."
               : ""}
         </p>
         {waiting > 0 && (
           <ul aria-label="Waiting to send" className="space-y-1">
-            {queued.map((q) => (
-              <li key={q.requestId} className="truncate rounded-lg bg-surface-subtle px-2.5 py-1.5 text-fg">
-                {q.label}
-              </li>
-            ))}
+            {queued.map((q) => {
+              // Waiting for a customer or supplier added with no signal: until it's in, or put right.
+              const first = q.after
+                ?.map((d) => [...queued, ...failed].find((o) => o.requestId === d.requestId))
+                .find(Boolean);
+              return (
+                <li key={q.requestId} className="rounded-lg bg-surface-subtle px-2.5 py-1.5 text-fg">
+                  <span className="block truncate">{q.label}</span>
+                  {first && (
+                    <span className="block text-xs text-fg-muted">After {first.adds?.name ?? first.label}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         {failed.length > 0 && (
           <ul aria-label="Not sent" className="space-y-1.5">
-            {failed.map((f) => (
-              <li key={f.requestId} className="flex items-start gap-2 rounded-lg bg-danger-subtle px-2.5 py-1.5">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-fg">{f.label}</span>
-                  <span className="block text-danger-fg">{f.message}</span>
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Dismiss ${f.label}`}
-                  onClick={() => dismiss(f.requestId)}
-                  className="focus-ring grid size-7 shrink-0 place-items-center rounded-md text-fg-subtle hover:bg-surface"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </li>
-            ))}
+            {failed.map((f) =>
+              f.adds ? (
+                <StuckAdd
+                  key={f.requestId}
+                  stuck={f}
+                  waiting={waitingOn(f.requestId, queued)}
+                  onRetry={(body) => retry(f.requestId, body)}
+                  onUseInstead={(id) => sendWithInstead(f.requestId, id)}
+                  onDismiss={() => dismiss(f.requestId)}
+                />
+              ) : (
+                <StuckSave
+                  key={f.requestId}
+                  stuck={f}
+                  owner={owner}
+                  onRetry={(body, version) => retry(f.requestId, body, version)}
+                  onDismiss={() => dismiss(f.requestId)}
+                  waiting={waitingOn(f.requestId, queued)}
+                  onThrowAway={() => dismiss(f.requestId, { withWaiting: true })}
+                />
+              ),
+            )}
           </ul>
         )}
         {waiting > 0 && (

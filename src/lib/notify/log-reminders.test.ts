@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { dayIn, housesText, recipients, sendLogReminders, stageDue } from "./log-reminders";
+import { dayIn, recipients, sendLogReminders, stageDue } from "./log-reminders";
 import { saveDevice, setPushSender } from "./send";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { createBatch } from "@/lib/batches/service";
 import { updateFarm } from "@/lib/farms/manage";
 import { createHouse } from "@/lib/houses/service";
+import { saveFarmDay } from "@/lib/logs/farm-day";
 import { createLog } from "@/lib/logs/service";
 import { actor, seatMember } from "@/test/actors";
 import { setupTestDb } from "@/test/db";
@@ -75,7 +76,7 @@ describe("daily log reminders", () => {
     expect(who()).toEqual(["staff"]);
     expect(sent[0]).toMatchObject({
       title: "Time to log Fowlex Farms",
-      body: "House 2 and House 10 aren't logged yet today. It takes a minute.",
+      body: "Is everything alright on the farm today? One tap if it is.",
       url: "/log",
     });
     // The next hours send nothing more until the managers' time.
@@ -87,17 +88,25 @@ describe("daily log reminders", () => {
     expect(who()).toEqual(["staff", "manager", "owner"]);
     expect(sent[1]).toMatchObject({
       title: "Fowlex Farms still isn't logged",
-      body: "House 2 and House 10 aren't logged yet today.",
+      body: "Today's log isn't in yet. One tap if all is well.",
     });
   });
 
-  it("name only the houses still to log, and stop once all are", async () => {
+  it("speak of the farm once, and stop once every batch is logged (one alone the old way too)", async () => {
     const { owner, batches } = await farm();
     await createLog(owner, { batchId: batches[0].batch.id, date: DAY, mortality: 0 }, {}, DAY);
-    await sendLogReminders(at("07:05"));
-    expect(sent[0].body).toBe("House 2 isn't logged yet today. It takes a minute.");
+    expect(await sendLogReminders(at("07:05"))).toBe(1);
+    expect(sent[0].body).not.toMatch(/House/);
     await createLog(owner, { batchId: batches[1].batch.id, date: DAY, mortality: 0 }, {}, DAY);
     expect(await sendLogReminders(at("16:05"))).toBe(0);
+  });
+
+  it("send nothing for any batch once the farm's day is logged", async () => {
+    const { owner } = await farm();
+    await saveFarmDay(owner, { date: DAY, batches: [] }, {}, DAY);
+    expect(await sendLogReminders(at("07:05"))).toBe(0);
+    expect(await sendLogReminders(at("19:05"))).toBe(0);
+    expect(sent).toEqual([]);
   });
 
   it("send only the latest due when a run comes late, and the earlier never after", async () => {
@@ -136,9 +145,7 @@ describe("reminder rules", () => {
     expect(recipients("owner", all).map((x) => x.role)).toEqual(["owner"]);
   });
 
-  it("name houses and days plainly", () => {
-    expect(housesText(["House 1"])).toBe("House 1");
-    expect(housesText(["House 1", "House 2", "House 3", "House 4"])).toBe("House 1, House 2 and 2 more");
+  it("say the day plainly", () => {
     expect(dayIn(new Date("2026-12-22T23:30:00Z"), "Africa/Lagos")).toBe("2026-12-23");
   });
 });
