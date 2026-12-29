@@ -11,6 +11,9 @@ import { BatchStep } from "./batch-step";
 import { DayProgress } from "./day-progress";
 import { CheckDay, DayDone, DayLogged } from "./day-ends";
 import { Alright, WhichBatches, WhichDay } from "./day-steps";
+import { EggsStep } from "./eggs-step";
+import { medAt } from "./given";
+import { MedBatches, MedDose, MedicineAsk, MedMore, MedWhich } from "./medicine-steps";
 import { type FarmDayProps, useFarmDay } from "./use-farm-day";
 
 /**
@@ -43,7 +46,10 @@ export function FarmDay(props: FarmDayProps) {
 
   const { at, steps, batches } = m;
   const batch = at.startsWith("batch:") ? batches.find((b) => `batch:${b.id}` === at) : undefined;
-  const choosing = at === "alright";
+  const layer = at.startsWith("eggs:") ? batches.find((b) => `eggs:${b.id}` === at) : undefined;
+  const med = medAt(at);
+  // Answered by a tap: they go on by themselves.
+  const choosing = at === "alright" || at === "medicine" || at === "med-more" || med?.part === "which";
   return (
     <div className="mx-auto max-w-md space-y-6 pb-4">
       {m.waiting && (
@@ -61,6 +67,12 @@ export function FarmDay(props: FarmDayProps) {
         {at === "alright" && <Alright m={m} />}
         {at === "which" && <WhichBatches m={m} />}
         {batch && <BatchStep key={batch.id} m={m} batch={batch} />}
+        {at === "medicine" && <MedicineAsk m={m} />}
+        {med?.part === "which" && <MedWhich m={m} i={med.i} />}
+        {med?.part === "batches" && <MedBatches m={m} i={med.i} />}
+        {med?.part === "dose" && <MedDose m={m} i={med.i} />}
+        {at === "med-more" && <MedMore m={m} />}
+        {layer && <EggsStep key={layer.id} m={m} batch={layer} />}
         {at === "check" && <CheckDay m={m} />}
       </FlowStep>
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 bg-canvas/90 px-4 py-3 backdrop-blur-md md:mx-0 md:px-0 lg:bottom-0">

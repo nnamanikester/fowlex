@@ -5,6 +5,7 @@ import { type ClientSession, Types } from "mongoose";
 import { type LogInput } from "../rules";
 import { check, clean } from "../service/checks";
 import { logTotals } from "../service/totals";
+import { medicineGiven, saveGiven } from "./medicine";
 import { answersFor, cleanFarmDay, type FarmDayInput, type Photo, type Sign } from "./rules";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { HttpError } from "@/lib/auth/guard";
@@ -66,7 +67,7 @@ async function view(doc: DayDoc, farmId: string): Promise<FarmDayView> {
     id: String(doc._id),
     version: doc.__v ?? 0,
     date: doc.date,
-    answers: { date: doc.date, batches: answers.batches ?? [] },
+    answers: { date: doc.date, batches: answers.batches ?? [], medicine: answers.medicine ?? [] },
     logs: logs.map((l) => ({ batchId: String(l.batchId), logId: String(l._id) })),
     kept,
   };
@@ -175,14 +176,23 @@ export async function saveFarmDay(
       }
     });
 
+  const given = await medicineGiven(
+    farmId,
+    answers.date,
+    answers.medicine,
+    batches.map((b) => b.batch),
+    existing?._id ?? null,
+  );
+
   try {
     const saved = await withTransaction(async (session) => {
       const doc = existing ?? new FarmDayModel({ _id: dayId, farmId, createdBy: actor.id, clientRequestId: id });
-      doc.set({ date: answers.date, answers: { batches: answers.batches } });
+      doc.set({ date: answers.date, answers: { batches: answers.batches, medicine: answers.medicine } });
       doc.markModified("answers");
       doc.$session(session);
       await doc.save();
       for (const day of logs) await saveBatchDay(session, actor, dayId, day);
+      await saveGiven(session, actor, dayId, answers.date, given);
       return doc;
     });
     return { day: await view(saved.toObject() as unknown as DayDoc, farmId), created: !existing };

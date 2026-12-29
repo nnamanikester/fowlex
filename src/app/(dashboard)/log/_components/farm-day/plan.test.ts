@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { batchesWords, dueFor } from "./given";
 import {
   answersFrom,
   bodyOf,
@@ -28,14 +29,29 @@ const day = (over: Partial<DayAnswers> = {}): DayAnswers => ({
   fine: false,
   wrong: [],
   batches: {},
+  medAny: null,
+  medicine: [],
+  eggs: {},
   ...over,
 });
 
 describe("the farm's day, worked out", () => {
   it("asks which batches only with more than one, and each ticked batch in the farm's order", () => {
-    expect(stepsOf(day({ fine: null }), THREE)).toEqual(["alright", "check"]);
-    expect(stepsOf(day({ wrong: ["b3", "b1"] }), THREE)).toEqual(["alright", "which", "batch:b1", "batch:b3", "check"]);
-    expect(stepsOf(day({ fine: true, wrong: ["b1"] }), THREE, { pickDay: true })).toEqual(["day", "alright", "check"]);
+    expect(stepsOf(day({ fine: null }), THREE)).toEqual(["alright", "medicine", "check"]);
+    expect(stepsOf(day({ wrong: ["b3", "b1"] }), THREE)).toEqual([
+      "alright",
+      "which",
+      "batch:b1",
+      "batch:b3",
+      "medicine",
+      "check",
+    ]);
+    expect(stepsOf(day({ fine: true, wrong: ["b1"] }), THREE, { pickDay: true })).toEqual([
+      "day",
+      "alright",
+      "medicine",
+      "check",
+    ]);
   });
 
   it("says each batch the way people do", () => {
@@ -78,8 +94,20 @@ describe("the farm's day, worked out", () => {
       fine: false,
       wrong: ["b1"],
       batches: { b1: { ...NO_ANSWER, saved: { url: "/api/uploads/x", name: "x" } } },
+      medAny: false,
+      medicine: [],
+      eggs: {},
     });
     expect(answersFrom({ date: "2026-12-07", batches: [] }).fine).toBe(true);
+  });
+
+  it("names a few batches and counts many; a vaccine for two doses due ticks each batch once", () => {
+    expect(batchesWords(["B-01", "B-02"])).toBe("B-01 and B-02");
+    expect(batchesWords(["B-01", "B-02", "B-03", "B-04", "B-05"])).toBe("5 batches");
+    const due = ["ibd-1", "ibd-2"].flatMap((key) =>
+      ["b1", "b2"].map((batchId) => ({ batchId, key, vaccine: "Gumboro", disease: "Gumboro" })),
+    );
+    expect(dueFor({ name: "Gumboro vaccine", category: "vaccine" }, due)).toEqual(["b1", "b2"]);
   });
 
   it("never counts a batch that wasn't alright as fine: all fine, some wrong, one left, all wrong", () => {
@@ -102,6 +130,8 @@ describe("the farm's day, worked out", () => {
   it("shows the day by its parts, not a count that jumps", () => {
     expect(sectionOf("alright")).toBe("Birds");
     expect(sectionOf("batch:b1")).toBe("Birds");
+    expect(sectionOf("med:0:batches")).toBe("Medicine");
+    expect(sectionOf("eggs:b1")).toBe("Eggs");
     expect(sectionOf("check")).toBe("Check");
   });
 });
