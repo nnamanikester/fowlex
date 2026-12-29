@@ -144,7 +144,7 @@ describe("the farm's day, worked out", () => {
     expect(sectionOf("med:0:batches")).toBe("Medicine");
     expect(sectionOf("eggs:b1")).toBe("Eggs");
     expect(sectionOf("fin:0:how")).toBe("Store");
-    expect(sectionOf("weigh:b1")).toBe("Weighing");
+    expect(sectionOf("weigh:b1")).toBe("Weigh");
     expect(sectionOf("check")).toBe("Check");
   });
 

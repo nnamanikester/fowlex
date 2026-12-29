@@ -257,7 +257,7 @@ export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
 }
 
 /** The parts of the day, in order, for the progress: never a count of questions that jumps as answers add them. */
-export const SECTIONS = ["Birds", "Medicine", "Eggs", "Store", "Weighing", "Check"] as const;
+export const SECTIONS = ["Birds", "Medicine", "Eggs", "Store", "Weigh", "Check"] as const;
 export type Section = (typeof SECTIONS)[number];
 export const sectionOf = (step: Step): Section =>
   step === "check"
@@ -269,7 +269,7 @@ export const sectionOf = (step: Step): Section =>
         : step === "store" || step === "fin-more" || step.startsWith("fin:")
           ? "Store"
           : step.startsWith("weigh:")
-            ? "Weighing"
+            ? "Weigh"
             : "Birds";
 
 /** The answers of a day saved (or waiting on this phone), to open it again. */
