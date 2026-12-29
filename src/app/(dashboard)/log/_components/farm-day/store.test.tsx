@@ -76,7 +76,7 @@ describe("the store on the farm's day", () => {
     expect(heading("What finished?")).toBeTruthy();
     expect(screen.getAllByRole("button")[0].textContent).toContain("Starter feed");
     tap(/^Starter feed/);
-    expect(heading("How many bags of Starter feed finished?")).toBeTruthy();
+    expect(heading("How many bags of starter feed finished?")).toBeTruthy();
     // Not a batch in sight: it's the farm's.
     expect(screen.queryByText(/B-0/)).toBeNull();
     tap("2");
@@ -85,7 +85,7 @@ describe("the store on the farm's day", () => {
     tap(/^Charcoal/);
     tap(/^Next/);
     tap(/^No, that's all/);
-    expect(sentence()).toBe("All 3 batches fine. 2 bags of Starter feed finished. 1 bag of Charcoal finished.");
+    expect(sentence()).toBe("All 3 batches fine. 2 bags of starter feed finished. 1 bag of charcoal finished.");
     tap(/Save/);
     await screen.findByRole("heading", { name: "Saved" });
     expect(posted[0]).toMatchObject({

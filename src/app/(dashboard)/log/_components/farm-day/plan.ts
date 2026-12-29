@@ -237,27 +237,40 @@ function batchWords(b: DayBatch, x: BatchAnswer) {
 export function sentenceOf(a: DayAnswers, batches: DayBatch[]) {
   const wrong = wrongOf(a, batches);
   const fine = batches.length - wrong.length;
-  const opening = !wrong.length
-    ? batches.length === 1
-      ? `${batches[0].code} is fine.`
-      : `All ${batches.length} batches fine.`
-    : fine
-      ? `${counted(fine, "batch", "batches")} fine.`
-      : "";
   const codeOf = (id: string) => batches.find((b) => b.id === id)?.code;
+  // What went wrong first; then the rest, never counting a batch that wasn't alright as fine.
+  const birds = !wrong.length
+    ? [batches.length === 1 ? `${batches[0].code} is fine.` : `All ${batches.length} batches fine.`]
+    : [
+        ...wrong.map((b) => batchWords(b, answerOf(a, b.id))),
+        ...(fine ? [fine === 1 ? "The other batch is fine." : `The other ${fine} batches are fine.`] : []),
+      ];
   return [
-    opening,
-    ...wrong.map((b) => batchWords(b, answerOf(a, b.id))),
+    ...birds,
     ...(a.medAny ? medWords(a.medicine, codeOf) : []),
     ...eggWords(layersOf(batches), a.eggs),
     ...storeWords(a.storeAny ? a.finished : [], a.bought),
     ...weighDue(batches, a.date)
       .filter((b) => typeof a.weights[b.id] === "number")
       .map((b) => `${b.code} weighed ${a.weights[b.id]!.toLocaleString("en-NG")} kg on average.`),
-  ]
-    .filter(Boolean)
-    .join(" ");
+  ].join(" ");
 }
+
+/** The parts of the day, in order, for the progress: never a count of questions that jumps as answers add them. */
+export const SECTIONS = ["Birds", "Medicine", "Eggs", "Store", "Weighing", "Check"] as const;
+export type Section = (typeof SECTIONS)[number];
+export const sectionOf = (step: Step): Section =>
+  step === "check"
+    ? "Check"
+    : step === "medicine" || step === "med-more" || step.startsWith("med:")
+      ? "Medicine"
+      : step.startsWith("eggs:")
+        ? "Eggs"
+        : step === "store" || step === "fin-more" || step.startsWith("fin:")
+          ? "Store"
+          : step.startsWith("weigh:")
+            ? "Weighing"
+            : "Birds";
 
 /** The answers of a day saved (or waiting on this phone), to open it again. */
 export function answersFrom(

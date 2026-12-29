@@ -40,12 +40,22 @@ export function finProblem(step: string, fin: FinAnswer | undefined) {
 export const finBody = (fins: FinAnswer[]): FarmDayFinished[] =>
   fins.filter((f) => f.itemId).map((f) => ({ itemId: f.itemId!, quantity: f.quantity }));
 
-/** "2 bags of Starter feed finished." "Bought more for the store." */
+/**
+ * An item's name as it reads mid-sentence: "Starter feed" is "starter feed", but a name that looks
+ * like a brand or a proper name ("NAFCO feed", "Top Feeds Starter", "ND Lasota") is kept as it is.
+ */
+export function midSentence(name: string) {
+  const words = name.trim().split(/\s+/);
+  const brand = words.some((w) => /^[A-Z0-9]{2,}$/.test(w)) || words.slice(1).some((w) => /^[A-Z]/.test(w));
+  return brand ? name.trim() : name.trim().charAt(0).toLowerCase() + name.trim().slice(1);
+}
+
+/** "2 bags of starter feed finished." "Bought more for the store." */
 export function storeWords(fins: FinAnswer[], bought: string[]) {
   return [
     ...fins
       .filter((f) => f.itemId)
-      .map((f) => `${quantity(f.quantity, (f.unit || "unit") as Unit)} of ${f.name} finished.`),
+      .map((f) => `${quantity(f.quantity, (f.unit || "unit") as Unit)} of ${midSentence(f.name)} finished.`),
     ...bought.map((b) => `Bought ${b}.`),
   ];
 }

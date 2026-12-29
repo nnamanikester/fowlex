@@ -7,7 +7,7 @@ import { useFlows } from "@/components/flow/frame";
 import { Stagger } from "@/components/onboarding/motion";
 import { quantity, type Unit } from "@/lib/inventory/rules";
 
-import { NO_FIN } from "./store-plan";
+import { midSentence, NO_FIN } from "./store-plan";
 import { type FarmDayModel } from "./use-farm-day";
 
 const unitWord = (unit: string, n: number) => quantity(n, (unit || "unit") as Unit).replace(/^[\d.,]+ /, "");
@@ -87,7 +87,7 @@ export function FinHow({ m, i }: { m: FarmDayModel; i: number }) {
   const fin = m.answers.finished[i] ?? NO_FIN;
   return (
     <Question
-      title={`How many ${unitWord(fin.unit, 2)} of ${fin.name} finished?`}
+      title={`How many ${unitWord(fin.unit, 2)} of ${midSentence(fin.name)} finished?`}
       hint="Fowlex shares it across the batches by what they eat."
     >
       <CountStep
