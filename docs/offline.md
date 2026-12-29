@@ -214,6 +214,11 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
   sends by itself when you're online." (`savedOnPhone`). A hatch whose house needs a second look (the
   placement warnings) comes back under Not sent, in the server's words, to put right.
 
+**Since the farm's day (Phase 20)** the log is one save a farm a day (`FARM_DAYS`,
+`/api/logs/day`): the same day logged again on this phone changes the save waiting, and a day
+logged on another phone first opens what's saved there. The batch-by-batch conflict above is only
+for logs saved before it, still waiting on a phone. See [daily-log.md](daily-log.md).
+
 ## Spending: expenses, purchases and suppliers (18.7)
 
 - **Money spent, owed or bought saves offline**, in Spend money and the full form. A purchase's lines
@@ -237,7 +242,7 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 - **Suppliers and monthly repeats change offline.** A supplier's change carries the version it was
   opened at (a change made since elsewhere is a conflict, put right under Not sent); deleting one is kept
   too. A monthly repeat's amount, day, stopping or starting again is kept and sent once.
-  
+
 ## People and pay (18.10)
 
 - **The day's attendance saves on the phone**, one sheet a day: marking the same day again on this
@@ -257,7 +262,7 @@ A batch's vaccines, medicine and vet visits are recorded where the birds are.
 - **Working out a month's pay needs a signal**: everyone's pay comes from their attendance and
   advances, which may still be on other phones, so its button says "Needs a signal." and why.
   Paying through Paystack and giving someone a Fowlex login (an invite) need one too.
-  
+
 ## Money pages, reports and forecasts (18.11)
 
 These pages are for reading, so with no signal they show what this phone last saw and say when.

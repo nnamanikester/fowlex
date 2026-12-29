@@ -95,3 +95,19 @@ Nobody counts the store every day; they know when a bag finishes.
 On a broiler batch's weigh day (each full week of age, from day 7; not layers or breeders) the day
 asks "Weigh a few birds from B-04?": their average in kg, or **Skip**. Never otherwise. The weight
 goes on that batch's log (`avgWeightGrams`), so its growth chart reads it as before.
+
+## Check it, save it, and one reminder (20.7)
+
+- **The sentence**: the day ends on one sentence of what changed ("All 10 batches fine. 3 died in
+  B-04. Gumboro vaccine to B-05 and B-06. 2 bags of starter feed finished."), a few batches named,
+  many counted ("to 9 batches"), then **Save**.
+- **One reminder a farm**: the daily log reminder asks once for the farm's day, never a house
+  (`log-reminders.ts`, `notLogged`); a farm whose day is saved gets none.
+- **Today** speaks of the farm's day: "Today's log isn't in yet" under Needs you (with several farms,
+  which farms), and **Logged today** says Yes or Not yet (`todayFarm`'s `logged`: farms, done,
+  missing farm names). The farm's day waiting on the phone ticks it at once (`doneOnPhone`).
+- **Offline**: one outbox entry for the whole day (`FARM_DAYS`), sent once (`clientRequestId`).
+- **Help**: migration `2027-01-27-farm-day-guides` rewrites the daily log guides ("Log the day",
+  "Change a day, or log one you missed") and the store, count, Today and health guides, unless staff
+  edited them. The old simple and detailed log screenshots are gone; `farm-day.webp` shows the first
+  question.

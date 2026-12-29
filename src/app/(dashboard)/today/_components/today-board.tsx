@@ -107,13 +107,25 @@ export function FarmTiles({ farm: { birds, logged, eggs } }: { farm: TodayFarm }
         <Tile
           href="/log"
           label="Logged today"
-          value={logged.houses ? `${n(logged.done)} of ${n(logged.houses)}` : "–"}
+          value={
+            !logged.farms
+              ? "–"
+              : logged.farms === 1
+                ? logged.missing.length
+                  ? "Not yet"
+                  : "Yes"
+                : `${n(logged.done)} of ${n(logged.farms)}`
+          }
           note={
-            !logged.houses
+            !logged.farms
               ? "No birds to log"
               : logged.missing.length
-                ? `${logged.missing.length === 1 ? "1 house" : `${n(logged.missing.length)} houses`} still to log`
-                : "Every house is logged"
+                ? logged.farms === 1
+                  ? "The farm's day takes a minute"
+                  : `${logged.missing.length === 1 ? logged.missing[0] : `${n(logged.missing.length)} farms`} still to log`
+                : logged.farms === 1
+                  ? "The farm's day is in"
+                  : "Every farm is logged"
           }
           icon={ClipboardPen}
           attention={logged.missing.length > 0}

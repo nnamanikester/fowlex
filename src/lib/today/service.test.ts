@@ -6,6 +6,7 @@ import { listBatches } from "@/lib/batches/service";
 import { inventoryAnalytics } from "@/lib/inventory/analytics";
 import { listItems } from "@/lib/inventory/items";
 import { invoiceAnalytics } from "@/lib/invoices/analytics";
+import { saveFarmDay } from "@/lib/logs/farm-day";
 import { createLog } from "@/lib/logs/service";
 import { orderSums } from "@/lib/sales/service";
 import { actor } from "@/test/actors";
@@ -52,12 +53,12 @@ describe("today at a glance (12.3)", () => {
   );
 
   it(
-    "counts the day's log: houses still to log, deaths and feed today, and what needs someone",
+    "counts the farm's day: not in yet, deaths and feed today, and what needs someone, once for the farm",
     async () => {
       const { farmId, as } = await farm();
       const owner = as("owner");
       const before = await today(owner, DAY);
-      expect(before.logged).toMatchObject({ houses: 2, done: 0 });
+      expect(before.logged).toMatchObject({ farms: 1, done: 0 });
       expect(before.birds!.diedToday).toBe(0);
       const [first, second] = (await listBatches(farmId, DAY)).filter(
         (b) => b.phase === "active" || b.phase === "selling",
@@ -65,26 +66,28 @@ describe("today at a glance (12.3)", () => {
       // A log of each, saved on a phone and waiting to send, does it (18.2).
       expect(before.needs[0]).toEqual({
         key: "log",
-        text: "2 houses not logged today",
+        text: "Today's log isn't in yet",
         href: "/log",
         onPhone: { url: "/api/logs", date: DAY, batchIds: expect.arrayContaining([first.id, second.id]) },
       });
       const feed = (await listItems(farmId)).find((i) => i.category === "feed")!;
       await createLog(owner, { batchId: first.id, date: DAY, deaths: 4, feedKg: 120, feedItemId: feed.id }, {}, DAY);
       const half = await today(owner, DAY);
-      expect(half.logged).toEqual({ houses: 2, done: 1, missing: [second.houseName] });
+      // One batch logged on its own: the farm's day still isn't in.
+      expect(half.logged).toEqual({ farms: 1, done: 0, missing: [expect.any(String)] });
       expect(half.birds!.diedToday).toBe(4);
       expect(half.feed!.usedTodayKg).toBe(120);
       expect(half.needs[0]).toEqual({
         key: "log",
-        text: `${second.houseName} not logged today`,
+        text: "Today's log isn't in yet",
         href: "/log",
         onPhone: { url: "/api/logs", date: DAY, batchIds: [second.id] },
       });
 
-      await createLog(owner, { batchId: second.id, date: DAY, deaths: 0, feedKg: 80, feedItemId: feed.id }, {}, DAY);
+      // The farm's day: in, for every batch (the one logged alone is kept).
+      await saveFarmDay(owner, { date: DAY, batches: [] }, {}, DAY);
       const done = await today(owner, DAY);
-      expect(done.logged!.missing).toEqual([]);
+      expect(done.logged).toEqual({ farms: 1, done: 1, missing: [] });
       expect(done.needs.map((n) => n.key)).not.toContain("log");
     },
     SEEDING,
@@ -105,7 +108,7 @@ describe("today at a glance (12.3)", () => {
       const seller = await today(as("sales"), DAY);
       expect(seller.sales).not.toBeNull();
       expect(seller.owed).not.toBeNull();
-      // Sales can't log: the houses to log open the batches instead.
+      // Sales can't log: the farm's day not in opens the batches instead.
       expect(seller.needs.find((n) => n.key === "log")?.href).toBe("/batches");
     },
     SEEDING,

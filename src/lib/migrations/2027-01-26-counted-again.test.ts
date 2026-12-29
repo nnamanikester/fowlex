@@ -11,7 +11,7 @@ const run = (dryRun = false) => countedAgainMigration.up({ dryRun, log: () => {}
 const items = () => mongoose.connection.collection("inventoryitems");
 
 describe("migration: counted again", () => {
-  it("is listed last, after the offline guides", () => {
+  it("is listed after the offline guides", () => {
     const ids = MIGRATIONS.map((m) => m.id);
     expect(ids.indexOf("2027-01-26-counted-again")).toBeGreaterThan(ids.indexOf("2027-01-23-offline-more-guides"));
   });
@@ -25,10 +25,13 @@ describe("migration: counted again", () => {
     expect(await run(true)).toEqual({ items: 1 });
     expect((await items().findOne({ _id: logged }))!.logDaily).toBe(true);
     expect(await run()).toEqual({ items: 1 });
-    expect((await items().find({ _id: { $in: [logged, counted] } }).toArray()).map((i) => i.logDaily)).toEqual([
-      false,
-      false,
-    ]);
+    expect(
+      (
+        await items()
+          .find({ _id: { $in: [logged, counted] } })
+          .toArray()
+      ).map((i) => i.logDaily),
+    ).toEqual([false, false]);
     expect(await run()).toEqual({ items: 0 });
   });
 });
